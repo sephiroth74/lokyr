@@ -347,16 +347,23 @@ fn run(bench: Bench) -> ExitCode {
         });
     // The GPU and the font take tens of milliseconds the first time in a
     // process, the next nearly nothing: a thread makes them, and lets them
-    // go, as AppKit launches, and the app makes its own once it has.
-    let warming = {
+    // go, as AppKit launches, and the app makes its own once it has. It
+    // starts once AppKit's application is made, whose first connections to
+    // the window server and the system's services a thread that asks them
+    // at the same time slows.
+    let warming = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let begin = {
+        let warming = std::rc::Rc::clone(&warming);
         let font = config.font.clone();
-        std::thread::Builder::new()
-            .name("drawing-warmup".into())
-            .spawn(move || drop(Drawing::<mac::Mac>::new(font)))
-            .ok()
+        move || {
+            *warming.borrow_mut() = std::thread::Builder::new()
+                .name("drawing-warmup".into())
+                .spawn(move || drop(Drawing::<mac::Mac>::new(font)))
+                .ok();
+        }
     };
     let make = move || {
-        if let Some(warming) = warming {
+        if let Some(warming) = warming.borrow_mut().take() {
             let _ = warming.join();
         }
         let mut diagnostics = Diagnostics::default();
@@ -404,7 +411,7 @@ fn run(bench: Bench) -> ExitCode {
             }
         }
     };
-    match lokyr_platform_macos::run_with(make) {
+    match lokyr_platform_macos::run_starting(begin, make) {
         Ok(()) if lokyr_app_core::BENCH_FAILED.load(Ordering::Relaxed) => ExitCode::FAILURE,
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
