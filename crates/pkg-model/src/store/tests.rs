@@ -147,5 +147,19 @@ fn the_store_holds_its_packages_by_their_digests_and_checks_them() {
             Path::new("/Users/me/.local/share/lokyr/store")
         );
     }
+    // Lokyr's own data's folder over the system's, an absolute one alone.
+    assert_eq!(
+        Store::of_place(
+            Some(Path::new("/bench/data")),
+            home,
+            Some(Path::new("/data"))
+        )
+        .root(),
+        Path::new("/bench/data/store")
+    );
+    assert_eq!(
+        Store::of_place(Some(Path::new("relative")), home, Some(Path::new("/data"))).root(),
+        mine.root()
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

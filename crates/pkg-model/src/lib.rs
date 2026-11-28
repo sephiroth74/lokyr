@@ -23,6 +23,19 @@ pub mod schema;
 pub mod service;
 pub mod store;
 
+/// The variable of Lokyr's own data's folder, whose `state` and `store`
+/// take the place of the system's, as a measure or a test of its own
+/// gives Lokyr and Sleip a state and installed plugins apart from the
+/// user's.
+pub const DATA_HOME: &str = "LOKYR_DATA_HOME";
+
+/// The folder that `LOKYR_DATA_HOME` names, where it names an absolute one.
+pub fn data_home() -> Option<PathBuf> {
+    std::env::var_os(DATA_HOME)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
 /// Why a file of the formats does not read: where, and what.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileError {
