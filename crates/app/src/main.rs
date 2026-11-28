@@ -338,7 +338,11 @@ fn run(bench: Bench) -> ExitCode {
             let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
             (
                 folder.join(lokyr_pkg_model::lock::FILE),
-                lokyr_pkg_model::store::Store::of_user(&home, data.as_deref()),
+                lokyr_pkg_model::store::Store::of_place(
+                    lokyr_pkg_model::data_home().as_deref(),
+                    &home,
+                    data.as_deref(),
+                ),
             )
         });
     // The GPU and the font take tens of milliseconds the first time in a

@@ -19,11 +19,21 @@ const LAST_DIRECTORY: &str = "last-directory";
 /// the state's directory: a line each, the latest first.
 const RECENT_FOLDERS: &str = "recent-folders";
 
-/// The directory of the app's state: `~/Library/Application Support/lokyr/
-/// state/` on macOS; `$XDG_STATE_HOME/lokyr/`, or `~/.local/state/lokyr/`,
-/// elsewhere. `None` without a home directory.
+/// The directory of the app's state: `state` in the folder that
+/// `LOKYR_DATA_HOME` names, where it names one; else
+/// `~/Library/Application Support/lokyr/state/` on macOS, and
+/// `$XDG_STATE_HOME/lokyr/`, or `~/.local/state/lokyr/`, elsewhere. `None`
+/// without a home directory.
 pub fn directory() -> Option<PathBuf> {
-    let home = std::env::home_dir();
+    directory_of(lokyr_pkg_model::data_home(), std::env::home_dir())
+}
+
+/// The state's directory of Lokyr's own data's folder `own`, or of the
+/// home directory `home`.
+fn directory_of(own: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(own) = own.filter(|own| own.is_absolute()) {
+        return Some(own.join("state"));
+    }
     if cfg!(target_os = "macos") {
         return home.map(|home| home.join("Library/Application Support/lokyr/state"));
     }
@@ -150,6 +160,20 @@ mod tests {
         keep_recent_folders(&state, &folders).unwrap();
         assert_eq!(recent_folders(&state), ["/tmp/a b", "/src"]);
         let _ = fs::remove_dir_all(&state);
+    }
+
+    #[test]
+    fn lokyr_s_own_data_s_folder_holds_the_state() {
+        let home = Some(PathBuf::from("/Users/me"));
+        assert_eq!(
+            directory_of(Some(PathBuf::from("/bench/data")), home.clone()),
+            Some(PathBuf::from("/bench/data/state"))
+        );
+        // A relative one is no place: the system's.
+        assert_eq!(
+            directory_of(Some(PathBuf::from("relative")), home.clone()),
+            directory_of(None, home)
+        );
     }
 
     #[test]

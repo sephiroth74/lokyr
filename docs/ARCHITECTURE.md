@@ -235,6 +235,8 @@ Versions and maturity must be rechecked when coding starts.
 
 On macOS too the config lives in `~/.config`, so it can be versioned with dotfiles, as Ghostty, Alacritty and kitty do.
 
+`LOKYR_DATA_HOME`, where it names an absolute folder, holds the state and the installed packages in its `state/` and `store/`, in place of the places above, for Lokyr and Sleip alike: a measurement or a test keeps them apart from the user's own.
+
 ## Glossary
 
 | Term | Meaning |

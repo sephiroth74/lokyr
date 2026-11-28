@@ -377,6 +377,9 @@ bench-prepare a b:
     mkdir -p "$place"
     rm -rf "$place/configs" && cp -R tools/bench/sessions/configs "$place/configs"
     rm -rf "$place/plugins" && cp -R tools/bench/sessions/scenarios/plugins "$place/plugins"
+    # Each copy's own state and installed plugins, of an empty store, as a
+    # user's who installed a plugin once.
+    rm -rf "$place/data" && mkdir -p "$place/data/a/store" "$place/data/b/store" "$place/data/lokyr/store"
     copy() {
         local from=$1 to=$place/$2
         rm -rf "$to" && mkdir -p "$to"
