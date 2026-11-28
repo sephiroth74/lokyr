@@ -293,9 +293,10 @@ impl Shared {
             for event in early.into_iter().rev() {
                 queue.push_front(Pending::App(event));
             }
-            // What no first window needs, once those events opened theirs.
-            queue.push_back(Pending::Launched);
             drop(queue);
+            // What no first window needs, once those events opened theirs
+            // and the run loop committed them, on its next turn.
+            self.backend.borrow().post_launched();
             match panic::catch_unwind(AssertUnwindSafe(make)) {
                 Ok(handler) => *self.handler.borrow_mut() = Some(handler),
                 Err(payload) => {
