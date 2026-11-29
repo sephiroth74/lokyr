@@ -2621,7 +2621,7 @@ impl<B: Backend> App<B> {
             window_config.remember_frame && page.is_none() && self.output_bench.is_none();
         let size = self
             .bench_size
-            .unwrap_or_else(|| self.size_of(platform.screen_scale(), cells));
+            .unwrap_or_else(|| self.size_of(platform, cells));
         let environment = Environment {
             directory: directory.or_else(|| self.start_directory(platform)),
             variables,
@@ -2668,7 +2668,7 @@ impl<B: Backend> App<B> {
         let size = platform
             .window_size(window)
             .unwrap_or_else(|| WindowSize::new(WINDOW_SIZE, 1.0));
-        let grid = self.grid(size);
+        let grid = self.grid(platform, size);
         let colors = match page {
             Some(_) => self.theme.man_page.colors.clone(),
             None => self.colors(platform.appearance()),
@@ -2884,7 +2884,7 @@ impl<B: Backend> App<B> {
             .map(|(_, size)| size);
         let attributes = WindowAttributes {
             title: TITLE.to_owned(),
-            size: dropped.unwrap_or_else(|| self.size_of(platform.screen_scale(), cells)),
+            size: dropped.unwrap_or_else(|| self.size_of(platform, cells)),
             remember: false,
             restore: false,
             restore_size: false,
@@ -5839,6 +5839,14 @@ impl<B: Backend> App<B> {
             }
             AppEvent::AppearanceChanged(appearance) => {
                 self.appearance_changed(platform, appearance);
+            }
+            // The panes' bars show otherwise, and keep their room at the
+            // panes' right or give it back: each window's next frame lays
+            // its panes out anew, their grids too.
+            AppEvent::ScrollersChanged => {
+                for &window in self.windows.keys() {
+                    platform.request_frame(window);
+                }
             }
             AppEvent::OpenFiles(paths) => self.open_files(platform, paths),
             AppEvent::OpenFolders { folders, tabs } => self.open_folders(platform, folders, tabs),

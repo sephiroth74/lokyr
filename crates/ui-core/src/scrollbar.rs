@@ -2,8 +2,9 @@
 //! pane's right edge, whose length and place tell how much of the rows the
 //! view shows and where; thin as it shows while the view scrolls, wider
 //! over a track as the pointer comes over it or drags it; and the marks of
-//! a search's matches along it. Of the theme's `scrollbar` tokens, it takes
-//! no column of the grid.
+//! a search's matches along it. Of the theme's `scrollbar` tokens. Over the
+//! pane's right edge, or in a room of its own beside it where it shows
+//! always, as the system's legacy scroll bars take theirs.
 
 use lokyr_render_core::{Color, Rect, Shape};
 
@@ -76,10 +77,16 @@ pub struct Mark {
     pub current: bool,
 }
 
+/// The bar's width, [`WIDTH`] points, in pixels on a display of `scale`.
+pub fn width(scale: f32) -> u32 {
+    // A cast from a float saturates.
+    (WIDTH * scale).round() as u32
+}
+
 /// The bar's area in a pane of `pane`'s rectangle, in pixels, on a display
 /// of `scale`: at its right edge, of its height, [`WIDTH`] points wide.
 pub fn area(pane: Rect, scale: f32) -> Rect {
-    let width = ((WIDTH * scale).round() as u32).min(pane.width);
+    let width = width(scale).min(pane.width);
     Rect {
         x: pane.x + pane.width as i32 - width as i32,
         y: pane.y,
@@ -170,8 +177,8 @@ pub fn mark_slots(area: Rect, scale: f32) -> usize {
 /// The shapes of the bar in `area`, on a display of `scale`, of `rows` and
 /// `look`, its marks of `marks`, in `tokens`' colors: its track, while its
 /// knob is wide; the marks, across the wide knob's width, under the knob;
-/// the knob. None while it is hidden, or of rows that the view shows
-/// whole.
+/// the knob. None while it is hidden; of rows that the view shows whole, the
+/// track alone, while it shows, as the system's empty bars.
 pub fn shapes(
     area: Rect,
     rows: Rows,
@@ -180,7 +187,7 @@ pub fn shapes(
     tokens: &Tokens,
     scale: f32,
 ) -> Vec<Shape> {
-    if look.opacity <= 0.0 || !rows.scrolls() {
+    if look.opacity <= 0.0 || !(rows.scrolls() || look.wide) {
         return Vec::new();
     }
     let faded = |color: Color| color.with_alpha(color.alpha * look.opacity.min(1.0));
@@ -189,6 +196,9 @@ pub fn shapes(
         && let Some(color) = tokens.get("scrollbar.track")
     {
         shapes.push(Shape::filled(area, faded(color)));
+    }
+    if !rows.scrolls() {
+        return shapes;
     }
     let wide = knob(area, rows, true, scale);
     let (start, run) = track(area, scale);

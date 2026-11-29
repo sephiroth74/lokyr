@@ -2173,7 +2173,7 @@ fn a_resize_storm_tells_the_program_its_size_at_its_pace() {
             let size = points(400.0 + f64::from(step) * 4.0, 300.0);
             assert!(fake.send(&mut app, window, WindowEvent::Resized(size)));
             told.push(app.pane(window).told());
-            app.grid(size)
+            app.grid(&fake, size)
         })
         .collect();
     let elapsed = start.elapsed();
@@ -3045,7 +3045,7 @@ fn the_quick_terminal_shows_and_hides_keeping_its_pane() {
     let size = fake.window(quick).unwrap().size;
     assert_eq!((size.points.width, size.points.height), (1440.0, 438.0));
     let pane = app.focused(quick).unwrap();
-    assert_eq!(app.grid(size), app.pane(quick).grid());
+    assert_eq!(app.grid(&fake, size), app.pane(quick).grid());
     // With the focus, it hides; its pane stays.
     fake.send(&mut app, quick, WindowEvent::Focused(true));
     toggle(&mut fake, &mut app);

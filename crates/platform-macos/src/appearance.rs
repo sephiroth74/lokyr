@@ -1,5 +1,6 @@
 //! The system's appearance, and an observer of the application's, which
-//! tells the app when it changes.
+//! tells the app when it changes, and when the system's scroll bars change
+//! how they show.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -8,11 +9,15 @@ use std::rc::Weak;
 use lokyr_platform_core::{AppEvent, Appearance};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
+    NSPreferredScrollerStyleDidChangeNotification,
+};
 use objc2_foundation::{
-    NSArray, NSDictionary, NSKeyValueChangeKey, NSKeyValueObservingOptions, NSObject,
-    NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSString,
+    NSArray, NSDictionary, NSKeyValueChangeKey, NSKeyValueObservingOptions, NSNotification,
+    NSNotificationCenter, NSObject, NSObjectNSKeyValueObserverRegistration, NSObjectProtocol,
+    NSString,
 };
 
 use crate::shared::{Pending, Shared};
@@ -87,6 +92,15 @@ define_class!(
                 shared.post(Pending::App(AppEvent::AppearanceChanged(appearance)));
             }
         }
+
+        /// AppKit's scroll bars show otherwise, as the system's settings
+        /// or a mouse plugged in or out decide it.
+        #[unsafe(method(scrollersChanged:))]
+        fn scrollers_changed(&self, _notification: &NSNotification) {
+            if let Some(shared) = self.ivars().shared.upgrade() {
+                shared.post(Pending::App(AppEvent::ScrollersChanged));
+            }
+        }
     }
 
     // SAFETY: `NSObjectProtocol` has no requirement.
@@ -94,8 +108,8 @@ define_class!(
 );
 
 impl AppearanceObserver {
-    /// An observer of the application's appearance, which it watches until
-    /// [`AppearanceObserver::stop`].
+    /// An observer of the application's appearance, and of how the system's
+    /// scroll bars show, which it watches until [`AppearanceObserver::stop`].
     pub(crate) fn start(mtm: MainThreadMarker, shared: Weak<Shared>) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(ObserverIvars {
             shared,
@@ -115,13 +129,25 @@ impl AppearanceObserver {
                 std::ptr::null_mut(),
             );
         }
+        // SAFETY: an observer of a selector that it answers, of AppKit's
+        // notification of any object; `stop` removes it before it goes.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &observer,
+                sel!(scrollersChanged:),
+                Some(NSPreferredScrollerStyleDidChangeNotification),
+                None,
+            );
+        }
         observer
     }
 
-    /// Stops watching the application.
+    /// Stops watching the application and the scroll bars.
     pub(crate) fn stop(&self) {
         let app = NSApplication::sharedApplication(self.mtm());
         // SAFETY: the observer that `start` added, of its key path.
         unsafe { app.removeObserver_forKeyPath(self, &NSString::from_str(KEY_PATH)) };
+        // SAFETY: the observer that `start` added to the center.
+        unsafe { NSNotificationCenter::defaultCenter().removeObserver(self) };
     }
 }

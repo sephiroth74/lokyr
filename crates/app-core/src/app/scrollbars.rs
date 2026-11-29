@@ -6,9 +6,12 @@
 //! `smooth-scroll`, the knob's place of the view's share of a row too, its
 //! drag by pixels and a click on the track gliding there; always, as they
 //! say so or the config does. The marks of a search's matches show along it
-//! while the search shows them, which keeps it shown. It takes no column of
-//! the grid, and a view that shows every row, or the alternate screen, has
-//! none.
+//! while the search shows them, which keeps it shown. Shown over the
+//! panes, it takes no column of the grid, and a view that shows every row,
+//! or the alternate screen, has none; shown always, each pane keeps a room
+//! for it at its right, past its padding, as the system's own bars take
+//! theirs, where a view that shows every row, or the alternate screen,
+//! shows its track alone.
 
 use std::time::{Duration, Instant};
 
@@ -81,9 +84,11 @@ pub(super) struct Settled {
 
 /// Lays out `state`'s panes' bars for a frame at `now`, of `workspace`'s
 /// panes, as `mode` shows them, on a display of `scale`, each pane's room
-/// widened by its padding at the right, `padding` pixels, its fade ending at
-/// once where the system reduces motion: a view that moved since the last
-/// frame, both through its rows and from the screen, shows its bar again.
+/// widened at the right by `padding` pixels, its padding and its bar's room
+/// where the bars show always, its fade ending at once where the system
+/// reduces motion: a view that moved since the last frame, both through its
+/// rows and from the screen, shows its bar again; shown always, a bar of no
+/// rows to move through, as of the alternate screen, shows its track.
 pub(super) fn settle<B: Backend>(
     workspace: &Workspace,
     state: &mut Window<B>,
@@ -131,22 +136,32 @@ pub(super) fn settle<B: Backend>(
             kept.moved = Some(now);
         }
         kept.view = Some(place);
-        if mode == Mode::Never || viewport.alternate {
+        if mode == Mode::Never || (viewport.alternate && mode == Mode::Overlay) {
             continue;
         }
         let count = |rows: i64| u64::try_from(rows).unwrap_or(0);
-        // The view's rows, each fold's placeholder one.
+        // The view's rows, each fold's placeholder one; the alternate
+        // screen's, of no scrollback, its own alone.
         let (folded, above) = workspace
             .pane(view.pane)
             .map_or((0, 0), |pane| pane.snapshot().folded());
-        let rows = Rows {
-            total: (count(viewport.screen - viewport.oldest) + u64::from(viewport.rows))
-                .saturating_sub(folded as u64),
-            top: count(viewport.top - viewport.oldest).saturating_sub(above as u64),
-            share,
-            shown: u64::from(viewport.rows),
+        let rows = if viewport.alternate {
+            Rows {
+                total: u64::from(viewport.rows),
+                top: 0,
+                share: 0.0,
+                shown: u64::from(viewport.rows),
+            }
+        } else {
+            Rows {
+                total: (count(viewport.screen - viewport.oldest) + u64::from(viewport.rows))
+                    .saturating_sub(folded as u64),
+                top: count(viewport.top - viewport.oldest).saturating_sub(above as u64),
+                share,
+                shown: u64::from(viewport.rows),
+            }
         };
-        if !rows.scrolls() {
+        if !rows.scrolls() && mode == Mode::Overlay {
             continue;
         }
         let room = Rect {
@@ -155,10 +170,11 @@ pub(super) fn settle<B: Backend>(
         };
         let area = scrollbar::area(room, scale);
         let slots = scrollbar::mark_slots(area, scale);
-        // The terminal's lock, of a search that shows its matches alone.
+        // The terminal's lock, of a search that shows its matches alone,
+        // over rows to move through.
         let marks: Vec<Mark> = workspace
             .pane(view.pane)
-            .filter(|pane| pane.snapshot().matches_shown())
+            .filter(|pane| rows.scrolls() && pane.snapshot().matches_shown())
             .map(|pane| pane.match_marks(slots))
             .unwrap_or_default()
             .into_iter()
@@ -256,6 +272,17 @@ impl<B: Backend> App<B> {
         }
     }
 
+    /// The room, in pixels on a display of `scale`, that each pane keeps at
+    /// its right, past its padding, for its scroll bar, where the bars show
+    /// always, as the system's own take their room; none where they show
+    /// over the panes, or never.
+    pub(super) fn bar_room(&self, platform: &dyn Platform, scale: f64) -> u32 {
+        match self.bar_mode(platform) {
+            Mode::Always => scrollbar::width(scale as f32),
+            Mode::Overlay | Mode::Never => 0,
+        }
+    }
+
     /// Whether the bar of `pane` moves its view by pixels: with
     /// `smooth-scroll`, of a view of no folds, which scrolls by whole rows.
     fn bar_by_pixels(&self, pane: PaneId) -> bool {
@@ -272,7 +299,8 @@ impl<B: Backend> App<B> {
     /// its track, pages toward the press, or jumps there, the knob's middle
     /// at the press, which the drag then holds, as the system's settings
     /// say, Option the other way; by pixels, the view glides a page, or
-    /// there. Whether a bar took it.
+    /// there; a bar of no rows to move through takes it, of nothing.
+    /// Whether a bar took it.
     pub(super) fn bar_button(
         &mut self,
         platform: &mut dyn Platform,
@@ -313,6 +341,11 @@ impl<B: Backend> App<B> {
         else {
             return false;
         };
+        // A bar of no rows to move through, in its own room, takes the press,
+        // which no cell lies under, and moves nothing.
+        if !bar.rows.scrolls() {
+            return true;
+        }
         let scale = scale as f32;
         let y = position.y as f32 * scale;
         let knob = scrollbar::knob(bar.area, bar.rows, true, scale);

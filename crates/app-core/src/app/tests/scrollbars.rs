@@ -633,3 +633,132 @@ fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     assert!(app.windows[&window].floating_drag.is_some());
     fake.send(&mut app, window, click(false, header, Modifiers::NONE, 1));
 }
+
+/// The config of no padding whose bars show always.
+fn always() -> Config {
+    let mut config = unpadded();
+    config.window.scrollbar = lokyr_kernel::config::Scrollbar::Always;
+    config
+}
+
+/// The right edge, in pixels, of the cells of `view`'s grid.
+fn cells_end(view: &crate::window::PaneView) -> i32 {
+    view.rect.x + i32::from(view.grid.columns) * i32::from(view.grid.cell_width)
+}
+
+#[test]
+fn shown_always_each_pane_keeps_a_room_for_its_bar_past_its_cells() {
+    let (mut fake, mut app, window) = started_bars(always());
+    let room = scrollbar::width(scale(&fake, window) as f32);
+    // A window of 200 columns opens of the bar's room too.
+    assert_eq!(app.pane(window).grid().columns, 200);
+    let width = i32::try_from(fake.window(window).unwrap().size.pixels.width).unwrap();
+    let state = &app.windows[&window];
+    let shown = bar(&app, window).unwrap();
+    assert_eq!(shown.area.width, room);
+    assert_eq!(shown.area.x + shown.area.width as i32, width);
+    assert!(shown.area.x >= cells_end(&state.views[0]));
+    // Two panes side by side: each its bar at its right, the left one's
+    // before the divider's line, past each one's cells.
+    let mut args = Args::new();
+    args.insert("direction".to_owned(), Value::String("right".to_owned()));
+    app.run(&mut fake, "splits.split", args);
+    frames(&mut fake, &mut app, window);
+    let state = &app.windows[&window];
+    let [left, right] = &state.bars[..] else {
+        panic!("{:?}", state.bars);
+    };
+    let line = state.dividers[0].line;
+    assert_eq!(left.area.x + left.area.width as i32, line.x);
+    assert_eq!(right.area.x + right.area.width as i32, width);
+    for (view, shown) in state.views.iter().zip([left, right]) {
+        assert_eq!(view.pane, shown.pane);
+        assert!(shown.area.x >= cells_end(view), "{view:?} {shown:?}");
+    }
+}
+
+#[test]
+fn shown_always_a_press_over_the_last_column_goes_to_its_cell() {
+    let (mut fake, mut app, window) = started_bars(always());
+    let before = view(&app, window);
+    let pane = app.windows[&window].views[0];
+    let prompt = (0..pane.grid.rows)
+        .find(|&at| row(&app, window, at).contains("ready $"))
+        .expect("the prompt's row");
+    // The middle of the prompt's row's last cell, in points.
+    let scale = scale(&fake, window);
+    let last = Point {
+        x: (f64::from(cells_end(&pane)) - f64::from(pane.grid.cell_width) / 2.0) / scale,
+        y: (f64::from(pane.rect.y) + (f64::from(prompt) + 0.5) * f64::from(pane.grid.cell_height))
+            / scale,
+    };
+    // Three clicks there select the prompt's line, of no page moved.
+    for pressed in [true, false] {
+        fake.send(&mut app, window, click(pressed, last, Modifiers::NONE, 3));
+        assert!(app.windows[&window].bar_drag.is_none());
+    }
+    assert_eq!(view(&app, window), before);
+    assert!(
+        selected_text(&app, window).is_some_and(|text| text.contains("ready $")),
+        "{:?}",
+        selected_text(&app, window)
+    );
+}
+
+#[test]
+fn shown_always_a_view_of_every_row_and_the_alternate_screen_show_its_track() {
+    for (program, ready) in [
+        ("echo ready; sleep 30", "ready"),
+        // A program's own screen, over a scrollback.
+        ("seq 1 200; printf '\\033[?1049hfull'; sleep 30", "full"),
+    ] {
+        let (mut fake, mut app, window) = drawn(always(), shell(program));
+        run_until(&mut fake, &mut app, |_, app| shows(app, window, ready));
+        frames(&mut fake, &mut app, window);
+        let shown = bar(&app, window).expect(program);
+        assert!(!shown.rows.scrolls(), "{program}");
+        assert!(shown.look.wide && shown.look.opacity == 1.0, "{program}");
+        assert!(shown.marks.is_empty(), "{program}");
+        // A press on it, which no cell lies under, moves nothing.
+        let before = view(&app, window);
+        let middle = point(
+            &fake,
+            window,
+            (
+                shown.area.x as f32 + shown.area.width as f32 / 2.0,
+                shown.area.y as f32 + shown.area.height as f32 / 2.0,
+            ),
+        );
+        for pressed in [true, false] {
+            fake.send(&mut app, window, click(pressed, middle, Modifiers::NONE, 1));
+            assert!(app.windows[&window].bar_drag.is_none(), "{program}");
+        }
+        assert_eq!(view(&app, window), before, "{program}");
+    }
+}
+
+#[test]
+fn a_change_of_the_system_s_bars_lays_the_panes_out_anew() {
+    // Over the panes, as a trackpad has them: 200 columns.
+    let (mut fake, mut app, window) = started_bars(unpadded());
+    assert_eq!(app.pane(window).snapshot().cols(), 200);
+    let cell = u32::from(app.pane(window).grid().cell_width);
+    let room = scrollbar::width(scale(&fake, window) as f32);
+    // Always, as a mouse plugged in has them: the window's next frame gives
+    // each pane's bar its room, of the grid's columns.
+    for (overlay, columns) in [(false, 200 - room.div_ceil(cell)), (true, 200)] {
+        fake.set_scrollers(Scrollers {
+            overlay,
+            jump_to_spot: false,
+        });
+        assert!(fake.send_app(&mut app, AppEvent::ScrollersChanged));
+        assert!(fake.window(window).unwrap().frame_requested);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        settle(&mut fake, &mut app, window);
+        assert_eq!(
+            u32::from(app.pane(window).snapshot().cols()),
+            columns,
+            "overlay {overlay}"
+        );
+    }
+}

@@ -290,7 +290,7 @@ impl<B: Backend> App<B> {
         );
         let remember = window_config.remember_frame;
         let frame = kept.frame.and_then(usable);
-        let size = self.size_of(platform.screen_scale(), cells);
+        let size = self.size_of(platform, cells);
         let attributes = WindowAttributes {
             title: TITLE.to_owned(),
             size,
@@ -309,7 +309,7 @@ impl<B: Backend> App<B> {
         let size = platform
             .window_size(window)
             .unwrap_or_else(|| WindowSize::new(WINDOW_SIZE, 1.0));
-        let grid = self.grid(size);
+        let grid = self.grid(platform, size);
         let colors = self.colors(platform.appearance());
         let settings = self.settings();
         let waker = platform.waker();
