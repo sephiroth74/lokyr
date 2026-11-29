@@ -2034,6 +2034,24 @@ impl Plugins {
                     .map(|section| section.at(path) + ": ")
                     .unwrap_or_default()
             };
+            // A value in the section's place, as `blocks = true`, refuses
+            // the section whole, its plugin on or off as it was, as the
+            // notice tells, whether the plugin is wanted or not.
+            if let Some((path, message)) = section
+                .and_then(PluginSection::unread)
+                .filter(|(path, _)| path.is_empty())
+            {
+                notices.push(ConfigNotice {
+                    text: format!(
+                        "{}{message} in `[plugins.{namespace}]`; the plugin `{}` keeps its config in force",
+                        at(path),
+                        state.name
+                    ),
+                    namespace,
+                    refused: true,
+                });
+                continue;
+            }
             // `enabled`, the host's key of every section, which turns its
             // plugin off, and on again.
             let mut values = section

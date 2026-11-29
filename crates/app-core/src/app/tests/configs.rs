@@ -510,3 +510,39 @@ fn a_plugin_that_faults_starts_again_as_the_notice_tells() {
         made + 1
     );
 }
+
+#[test]
+fn a_value_in_the_section_s_place_of_a_plugin_that_is_off_is_told_and_keeps_it_as_it_was() {
+    // Blocks, off by default: `blocks = true`, a guess at turning it on,
+    // tells its notice and leaves it off.
+    let (mut fake, mut app, path) = with_file("value-of-off", "[plugins]\nblocks = true\n");
+    assert_eq!(
+        app.plugins.status("lokyr/blocks"),
+        Some(plugins::Status::Off)
+    );
+    let shown = app
+        .diagnostics
+        .shown_diagnostic()
+        .cloned()
+        .expect("a notice");
+    assert_eq!(shown.about, About::PluginConfig("blocks".to_owned()));
+    assert!(
+        shown.text.contains("`blocks = true` is a value"),
+        "{}",
+        shown.text
+    );
+    // Turned on, then written as a value: on still.
+    std::fs::write(&path, "[plugins.blocks]\nenabled = true\n").unwrap();
+    change(&mut fake, &mut app);
+    assert_ne!(
+        app.plugins.status("lokyr/blocks"),
+        Some(plugins::Status::Off)
+    );
+    std::fs::write(&path, "[plugins]\nblocks = false\n").unwrap();
+    change(&mut fake, &mut app);
+    assert_ne!(
+        app.plugins.status("lokyr/blocks"),
+        Some(plugins::Status::Off)
+    );
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}

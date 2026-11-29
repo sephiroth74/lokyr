@@ -106,9 +106,17 @@ impl PluginsConfig {
             // A value where the plugin's section goes, as a guess at
             // turning it off, refuses that section alone, at its place.
             let Some(section) = item.as_table_like() else {
-                let value = item.as_value().map_or_else(String::new, |value| {
-                    value.clone().decorated("", "").to_string()
-                });
+                // A value as it is written; an array of sections, as
+                // `[[plugins.tabs]]`, by its kind.
+                let named = item.as_value().map_or_else(
+                    || format!("`[[plugins.{namespace}]]` is an array of sections"),
+                    |value| {
+                        format!(
+                            "`{namespace} = {}` is a value",
+                            value.clone().decorated("", "")
+                        )
+                    },
+                );
                 sections.insert(
                     namespace.to_owned(),
                     PluginSection {
@@ -118,7 +126,7 @@ impl PluginsConfig {
                         unread: Some((
                             Vec::new(),
                             format!(
-                                "`{namespace} = {value}` is a value, where a plugin's section is a table of its keys: `enabled = false` turns the plugin off"
+                                "{named}, where a plugin's section is a table of its keys: `enabled = false` turns the plugin off"
                             ),
                         )),
                     },
