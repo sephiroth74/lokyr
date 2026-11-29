@@ -99,6 +99,7 @@ pub fn add(
     let list = List::parse(&edited)
         .map_err(|error| format!("{} would not read: {error}", list_path.display()))?;
     let lock = read_lock(paths)?;
+    refuse_needed_skipped(lock.as_ref())?;
     let list = without_skipped(list, lock.as_ref(), out);
     let mut fresh = others(paths, options, &list, lock.as_ref(), &name, &mut clones)?;
     fresh.insert(name.clone(), fetched);
@@ -148,6 +149,7 @@ fn add_offered(
     let list = List::parse(&edited)
         .map_err(|error| format!("{} would not read: {error}", list_path.display()))?;
     let lock = read_lock(paths)?;
+    refuse_needed_skipped(lock.as_ref())?;
     let list = without_skipped(list, lock.as_ref(), out);
     let fresh = others(paths, options, &list, lock.as_ref(), name, clones)?;
     let mut names = unlocked(&list, lock.as_ref(), None);
@@ -366,6 +368,7 @@ pub fn update(
     {
         return Err(skipped_text(plugin));
     }
+    refuse_needed_skipped(lock.as_ref())?;
     let list = without_skipped(list, lock.as_ref(), out);
     let mut clones = Vec::new();
     let mut fresh = BTreeMap::new();
@@ -435,6 +438,18 @@ pub(crate) fn skipped_text(name: &str) -> String {
     format!(
         "`{name}` is a package of themes, which Sleip no longer holds: `sleip remove {name}` or `sleip gc` takes it away, and a theme's file goes into Lokyr's themes folder"
     )
+}
+
+/// Refuses a resolution while a plugin of `lock` needs a package of themes
+/// that it skipped, which no Sleip resolves since Lokyr 1.2: of the plugin
+/// to remove first.
+fn refuse_needed_skipped(lock: Option<&Lock>) -> Result<(), String> {
+    match lock.and_then(|lock| lock.skipped_needed().into_iter().next()) {
+        Some((name, by)) => Err(format!(
+            "{by} needs {name}, a package of themes that Sleip no longer holds: `sleip remove {by}` first"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// `list` without the packages of themes that `lock` skipped, which no

@@ -135,6 +135,9 @@ fn link(
         capabilities: manifest.capabilities.clone(),
         dependencies: BTreeMap::new(),
     };
+    // A package of themes that an older Sleip locked of its name goes, as
+    // the plugin takes its place.
+    lock.skipped.remove(&manifest.name);
     let replaced = lock.packages.insert(manifest.name.clone(), entry);
     // A folder linked already, as of a `sleip dev` that did not end, is
     // none to give back.

@@ -1147,6 +1147,50 @@ fn a_lockfile_of_an_older_sleip_s_package_of_themes_reads_lists_and_goes() {
 }
 
 #[test]
+fn a_package_of_themes_that_a_plugin_needs_stays_and_refuses_a_resolution() {
+    let sandbox = Sandbox::new("themes-needed");
+    let (name, mut one) = sandbox.package("one", "1.0.0", "^0.1");
+    one.dependencies
+        .insert("acme/harbor".to_owned(), "0.1.0".to_owned());
+    let harbor = sandbox
+        .package("harbor", "0.1.0", "^0.1")
+        .1
+        .checksum
+        .unwrap();
+    sandbox.lock(BTreeMap::from([(name, one)]));
+    locked_themes(&sandbox, &harbor.to_string());
+    assert!(sandbox.sleip(&["list"]).status.success());
+    // `gc` keeps it, as the lockfile would not read without it, and tells
+    // the plugin to remove first.
+    let collected = sandbox.sleip(&["--json", "gc"]);
+    assert!(collected.status.success(), "{collected:?}");
+    let json = events(&collected);
+    assert!(
+        json.iter().any(|event| event["event"] == "note"
+            && event["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("`sleip remove acme/one` first"))),
+        "{json:?}"
+    );
+    assert!(
+        !json.iter().any(|event| event["event"] == "removed"),
+        "{json:?}"
+    );
+    assert!(sandbox.locked().skipped.contains_key("acme/harbor"));
+    let listed = sandbox.sleip(&["list"]);
+    assert!(listed.status.success(), "{listed:?}");
+    // A resolution refused, of the plugin to remove first.
+    let updated = sandbox.sleip(&["update"]);
+    assert_eq!(updated.status.code(), Some(1), "{updated:?}");
+    assert!(
+        String::from_utf8_lossy(&updated.stderr)
+            .contains("acme/one needs acme/harbor, a package of themes that Sleip no longer holds: `sleip remove acme/one` first"),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+}
+
+#[test]
 fn a_package_of_themes_is_none_of_sleip_s() {
     let sandbox = Sandbox::new("themes-refused");
     let folder = sandbox.home.join("harbor");
