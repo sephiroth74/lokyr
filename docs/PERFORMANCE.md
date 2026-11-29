@@ -36,8 +36,8 @@ Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0
 | Startup, its window after the window of ttybench's floor app, launched alike | 29.2 ms, 1.6.0's 40.7 in the same session | ≤ 70 ms | The first window in 253 ms of 1.4.0's code, the first of five; Alacritty 271 ms |
 | A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | By Typometer, 22.4 and 29.5 ms of 1.4.0's code, the first of five at both; Alacritty 23.6 at the median, kitty 33.1 at the 99th percentile |
 | Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | The least of five; Alacritty 31.3 MB |
-| Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | The second of five; Alacritty 0.33 |
-| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 275 MiB/s | 293.5 MiB/s in the comparison, the second of five; Ghostty 305.5 |
+| Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | As Alacritty's, 0.33, the least of five with it; 0.35 of 1.4.0's code in the comparison |
+| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 275 MiB/s | Ghostty 305.5 MiB/s in the comparison, of another day; 293.5 of 1.4.0's code there, the second of five |
 | The CPU's energy to show that GiB | — | — | 16.8 J in the comparison, the least of five; kitty 42.2 J |
 | A frame on the CPU, ASCII, 99th percentile | 0.447 ms | ≤ 2 ms | — |
 | Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.1 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | — |
