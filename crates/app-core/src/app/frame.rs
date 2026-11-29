@@ -977,7 +977,11 @@ impl<B: Backend> App<B> {
         // over the padding at each pane's right too, or past it, in their
         // own room, where they show always.
         let bar_mode = self.bar_mode(platform);
-        let bar_padding = self.padding(size.scale).0 + self.bar_room(platform, size.scale);
+        let (padding_x, bar_room) = (
+            self.padding(size.scale).0,
+            self.bar_room(platform, size.scale),
+        );
+        let bar_padding = padding_x + bar_room;
         let (Some(drawing), Some(state)) = (self.drawing.as_mut(), self.windows.get_mut(&window))
         else {
             return;
@@ -1064,8 +1068,17 @@ impl<B: Backend> App<B> {
         };
         // Each pane's rows, a share of a row up while its view is scrolled
         // by points, within the band of its grid's rows across its room,
-        // its paddings too.
-        let pad = i32::try_from(bar_padding).unwrap_or(0);
+        // its paddings too, and the room of its scroll bar at its right
+        // where the bars show always, which a floating pane has none of.
+        let pad = i32::try_from(padding_x).unwrap_or(0);
+        let across_of = |pane: PaneId, x: i32, width: u32| {
+            let room = if floating_ids.contains(&pane) {
+                0
+            } else {
+                bar_room
+            };
+            (x - pad, width + 2 * padding_x + room)
+        };
         let width = |pane: PaneId| {
             views
                 .iter()
@@ -1073,12 +1086,7 @@ impl<B: Backend> App<B> {
                 .map_or(0, |view| view.rect.width)
         };
         let rows_of = |snapshot: &lokyr_vt_core::terminal::Snapshot, at: (i32, i32), pane| {
-            cells::rows_at(
-                snapshot,
-                &cell,
-                at,
-                (at.0 - pad, width(pane) + 2 * bar_padding),
-            )
+            cells::rows_at(snapshot, &cell, at, across_of(pane, at.0, width(pane)))
         };
         let rows = rows_of(snapshot, (x, y), active);
         let others_drawn: Vec<(&Pane, (i32, i32))> = others
@@ -1257,7 +1265,7 @@ impl<B: Backend> App<B> {
             // Within the pane and its paddings, as a selected block's
             // outline goes past the edges of the view that cut it, and of
             // its rows, a share of a row up as they draw.
-            let across = (at.0 - pad, width + 2 * bar_padding);
+            let across = across_of(pane, at.0, width);
             let blocks: Vec<Shape> = cells::block_shapes(
                 snapshot,
                 rows_of(snapshot, at, pane).corner(at).1,
@@ -1336,7 +1344,7 @@ impl<B: Backend> App<B> {
             };
             let at = rows.corner(at);
             let mut pinned = Vec::new();
-            let across = (at.0 - pad, width + 2 * bar_padding);
+            let across = across_of(pane, at.0, width);
             let height = u32::from(sticky.rows()) * cell.height;
             let band = |y: i32, height: u32, fill: Color, knockout: bool| Shape {
                 rect: Rect {
@@ -2230,7 +2238,12 @@ fn cut(
             Rect {
                 x: area.x.saturating_sub(at(across)),
                 y: area.y.saturating_add(at(first_length + along)),
-                width: area.width.saturating_add(across.saturating_mul(2)),
+                // Through the room of the parts' scroll bars at their
+                // right, as far as the line of a split across beside it.
+                width: area
+                    .width
+                    .saturating_add(across.saturating_mul(2))
+                    .saturating_add(gap.bar),
                 height: gap.line.min(length),
             },
             Rect {

@@ -1064,6 +1064,14 @@ fn a_pane_at_the_left_of_a_split_across_keeps_its_bar_s_room_before_the_line() {
     assert_eq!((rooms[2].y, rooms[2].height), (212, 198));
     assert_eq!(rooms[2].width, rooms[1].width);
     assert_eq!((found[0].room, found[1].room), (756, 390));
+    // The left part split down: its line through its bar's room, as far as
+    // the line of the split across.
+    let mut layout = Layout::Leaf(id(1));
+    layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
+    layout.split(id(1), Direction::Vertical, id(3), Side::Second);
+    let found = dividers(&layout, None, area, cell, gap);
+    let (across, down) = (found[0].line, found[1].line);
+    assert_eq!(down.x + down.width as i32, across.x, "{down:?} {across:?}");
 }
 
 /// The marks drawn in the gutter of `window`'s pane, at its grid's left, as
