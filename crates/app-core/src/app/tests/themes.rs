@@ -511,21 +511,25 @@ fn watched(app: &App) {
     }
 }
 
-/// Takes the changes that the watch told until it tells none for a while,
-/// as Linux's inotify can tell a folder's making twice, the second after
-/// the first is taken.
+/// Takes the changes that the watch told until it tells none for half a
+/// second since its last, as Linux's inotify can tell a folder's making
+/// twice, the second after the first is taken, and FSEvents tells each
+/// watch's events of it on its own, late on a loaded machine; fails of a
+/// watch that still tells changes after fifteen seconds.
 fn settled(fake: &mut Fake, app: &mut App) {
     let start = std::time::Instant::now();
-    loop {
-        changed(fake, app);
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        if !app.theme_files.changed.load(Ordering::Acquire) {
-            return;
+    changed(fake, app);
+    let mut last = std::time::Instant::now();
+    while last.elapsed() < std::time::Duration::from_millis(500) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        if app.theme_files.changed.load(Ordering::Acquire) {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(15),
+                "the watch tells changes without end"
+            );
+            changed(fake, app);
+            last = std::time::Instant::now();
         }
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(5),
-            "the watch tells changes without end"
-        );
     }
 }
 
