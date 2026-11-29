@@ -1016,6 +1016,24 @@ impl<B: Backend> App<B> {
         // shows not, as the box hides its cell.
         let floating_ids: Vec<PaneId> =
             state.floating_rooms.iter().map(|&(pane, _)| pane).collect();
+        // Each floating pane's box within its border, a point wide, which
+        // what spans the pane's room keeps inside.
+        let border = size.scale.round().max(1.0) as u32;
+        let floating_boxes: Vec<(PaneId, Rect)> = state
+            .floating_rooms
+            .iter()
+            .map(|&(pane, room)| {
+                let outer = room.outer;
+                (
+                    pane,
+                    Rect {
+                        x: outer.x + i32::try_from(border).unwrap_or(0),
+                        width: outer.width.saturating_sub(2 * border),
+                        ..outer
+                    },
+                )
+            })
+            .collect();
         let cursor = cursor.filter(|_| {
             if floating_ids.contains(&active) {
                 return true;
@@ -1069,15 +1087,14 @@ impl<B: Backend> App<B> {
         // Each pane's rows, a share of a row up while its view is scrolled
         // by points, within the band of its grid's rows across its room,
         // its paddings too, and the room of its scroll bar at its right
-        // where the bars show always, which a floating pane has none of.
+        // where the bars show always; a floating pane's across its box,
+        // within its border, whatever the padding.
         let pad = i32::try_from(padding_x).unwrap_or(0);
         let across_of = |pane: PaneId, x: i32, width: u32| {
-            let room = if floating_ids.contains(&pane) {
-                0
-            } else {
-                bar_room
-            };
-            (x - pad, width + 2 * padding_x + room)
+            if let Some(&(_, inner)) = floating_boxes.iter().find(|(of, _)| *of == pane) {
+                return (inner.x, inner.width);
+            }
+            (x - pad, width + 2 * padding_x + bar_room)
         };
         let width = |pane: PaneId| {
             views
