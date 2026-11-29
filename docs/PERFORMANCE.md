@@ -29,11 +29,11 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 ## Where Lokyr stands
 
-Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md), and against the other terminals of [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code and each terminal's version of that day. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
+Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md) and [its notarized DMG's startup](bench/startup-F5b-128.md), and against the other terminals of [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code and each terminal's version of that day. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
 
 | Measure | 1.6.1 | Budget | Against the other terminals |
 |---|---|---|---|
-| Startup, its window after the window of ttybench's floor app, launched alike | 29.2 ms, 1.6.0's 40.7 in the same session | ≤ 70 ms | The first window in 253 ms of 1.4.0's code, the first of five; Alacritty 271 ms |
+| Startup, its window after the window of ttybench's floor app, launched alike | 59.0 ms of [the release's notarized DMG](bench/startup-F5b-128.md), 1.6.0's 73.5 in the same session; 29.2 against 40.7 of bundles in the A/B | ≤ 70 ms | The first window in 253 ms of 1.4.0's code, the first of five; Alacritty 271 ms |
 | A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | By Typometer, 22.4 and 29.5 ms of 1.4.0's code, the first of five at both; Alacritty 23.6 at the median, kitty 33.1 at the 99th percentile |
 | Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | The least of five; Alacritty 31.3 MB |
 | Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | As Alacritty's, 0.33, the least of five with it; 0.35 of 1.4.0's code in the comparison |

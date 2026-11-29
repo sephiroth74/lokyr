@@ -143,7 +143,7 @@
       "values": {
         "1.5.0": 70.4,
         "1.6.0": 76.57,
-        "1.6.1": 29.247
+        "1.6.1": 58.98
       },
       "sessions": {
         "1.5.0": {
@@ -153,11 +153,15 @@
         "1.6.0": {
           "title": "the startup of the releases' notarized DMGs",
           "report": "startup-F5b-68.md"
+        },
+        "1.6.1": {
+          "title": "the startup of the releases' notarized DMGs",
+          "report": "startup-F5b-128.md"
         }
       },
       "baseline": {
         "1.6.0": 80.93,
-        "1.6.1": 40.666
+        "1.6.1": 73.5
       }
     },
     {
@@ -1191,8 +1195,8 @@
                 "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.5.0's 80.9 in the same session, past the budget for both; 86.0 against 92.5 of bundles not notarized in the A/B, an editor open beside them, [ab-F5b-67](ab-F5b-67.md#results)"
               ],
               "1.6.1": [
-                "29.2",
-                "the median of 32 rounds of bundles not notarized in the A/B, each beside ttybench's floor app launched alike, 1.6.0's 40.7 in the same session, [ab-F5b-128](ab-F5b-128.md#results)"
+                "59.0",
+                "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.0's 73.5 in the same session, past the budget for 1.6.0 alone, [startup-F5b-128](startup-F5b-128.md#results); 29.2 against 40.7 of bundles not notarized in the A/B, [ab-F5b-128](ab-F5b-128.md#results)"
               ]
             }
           },
@@ -1208,8 +1212,8 @@
                 "the median of 32 rounds of the notarized DMGs, 1.5.0's 335.9 in the same session, [startup-F5b-68](startup-F5b-68.md#results); 357.5 against 354.6 of bundles not notarized in the A/B"
               ],
               "1.6.1": [
-                "289.0",
-                "the median of 32 rounds of bundles not notarized in the A/B, 1.6.0's 302.1 in the same session"
+                "315.2",
+                "the median of 32 rounds of the notarized DMGs, 1.6.0's 329.0 in the same session, [startup-F5b-128](startup-F5b-128.md#results); 289.0 against 302.1 of bundles not notarized in the A/B"
               ]
             }
           }
