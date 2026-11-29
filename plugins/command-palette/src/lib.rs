@@ -63,6 +63,11 @@ const SESSIONS: &str = "command-palette.sessions";
 /// shows, as their listing, of the disks' time, fills them in.
 const FOLDERS_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// How many times it asks again after it opens, [`FOLDERS_AGAIN`] apart:
+/// five seconds, as long as a slow disk's listing takes; none after, as a
+/// switcher left open, behind another app too, costs nothing at rest.
+const FOLDERS_ASKS: u32 = 20;
+
 /// The starts of the names of a switcher's entries: a session's, of its
 /// id, a layout's, of its name, and a folder's, of its path.
 const SESSION: &str = "session:";
@@ -184,8 +189,10 @@ pub struct Palette {
     /// whose events it leaves, as the command may open it anew.
     closing: usize,
     /// The timer that asks for the switcher's folders again while it shows,
-    /// as their listing fills them in.
+    /// as their listing fills them in, and how many times it asked since
+    /// the switcher opened.
     folders_timer: Option<u64>,
+    folders_asked: u32,
 }
 
 /// What an open palette lists: the commands, or the themes of an
@@ -593,6 +600,7 @@ impl Palette {
         }
         let entries = session_entries(cx)?;
         self.show(cx, Mode::Sessions, entries)?;
+        self.folders_asked = 0;
         if self.open.is_some() && self.folders_timer.is_none() {
             self.folders_timer = Some(cx.start_timer(FOLDERS_AGAIN, true)?);
         }
@@ -601,13 +609,15 @@ impl Palette {
 
     /// Of the sessions' switcher that shows, its list anew, as the folders
     /// come of their listing, which takes the disks' time: its text as
-    /// typed, its selection on the same entry; of none that shows, the
-    /// timer that asks stops.
+    /// typed, its selection on the same entry; of none that shows, or once
+    /// it asked [`FOLDERS_ASKS`] times, the timer that asks stops.
     fn refresh_sessions(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
-        if !self
-            .open
-            .as_ref()
-            .is_some_and(|open| open.mode == Mode::Sessions)
+        self.folders_asked += 1;
+        if self.folders_asked > FOLDERS_ASKS
+            || !self
+                .open
+                .as_ref()
+                .is_some_and(|open| open.mode == Mode::Sessions)
         {
             if let Some(timer) = self.folders_timer.take() {
                 cx.cancel_timer(timer)?;
