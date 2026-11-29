@@ -159,6 +159,15 @@ impl Backend {
 
     /// `window`, which left full screen to hide, hid: once none is left,
     /// what waited for them runs, in its order.
+    /// Posts the launch's end to the application on the run loop's next
+    /// turn, once this one has committed the first windows to the window
+    /// server, so that what no first window needs comes after they show.
+    pub(crate) fn post_launched(&self) {
+        let _ = timer::start_posting(self.shared.clone(), std::time::Instant::now(), || {
+            Pending::Launched
+        });
+    }
+
     pub(crate) fn left_full_screen(&mut self, window: WindowId) {
         let waiting = self.full_screen.left(window);
         self.run_after_full_screen(waiting);

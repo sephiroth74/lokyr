@@ -568,6 +568,8 @@ struct ThemeFiles {
     /// The timer of the loading, which waits for the changes that come
     /// together.
     reading: Option<TimerId>,
+    /// The paths whose watches wait for the launch's end.
+    waiting: Option<Vec<PathBuf>>,
 }
 
 impl ThemeFiles {
@@ -1909,7 +1911,13 @@ impl<B: Backend> App<B> {
         });
         paths.sort();
         paths.dedup();
-        self.theme_files.watch(platform, paths);
+        // The watches at the launch's end, after the first windows show.
+        if self.launching {
+            self.theme_files.waiting = Some(paths);
+        } else {
+            self.theme_files.waiting = None;
+            self.theme_files.watch(platform, paths);
+        }
         if let Some(error) = errors.into_iter().next() {
             if let Some((_, kept)) = &mut self.theme_colors {
                 *kept = part_colors;
@@ -5475,6 +5483,10 @@ impl<B: Backend> App<B> {
     fn end_launch(&mut self, platform: &mut dyn Platform) {
         self.launching = false;
         self.set_menu(platform);
+        if let Some(paths) = self.theme_files.waiting.take() {
+            self.theme_files.watch(platform, paths);
+        }
+        self.watch_installed_at_launch(platform);
         self.show_icon(platform);
         // The benches leave the user's global keys to the user's Lokyr.
         if !self.benched {

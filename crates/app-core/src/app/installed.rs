@@ -323,10 +323,25 @@ impl<B: Backend> App<B> {
             changed: Arc::default(),
             reading: None,
         };
-        file.watch(platform);
+        // The watches at the launch's end, after the first windows show.
+        if !self.launching {
+            file.watch(platform);
+        }
         self.permissions_file = Some(file);
-        self.watch_installed(platform, &installed);
+        if !self.launching {
+            self.watch_installed(platform, &installed);
+        }
         self.apply_installed(platform, &installed);
+    }
+
+    /// Starts the watches of the installed plugins that their adding left
+    /// to the launch's end: the decisions, the lockfile and the store.
+    pub(super) fn watch_installed_at_launch(&mut self, platform: &dyn Platform) {
+        let Some(installed) = self.installed.clone() else {
+            return;
+        };
+        self.watch_permissions(platform);
+        self.watch_installed(platform, &installed);
     }
 
     /// Takes the lockfile again, as a burst of changes of the installed
