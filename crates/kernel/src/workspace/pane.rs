@@ -1310,9 +1310,10 @@ impl Pane {
         self.command_started.is_some()
     }
 
-    /// The working directory that the shell told last, by OSC 7, if it is
-    /// of this machine, whose name is `host`, and a directory there: where
-    /// the shell works, as a program in its foreground, as ssh, may not.
+    /// The working directory that the terminal's output told last, by OSC
+    /// 7, if it is of this machine, whose name is `host`, and a directory
+    /// there. Any output may print it, a remote host's or a file's too: its
+    /// shell's, or not.
     pub fn told_directory(&self, host: &str) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         let told = session.lock().working_directory().cloned()?;
@@ -1320,6 +1321,25 @@ impl Pane {
             return None;
         }
         Some(PathBuf::from(told.path)).filter(|path| path.is_dir())
+    }
+
+    /// The directory that a pane opened from it starts in, or that its
+    /// window keeps for it: the one that its output told last, by OSC 7,
+    /// of this machine, whose name is `host`, where it is the directory
+    /// that its shell works in, as the system tells it, of the path that
+    /// the shell told; else the one that the program in its foreground
+    /// works in, or its shell, as the system tells them. A directory that
+    /// output told otherwise, as a remote host or a file may print any, is
+    /// never taken, as the new pane's programs would run in it.
+    pub fn new_pane_directory(&self, host: &str) -> Option<PathBuf> {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        let shell = session.session_directory();
+        if let (Some(told), Some(shell)) = (self.told_directory(host), &shell)
+            && same_directory(&told, shell)
+        {
+            return Some(told);
+        }
+        session.foreground_directory().or(shell)
     }
 
     /// Selects the scrollback and the screen, whole.
@@ -1787,6 +1807,18 @@ impl Machine {
     fn is_local(&mut self, host: &str) -> bool {
         let name = self.0.get_or_insert_with(lokyr_pty::host_name);
         lokyr_plugin_sdk::host::is_local_host(host, name)
+    }
+}
+
+/// Whether `one` and `other` are the same directory, of the same device and
+/// inode, as a path through a link and the one that it leads to are.
+fn same_directory(one: &std::path::Path, other: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(one), std::fs::metadata(other)) {
+        (Ok(one), Ok(other)) => {
+            one.is_dir() && (one.dev(), one.ino()) == (other.dev(), other.ino())
+        }
+        _ => false,
     }
 }
 

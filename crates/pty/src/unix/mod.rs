@@ -283,6 +283,22 @@ impl Pty {
         working_directory(self.foreground_process_group()?)
     }
 
+    /// The working directory of the terminal's session, as the system
+    /// tells it: its first process's, or, where that one's cannot be read,
+    /// as a `login` of another user's, the first of the terminal's other
+    /// processes' that can be, by their ids, as the shell that `login`
+    /// runs; none once they ended. A look at the terminal's processes, some
+    /// microseconds.
+    pub fn session_directory(&self) -> Option<PathBuf> {
+        working_directory(self.pid).or_else(|| {
+            let mut processes = terminal_processes(&self.tty);
+            processes.sort_by_key(|process| process.id);
+            processes
+                .into_iter()
+                .find_map(|process| working_directory(process.id))
+        })
+    }
+
     /// The names that the programs in the terminal's foreground go by, as
     /// a program that runs under another's name is told apart: of each
     /// process of the foreground's group, the group's first first, then by

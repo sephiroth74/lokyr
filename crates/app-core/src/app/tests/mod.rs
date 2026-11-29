@@ -1305,23 +1305,15 @@ fn the_first_window_starts_where_start_directory_says() {
     let _ = std::fs::remove_dir_all(base);
 }
 
-#[test]
-fn a_split_starts_in_the_directory_that_its_pane_s_shell_told() {
-    let base = real_directory("told-directory");
-    let told = base.join("told");
-    std::fs::create_dir(&told).unwrap();
-    let home = std::env::home_dir().unwrap().display().to_string();
-    // The first pane's shell tells, by OSC 7, a directory that its program,
-    // `sleep`, does not work in; each pane tells where it started.
-    let script = format!(
-        "pwd; [ \"$PWD\" = {home:?} ] && printf '\\033]7;file://localhost%s\\007' {:?}; exec sleep 10",
-        told.display().to_string()
-    );
+/// The app of the default config, its window's pane running `script`
+/// after `pwd`, once that pane's output told a directory by OSC 7: the
+/// fake, the app, the window and its pane.
+fn told_by(script: &str) -> (Fake, App, WindowId, PaneId) {
     let mut fake = Fake::default();
-    let mut app = app(Config::default(), shell(&script));
+    let mut app = app(Config::default(), shell(&format!("pwd; {script}")));
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
-    assert_eq!(started_in(&mut fake, &mut app, window), home);
+    started_in(&mut fake, &mut app, window);
     let first = app
         .workspace
         .active_pane(app.windows[&window].window)
@@ -1329,22 +1321,80 @@ fn a_split_starts_in_the_directory_that_its_pane_s_shell_told() {
     run_until(&mut fake, &mut app, |_, app| {
         app.workspace
             .pane(first)
-            .and_then(|pane| pane.told_directory(&lokyr_pty::host_name()))
-            .is_some()
+            .and_then(Pane::terminal)
+            .is_some_and(|terminal| terminal.working_directory().is_some())
     });
+    (fake, app, window, first)
+}
+
+/// Splits `window`'s pane `first` to the right, and gives the directory
+/// that the new pane's shell started in, as its program works there.
+fn split_starts_in(fake: &mut Fake, app: &mut App, window: WindowId, first: PaneId) -> PathBuf {
     let mut right = Args::new();
     right.insert(
         "direction".to_owned(),
         lokyr_kernel::commands::Value::String("right".to_owned()),
     );
-    fake.send(&mut app, window, WindowEvent::Focused(true));
-    app.run(&mut fake, "splits.split", right);
-    // The new pane, of the keyboard, started there, its program working
-    // there.
-    run_until(&mut fake, &mut app, |_, app| {
+    fake.send(app, window, WindowEvent::Focused(true));
+    app.run(fake, "splits.split", right);
+    run_until(fake, app, |_, app| {
         app.workspace.active_pane(app.windows[&window].window) != Some(first)
-            && app.pane(window).working_directory().as_deref() == Some(told.as_path())
+            && app.pane(window).working_directory().is_some()
     });
+    app.pane(window).working_directory().unwrap()
+}
+
+#[test]
+fn a_split_starts_where_its_pane_s_shell_works_whatever_its_output_told() {
+    let base = real_directory("told-directory");
+    let told = base.join("told");
+    std::fs::create_dir(&told).unwrap();
+    let home = std::fs::canonicalize(std::env::home_dir().unwrap()).unwrap();
+    // A directory that the output tells, of this machine or of another
+    // host, where the shell does not work, as a file shown or a remote
+    // host may print: the split starts where the shell works, home.
+    for host in ["localhost", "elsewhere.example"] {
+        let script = format!(
+            "[ \"$PWD\" = {:?} ] && printf '\\033]7;file://{host}%s\\007' {:?}; exec sleep 10",
+            std::env::home_dir().unwrap().display().to_string(),
+            told.display().to_string()
+        );
+        let (mut fake, mut app, window, first) = told_by(&script);
+        let shown = app.workspace.pane(first).unwrap();
+        assert_eq!(
+            shown.new_pane_directory(&lokyr_pty::host_name()),
+            Some(home.clone()),
+            "{host}"
+        );
+        assert_eq!(
+            split_starts_in(&mut fake, &mut app, window, first),
+            home,
+            "{host}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn a_split_starts_in_the_directory_that_its_shell_told_where_it_works() {
+    let base = real_directory("told-link");
+    let (real, link) = (base.join("real"), base.join("link"));
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // The shell goes into the directory through a link, and tells that
+    // path: the one taken, the system finding the shell there.
+    let script = format!(
+        "[ \"$PWD\" = {:?} ] && cd {link:?} && printf '\\033]7;file://localhost%s\\007' \"$PWD\"; exec sleep 10",
+        std::env::home_dir().unwrap().display().to_string(),
+        link = link.display().to_string()
+    );
+    let (mut fake, mut app, window, first) = told_by(&script);
+    let shown = app.workspace.pane(first).unwrap();
+    assert_eq!(
+        shown.new_pane_directory(&lokyr_pty::host_name()),
+        Some(link.clone())
+    );
+    assert_eq!(split_starts_in(&mut fake, &mut app, window, first), real);
     let _ = std::fs::remove_dir_all(base);
 }
 

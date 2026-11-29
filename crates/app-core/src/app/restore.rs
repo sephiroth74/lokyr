@@ -83,16 +83,13 @@ impl<B: Backend> App<B> {
             let keeps_scrollback = self.config.app.restore_scrollback;
             let bound = self.config.scrollback.limit.bytes();
             let mut archives: Vec<(String, Vec<u8>)> = Vec::new();
-            // The directory that its shell told last, of this machine, as a
-            // new pane's; its program's otherwise.
+            // The directory that a new pane beside it would start in: its
+            // shell's of this machine, or its program's.
             let mut kept = Kept::of(
                 &self.workspace,
                 &shown,
                 front,
-                |pane| {
-                    pane.told_directory(&host)
-                        .or_else(|| pane.working_directory())
-                },
+                |pane| pane.new_pane_directory(&host),
                 |pane, index| {
                     if !keeps_scrollback {
                         return None;
