@@ -296,9 +296,7 @@ impl<B: Backend> App<B> {
             &shown,
             None,
             |pane| {
-                let path = pane
-                    .told_directory(&host)
-                    .or_else(|| pane.working_directory())?;
+                let path = pane.new_pane_directory(&host)?;
                 // Of `~` for the home directory, as a layout goes from one
                 // account to another.
                 Some(

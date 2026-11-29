@@ -506,6 +506,33 @@ fn the_program_in_the_foreground_has_its_directory() {
 }
 
 #[test]
+fn the_session_s_directory_is_its_shell_s_while_a_job_works_elsewhere() {
+    // The shell in a directory, then a job of its own group in another:
+    // the session's directory stays the shell's.
+    let bash = Program::command(
+        "/bin/bash",
+        [
+            "-c",
+            "cd /usr; stty -echo; echo ready; read line; set -m; (cd /tmp && sleep 30)",
+        ],
+    );
+    let pty = spawn(&Options::new(bash, "xterm-256color")).unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    output.until("ready");
+    let real = |path: &str| std::fs::canonicalize(path).unwrap();
+    let canonical =
+        |dir: Option<std::path::PathBuf>| dir.map(|dir| std::fs::canonicalize(dir).unwrap());
+    assert_eq!(canonical(pty.session_directory()), Some(real("/usr")));
+    pty.writer().unwrap().write_all(b"\n").unwrap();
+    let start = std::time::Instant::now();
+    while canonical(pty.foreground_directory()) != Some(real("/tmp")) {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(canonical(pty.session_directory()), Some(real("/usr")));
+}
+
+#[test]
 fn dropping_the_terminal_ends_its_readers_and_writers() {
     // A program that ignores SIGHUP and reads nothing, so that its input
     // fills up.

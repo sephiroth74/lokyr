@@ -182,13 +182,12 @@ impl Panes for Spawner<'_> {
     ) -> Pane {
         let new = match &self.config.window.new_directory {
             NewDirectory::Home => None,
-            // The directory that its shell told last, of this machine, as
-            // through ssh its program's is the client's; its program's
-            // otherwise.
-            NewDirectory::Inherit => near.and_then(|pane| {
-                pane.told_directory(&lokyr_pty::host_name())
-                    .or_else(|| pane.working_directory())
-            }),
+            // The directory that its shell told last, of this machine, where
+            // the system finds its shell there, as through ssh its program's
+            // is the client's; its program's otherwise.
+            NewDirectory::Inherit => {
+                near.and_then(|pane| pane.new_pane_directory(&lokyr_pty::host_name()))
+            }
             NewDirectory::Path(path) => config::expanded(path, std::env::home_dir().as_deref()),
         }
         .filter(|directory| directory.is_dir());
