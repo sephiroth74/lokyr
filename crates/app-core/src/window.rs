@@ -276,11 +276,12 @@ pub(crate) struct Window<B: Backend> {
     /// the program ended.
     pub(crate) directory: Option<PathBuf>,
     /// Whether the user resizes it, dragging its edge; when it drew last;
-    /// the grid's size that it drew last, its columns and rows; and until
-    /// when the label of its grid's size shows, after the grid changed.
+    /// the pane with the keyboard that it drew last and the size of that
+    /// pane's grid, its columns and rows; and until when the label of the
+    /// grid's size shows, after that pane's grid changed.
     pub(crate) live_resize: bool,
     pub(crate) drawn_at: Option<Instant>,
-    pub(crate) grid_drawn: Option<(u16, u16)>,
+    pub(crate) grid_drawn: Option<(PaneId, (u16, u16))>,
     pub(crate) size_label: Option<Instant>,
     pub(crate) pointer_areas: Vec<PointerArea>,
     /// The title that the platform shows, once the app gave one.

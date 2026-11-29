@@ -1029,15 +1029,28 @@ impl Workspace {
             if let Some(status) = happened.session {
                 pane.session_status = (!status.is_empty()).then_some(status);
             }
-            // The pane keeps its program's progress, which its tab shows.
-            if let Some(progress) = happened.events.iter().rev().find_map(|event| match event {
-                terminal::Event::Progress(progress) => Some(*progress),
-                _ => None,
-            }) {
+            // The pane keeps its program's progress, which its tab shows,
+            // until the command's end mark that follows it, or until the
+            // program leaves the foreground: a program stopped before it
+            // told its end, as a build's Ctrl-C, leaves none.
+            let told_at = happened
+                .events
+                .iter()
+                .rposition(|event| matches!(event, terminal::Event::Progress(_)));
+            if let Some(terminal::Event::Progress(progress)) =
+                told_at.map(|at| &happened.events[at])
+            {
                 pane.progress = match progress {
                     terminal::Progress::Remove => None,
-                    progress => Some(progress),
+                    progress => Some(*progress),
                 };
+            }
+            let ended_at = happened
+                .events
+                .iter()
+                .rposition(|event| matches!(event, terminal::Event::CommandEnded { .. }));
+            if pane.take_program_gone() || ended_at > told_at {
+                pane.progress = None;
             }
             // What its agent did: printed of its own, told a progress that
             // runs or turned its title's spinner, and asked for the user,
@@ -2199,21 +2212,26 @@ impl Workspace {
     /// Marks `pane` of a program other than a shell running in its
     /// foreground, or of none, and of whether it shows the alternate
     /// screen, as the app finds them: its tab runs one while any of its
-    /// panes does, and takes the alternate screen of its active pane's;
-    /// whether the pane is open.
+    /// panes does, and takes the alternate screen of its active pane's; a
+    /// program that leaves takes its session's status and its progress
+    /// away; whether the pane is open.
     pub fn set_pane_running(&mut self, pane: PaneId, running: bool, alternate: bool) -> bool {
         let Some(shown) = self.panes.get_mut(&pane) else {
             return false;
         };
         shown.set_running(running);
-        // A program's session's status goes with it.
-        let left = shown.program.0 && !running && shown.forget_session_status();
+        // A program's session's status and progress go with it.
+        let left = shown.program.0 && !running;
+        let forgot_status = left && shown.forget_session_status();
+        let forgot_progress = left && shown.progress.take().is_some();
         shown.program = (running, alternate);
         if let Some(tab) = self.tab_of.get(&pane).copied() {
             self.look_at_programs(tab);
-            if left {
-                let status = self.tab_status(tab);
-                self.mark(tab, |marks| marks.status = status);
+            if forgot_status || forgot_progress {
+                let (status, progress) = (self.tab_status(tab), self.tab_progress(tab));
+                self.mark(tab, |marks| {
+                    (marks.status, marks.progress) = (status, progress);
+                });
             }
         }
         true

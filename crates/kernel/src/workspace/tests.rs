@@ -1714,6 +1714,58 @@ fn a_pane_s_header_is_told_as_its_title_or_its_place_changes_and_not_of_the_same
 }
 
 #[test]
+fn a_program_s_progress_goes_as_it_leaves_the_foreground_however_it_ended() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(
+        "printf '\\033]9;4;1;40\\a'; read line; printf '\\033]9;4;1;60\\a'; read line",
+    ));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    // A program other than a shell tells a progress, then leaves of none
+    // told, as a build's Ctrl-C: its tab's progress goes at once.
+    workspace.set_pane_running(id, true, false);
+    collect_marks(&mut workspace, tab, |marks| {
+        marks.progress == Some(terminal::Progress::Set(40))
+    });
+    workspace.set_pane_running(id, false, false);
+    assert_eq!(workspace.tab(tab).unwrap().marks().progress, None);
+    // Its last progress in the output that the app takes after it left,
+    // with the shell's prompt: none either.
+    workspace.set_pane_running(id, true, false);
+    workspace.pane(id).unwrap().text("\n");
+    std::thread::sleep(Duration::from_millis(300));
+    workspace.set_pane_running(id, false, false);
+    let ids = workspace.pane_ids();
+    workspace.collect(&ids, Instant::now());
+    assert_eq!(workspace.pane(id).unwrap().progress(), None);
+    assert_eq!(workspace.tab(tab).unwrap().marks().progress, None);
+}
+
+#[test]
+fn a_command_s_progress_goes_at_its_end_mark_and_one_told_after_stays() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        "printf '\\033]133;A\\a$ \\033]133;B\\a\\033]133;C\\a\\033]9;4;3\\a'; read line; ",
+        "printf '\\033]133;D;130\\a\\033]133;A\\a$ \\033]133;B\\a'; read line; ",
+        "printf '\\033]133;C\\a\\033]133;D;0\\a\\033]9;4;1;20\\a'; read line",
+    )));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    collect_marks(&mut workspace, tab, |marks| {
+        marks.progress == Some(terminal::Progress::Indeterminate)
+    });
+    // The command ends of no end of its progress told: none at its mark.
+    workspace.pane(id).unwrap().text("\n");
+    collect_marks(&mut workspace, tab, |marks| marks.progress.is_none());
+    // A progress told after a command's end mark, as the shell's own,
+    // stays.
+    workspace.pane(id).unwrap().text("\n");
+    collect_marks(&mut workspace, tab, |marks| {
+        marks.progress == Some(terminal::Progress::Set(20))
+    });
+}
+
+#[test]
 fn a_tab_s_progress_goes_with_the_pane_that_told_it_and_comes_with_a_pane_moved_in() {
     let mut workspace = Workspace::new();
     let quiet = pane("read line");
