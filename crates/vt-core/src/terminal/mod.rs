@@ -459,9 +459,8 @@ pub struct Terminal {
     /// 133's `B` of its input, `C` of its commands, or how it draws its
     /// prompt again, `redraw`), so that a resize clears its prompt: one of
     /// `A` alone runs its commands of their output in its prompt's zone.
-    /// A prompt's start of no `redraw` that comes while a command runs, or
-    /// after a prompt that told neither its input nor a command, sets it
-    /// back, as a nested shell's, after `ssh` or `exec`, may tell its
+    /// A prompt's start of no `redraw` that comes while a command runs sets
+    /// it back, as a nested shell's, after `ssh` or `exec`, may tell its
     /// starts alone; until that shell tells more.
     prompts_told: bool,
     /// Whether a command that the shell marked with OSC 133's `C` runs, of

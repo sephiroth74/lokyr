@@ -4264,6 +4264,13 @@ fn a_shell_that_tells_its_commands_keeps_its_prompt_cleared() {
     term.feed("\x1b]133;A\x07$ ls");
     term.terminal.resize(5, 6);
     assert_eq!(term.screen(), ["$ ls", "out", "", "", "", ""]);
+    // Its prompt drawn again after the resize, of its start's mark again,
+    // which no nested shell drew: the next resize clears it too.
+    for columns in [10, 5] {
+        term.feed("\x1b]133;A\x07$ ls");
+        term.terminal.resize(columns, 6);
+        assert_eq!(term.screen(), ["$ ls", "out", "", "", "", ""], "{columns}");
+    }
     let mut term = prompted("A");
     term.feed("\r\n\x1b]133;A\x07left-right\r\n> \x1b]133;B\x07");
     term.terminal.resize(5, 6);
