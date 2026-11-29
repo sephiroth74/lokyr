@@ -253,12 +253,14 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) floating_close_hover: Option<PaneId>,
     /// Its panes' scroll bars, as its last frame laid them out; what it
     /// keeps of each between its frames; the bar under the pointer, if
-    /// one; the drag of a knob under way, if one is; and when the next
+    /// one; the drag of a knob under way, if one is; the press held over a
+    /// track, which pages toward the pointer, if one is; and when the next
     /// bar's fade starts, if one waits.
     pub(crate) bars: Vec<crate::app::scrollbars::Bar>,
     pub(crate) bars_kept: std::collections::BTreeMap<PaneId, crate::app::scrollbars::Kept>,
     pub(crate) bar_hover: Option<PaneId>,
     pub(crate) bar_drag: Option<crate::app::scrollbars::BarDrag>,
+    pub(crate) bar_paging: Option<crate::app::scrollbars::BarPaging>,
     pub(crate) bar_due: Option<Instant>,
     /// The cursor's pane, its grid's corner, its cells' size and its view's
     /// offset at the last frame, of which a move of the cursor's own slides.
@@ -487,6 +489,7 @@ impl<B: Backend> Window<B> {
             bars_kept: std::collections::BTreeMap::new(),
             bar_hover: None,
             bar_drag: None,
+            bar_paging: None,
             bar_due: None,
             cursor_steady: None,
             page: None,

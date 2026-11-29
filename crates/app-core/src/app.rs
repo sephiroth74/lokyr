@@ -801,6 +801,9 @@ pub struct App<B: Backend> {
     /// The timer of the start of the next fade of the panes' scroll bars,
     /// and when it fires, while one waits.
     bar_timer: Option<(TimerId, Instant)>,
+    /// The timer of the next page of a press held over a bar's track, and
+    /// its window, while one waits.
+    page_timer: Option<(TimerId, WindowId)>,
     /// Whether Command is held, as the last key told, while which the
     /// pointer's moves go to the plugins that subscribed to them.
     command_held: bool,
@@ -1202,6 +1205,7 @@ impl<B: Backend> App<B> {
             access_timer: None,
             scroll_timer: None,
             bar_timer: None,
+            page_timer: None,
             command_held: false,
             recording_keys: false,
             editing_text: false,
@@ -5746,6 +5750,10 @@ impl<B: Backend> App<B> {
             // The panes' scroll bars that showed a while fade.
             AppEvent::Timer(timer) if self.bar_timer.is_some_and(|(bar, _)| bar == timer) => {
                 self.bar_timer_fired(platform);
+            }
+            // A press held over a scroll bar's track pages again.
+            AppEvent::Timer(timer) if self.page_timer.is_some_and(|(page, _)| page == timer) => {
+                self.page_timer_fired(platform);
             }
             // A selection dragged past a window's edge scrolls its view.
             AppEvent::Timer(timer) if self.scroll_timer == Some(timer) => {

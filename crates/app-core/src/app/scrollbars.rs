@@ -33,6 +33,13 @@ pub(crate) const SHOW: Duration = Duration::from_millis(1000);
 /// How long its fade then takes.
 pub(crate) const FADE: Duration = Duration::from_millis(300);
 
+/// How long a press held over a bar's track waits before it pages again,
+/// as the system's scroll bars do.
+pub(crate) const PAGE_DELAY: Duration = Duration::from_millis(250);
+
+/// How often it pages then, until the knob reaches the pointer.
+pub(crate) const PAGE_EVERY: Duration = Duration::from_millis(50);
+
 /// When the bars show: never, as the view moves and the pointer comes over
 /// them, or always.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +79,16 @@ pub(crate) struct Kept {
 pub(crate) struct BarDrag {
     pane: PaneId,
     grab: f32,
+}
+
+/// A press held over a bar's track, which pages toward the pointer until
+/// the knob reaches it: its pane, whether it pages up, and where the
+/// pointer is, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BarPaging {
+    pane: PaneId,
+    up: bool,
+    at: Point,
 }
 
 /// What a frame's bars ask of the app: when the next one's fade starts, if
@@ -139,7 +156,6 @@ pub(super) fn settle<B: Backend>(
         if mode == Mode::Never || (viewport.alternate && mode == Mode::Overlay) {
             continue;
         }
-        let count = |rows: i64| u64::try_from(rows).unwrap_or(0);
         // The view's rows, each fold's placeholder one; the alternate
         // screen's, of no scrollback, its own alone.
         let (folded, above) = workspace
@@ -153,13 +169,11 @@ pub(super) fn settle<B: Backend>(
                 shown: u64::from(viewport.rows),
             }
         } else {
-            Rows {
-                total: (count(viewport.screen - viewport.oldest) + u64::from(viewport.rows))
-                    .saturating_sub(folded as u64),
-                top: count(viewport.top - viewport.oldest).saturating_sub(above as u64),
-                share,
-                shown: u64::from(viewport.rows),
-            }
+            view_rows(
+                (viewport.oldest, viewport.top, viewport.screen),
+                (viewport.rows, share),
+                (folded, above),
+            )
         };
         if !rows.scrolls() && mode == Mode::Overlay {
             continue;
@@ -222,6 +236,25 @@ pub(super) fn settle<B: Backend>(
     *bars = laid;
     *bar_due = settled.due;
     settled
+}
+
+/// The rows that a bar moves through, of a view of `shown` rows from the
+/// row numbered `top`, scrolled `share` of a row past it, between the
+/// oldest row's number and the screen's first's, of the folds that it
+/// shows, how many rows they hold and how many of those lie above the
+/// view, each fold's placeholder one.
+fn view_rows(
+    (oldest, top, screen): (i64, i64, i64),
+    (shown, share): (u16, f32),
+    (folded, above): (usize, usize),
+) -> Rows {
+    let count = |rows: i64| u64::try_from(rows).unwrap_or(0);
+    Rows {
+        total: (count(screen - oldest) + u64::from(shown)).saturating_sub(folded as u64),
+        top: count(top - oldest).saturating_sub(above as u64),
+        share,
+        shown: u64::from(shown),
+    }
 }
 
 /// The shapes of `bars`, in `tokens`' colors, on a display of `scale`.
@@ -299,8 +332,9 @@ impl<B: Backend> App<B> {
     /// its track, pages toward the press, or jumps there, the knob's middle
     /// at the press, which the drag then holds, as the system's settings
     /// say, Option the other way; by pixels, the view glides a page, or
-    /// there; a bar of no rows to move through takes it, of nothing.
-    /// Whether a bar took it.
+    /// there; a page held pages again after a while, until the knob
+    /// reaches the pointer; a bar of no rows to move through takes it, of
+    /// nothing. Whether a bar took it.
     pub(super) fn bar_button(
         &mut self,
         platform: &mut dyn Platform,
@@ -316,12 +350,17 @@ impl<B: Backend> App<B> {
             return false;
         };
         if !pressed {
-            let Some(drag) = state.bar_drag.take() else {
-                return false;
+            let held = match (state.bar_drag.take(), state.bar_paging.take()) {
+                (Some(drag), _) => drag.pane,
+                (None, Some(paging)) => paging.pane,
+                (None, None) => return false,
             };
-            state.bars_kept.entry(drag.pane).or_default().moved = Some(Instant::now());
+            state.bars_kept.entry(held).or_default().moved = Some(Instant::now());
             state.pointer_held = None;
             platform.hold_pointer(window, None);
+            if let Some((timer, _)) = self.page_timer.take() {
+                platform.cancel_timer(timer);
+            }
             platform.request_frame(window);
             return true;
         }
@@ -369,14 +408,20 @@ impl<B: Backend> App<B> {
             }
             y - top
         } else {
+            // A page toward the press, and, while it is held, more after a
+            // while, until the knob reaches it.
             let up = y < knob.y as f32;
-            if by_pixels {
-                // Far fewer rows than an `f64` holds exactly.
-                let page = bar.rows.shown as f64;
-                self.glide(platform, window, bar.pane, if up { page } else { -page });
-            } else if let Some(pane) = self.workspace.pane(bar.pane) {
-                pane.scroll(if up { Scroll::PageUp } else { Scroll::PageDown });
+            self.bar_page(platform, window, bar.pane, up);
+            if let Some(state) = self.windows.get_mut(&window) {
+                state.bar_paging = Some(BarPaging {
+                    pane: bar.pane,
+                    up,
+                    at: position,
+                });
+                state.pointer_held = Some(PointerShape::Arrow);
             }
+            platform.hold_pointer(window, Some(PointerShape::Arrow));
+            self.page_again_at(platform, window, Instant::now() + PAGE_DELAY);
             platform.request_frame(window);
             return true;
         };
@@ -395,7 +440,8 @@ impl<B: Backend> App<B> {
     /// The pointer moved to `position` over `window` in a knob's drag: the
     /// view goes to the row that the knob's place gives, or, by pixels, to
     /// its place, of a share of a row too; at the track's last, to the
-    /// screen. Whether a drag was under way.
+    /// screen; a held page follows it. Whether a drag or a page was under
+    /// way.
     pub(super) fn bar_dragged(
         &mut self,
         platform: &mut dyn Platform,
@@ -405,6 +451,17 @@ impl<B: Backend> App<B> {
         let Some(scale) = platform.window_size(window).map(|size| size.scale as f32) else {
             return false;
         };
+        // A held page follows the pointer along the track, and pages again
+        // toward it, if it had stopped.
+        if let Some(state) = self.windows.get_mut(&window)
+            && let Some(paging) = &mut state.bar_paging
+        {
+            paging.at = position;
+            if self.page_timer.is_none() && self.pages_again(platform, window) {
+                self.page_again_at(platform, window, Instant::now() + PAGE_EVERY);
+            }
+            return true;
+        }
         let Some(state) = self.windows.get(&window) else {
             return false;
         };
@@ -436,6 +493,118 @@ impl<B: Backend> App<B> {
         }
         platform.request_frame(window);
         true
+    }
+
+    /// Moves the view of `pane`, of `window`, a page up or down: by pixels,
+    /// a glide.
+    fn bar_page(&mut self, platform: &mut dyn Platform, window: WindowId, pane: PaneId, up: bool) {
+        if self.bar_by_pixels(pane) {
+            let Some(rows) = self
+                .workspace
+                .pane(pane)
+                .and_then(lokyr_kernel::workspace::Pane::viewport)
+                .map(|viewport| f64::from(viewport.rows))
+            else {
+                return;
+            };
+            self.glide(platform, window, pane, if up { rows } else { -rows });
+        } else if let Some(shown) = self.workspace.pane(pane) {
+            shown.scroll(if up { Scroll::PageUp } else { Scroll::PageDown });
+        }
+    }
+
+    /// Starts the timer of the next page of the press held over a bar's
+    /// track in `window`, at `at`.
+    fn page_again_at(&mut self, platform: &mut dyn Platform, window: WindowId, at: Instant) {
+        if let Some((timer, _)) = self.page_timer.take() {
+            platform.cancel_timer(timer);
+        }
+        self.page_timer = Some((platform.start_timer(at), window));
+    }
+
+    /// Whether the press held over a bar's track in `window` pages again:
+    /// while the pointer is over the bar, past the knob toward the page, of
+    /// the view's place now, or where its glide takes it, and the view not
+    /// at its end that way.
+    fn pages_again(&self, platform: &dyn Platform, window: WindowId) -> bool {
+        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+            return false;
+        };
+        let Some(state) = self.windows.get(&window) else {
+            return false;
+        };
+        let Some(paging) = state.bar_paging else {
+            return false;
+        };
+        let (Some(bar), Some(pane)) = (
+            state.bars.iter().find(|bar| bar.pane == paging.pane),
+            self.workspace.pane(paging.pane),
+        ) else {
+            return false;
+        };
+        let (Some(viewport), Some((oldest, screen))) = (pane.viewport(), pane.row_ends()) else {
+            return false;
+        };
+        if viewport.alternate || !holds(bar.area, paging.at, scale) {
+            return false;
+        }
+        // The view's place as the terminal has it now, which the pages
+        // before moved, whether a frame drew them yet or not.
+        let (top, share) = pane
+            .scrolled_place()
+            .map_or((screen, 0.0), |(origin, share)| (origin.top, share));
+        let mut rows = view_rows(
+            (oldest, top, screen),
+            (viewport.rows, share),
+            pane.snapshot().folded(),
+        );
+        // Where a glide of the view takes it.
+        if let Some(glide) = state
+            .mouse
+            .glide
+            .as_ref()
+            .filter(|glide| glide.pane == paging.pane)
+        {
+            // Far fewer rows than an `f64` holds exactly.
+            let place = (glide.end() - oldest as f64).clamp(0.0, rows.last_top() as f64);
+            rows.top = place.floor() as u64;
+            rows.share = (place - place.floor()) as f32;
+        }
+        if !rows.scrolls() {
+            return false;
+        }
+        let at_end = if paging.up {
+            rows.top == 0 && rows.share == 0.0
+        } else {
+            rows.top >= rows.last_top()
+        };
+        let scale = scale as f32;
+        let knob = scrollbar::knob(bar.area, rows, true, scale);
+        let y = paging.at.y as f32 * scale;
+        let beyond = if paging.up {
+            y < knob.y as f32
+        } else {
+            y >= (knob.y + knob.height as i32) as f32
+        };
+        beyond && !at_end
+    }
+
+    /// The timer of the next page of a press held over a bar's track fired:
+    /// a page toward the pointer, and the next one's timer, until the knob
+    /// reaches it.
+    pub(super) fn page_timer_fired(&mut self, platform: &mut dyn Platform) {
+        let Some((_, window)) = self.page_timer.take() else {
+            return;
+        };
+        if !self.pages_again(platform, window) {
+            return;
+        }
+        let Some(paging) = self.windows.get(&window).and_then(|state| state.bar_paging) else {
+            return;
+        };
+        self.bar_page(platform, window, paging.pane, paging.up);
+        self.page_again_at(platform, window, Instant::now() + PAGE_EVERY);
+        platform.request_frame(window);
     }
 
     /// The pointer moved to `position` over `window`, or left its areas of

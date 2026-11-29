@@ -7,7 +7,7 @@ use lokyr_ui_core::scrollbar;
 
 use super::panels::frames;
 use super::*;
-use crate::app::scrollbars::{Bar, FADE, SHOW};
+use crate::app::scrollbars::{Bar, FADE, PAGE_DELAY, SHOW};
 
 /// A program of 200 lines past the screen, then a prompt that waits.
 fn lines() -> Program {
@@ -761,4 +761,153 @@ fn a_change_of_the_system_s_bars_lays_the_panes_out_anew() {
             "overlay {overlay}"
         );
     }
+}
+
+/// Fires the timer of the next page of a press held over a bar's track,
+/// as its time comes, then draws; whether one waited.
+fn page_again(fake: &mut Fake, app: &mut App, window: WindowId) -> bool {
+    let Some((timer, _)) = app.page_timer else {
+        return false;
+    };
+    let (_, at) = fake
+        .timers()
+        .find(|&(waiting, _)| waiting == timer)
+        .expect("the page's timer");
+    fake.fire_timers(app, at);
+    frames(fake, app, window);
+    true
+}
+
+/// The point over the middle of the bar's track, across, at `y` pixels.
+fn on_track(fake: &Fake, app: &App, window: WindowId, y: f32) -> Point {
+    let shown = bar(app, window).unwrap();
+    point(
+        fake,
+        window,
+        (shown.area.x as f32 + shown.area.width as f32 / 2.0, y),
+    )
+}
+
+/// Whether the bar's wide knob, as the last frame drew it, lies under `y`
+/// pixels.
+fn knob_under(fake: &Fake, app: &App, window: WindowId, y: f32) -> bool {
+    let shown = bar(app, window).unwrap();
+    let knob = scrollbar::knob(shown.area, shown.rows, true, scale(fake, window) as f32);
+    (knob.y as f32..(knob.y + knob.height as i32) as f32).contains(&y)
+}
+
+#[test]
+fn a_press_held_on_the_track_pages_until_the_knob_reaches_it() {
+    let (mut fake, mut app, window) = started_bars(always());
+    let none = Modifiers::NONE;
+    let shown = bar(&app, window).unwrap();
+    // A quarter down the track, above the knob at the screen, which a
+    // page leaves below it.
+    let middle = shown.area.y as f32 + shown.area.height as f32 / 4.0;
+    assert!(!knob_under(&fake, &app, window, middle));
+    let held = on_track(&fake, &app, window, middle);
+    let (screen, ..) = view(&app, window);
+    fake.send(&mut app, window, click(true, held, none, 1));
+    frames(&mut fake, &mut app, window);
+    // A page at once, then more while it is held, after a while.
+    let (first, ..) = view(&app, window);
+    assert!(first < screen);
+    let (_, due) = fake
+        .timers()
+        .find(|&(timer, _)| Some(timer) == app.page_timer.map(|(timer, _)| timer))
+        .expect("the next page's timer");
+    assert!(due >= Instant::now() + PAGE_DELAY - Duration::from_millis(100));
+    let mut pages = 0;
+    while page_again(&mut fake, &mut app, window) {
+        pages += 1;
+        assert!(pages < 20, "the pages end");
+    }
+    // Pages until the knob lies under the pointer, then none: the view
+    // stays there, short of the oldest row.
+    let (top, oldest, _) = view(&app, window);
+    assert!(top < first && top > oldest, "{top} {first} {oldest}");
+    assert!(knob_under(&fake, &app, window, middle));
+    // The pointer held further up, near the track's top: the pages go on,
+    // to the oldest row.
+    let near_top = on_track(&fake, &app, window, shown.area.y as f32 + 4.0);
+    fake.send(&mut app, window, moved(near_top, none));
+    while page_again(&mut fake, &mut app, window) {
+        pages += 1;
+        assert!(pages < 40, "the pages end");
+    }
+    let (top, oldest, _) = view(&app, window);
+    assert_eq!(top, oldest);
+    fake.send(&mut app, window, click(false, near_top, none, 1));
+    assert!(app.page_timer.is_none());
+    assert!(app.windows[&window].bar_paging.is_none());
+}
+
+#[test]
+fn a_press_released_on_the_track_pages_once() {
+    let (mut fake, mut app, window) = started_bars(always());
+    let none = Modifiers::NONE;
+    let shown = bar(&app, window).unwrap();
+    let held = on_track(&fake, &app, window, shown.area.y as f32 + 4.0);
+    fake.send(&mut app, window, click(true, held, none, 1));
+    frames(&mut fake, &mut app, window);
+    let paged = view(&app, window);
+    fake.send(&mut app, window, click(false, held, none, 1));
+    assert!(app.page_timer.is_none());
+    fake.fire_timers(&mut app, Instant::now() + PAGE_DELAY * 4);
+    frames(&mut fake, &mut app, window);
+    assert_eq!(view(&app, window), paged);
+}
+
+#[test]
+fn a_press_held_on_the_track_pauses_off_the_bar() {
+    let (mut fake, mut app, window) = started_bars(always());
+    let none = Modifiers::NONE;
+    let shown = bar(&app, window).unwrap();
+    let held = on_track(&fake, &app, window, shown.area.y as f32 + 4.0);
+    fake.send(&mut app, window, click(true, held, none, 1));
+    frames(&mut fake, &mut app, window);
+    // Over the pane, beside the bar: no page more.
+    let beside = Point {
+        x: f64::from(shown.area.x) / scale(&fake, window) - 20.0,
+        ..held
+    };
+    fake.send(&mut app, window, moved(beside, none));
+    let paged = view(&app, window);
+    assert!(page_again(&mut fake, &mut app, window));
+    assert_eq!(view(&app, window), paged);
+    assert!(app.page_timer.is_none());
+    // Back over the track, the pages go on.
+    fake.send(&mut app, window, moved(held, none));
+    assert!(page_again(&mut fake, &mut app, window));
+    assert!(view(&app, window).0 < paged.0);
+    fake.send(&mut app, window, click(false, held, none, 1));
+}
+
+#[test]
+fn by_pixels_a_press_held_on_the_track_glides_until_the_knob_reaches_it() {
+    let mut config = smooth();
+    config.window.scrollbar = lokyr_kernel::config::Scrollbar::Always;
+    let (mut fake, mut app, window) = started_bars(config);
+    let none = Modifiers::NONE;
+    let shown = bar(&app, window).unwrap();
+    // A quarter down the track, which a page's glide leaves above the knob.
+    let middle = shown.area.y as f32 + shown.area.height as f32 / 4.0;
+    let held = on_track(&fake, &app, window, middle);
+    fake.send(&mut app, window, click(true, held, none, 1));
+    // Pages that glide, of none past where the knob reaches the pointer,
+    // however far the glides went yet.
+    let mut pages = 0;
+    while page_again(&mut fake, &mut app, window) {
+        pages += 1;
+        assert!(pages < 20, "the pages end");
+    }
+    assert!(pages > 0);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.windows[&window].mouse.glide.is_none()
+    });
+    frames(&mut fake, &mut app, window);
+    assert!(knob_under(&fake, &app, window, middle));
+    let (top, oldest, _) = view(&app, window);
+    assert!(top > oldest);
+    fake.send(&mut app, window, click(false, held, none, 1));
 }
