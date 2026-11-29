@@ -65,6 +65,7 @@ struct App {
     clipboard: Board,
     images: Blank,
     config: lokyr_kernel::config::Config,
+    folders: lokyr_kernel::session_folders::Cache,
 }
 
 impl App {
@@ -76,6 +77,7 @@ impl App {
             clipboard: Board(Some("before".to_owned())),
             images: Blank(0),
             config: lokyr_kernel::config::Config::default(),
+            folders: lokyr_kernel::session_folders::Cache::default(),
         }
     }
 
@@ -97,6 +99,7 @@ impl App {
             fonts: &host::Fonts::default,
             font_styles: &|_| Vec::new(),
             layouts: &Vec::new,
+            session_folders: &self.folders,
             menu_bar: &Vec::new,
             plugins: &[],
             config: &self.config,

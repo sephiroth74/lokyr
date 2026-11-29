@@ -297,9 +297,20 @@ pub fn without_sessions(
     recent: Vec<String>,
     sessions: &[&str],
 ) -> (Vec<String>, Vec<String>) {
-    let real = |folder: &str| {
+    without_sessions_of(configured, recent, sessions, |folder| {
         std::fs::canonicalize(folder).unwrap_or_else(|_| std::path::PathBuf::from(folder))
-    };
+    })
+}
+
+/// [`without_sessions`], of the real path of each folder as `real` tells
+/// it, as of a folder of a volume that may not answer, which its own path
+/// stands for.
+pub fn without_sessions_of(
+    configured: Vec<String>,
+    recent: Vec<String>,
+    sessions: &[&str],
+    real: impl Fn(&str) -> std::path::PathBuf,
+) -> (Vec<String>, Vec<String>) {
     let mut seen: Vec<std::path::PathBuf> = sessions.iter().map(|folder| real(folder)).collect();
     let mut keep = |folders: Vec<String>| -> Vec<String> {
         folders

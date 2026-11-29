@@ -38,6 +38,26 @@ pub fn may_wait(path: &Path) -> bool {
     may_wait_in(path, &mounts())
 }
 
+/// The system's mounts as they were read once, for the looks at many paths
+/// that [`may_wait`] would read the table for each.
+#[derive(Clone, Debug, Default)]
+pub struct Volumes {
+    mounts: Vec<Mount>,
+}
+
+impl Volumes {
+    /// The system's mounts now, read without waiting for any.
+    pub fn now() -> Self {
+        Self { mounts: mounts() }
+    }
+
+    /// Whether `path`, absolute, is on a volume whose file system may not
+    /// answer, as [`may_wait`] tells, of these mounts.
+    pub fn may_wait(&self, path: &Path) -> bool {
+        may_wait_in(path, &self.mounts)
+    }
+}
+
 /// Whether `path` is on a mount of `mounts` that may not answer: the
 /// deepest that holds it.
 fn may_wait_in(path: &Path, mounts: &[Mount]) -> bool {

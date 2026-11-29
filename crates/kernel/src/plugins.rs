@@ -601,6 +601,9 @@ pub struct Context<'a> {
     /// The names of the layouts of the config's folder, which the sessions'
     /// switcher lists, in their order.
     pub layouts: &'a dyn Fn() -> Vec<String>,
+    /// The folders that the sessions' switcher lists, as a thread of their
+    /// own lists them.
+    pub session_folders: &'a crate::session_folders::Cache,
     /// The items that the plugins added to the menu bar, as the menu bar
     /// shows them now: titled, of their keys, enabled and ticked.
     pub menu_bar: &'a dyn Fn() -> Vec<host::MenuBarItem>,
@@ -6841,30 +6844,25 @@ impl Host<'_, '_> {
                     error: self.context.config_error.cloned(),
                 })
             }
-            // The config's folders, and the recent ones that are there still.
+            // The config's folders, and the recent ones that are there
+            // still, as the cache's thread last listed them, the disks read
+            // off the main thread.
             Asked::SessionFolders => {
                 let home = std::env::home_dir();
-                let configured = crate::session_folders::listed(
-                    &self.context.config.sessions.folders,
-                    home.as_deref(),
-                )
-                .into_iter()
-                .map(|folder| folder.to_string_lossy().into_owned())
-                .collect();
                 let workspace = &self.context.workspace;
-                let recent = workspace
-                    .recent_folders()
-                    .iter()
-                    .filter(|folder| std::path::Path::new(folder).is_dir())
-                    .cloned()
-                    .collect();
-                let sessions: Vec<&str> = workspace
-                    .sessions()
-                    .into_iter()
-                    .filter_map(crate::workspace::Session::folder)
-                    .collect();
-                let (configured, recent) =
-                    crate::session_folders::without_sessions(configured, recent, &sessions);
+                let asked = crate::session_folders::Asked {
+                    patterns: self.context.config.sessions.folders.clone(),
+                    home: home.clone(),
+                    recent: workspace.recent_folders().to_vec(),
+                    sessions: workspace
+                        .sessions()
+                        .into_iter()
+                        .filter_map(crate::workspace::Session::folder)
+                        .map(str::to_owned)
+                        .collect(),
+                };
+                let crate::session_folders::Folders { configured, recent } =
+                    self.context.session_folders.folders(&asked);
                 Response::SessionFolders(host::SessionFolders {
                     configured,
                     recent,
