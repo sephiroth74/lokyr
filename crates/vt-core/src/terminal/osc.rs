@@ -241,7 +241,11 @@ impl Terminal {
     /// next is in that zone. `A`'s `redraw` option tells what the shell
     /// draws again of its prompt on a resize, until another `A` tells
     /// otherwise: `1`, the whole prompt, as by default; `last`, its last
-    /// line; `0`, nothing. `P;k=r` starts a right prompt, of the prompt's
+    /// line; `0`, nothing. An `A` of no `redraw` that comes while a command
+    /// runs, or after a prompt that told neither its input nor a command,
+    /// is taken for a nested shell's, which may tell its prompts' starts
+    /// alone: a resize clears none of its prompts until it tells more.
+    /// `P;k=r` starts a right prompt, of the prompt's
     /// zone, which the `B` after it ends without marking the input again;
     /// `P`'s other kinds change nothing.
     ///
@@ -310,9 +314,23 @@ impl Terminal {
         if kind == b"A" {
             self.drop_statuses_at_prompt();
         }
+        // A prompt's start while a command runs, or after a prompt that
+        // told neither its input nor a command, may be of a nested shell,
+        // after `ssh` or `exec`, that tells its starts alone: its commands
+        // print in its prompt's zone, which a resize would clear, until it
+        // tells more, a `redraw` of this mark too.
+        let nested = kind == b"A" && (self.command_running || self.zone == Semantic::Prompt);
+        match kind {
+            b"C" => self.command_running = true,
+            b"A" | b"D" => self.command_running = false,
+            _ => {}
+        }
         self.zone = match kind {
             b"A" => {
                 self.take_prompt_options(fields.clone());
+                if nested {
+                    self.prompts_told = false;
+                }
                 for option in fields {
                     self.redraw = match option.strip_prefix(b"redraw=") {
                         Some(b"1") => Redraw::Whole,

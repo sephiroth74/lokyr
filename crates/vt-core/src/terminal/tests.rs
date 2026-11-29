@@ -4216,6 +4216,62 @@ fn a_shell_of_a_alone_keeps_a_running_command_s_output_through_a_resize() {
 }
 
 #[test]
+fn a_nested_shell_of_a_alone_keeps_its_commands_output_through_a_resize() {
+    // A shell of the whole integration runs `ssh`, whose host's shell
+    // marks its prompts' starts alone: its first command and the next keep
+    // their output through a resize, as they print in its prompt's zone.
+    let mut term = Term::new(20, 8);
+    term.feed("\x1b]133;A\x07local$ \x1b]133;B\x07ssh host\x1b]133;C\x07\r\n");
+    term.feed("\x1b]133;A\x07remote$ make\r\nbuilding-one\r\nbuilding-two");
+    term.terminal.resize(10, 8);
+    let shown = term.screen().concat();
+    assert!(shown.contains("building-two"), "{shown}");
+    term.feed("\r\n\x1b]133;A\x07remote$ ls\r\nfile-a file-b");
+    term.terminal.resize(20, 8);
+    let shown = term.screen().concat();
+    assert!(
+        shown.contains("building-two") && shown.contains("file-a file-b"),
+        "{shown}"
+    );
+    // The host's shell ends; the local one's prompt, which tells its
+    // input, clears again.
+    term.feed("\r\n\x1b]133;D;0\x07\x1b]133;A\x07local$ \x1b]133;B\x07ls");
+    term.terminal.resize(10, 8);
+    let shown = term.screen();
+    assert!(!shown.concat().contains("local$ ls"), "{shown:?}");
+    assert!(shown.concat().contains("file-a"), "{shown:?}");
+    // The same of `exec`, whose shell never tells the command's end.
+    let mut term = Term::new(20, 6);
+    term.feed("\x1b]133;A;redraw=1\x07$ \x1b]133;B\x07exec sh\x1b]133;C\x07\r\n");
+    term.feed("\x1b]133;A\x07sh$ make\r\nbuilding");
+    term.terminal.resize(10, 6);
+    assert!(term.screen().concat().contains("building"));
+    // A nested shell's mark of how it draws its prompt again tells it.
+    term.feed("\r\n\x1b]133;A;redraw=last\x07sh$ ls");
+    term.terminal.resize(20, 6);
+    let shown = term.screen();
+    assert!(shown.concat().contains("building"), "{shown:?}");
+    assert!(!shown.concat().contains("sh$ ls"), "{shown:?}");
+}
+
+#[test]
+fn a_shell_that_tells_its_commands_keeps_its_prompt_cleared() {
+    // A prompt's start after the command's end, of a shell that tells no
+    // input, and one drawn again over the input that the shell told, as
+    // an interrupt at the prompt does: their prompts clear.
+    let mut term = Term::new(10, 6);
+    term.feed("\x1b]133;A\x07$ ls\x1b]133;C\x07\r\nout\r\n\x1b]133;D;0\x07");
+    term.feed("\x1b]133;A\x07$ ls");
+    term.terminal.resize(5, 6);
+    assert_eq!(term.screen(), ["$ ls", "out", "", "", "", ""]);
+    let mut term = prompted("A");
+    term.feed("\r\n\x1b]133;A\x07left-right\r\n> \x1b]133;B\x07");
+    term.terminal.resize(5, 6);
+    assert_eq!(term.screen()[..4], ["out", "left-", "right", "> ls"]);
+    assert_eq!(term.screen()[4..], ["", ""]);
+}
+
+#[test]
 fn the_redraw_option_tells_what_a_resize_clears() {
     // Nothing, for a shell that draws nothing again.
     let mut term = prompted("A;redraw=0");
@@ -4236,7 +4292,7 @@ fn the_redraw_option_tells_what_a_resize_clears() {
     assert_eq!(term.screen()[..4], ["out", "left-right", "> ls", ""]);
     // A full reset forgets it.
     let mut term = prompted("A;redraw=0");
-    term.feed("\x1bc\x1b]133;C\x07out\r\n\x1b]133;A\x07left-right\r\n> ");
+    term.feed("\x1bc\x1b]133;C\x07out\r\n\x1b]133;D\x07\x1b]133;A\x07left-right\r\n> ");
     term.terminal.resize(5, 6);
     assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
 }

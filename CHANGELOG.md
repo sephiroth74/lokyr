@@ -14,6 +14,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- A command's output in a shell that you started from another, such as over `ssh`, whose prompt marks its start alone, no longer vanishes as the window's size changes while the command runs.
 - A package of themes that Lokyr 1.0 or 1.1 installed no longer stops Lokyr from loading your other plugins, nor `sleip list`, `remove`, `gc` and `update`: it's skipped, `sleip list` and `sleip doctor` tell it, and `sleip remove` or `sleip gc` takes it away.
 - A value where a plugin's section goes in the config, such as `tabs = false` under `[plugins]`, no longer refuses the whole file: that plugin's section alone is refused, and the notice at its line tells that `enabled = false` in `[plugins.tabs]` turns a plugin off.
 - The sessions' switcher, ⌃⌘S, opens at once whatever its folders hold: Lokyr lists them in the background and fills them in as they come, reads the first 500 entries of a folder of a last part `*`, and lists a folder on a network volume by its name alone, so that a large folder or a server that answers slowly no longer holds Lokyr as the switcher opens.
