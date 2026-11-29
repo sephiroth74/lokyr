@@ -1324,22 +1324,19 @@ impl Pane {
     }
 
     /// The directory that a pane opened from it starts in, or that its
-    /// window keeps for it: the one that its output told last, by OSC 7,
-    /// of this machine, whose name is `host`, where it is the directory
-    /// that its shell works in, as the system tells it, of the path that
-    /// the shell told; else the one that the program in its foreground
-    /// works in, or its shell, as the system tells them. A directory that
-    /// output told otherwise, as a remote host or a file may print any, is
-    /// never taken, as the new pane's programs would run in it.
-    pub fn new_pane_directory(&self, host: &str) -> Option<PathBuf> {
+    /// window keeps for it: the one that the program in its foreground
+    /// works in, or, where that cannot be read, as another user's, as
+    /// `sudo`'s, its shell's, as the system tells them, as through `ssh` the
+    /// program's is the client's. Never one that its output told, by OSC
+    /// 7, which any output may print, a remote host's or a file's too, as
+    /// the new pane's programs would run in it; nor read on the main
+    /// thread of a path that output named, which a volume that does not
+    /// answer would hold.
+    pub fn new_pane_directory(&self) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
-        let shell = session.session_directory();
-        if let (Some(told), Some(shell)) = (self.told_directory(host), &shell)
-            && same_directory(&told, shell)
-        {
-            return Some(told);
-        }
-        session.foreground_directory().or(shell)
+        session
+            .foreground_directory()
+            .or_else(|| session.session_directory())
     }
 
     /// Selects the scrollback and the screen, whole.
@@ -1807,18 +1804,6 @@ impl Machine {
     fn is_local(&mut self, host: &str) -> bool {
         let name = self.0.get_or_insert_with(lokyr_pty::host_name);
         lokyr_plugin_sdk::host::is_local_host(host, name)
-    }
-}
-
-/// Whether `one` and `other` are the same directory, of the same device and
-/// inode, as a path through a link and the one that it leads to are.
-fn same_directory(one: &std::path::Path, other: &std::path::Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (std::fs::metadata(one), std::fs::metadata(other)) {
-        (Ok(one), Ok(other)) => {
-            one.is_dir() && (one.dev(), one.ino()) == (other.dev(), other.ino())
-        }
-        _ => false,
     }
 }
 

@@ -79,17 +79,16 @@ impl<B: Backend> App<B> {
                 .or_else(|| platform.focused_window())
                 .and_then(|front| self.windows.get(&front))
                 .map(|open| open.window);
-            let host = lokyr_pty::host_name();
             let keeps_scrollback = self.config.app.restore_scrollback;
             let bound = self.config.scrollback.limit.bytes();
             let mut archives: Vec<(String, Vec<u8>)> = Vec::new();
             // The directory that a new pane beside it would start in: its
-            // shell's of this machine, or its program's.
+            // program's, or its shell's, as the system tells them.
             let mut kept = Kept::of(
                 &self.workspace,
                 &shown,
                 front,
-                |pane| pane.new_pane_directory(&host),
+                lokyr_kernel::workspace::Pane::new_pane_directory,
                 |pane, index| {
                     if !keeps_scrollback {
                         return None;
