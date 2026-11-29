@@ -1169,6 +1169,46 @@ fn a_password_typed_under_broadcast_reaches_the_panes_that_hide_their_input_alon
     assert!(app.takes_broadcast(b));
 }
 
+#[test]
+fn a_paste_under_broadcast_answered_later_reaches_the_panes_that_take_it_then() {
+    // The pane with the keyboard at a password's prompt, and another whose
+    // prompt hides its input a while, then shows what it reads.
+    let mut config = unpadded();
+    config.clipboard.confirm_paste = lokyr_kernel::config::ConfirmPaste::Always;
+    let (mut fake, mut app, window, a, c) = two_panes_of(
+        config,
+        password_prompt("a"),
+        &shell("stty -echo; echo ready-b; sleep 1; stty echo; echo shown-b; cat"),
+        false,
+    );
+    let shown = app.windows[&window].window;
+    run_until(&mut fake, &mut app, |_, app| {
+        read_of(app, a).contains("ready-a") && read_of(app, c).contains("ready-b")
+    });
+    assert_eq!(app.focused(window), Some(a));
+    assert!(app.workspace.set_broadcast(shown, BroadcastTo::Tab));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.broadcast_panes(a) == [a, c]
+    });
+    // A paste of a line break, which asks first.
+    fake.set_clipboard_text("s3\n");
+    fake.send(&mut app, window, command_key(KeyCode::KeyV, "v"));
+    assert_eq!(fake.alerts().len(), 1);
+    let id = fake.alerts()[0].id;
+    // The other's input shown meanwhile: the answer pastes into the pane
+    // with the keyboard alone.
+    run_until(&mut fake, &mut app, |_, app| {
+        read_of(app, c).contains("shown-b")
+    });
+    fake.answer_alert(&mut app, id, 0);
+    run_until(&mut fake, &mut app, |_, app| {
+        read_of(app, a).contains("a:s3")
+    });
+    let pause = Instant::now() + Duration::from_millis(200);
+    run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+    assert!(!read_of(&app, c).contains("s3"), "{}", read_of(&app, c));
+}
+
 /// The rectangles of `window`'s last frame of the color of the theme's
 /// `token`.
 fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::Rect> {
