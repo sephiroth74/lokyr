@@ -4,30 +4,25 @@
 # later than the same code notarized. The 1.6.1 copy is the release's
 # candidate, of the same code as the release.
 #
-# 1. ttybench: each copy and the floor app launched 30 times first, then
-#    four cycles of eight rounds of each copy, AB BA BA AB, the floor app
-#    launched beside each round: the launch to the window, and the window
-#    after the floor app's, the releases' startup gap.
-# 2. lokyr-bench: eight rounds of each copy's first frame, ten warm starts
-#    after two, and of the minimal AppKit app's window, in turns.
+# ttybench: each copy and the floor app launched 30 times first, then
+# four cycles of eight rounds of each copy, AB BA BA AB, the floor app
+# launched beside each round: the launch to the window, and the window
+# after the floor app's, the releases' startup gap.
 #
 # The results go to the repository's `target/bench/startup-F5b-128`, which a
 # restart keeps, as it empties /tmp.
 #
 # - `sh run.sh prepare` copies both apps of their DMGs; it measures nothing.
-# - `sh run.sh dry` runs ttybench's part of two rounds and a season of two,
+# - `sh run.sh dry` runs it of two rounds and a season of two,
 #   about a minute, to check it end to end.
-# - `sh run.sh` measures, about 25 minutes once the load settles, from a
+# - `sh run.sh` measures, about 15 minutes once the load settles, from a
 #   terminal, VS Code and every app that can be closed closed, the Mac left
 #   alone until it ends.
-# - `python3 analyze.py` sums lokyr-bench's part up; ttybench's report is
-#   in its session's folder.
+# - ttybench's report is in its session's folder.
 set -u
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 OUT=$REPO/target/bench/startup-F5b-128
 CFG=$OUT/configs/base
-BENCH=$REPO/target/release/lokyr-bench
-SPIKE=$REPO/spikes/wasmtime-notarized/build/Spike.app
 TTYBENCH=${TTYBENCH:-ttybench}
 DMG160=${DMG160:-$REPO/target/bench/dl/Lokyr-1.6.0.dmg}
 DMG161=${DMG161:-$REPO/target/bench/dl/Lokyr-1.6.1-rc.1.dmg}
@@ -38,13 +33,6 @@ COPIES="v160 v161"
 app() { echo $OUT/copies/$1/Lokyr.app; }
 log() { echo "$(date +%T) $*" | tee -a $OUT/session.log; }
 load() { echo "$(date +%T) load $(sysctl -n vm.loadavg)" >> $OUT/session.log; }
-# Each round's order of the copies and the minimal app.
-order() {
-  case $(( ($1 - 1) % 4 )) in
-    0|3) echo "v160 v161 floor" ;;
-    *) echo "floor v161 v160" ;;
-  esac
-}
 conditions() {
   {
     echo "--- $1"
@@ -126,24 +114,6 @@ at-most = 70
 EOF
 }
 
-# Eight rounds of lokyr-bench: each copy's first frame and the minimal
-# app's window, ten starts each after two not counted.
-lokyr_bench() {
-  for round in $(seq 1 8); do
-    for v in $(order $round); do
-      sleep 2
-      log "lokyr-bench $v $round"
-      if [ $v = floor ]; then
-        $BENCH startup --app $SPIKE > $OUT/startup-floor-$round.json
-      else
-        $BENCH startup --app "$(app $v)" --first-frame --env XDG_CONFIG_HOME=$CFG \
-          > $OUT/startup-$v-$round.json
-      fi
-    done
-    load
-  done
-}
-
 # Until the one-minute load is below 3, 15 minutes at most.
 settle() {
   for i in $(seq 1 90); do
@@ -163,8 +133,6 @@ ready() {
     [ -d "$(app $v)" ] || { echo "no $(app $v): sh $0 prepare first" >&2; return 1; }
   done
   command -v "$TTYBENCH" > /dev/null || { echo "no $TTYBENCH: cargo install ttybench, or name it in TTYBENCH" >&2; return 1; }
-  [ -x "$BENCH" ] || { echo "no $BENCH: cargo build --release -p lokyr-bench first" >&2; return 1; }
-  [ -d "$SPIKE" ] || { echo "no $SPIKE" >&2; return 1; }
 }
 
 dry() {
@@ -180,7 +148,7 @@ measure() {
     echo "VS Code is open: close it, then run this again" >&2
     return 1
   fi
-  echo "about 25 minutes once the load settles: leave the Mac alone until it ends; starting in 10 s"
+  echo "about 15 minutes once the load settles: leave the Mac alone until it ends; starting in 10 s"
   sleep 10
   caffeinate -d -i -w $$ &
   log "session"
@@ -189,7 +157,6 @@ measure() {
   session 4 8 30
   "$TTYBENCH" run $OUT/session.toml
   load
-  lokyr_bench
   conditions "end"
   log "session done"
   echo "done: the Mac is free, and VS Code can open again"
