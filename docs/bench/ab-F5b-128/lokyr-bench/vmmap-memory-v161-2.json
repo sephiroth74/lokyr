@@ -1,0 +1,118 @@
+{
+  "pid": 30114,
+  "name": "lokyr",
+  "interval_ms": 1000,
+  "duration_s": 10.0,
+  "windows": [
+    {
+      "width": 968.0,
+      "height": 660.0
+    }
+  ],
+  "samples": [
+    {
+      "elapsed_ms": 0,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 1001,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 2000,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 3008,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 4008,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 5004,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 6005,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 7000,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 8009,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 9010,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    },
+    {
+      "elapsed_ms": 10008,
+      "footprint": 59131056,
+      "gpu": 30556160,
+      "footprint_without_gpu": 28574896,
+      "lifetime_peak": 228836528
+    }
+  ],
+  "summary": {
+    "footprint": {
+      "min": 59131056,
+      "median": 59131056,
+      "max": 59131056,
+      "last": 59131056
+    },
+    "footprint_without_gpu": {
+      "min": 28574896,
+      "median": 28574896,
+      "max": 28574896,
+      "last": 28574896
+    },
+    "gpu": {
+      "min": 30556160,
+      "median": 30556160,
+      "max": 30556160,
+      "last": 30556160
+    },
+    "gpu_categories": {
+      "IOAccelerator": 65536,
+      "IOAccelerator (graphics)": 6651904,
+      "IOSurface": 20856832,
+      "Owned physical footprint (unmapped) (graphics)": 2981888
+    },
+    "lifetime_peak": 228836528
+  }
+}
