@@ -36,7 +36,7 @@ impl<B: Backend> App<B> {
         let Some(size) = platform.window_size(window) else {
             return;
         };
-        let views = self.lay_out_panes(window, size);
+        let views = self.lay_out_panes(platform, window, size);
         let title = self.title_of(window);
         // A pane that takes the window's broadcast tells it.
         let labels: Vec<String> = views

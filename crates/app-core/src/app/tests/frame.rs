@@ -365,10 +365,10 @@ fn the_grid_fits_the_window_less_its_padding() {
     let (mut fake, mut app, path) = with_file("padding", "[window]\npadding-x = 10\n");
     // 1600 by 1000 pixels, less 20 at the left and the right and 8 at
     // the top and the bottom.
-    let grid = app.grid(points(800.0, 500.0));
+    let grid = app.grid(&fake, points(800.0, 500.0));
     assert_eq!((grid.columns, grid.rows), (195, 61));
     // A window smaller than its padding keeps a cell.
-    let grid = app.grid(points(15.0, 5.0));
+    let grid = app.grid(&fake, points(15.0, 5.0));
     assert_eq!((grid.columns, grid.rows), (1, 1));
     // The input method's candidates go at the cursor's cell, within the
     // padding.
@@ -394,16 +394,22 @@ fn the_gutter_takes_a_padding_of_4_points_at_least() {
     let config = |text: &str| Config::parse(text, std::path::Path::new("config.toml")).unwrap();
     // 1600 by 1000 pixels, less 8 at the left and the right for the gutter.
     let mut gutter = app(config("[window]\npadding-x = 0\npadding-y = 0\n"), quiet());
-    let grid = gutter.grid(points(800.0, 500.0));
+    let grid = gutter.grid(&Fake::default(), points(800.0, 500.0));
     assert_eq!((grid.columns, grid.rows), (198, 62));
     // A wider padding stays as it is.
     let mut wide = app(config("[window]\npadding-x = 10\npadding-y = 0\n"), quiet());
-    assert_eq!(wide.grid(points(800.0, 500.0)).columns, 195);
+    assert_eq!(
+        wide.grid(&Fake::default(), points(800.0, 500.0)).columns,
+        195
+    );
     let mut none = app(
         config("[window]\npadding-x = 0\npadding-y = 0\ngutter = false\n"),
         quiet(),
     );
-    assert_eq!(none.grid(points(800.0, 500.0)).columns, 200);
+    assert_eq!(
+        none.grid(&Fake::default(), points(800.0, 500.0)).columns,
+        200
+    );
 }
 
 #[test]
@@ -944,6 +950,7 @@ fn a_tab_s_panes_keep_their_padding_beside_their_dividers() {
     let gap = Gap {
         line: 2,
         padding: (6, 4),
+        bar: 0,
     };
     let mut layout = Layout::Leaf(id(1));
     layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
@@ -980,6 +987,45 @@ fn a_tab_s_panes_keep_their_padding_beside_their_dividers() {
     assert_eq!(right.x + right.width as i32, 810);
     // The rooms that the splits' parts share, of their areas less the gap.
     assert_eq!((found[0].room, found[1].room), (786, 390));
+}
+
+#[test]
+fn a_pane_at_the_left_of_a_split_across_keeps_its_bar_s_room_before_the_line() {
+    use super::super::frame::dividers;
+    let id = |n| lokyr_kernel::workspace::PaneId::of(n);
+    let area = Rect {
+        x: 4,
+        y: 10,
+        width: 800,
+        height: 400,
+    };
+    let cell = (8, 16);
+    let gap = Gap {
+        line: 2,
+        padding: (6, 4),
+        bar: 30,
+    };
+    let mut layout = Layout::Leaf(id(1));
+    layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
+    layout.split(id(2), Direction::Vertical, id(3), Side::Second);
+    let rooms: Vec<Rect> = pane_rects(&layout, None, area, cell, gap)
+        .into_iter()
+        .map(|(_, room)| room)
+        .collect();
+    let found = dividers(&layout, None, area, cell, gap);
+    let (left, right) = (found[0].line, found[1].line);
+    // Half of the 756 that the gap of 44 leaves, in whole cells, then the
+    // padding, the bar's room, the line, the padding.
+    assert_eq!((rooms[0].x, rooms[0].width), (4, 376));
+    assert_eq!((left.x, left.width), (4 + 376 + 6 + 30, 2));
+    assert_eq!(rooms[1].x, left.x + 2 + 6);
+    assert_eq!(rooms[1].x + rooms[1].width as i32, 804);
+    // Down the right half, no bar's room between the panes: the padding,
+    // the line, the padding, as before.
+    assert_eq!((right.y, right.height), (206, 2));
+    assert_eq!((rooms[2].y, rooms[2].height), (212, 198));
+    assert_eq!(rooms[2].width, rooms[1].width);
+    assert_eq!((found[0].room, found[1].room), (756, 390));
 }
 
 /// The marks drawn in the gutter of `window`'s pane, at its grid's left, as

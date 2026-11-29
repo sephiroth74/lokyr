@@ -10,10 +10,14 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Changed
 
+- When the scroll bars show always, as macOS shows them with a mouse or as `[window] scrollbar = "always"` asks, each pane keeps room for its scroll bar at its right edge, past its padding, as macOS's own scroll bars take theirs: the grid gives it a column or two, and no text lies under it. A pane with nothing to scroll, or a program that uses the whole screen such as vim or less, shows the bar's empty track.
 - The first window shows sooner at the start, some 17 ms, as the Dock's icon, the menu bar, the global keys, the updates' checks and the watches of the config, the themes and the installed plugins start once it is on the screen.
 
 ### Fixed
 
+- A click on a pane's last column or two, such as one that starts a selection, a double click, a ⌘-click on a link or a program's click, now reaches its cell when the scroll bars show always, rather than moving the scroll bar.
+- A change of macOS's Show scroll bars setting, or a mouse plugged in or out, now applies to Lokyr's scroll bars at once.
+- A click held on a scroll bar's track now goes on moving page after page until the bar's knob reaches the pointer, as macOS's own scroll bars do.
 - A command's output in a shell that you started from another, such as over `ssh`, whose prompt marks its start alone, no longer vanishes as the window's size changes while the command runs.
 - A package of themes that Lokyr 1.0 or 1.1 installed no longer stops Lokyr from loading your other plugins, nor `sleip list`, `remove`, `gc` and `update`: it's skipped, `sleip list` and `sleip doctor` tell it, and `sleip remove` or `sleip gc` takes it away.
 - A value where a plugin's section goes in the config, such as `tabs = false` under `[plugins]`, no longer refuses the whole file: that plugin's section alone is refused, and the notice at its line tells that `enabled = false` in `[plugins.tabs]` turns a plugin off.

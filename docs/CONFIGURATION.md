@@ -845,7 +845,7 @@ Whether each pane shows a gutter at the left of its cells, with a mark on the pr
 
 <sub>Platforms: macOS</sub>
 
-When each pane shows its scroll bar, over its right edge: a knob whose length and place tell how much of the scrollback and the screen the view shows, and where.
+When each pane shows its scroll bar, at its right edge: a knob whose length and place tell how much of the scrollback and the screen the view shows, and where.
 
 | Value | Meaning |
 |---|---|
@@ -856,12 +856,12 @@ When each pane shows its scroll bar, over its right edge: a knob whose length an
 Default: `"system"`.
 
 - **As the view moves** through the scrollback, by the wheel, the keys, a search or the copy mode, a thin knob shows, and fades a second after; output that comes at the screen shows none. With Reduce motion in macOS's Accessibility settings, it goes at once.
-- **The pointer** over the pane's right edge shows it, wider over its track. A drag of the knob moves the view to the line that its place gives; at the bottom, the view follows the output again. A click on the track moves a page toward it, or the view to the spot clicked, as Click in the scroll bar to in macOS's settings says; Option the other way.
+- **The pointer** over the pane's right edge shows it, wider over its track. A drag of the knob moves the view to the line that its place gives; at the bottom, the view follows the output again. A click on the track moves a page toward it, or the view to the spot clicked, as Click in the scroll bar to in macOS's settings says; Option the other way. Held, a page goes on to the next until the knob reaches the pointer · not released yet
 - **A search's matches** show along it as marks, the current match's apart, while the find bar shows them, which keeps it shown.
-- It takes no column of the grid: it lies over the padding at the pane's right and the cells next to it, 15 points wide; while it shows, it takes the presses there.
-- A view that shows every row, and a program's own screen, as vim's or less's, have none.
+- **Shown as the view moves**, it takes no column of the grid: it lies over the padding at the pane's right and the cells next to it, 15 points wide; while it shows, it takes the presses there. A view that shows every row, and a program's own screen, as vim's or less's, have none.
+- **Shown always**, each pane keeps a room of 15 points for it at its right, past the padding, as macOS's own scroll bars take theirs: the grid gives it a column or two, and no cell lies under it, so that a click on the last column reaches its cell. A view that shows every row, and a program's own screen, show its track alone. · not released yet
 - Its colors are the theme's: `scrollbar`, the knob's, `scrollbar.hover`, while a drag holds it, `scrollbar.track`, and `scrollbar.mark` and `scrollbar.mark.current`, the matches'.
-- It applies as you save the file. A change of macOS's settings shows at the window's next frame, as you come back to it.
+- It applies as you save the file. A change of macOS's settings, or a mouse plugged in or out, applies at once, to the panes' columns too. · not released yet
 
 ### `smooth-scroll`
 

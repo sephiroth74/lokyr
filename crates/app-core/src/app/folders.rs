@@ -72,7 +72,7 @@ impl<B: Backend> App<B> {
         let size = platform
             .window_size(window)
             .unwrap_or_else(|| WindowSize::new(WINDOW_SIZE, 1.0));
-        let grid = self.grid(size);
+        let grid = self.grid(platform, size);
         let colors = self.colors(platform.appearance());
         let environment = Environment {
             directory: Some(folder),

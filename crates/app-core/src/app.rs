@@ -801,6 +801,9 @@ pub struct App<B: Backend> {
     /// The timer of the start of the next fade of the panes' scroll bars,
     /// and when it fires, while one waits.
     bar_timer: Option<(TimerId, Instant)>,
+    /// The timer of the next page of a press held over a bar's track, and
+    /// its window, while one waits.
+    page_timer: Option<(TimerId, WindowId)>,
     /// Whether Command is held, as the last key told, while which the
     /// pointer's moves go to the plugins that subscribed to them.
     command_held: bool,
@@ -1202,6 +1205,7 @@ impl<B: Backend> App<B> {
             access_timer: None,
             scroll_timer: None,
             bar_timer: None,
+            page_timer: None,
             command_held: false,
             recording_keys: false,
             editing_text: false,
@@ -2621,7 +2625,7 @@ impl<B: Backend> App<B> {
             window_config.remember_frame && page.is_none() && self.output_bench.is_none();
         let size = self
             .bench_size
-            .unwrap_or_else(|| self.size_of(platform.screen_scale(), cells));
+            .unwrap_or_else(|| self.size_of(platform, cells));
         let environment = Environment {
             directory: directory.or_else(|| self.start_directory(platform)),
             variables,
@@ -2668,7 +2672,7 @@ impl<B: Backend> App<B> {
         let size = platform
             .window_size(window)
             .unwrap_or_else(|| WindowSize::new(WINDOW_SIZE, 1.0));
-        let grid = self.grid(size);
+        let grid = self.grid(platform, size);
         let colors = match page {
             Some(_) => self.theme.man_page.colors.clone(),
             None => self.colors(platform.appearance()),
@@ -2884,7 +2888,7 @@ impl<B: Backend> App<B> {
             .map(|(_, size)| size);
         let attributes = WindowAttributes {
             title: TITLE.to_owned(),
-            size: dropped.unwrap_or_else(|| self.size_of(platform.screen_scale(), cells)),
+            size: dropped.unwrap_or_else(|| self.size_of(platform, cells)),
             remember: false,
             restore: false,
             restore_size: false,
@@ -5747,6 +5751,10 @@ impl<B: Backend> App<B> {
             AppEvent::Timer(timer) if self.bar_timer.is_some_and(|(bar, _)| bar == timer) => {
                 self.bar_timer_fired(platform);
             }
+            // A press held over a scroll bar's track pages again.
+            AppEvent::Timer(timer) if self.page_timer.is_some_and(|(page, _)| page == timer) => {
+                self.page_timer_fired(platform);
+            }
             // A selection dragged past a window's edge scrolls its view.
             AppEvent::Timer(timer) if self.scroll_timer == Some(timer) => {
                 self.scroll_selections(platform);
@@ -5839,6 +5847,14 @@ impl<B: Backend> App<B> {
             }
             AppEvent::AppearanceChanged(appearance) => {
                 self.appearance_changed(platform, appearance);
+            }
+            // The panes' bars show otherwise, and keep their room at the
+            // panes' right or give it back: each window's next frame lays
+            // its panes out anew, their grids too.
+            AppEvent::ScrollersChanged => {
+                for &window in self.windows.keys() {
+                    platform.request_frame(window);
+                }
             }
             AppEvent::OpenFiles(paths) => self.open_files(platform, paths),
             AppEvent::OpenFolders { folders, tabs } => self.open_folders(platform, folders, tabs),
