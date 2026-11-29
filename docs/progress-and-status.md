@@ -61,7 +61,7 @@ A program that changes its progress many times a second costs Lokyr no frames: t
 
 ## Limits
 
-- **A progress goes with its program.** A program stopped with ⌃C, or one that crashes, takes its progress with it as your shell comes back, or as its command ends when [shell integration](shell-integration.md) is on. A script that your shell runs, such as `sh build.sh`, counts as your shell: without shell integration, its progress stays until a program sends the code that clears it. · not released yet
+- **A progress goes with its program.** A program stopped with ⌃C, or one that crashes, takes its progress with it as your shell comes back, or as its command ends when [shell integration](shell-integration.md) is on. A script that your shell runs, such as `sh build.sh`, counts as your shell: without shell integration, its progress stays until a program sends the code that clears it. · Since 1.6.1
 - **Programs that send no progress**, such as Homebrew and npm, show only a spinner while they print.
 
 ## Troubleshooting

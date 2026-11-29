@@ -29,7 +29,7 @@ OSC 9 ; 4 ; state ; value ST
 
 **What Lokyr does**: it shows the progress round the outline of the program's tab, in the [`progress`](../plugins/progress.md) bar across the window's top, and in the ring of a single tab's title. A task that failed shows red and a paused one yellow, full when it reports no percentage. An indeterminate task shows a part that sweeps across. A `state` other than these is ignored.
 
-**Bounds**: the progress stays until the program sends `0`, until the program leaves the terminal's foreground, or until its command ends, as OSC 133's `D` reports it. A program that ends without sending `0`, such as one stopped with ⌃C, takes its progress with it. · not released yet
+**Bounds**: the progress stays until the program sends `0`, until the program leaves the terminal's foreground, or until its command ends, as OSC 133's `D` reports it. A program that ends without sending `0`, such as one stopped with ⌃C, takes its progress with it. · Since 1.6.1
 
 **Try it**: a task that fails at 60%, which clears after two seconds:
 

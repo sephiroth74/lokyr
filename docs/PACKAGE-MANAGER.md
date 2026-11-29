@@ -54,7 +54,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | Command | Event | Fields |
 |---|---|---|
 | `list` | `plugin`, of each installed plugin | `name`, `version`, `kind` (`luau`), `source` (`registry+<address>`, `path+<path>`, `git+<address>#<commit>`, `dev+<path>`), `capabilities`, a list of their manifest's texts, and `replaced_by`, the installed plugin that replaces it, or `null` · Since 1.4 |
-| | `skipped`, of each package of themes that Lokyr 1.0 or 1.1 locked | `name`, `version`, `kind` (`themes`) and `message` · not released yet |
+| | `skipped`, of each package of themes that Lokyr 1.0 or 1.1 locked | `name`, `version`, `kind` (`themes`) and `message` · Since 1.6.1 |
 | `search` | `found`, of each plugin found | `name`, `version`, the one shown, `description`, `capabilities`, `yanked`, `api`, the plugin API's constraint, and `taken`, whether this Lokyr takes it, `null` of no Lokyr found |
 | | `note`, of what is worth knowing, as an expired cache offline | `message` |
 | | `done` | `found`, how many |
@@ -66,8 +66,8 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | | `note`, as of no Lokyr found, whose plugin API is then Sleip's, or of a package of themes that the lockfile holds, left out | `message` |
 | | `done` | `changed`, whether the lockfile changed |
 | `remove` | `removed`, of the plugin, then of each dependency that no plugin needs now | `name`, and `needed`, `false`, of such a dependency |
-| `gc` | `removed`, of each package of themes that Lokyr 1.0 or 1.1 locked, taken out of `plugins.lock` and `plugins.toml` first | `name`, and `kind` (`themes`) · not released yet |
-| | `note`, of a package of themes that a plugin needs, kept | `message` · not released yet |
+| `gc` | `removed`, of each package of themes that Lokyr 1.0 or 1.1 locked, taken out of `plugins.lock` and `plugins.toml` first | `name`, and `kind` (`themes`) · Since 1.6.1 |
+| | `note`, of a package of themes that a plugin needs, kept | `message` · Since 1.6.1 |
 | | `collected`, of each package or leftover taken away | `digest` of a package, or `leftover` of an install that stopped, and `bytes` |
 | | `done` | `collected`, how many, and `bytes` |
 | `doctor` | `check`, of each check | `name`, `level` (`ok`, `note`, `error`) and `detail` |
@@ -101,7 +101,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | `luau` | Luau sources plus assets | As declared |
 | `builtin` | Manifests of the first-party plugins in the repo | Not distributed |
 
-Sleip holds no package of themes: a theme's file goes into Lokyr's themes folder, or View › Import Themes… copies it there; a manifest of the kind `themes` is refused. A package of themes that Lokyr 1.0 or 1.1 installed stays in `plugins.lock` as it was, skipped: Lokyr loads the other plugins, `list` and `doctor` tell it, `add` and `update` leave it out, of a note, and `remove` takes it away, as `gc` does with its package in the store. One that a plugin needs stays, as the lockfile would not read without it: `gc` keeps it, of a note, and `add` and `update` stop, of the plugin to remove first · not released yet
+Sleip holds no package of themes: a theme's file goes into Lokyr's themes folder, or View › Import Themes… copies it there; a manifest of the kind `themes` is refused. A package of themes that Lokyr 1.0 or 1.1 installed stays in `plugins.lock` as it was, skipped: Lokyr loads the other plugins, `list` and `doctor` tell it, `add` and `update` leave it out, of a note, and `remove` takes it away, as `gc` does with its package in the store. One that a plugin needs stays, as the lockfile would not read without it: `gc` keeps it, of a note, and `add` and `update` stop, of the plugin to remove first · Since 1.6.1
 
 ## File formats
 

@@ -34,7 +34,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.6.0 is out**, of Shortcuts and AppleScript, the find bar's filter, and a search of every tab: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.6.1 is out**, of 1.6.0's Shortcuts and AppleScript, the find bar's filter and a search of every tab, and of fixes: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">

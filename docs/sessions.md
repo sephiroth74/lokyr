@@ -64,7 +64,7 @@ folders = ["~/src/*", "~/notes"]
 
 - **A path** from `/` or `~` lists that folder.
 - **A last part `*`** lists every folder in it, one level down, but those whose names start with a dot. Lokyr reads the first 500 entries of that folder, files among them.
-- **A folder on a network volume**, or on one that macOS mounts as you reach it, lists by its name alone: Lokyr doesn't look into it, so a server that answers slowly doesn't hold the switcher · not released yet
+- **A folder on a network volume**, or on one that macOS mounts as you reach it, lists by its name alone: Lokyr doesn't look into it, so a server that answers slowly doesn't hold the switcher · Since 1.6.1
 - **The recent folders** come from your shells: the last 50 folders where they worked, as [shell integration](shell-integration.md) reports them. Lokyr keeps them for its next start.
 - **A folder that a session was opened in** shows as that session, not among the folders.
 
