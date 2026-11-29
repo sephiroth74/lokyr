@@ -78,9 +78,11 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Whether `pane` takes its window's broadcast of the typed input, as
-    /// its ring and what accessibility calls it tell.
+    /// Whether `pane` takes its window's broadcast of the typed input as it
+    /// is typed now, as its ring and what accessibility calls it tell: of
+    /// a password typed into the pane with the keyboard, the panes that
+    /// hide their input too alone.
     pub(super) fn takes_broadcast(&self, pane: lokyr_kernel::workspace::PaneId) -> bool {
-        self.workspace.takes_broadcast(pane)
+        self.workspace.hears_broadcast(pane)
     }
 }

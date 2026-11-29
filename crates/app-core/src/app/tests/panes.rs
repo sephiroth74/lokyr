@@ -1107,6 +1107,68 @@ fn a_broadcast_s_keys_text_and_pastes_reach_each_pane_that_takes_them_of_its_own
     assert!(!read_of(&app, b).contains("m1"), "{}", read_of(&app, b));
 }
 
+/// A program at a password's prompt, its input hidden, which shows what
+/// it read once a line comes, its input shown again.
+fn password_prompt(name: &str) -> Program {
+    shell(&format!(
+        "stty -echo; echo ready-{name}; read secret; stty echo; echo \"{name}:$secret\"; read line"
+    ))
+}
+
+#[test]
+fn a_password_typed_under_broadcast_reaches_the_panes_that_hide_their_input_alone() {
+    // The pane with the keyboard at a password's prompt, a pane of its tab
+    // that shows what it takes, and another tab's pane at a password's
+    // prompt too.
+    let (mut fake, mut app, window, a, b) = two_panes(password_prompt("a"), &echoing("b"));
+    let shown = app.windows[&window].window;
+    let first = app.workspace.window(shown).unwrap().active_tab();
+    let grid = app.pane(window).grid();
+    let pane = app.spawn_pane(
+        &fake,
+        &password_prompt("c"),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let tab = app.workspace.open_tab(shown, pane, 1).unwrap();
+    let c = app.workspace.tab(tab).unwrap().active_pane();
+    app.workspace.activate_tab(first);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    run_until(&mut fake, &mut app, |_, app| {
+        read_of(app, a).contains("ready-a")
+            && read_of(app, b).contains("ready-b")
+            && read_of(app, c).contains("ready-c")
+    });
+    assert_eq!(app.focused(window), Some(a));
+    assert!(app.workspace.set_broadcast(shown, BroadcastTo::Window));
+    // Its input hidden, the panes that hide theirs alone take it, as the
+    // ring tells.
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(a).is_some_and(Pane::hides_input)
+            && app.workspace.pane(c).is_some_and(Pane::hides_input)
+    });
+    assert_eq!(app.workspace.broadcast_panes(a), [a, c]);
+    assert!(app.takes_broadcast(a) && app.takes_broadcast(c));
+    assert!(!app.takes_broadcast(b));
+    for (code, text) in [(KeyCode::KeyS, "s"), (KeyCode::Digit3, "3")] {
+        fake.send(&mut app, window, typed(code, text, false));
+    }
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        read_of(app, a).contains("a:s3") && read_of(app, c).contains("c:s3")
+    });
+    let pause = Instant::now() + Duration::from_millis(200);
+    run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+    assert!(!read_of(&app, b).contains("s3"), "{}", read_of(&app, b));
+    // Its input shown again, each pane takes what is typed.
+    run_until(&mut fake, &mut app, |_, app| {
+        !app.workspace.pane(a).is_some_and(Pane::hides_input)
+    });
+    assert_eq!(app.workspace.broadcast_panes(a), [a, b, c]);
+    assert!(app.takes_broadcast(b));
+}
+
 /// The rectangles of `window`'s last frame of the color of the theme's
 /// `token`.
 fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::Rect> {
