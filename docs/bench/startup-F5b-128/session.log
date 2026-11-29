@@ -1,0 +1,69 @@
+23:43:04 v160: 1.6.0 (202611281352), stapled, Gatekeeper accepted
+23:43:04 v161: 1.6.1 (202611292151), stapled, Gatekeeper accepted
+23:43:07 unregistered target/bench/ab-F5b-67/lokyr-bench/v150/Lokyr.app, gone
+23:43:07 unregistered target/bench/ab-F5b-67/lokyr-bench/v160/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-110/copies/v160/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-111/copies/b1/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-111/copies/b2/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-111/copies/v160/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-45/copies/v140/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-45/copies/v150/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-68/copies/v150/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-68/copies/v160/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-78/copies/a/Lokyr.app, gone
+23:43:07 unregistered target/bench/startup-F5b-78/copies/b/Lokyr.app, gone
+23:43:07 unregistered /Volumes/Lokyr/Lokyr.app, gone
+23:43:10 registrations: 11
+23:44:42 session
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+23:44  up 4 days, 15:02, 142 users, load averages: 5.65 2.93 2.17
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        U28E590:
+          Resolution: 6016 x 3384
+          UI Looks like: 3008 x 1692 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+46979  top              10.1
+429    WindowServer     9.4 
+0      kernel_task      3.9 
+535    backgroundtaskma 0.8 
+46874  mdworker_shared  0.7 
+609    JamfDaemon       0.6 
+629    netext           0.5 
+1296   trustd           0.5 
+46966  Dock             0.4 
+498    airportd         0.4 
+822    Google Chrome    0.3 
+34660  Karabiner-Virtua 0.3 
+23:44:44 waiting for the load to settle: 5.65
+23:45:34 load 2.91
+23:53:52 load { 2.59 3.56 2.94 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+23:53  up 4 days, 15:11, 142 users, load averages: 2.59 3.56 2.94
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        U28E590:
+          Resolution: 6016 x 3384
+          UI Looks like: 3008 x 1692 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+429    WindowServer     14.7
+49478  top              10.9
+0      kernel_task      5.4 
+29654  wdavdaemon_unpri 3.9 
+1      launchd          2.7 
+609    JamfDaemon       2.1 
+843    duetexpertd      1.7 
+397    opendirectoryd   1.7 
+384    mds              1.6 
+608    wdavdaemon       1.5 
+629    netext           1.2 
+695    wdavdaemon_enter 1.1 
+23:53:54 session done
