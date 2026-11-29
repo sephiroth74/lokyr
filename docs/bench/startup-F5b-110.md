@@ -36,3 +36,5 @@ The cuts to try, measured each against 1.6.0 of ttybench's `ab/1-start`:
 1. **The GPU and the font made after AppKit's first call**, rather than beside it, so that the window server and the privacy service answer the main thread first: up to some 20 ms of its waits.
 2. **The menu bar, the global keys, the themes' list and the watches after the first frame**, on the run loop's next turn: some 5 to 8 ms.
 3. **The watches started without waiting** for their thread.
+
+[The cuts, measured](startup-F5b-111.md): the first moved nothing and was reverted; the second, which also starts the watches after the first window, cut the gap by 10.9 ms.

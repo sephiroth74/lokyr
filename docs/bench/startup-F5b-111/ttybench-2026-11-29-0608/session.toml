@@ -1,0 +1,17 @@
+# startup-F5b-111's session: the three copies beside the floor app.
+terminals = ["v160", "b1", "b2"]
+terminals-file = "terminals.toml"
+ab = { a = "v160", b = "b2" }
+pause = 2
+cycles = 6
+season = 30
+folder = "target/bench/startup-F5b-111/ttybench-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 6
+args = ["--floor"]
+
+[[budget]]
+metric = "window_gap_ms"
+at-most = 70
