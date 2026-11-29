@@ -82,6 +82,13 @@ pub fn doctor(paths: &Paths, out: Out) -> Result<(), String> {
                 Level::Ok,
                 &format!("{count} plugins installed"),
             );
+            for name in lock.iter().flat_map(|lock| lock.skipped.keys()) {
+                report.check(
+                    "plugins.lock",
+                    Level::Note,
+                    &super::install::skipped_text(name),
+                );
+            }
             lock
         }
         Err(error) => {

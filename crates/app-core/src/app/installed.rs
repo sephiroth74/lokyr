@@ -89,7 +89,8 @@ pub(super) fn load(installed: &Installed) -> Result<Found, String> {
         dev,
     } = &mut found;
     for (name, locked) in &lock.packages {
-        // A package of themes holds no plugin.
+        // Of no package of Luau, nothing to load: the packages of themes
+        // that an older Sleip locked are skipped as the lockfile reads.
         if locked.kind != Kind::Luau {
             continue;
         }

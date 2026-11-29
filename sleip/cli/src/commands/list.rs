@@ -1,6 +1,7 @@
 //! `sleip list`: the plugins of the lockfile, each one's version, kind,
 //! source and capabilities, and the installed plugin that replaces it, if
-//! one does, which Lokyr turns it off for while that one runs.
+//! one does, which Lokyr turns it off for while that one runs; and the
+//! packages of themes that an older Sleip locked, told as skipped.
 
 use lokyr_pkg_model::lock::{Lock, Source};
 use lokyr_pkg_model::manifest::Kind;
@@ -12,9 +13,21 @@ use crate::paths::Paths;
 /// Lists the installed plugins of `paths`, as `out` tells them.
 pub fn list(paths: &Paths, out: Out) -> Result<(), String> {
     let lock = Lock::read(&paths.lock()).map_err(|error| error.to_string())?;
-    let packages = lock.map(|lock| lock.packages).unwrap_or_default();
+    let (packages, skipped) = lock
+        .map(|lock| (lock.packages, lock.skipped))
+        .unwrap_or_default();
     if packages.is_empty() && !out.json() {
         crate::output::print("No plugin is installed.");
+    }
+    // The packages of themes that an older Sleip locked, which no Lokyr
+    // reads since 1.2.
+    for (name, held) in &skipped {
+        let text = super::install::skipped_text(name);
+        out.tell(
+            "skipped",
+            json!({ "name": name, "version": held.version, "kind": "themes", "message": text }),
+            &format!("{text}."),
+        );
     }
     for (name, locked) in &packages {
         let replaced_by = packages

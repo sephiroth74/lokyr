@@ -243,3 +243,42 @@ fn the_lockfile_is_written_whole_and_read_back_of_its_file() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_package_of_themes_that_an_older_sleip_locked_is_skipped_and_written_back() {
+    // Lokyr 1.0 and 1.1 locked a package of themes of a folder; a plugin
+    // that needs it holds still.
+    let old = format!(
+        "{}\n[[package]]\nname = \"acme/harbor\"\nversion = \"0.1.0\"\nkind = \"themes\"\nsource = \"path+/Users/me/harbor\"\nchecksum = \"{}\"\ncapabilities = []\ndependencies = []\n",
+        example().replace(
+            "dependencies = [\"lokyr/themes 0.3.1\"]",
+            "dependencies = [\"lokyr/themes 0.3.1\", \"acme/harbor 0.1.0\"]"
+        ),
+        digest('e'),
+    );
+    let lock = Lock::parse(&old).unwrap();
+    assert_eq!(lock.packages.len(), 4);
+    assert!(!lock.packages.contains_key("acme/harbor"));
+    assert_eq!(
+        lock.skipped["acme/harbor"],
+        Skipped {
+            version: "0.1.0".to_owned(),
+            source: "path+/Users/me/harbor".to_owned(),
+            checksum: Some(digest('e')),
+        }
+    );
+    // Written back as it was, after the plugins, and read the same.
+    let text = lock.text();
+    assert!(text.ends_with(&format!(
+        "\n[[package]]\nname = \"acme/harbor\"\nversion = \"0.1.0\"\nkind = \"themes\"\nsource = \"path+/Users/me/harbor\"\nchecksum = \"{}\"\ncapabilities = []\ndependencies = []\n",
+        digest('e')
+    )));
+    assert_eq!(Lock::parse(&text).unwrap(), lock);
+    // Of another kind, it is refused at its place, as before.
+    let other = old.replace("kind = \"themes\"", "kind = \"wasm\"");
+    let error = Lock::parse(&other).unwrap_err();
+    assert!(
+        error.message.contains("`wasm` is no kind of package"),
+        "{error:?}"
+    );
+}

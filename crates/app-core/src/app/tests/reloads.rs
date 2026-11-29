@@ -29,6 +29,7 @@ fn reloading(folder: &Path) -> App {
 fn lock(folder: &Path, packages: BTreeMap<String, Locked>) {
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages,
     }
     .write(&folder.join("plugins.lock"))

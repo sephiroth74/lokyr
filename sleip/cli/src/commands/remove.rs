@@ -2,7 +2,8 @@
 //! its comments and order kept, and out of `plugins.lock`, written whole,
 //! with the plugins that it needed and that no other plugin needs, under
 //! the store's lock; refused of a plugin that another one needs, and of
-//! `--locked`. Their packages stay in the store until `sleip gc`.
+//! `--locked`. Their packages stay in the store until `sleip gc`. A package
+//! of themes that an older Sleip locked goes the same way.
 
 use std::collections::BTreeSet;
 
@@ -42,7 +43,11 @@ pub fn remove(paths: &Paths, options: Options, out: Out, plugin: &str) -> Result
     let locked = lock
         .as_ref()
         .is_some_and(|lock| lock.packages.contains_key(plugin));
-    if listed.is_none() && !locked {
+    // A package of themes that an older Sleip locked, which goes alone.
+    let skipped = lock
+        .as_ref()
+        .is_some_and(|lock| lock.skipped.contains_key(plugin));
+    if listed.is_none() && !locked && !skipped {
         return Err(format!("`{plugin}` is not installed"));
     }
     if let Some(lock) = &lock
@@ -55,7 +60,7 @@ pub fn remove(paths: &Paths, options: Options, out: Out, plugin: &str) -> Result
             "`{plugin}` is needed by `{needer}`, which goes first"
         ));
     }
-    if options.locked && locked {
+    if options.locked && (locked || skipped) {
         return Err(format!(
             "removing `{plugin}` changes plugins.lock, which `--locked` keeps"
         ));
@@ -74,9 +79,10 @@ pub fn remove(paths: &Paths, options: Options, out: Out, plugin: &str) -> Result
             .map_err(|error| format!("{} cannot be written: {error}", list_path.display()))?;
     }
     let mut needless = Vec::new();
-    if let Some(mut lock) = lock.filter(|_| locked) {
+    if let Some(mut lock) = lock.filter(|_| locked || skipped) {
         let needed = needs(&lock, plugin);
         lock.packages.remove(plugin);
+        lock.skipped.remove(plugin);
         if let Some(wanted) = &wanted {
             needless = unreached(&mut lock, wanted, &needed);
         }
