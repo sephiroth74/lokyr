@@ -15,6 +15,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- A program's progress, round its tab and in the bar across the window, now goes when the program ends without clearing it, such as a build that you stop with ⌃C: as your shell comes back, or as the command ends when shell integration is on.
+- Moving the keyboard between split panes of different sizes no longer shows the size of the grid for a second.
 - A click on a pane's last column or two, such as one that starts a selection, a double click, a ⌘-click on a link or a program's click, now reaches its cell when the scroll bars show always, rather than moving the scroll bar.
 - A change of macOS's Show scroll bars setting, or a mouse plugged in or out, now applies to Lokyr's scroll bars at once.
 - A click held on a scroll bar's track now goes on moving page after page until the bar's knob reaches the pointer, as macOS's own scroll bars do.

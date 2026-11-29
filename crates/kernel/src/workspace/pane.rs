@@ -236,6 +236,11 @@ pub struct Pane {
     /// Whether that program left the foreground since the workspace last
     /// took the pane's output, whose title it then gives back or keeps.
     program_left: bool,
+    /// Whether a program other than a shell left the foreground since the
+    /// workspace last took the pane's output: the progress that it told
+    /// goes, whatever of it that output still holds, as a program stopped
+    /// before it told its end, as a build's Ctrl-C, leaves its last.
+    program_gone: bool,
     /// The title that its header showed as the workspace last looked, of
     /// [`Pane::header_title`], whose change tells `pane-changed`.
     pub(super) header: Option<String>,
@@ -418,6 +423,7 @@ impl Pane {
             program: (false, false),
             program_title: None,
             program_left: false,
+            program_gone: false,
             header: None,
             selection_touched: AtomicBool::new(false),
             title: String::new(),
@@ -589,6 +595,7 @@ impl Pane {
     pub(super) fn set_running(&mut self, running: bool) {
         match (self.program.0, running) {
             (false, true) => {
+                self.program_gone = false;
                 // A program that came before its predecessor's leave was
                 // taken keeps the title of before both.
                 if !self.program_left || self.program_title.is_none() {
@@ -596,9 +603,18 @@ impl Pane {
                 }
                 self.program_left = false;
             }
-            (true, false) => self.program_left = self.program_title.is_some(),
+            (true, false) => {
+                self.program_left = self.program_title.is_some();
+                self.program_gone = true;
+            }
             _ => {}
         }
+    }
+
+    /// Whether a program other than a shell left the foreground since the
+    /// workspace last took the pane's output, which it takes.
+    pub(super) fn take_program_gone(&mut self) -> bool {
+        std::mem::take(&mut self.program_gone)
     }
 
     /// What the program's title becomes as the workspace takes output whose

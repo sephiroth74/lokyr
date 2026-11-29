@@ -731,11 +731,14 @@ impl<B: Backend> App<B> {
         let Some(pane) = self.workspace.pane_mut(active) else {
             return;
         };
-        // A resize that changes the grid shows its size, a moment.
+        // A resize that changes the grid of the pane with the keyboard shows
+        // its size, a moment; the keyboard moved to a pane of another size
+        // shows none.
+        let drawn = (active, (grid.columns, grid.rows));
         let resized = state
             .grid_drawn
-            .is_some_and(|drawn| drawn != (grid.columns, grid.rows));
-        state.grid_drawn = Some((grid.columns, grid.rows));
+            .is_some_and(|(pane, size)| pane == active && size != drawn.1);
+        state.grid_drawn = Some(drawn);
         if resized {
             state.size_label = Some(now + size_label::HOLD);
         }

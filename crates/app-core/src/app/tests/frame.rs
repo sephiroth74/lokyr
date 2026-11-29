@@ -502,6 +502,44 @@ fn a_resize_shows_the_grid_s_size_until_a_moment_after_it_ends() {
 }
 
 #[test]
+fn the_keyboard_moved_between_panes_of_other_sizes_shows_no_size() {
+    let (mut fake, mut app, window) = super::scrollbars::drawn(unpadded(), quiet());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let label = |app: &App| app.windows[&window].size_label;
+    let active = |app: &App| app.workspace.active_pane(app.windows[&window].window);
+    // Two panes side by side, of grids of other widths.
+    let first = active(&app);
+    let mut args = Args::new();
+    args.insert("direction".to_owned(), Value::String("right".to_owned()));
+    app.run(&mut fake, "splits.split", args);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.windows[&window].views.len() == 2 && active(app) != first
+    });
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let grids: Vec<(u16, u16)> = app.windows[&window]
+        .views
+        .iter()
+        .map(|view| (view.grid.columns, view.grid.rows))
+        .collect();
+    assert_ne!(grids[0], grids[1]);
+    assert_eq!(label(&app), None);
+    // The keyboard to the other pane and back: no size shows.
+    for _ in 0..2 {
+        let before = active(&app);
+        app.run(&mut fake, "splits.focus-next", Args::new());
+        run_until(&mut fake, &mut app, |_, app| active(app) != before);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(label(&app), None);
+    }
+    // A resize that changes the grid of the pane with the keyboard shows
+    // its size.
+    fake.send(&mut app, window, WindowEvent::Resized(points(400.0, 300.0)));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(label(&app).is_some());
+}
+
+#[test]
 fn a_live_resize_draws_once_a_refresh() {
     let (mut fake, mut app) = started();
     let window = fake.windows().next().unwrap();

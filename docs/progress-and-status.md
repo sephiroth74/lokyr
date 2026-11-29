@@ -61,7 +61,7 @@ A program that changes its progress many times a second costs Lokyr no frames: t
 
 ## Limits
 
-- **A progress stays until the program clears it.** A program stopped with ⌃C, or one that crashes, leaves its progress on its tab until a program sends the code that clears it.
+- **A progress goes with its program.** A program stopped with ⌃C, or one that crashes, takes its progress with it as your shell comes back, or as its command ends when [shell integration](shell-integration.md) is on. A script that your shell runs, such as `sh build.sh`, counts as your shell: without shell integration, its progress stays until a program sends the code that clears it. · not released yet
 - **Programs that send no progress**, such as Homebrew and npm, show only a spinner while they print.
 
 ## Troubleshooting
@@ -76,7 +76,7 @@ A program that changes its progress many times a second costs Lokyr no frames: t
 
 ### The ring stays after the program ended
 
-**Why**: the program ended without clearing its progress, such as when you stopped it with ⌃C.
+**Why**: a script that your shell ran, such as `sh build.sh`, ended without clearing its progress, such as when you stopped it with ⌃C, and shell integration is off, so Lokyr can't tell where its command ended.
 
 **Fix**: clear it by hand:
 

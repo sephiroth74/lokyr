@@ -1714,6 +1714,28 @@ fn a_program_s_title_goes_with_it_as_the_shell_comes_back() {
     run_until(&mut fake, &mut app, |_, app| title(app) == "local");
 }
 
+#[test]
+fn a_program_s_progress_goes_with_it_of_no_end_told() {
+    // A job of a group of its own in the terminal's foreground, which tells
+    // a progress and ends of no end of it told, as a build stopped by
+    // Ctrl-C: the tab's progress goes as the shell comes back.
+    let (mut fake, mut app, window) = started_with(shell(
+        r#"set -m; echo ready; read go; perl -e '$| = 1; print "\e]9;4;1;40\a"; sleep 1'; echo back; read line"#,
+    ));
+    let progress = |app: &App| {
+        let shown = app.windows[&window].window;
+        let tab = app.workspace.window(shown).unwrap().active_tab();
+        app.workspace.tab(tab).unwrap().marks().progress
+    };
+    let shown = app.windows[&window].window;
+    app.workspace.focused(shown).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| {
+        progress(app) == Some(lokyr_vt_core::terminal::Progress::Set(40))
+    });
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "back"));
+    run_until(&mut fake, &mut app, |_, app| progress(app).is_none());
+}
+
 fn shows(app: &App, window: WindowId, text: &str) -> bool {
     screen(app, window).iter().any(|line| line.contains(text))
 }
