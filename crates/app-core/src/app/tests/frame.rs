@@ -702,11 +702,15 @@ fn a_frame_with_nothing_new_presents_nothing() {
     let window = fake.windows().next().unwrap();
     app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
     // Ready, its terminal of its room's grid, which a resize gives it a
-    // while after the first frame.
+    // while after the first frame; the line's end taken too, the cursor
+    // on the next row, as Linux's terminal can give the line's text and
+    // its end in two reads.
     run_until(&mut fake, &mut app, |_, app| {
-        screen(app, window)
+        let ready = screen(app, window)
             .iter()
-            .any(|line| line.contains("ready"))
+            .position(|line| line.contains("ready"));
+        let cursor = app.pane(window).snapshot().cursor().position;
+        ready.is_some_and(|row| cursor.x == 0 && usize::from(cursor.y) == row + 1)
             && grids_settled(app, window)
     });
     let drawn = |app: &App| app.windows[&window].drawn_at;

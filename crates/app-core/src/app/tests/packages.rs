@@ -185,8 +185,18 @@ fn an_installed_plugin_of_the_packages_capability_runs_without_it_as_a_notice_te
     let mut fake = Fake::default();
     let mut app = app(config, quiet()).with_installed(lock, store);
     fake.start(&mut app);
-    run_until(&mut fake, &mut app, |fake, _| opened(fake, "refused"));
-    let told = notices(&mut app);
+    // The notice read as it shows: a failure's card goes after some
+    // seconds, which a loaded machine may take before the plugin's page.
+    let mut told = Vec::new();
+    run_until(&mut fake, &mut app, |fake, app| {
+        if let Some(shown) = app.diagnostics.shown_diagnostic()
+            && !told.contains(&shown.text)
+        {
+            told.push(shown.text.clone());
+        }
+        opened(fake, "refused")
+    });
+    told.extend(notices(&mut app));
     assert!(
         told.iter()
             .any(|text| text.contains("Lokyr's own plugins alone")),
