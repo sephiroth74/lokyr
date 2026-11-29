@@ -12,7 +12,7 @@ use std::path::PathBuf;
 mod unix;
 mod volumes;
 
-pub use volumes::may_wait;
+pub use volumes::{Volumes, may_wait};
 
 #[cfg(unix)]
 pub use unix::{Batch, Next, Pty, PtyReader, PtyWriter, ReadAhead, host_name, spawn};

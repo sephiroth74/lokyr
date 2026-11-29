@@ -638,6 +638,9 @@ pub struct App<B: Backend> {
     /// one since, whose files are to watch.
     theme_parts: BTreeSet<String>,
     theme_parts_new: bool,
+    /// The folders that the sessions' switcher lists, as a thread of their
+    /// own lists them.
+    session_folders: lokyr_kernel::session_folders::Cache,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -1128,6 +1131,7 @@ impl<B: Backend> App<B> {
             theme_colors: None,
             theme_parts: BTreeSet::new(),
             theme_parts_new: false,
+            session_folders: lokyr_kernel::session_folders::Cache::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -4012,6 +4016,7 @@ impl<B: Backend> App<B> {
             fonts: &fonts,
             font_styles: &font_styles,
             layouts: &layouts,
+            session_folders: &self.session_folders,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,

@@ -12,6 +12,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first window shows sooner at the start, some 17 ms, as the Dock's icon, the menu bar, the global keys, the updates' checks and the watches of the config, the themes and the installed plugins start once it is on the screen.
 
+### Fixed
+
+- The sessions' switcher, ⌃⌘S, opens at once whatever its folders hold: Lokyr lists them in the background and fills them in as they come, reads the first 500 entries of a folder of a last part `*`, and lists a folder on a network volume by its name alone, so that a large folder or a server that answers slowly no longer holds Lokyr as the switcher opens.
+
 ## [1.6.0] - 2026-11-28
 
 ### Added

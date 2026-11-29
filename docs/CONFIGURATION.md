@@ -1422,7 +1422,9 @@ The folders that the sessions' switcher lists, ⌃⌘S or Window › Sessions �
 
 - Each is a path from `/` or `~`, as `"~/.config"`, or of a last part `*`, as `"~/src/*"`, which lists every folder in it, of one level, but those whose names start with a dot.
 - Choosing a folder opens a session there, named after the folder, its first window's shell in it; a session opened there already shows instead.
-- A path that is no folder lists nothing. The switcher lists 500 folders of them at most.
+- A path that is no folder lists nothing. The switcher lists 500 folders of them at most, and of a last part `*` reads the first 500 entries of its folder, files among them.
+- A folder on a network volume, or on one that macOS mounts as it is reached, lists by its name alone, unread, so that a server that answers slowly does not hold the switcher · not released yet
+- Lokyr lists the folders in the background: a folder on a slow disk shows a moment after the switcher opens.
 - The recent folders are those that your shells told last, as your shell's integration tells them, the last 50, which Lokyr keeps in `~/Library/Application Support/lokyr/state/recent-folders` on macOS.
 - It applies as the switcher opens next.
 
