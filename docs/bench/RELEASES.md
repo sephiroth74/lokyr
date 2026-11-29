@@ -228,6 +228,10 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 29 November 2026 | [The startup's gap cut](startup-F5b-111.md) |
+| 28 November 2026 | [Where the startup's gap goes](startup-F5b-110.md) |
+| 28 November 2026 | [1.6.0's startup of its notarized DMG](startup-F5b-68.md) |
+| 28 November 2026 | [1.6.0 against 1.5.0](ab-F5b-67.md) |
 | 25 November 2026 | [The first windows first](startup-F5b-78.md) |
 | 25 November 2026 | [The startup's gap, beside a floor app](startup-TB-23.md) |
 | 25 November 2026 | [`cat` in a large window, 1.4.0 against 1.5.0](output-F5b-46.md) |
