@@ -122,6 +122,7 @@ fn link(
         api: paths::app_api()
             .map_or_else(|| lokyr_plugin_sdk::API_VERSION.to_owned(), |(api, _)| api),
         packages: BTreeMap::new(),
+        skipped: BTreeMap::new(),
     });
     let entry = Locked {
         version: manifest

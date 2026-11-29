@@ -171,6 +171,7 @@ fn an_installed_plugin_of_the_packages_capability_runs_without_it_as_a_notice_te
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: std::collections::BTreeMap::from([stored(&store, "asker", &asker, entry)]),
     }
     .write(&lock)

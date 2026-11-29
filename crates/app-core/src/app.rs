@@ -452,10 +452,19 @@ const HELD_THEMES: &str = "themes";
 /// Checks `config` as the app takes it, without applying it: its font,
 /// whose failure fails the whole config, and its icon and its language,
 /// which the log tells of when they are not Lokyr's, and whose defaults
-/// then show.
+/// then show; and a plugin's section that does not read, which its plugin
+/// refuses alone, as the log tells.
 pub fn check<B: Backend>(config: &Config) -> Result<(), String> {
     drawing::font::<B>(config.font.clone())?;
     texts(&config.app.language, &[]);
+    for (namespace, section) in config.plugins.sections() {
+        if let Some((path, message)) = section.unread() {
+            eprintln!(
+                "lokyr: {}: {message} in `[plugins.{namespace}]`, which its plugin refuses alone",
+                section.at(path)
+            );
+        }
+    }
     let resources = environment::resources();
     let own = Environment {
         terminfo: environment::terminfo(resources.as_deref()),

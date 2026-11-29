@@ -185,6 +185,7 @@ fn installed_plugins_load_from_the_store_and_activate_each_at_its_trigger_alone(
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages,
     }
     .write(&lock)
@@ -268,6 +269,7 @@ fn an_app_of_an_empty_store_or_of_plugins_that_wait_makes_no_vm() {
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([stored(
             &store,
             "late",
@@ -330,6 +332,7 @@ fn a_plugin_of_the_status_bar_s_trigger_activates_as_the_bar_first_shows() {
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([stored(&store, "bar", &bar, entry)]),
     }
     .write(&lock)
@@ -375,6 +378,7 @@ fn a_waiting_plugin_of_the_app_s_namespace_takes_none_of_its_commands() {
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([stored(
             &store,
             "app",
@@ -450,6 +454,7 @@ fn an_installed_plugin_takes_its_package_s_config_schema_and_catalogs() {
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([(name, locked)]),
     }
     .write(&lock)
@@ -485,6 +490,7 @@ fn an_installed_plugin_that_claims_to_be_built_in_is_refused() {
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([(
             "acme/claims".to_owned(),
             Locked {
@@ -536,6 +542,7 @@ fn an_installed_plugin_of_a_schema_too_large_is_refused() {
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([(
             "acme/large".to_owned(),
             Locked {
@@ -618,6 +625,7 @@ fn an_installed_plugin_s_titlebar_button_shows_its_render_after_a_tab_s_change()
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([stored(&store, "button", &button, entry)]),
     }
     .write(&lock)
