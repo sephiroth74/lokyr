@@ -8,10 +8,12 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-11-29
+
 ### Changed
 
 - When the scroll bars show always, as macOS shows them with a mouse or as `[window] scrollbar = "always"` asks, each pane keeps room for its scroll bar at its right edge, past its padding, as macOS's own scroll bars take theirs: the grid gives it a column or two, and no text lies under it. A pane with nothing to scroll, or a program that uses the whole screen such as vim or less, shows the bar's empty track.
-- The first window shows sooner at the start, some 17 ms, as the Dock's icon, the menu bar, the global keys, the updates' checks and the watches of the config, the themes and the installed plugins start once it is on the screen.
+- The first window shows sooner at the start, some 13 to 17 ms, as the Dock's icon, the menu bar, the global keys, the updates' checks and the watches of the config, the themes and the installed plugins start once it is on the screen.
 
 ### Fixed
 
@@ -24,6 +26,11 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A package of themes that Lokyr 1.0 or 1.1 installed no longer stops Lokyr from loading your other plugins, nor `sleip list`, `remove`, `gc` and `update`: it's skipped, `sleip list` and `sleip doctor` tell it, and `sleip remove` or `sleip gc` takes it away.
 - A value where a plugin's section goes in the config, such as `tabs = false` under `[plugins]`, no longer refuses the whole file: that plugin's section alone is refused, and the notice at its line tells that `enabled = false` in `[plugins.tabs]` turns a plugin off.
 - The sessions' switcher, ⌃⌘S, opens at once whatever its folders hold: Lokyr lists them in the background and fills them in as they come, reads the first 500 entries of a folder of a last part `*`, and lists a folder on a network volume by its name alone, so that a large folder or a server that answers slowly no longer holds Lokyr as the switcher opens.
+
+### Security
+
+- A new tab, split or popup now opens in the folder where your shell works, as macOS tells it, rather than in a folder that a program's output, a file that you show or a remote host named. The folders that Lokyr keeps for your windows when you quit, those that a layout saves, and the sessions' switcher's recent folders are of where your shells worked too.
+- A password typed while the input is broadcast now reaches only the panes at a password prompt too, and no longer shows in the other panes, in their shells' history or in their restored scrollback. A paste that asks first goes, once you answer, only to the panes that still take it.
 
 ## [1.6.0] - 2026-11-28
 
@@ -448,7 +455,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/sephiroth74/lokyr/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/sephiroth74/lokyr/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/sephiroth74/lokyr/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sephiroth74/lokyr/compare/v1.3.0...v1.4.0

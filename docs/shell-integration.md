@@ -95,7 +95,7 @@ At each prompt, after your own prompt commands run and before the shell draws th
 - **A click in the command line** moves nothing in a remote shell over `ssh`, as `ssh` is the program in front, nor in a bash older than 4.4 with a DEBUG trap of its own. A program that a shell runs, such as `cat` of a file or a REPL, gets no keys from a click or a selection, whatever prompts' marks its output holds: Lokyr sends them to a shell in front alone. · Since 1.3
 - **fish 4.0** reports its prompts without saying that it takes clicks, so a click in its command line moves nothing. fish 3, with the integration, and fish 4.1 and later take them. · Since 1.3
 - **A program that takes the whole screen**, such as an editor, shows no prompts and gets no marks while it runs.
-- **A shell whose prompt marks its start alone**, with no `B` nor `C`, such as a shell over `ssh` that prints `A` and nothing more, keeps its prompt's text through a resize, its lines reflowing as the shell draws the prompt again: Lokyr can't tell its prompt from its commands' output, which stays. · not released yet
+- **A shell whose prompt marks its start alone**, with no `B` nor `C`, such as a shell over `ssh` that prints `A` and nothing more, keeps its prompt's text through a resize, its lines reflowing as the shell draws the prompt again: Lokyr can't tell its prompt from its commands' output, which stays. · Since 1.6.1
 
 ## Troubleshooting
 
