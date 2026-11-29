@@ -2,11 +2,15 @@
 //! text and the user's pastes go to the pane that has its keyboard, or to
 //! every pane of its tab or of the window too, each encoded of its own
 //! terminal's modes, but the panes left out, which take their own alone.
+//! What is typed while the pane's program hides its input, as a password's
+//! prompt does, goes to the panes that hide theirs alone, as the same
+//! password typed at several hosts' prompts: none of a shell that would
+//! echo it, keep it in its history or in its scrollback.
 
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::BroadcastTo;
 
-use super::{PaneId, TabId, WindowId, Workspace};
+use super::{Pane, PaneId, TabId, WindowId, Workspace};
 
 impl Workspace {
     /// Where `window`'s typed input goes beside the pane that has its
@@ -76,9 +80,11 @@ impl Workspace {
     /// The panes that the input typed into `pane` goes to: `pane` first,
     /// then the others that take its window's broadcast, of its tab or of
     /// the window, in their order, as [`Workspace::takes_broadcast`] tells
-    /// them; `pane` alone of a broadcast that is off, of a pane that takes
-    /// none, as one left out, one whose program ended, a popup or one of a
-    /// tab that does not broadcast.
+    /// them, and, while `pane`'s program hides its input, as a password's
+    /// prompt, those whose programs hide theirs alone; `pane` alone of a
+    /// broadcast that is off, of a pane that takes none, as one left out,
+    /// one whose program ended, a popup or one of a tab that does not
+    /// broadcast.
     pub fn broadcast_panes(&self, pane: PaneId) -> Vec<PaneId> {
         let mut panes = vec![pane];
         let Some(window) = self.window_of_pane(pane) else {
@@ -102,14 +108,37 @@ impl Workspace {
                     .collect()
             }),
         };
+        // A look at each terminal's settings, of a pane that hides its
+        // input alone.
+        let hidden = self.panes.get(&pane).is_some_and(Pane::hides_input);
         panes.extend(others.into_iter().filter(|&other| {
             other != pane
-                && self
-                    .panes
-                    .get(&other)
-                    .is_some_and(|shown| !shown.broadcast_left && !shown.is_kept())
+                && self.panes.get(&other).is_some_and(|shown| {
+                    !shown.broadcast_left && !shown.is_kept() && (!hidden || shown.hides_input())
+                })
         }));
         panes
+    }
+
+    /// Whether the input typed into its window goes to `pane` as it is
+    /// typed now, as the broadcast's ring tells: a pane that takes the
+    /// broadcast, as [`Workspace::takes_broadcast`] tells it, of the input
+    /// typed into the pane with the window's keyboard, which hides it, as a
+    /// password's prompt, only of a pane that hides its own too.
+    pub fn hears_broadcast(&self, pane: PaneId) -> bool {
+        if !self.takes_broadcast(pane) {
+            return false;
+        }
+        let Some(focused) = self
+            .window_of_pane(pane)
+            .and_then(|window| self.focused(window))
+        else {
+            return true;
+        };
+        focused.id() == pane
+            || !self.takes_broadcast(focused.id())
+            || !focused.hides_input()
+            || self.panes.get(&pane).is_some_and(Pane::hides_input)
     }
 
     /// Whether `pane` takes its window's broadcast, and broadcasts what is
