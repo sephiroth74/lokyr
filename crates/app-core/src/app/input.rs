@@ -649,7 +649,9 @@ impl<B: Backend> App<B> {
     }
 
     /// The pane that the pointer's moves and the wheel at `position` go
-    /// to: the one under it, or, over none, the one with the keyboard.
+    /// to: the one under it, or the one whose scroll bar is, in its room
+    /// past the pane's grid where the bars show always; over none, the one
+    /// with the keyboard.
     fn pane_under(
         &self,
         platform: &dyn Platform,
@@ -657,6 +659,7 @@ impl<B: Backend> App<B> {
         position: Point,
     ) -> Option<PaneId> {
         self.pane_at(platform, window, position)
+            .or_else(|| self.bar_pane_at(platform, window, position))
             .or_else(|| self.focused(window))
     }
 

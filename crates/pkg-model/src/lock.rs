@@ -274,7 +274,14 @@ impl Lock {
                 .collect();
             text.push_str(&format!("dependencies = {}\n", list(dependencies)));
         }
-        for (name, skipped) in &self.skipped {
+        // A skipped entry of a plugin's name, which the plugin took the
+        // place of, never written beside it, as a name locked twice does
+        // not read.
+        for (name, skipped) in self
+            .skipped
+            .iter()
+            .filter(|(name, _)| !self.packages.contains_key(*name))
+        {
             text.push_str(&format!(
                 "\n[[package]]\nname = {}\nversion = {}\nkind = {}\nsource = {}\n",
                 quoted(name),
@@ -288,6 +295,22 @@ impl Lock {
             text.push_str("capabilities = []\ndependencies = []\n");
         }
         text
+    }
+
+    /// The skipped entries that a plugin of the lockfile needs, each of the
+    /// first plugin that needs it, by their names.
+    pub fn skipped_needed(&self) -> BTreeMap<String, String> {
+        let mut needed = BTreeMap::new();
+        for (name, locked) in &self.packages {
+            for dependency in locked.dependencies.keys() {
+                if self.skipped.contains_key(dependency) {
+                    needed
+                        .entry(dependency.clone())
+                        .or_insert_with(|| name.clone());
+                }
+            }
+        }
+        needed
     }
 
     /// Writes the lockfile to `path`, whole, so that the app, which watches

@@ -379,16 +379,29 @@ mod tests {
         }
     }
 
+    /// Waits until `count` listings started, as the cache's thread runs.
+    fn started(count: &AtomicUsize, listings: usize) {
+        let start = Instant::now();
+        while count.load(Ordering::SeqCst) < listings {
+            assert!(start.elapsed() < Duration::from_secs(10), "{count:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn the_cache_answers_of_its_last_list_at_once_and_lists_anew_off_the_asking_thread() {
         let (cache, count, open) = counted(Duration::from_secs(1));
         // The first ask waits a little for its listing, which a loaded
         // machine may take longer than.
         let first = until(&cache, &asks("a"), "a#1");
+        let listed_at = Instant::now();
         assert_eq!(first.configured, ["a#1", "/session"]);
-        // Fresh, the same asks list nothing anew.
+        // Fresh, the same asks list nothing anew, of an ask within the
+        // second that a stalled machine may let go by.
         assert_eq!(cache.folders(&asks("a")), first);
-        assert_eq!(count.load(Ordering::SeqCst), 1);
+        if listed_at.elapsed() < Duration::from_millis(900) {
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+        }
         // Stale, an ask takes the last list at once and lists anew.
         std::thread::sleep(Duration::from_millis(1100));
         assert_eq!(cache.folders(&asks("a")).configured[0], "a#1");
@@ -396,11 +409,14 @@ mod tests {
         // A listing that waits, as of a volume that answers late: the ask
         // takes the last list once its short wait is over, and so do the
         // asks while it lists, which start no other.
+        let before = count.load(Ordering::SeqCst);
         let asked = Instant::now();
         assert_eq!(cache.folders(&asks("slow")).configured[0], "a#2");
         assert!(asked.elapsed() < Duration::from_secs(1));
+        started(&count, before + 1);
         assert_eq!(cache.folders(&asks("slow")).configured[0], "a#2");
-        assert_eq!(count.load(Ordering::SeqCst), 3);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(count.load(Ordering::SeqCst), before + 1);
         open.send(()).unwrap();
         until(&cache, &asks("slow"), "slow#3");
         // A session opened in a listed folder since: its folder goes, by

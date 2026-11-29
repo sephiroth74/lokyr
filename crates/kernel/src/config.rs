@@ -3758,6 +3758,13 @@ long-command = 0
         assert_eq!(message, "`fade` is not a finite number");
         assert_eq!(tabs.at(path), "config.toml:4:1");
         assert!(config.plugins.get("other").unwrap().unread().is_none());
+        // An array of sections in a plugin's section's place, named so.
+        let config = parse("[[plugins.tabs]]\nx = 1\n").unwrap();
+        let (_, message) = config.plugins.get("tabs").unwrap().unread().unwrap();
+        assert!(
+            message.starts_with("`[[plugins.tabs]]` is an array of sections, where"),
+            "{message}"
+        );
     }
 
     #[test]

@@ -1361,11 +1361,7 @@ fn a_split_starts_where_its_pane_s_shell_works_whatever_its_output_told() {
         );
         let (mut fake, mut app, window, first) = told_by(&script);
         let shown = app.workspace.pane(first).unwrap();
-        assert_eq!(
-            shown.new_pane_directory(&lokyr_pty::host_name()),
-            Some(home.clone()),
-            "{host}"
-        );
+        assert_eq!(shown.new_pane_directory(), Some(home.clone()), "{host}");
         assert_eq!(
             split_starts_in(&mut fake, &mut app, window, first),
             home,
@@ -1376,13 +1372,14 @@ fn a_split_starts_where_its_pane_s_shell_works_whatever_its_output_told() {
 }
 
 #[test]
-fn a_split_starts_in_the_directory_that_its_shell_told_where_it_works() {
+fn a_split_starts_where_its_shell_works_of_the_folder_that_the_system_tells() {
     let base = real_directory("told-link");
     let (real, link) = (base.join("real"), base.join("link"));
     std::fs::create_dir(&real).unwrap();
     std::os::unix::fs::symlink(&real, &link).unwrap();
     // The shell goes into the directory through a link, and tells that
-    // path: the one taken, the system finding the shell there.
+    // path: the folder that the system tells taken, of no path that output
+    // named.
     let script = format!(
         "[ \"$PWD\" = {:?} ] && cd {link:?} && printf '\\033]7;file://localhost%s\\007' \"$PWD\"; exec sleep 10",
         std::env::home_dir().unwrap().display().to_string(),
@@ -1390,10 +1387,7 @@ fn a_split_starts_in_the_directory_that_its_shell_told_where_it_works() {
     );
     let (mut fake, mut app, window, first) = told_by(&script);
     let shown = app.workspace.pane(first).unwrap();
-    assert_eq!(
-        shown.new_pane_directory(&lokyr_pty::host_name()),
-        Some(link.clone())
-    );
+    assert_eq!(shown.new_pane_directory(), Some(real.clone()));
     assert_eq!(split_starts_in(&mut fake, &mut app, window, first), real);
     let _ = std::fs::remove_dir_all(base);
 }

@@ -91,8 +91,26 @@ pub fn gc(paths: &Paths, out: Out) -> Result<(), String> {
 /// Takes the packages of themes that an older Sleip locked, which no Lokyr
 /// reads since 1.2, out of `lock`, then out of `plugins.toml`, in place,
 /// and writes the lockfile, as `out` tells: their packages in the store
-/// then go as the lockfile names them no more.
+/// then go as the lockfile names them no more. One that a plugin needs
+/// stays, as the lockfile would not read without it, and a note tells the
+/// plugin to remove first.
 fn forget_skipped(paths: &Paths, lock: &mut Lock, out: Out) -> Result<(), String> {
+    let needed = lock.skipped_needed();
+    for (name, by) in &needed {
+        let text = format!(
+            "{name}, a package of themes that Sleip no longer holds, stays, as {by} needs it: `sleip remove {by}` first"
+        );
+        out.tell("note", json!({ "message": text }), &format!("{text}."));
+    }
+    let forgotten: Vec<String> = lock
+        .skipped
+        .keys()
+        .filter(|name| !needed.contains_key(*name))
+        .cloned()
+        .collect();
+    if forgotten.is_empty() {
+        return Ok(());
+    }
     let list_path = paths.list();
     match std::fs::read_to_string(&list_path) {
         Ok(text) => {
@@ -104,7 +122,7 @@ fn forget_skipped(paths: &Paths, lock: &mut Lock, out: Out) -> Result<(), String
                 .get_mut("plugins")
                 .and_then(toml_edit::Item::as_table_like_mut)
             {
-                for name in lock.skipped.keys() {
+                for name in &forgotten {
                     edited |= plugins.remove(name).is_some();
                 }
             }
@@ -117,10 +135,12 @@ fn forget_skipped(paths: &Paths, lock: &mut Lock, out: Out) -> Result<(), String
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("{} cannot be read: {error}", list_path.display())),
     }
-    let skipped = std::mem::take(&mut lock.skipped);
+    for name in &forgotten {
+        lock.skipped.remove(name);
+    }
     lock.write(&paths.lock())
         .map_err(|error| format!("{} cannot be written: {error}", paths.lock().display()))?;
-    for name in skipped.keys() {
+    for name in &forgotten {
         out.tell(
             "removed",
             json!({ "name": name, "kind": "themes" }),

@@ -67,6 +67,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | | `done` | `changed`, whether the lockfile changed |
 | `remove` | `removed`, of the plugin, then of each dependency that no plugin needs now | `name`, and `needed`, `false`, of such a dependency |
 | `gc` | `removed`, of each package of themes that Lokyr 1.0 or 1.1 locked, taken out of `plugins.lock` and `plugins.toml` first | `name`, and `kind` (`themes`) · not released yet |
+| | `note`, of a package of themes that a plugin needs, kept | `message` · not released yet |
 | | `collected`, of each package or leftover taken away | `digest` of a package, or `leftover` of an install that stopped, and `bytes` |
 | | `done` | `collected`, how many, and `bytes` |
 | `doctor` | `check`, of each check | `name`, `level` (`ok`, `note`, `error`) and `detail` |
@@ -100,7 +101,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | `luau` | Luau sources plus assets | As declared |
 | `builtin` | Manifests of the first-party plugins in the repo | Not distributed |
 
-Sleip holds no package of themes: a theme's file goes into Lokyr's themes folder, or View › Import Themes… copies it there; a manifest of the kind `themes` is refused. A package of themes that Lokyr 1.0 or 1.1 installed stays in `plugins.lock` as it was, skipped: Lokyr loads the other plugins, `list` and `doctor` tell it, `add` and `update` leave it out, of a note, and `remove` takes it away, as `gc` does with its package in the store · not released yet
+Sleip holds no package of themes: a theme's file goes into Lokyr's themes folder, or View › Import Themes… copies it there; a manifest of the kind `themes` is refused. A package of themes that Lokyr 1.0 or 1.1 installed stays in `plugins.lock` as it was, skipped: Lokyr loads the other plugins, `list` and `doctor` tell it, `add` and `update` leave it out, of a note, and `remove` takes it away, as `gc` does with its package in the store. One that a plugin needs stays, as the lockfile would not read without it: `gc` keeps it, of a note, and `add` and `update` stop, of the plugin to remove first · not released yet
 
 ## File formats
 

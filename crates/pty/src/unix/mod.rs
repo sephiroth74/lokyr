@@ -283,20 +283,14 @@ impl Pty {
         working_directory(self.foreground_process_group()?)
     }
 
-    /// The working directory of the terminal's session, as the system
-    /// tells it: its first process's, or, where that one's cannot be read,
-    /// as a `login` of another user's, the first of the terminal's other
-    /// processes' that can be, by their ids, as the shell that `login`
-    /// runs; none once they ended. A look at the terminal's processes, some
-    /// microseconds.
+    /// The working directory of the terminal's shell, as the system tells
+    /// it: its first process's, or, where that one's cannot be read, as a
+    /// `login` of another user's, that of the shell that it runs, as
+    /// [`shell_of`] finds it, past a wrapper that waits for it; none once
+    /// they ended. A look at the terminal's processes, some microseconds.
     pub fn session_directory(&self) -> Option<PathBuf> {
-        working_directory(self.pid).or_else(|| {
-            let mut processes = terminal_processes(&self.tty);
-            processes.sort_by_key(|process| process.id);
-            processes
-                .into_iter()
-                .find_map(|process| working_directory(process.id))
-        })
+        working_directory(self.pid)
+            .or_else(|| working_directory(shell_of(&terminal_processes(&self.tty), self.pid)?))
     }
 
     /// The names that the programs in the terminal's foreground go by, as
@@ -510,7 +504,28 @@ fn arguments(pid: u32) -> Vec<String> {
 struct Process {
     id: u32,
     group: u32,
+    /// Its parent's id; 0 where it cannot be read, as another user's.
+    parent: u32,
     name: String,
+}
+
+/// The shell of a terminal's `processes`, under its first process, `first`:
+/// the first of the processes that lead their own groups, as a shell of
+/// job control does, but `first`, whose parent leads none, as a job's
+/// parent, the shell, or a nested shell's, does; by their ids, where more
+/// than one.
+fn shell_of(processes: &[Process], first: u32) -> Option<u32> {
+    let leads = |id: u32| {
+        id != first
+            && processes
+                .iter()
+                .any(|process| process.id == id && process.group == id)
+    };
+    processes
+        .iter()
+        .filter(|process| leads(process.id) && !leads(process.parent))
+        .map(|process| process.id)
+        .min()
 }
 
 /// `proc_listpids`'s choice of the processes whose controlling terminal is
@@ -565,6 +580,7 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
             Some(Process {
                 id,
                 group: info.map_or(0, |info| info.pbi_pgid),
+                parent: info.map_or(0, |info| info.pbi_ppid),
                 name: name.unwrap_or_default(),
             })
         })
@@ -616,13 +632,19 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
             let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
             // The fields after the name, which can hold spaces and brackets.
             let fields: Vec<&str> = stat[stat.rfind(')')? + 1..].split_whitespace().collect();
-            let (state, group, tty) = (fields.first()?, fields.get(2)?, fields.get(4)?);
+            let (state, parent, group, tty) = (
+                fields.first()?,
+                fields.get(1)?,
+                fields.get(2)?,
+                fields.get(4)?,
+            );
             if *state == "Z" || tty.parse::<u64>().ok()? != device {
                 return None;
             }
             Some(Process {
                 id,
                 group: group.parse().ok()?,
+                parent: parent.parse().unwrap_or(0),
                 name: program_name(id).unwrap_or_default(),
             })
         })
@@ -1491,6 +1513,40 @@ pub fn host_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shell_is_the_first_group_leader_under_the_terminal_s_first_process() {
+        let process = |id, group, parent| Process {
+            id,
+            group,
+            parent,
+            name: String::new(),
+        };
+        // `login`, another user's, of no group nor parent read; the wrapper
+        // that waits for the shell, of `login`'s group; the shell; a job
+        // and a nested shell of its, and a job of an id that came round.
+        let processes = [
+            process(100, 0, 0),
+            process(101, 100, 100),
+            process(102, 102, 101),
+            process(103, 103, 102),
+            process(104, 104, 102),
+            process(50, 50, 102),
+        ];
+        assert_eq!(shell_of(&processes, 100), Some(102));
+        // A shell right under the first process.
+        let processes = [
+            process(100, 100, 1),
+            process(101, 101, 100),
+            process(102, 102, 101),
+        ];
+        assert_eq!(shell_of(&processes, 100), Some(101));
+        // None that leads a group of its own.
+        assert_eq!(
+            shell_of(&[process(100, 0, 0), process(101, 100, 100)], 100),
+            None
+        );
+    }
 
     #[test]
     fn a_process_s_arguments_are_read_past_its_path_and_its_room() {

@@ -212,7 +212,10 @@ impl<B: Backend> App<B> {
             self.answer_open(platform, asked, button, suppressed);
         }
         // Paste, as one line, or cancel, into every pane that the paste
-        // went to.
+        // went to and goes to still, as the broadcast takes them now: one
+        // whose program hid its input as it asked, as a password's prompt,
+        // and shows it now, as the prompt timed out, takes none of what the
+        // pane with the keyboard hides.
         if let Some((panes, text)) = self.paste_asks.remove(&alert)
             && button < 2
         {
@@ -220,7 +223,10 @@ impl<B: Backend> App<B> {
                 0 => text,
                 _ => paste::one_line(&text),
             };
-            for pane in panes {
+            let now = panes
+                .first()
+                .map_or_else(Vec::new, |&first| self.workspace.broadcast_panes(first));
+            for pane in panes.into_iter().filter(|pane| now.contains(pane)) {
                 if let Some(shown) = self.workspace.pane(pane) {
                     shown.paste(&text);
                     self.workspace.typed(pane);

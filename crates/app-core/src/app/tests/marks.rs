@@ -1260,6 +1260,111 @@ fn a_right_click_on_a_block_s_pinned_rows_opens_its_menu_which_acts_on_it() {
 }
 
 #[test]
+fn shown_always_the_pinned_rows_band_spans_the_pane_s_paddings_and_its_bar_s_room_alone() {
+    let program = shell(concat!(
+        "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",
+        "m A; printf 'user ~/dir\\r\\n$ '; m B; echo 'seq 80'; m C; seq 80; m 'D;0'; ",
+        "m A; printf 'user ~/dir\\r\\n$ '; m B; echo 'seq 80'; m C; seq 80; m 'D;0'; ",
+        "m A; printf '$ '; m B; sleep 30\n",
+    ));
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut config = all_plugins("");
+    config.window.scrollbar = lokyr_kernel::config::Scrollbar::Always;
+    // A padding of its own, which the band takes at either side.
+    config.window.padding_x = 6.0.try_into().unwrap();
+    let mut app = App::new(Some(drawing), config, None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    let pane = app.windows[&window].views[0].pane;
+    framed_until(&mut fake, &mut app, window, |app| {
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .snapshot()
+            .sticky()
+            .is_some()
+            && !app.windows[&window].bars.is_empty()
+    });
+    let rect = app.windows[&window].views[0].rect;
+    let bar = app.windows[&window].bars[0].area;
+    let band = app.windows[&window]
+        .shown
+        .as_ref()
+        .expect("a frame")
+        .items
+        .iter()
+        .flat_map(|item| match item {
+            Item::Shapes(shapes) => shapes.clone(),
+            _ => Vec::new(),
+        })
+        .find(|shape| shape.knockout)
+        .expect("the pinned rows' band")
+        .rect;
+    // The padding at the grid's left, as far as at its right before the
+    // bar; to the bar's right edge.
+    let padding = bar.x - (rect.x + rect.width as i32);
+    assert_eq!(band.x, rect.x - padding, "{band:?} {rect:?} {bar:?}");
+    assert_eq!(band.x + band.width as i32, bar.x + bar.width as i32);
+}
+
+#[test]
+fn a_floating_pane_s_pinned_rows_band_stays_within_its_box() {
+    let program = shell(concat!(
+        "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",
+        "m A; printf 'user ~/dir\\r\\n$ '; m B; echo 'seq 80'; m C; seq 80; m 'D;0'; ",
+        "m A; printf 'user ~/dir\\r\\n$ '; m B; echo 'seq 80'; m C; seq 80; m 'D;0'; ",
+        "m A; printf '$ '; m B; sleep 30\n",
+    ));
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut config = all_plugins("");
+    // A padding wider than the room between the box's border and its grid.
+    config.window.padding_x = 8.0.try_into().unwrap();
+    let mut app = App::new(Some(drawing), config, None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send_app(&mut app, AppEvent::Command(NEW_FLOATING.to_owned()));
+    framed_until(&mut fake, &mut app, window, |app| {
+        app.windows[&window]
+            .floating_rooms
+            .first()
+            .and_then(|&(pane, _)| app.workspace.pane(pane))
+            .is_some_and(|pane| pane.snapshot().sticky().is_some())
+    });
+    let (_, room) = app.windows[&window].floating_rooms[0];
+    let border = fake.window(window).unwrap().size.scale.round() as i32;
+    let (left, right) = (
+        room.outer.x + border,
+        room.outer.x + room.outer.width as i32 - border,
+    );
+    let bands: Vec<Rect> = app.windows[&window]
+        .shown
+        .as_ref()
+        .expect("a frame")
+        .items
+        .iter()
+        .flat_map(|item| match item {
+            Item::Shapes(shapes) => shapes.clone(),
+            _ => Vec::new(),
+        })
+        .filter(|shape| shape.knockout)
+        .map(|shape| shape.rect)
+        .filter(|rect| rect.y >= room.grid.y && rect.y < room.grid.y + room.grid.height as i32)
+        .collect();
+    assert!(!bands.is_empty(), "the floating pane's pinned rows' band");
+    for band in bands {
+        assert!(
+            band.x >= left && band.x + band.width as i32 <= right,
+            "{band:?} past {left}..{right}"
+        );
+    }
+}
+
+#[test]
 fn at_a_share_of_a_row_the_pinned_rows_stay_at_the_top_and_move_up_with_their_block_s_end() {
     // Two commands of a prompt of two rows and 80 rows of output, then the
     // prompt where you type.

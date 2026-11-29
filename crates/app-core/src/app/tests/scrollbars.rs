@@ -911,3 +911,61 @@ fn by_pixels_a_press_held_on_the_track_glides_until_the_knob_reaches_it() {
     assert!(top > oldest);
     fake.send(&mut app, window, click(false, held, none, 1));
 }
+
+#[test]
+fn shown_always_the_wheel_over_a_pane_s_bar_scrolls_that_pane() {
+    for direction in ["down", "right"] {
+        let (mut fake, mut app, window) = started_bars(always());
+        let first = app.focused(window).unwrap();
+        // The pane split, the new one of the keyboard, both of their
+        // scrollbacks.
+        let mut args = Args::new();
+        args.insert("direction".to_owned(), Value::String(direction.to_owned()));
+        app.run(&mut fake, "splits.split", args);
+        run_until(&mut fake, &mut app, |_, app| {
+            app.windows[&window].bars.len() == 2
+                && app.focused(window) != Some(first)
+                && app.windows[&window]
+                    .bars
+                    .iter()
+                    .all(|bar| bar.rows.scrolls())
+        });
+        frames(&mut fake, &mut app, window);
+        let second = app.focused(window).unwrap();
+        let shown = app.windows[&window]
+            .bars
+            .iter()
+            .find(|bar| bar.pane == first)
+            .cloned()
+            .expect("the first pane's bar");
+        let over = point(
+            &fake,
+            window,
+            (
+                shown.area.x as f32 + shown.area.width as f32 / 2.0,
+                shown.area.y as f32 + shown.area.height as f32 / 2.0,
+            ),
+        );
+        // The wheel over the first pane's bar, the second of the keyboard:
+        // the first scrolls.
+        fake.send(
+            &mut app,
+            window,
+            WindowEvent::Scroll {
+                delta: ScrollDelta::Lines { x: 0.0, y: 3.0 },
+                phase: None,
+                momentum: false,
+                position: over,
+                mods: Modifiers::NONE,
+            },
+        );
+        run_until(&mut fake, &mut app, |_, app| {
+            app.workspace.pane(first).unwrap().view_offset() > 0
+        });
+        assert_eq!(
+            app.workspace.pane(second).unwrap().view_offset(),
+            0,
+            "{direction}"
+        );
+    }
+}

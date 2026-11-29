@@ -646,6 +646,23 @@ impl<B: Backend> App<B> {
         platform.request_frame(window);
     }
 
+    /// The pane whose bar lies under `position`, in points, over `window`,
+    /// as its last frame laid the bars out.
+    pub(super) fn bar_pane_at(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> Option<PaneId> {
+        let scale = platform.window_size(window)?.scale;
+        self.windows
+            .get(&window)?
+            .bars
+            .iter()
+            .find(|bar| holds(bar.area, position, scale))
+            .map(|bar| bar.pane)
+    }
+
     /// Starts the timer of the bars' fades of `due`, if it comes before the
     /// one that runs.
     pub(super) fn bar_timer_at(&mut self, platform: &mut dyn Platform, due: Option<Instant>) {

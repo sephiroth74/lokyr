@@ -812,6 +812,30 @@ fn the_switcher_fills_in_its_folders_as_their_listing_gives_them() {
     assert_eq!(plugin.folders_timer, None);
 }
 
+#[test]
+fn the_switcher_asks_for_its_folders_a_while_after_it_opens_alone() {
+    let (mut host, mut plugin) = host();
+    run(&mut host, &mut plugin, SESSIONS, Args::new());
+    // It asks again for five seconds, then no more while it shows.
+    for _ in 0..FOLDERS_ASKS {
+        host.take_reads();
+        host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+        assert!(host.take_reads().contains(&Request::SessionFolders));
+    }
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(plugin.folders_timer, None);
+    host.take_reads();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(!host.take_reads().contains(&Request::SessionFolders));
+    // Closed and opened again, it asks again.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    run(&mut host, &mut plugin, SESSIONS, Args::new());
+    host.take_reads();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_reads().contains(&Request::SessionFolders));
+}
+
 /// A plugin of the test's own, whose command makes a session of no name,
 /// as another plugin may.
 struct Maker;
