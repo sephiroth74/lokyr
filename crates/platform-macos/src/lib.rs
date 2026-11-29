@@ -49,4 +49,4 @@ mod updates;
 mod wake;
 mod window;
 
-pub use app::{post_automation, run, run_starting, run_with};
+pub use app::{post_automation, run, run_with};

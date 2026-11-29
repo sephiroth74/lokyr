@@ -62,23 +62,10 @@ pub fn run(handler: impl Handler + 'static) -> Result<(), Error> {
 /// `make` can wait for. A panic of `make` ends the application, as the
 /// handler's does.
 pub fn run_with<H: Handler + 'static>(make: impl FnOnce() -> H + 'static) -> Result<(), Error> {
-    run_starting(|| {}, make)
-}
-
-/// Starts the application as [`run_with`] does, calling `begin` once the
-/// application is made, before its launch: what the caller starts beside
-/// the launch, as on a thread of its own, starts there, after the
-/// application's first connections to the window server and the system's
-/// services, which a thread that asks them too at the same time slows.
-pub fn run_starting<H: Handler + 'static>(
-    begin: impl FnOnce(),
-    make: impl FnOnce() -> H + 'static,
-) -> Result<(), Error> {
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| Error::Start("the application must run on the main thread".to_owned()))?;
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-    begin();
     // The windows are no tabs of the system's, nor does its Window menu
     // offer them.
     NSWindow::setAllowsAutomaticWindowTabbing(false, mtm);
