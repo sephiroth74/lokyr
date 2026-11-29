@@ -1125,7 +1125,7 @@ impl Workspace {
             let before = active.and_then(|tab| self.tabs.get(&tab)).map(Tab::look);
             let mut tab = active.and_then(|tab| self.tabs.get_mut(&tab));
             let mut retitled = false;
-            let mut recent: Vec<String> = Vec::new();
+            let mut told_folder = false;
             for event in happened.events {
                 let event = match event {
                     terminal::Event::TitleChanged => {
@@ -1171,11 +1171,10 @@ impl Workspace {
                     terminal::Event::StatusChanged | terminal::Event::SessionStatusChanged => {
                         continue;
                     }
-                    // The folder that the shell told, among the recent ones.
+                    // A folder told of this machine: the one that the system
+                    // finds the shell working in, among the recent ones.
                     terminal::Event::WorkingDirectory(told) => {
-                        if sdk::is_local_host(&told.host, &lokyr_pty::host_name()) {
-                            recent.push(told.path.clone());
-                        }
+                        told_folder |= sdk::is_local_host(&told.host, &lokyr_pty::host_name());
                         Event::Terminal {
                             pane: id,
                             event: terminal::Event::WorkingDirectory(told),
@@ -1192,8 +1191,14 @@ impl Workspace {
                 retitled = true;
                 self.events.push(Event::TitleChanged(id));
             }
-            for folder in recent {
-                self.saw_folder(folder);
+            // Of the system's folder, never the one that output named, which
+            // any program, file or remote host may print, as a session
+            // opened from the switcher would run its shell there.
+            if told_folder
+                && let Some(folder) = self.panes.get(&id).and_then(Pane::new_pane_directory)
+                && let Some(folder) = folder.to_str()
+            {
+                self.saw_folder(folder.to_owned());
             }
             if let (Some(tab), Some(before)) = (active, before) {
                 self.tab_looked(tab, &before);

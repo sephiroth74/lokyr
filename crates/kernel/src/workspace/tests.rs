@@ -3188,23 +3188,34 @@ fn closing_a_session_closes_its_windows() {
 
 #[test]
 fn the_folders_that_the_shells_tell_are_the_recent_ones_the_latest_first() {
+    let base = std::env::temp_dir().join(format!("lokyr-recent-{}", std::process::id()));
+    let (one, two, told) = (base.join("one"), base.join("two"), base.join("told"));
+    for folder in [&one, &two, &told] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let real =
+        |folder: &std::path::Path| std::fs::canonicalize(folder).unwrap().display().to_string();
+    let (one, two, told) = (real(&one), real(&two), real(&told));
     let mut workspace = Workspace::new();
     // A remote shell's folder is no recent one; the same folder told again
-    // goes first once. A shell tells its folder at each prompt, a while
-    // apart, as the terminal keeps the last of a batch.
-    workspace.open_window(pane(concat!(
-        "printf '\\033]7;file:///tmp/one\\033\\\\'; sleep 0.2; ",
-        "printf '\\033]7;file://elsewhere.example/far\\033\\\\'; sleep 0.2; ",
-        "printf '\\033]7;file://localhost/tmp/two\\033\\\\'; sleep 0.2; ",
-        "printf '\\033]7;file:///tmp/one\\033\\\\'; exec sleep 30"
+    // goes first once; a folder told where the shell does not work, as a
+    // file shown may print, gives the one where it works. A shell tells its
+    // folder at each prompt, a while apart, as the terminal keeps the last
+    // of a batch.
+    workspace.open_window(pane(&format!(
+        "cd {one:?}; printf '\\033]7;file://%s\\033\\\\' {one:?}; sleep 0.2; \
+         printf '\\033]7;file://elsewhere.example/far\\033\\\\'; sleep 0.2; \
+         cd {two:?}; printf '\\033]7;file://localhost%s\\033\\\\' {two:?}; sleep 0.2; \
+         printf '\\033]7;file://%s\\033\\\\' {told:?}; sleep 0.2; \
+         cd {one:?}; printf '\\033]7;file://%s\\033\\\\' {one:?}; exec sleep 30"
     )));
     let start = Instant::now();
-    while workspace.recent_folders().first().map(String::as_str) != Some("/tmp/one")
-        || workspace.recent_folders().len() < 2
-    {
+    let mut seen: Vec<String> = Vec::new();
+    while workspace.recent_folders().first() != Some(&one) || workspace.recent_folders().len() < 2 {
         let ids = workspace.pane_ids();
         workspace.collect(&ids, Instant::now());
         workspace.take_events();
+        seen.extend(workspace.recent_folders().iter().cloned());
         assert!(
             start.elapsed() < Duration::from_secs(10),
             "{:?}",
@@ -3212,7 +3223,9 @@ fn the_folders_that_the_shells_tell_are_the_recent_ones_the_latest_first() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(workspace.recent_folders(), ["/tmp/one", "/tmp/two"]);
+    assert_eq!(workspace.recent_folders(), [one.clone(), two.clone()]);
+    assert!(!seen.contains(&told), "{seen:?}");
+    let _ = std::fs::remove_dir_all(&base);
     // Those of a run before come after this run's, each once, 50 at most.
     let before: Vec<String> = (0..60).map(|n| format!("/kept/{n}")).collect();
     workspace.set_recent_folders(
@@ -3222,7 +3235,10 @@ fn the_folders_that_the_shells_tell_are_the_recent_ones_the_latest_first() {
     );
     let recent = workspace.recent_folders();
     assert_eq!(recent.len(), MOST_RECENT_FOLDERS);
-    assert_eq!(recent[..3], ["/tmp/one", "/tmp/two", "/kept/0"]);
+    assert_eq!(
+        recent[..4],
+        [one.as_str(), two.as_str(), "/tmp/two", "/kept/0"]
+    );
 }
 
 #[test]
