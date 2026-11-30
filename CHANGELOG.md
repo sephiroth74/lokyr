@@ -11,6 +11,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Fixed
 
 - Blocks keeps a block's prompt rows pinned at the top of the pane while its command still runs and prints more than the pane shows, such as a build: they went until the command ended, unless you scrolled up. They still go while the command draws at the top of the screen, such as a pager, `watch` or a remote shell after `clear`, so that what it draws stays in sight.
+- An image that a program sends whole in one command of the graphics protocol, past 64 KiB, as `kitten icat` sends it, shows: it showed nothing, and the command ended as if it had worked.
 
 ## [1.6.1] - 2026-11-29
 
