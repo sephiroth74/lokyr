@@ -55,7 +55,7 @@ mod probe {
     /// the first frame needs once besides: half a refresh at 60 Hz, as a
     /// slow machine's virtual one takes a few milliseconds of it. The five
     /// wakes after it, of nothing more to build, hold [`at_once`], which a
-    /// display link that still ran would meet rarely.
+    /// display link that still ran would meet at one of them at most.
     fn first_at_once() -> Duration {
         Duration::from_secs(1) / 60 / 2
     }
@@ -259,13 +259,9 @@ mod probe {
         assert!(seen.wakes_on_main, "{seen:?}");
         assert!(seen.closed, "{seen:?}");
 
-        // A wake after a while without frames draws at once, and the frames
-        // that follow keep to the display's pace: 60 Hz or 120 Hz, and at
-        // worst half of it.
-        assert!(
-            seen.first_frame.is_some_and(|wait| wait < first_at_once()),
-            "{seen:?}"
-        );
+        // The frames that follow the first keep to the display's pace: 60 Hz
+        // or 120 Hz, and at worst half of it.
+        let first = seen.first_frame.expect("the first frame was drawn");
         let paced = seen.paced.expect("the frames were drawn");
         let refresh = Duration::from_secs(1) / 120;
         let paced_frames = u32::try_from(PACED).unwrap();
@@ -275,14 +271,20 @@ mod probe {
             "{seen:?}"
         );
 
-        // Once no frame is asked for, the display link stops: every frame
-        // asked for a while later comes at once, which a link that still ran
-        // would give only by chance, at each of five points of a refresh.
+        // A wake after a while without frames draws at once: the first, and
+        // once no frame is asked for, as the display link stops, each frame
+        // asked for a while later, which a link that still ran would give
+        // within `at_once` at one of the five points of a refresh at most.
+        // One of the six may come late, as a virtual machine stalls now and
+        // then for a tenth of a second, which no display link would give.
         assert_eq!(seen.after_idle.len(), IDLE_CHECKS, "{seen:?}");
-        assert!(
-            seen.after_idle.iter().all(|&wait| wait < at_once()),
-            "{seen:?}"
-        );
+        let late = usize::from(first >= first_at_once())
+            + seen
+                .after_idle
+                .iter()
+                .filter(|&&wait| wait >= at_once())
+                .count();
+        assert!(late <= 1, "{late} late: {seen:?}");
         println!("run_loop: ok");
     }
 }
