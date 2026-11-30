@@ -324,3 +324,32 @@ fn a_running_command_s_lines_that_scroll_keep_its_rows_pinned_at_the_screen() {
     feed(&mut terminal, "\x1b[?1049h\x1b[H\x1b[2Jvim\x1b[?1049l");
     assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ make"]);
 }
+
+#[test]
+fn a_running_command_s_clear_over_an_earlier_block_at_the_screen_s_top_unpins_its_rows() {
+    let options = Options {
+        scrollback: Scrollback {
+            limit: 1 << 30,
+            budget: None,
+        },
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(40, 10, options);
+    // A short block whole at the screen's top, its prompt in sight, then a
+    // command that clears the screen and prints past its own prompt.
+    feed(&mut terminal, &command(1, "ls", 2));
+    feed(
+        &mut terminal,
+        "\x1b]133;A\x07$ \x1b]133;B\x07clear; seq 1 50\r\n\x1b]133;C\x07\x1b[H\x1b[2J",
+    );
+    for n in 1..=50 {
+        feed(&mut terminal, &format!("{n}\r\n"));
+    }
+    terminal.set_sticky_prompts(true);
+    let mut snapshot = Snapshot::default();
+    // At the screen, what it drew from the top stays in sight.
+    assert!(pinned(&mut terminal, &mut snapshot).is_empty());
+    // Scrolled up into its output, its rows pin.
+    terminal.scroll_viewport(Scroll::Up(5));
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ clear; seq 1 50"]);
+}
