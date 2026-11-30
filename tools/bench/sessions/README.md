@@ -91,6 +91,8 @@ Run the steps from an app other than Terminal.app and iTerm2, such as Lokyr or G
 
    Each step tells its length in its first lines, from 4 to 12 minutes, some 75 in all: six terminals take six cycles to balance their orders, which the steps of a costly tool trade for fewer. A terminal that a tool cannot take, such as one that opens no pane beside of its keys for a flood, is left out of that tool's step, and one that is not installed fails its runs.
 
+   A trackpad's scroll by pixels draws as many frames as a terminal moves its text: one that scrolls by rows, as Lokyr of its base config, moves it as a row's worth of pixels comes, a quarter of the frames of one that follows the trackpad at every refresh. So `9-scroll` tells how each terminal follows the trackpad, of its base config and then of Lokyr's smooth scrolling, the feature `smooth-scroll`, the others skipped; and the steps that weigh a frame's cost, `10-frame-cpu`, `11-frames` and `12-gpu`'s scroll, scroll by lines, a frame each wheel's step, 20 a second for every terminal, so that their figures, of a frame or of a second, compare the same frames.
+
 ## The one tool
 
 ttybench takes every measure of Lokyr's, the releases', the scenarios' and the comparisons', of any terminal alike. The probes and the scripts of `tools/bench` that measured before it, and the Typometer driver, are gone; the old reports in `docs/bench` keep their scripts, which run from their report's own commit, where those tools still are. `releases.py` stays, the releases' table and its charts, which `just bench-import` gives a release's values of ttybench's sessions.

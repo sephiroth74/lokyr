@@ -1,7 +1,9 @@
 # The terminals compared, step 12 of 14, about 4 minutes: the GPU time of
-# each terminal and of WindowServer, at rest and while it scrolls, and the
-# system's GPU of `powermetrics`, which takes `sudo`: run it from a
-# terminal of yours, which asks for the password once.
+# each terminal and of WindowServer, at rest and while a wheel scrolls by
+# lines, a frame each step, 20 a second for every terminal, so that the
+# GPU's time a second compares the same frames; and the system's GPU of
+# `powermetrics`, which takes `sudo`: run it from a terminal of yours,
+# which asks for the password once.
 terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
@@ -16,6 +18,6 @@ sudo = true
 
 [[run]]
 tool = "gpu"
-args = ["--workload", "scroll", "--seconds", "10", "--system"]
+args = ["--workload", "scroll", "--by", "lines", "--seconds", "10", "--system"]
 rounds = 1
 sudo = true
