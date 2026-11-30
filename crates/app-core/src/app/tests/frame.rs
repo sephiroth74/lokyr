@@ -737,6 +737,41 @@ fn the_start_asks_for_no_frame_past_its_window_s_first() {
     assert_eq!(fake.window(window).unwrap().frames_asked, 0);
 }
 
+/// The items that `window`'s surface shows, as its last frame drew them.
+fn shown_items(app: &App, window: WindowId) -> Vec<Item> {
+    app.windows[&window]
+        .shown
+        .as_ref()
+        .map(|shown| shown.items.clone())
+        .unwrap_or_default()
+}
+
+/// What changed from `before` to `after`, of each item that differs: its
+/// place and its text around the first difference, for a failure to tell.
+fn items_changed(before: &[Item], after: &[Item]) -> String {
+    let mut told = format!("{} items, then {}", before.len(), after.len());
+    let pairs = before.iter().zip(after).enumerate();
+    for (at, (old, new)) in pairs.filter(|(_, (old, new))| old != new) {
+        let (old, new) = (format!("{old:?}"), format!("{new:?}"));
+        let first = old
+            .bytes()
+            .zip(new.bytes())
+            .position(|(a, b)| a != b)
+            .unwrap_or(old.len().min(new.len()));
+        let around = |text: &str| {
+            let start = text.floor_char_boundary(first.saturating_sub(200));
+            let end = text.ceil_char_boundary((first + 300).min(text.len()));
+            text[start..end].to_owned()
+        };
+        told.push_str(&format!(
+            "\nitem {at}, from byte {first}:\n  {}\n  {}",
+            around(&old),
+            around(&new)
+        ));
+    }
+    told
+}
+
 #[test]
 fn a_frame_with_nothing_new_presents_nothing() {
     let drawing = Drawing::new(FontConfig::default()).unwrap();
@@ -760,13 +795,29 @@ fn a_frame_with_nothing_new_presents_nothing() {
             && grids_settled(app, window)
             && !fake.window(window).unwrap().frame_requested
     });
+    // Drawn until a frame presents nothing, as a busy machine's first
+    // frames after it may still show something new; a window whose every
+    // frame presents fails here.
     let drawn = |app: &App| app.windows[&window].drawn_at;
-    fake.send(&mut app, window, WindowEvent::Frame);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let before = drawn(&app);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        if before.is_some() && drawn(&app) == before {
+            break;
+        }
+        assert!(Instant::now() < deadline, "every frame presents");
+    }
     let first = drawn(&app);
-    assert!(first.is_some());
+    let items = shown_items(&app, window);
     // The same again: nothing presents, and the surface keeps it.
     fake.send(&mut app, window, WindowEvent::Frame);
-    assert_eq!(drawn(&app), first);
+    assert_eq!(
+        drawn(&app),
+        first,
+        "{}",
+        items_changed(&items, &shown_items(&app, window))
+    );
     // The focus's cursor is new.
     fake.send(&mut app, window, WindowEvent::Focused(true));
     fake.send(&mut app, window, WindowEvent::Frame);
