@@ -59,7 +59,7 @@ env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base" }
 app = "/Applications/iTerm.app"
 launch = "open"
 args = ["-ApplePersistenceIgnoreState", "YES"]
-beside = { open = ["cmd+d"], back = ["cmd+["] }
+beside = { open = ["cmd+d"], back = ["cmd+["], to = "system" }
 
 [terminals.terminal]
 app = "/System/Applications/Utilities/Terminal.app"
