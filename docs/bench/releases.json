@@ -77,6 +77,13 @@
       "title": "1.6.1",
       "report": "ab-F5b-128.md",
       "against": "1.6.0"
+    },
+    {
+      "id": "1.6.2",
+      "label": "1.6.2",
+      "title": "1.6.2",
+      "report": "ab-F5b-156.md",
+      "against": "1.6.1"
     }
   ],
   "measures": [
@@ -181,7 +188,8 @@
         "1.4.0": 13.59,
         "1.5.0": 16.339,
         "1.6.0": 11.421,
-        "1.6.1": 16.897
+        "1.6.1": 16.897,
+        "1.6.2": 16.552
       },
       "baseline": {
         "0.7.0": 19.59,
@@ -193,7 +201,8 @@
         "1.4.0": 14.5,
         "1.5.0": 16.812,
         "1.6.0": 11.414,
-        "1.6.1": 17.322
+        "1.6.1": 17.322,
+        "1.6.2": 15.493
       },
       "budget": 33.3,
       "budget_label": "2 refreshes, 33.3",
@@ -231,7 +240,8 @@
         "1.4.0": 27.45,
         "1.5.0": 27.969,
         "1.6.0": 24.536,
-        "1.6.1": 28.602
+        "1.6.1": 28.602,
+        "1.6.2": 32.595
       },
       "baseline": {
         "0.7.0": 38.45,
@@ -243,7 +253,8 @@
         "1.4.0": 29.76,
         "1.5.0": 31.157,
         "1.6.0": 26.326,
-        "1.6.1": 29.027
+        "1.6.1": 29.027,
+        "1.6.2": 30.603
       },
       "budget": 75,
       "budget_label": "4.5 refreshes, 75",
@@ -408,7 +419,8 @@
         "1.4.0": 304.4,
         "1.5.0": 313.938,
         "1.6.0": 316.189,
-        "1.6.1": 324.205
+        "1.6.1": 324.205,
+        "1.6.2": 313.026
       },
       "baseline": {
         "0.7.0": 309.6,
@@ -420,7 +432,8 @@
         "1.4.0": 303.7,
         "1.5.0": 313.032,
         "1.6.0": 315.389,
-        "1.6.1": 319.049
+        "1.6.1": 319.049,
+        "1.6.2": 317.138
       },
       "budget": 275.0,
       "budget_label": "Ghostty's less 10 %, 275",
@@ -500,7 +513,8 @@
         "1.4.0": 281.1,
         "1.5.0": 282.011,
         "1.6.0": 283.152,
-        "1.6.1": 285.733
+        "1.6.1": 285.733,
+        "1.6.2": 285.742
       },
       "baseline": {
         "0.7.0": 285.3,
@@ -512,7 +526,8 @@
         "1.4.0": 271.8,
         "1.5.0": 282.52,
         "1.6.0": 278.501,
-        "1.6.1": 284.54
+        "1.6.1": 284.54,
+        "1.6.2": 282.872
       },
       "sessions": {
         "1.4.0": {
@@ -546,7 +561,8 @@
         "1.4.0": 216.1,
         "1.5.0": 330.261,
         "1.6.0": 324.862,
-        "1.6.1": 329.754
+        "1.6.1": 329.754,
+        "1.6.2": 328.393
       },
       "baseline": {
         "0.7.0": 214.5,
@@ -558,7 +574,8 @@
         "1.4.0": 217.2,
         "1.5.0": 330.343,
         "1.6.0": 328.0,
-        "1.6.1": 329.528
+        "1.6.1": 329.528,
+        "1.6.2": 325.141
       },
       "sessions": {
         "1.4.0": {
@@ -1197,6 +1214,10 @@
               "1.6.1": [
                 "59.0",
                 "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.0's 73.5 in the same session, past the budget for 1.6.0 alone, [startup-F5b-128](startup-F5b-128.md#results); 29.2 against 40.7 of bundles not notarized in the A/B, [ab-F5b-128](ab-F5b-128.md#results)"
+              ],
+              "1.6.2": [
+                "59.0",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1214,6 +1235,10 @@
               "1.6.1": [
                 "315.2",
                 "the median of 32 rounds of the notarized DMGs, 1.6.0's 329.0 in the same session, [startup-F5b-128](startup-F5b-128.md#results); 289.0 against 302.1 of bundles not notarized in the A/B"
+              ],
+              "1.6.2": [
+                "315.2",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           }
@@ -1256,6 +1281,10 @@
               "1.6.1": [
                 "16.9",
                 "of ttybench, eight runs of 100 keys, on a display at 60 Hz and a scale of 2; 1.6.0's 17.3 in the same session"
+              ],
+              "1.6.2": [
+                "16.6",
+                "of ttybench, eight runs of 100 keys, on a display at 60 Hz and a scale of 2; 1.6.1's 15.5 in the same session, within the noise, [ab-F5b-156](ab-F5b-156.md#results)"
               ]
             }
           },
@@ -1293,6 +1322,10 @@
               "1.6.1": [
                 "28.6",
                 "of ttybench; 1.6.0's 29.0 in the same session"
+              ],
+              "1.6.2": [
+                "32.6",
+                "of ttybench; 1.6.1's 30.6 in the same session"
               ]
             }
           },
@@ -1348,6 +1381,10 @@
               "1.6.1": [
                 "0",
                 "of ttybench, 30 s of each copy 20 s after its launch, in four cycles; 1.6.0's 0"
+              ],
+              "1.6.2": [
+                "0",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1379,6 +1416,10 @@
               "1.6.1": [
                 "0.33",
                 "of ttybench, the mean of its intervals of a second; 1.6.0's 0.33 in the same session"
+              ],
+              "1.6.2": [
+                "0.33",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1422,6 +1463,10 @@
               "1.6.1": [
                 "28.6",
                 "the median of four rounds of `lokyr-bench`, 1.6.0's 28.5 in the same session, [ab-F5b-128](ab-F5b-128.md#the-measures-of-lokyr-bench)"
+              ],
+              "1.6.2": [
+                "28.6",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1453,6 +1498,10 @@
               "1.6.1": [
                 "30.6",
                 "of a display at a scale of 2, as 1.6.0's in the same session"
+              ],
+              "1.6.2": [
+                "30.6",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           }
@@ -1498,6 +1547,10 @@
               "1.6.1": [
                 "324.2",
                 "of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.0's 319.0 in the same session; 323.2 against 316.9 in a window of 216 × 64 cells, and 306.8 against 309.9 of `lokyr-bench` in a window of 1920 × 1080"
+              ],
+              "1.6.2": [
+                "313.0",
+                "of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.1's 317.1 in the same session, within the noise, [ab-F5b-156](ab-F5b-156.md#results)"
               ]
             }
           },
@@ -1530,6 +1583,10 @@
               "1.6.1": [
                 "223.5",
                 "of `lokyr-bench`, of runs of 219 to 228, 1.6.0's 220.5 in the same session"
+              ],
+              "1.6.2": [
+                "223.5",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1562,6 +1619,10 @@
               "1.6.1": [
                 "285.7",
                 "of ttybench's colored text, 1.6.0's 284.5 in the same session"
+              ],
+              "1.6.2": [
+                "285.7",
+                "of ttybench's colored text, 1.6.1's 282.9 in the same session"
               ]
             }
           },
@@ -1594,6 +1655,10 @@
               "1.6.1": [
                 "329.8",
                 "of ttybench's wide characters, two cells each, 1.6.0's 329.5 in the same session"
+              ],
+              "1.6.2": [
+                "328.4",
+                "of ttybench's wide characters, two cells each, 1.6.1's 325.1 in the same session"
               ]
             }
           }
@@ -1628,6 +1693,10 @@
               "1.6.1": [
                 "0.310",
                 "the mean of two rounds of `lokyr-bench`, 1.6.0's 0.307"
+              ],
+              "1.6.2": [
+                "0.310",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1662,6 +1731,10 @@
               "1.6.1": [
                 "0.447",
                 "1.6.0's 0.599, of a round's 0.705"
+              ],
+              "1.6.2": [
+                "0.447",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1691,6 +1764,10 @@
               "1.6.1": [
                 "0.779",
                 "1.6.0's 0.751"
+              ],
+              "1.6.2": [
+                "0.779",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           }
@@ -1740,6 +1817,10 @@
               "1.6.1": [
                 "57.8",
                 "of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a display at 60 Hz and a scale of 2, two cycles; 1.6.0's 58.0 in the same session"
+              ],
+              "1.6.2": [
+                "57.8",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1779,6 +1860,10 @@
               "1.6.1": [
                 "20.5",
                 "1.6.0's 18.5 in the same session"
+              ],
+              "1.6.2": [
+                "20.5",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1818,6 +1903,10 @@
               "1.6.1": [
                 "57.2",
                 "of ttybench, six cycles; 1.6.0's 57.3"
+              ],
+              "1.6.2": [
+                "57.2",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1864,6 +1953,10 @@
               "1.6.1": [
                 "26.5",
                 "1.6.0's 25.5"
+              ],
+              "1.6.2": [
+                "26.5",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1903,6 +1996,10 @@
               "1.6.1": [
                 "39",
                 "six cycles, 1.6.0's 41"
+              ],
+              "1.6.2": [
+                "39",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1928,6 +2025,10 @@
               "1.6.1": [
                 "30",
                 "of ttybench, of the app's processes, 1.6.0's 31"
+              ],
+              "1.6.2": [
+                "30",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -1986,6 +2087,10 @@
               "1.6.1": [
                 "13.9",
                 "of ttybench, six cycles; 1.6.0's 13.1 in the same session"
+              ],
+              "1.6.2": [
+                "13.9",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -2029,6 +2134,10 @@
               "1.6.1": [
                 "60.7",
                 "of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.6.0's 60.7 in the same session; by rows 15.9 for both"
+              ],
+              "1.6.2": [
+                "60.7",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
@@ -2047,6 +2156,10 @@
               "1.6.1": [
                 "99.1",
                 "of Instruments' trace of the display, six cycles, 1.6.0's 99.0 in the same session"
+              ],
+              "1.6.2": [
+                "99.1",
+                "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
           },
