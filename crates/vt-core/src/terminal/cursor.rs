@@ -130,13 +130,23 @@ impl Terminal {
     /// right under its prompt, while the prompt shows, as a progress of a
     /// few lines on a screen just cleared, are not a top that a header
     /// would cover.
+    ///
+    /// Every cursor move of a program's comes here: most come of no
+    /// running command, or of one that drew there already, which three
+    /// flags tell before the cursor's row is read.
+    #[inline]
     pub(super) fn note_drawing_at_top(&mut self) {
-        let y = self.cursor().y;
-        if self.drew_at_top
-            || !self.command_running
-            || self.alternate_active
-            || y >= MOST_STICKY_ROWS
-        {
+        if self.command_running && !self.drew_at_top && !self.alternate_active {
+            self.note_running_command_s_move();
+        }
+    }
+
+    /// The rest of [`Self::note_drawing_at_top`], of a running command on
+    /// the primary screen that has not drawn at its top yet.
+    #[inline(never)]
+    fn note_running_command_s_move(&mut self) {
+        let y = self.screen().cursor.y;
+        if y >= MOST_STICKY_ROWS {
             return;
         }
         let top = self.screen_top();
