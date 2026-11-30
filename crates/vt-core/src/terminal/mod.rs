@@ -467,6 +467,12 @@ pub struct Terminal {
     /// no `D` told since: a prompt's start meanwhile is a program's, as a
     /// nested shell's.
     command_running: bool,
+    /// Whether the command that runs drew at the screen's top since its
+    /// output began: its program put the cursor into the rows that a
+    /// sticky header of its block's prompt covers, as a pager, `watch` or
+    /// a remote shell's `clear` does, which the header then leaves
+    /// uncovered while the view shows the screen.
+    drew_at_top: bool,
     /// The status of the last command that ended, as OSC 133's `D` tells
     /// it.
     command_status: Option<i32>,
@@ -659,6 +665,7 @@ impl Terminal {
             redraw: Redraw::Whole,
             prompts_told: false,
             command_running: false,
+            drew_at_top: false,
             command_status: None,
             commands: marks::Commands::default(),
             default_colors: Colors::default(),

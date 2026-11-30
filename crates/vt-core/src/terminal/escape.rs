@@ -9,7 +9,10 @@ impl Terminal {
     pub(super) fn escape(&mut self, intermediates: &[u8], final_byte: u8) {
         match (intermediates, final_byte) {
             ([], b'7') => self.save_cursor(),
-            ([], b'8') => self.restore_cursor(),
+            ([], b'8') => {
+                self.restore_cursor();
+                self.note_drawing_at_top();
+            }
             // SPA and EPA: ISO's protection of the text printed between.
             ([], b'V') => {
                 self.protected = true;
@@ -38,7 +41,10 @@ impl Terminal {
                 self.carriage_return();
             }
             ([], b'H') => self.set_tab_stop(),
-            ([], b'M') => self.reverse_index(),
+            ([], b'M') => {
+                self.reverse_index();
+                self.note_drawing_at_top();
+            }
             // SS2 and SS3: the next character from G2 or G3.
             ([], b'N') => self.charsets.set_single_shift(Shift::G2),
             ([], b'O') => self.charsets.set_single_shift(Shift::G3),

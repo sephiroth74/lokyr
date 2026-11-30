@@ -12,7 +12,10 @@ impl Terminal {
         // makes 1.
         let n = |index| params.value_or(index, 1);
         match (intermediates, final_byte) {
-            ([], b'A') => self.cursor_up(n(0)),
+            ([], b'A') => {
+                self.cursor_up(n(0));
+                self.note_drawing_at_top();
+            }
             // CUD, and VPR.
             ([], b'B' | b'e') => self.cursor_down(n(0)),
             // CUF, and HPR.
@@ -26,14 +29,21 @@ impl Terminal {
             ([], b'F') => {
                 self.cursor_up(n(0));
                 self.carriage_return();
+                self.note_drawing_at_top();
             }
             // CHA, and HPA.
             ([], b'G' | b'`') => self.goto_column(n(0) - 1),
             // CUP, and HVP.
-            ([], b'H' | b'f') => self.goto(n(0) - 1, n(1) - 1),
+            ([], b'H' | b'f') => {
+                self.goto(n(0) - 1, n(1) - 1);
+                self.note_drawing_at_top();
+            }
             ([], b'I') => self.tab_forward(n(0)),
             ([], b'Z') => self.tab_back(n(0)),
-            ([], b'd') => self.goto_row(n(0) - 1),
+            ([], b'd') => {
+                self.goto_row(n(0) - 1);
+                self.note_drawing_at_top();
+            }
             ([], b'g') => self.clear_tab_stops(params.value(0)),
             ([b' '], b'q') => self.set_cursor_style(params.value(0)),
             // ED and EL, and their selective forms, DECSED and DECSEL.
@@ -113,7 +123,10 @@ impl Terminal {
                 self.set_left_right_margins(params.value(0), params.value(1));
             }
             ([], b's') => self.save_cursor(),
-            ([], b'u') if params.len() <= 1 && params.value(0) == 0 => self.restore_cursor(),
+            ([], b'u') if params.len() <= 1 && params.value(0) == 0 => {
+                self.restore_cursor();
+                self.note_drawing_at_top();
+            }
             ([b'>'], b'u') => self.push_keyboard_flags(params.value(0)),
             ([b'<'], b'u') => self.pop_keyboard_flags(n(0)),
             ([b'='], b'u') => self.set_keyboard_flags(params.value(0), n(1)),
