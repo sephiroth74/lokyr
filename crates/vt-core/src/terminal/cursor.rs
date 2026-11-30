@@ -6,7 +6,7 @@
 //! within them. All of them end the cluster being printed, and leave no
 //! wrap pending.
 
-use super::{Cursor, Terminal};
+use super::{Cursor, MOST_STICKY_ROWS, Terminal};
 use crate::page::RowFlag;
 
 impl Terminal {
@@ -120,6 +120,30 @@ impl Terminal {
             margins.left + (to % width) as u16,
             margins.top + (to / width) as u16,
         )
+    }
+
+    /// Notes that the command that runs drew at the screen's top, as its
+    /// program, of a move of its own, put the cursor into the primary
+    /// screen's rows that a sticky header of its block's prompt covers,
+    /// once its prompt's row left the screen: its own rows right under its
+    /// prompt, while the prompt shows, as a progress of a few lines on a
+    /// screen just cleared, are not a top that a header would cover.
+    pub(super) fn note_drawing_at_top(&mut self) {
+        let y = self.cursor().y;
+        if self.drew_at_top
+            || !self.command_running
+            || self.alternate_active
+            || y >= MOST_STICKY_ROWS
+        {
+            return;
+        }
+        let top = self.screen_top();
+        let prompt = self
+            .command_at(top + i64::from(y))
+            .and_then(|command| command.prompt);
+        if prompt.is_none_or(|(_, row)| row < top) {
+            self.drew_at_top = true;
+        }
     }
 
     /// CUP and HVP: to row `row` and column `col`, both from 0.

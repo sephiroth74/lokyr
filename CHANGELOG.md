@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- Blocks keeps a block's prompt rows pinned at the top of the pane while its command still runs and prints more than the pane shows, such as a build: they went until the command ended, unless you scrolled up. They still go while the command draws at the top of the screen, such as a pager, `watch` or a remote shell after `clear`, so that what it draws stays in sight.
+
 ## [1.6.1] - 2026-11-29
 
 ### Changed

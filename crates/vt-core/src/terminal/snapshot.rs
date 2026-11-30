@@ -732,7 +732,9 @@ impl Terminal {
     /// alone, as the block's end pushes them up, which the last value
     /// tells; none while the prompt's first row shows whole, or of no
     /// command, or of none whose output came, nor of the command that runs
-    /// while the view shows the screen, where it draws. With `shared`, of a
+    /// while the view shows the screen once it drew at the screen's top,
+    /// where the header would cover what it drew; its lines that scroll
+    /// past its prompt keep it. With `shared`, of a
     /// view scrolled a share of a row past its first row, the prompt's
     /// first row at the view's top is partly above it, and its rows pinned
     /// already, so that they stay still as a scroll by pixels starts.
@@ -766,10 +768,12 @@ impl Terminal {
                             .flatten()
                             .next()
                     });
-                // The command that runs, of no command after it, draws on
-                // the screen: nothing pinned over it while the view shows
-                // the screen, as a pager or a remote shell draws at its top.
-                if next.is_none() && self.viewport_offset() == 0 {
+                // The command that runs, of no command after it, that drew
+                // at the screen's top, as a pager or a remote shell's
+                // `clear` does: nothing pinned over it while the view shows
+                // the screen. Its lines that scroll past its prompt, as a
+                // build's, keep its prompt rows pinned.
+                if next.is_none() && self.viewport_offset() == 0 && self.drew_at_top {
                     return None;
                 }
                 next.map_or(i64::MAX, |(_, row)| row - 1)
