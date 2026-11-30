@@ -2201,7 +2201,9 @@ fn the_sessions_switcher_lists_a_folder_s_session_in_place_of_the_folder() {
     }
     // The config names the projects through a link, as `/tmp` names
     // `/private/tmp` on macOS, whose real path the shells tell.
-    let projects = real.with_file_name("switcher-link");
+    // Beside the folder and named after it, of this process alone, as a
+    // fixed name would be another run's of the tests at the same time too.
+    let projects = real.with_extension("link");
     let _ = std::fs::remove_file(&projects);
     std::os::unix::fs::symlink(&real, &projects).unwrap();
     let mut config = unpadded();

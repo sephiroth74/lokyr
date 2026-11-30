@@ -259,10 +259,7 @@ fn a_plugin_s_render_alone_draws_and_a_panel_s_closing_comes_in_its_turn() {
     let window = fake.windows().next().unwrap();
     app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
     fake.send(&mut app, window, WindowEvent::Focused(true));
-    for _ in 0..3 {
-        fake.send(&mut app, window, WindowEvent::Frame);
-    }
-    assert!(!fake.window(window).unwrap().frame_requested);
+    frames_until_drawn(&mut fake, &mut app, window);
     // A command whose plugin renders its view again, and asks nothing else:
     // its window draws it.
     fake.send_app(&mut app, AppEvent::Command("bars.again".to_owned()));

@@ -68,10 +68,23 @@ mod workers;
 type App = super::App<fakes::Gpu>;
 type Drawing = super::Drawing<fakes::Gpu>;
 
-/// Lets `window`'s screen show its terminal past the wait for its
-/// program's drawing at a new size, which the tests' programs never do,
-/// with a frame.
+/// Lets `window`'s screen show its terminal at its last grid, with a frame:
+/// a grid that a resize holds, as it came within the pace of the program's
+/// signals of the one before, the terminal takes as the app's timer comes,
+/// fired here at its time; then the screen shows past the wait for the
+/// program's drawing at that size, which the tests' programs never do.
+#[track_caller]
 fn settle(fake: &mut Fake, app: &mut App, window: WindowId) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while let Some((_, at)) = app.resize_timer {
+        assert!(Instant::now() < deadline, "the grids not taken in time");
+        // At its time, not before, so that the wait for the program's
+        // drawing starts now, which the sleep below then outlasts.
+        if let Some(early) = at.checked_duration_since(Instant::now()) {
+            std::thread::sleep(early);
+        }
+        fake.fire_timers(app, Instant::now());
+    }
     std::thread::sleep(lokyr_kernel::workspace::ANSWER_WAIT);
     fake.send(app, window, WindowEvent::Frame);
 }
@@ -1216,6 +1229,25 @@ fn run_until_or(
             fake.send(app, window, WindowEvent::Frame);
         }
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Draws `window` until it asks for no frame more, as a frame draws the
+/// glyphs that the atlas lacks for a budget of time and asks for another
+/// for the rest, which a busy machine leaves to more frames than an idle
+/// one; fails after half a minute.
+#[track_caller]
+fn frames_until_drawn(fake: &mut Fake, app: &mut App, window: WindowId) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        fake.send(app, window, WindowEvent::Frame);
+        if !fake.window(window).unwrap().frame_requested {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window asks for frames still"
+        );
     }
 }
 
