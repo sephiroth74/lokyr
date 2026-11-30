@@ -5,7 +5,7 @@ Lokyr is a fast terminal for macOS, written in Rust. Every feature that you see,
 ## Start here
 
 - **Install Lokyr** from its disk image, or with Homebrew, as [the project's page](../README.md#install) shows. Lokyr runs on macOS 26 or later, on Apple Silicon.
-- **See what it looks like** in the [screenshots](screenshots.md): splits and tabs, the command palette, find, a program's progress, themes and inline images.
+- **See what it looks like** in the [screenshots](screenshots.md): floating panes and splits, tabs and a build's progress, the command palette, find, themes and the Theme Editor, plugins and inline images.
 - **Set it up** in Lokyr › Open Settings Window, which changes your config file for you, or edit the file itself: Lokyr › Settings…, ⌘,, opens it. The [configuration guide](CONFIGURATION.md) tells every setting.
 
 ## Use Lokyr
