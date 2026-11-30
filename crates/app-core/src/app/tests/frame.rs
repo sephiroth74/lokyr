@@ -365,10 +365,10 @@ fn the_grid_fits_the_window_less_its_padding() {
     let (mut fake, mut app, path) = with_file("padding", "[window]\npadding-x = 10\n");
     // 1600 by 1000 pixels, less 20 at the left and the right and 8 at
     // the top and the bottom.
-    let grid = app.grid(points(800.0, 500.0));
+    let grid = app.grid(&fake, points(800.0, 500.0));
     assert_eq!((grid.columns, grid.rows), (195, 61));
     // A window smaller than its padding keeps a cell.
-    let grid = app.grid(points(15.0, 5.0));
+    let grid = app.grid(&fake, points(15.0, 5.0));
     assert_eq!((grid.columns, grid.rows), (1, 1));
     // The input method's candidates go at the cursor's cell, within the
     // padding.
@@ -394,16 +394,22 @@ fn the_gutter_takes_a_padding_of_4_points_at_least() {
     let config = |text: &str| Config::parse(text, std::path::Path::new("config.toml")).unwrap();
     // 1600 by 1000 pixels, less 8 at the left and the right for the gutter.
     let mut gutter = app(config("[window]\npadding-x = 0\npadding-y = 0\n"), quiet());
-    let grid = gutter.grid(points(800.0, 500.0));
+    let grid = gutter.grid(&Fake::default(), points(800.0, 500.0));
     assert_eq!((grid.columns, grid.rows), (198, 62));
     // A wider padding stays as it is.
     let mut wide = app(config("[window]\npadding-x = 10\npadding-y = 0\n"), quiet());
-    assert_eq!(wide.grid(points(800.0, 500.0)).columns, 195);
+    assert_eq!(
+        wide.grid(&Fake::default(), points(800.0, 500.0)).columns,
+        195
+    );
     let mut none = app(
         config("[window]\npadding-x = 0\npadding-y = 0\ngutter = false\n"),
         quiet(),
     );
-    assert_eq!(none.grid(points(800.0, 500.0)).columns, 200);
+    assert_eq!(
+        none.grid(&Fake::default(), points(800.0, 500.0)).columns,
+        200
+    );
 }
 
 #[test]
@@ -493,6 +499,44 @@ fn a_resize_shows_the_grid_s_size_until_a_moment_after_it_ends() {
     // A resize of the same grid shows none.
     fake.send(&mut app, window, WindowEvent::Resized(points(401.0, 301.0)));
     assert_eq!(label(&app), None);
+}
+
+#[test]
+fn the_keyboard_moved_between_panes_of_other_sizes_shows_no_size() {
+    let (mut fake, mut app, window) = super::scrollbars::drawn(unpadded(), quiet());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let label = |app: &App| app.windows[&window].size_label;
+    let active = |app: &App| app.workspace.active_pane(app.windows[&window].window);
+    // Two panes side by side, of grids of other widths.
+    let first = active(&app);
+    let mut args = Args::new();
+    args.insert("direction".to_owned(), Value::String("right".to_owned()));
+    app.run(&mut fake, "splits.split", args);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.windows[&window].views.len() == 2 && active(app) != first
+    });
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let grids: Vec<(u16, u16)> = app.windows[&window]
+        .views
+        .iter()
+        .map(|view| (view.grid.columns, view.grid.rows))
+        .collect();
+    assert_ne!(grids[0], grids[1]);
+    assert_eq!(label(&app), None);
+    // The keyboard to the other pane and back: no size shows.
+    for _ in 0..2 {
+        let before = active(&app);
+        app.run(&mut fake, "splits.focus-next", Args::new());
+        run_until(&mut fake, &mut app, |_, app| active(app) != before);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(label(&app), None);
+    }
+    // A resize that changes the grid of the pane with the keyboard shows
+    // its size.
+    fake.send(&mut app, window, WindowEvent::Resized(points(400.0, 300.0)));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(label(&app).is_some());
 }
 
 #[test]
@@ -693,6 +737,41 @@ fn the_start_asks_for_no_frame_past_its_window_s_first() {
     assert_eq!(fake.window(window).unwrap().frames_asked, 0);
 }
 
+/// The items that `window`'s surface shows, as its last frame drew them.
+fn shown_items(app: &App, window: WindowId) -> Vec<Item> {
+    app.windows[&window]
+        .shown
+        .as_ref()
+        .map(|shown| shown.items.clone())
+        .unwrap_or_default()
+}
+
+/// What changed from `before` to `after`, of each item that differs: its
+/// place and its text around the first difference, for a failure to tell.
+fn items_changed(before: &[Item], after: &[Item]) -> String {
+    let mut told = format!("{} items, then {}", before.len(), after.len());
+    let pairs = before.iter().zip(after).enumerate();
+    for (at, (old, new)) in pairs.filter(|(_, (old, new))| old != new) {
+        let (old, new) = (format!("{old:?}"), format!("{new:?}"));
+        let first = old
+            .bytes()
+            .zip(new.bytes())
+            .position(|(a, b)| a != b)
+            .unwrap_or(old.len().min(new.len()));
+        let around = |text: &str| {
+            let start = text.floor_char_boundary(first.saturating_sub(200));
+            let end = text.ceil_char_boundary((first + 300).min(text.len()));
+            text[start..end].to_owned()
+        };
+        told.push_str(&format!(
+            "\nitem {at}, from byte {first}:\n  {}\n  {}",
+            around(&old),
+            around(&new)
+        ));
+    }
+    told
+}
+
 #[test]
 fn a_frame_with_nothing_new_presents_nothing() {
     let drawing = Drawing::new(FontConfig::default()).unwrap();
@@ -702,20 +781,43 @@ fn a_frame_with_nothing_new_presents_nothing() {
     let window = fake.windows().next().unwrap();
     app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
     // Ready, its terminal of its room's grid, which a resize gives it a
-    // while after the first frame.
-    run_until(&mut fake, &mut app, |_, app| {
-        screen(app, window)
+    // while after the first frame; the line's end taken too, the cursor
+    // on the next row, as Linux's terminal can give the line's text and
+    // its end in two reads; and every glyph drawn, as a frame draws those
+    // that the atlas lacks for a budget of time and asks for another for
+    // the rest, which a busy machine leaves to a later frame.
+    run_until(&mut fake, &mut app, |fake, app| {
+        let ready = screen(app, window)
             .iter()
-            .any(|line| line.contains("ready"))
+            .position(|line| line.contains("ready"));
+        let cursor = app.pane(window).snapshot().cursor().position;
+        ready.is_some_and(|row| cursor.x == 0 && usize::from(cursor.y) == row + 1)
             && grids_settled(app, window)
+            && !fake.window(window).unwrap().frame_requested
     });
+    // Drawn until a frame presents nothing, as a busy machine's first
+    // frames after it may still show something new; a window whose every
+    // frame presents fails here.
     let drawn = |app: &App| app.windows[&window].drawn_at;
-    fake.send(&mut app, window, WindowEvent::Frame);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let before = drawn(&app);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        if before.is_some() && drawn(&app) == before {
+            break;
+        }
+        assert!(Instant::now() < deadline, "every frame presents");
+    }
     let first = drawn(&app);
-    assert!(first.is_some());
+    let items = shown_items(&app, window);
     // The same again: nothing presents, and the surface keeps it.
     fake.send(&mut app, window, WindowEvent::Frame);
-    assert_eq!(drawn(&app), first);
+    assert_eq!(
+        drawn(&app),
+        first,
+        "{}",
+        items_changed(&items, &shown_items(&app, window))
+    );
     // The focus's cursor is new.
     fake.send(&mut app, window, WindowEvent::Focused(true));
     fake.send(&mut app, window, WindowEvent::Frame);
@@ -940,6 +1042,7 @@ fn a_tab_s_panes_keep_their_padding_beside_their_dividers() {
     let gap = Gap {
         line: 2,
         padding: (6, 4),
+        bar: 0,
     };
     let mut layout = Layout::Leaf(id(1));
     layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
@@ -976,6 +1079,53 @@ fn a_tab_s_panes_keep_their_padding_beside_their_dividers() {
     assert_eq!(right.x + right.width as i32, 810);
     // The rooms that the splits' parts share, of their areas less the gap.
     assert_eq!((found[0].room, found[1].room), (786, 390));
+}
+
+#[test]
+fn a_pane_at_the_left_of_a_split_across_keeps_its_bar_s_room_before_the_line() {
+    use super::super::frame::dividers;
+    let id = |n| lokyr_kernel::workspace::PaneId::of(n);
+    let area = Rect {
+        x: 4,
+        y: 10,
+        width: 800,
+        height: 400,
+    };
+    let cell = (8, 16);
+    let gap = Gap {
+        line: 2,
+        padding: (6, 4),
+        bar: 30,
+    };
+    let mut layout = Layout::Leaf(id(1));
+    layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
+    layout.split(id(2), Direction::Vertical, id(3), Side::Second);
+    let rooms: Vec<Rect> = pane_rects(&layout, None, area, cell, gap)
+        .into_iter()
+        .map(|(_, room)| room)
+        .collect();
+    let found = dividers(&layout, None, area, cell, gap);
+    let (left, right) = (found[0].line, found[1].line);
+    // Half of the 756 that the gap of 44 leaves, in whole cells, then the
+    // padding, the bar's room, the line, the padding.
+    assert_eq!((rooms[0].x, rooms[0].width), (4, 376));
+    assert_eq!((left.x, left.width), (4 + 376 + 6 + 30, 2));
+    assert_eq!(rooms[1].x, left.x + 2 + 6);
+    assert_eq!(rooms[1].x + rooms[1].width as i32, 804);
+    // Down the right half, no bar's room between the panes: the padding,
+    // the line, the padding, as before.
+    assert_eq!((right.y, right.height), (206, 2));
+    assert_eq!((rooms[2].y, rooms[2].height), (212, 198));
+    assert_eq!(rooms[2].width, rooms[1].width);
+    assert_eq!((found[0].room, found[1].room), (756, 390));
+    // The left part split down: its line through its bar's room, as far as
+    // the line of the split across.
+    let mut layout = Layout::Leaf(id(1));
+    layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
+    layout.split(id(1), Direction::Vertical, id(3), Side::Second);
+    let found = dividers(&layout, None, area, cell, gap);
+    let (across, down) = (found[0].line, found[1].line);
+    assert_eq!(down.x + down.width as i32, across.x, "{down:?} {across:?}");
 }
 
 /// The marks drawn in the gutter of `window`'s pane, at its grid's left, as
@@ -1301,9 +1451,7 @@ fn a_pane_scrolled_a_share_of_a_row_draws_its_rows_and_its_cursor_up_within_thei
     state.cursor_layer.surface = Some(fakes::Surface::default());
     fake.send(&mut app, window, WindowEvent::Focused(true));
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
-    for _ in 0..4 {
-        fake.send(&mut app, window, WindowEvent::Frame);
-    }
+    frames_until_drawn(&mut fake, &mut app, window);
     let view = app.windows[&window].views[0];
     let cell = *app.drawing.as_ref().unwrap().font.cell();
     let band = Rect {

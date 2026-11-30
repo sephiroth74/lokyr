@@ -92,6 +92,7 @@ impl Sandbox {
     fn lock(&self, packages: BTreeMap<String, Locked>) {
         Lock {
             api: "0.1.0".to_owned(),
+            skipped: Default::default(),
             packages,
         }
         .write(&self.config().join("plugins.lock"))
@@ -1062,6 +1063,130 @@ fn a_config_schema_past_the_bound_that_lokyr_reads_is_refused() {
         !stdout(&check).contains("larger than"),
         "{}",
         stdout(&check)
+    );
+}
+
+/// Adds to the lockfile of `sandbox` the package of themes `acme/harbor`
+/// as Lokyr 1.0 and 1.1 locked one of a folder, of the store's `digest`,
+/// and lists it in `plugins.toml` beside `acme/one`.
+fn locked_themes(sandbox: &Sandbox, digest: &str) {
+    let lock = sandbox.config().join("plugins.lock");
+    let mut text = std::fs::read_to_string(&lock).unwrap();
+    text.push_str(&format!(
+        "\n[[package]]\nname = \"acme/harbor\"\nversion = \"0.1.0\"\nkind = \"themes\"\nsource = \"path+/Users/me/harbor\"\nchecksum = \"{digest}\"\ncapabilities = []\ndependencies = []\n"
+    ));
+    std::fs::write(&lock, text).unwrap();
+    std::fs::write(
+        sandbox.config().join("plugins.toml"),
+        "[plugins]\n\"acme/one\" = \"^1.0\"\n# The harbor's themes.\n\"acme/harbor\" = { path = \"/Users/me/harbor\" }\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_lockfile_of_an_older_sleip_s_package_of_themes_reads_lists_and_goes() {
+    let sandbox = Sandbox::new("themes-locked");
+    let one = sandbox.package("one", "1.0.0", "^0.1");
+    let kept = one.1.checksum.unwrap();
+    // Its package in the store, whatever it holds.
+    let harbor = sandbox
+        .package("harbor", "0.1.0", "^0.1")
+        .1
+        .checksum
+        .unwrap();
+    sandbox.lock(BTreeMap::from([one]));
+    locked_themes(&sandbox, &harbor.to_string());
+    // Read, the plugin listed, the package of themes told as skipped.
+    let listed = sandbox.sleip(&["list"]);
+    assert!(listed.status.success(), "{listed:?}");
+    let text = stdout(&listed);
+    assert!(text.contains("acme/one 1.0.0 (registry): open"), "{text}");
+    assert!(
+        text.contains("`acme/harbor` is a package of themes"),
+        "{text}"
+    );
+    let json = events(&sandbox.sleip(&["--json", "list"]));
+    assert!(
+        json.iter()
+            .any(|event| event["event"] == "skipped" && event["name"] == "acme/harbor"),
+        "{json:?}"
+    );
+    assert!(stdout(&sandbox.sleip(&["doctor"])).contains("`acme/harbor` is a package of themes"));
+    // Updated alone, it is refused of what it is.
+    let updated = sandbox.sleip(&["update", "acme/harbor"]);
+    assert_eq!(updated.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&updated.stderr).contains("a package of themes"));
+    // Removed: out of both files, the plugin and the comments kept.
+    let removed = sandbox.sleip(&["remove", "acme/harbor"]);
+    assert!(removed.status.success(), "{removed:?}");
+    let lock = sandbox.locked();
+    assert!(lock.skipped.is_empty());
+    assert!(lock.packages.contains_key("acme/one"));
+    assert_eq!(
+        std::fs::read_to_string(sandbox.config().join("plugins.toml")).unwrap(),
+        "[plugins]\n\"acme/one\" = \"^1.0\"\n"
+    );
+    // Locked again, `gc` takes it out of both files and its package out of
+    // the store.
+    locked_themes(&sandbox, &harbor.to_string());
+    let collected = sandbox.sleip(&["--json", "gc"]);
+    assert!(collected.status.success(), "{collected:?}");
+    let json = events(&collected);
+    assert!(
+        json.iter()
+            .any(|event| event["event"] == "removed" && event["name"] == "acme/harbor"),
+        "{json:?}"
+    );
+    assert!(sandbox.locked().skipped.is_empty());
+    assert!(
+        !std::fs::read_to_string(sandbox.config().join("plugins.toml"))
+            .unwrap()
+            .contains("harbor")
+    );
+    assert_eq!(sandbox.store().digests().unwrap(), [kept]);
+}
+
+#[test]
+fn a_package_of_themes_that_a_plugin_needs_stays_and_refuses_a_resolution() {
+    let sandbox = Sandbox::new("themes-needed");
+    let (name, mut one) = sandbox.package("one", "1.0.0", "^0.1");
+    one.dependencies
+        .insert("acme/harbor".to_owned(), "0.1.0".to_owned());
+    let harbor = sandbox
+        .package("harbor", "0.1.0", "^0.1")
+        .1
+        .checksum
+        .unwrap();
+    sandbox.lock(BTreeMap::from([(name, one)]));
+    locked_themes(&sandbox, &harbor.to_string());
+    assert!(sandbox.sleip(&["list"]).status.success());
+    // `gc` keeps it, as the lockfile would not read without it, and tells
+    // the plugin to remove first.
+    let collected = sandbox.sleip(&["--json", "gc"]);
+    assert!(collected.status.success(), "{collected:?}");
+    let json = events(&collected);
+    assert!(
+        json.iter().any(|event| event["event"] == "note"
+            && event["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("`sleip remove acme/one` first"))),
+        "{json:?}"
+    );
+    assert!(
+        !json.iter().any(|event| event["event"] == "removed"),
+        "{json:?}"
+    );
+    assert!(sandbox.locked().skipped.contains_key("acme/harbor"));
+    let listed = sandbox.sleip(&["list"]);
+    assert!(listed.status.success(), "{listed:?}");
+    // A resolution refused, of the plugin to remove first.
+    let updated = sandbox.sleip(&["update"]);
+    assert_eq!(updated.status.code(), Some(1), "{updated:?}");
+    assert!(
+        String::from_utf8_lossy(&updated.stderr)
+            .contains("acme/one needs acme/harbor, a package of themes that Sleip no longer holds: `sleip remove acme/one` first"),
+        "{}",
+        String::from_utf8_lossy(&updated.stderr)
     );
 }
 

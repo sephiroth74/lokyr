@@ -24,6 +24,7 @@ fn installed(folder: &Path, packages: &[(&str, String, String)], language: &str)
     let lock = folder.join("plugins.lock");
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: packages
             .iter()
             .map(|(name, manifest, entry)| stored(&store, name, manifest, entry))
@@ -384,6 +385,7 @@ fn an_answer_to_a_question_of_a_version_gone_grants_nothing_of_the_new_one() {
     let store = Store::new(folder.join("store"));
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages: BTreeMap::from([stored(
             &store,
             "grown",

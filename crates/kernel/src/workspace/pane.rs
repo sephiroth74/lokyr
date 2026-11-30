@@ -236,6 +236,11 @@ pub struct Pane {
     /// Whether that program left the foreground since the workspace last
     /// took the pane's output, whose title it then gives back or keeps.
     program_left: bool,
+    /// Whether a program other than a shell left the foreground since the
+    /// workspace last took the pane's output: the progress that it told
+    /// goes, whatever of it that output still holds, as a program stopped
+    /// before it told its end, as a build's Ctrl-C, leaves its last.
+    program_gone: bool,
     /// The title that its header showed as the workspace last looked, of
     /// [`Pane::header_title`], whose change tells `pane-changed`.
     pub(super) header: Option<String>,
@@ -418,6 +423,7 @@ impl Pane {
             program: (false, false),
             program_title: None,
             program_left: false,
+            program_gone: false,
             header: None,
             selection_touched: AtomicBool::new(false),
             title: String::new(),
@@ -589,6 +595,7 @@ impl Pane {
     pub(super) fn set_running(&mut self, running: bool) {
         match (self.program.0, running) {
             (false, true) => {
+                self.program_gone = false;
                 // A program that came before its predecessor's leave was
                 // taken keeps the title of before both.
                 if !self.program_left || self.program_title.is_none() {
@@ -596,9 +603,18 @@ impl Pane {
                 }
                 self.program_left = false;
             }
-            (true, false) => self.program_left = self.program_title.is_some(),
+            (true, false) => {
+                self.program_left = self.program_title.is_some();
+                self.program_gone = true;
+            }
             _ => {}
         }
+    }
+
+    /// Whether a program other than a shell left the foreground since the
+    /// workspace last took the pane's output, which it takes.
+    pub(super) fn take_program_gone(&mut self) -> bool {
+        std::mem::take(&mut self.program_gone)
     }
 
     /// What the program's title becomes as the workspace takes output whose
@@ -1294,9 +1310,10 @@ impl Pane {
         self.command_started.is_some()
     }
 
-    /// The working directory that the shell told last, by OSC 7, if it is
-    /// of this machine, whose name is `host`, and a directory there: where
-    /// the shell works, as a program in its foreground, as ssh, may not.
+    /// The working directory that the terminal's output told last, by OSC
+    /// 7, if it is of this machine, whose name is `host`, and a directory
+    /// there. Any output may print it, a remote host's or a file's too: its
+    /// shell's, or not.
     pub fn told_directory(&self, host: &str) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         let told = session.lock().working_directory().cloned()?;
@@ -1304,6 +1321,22 @@ impl Pane {
             return None;
         }
         Some(PathBuf::from(told.path)).filter(|path| path.is_dir())
+    }
+
+    /// The directory that a pane opened from it starts in, or that its
+    /// window keeps for it: the one that the program in its foreground
+    /// works in, or, where that cannot be read, as another user's, as
+    /// `sudo`'s, its shell's, as the system tells them, as through `ssh` the
+    /// program's is the client's. Never one that its output told, by OSC
+    /// 7, which any output may print, a remote host's or a file's too, as
+    /// the new pane's programs would run in it; nor read on the main
+    /// thread of a path that output named, which a volume that does not
+    /// answer would hold.
+    pub fn new_pane_directory(&self) -> Option<PathBuf> {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session
+            .foreground_directory()
+            .or_else(|| session.session_directory())
     }
 
     /// Selects the scrollback and the screen, whole.

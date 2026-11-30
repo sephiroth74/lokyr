@@ -607,6 +607,7 @@ struct Kernel {
     clock: Instant,
     /// The plugins of the world, as a read of them tells.
     plugin_infos: Vec<host::PluginInfo>,
+    folders: lokyr_kernel::session_folders::Cache,
     /// The config in force, the default.
     config: lokyr_kernel::config::Config,
 }
@@ -691,6 +692,7 @@ impl Kernel {
             images: Blank,
             clock: Instant::now(),
             plugin_infos: scenarios::plugins(),
+            folders: lokyr_kernel::session_folders::Cache::default(),
             config: lokyr_kernel::config::Config::default(),
             world: World {
                 window: host::WindowId(window.get()),
@@ -729,6 +731,7 @@ impl Kernel {
             fonts: &lokyr_plugin_sdk::fake::fonts,
             font_styles: &lokyr_plugin_sdk::fake::font_styles,
             layouts: &Vec::new,
+            session_folders: &self.folders,
             menu_bar: &scenarios::menu_bar,
             plugins: &self.plugin_infos,
             config: &self.config,

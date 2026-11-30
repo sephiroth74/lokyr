@@ -219,6 +219,8 @@ pub(super) struct App {
     /// What is wrong with the config file, as the test tells it; none of a
     /// file that reads.
     pub(super) config_error: Option<host::ConfigProblem>,
+    /// The switcher's folders.
+    pub(super) folders: crate::session_folders::Cache,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -266,6 +268,7 @@ impl App {
             fonts: &lokyr_plugin_sdk::fake::fonts,
             font_styles: &lokyr_plugin_sdk::fake::font_styles,
             layouts: &Vec::new,
+            session_folders: &self.folders,
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,

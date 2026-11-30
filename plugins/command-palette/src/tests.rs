@@ -777,6 +777,65 @@ fn the_switcher_lists_the_sessions_then_the_folders_of_no_session() {
     );
 }
 
+#[test]
+fn the_switcher_fills_in_its_folders_as_their_listing_gives_them() {
+    let (mut host, mut plugin) = host();
+    let folders = |configured: &[&str]| lokyr_plugin_sdk::host::SessionFolders {
+        configured: configured.iter().map(|&folder| folder.to_owned()).collect(),
+        recent: Vec::new(),
+        home: Some("/Users/me".to_owned()),
+        layouts: Vec::new(),
+    };
+    // Its folders still listing, as of a slow volume: the session alone.
+    host.set_session_folders(folders(&[]));
+    run(&mut host, &mut plugin, SESSIONS, Args::new());
+    assert_eq!(shown(&mut host, &mut plugin), ["Untitled Session"]);
+    typed(&mut host, &mut plugin, "we");
+    assert!(shown(&mut host, &mut plugin).is_empty());
+    // The listing ends: the next ask gives them, of the text as typed.
+    host.set_session_folders(folders(&["/Users/me/src/api", "/Users/me/src/web"]));
+    host.take_reads();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_reads().contains(&Request::SessionFolders));
+    assert_eq!(shown(&mut host, &mut plugin), ["web"]);
+    assert_eq!(plugin.open.as_ref().unwrap().query, "we");
+    // Closed, it asks no more.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.take_reads();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(
+        !host.take_reads().contains(&Request::SessionFolders),
+        "an ask after the switcher closed"
+    );
+    assert_eq!(plugin.folders_timer, None);
+}
+
+#[test]
+fn the_switcher_asks_for_its_folders_a_while_after_it_opens_alone() {
+    let (mut host, mut plugin) = host();
+    run(&mut host, &mut plugin, SESSIONS, Args::new());
+    // It asks again for five seconds, then no more while it shows.
+    for _ in 0..FOLDERS_ASKS {
+        host.take_reads();
+        host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+        assert!(host.take_reads().contains(&Request::SessionFolders));
+    }
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(plugin.folders_timer, None);
+    host.take_reads();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(!host.take_reads().contains(&Request::SessionFolders));
+    // Closed and opened again, it asks again.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    run(&mut host, &mut plugin, SESSIONS, Args::new());
+    host.take_reads();
+    host.advance(FOLDERS_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_reads().contains(&Request::SessionFolders));
+}
+
 /// A plugin of the test's own, whose command makes a session of no name,
 /// as another plugin may.
 struct Maker;

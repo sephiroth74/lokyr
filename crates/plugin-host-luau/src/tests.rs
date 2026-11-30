@@ -291,7 +291,9 @@ return {
     let took = start.elapsed();
     assert_eq!(error.code, Code::Fault, "{error}");
     assert!(took < std::time::Duration::from_millis(250), "{took:?}");
-    // A common view as fast as before, well within its deadline.
+    // A common view converts whole, the conversion's looks at the clock
+    // failing nothing, of a render's deadline of a busy machine, as an idle
+    // one renders it well within a frame's but a busy one may not.
     let common = r#"
 return {
     render = function()
@@ -304,7 +306,10 @@ return {
     end,
 }
 "#;
-    let mut plugin = self::plugin(common);
+    let mut plugin = self::plugin(common).with_deadlines(Deadlines {
+        render: std::time::Duration::from_secs(2),
+        ..Deadlines::default()
+    });
     host.activate(&mut plugin).unwrap();
     let tree = nowhere(|cx| plugin.render(cx, &view)).unwrap();
     assert_eq!(tree.children.len(), 200);
@@ -429,11 +434,12 @@ return {
     end,
 }
 "#;
-    // A render's deadline of a busy machine, as its conversion of megabytes
-    // is what it tells, not its time.
+    // Deadlines of a busy machine, as its texts of megabytes, made, thrown
+    // and converted, are what it tells, not their time.
     let mut plugin = plugin(entry).with_deadlines(Deadlines {
+        activate: std::time::Duration::from_secs(10),
+        command: std::time::Duration::from_secs(2),
         render: std::time::Duration::from_secs(2),
-        ..Deadlines::default()
     });
     let mut host = FakeHost::new("acme/test");
     host.activate(&mut plugin).unwrap();

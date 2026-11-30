@@ -54,6 +54,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | Command | Event | Fields |
 |---|---|---|
 | `list` | `plugin`, of each installed plugin | `name`, `version`, `kind` (`luau`), `source` (`registry+<address>`, `path+<path>`, `git+<address>#<commit>`, `dev+<path>`), `capabilities`, a list of their manifest's texts, and `replaced_by`, the installed plugin that replaces it, or `null` · Since 1.4 |
+| | `skipped`, of each package of themes that Lokyr 1.0 or 1.1 locked | `name`, `version`, `kind` (`themes`) and `message` · Since 1.6.1 |
 | `search` | `found`, of each plugin found | `name`, `version`, the one shown, `description`, `capabilities`, `yanked`, `api`, the plugin API's constraint, and `taken`, whether this Lokyr takes it, `null` of no Lokyr found |
 | | `note`, of what is worth knowing, as an expired cache offline | `message` |
 | | `done` | `found`, how many |
@@ -62,10 +63,12 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | `add`, `update` | `downloading`, of each archive of the registry's that it fetches | `name`, `version`, `url` |
 | | `restored`, of each package that the store lacked, fetched again as the lockfile holds it | `name`, `version` |
 | | `installed`, of each plugin that the lockfile holds anew | `name`, `version`, `source`, `capabilities` |
-| | `note`, as of no Lokyr found, whose plugin API is then Sleip's | `message` |
+| | `note`, as of no Lokyr found, whose plugin API is then Sleip's, or of a package of themes that the lockfile holds, left out | `message` |
 | | `done` | `changed`, whether the lockfile changed |
 | `remove` | `removed`, of the plugin, then of each dependency that no plugin needs now | `name`, and `needed`, `false`, of such a dependency |
-| `gc` | `collected`, of each package or leftover taken away | `digest` of a package, or `leftover` of an install that stopped, and `bytes` |
+| `gc` | `removed`, of each package of themes that Lokyr 1.0 or 1.1 locked, taken out of `plugins.lock` and `plugins.toml` first | `name`, and `kind` (`themes`) · Since 1.6.1 |
+| | `note`, of a package of themes that a plugin needs, kept | `message` · Since 1.6.1 |
+| | `collected`, of each package or leftover taken away | `digest` of a package, or `leftover` of an install that stopped, and `bytes` |
 | | `done` | `collected`, how many, and `bytes` |
 | `doctor` | `check`, of each check | `name`, `level` (`ok`, `note`, `error`) and `detail` |
 | | `done` | `problems` |
@@ -86,7 +89,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 **Output, exit codes and places**
 - Text for a person by default; with `--json`, an event of NDJSON a line on the standard output, each a JSON object of its `event`, of the fields that the table of the events of `--json` above writes down of each command; the texts of a plugin or of the index as they are, of JSON's escapes.
 - Exit codes: 0, done; 1, a failure, as a plugin that another needs, a problem that `doctor` or `check` found, or a test that failed; 2, a command line that is wrong, as the help tells.
-- The places are the app's: the config's folder, `~/.config/lokyr/` or `$XDG_CONFIG_HOME/lokyr/`, of `plugins.toml`, `plugins.lock` and `permissions.toml`; the store, `~/Library/Application Support/lokyr/store/` on macOS, `$XDG_DATA_HOME/lokyr/store/` elsewhere; the cache, `~/Library/Caches/lokyr/sleip/` on macOS, `$XDG_CACHE_HOME/lokyr/sleip/` elsewhere.
+- The places are the app's: the config's folder, `~/.config/lokyr/` or `$XDG_CONFIG_HOME/lokyr/`, of `plugins.toml`, `plugins.lock` and `permissions.toml`; the store, `~/Library/Application Support/lokyr/store/` on macOS, `$XDG_DATA_HOME/lokyr/store/` elsewhere; the cache, `~/Library/Caches/lokyr/sleip/` on macOS, `$XDG_CACHE_HOME/lokyr/sleip/` elsewhere. `LOKYR_DATA_HOME`, where it names an absolute folder, holds the store in its `store/` instead, as the app's.
 - The app's plugin API, which the plugins are resolved against, of the app that `SLEIP_LOKYR` names, a bundle, its resources' `api-version` file or its binary, alone where it names one; else of the bundle that Sleip's binary is in, through the links to it; of `Lokyr.app` in the Applications folders; or of `lokyr --api-version` on the `PATH`.
 - **The store's lock**: a command that changes the store or the lockfile, `add`, `update`, `remove`, `gc` and `dev`'s link and unlink, takes `store.lock`, beside the store rather than in it, so that the app's watch of the store takes no lock for a change; a second Sleip waits for the first, as it tells.
 - `remove` takes the plugin out of `plugins.toml` in place, its comments and order kept, and out of `plugins.lock`, written whole; it refuses a plugin that another needs, and, of `--locked`, a change of the lockfile; the package stays until `gc`, the decisions on its capabilities in `permissions.toml`. `gc` refuses a lockfile that does not read, whose packages it could not tell.
@@ -98,7 +101,7 @@ Each line is an object of its `event` and of the fields below; a field of no val
 | `luau` | Luau sources plus assets | As declared |
 | `builtin` | Manifests of the first-party plugins in the repo | Not distributed |
 
-Sleip holds no package of themes: a theme's file goes into Lokyr's themes folder, or View › Import Themes… copies it there; a manifest of the kind `themes` is refused.
+Sleip holds no package of themes: a theme's file goes into Lokyr's themes folder, or View › Import Themes… copies it there; a manifest of the kind `themes` is refused. A package of themes that Lokyr 1.0 or 1.1 installed stays in `plugins.lock` as it was, skipped: Lokyr loads the other plugins, `list` and `doctor` tell it, `add` and `update` leave it out, of a note, and `remove` takes it away, as `gc` does with its package in the store. One that a plugin needs stays, as the lockfile would not read without it: `gc` keeps it, of a note, and `add` and `update` stop, of the plugin to remove first · Since 1.6.1
 
 ## File formats
 

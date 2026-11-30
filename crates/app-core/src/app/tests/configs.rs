@@ -101,6 +101,33 @@ fn a_plugin_s_section_applies_as_the_file_reloads_and_a_wrong_one_tells_its_line
     change(&mut fake, &mut app);
     assert_eq!(app.diagnostics.shown_diagnostic(), None);
     assert_eq!(*heard.borrow(), [count(2), count(5)]);
+    // A value in the place of its section, as a guess at turning it off,
+    // refuses that alone, as the notice tells at its line, of the key that
+    // does; the rest of the file applies, and the plugin keeps its config.
+    std::fs::write(
+        &path,
+        "[cursor]\nshape = \"underline\"\n\n[plugins]\nkeyed = false\n",
+    )
+    .unwrap();
+    change(&mut fake, &mut app);
+    assert_eq!(app.config.cursor.shape, cursor::Shape::Underline);
+    let shown = app
+        .diagnostics
+        .shown_diagnostic()
+        .cloned()
+        .expect("a notice");
+    assert_eq!(shown.about, About::PluginConfig("keyed".to_owned()));
+    assert!(
+        shown
+            .text
+            .contains("config.toml:5:9: `keyed = false` is a value")
+            && shown
+                .text
+                .contains("`enabled = false` turns the plugin off"),
+        "{}",
+        shown.text
+    );
+    assert_eq!(*heard.borrow(), [count(2), count(5)]);
     // A key of another version, and a plugin that is not there, are
     // ignored, as the notices tell.
     std::fs::write(
@@ -482,4 +509,40 @@ fn a_plugin_that_faults_starts_again_as_the_notice_tells() {
         FAULTING_MADE.load(std::sync::atomic::Ordering::Relaxed),
         made + 1
     );
+}
+
+#[test]
+fn a_value_in_the_section_s_place_of_a_plugin_that_is_off_is_told_and_keeps_it_as_it_was() {
+    // Blocks, off by default: `blocks = true`, a guess at turning it on,
+    // tells its notice and leaves it off.
+    let (mut fake, mut app, path) = with_file("value-of-off", "[plugins]\nblocks = true\n");
+    assert_eq!(
+        app.plugins.status("lokyr/blocks"),
+        Some(plugins::Status::Off)
+    );
+    let shown = app
+        .diagnostics
+        .shown_diagnostic()
+        .cloned()
+        .expect("a notice");
+    assert_eq!(shown.about, About::PluginConfig("blocks".to_owned()));
+    assert!(
+        shown.text.contains("`blocks = true` is a value"),
+        "{}",
+        shown.text
+    );
+    // Turned on, then written as a value: on still.
+    std::fs::write(&path, "[plugins.blocks]\nenabled = true\n").unwrap();
+    change(&mut fake, &mut app);
+    assert_ne!(
+        app.plugins.status("lokyr/blocks"),
+        Some(plugins::Status::Off)
+    );
+    std::fs::write(&path, "[plugins]\nblocks = false\n").unwrap();
+    change(&mut fake, &mut app);
+    assert_ne!(
+        app.plugins.status("lokyr/blocks"),
+        Some(plugins::Status::Off)
+    );
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

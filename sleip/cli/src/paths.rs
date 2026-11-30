@@ -34,7 +34,11 @@ impl Paths {
         let config = absolute("XDG_CONFIG_HOME")
             .unwrap_or_else(|| home.join(".config"))
             .join("lokyr");
-        let store = Store::of_user(&home, absolute("XDG_DATA_HOME").as_deref());
+        let store = Store::of_place(
+            lokyr_pkg_model::data_home().as_deref(),
+            &home,
+            absolute("XDG_DATA_HOME").as_deref(),
+        );
         let cache = if cfg!(target_os = "macos") {
             home.join("Library/Caches")
         } else {

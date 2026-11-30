@@ -459,7 +459,14 @@ pub struct Terminal {
     /// 133's `B` of its input, `C` of its commands, or how it draws its
     /// prompt again, `redraw`), so that a resize clears its prompt: one of
     /// `A` alone runs its commands of their output in its prompt's zone.
+    /// A prompt's start of no `redraw` that comes while a command runs sets
+    /// it back, as a nested shell's, after `ssh` or `exec`, may tell its
+    /// starts alone; until that shell tells more.
     prompts_told: bool,
+    /// Whether a command that the shell marked with OSC 133's `C` runs, of
+    /// no `D` told since: a prompt's start meanwhile is a program's, as a
+    /// nested shell's.
+    command_running: bool,
     /// The status of the last command that ended, as OSC 133's `D` tells
     /// it.
     command_status: Option<i32>,
@@ -651,6 +658,7 @@ impl Terminal {
             zone: Semantic::Output,
             redraw: Redraw::Whole,
             prompts_told: false,
+            command_running: false,
             command_status: None,
             commands: marks::Commands::default(),
             default_colors: Colors::default(),

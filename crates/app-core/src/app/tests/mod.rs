@@ -68,10 +68,23 @@ mod workers;
 type App = super::App<fakes::Gpu>;
 type Drawing = super::Drawing<fakes::Gpu>;
 
-/// Lets `window`'s screen show its terminal past the wait for its
-/// program's drawing at a new size, which the tests' programs never do,
-/// with a frame.
+/// Lets `window`'s screen show its terminal at its last grid, with a frame:
+/// a grid that a resize holds, as it came within the pace of the program's
+/// signals of the one before, the terminal takes as the app's timer comes,
+/// fired here at its time; then the screen shows past the wait for the
+/// program's drawing at that size, which the tests' programs never do.
+#[track_caller]
 fn settle(fake: &mut Fake, app: &mut App, window: WindowId) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while let Some((_, at)) = app.resize_timer {
+        assert!(Instant::now() < deadline, "the grids not taken in time");
+        // At its time, not before, so that the wait for the program's
+        // drawing starts now, which the sleep below then outlasts.
+        if let Some(early) = at.checked_duration_since(Instant::now()) {
+            std::thread::sleep(early);
+        }
+        fake.fire_timers(app, Instant::now());
+    }
     std::thread::sleep(lokyr_kernel::workspace::ANSWER_WAIT);
     fake.send(app, window, WindowEvent::Frame);
 }
@@ -1187,11 +1200,25 @@ fn an_invalid_config_changes_nothing() {
 /// Runs the app, as the main thread's loop would, handing it the wakes
 /// of its programs, the timers that come due and the frames that it asks
 /// for, until `done` holds; fails after half a minute, which a slow
-/// machine's runs of many turns, of sleeps longer than asked, take.
-fn run_until(fake: &mut Fake, app: &mut App, mut done: impl FnMut(&Fake, &App) -> bool) {
+/// machine's runs of many turns, of sleeps longer than asked, take, its
+/// failure at the line that waited.
+#[track_caller]
+fn run_until(fake: &mut Fake, app: &mut App, done: impl FnMut(&Fake, &App) -> bool) {
+    run_until_or(fake, app, done, |_| String::new());
+}
+
+/// [`run_until`], whose failure tells `told` of the app as it gave up,
+/// such as the screens that it waited on.
+#[track_caller]
+fn run_until_or(
+    fake: &mut Fake,
+    app: &mut App,
+    mut done: impl FnMut(&Fake, &App) -> bool,
+    told: impl Fn(&App) -> String,
+) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !done(fake, app) {
-        assert!(Instant::now() < deadline, "not done in time");
+        assert!(Instant::now() < deadline, "not done in time: {}", told(app));
         fake.deliver_wake(app);
         fake.fire_timers(app, Instant::now());
         let asked: Vec<WindowId> = fake
@@ -1205,9 +1232,33 @@ fn run_until(fake: &mut Fake, app: &mut App, mut done: impl FnMut(&Fake, &App) -
     }
 }
 
+/// Draws `window` until it asks for no frame more, as a frame draws the
+/// glyphs that the atlas lacks for a budget of time and asks for another
+/// for the rest, which a busy machine leaves to more frames than an idle
+/// one; fails after half a minute.
+#[track_caller]
+fn frames_until_drawn(fake: &mut Fake, app: &mut App, window: WindowId) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        fake.send(app, window, WindowEvent::Frame);
+        if !fake.window(window).unwrap().frame_requested {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the window asks for frames still"
+        );
+    }
+}
+
 /// The text of row `row` of a window's screen.
 fn row(app: &App, window: WindowId, row: u16) -> String {
-    let snapshot = app.pane(window).snapshot();
+    row_of(app.pane(window), row)
+}
+
+/// The text of row `row` of `pane`'s screen.
+fn row_of(pane: &lokyr_kernel::workspace::Pane, row: u16) -> String {
+    let snapshot = pane.snapshot();
     let line = snapshot.line(row);
     line.cells()
         .iter()
@@ -1286,23 +1337,15 @@ fn the_first_window_starts_where_start_directory_says() {
     let _ = std::fs::remove_dir_all(base);
 }
 
-#[test]
-fn a_split_starts_in_the_directory_that_its_pane_s_shell_told() {
-    let base = real_directory("told-directory");
-    let told = base.join("told");
-    std::fs::create_dir(&told).unwrap();
-    let home = std::env::home_dir().unwrap().display().to_string();
-    // The first pane's shell tells, by OSC 7, a directory that its program,
-    // `sleep`, does not work in; each pane tells where it started.
-    let script = format!(
-        "pwd; [ \"$PWD\" = {home:?} ] && printf '\\033]7;file://localhost%s\\007' {:?}; exec sleep 10",
-        told.display().to_string()
-    );
+/// The app of the default config, its window's pane running `script`
+/// after `pwd`, once that pane's output told a directory by OSC 7: the
+/// fake, the app, the window and its pane.
+fn told_by(script: &str) -> (Fake, App, WindowId, PaneId) {
     let mut fake = Fake::default();
-    let mut app = app(Config::default(), shell(&script));
+    let mut app = app(Config::default(), shell(&format!("pwd; {script}")));
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
-    assert_eq!(started_in(&mut fake, &mut app, window), home);
+    started_in(&mut fake, &mut app, window);
     let first = app
         .workspace
         .active_pane(app.windows[&window].window)
@@ -1310,22 +1353,74 @@ fn a_split_starts_in_the_directory_that_its_pane_s_shell_told() {
     run_until(&mut fake, &mut app, |_, app| {
         app.workspace
             .pane(first)
-            .and_then(|pane| pane.told_directory(&lokyr_pty::host_name()))
-            .is_some()
+            .and_then(Pane::terminal)
+            .is_some_and(|terminal| terminal.working_directory().is_some())
     });
+    (fake, app, window, first)
+}
+
+/// Splits `window`'s pane `first` to the right, and gives the directory
+/// that the new pane's shell started in, as its program works there.
+fn split_starts_in(fake: &mut Fake, app: &mut App, window: WindowId, first: PaneId) -> PathBuf {
     let mut right = Args::new();
     right.insert(
         "direction".to_owned(),
         lokyr_kernel::commands::Value::String("right".to_owned()),
     );
-    fake.send(&mut app, window, WindowEvent::Focused(true));
-    app.run(&mut fake, "splits.split", right);
-    // The new pane, of the keyboard, started there, its program working
-    // there.
-    run_until(&mut fake, &mut app, |_, app| {
+    fake.send(app, window, WindowEvent::Focused(true));
+    app.run(fake, "splits.split", right);
+    run_until(fake, app, |_, app| {
         app.workspace.active_pane(app.windows[&window].window) != Some(first)
-            && app.pane(window).working_directory().as_deref() == Some(told.as_path())
+            && app.pane(window).working_directory().is_some()
     });
+    app.pane(window).working_directory().unwrap()
+}
+
+#[test]
+fn a_split_starts_where_its_pane_s_shell_works_whatever_its_output_told() {
+    let base = real_directory("told-directory");
+    let told = base.join("told");
+    std::fs::create_dir(&told).unwrap();
+    let home = std::fs::canonicalize(std::env::home_dir().unwrap()).unwrap();
+    // A directory that the output tells, of this machine or of another
+    // host, where the shell does not work, as a file shown or a remote
+    // host may print: the split starts where the shell works, home.
+    for host in ["localhost", "elsewhere.example"] {
+        let script = format!(
+            "[ \"$PWD\" = {:?} ] && printf '\\033]7;file://{host}%s\\007' {:?}; exec sleep 10",
+            std::env::home_dir().unwrap().display().to_string(),
+            told.display().to_string()
+        );
+        let (mut fake, mut app, window, first) = told_by(&script);
+        let shown = app.workspace.pane(first).unwrap();
+        assert_eq!(shown.new_pane_directory(), Some(home.clone()), "{host}");
+        assert_eq!(
+            split_starts_in(&mut fake, &mut app, window, first),
+            home,
+            "{host}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn a_split_starts_where_its_shell_works_of_the_folder_that_the_system_tells() {
+    let base = real_directory("told-link");
+    let (real, link) = (base.join("real"), base.join("link"));
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // The shell goes into the directory through a link, and tells that
+    // path: the folder that the system tells taken, of no path that output
+    // named.
+    let script = format!(
+        "[ \"$PWD\" = {:?} ] && cd {link:?} && printf '\\033]7;file://localhost%s\\007' \"$PWD\"; exec sleep 10",
+        std::env::home_dir().unwrap().display().to_string(),
+        link = link.display().to_string()
+    );
+    let (mut fake, mut app, window, first) = told_by(&script);
+    let shown = app.workspace.pane(first).unwrap();
+    assert_eq!(shown.new_pane_directory(), Some(real.clone()));
+    assert_eq!(split_starts_in(&mut fake, &mut app, window, first), real);
     let _ = std::fs::remove_dir_all(base);
 }
 
@@ -1693,6 +1788,28 @@ fn a_program_s_title_goes_with_it_as_the_shell_comes_back() {
     // The shell's `read`, a builtin, holds the foreground, as a prompt.
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "back"));
     run_until(&mut fake, &mut app, |_, app| title(app) == "local");
+}
+
+#[test]
+fn a_program_s_progress_goes_with_it_of_no_end_told() {
+    // A job of a group of its own in the terminal's foreground, which tells
+    // a progress and ends of no end of it told, as a build stopped by
+    // Ctrl-C: the tab's progress goes as the shell comes back.
+    let (mut fake, mut app, window) = started_with(shell(
+        r#"set -m; echo ready; read go; perl -e '$| = 1; print "\e]9;4;1;40\a"; sleep 1'; echo back; read line"#,
+    ));
+    let progress = |app: &App| {
+        let shown = app.windows[&window].window;
+        let tab = app.workspace.window(shown).unwrap().active_tab();
+        app.workspace.tab(tab).unwrap().marks().progress
+    };
+    let shown = app.windows[&window].window;
+    app.workspace.focused(shown).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| {
+        progress(app) == Some(lokyr_vt_core::terminal::Progress::Set(40))
+    });
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "back"));
+    run_until(&mut fake, &mut app, |_, app| progress(app).is_none());
 }
 
 fn shows(app: &App, window: WindowId, text: &str) -> bool {
@@ -2128,8 +2245,13 @@ fn points(width: f64, height: f64) -> WindowSize {
 
 /// The text of every row of a window's screen.
 fn screen(app: &App, window: WindowId) -> Vec<String> {
-    let rows = app.pane(window).snapshot().rows();
-    (0..rows).map(|at| row(app, window, at)).collect()
+    screen_of(app.pane(window))
+}
+
+/// The text of each row of `pane`'s screen.
+fn screen_of(pane: &lokyr_kernel::workspace::Pane) -> Vec<String> {
+    let rows = pane.snapshot().rows();
+    (0..rows).map(|at| row_of(pane, at)).collect()
 }
 
 #[test]
@@ -2149,7 +2271,7 @@ fn a_resize_storm_tells_the_program_its_size_at_its_pace() {
             let size = points(400.0 + f64::from(step) * 4.0, 300.0);
             assert!(fake.send(&mut app, window, WindowEvent::Resized(size)));
             told.push(app.pane(window).told());
-            app.grid(size)
+            app.grid(&fake, size)
         })
         .collect();
     let elapsed = start.elapsed();
@@ -3021,7 +3143,7 @@ fn the_quick_terminal_shows_and_hides_keeping_its_pane() {
     let size = fake.window(quick).unwrap().size;
     assert_eq!((size.points.width, size.points.height), (1440.0, 438.0));
     let pane = app.focused(quick).unwrap();
-    assert_eq!(app.grid(size), app.pane(quick).grid());
+    assert_eq!(app.grid(&fake, size), app.pane(quick).grid());
     // With the focus, it hides; its pane stays.
     fake.send(&mut app, quick, WindowEvent::Focused(true));
     toggle(&mut fake, &mut app);
@@ -4021,7 +4143,9 @@ fn two_spellings_of_the_same_keys_read_of_a_notice_that_a_fixed_file_takes_away(
 
 /// A shell of `options` on its prompt's mark, in raw mode: ready, then its
 /// prompt and `echo hello` typed, the cursor at its end; it prints in
-/// hexadecimal, on a line of its own, the first bytes that come.
+/// hexadecimal, on a line of its own, the first bytes that come. It draws
+/// nothing again of a new size, as it tells the terminal, which keeps its
+/// prompt through the resizes that a split or the window's room gives.
 fn prompt_shell(options: &str) -> Program {
     prompt_program(options, &as_zsh())
 }
@@ -4032,7 +4156,7 @@ fn prompt_shell(options: &str) -> Program {
 fn prompt_program(options: &str, perl: &str) -> Program {
     shell(&format!(
         "exec {perl} -e '$| = 1; system(\"stty raw -echo\"); print \"ready\\r\\n\"; \
-         print \"\\e]133;A{options}\\a\\$ \\e]133;B\\aecho hello\"; \
+         print \"\\e]133;A{options};redraw=0\\a\\$ \\e]133;B\\aecho hello\"; \
          select(undef, undef, undef, 0.3) until sysread(STDIN, $b, 256); \
          print \"\\e]133;C\\a\\r\\nsent \", unpack(\"H*\", $b), \"\\r\\n\"; sleep 30'"
     ))
@@ -4222,17 +4346,25 @@ fn a_backspace_over_a_selection_under_a_broadcast_goes_as_typed_to_every_pane() 
         .split(first, Direction::Horizontal, pane, Side::Second)
         .unwrap();
     app.workspace.focus_pane(first);
-    let text_of = |app: &App, pane: PaneId| -> Vec<String> {
-        let pane = app.workspace.pane(pane).unwrap();
-        (0..12)
-            .filter_map(|row| pane.line_text(row, 0).map(|(text, _)| text))
-            .collect()
+    let text_of = |app: &App, pane: PaneId| screen_of(app.workspace.pane(pane).unwrap());
+    // Each pane's text, as a wait that gives up tells it.
+    let both = |app: &App| {
+        format!(
+            "the focused pane {:?}, the other {:?}",
+            screen(app, window),
+            text_of(app, second)
+        )
     };
-    run_until(&mut fake, &mut app, |_, app| {
-        text_of(app, second)
-            .iter()
-            .any(|line| line.contains("$ echo hello"))
-    });
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            text_of(app, second)
+                .iter()
+                .any(|line| line.contains("$ echo hello"))
+        },
+        both,
+    );
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(app.workspace.set_broadcast(shown, BroadcastTo::Tab));
     let row = prompt_row(&app, window);
@@ -4254,12 +4386,17 @@ fn a_backspace_over_a_selection_under_a_broadcast_goes_as_typed_to_every_pane() 
     );
     // The Backspace as typed, to both: no arrows of the focused pane's
     // selection, which the other's line would not follow.
-    run_until(&mut fake, &mut app, |_, app| {
-        shows(app, window, "sent ")
-            && text_of(app, second)
-                .iter()
-                .any(|line| line.contains("sent "))
-    });
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            shows(app, window, "sent ")
+                && text_of(app, second)
+                    .iter()
+                    .any(|line| line.contains("sent "))
+        },
+        both,
+    );
     assert!(shows(&app, window, "sent 7f"), "{:?}", screen(&app, window));
     assert!(!shows(&app, window, "1b5b44"), "{:?}", screen(&app, window));
     assert!(

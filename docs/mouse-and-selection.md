@@ -98,7 +98,7 @@ With [`[window] smooth-scroll`](CONFIGURATION.md#smooth-scroll) on, the text fol
 - **An even pace**: the text moves at every refresh of the display while it scrolls, easing toward where your fingers take it, so that it moves smoothly even when the trackpad's events come unevenly. It stops where your fingers took it, a moment after them.
 - **The ends**: the text stops at the top of the scrollback and at the screen, with no bounce.
 - **Dragging a selection** past the window's top or bottom scrolls by whole rows, keeping the part of a row where you left the text.
-- **The scroll bar**: dragging its knob moves the text by pixels, and a click on its track glides a page, or to the spot clicked, as macOS's Click in the scroll bar to setting says.
+- **The scroll bar**: dragging its knob moves the text by pixels, and a click on its track glides a page, or to the spot clicked, as macOS's Click in the scroll bar to setting says. Hold the click on the track, and the pages go on until the knob reaches the pointer · Since 1.6.1
 
 ```toml
 [window]

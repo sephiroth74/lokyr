@@ -436,6 +436,12 @@ impl Session {
         self.pty.foreground_directory()
     }
 
+    /// The working directory of the terminal's session, its shell's, as
+    /// [`Pty::session_directory`] gives it.
+    pub fn session_directory(&self) -> Option<std::path::PathBuf> {
+        self.pty.session_directory()
+    }
+
     /// How the program ended, if it has.
     pub fn exit(&mut self) -> io::Result<Option<Exit>> {
         self.pty.try_wait()

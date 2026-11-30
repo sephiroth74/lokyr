@@ -1,0 +1,20 @@
+# The resize and the smooth scroll's frames of six cycles, as the motion's
+# step of two cycles told the window server's CPU higher of B in the resize
+# and the refreshes of a new frame fewer of B in the smooth scroll.
+terminals = ["lokyr-a", "lokyr-b"]
+terminals-file = "../../../tools/bench/sessions/terminals.toml"
+ab = { a = "lokyr-a", b = "lokyr-b" }
+pause = 2
+cycles = 6
+folder = "/tmp/lokyr/ttybench/sessions/motion-check-{date}"
+
+[[run]]
+tool = "motion"
+args = ["--kind", "resize", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "frames"
+args = ["--workload", "scroll", "--seconds", "10"]
+rounds = 1
+feature = "smooth-scroll"

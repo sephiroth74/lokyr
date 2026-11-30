@@ -125,6 +125,10 @@ pub enum AppEvent {
     },
     /// The system's appearance changed.
     AppearanceChanged(Appearance),
+    /// How the system shows its scroll bars changed, as its settings or a
+    /// mouse plugged in or out decide it, which
+    /// [`Platform::scrollers`](crate::Platform::scrollers) tells now.
+    ScrollersChanged,
     /// The system asked the application to quit, as when the user logs out
     /// or chooses Quit in the Dock; the system waits until the app calls
     /// [`Platform::quit`](crate::Platform::quit), or declines with

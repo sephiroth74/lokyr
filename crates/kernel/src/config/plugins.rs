@@ -79,7 +79,8 @@ impl PluginsConfig {
     /// The `[plugins]` section of `root`, the document of `text`, the file
     /// at `path`: a table of a table of each plugin; the place and the
     /// error of what is not. A value that JSON does not hold, as a number
-    /// that is not finite, refuses its section alone, which keeps it.
+    /// that is not finite, refuses its section alone, which keeps it, and so
+    /// does a value in the place of a plugin's section, as `tabs = false`.
     pub(super) fn read(
         root: &dyn TableLike,
         text: &str,
@@ -97,19 +98,41 @@ impl PluginsConfig {
         let mut sections = BTreeMap::new();
         for (namespace, item) in table.iter() {
             let key = table.key(namespace).and_then(toml_edit::Key::span);
-            let Some(section) = item.as_table_like() else {
-                return Err((
-                    item.span().or(key),
-                    format!(
-                        "`plugins.{namespace}` is a plugin's section, of its keys, not a value"
-                    ),
-                ));
-            };
             let mut places = BTreeMap::new();
             let at = |span: Span| span.map(|span| Position::at(text, span.start));
             if let Some(place) = at(item.span().or(key)) {
                 places.insert(Vec::new(), place);
             }
+            // A value where the plugin's section goes, as a guess at
+            // turning it off, refuses that section alone, at its place.
+            let Some(section) = item.as_table_like() else {
+                // A value as it is written; an array of sections, as
+                // `[[plugins.tabs]]`, by its kind.
+                let named = item.as_value().map_or_else(
+                    || format!("`[[plugins.{namespace}]]` is an array of sections"),
+                    |value| {
+                        format!(
+                            "`{namespace} = {}` is a value",
+                            value.clone().decorated("", "")
+                        )
+                    },
+                );
+                sections.insert(
+                    namespace.to_owned(),
+                    PluginSection {
+                        values: Map::new(),
+                        places,
+                        path: path.to_owned(),
+                        unread: Some((
+                            Vec::new(),
+                            format!(
+                                "{named}, where a plugin's section is a table of its keys: `enabled = false` turns the plugin off"
+                            ),
+                        )),
+                    },
+                );
+                continue;
+            };
             let (mut values, mut unread) = (Map::new(), None);
             let mut path_to = Vec::new();
             for (name, value) in section.iter() {

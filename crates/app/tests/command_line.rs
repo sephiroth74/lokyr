@@ -149,6 +149,19 @@ fn a_file_fails_its_check_with_its_place() {
     let warned = lokyr(&home, &["+validate-config", file.to_str().unwrap()]);
     assert!(warned.status.success());
     assert!(text(&warned.stderr).contains("the language `fr` is not one of Lokyr's"));
+    // So does a value in a plugin's section's place, which its plugin
+    // refuses alone, at its line.
+    fs::write(&file, "[plugins]\ntabs = false\n").unwrap();
+    let warned = lokyr(&home, &["+validate-config", file.to_str().unwrap()]);
+    assert!(warned.status.success(), "{}", text(&warned.stderr));
+    let told = text(&warned.stderr);
+    assert!(
+        told.contains(&format!(
+            "{}:2:8: `tabs = false` is a value",
+            file.display()
+        )) && told.contains("`enabled = false` turns the plugin off"),
+        "{told}"
+    );
     fs::remove_dir_all(home).unwrap();
 }
 

@@ -34,7 +34,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.6.0 is out**, of Shortcuts and AppleScript, the find bar's filter, and a search of every tab: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.6.1 is out**, of 1.6.0's Shortcuts and AppleScript, the find bar's filter and a search of every tab, and of fixes: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">
@@ -78,13 +78,13 @@ Lokyr is built in phases, each with exit criteria that are measured, not assumed
 
 ## Performance
 
-Lokyr against Ghostty, Alacritty, kitty and iTerm2, under the same conditions: Menlo 13 in 120 × 40 cells, the same plain shell, release builds, on an M5 Pro. Every terminal was measured of its version of 21 November 2026, in one session, beside Lokyr of 1.4.0's code, as [the full report](docs/bench/compare-F5a-78.md) tells, with every measure, its method and its limits; the latency at 120 Hz, by Typometer, is of 1 November, of the versions of then ([its report](docs/bench/compare-F2-134.md)). Each release's own measures, against its budgets and the best of the others, are in [the releases' table](docs/bench/RELEASES.md).
+Lokyr against Ghostty, Alacritty, kitty and iTerm2, under the same conditions: Menlo 13 in 120 × 40 cells, the same plain shell, release builds, on an M5 Pro. Every terminal was measured of its version of 21 November 2026, in one session, beside Lokyr of 1.4.0's code, as [the full report](docs/bench/compare-F5a-78.md) tells, with every measure, its method and its limits; Lokyr's wakeups at rest and its throughput are of 1.6.1, measured on 29 November by [ttybench](https://github.com/sephiroth74/ttybench), which measures them as that session did, on another day, which moves such figures by a few percent ([its report](docs/bench/ab-F5b-128.md)); the latency at 120 Hz, by Typometer, is of 1 November, of the versions of then ([its report](docs/bench/compare-F2-134.md)). Each release's own measures, against its budgets and the best of the others, are in [the releases' table](docs/bench/RELEASES.md).
 
 <p align="center">
   <img src="docs/bench/compare-F5a-78/charts/startup.svg" alt="Startup to the first window: Lokyr 253 ms, Alacritty 271, Ghostty 304, iTerm2 598, kitty 644" width="680">
   <img src="docs/bench/compare-F5a-78/charts/memory.svg" alt="Memory at rest, without the GPU's: Lokyr 28.6 MB, Alacritty 31.3, Ghostty 39.6, kitty 99.6, iTerm2 144.0" width="680">
-  <img src="docs/bench/compare-F5a-78/charts/wakeups.svg" alt="Wakeups at rest a second: Alacritty 0.33, Lokyr 0.35, iTerm2 7.48, Ghostty 15.22, kitty 20.07" width="680">
-  <img src="docs/bench/compare-F5a-78/charts/throughput.svg" alt="Throughput of cat of 1 GiB on screen: Ghostty 306 MiB/s, Lokyr 294, Alacritty 170, kitty 140, iTerm2 100" width="680">
+  <img src="docs/bench/compare-F5b-128/charts/wakeups.svg" alt="Wakeups at rest a second: Lokyr 0.33 of 1.6.1, Alacritty 0.33, iTerm2 7.48, Ghostty 15.22, kitty 20.07" width="680">
+  <img src="docs/bench/compare-F5b-128/charts/throughput.svg" alt="Throughput of cat of 1 GiB on screen: Lokyr 324 MiB/s of 1.6.1, Ghostty 306, Alacritty 170, kitty 140, iTerm2 100" width="680">
   <img src="docs/bench/compare-F5a-78/charts/energy.svg" alt="The CPU's energy to show cat of 1 GiB: Lokyr 16.8 J, kitty 42.2, Ghostty 43.5, Alacritty 43.7, iTerm2 201.6" width="680">
   <img src="docs/bench/compare-F5a-78/charts/latency-60hz.svg" alt="Latency at 60 Hz, a key to its echo on screen with Typometer, median and 99th percentile: Lokyr 22.4 and 29.5 ms, kitty 23.9 and 33.1, Alacritty 23.6 and 40.3, Ghostty 24.2 and 44.0, iTerm2 25.3 and 50.8" width="680">
   <img src="docs/bench/compare-F5a-78/charts/latency-120hz.svg" alt="Latency at 120 Hz on 1 November 2026, a key to its echo on screen with Typometer, median and 99th percentile: Alacritty 21.6 and 25.8 ms, kitty 21.8 and 29.6, Lokyr 21.2 and 32.2, iTerm2 21.3 and 45.0, Ghostty 24.8 and 47.7" width="680">

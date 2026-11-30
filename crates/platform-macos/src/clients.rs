@@ -548,11 +548,15 @@ mod tests {
         }
         let mut shell = command.spawn().unwrap();
         let leader = i32::try_from(shell.id()).unwrap();
+        // The detached program once it runs `sleep`: launchd may take the
+        // subshell's fork before the fork runs it, still the shell then.
         let mut detached = None;
-        for _ in 0..200 {
-            detached = processes()
-                .into_iter()
-                .find(|&pid| session_of(pid) == Some(leader) && parent_of(pid) == Some(1));
+        for _ in 0..500 {
+            detached = processes().into_iter().find(|&pid| {
+                session_of(pid) == Some(leader)
+                    && parent_of(pid) == Some(1)
+                    && program_path(pid).as_deref() == Some("/bin/sleep")
+            });
             if detached.is_some() {
                 break;
             }
@@ -629,10 +633,16 @@ mod tests {
             .spawn()
             .unwrap();
         let shell_pid = i32::try_from(shell.id()).unwrap();
+        // The two children once both run `sleep`, each the shell's fork
+        // before it does.
         let mut sleeps = Vec::new();
-        for _ in 0..200 {
+        for _ in 0..500 {
             sleeps = children_of(shell_pid);
-            if sleeps.len() == 2 {
+            if sleeps.len() == 2
+                && sleeps
+                    .iter()
+                    .all(|&pid| program_path(pid).as_deref() == Some("/bin/sleep"))
+            {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));

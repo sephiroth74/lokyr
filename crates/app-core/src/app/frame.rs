@@ -97,10 +97,12 @@ impl<B: Backend> App<B> {
         })
     }
 
-    /// The grid that fits a window of `size`, less its padding, in the
-    /// cells of the font at its display's scale.
-    pub(super) fn grid(&mut self, size: WindowSize) -> Grid {
+    /// The grid that fits a window of `size`, less its padding and the
+    /// room of its pane's scroll bar where the bars show always, as
+    /// `platform` says, in the cells of the font at its display's scale.
+    pub(super) fn grid(&mut self, platform: &dyn Platform, size: WindowSize) -> Grid {
         let (x, y) = self.padding(size.scale);
+        let bar = self.bar_room(platform, size.scale);
         let (width, height) = self.cell_pixels(size.scale);
         let fit = |pixels: u32, padding: u32, cell: u32| {
             (pixels.saturating_sub(2 * padding) / cell.max(1)).clamp(1, u32::from(u16::MAX)) as u16
@@ -109,7 +111,7 @@ impl<B: Backend> App<B> {
         // The titlebar is over the content's top.
         let below = size.pixels.height.saturating_sub(size.bar_pixels());
         Grid {
-            columns: fit(size.pixels.width, x, width),
+            columns: fit(size.pixels.width.saturating_sub(bar), x, width),
             rows: fit(below, y, height),
             cell_width: pixels(width),
             cell_height: pixels(height),
@@ -129,12 +131,16 @@ impl<B: Backend> App<B> {
     }
 
     /// The size, in points, of a window's content of `cells`, its columns
-    /// and its rows, with its padding, at a display's `scale`.
-    pub(super) fn size_of(&mut self, scale: f64, (columns, rows): (u32, u32)) -> Size {
+    /// and its rows, with its padding and the room of its pane's scroll bar
+    /// where the bars show always, as `platform` says, at the scale of the
+    /// screen that a new window opens on.
+    pub(super) fn size_of(&mut self, platform: &dyn Platform, (columns, rows): (u32, u32)) -> Size {
+        let scale = platform.screen_scale();
         let (x, y) = self.padding(scale);
+        let bar = self.bar_room(platform, scale);
         let (width, height) = self.cell_pixels(scale);
         Size {
-            width: f64::from(columns * width + 2 * x) / scale,
+            width: f64::from(columns * width + 2 * x + bar) / scale,
             height: f64::from(rows * height + 2 * y) / scale,
         }
     }
@@ -149,23 +155,29 @@ impl<B: Backend> App<B> {
 
     /// The room of a window of `size` that its panes share, in pixels from
     /// its content's top left corner: past the padding, and below the
-    /// titlebar.
-    fn content(&self, size: WindowSize) -> Rect {
+    /// titlebar, less `bar` pixels at the right, of the scroll bar's room.
+    fn content(&self, size: WindowSize, bar: u32) -> Rect {
         let (x, y) = self.padding(size.scale);
         let below = size.pixels.height.saturating_sub(size.bar_pixels());
         Rect {
             x: i32::try_from(x).unwrap_or(i32::MAX),
             y: i32::try_from(y + size.bar_pixels()).unwrap_or(i32::MAX),
-            width: size.pixels.width.saturating_sub(2 * x),
+            width: size.pixels.width.saturating_sub(2 * x).saturating_sub(bar),
             height: below.saturating_sub(2 * y),
         }
     }
 
     /// Lays out the panes of `window`'s active tab in its content, of
     /// `size`: each its room and its grid, which the window keeps for its
-    /// frame, its hits and its input method; the zoomed pane alone while
-    /// one is.
-    pub(super) fn lay_out_panes(&mut self, window: WindowId, size: WindowSize) -> Vec<PaneView> {
+    /// frame, its hits and its input method, and the room of its scroll bar
+    /// at its right where the bars show always, as `platform` says; the
+    /// zoomed pane alone while one is.
+    pub(super) fn lay_out_panes(
+        &mut self,
+        platform: &dyn Platform,
+        window: WindowId,
+        size: WindowSize,
+    ) -> Vec<PaneView> {
         // The slots' views take their regions, and the panes the rest.
         self.take_trees(window, size.scale as f32);
         // Their text measured anew of a new font, the terminal's or the
@@ -178,18 +190,18 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        let gap = self.gap(platform, size.scale);
         let content = match self.lay_out_chrome(window, size) {
             Some(regions) => {
                 let panes = chrome::rect_of(regions.panes);
                 if let Some(state) = self.windows.get_mut(&window) {
                     state.panes_top = u32::try_from(panes.y).unwrap_or(0);
                 }
-                self.padded(panes, size.scale)
+                self.padded(panes, size.scale, gap.bar)
             }
-            None => self.content(size),
+            None => self.content(size, gap.bar),
         };
         let (width, height) = self.cell_pixels(size.scale);
-        let padding = self.padding(size.scale);
         let Some(state) = self.windows.get_mut(&window) else {
             return Vec::new();
         };
@@ -198,10 +210,6 @@ impl<B: Backend> App<B> {
             .workspace
             .window(state.window)
             .and_then(|shown| self.workspace.tab(shown.active_tab()));
-        let gap = Gap {
-            line: (DIVIDER * size.scale).round() as u32,
-            padding,
-        };
         let (rooms, lines) = match tab {
             Some(tab) => (
                 pane_rects(tab.layout(), tab.zoomed(), content, (width, height), gap),
@@ -283,14 +291,15 @@ impl<B: Backend> App<B> {
     }
 
     /// `room`, in pixels, within the padding between the grid and the
-    /// window's edges, on a display of `scale`.
-    fn padded(&self, room: Rect, scale: f64) -> Rect {
+    /// window's edges, on a display of `scale`, less `bar` pixels at the
+    /// right, of the scroll bar's room.
+    fn padded(&self, room: Rect, scale: f64, bar: u32) -> Rect {
         let (x, y) = self.padding(scale);
         let inset = |pixels: u32| i32::try_from(pixels).unwrap_or(i32::MAX);
         Rect {
             x: room.x.saturating_add(inset(x)),
             y: room.y.saturating_add(inset(y)),
-            width: room.width.saturating_sub(2 * x),
+            width: room.width.saturating_sub(2 * x).saturating_sub(bar),
             height: room.height.saturating_sub(2 * y),
         }
     }
@@ -310,6 +319,18 @@ impl<B: Backend> App<B> {
             x
         };
         (x, window.padding_y.pixels(scale))
+    }
+
+    /// The room between the two parts of a split, in pixels on a display of
+    /// `scale`: the divider's line, the panes' padding on either side of
+    /// it, and the first part's scroll bar's room where the bars show
+    /// always, as `platform` says.
+    fn gap(&self, platform: &dyn Platform, scale: f64) -> Gap {
+        Gap {
+            line: (DIVIDER * scale).round() as u32,
+            padding: self.padding(scale),
+            bar: self.bar_room(platform, scale),
+        }
     }
 
     /// The surface of `window`, if the app draws and the platform has a
@@ -471,10 +492,7 @@ impl<B: Backend> App<B> {
         let size = platform.window_size(window)?;
         let room = self.windows.get(&window)?.panes_room?;
         let (width, height) = self.cell_pixels(size.scale);
-        let gap = Gap {
-            line: (DIVIDER * size.scale).round() as u32,
-            padding: self.padding(size.scale),
-        };
+        let gap = self.gap(platform, size.scale);
         let variant = self.variant(platform, window);
         let colors = (variant.selection, variant.match_colors());
         let text = self.config.text;
@@ -598,7 +616,7 @@ impl<B: Backend> App<B> {
         self.settle_notice(platform, window);
         // The settings tab's view, as the window shows the tab or not.
         self.settle_settings(platform, window);
-        let views = self.lay_out_panes(window, size);
+        let views = self.lay_out_panes(platform, window, size);
         // The theme that a view's part newly names: its files watched with
         // those of the themes in force.
         if self.theme_parts_new {
@@ -713,11 +731,14 @@ impl<B: Backend> App<B> {
         let Some(pane) = self.workspace.pane_mut(active) else {
             return;
         };
-        // A resize that changes the grid shows its size, a moment.
+        // A resize that changes the grid of the pane with the keyboard shows
+        // its size, a moment; the keyboard moved to a pane of another size
+        // shows none.
+        let drawn = (active, (grid.columns, grid.rows));
         let resized = state
             .grid_drawn
-            .is_some_and(|drawn| drawn != (grid.columns, grid.rows));
-        state.grid_drawn = Some((grid.columns, grid.rows));
+            .is_some_and(|(pane, size)| pane == active && size != drawn.1);
+        state.grid_drawn = Some(drawn);
         if resized {
             state.size_label = Some(now + size_label::HOLD);
         }
@@ -953,9 +974,14 @@ impl<B: Backend> App<B> {
             .gutter
             .then(|| self.padding(size.scale).0);
         // The panes' scroll bars, as the config and the system show them,
-        // over the padding at each pane's right too.
+        // over the padding at each pane's right too, or past it, in their
+        // own room, where they show always.
         let bar_mode = self.bar_mode(platform);
-        let bar_padding = self.padding(size.scale).0;
+        let (padding_x, bar_room) = (
+            self.padding(size.scale).0,
+            self.bar_room(platform, size.scale),
+        );
+        let bar_padding = padding_x + bar_room;
         let (Some(drawing), Some(state)) = (self.drawing.as_mut(), self.windows.get_mut(&window))
         else {
             return;
@@ -990,6 +1016,24 @@ impl<B: Backend> App<B> {
         // shows not, as the box hides its cell.
         let floating_ids: Vec<PaneId> =
             state.floating_rooms.iter().map(|&(pane, _)| pane).collect();
+        // Each floating pane's box within its border, a point wide, which
+        // what spans the pane's room keeps inside.
+        let border = size.scale.round().max(1.0) as u32;
+        let floating_boxes: Vec<(PaneId, Rect)> = state
+            .floating_rooms
+            .iter()
+            .map(|&(pane, room)| {
+                let outer = room.outer;
+                (
+                    pane,
+                    Rect {
+                        x: outer.x + i32::try_from(border).unwrap_or(0),
+                        width: outer.width.saturating_sub(2 * border),
+                        ..outer
+                    },
+                )
+            })
+            .collect();
         let cursor = cursor.filter(|_| {
             if floating_ids.contains(&active) {
                 return true;
@@ -1042,8 +1086,16 @@ impl<B: Backend> App<B> {
         };
         // Each pane's rows, a share of a row up while its view is scrolled
         // by points, within the band of its grid's rows across its room,
-        // its paddings too.
-        let pad = i32::try_from(bar_padding).unwrap_or(0);
+        // its paddings too, and the room of its scroll bar at its right
+        // where the bars show always; a floating pane's across its box,
+        // within its border, whatever the padding.
+        let pad = i32::try_from(padding_x).unwrap_or(0);
+        let across_of = |pane: PaneId, x: i32, width: u32| {
+            if let Some(&(_, inner)) = floating_boxes.iter().find(|(of, _)| *of == pane) {
+                return (inner.x, inner.width);
+            }
+            (x - pad, width + 2 * padding_x + bar_room)
+        };
         let width = |pane: PaneId| {
             views
                 .iter()
@@ -1051,12 +1103,7 @@ impl<B: Backend> App<B> {
                 .map_or(0, |view| view.rect.width)
         };
         let rows_of = |snapshot: &lokyr_vt_core::terminal::Snapshot, at: (i32, i32), pane| {
-            cells::rows_at(
-                snapshot,
-                &cell,
-                at,
-                (at.0 - pad, width(pane) + 2 * bar_padding),
-            )
+            cells::rows_at(snapshot, &cell, at, across_of(pane, at.0, width(pane)))
         };
         let rows = rows_of(snapshot, (x, y), active);
         let others_drawn: Vec<(&Pane, (i32, i32))> = others
@@ -1235,7 +1282,7 @@ impl<B: Backend> App<B> {
             // Within the pane and its paddings, as a selected block's
             // outline goes past the edges of the view that cut it, and of
             // its rows, a share of a row up as they draw.
-            let across = (at.0 - pad, width + 2 * bar_padding);
+            let across = across_of(pane, at.0, width);
             let blocks: Vec<Shape> = cells::block_shapes(
                 snapshot,
                 rows_of(snapshot, at, pane).corner(at).1,
@@ -1314,7 +1361,7 @@ impl<B: Backend> App<B> {
             };
             let at = rows.corner(at);
             let mut pinned = Vec::new();
-            let across = (at.0 - pad, width + 2 * bar_padding);
+            let across = across_of(pane, at.0, width);
             let height = u32::from(sticky.rows()) * cell.height;
             let band = |y: i32, height: u32, fill: Color, knockout: bool| Shape {
                 rect: Rect {
@@ -2018,7 +2065,9 @@ fn fit(pixels: u32, cell: u32) -> u16 {
 
 /// The room between the two parts of a split, in pixels: the divider's
 /// line, and each pane's padding on either side of it, across and down, as
-/// every pane keeps its padding.
+/// every pane keeps its padding; and the room of the scroll bar of the part
+/// at the left of a split across, past its padding, before the line, as
+/// every pane keeps its bar's room at its right where the bars show always.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Gap {
     /// The divider's line's thickness.
@@ -2026,15 +2075,19 @@ pub(crate) struct Gap {
     /// The panes' padding at their left and right, and at their top and
     /// bottom.
     pub(crate) padding: (u32, u32),
+    /// The room of a pane's scroll bar at its right, past its padding;
+    /// none where the bars show over the panes.
+    pub(crate) bar: u32,
 }
 
 impl Gap {
-    /// A gap of the line alone, of no padding.
+    /// A gap of the line alone, of no padding nor bar.
     #[cfg(test)]
     pub(crate) const fn line(line: u32) -> Self {
         Self {
             line,
             padding: (0, 0),
+            bar: 0,
         }
     }
 
@@ -2144,10 +2197,10 @@ fn split_rooms(
 /// share of the area less `gap`, cut at a whole cell of `cell`, so that its
 /// grid fills it, of one cell at least, and of as many as leave the second
 /// one, if the room has two; the divider's line in the gap's middle, past
-/// the first part's padding, and as long as the area and the padding
-/// across at either end, so that the lines meet and reach the panes' room's
-/// edges; the second the rest, past the gap. And the room that the parts
-/// share, the area less the gap.
+/// the first part's padding and, across, its scroll bar's room, and as long
+/// as the area and the padding across at either end, so that the lines meet
+/// and reach the panes' room's edges; the second the rest, past the gap.
+/// And the room that the parts share, the area less the gap.
 fn cut(
     layout: &Layout,
     direction: Direction,
@@ -2161,7 +2214,15 @@ fn cut(
         Direction::Vertical => (area.height, cell.1.max(1)),
     };
     let (along, across) = gap.paddings(direction);
-    let between = gap.line.saturating_add(along.saturating_mul(2));
+    // The first part's scroll bar, at its right, of a split across alone.
+    let bar = match direction {
+        Direction::Horizontal => gap.bar,
+        Direction::Vertical => 0,
+    };
+    let between = gap
+        .line
+        .saturating_add(along.saturating_mul(2))
+        .saturating_add(bar);
     let room = length.saturating_sub(between);
     let cells = (f64::from(room) * share / f64::from(step)).round() as u32;
     let most = (room / step).saturating_sub(1).max(1);
@@ -2175,7 +2236,7 @@ fn cut(
                 ..area
             },
             Rect {
-                x: area.x.saturating_add(at(first_length + along)),
+                x: area.x.saturating_add(at(first_length + along + bar)),
                 y: area.y.saturating_sub(at(across)),
                 width: gap.line.min(length),
                 height: area.height.saturating_add(across.saturating_mul(2)),
@@ -2194,7 +2255,12 @@ fn cut(
             Rect {
                 x: area.x.saturating_sub(at(across)),
                 y: area.y.saturating_add(at(first_length + along)),
-                width: area.width.saturating_add(across.saturating_mul(2)),
+                // Through the room of the parts' scroll bars at their
+                // right, as far as the line of a split across beside it.
+                width: area
+                    .width
+                    .saturating_add(across.saturating_mul(2))
+                    .saturating_add(gap.bar),
                 height: gap.line.min(length),
             },
             Rect {

@@ -74,6 +74,40 @@ COMPARE = "compare-F5a-78"
 COMPARE_DATE = "21 and 22 November 2026"
 FIRST = "compare-F2-134"
 FIRST_TYPOMETER_DATE = "1 November 2026"
+# Lokyr's wakeups at rest and its throughput of a later release, of
+# ttybench, which measures them as the comparison did, beside the other
+# terminals' of the comparison; its other figures stay the comparison's,
+# as ttybench's startup and memory measure other things.
+LATER = "ab-F5b-128"
+LATER_RELEASE = "1.6.1"
+LATER_DATE = "29 November 2026"
+# Where those charts go, which the README shows; the comparison's own stay
+# its report's, of its session alone.
+LATER_CHARTS = "compare-F5b-128/charts"
+
+
+def later_figures(root=LATER):
+    """Lokyr's interrupt wakeups at rest, their mean, and its rate of `cat`
+    of 1 GiB of plain text to the quiet, the median, of the release that the
+    A/B of `root`'s ttybench sessions measured, its copy B."""
+    figures = {}
+    for report in sorted(os.listdir(os.path.join(BENCH, root))):
+        path = os.path.join(BENCH, root, report, "report.json")
+        if not os.path.exists(path):
+            continue
+        session = load(f"{root}/{report}/report.json")
+        b = (session.get("ab") or {}).get("b")
+        for group in session["groups"]:
+            rows = {row["terminal"]: row["summary"] for row in group["rows"]}
+            if b not in rows or group.get("feature"):
+                continue
+            if group["tool"] == "idle" and group["metric"] == "interrupt_wakeups_per_s":
+                figures["wakeups"] = rows[b]["mean"]
+            if (group["tool"] == "throughput" and group["metric"] == "quiet_mib_s"
+                    and group.get("conditions", {}).get("text") == "plain"
+                    and report.startswith("ab-4-output-2")):
+                figures["cat"] = rows[b]["median"]
+    return figures
 
 
 def terminals_of(root):
@@ -149,7 +183,13 @@ def compare():
     measured = terminals_of(COMPARE)
     rows = lambda measure: [(name, figures[key][measure], key == "lokyr")
                             for key, name in measured]
+    newer = {key: dict(values) for key, values in figures.items()}
+    newer["lokyr"].update(later_figures())
+    later_rows = lambda measure: [(name, newer[key][measure], key == "lokyr")
+                                  for key, name in measured]
     of = f"; measured on {COMPARE_DATE}"
+    later = (f"; Lokyr {LATER_RELEASE} of ttybench on {LATER_DATE}, "
+             f"the others on {COMPARE_DATE}")
     bars = [
         ("startup", "Startup", "From the process's start to its first window, median of 10 runs; "
          "less is better" + of, rows("startup"), "ms", {}),
@@ -183,6 +223,16 @@ def compare():
            for _, _, subtitle, data in latency])
     for name, title, subtitle, data, unit, options in bars:
         save(f"{COMPARE}/charts/{name}.svg",
+             charts.bars(title, subtitle, data, unit, height=height, **options))
+    # The README's, of Lokyr's later figures.
+    newer_bars = [
+        ("wakeups", "Wakeups at rest", "Interrupt wakeups a second, with a steady cursor; "
+         "less is better" + later, later_rows("wakeups"), "a second", {"digits": 2}),
+        ("throughput", "Throughput", "cat of 1 GiB of ASCII lines, on screen, the median of its runs; "
+         "more is better" + later, later_rows("cat"), "MiB/s", {"order": "descending"}),
+    ]
+    for name, title, subtitle, data, unit, options in newer_bars:
+        save(f"{LATER_CHARTS}/{name}.svg",
              charts.bars(title, subtitle, data, unit, height=height, **options))
     for rate, title, subtitle, data in latency:
         save(f"{COMPARE}/charts/latency-{rate}hz.svg",

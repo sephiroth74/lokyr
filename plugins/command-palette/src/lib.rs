@@ -59,6 +59,15 @@ const AGENTS: &str = "command-palette.agents";
 /// Opens the sessions' switcher.
 const SESSIONS: &str = "command-palette.sessions";
 
+/// How often the sessions' switcher asks for its folders again while it
+/// shows, as their listing, of the disks' time, fills them in.
+const FOLDERS_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// How many times it asks again after it opens, [`FOLDERS_AGAIN`] apart:
+/// five seconds, as long as a slow disk's listing takes; none after, as a
+/// switcher left open, behind another app too, costs nothing at rest.
+const FOLDERS_ASKS: u32 = 20;
+
 /// The starts of the names of a switcher's entries: a session's, of its
 /// id, a layout's, of its name, and a folder's, of its path.
 const SESSION: &str = "session:";
@@ -179,6 +188,11 @@ pub struct Palette {
     /// The closings of its panel that it asked for, as it ran a command,
     /// whose events it leaves, as the command may open it anew.
     closing: usize,
+    /// The timer that asks for the switcher's folders again while it shows,
+    /// as their listing fills them in, and how many times it asked since
+    /// the switcher opened.
+    folders_timer: Option<u64>,
+    folders_asked: u32,
 }
 
 /// What an open palette lists: the commands, or the themes of an
@@ -440,6 +454,12 @@ impl Plugin for Palette {
                 cx.request_render(panel())?;
                 continue;
             }
+            if let Event::Timer { id } = event
+                && self.folders_timer == Some(*id)
+            {
+                self.refresh_sessions(cx)?;
+                continue;
+            }
             if let Event::PanelClosed(id) = event
                 && *id == PanelId::from(PANEL)
             {
@@ -578,78 +598,135 @@ impl Palette {
         if self.open.is_some() {
             return cx.focus_node(panel(), FIELD);
         }
-        let sessions = cx.sessions()?;
-        let folders = cx.session_folders()?;
-        let untitled = message(cx, "palette-session-untitled");
-        let current = message(cx, "palette-current");
-        let recent_mark = message(cx, "palette-folder-recent");
-        let home = folders.home.clone();
-        // The sessions of no name, numbered in the order they were made, as
-        // their ids follow it: the first of none, then 2 and on.
-        let mut unnamed: Vec<u64> = sessions
-            .iter()
-            .filter(|session| session.name.is_empty())
-            .map(|session| session.id.0)
-            .collect();
-        unnamed.sort_unstable();
-        let mut entries: Vec<Entry> = sessions
-            .iter()
-            .map(|session| Entry {
-                name: format!("{SESSION}{}", session.id.0),
-                title: if session.name.is_empty() {
-                    match unnamed.iter().position(|&id| id == session.id.0) {
-                        Some(0) | None => untitled.clone(),
-                        Some(at) => format!("{untitled} {}", at + 1),
-                    }
-                } else {
-                    session.name.clone()
-                },
-                keys: session.active.then(|| current.clone()),
-                plugin: session.folder.clone(),
-                ..Entry::default()
-            })
-            .collect();
-        let layout_mark = message(cx, "palette-layout");
-        entries.extend(folders.layouts.iter().map(|name| Entry {
-            name: format!("{LAYOUT}{name}"),
-            title: name.clone(),
-            keys: Some(layout_mark.clone()),
-            plugin: None,
-            ..Entry::default()
-        }));
-        let taken: Vec<&str> = sessions
-            .iter()
-            .filter_map(|session| session.folder.as_deref())
-            .collect();
-        let mut seen: Vec<String> = Vec::new();
-        let listed = folders
-            .configured
-            .iter()
-            .map(|folder| (folder, false))
-            .chain(folders.recent.iter().map(|folder| (folder, true)));
-        for (folder, recent) in listed {
-            if taken.contains(&folder.as_str()) || seen.contains(folder) {
-                continue;
-            }
-            seen.push(folder.clone());
-            let (parent, name) = parts(folder, home.as_deref());
-            let keys = match (recent, parent.is_empty()) {
-                (true, true) => Some(recent_mark.clone()),
-                (true, false) => Some(format!("{recent_mark} · {parent}")),
-                (false, true) => None,
-                (false, false) => Some(parent),
-            };
-            entries.push(Entry {
-                name: format!("{FOLDER}{folder}"),
-                title: name,
-                keys,
-                plugin: Some(folder.clone()),
-                ..Entry::default()
-            });
+        let entries = session_entries(cx)?;
+        self.show(cx, Mode::Sessions, entries)?;
+        self.folders_asked = 0;
+        if self.open.is_some() && self.folders_timer.is_none() {
+            self.folders_timer = Some(cx.start_timer(FOLDERS_AGAIN, true)?);
         }
-        self.show(cx, Mode::Sessions, entries)
+        Ok(())
     }
 
+    /// Of the sessions' switcher that shows, its list anew, as the folders
+    /// come of their listing, which takes the disks' time: its text as
+    /// typed, its selection on the same entry; of none that shows, or once
+    /// it asked [`FOLDERS_ASKS`] times, the timer that asks stops.
+    fn refresh_sessions(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        self.folders_asked += 1;
+        if self.folders_asked > FOLDERS_ASKS
+            || !self
+                .open
+                .as_ref()
+                .is_some_and(|open| open.mode == Mode::Sessions)
+        {
+            if let Some(timer) = self.folders_timer.take() {
+                cx.cancel_timer(timer)?;
+            }
+            return Ok(());
+        }
+        let entries = session_entries(cx)?;
+        let Some(open) = &mut self.open else {
+            return Ok(());
+        };
+        if entries == open.commands {
+            return Ok(());
+        }
+        let chosen = open.chosen().map(|entry| entry.name.clone());
+        open.commands = entries;
+        open.rank(&[]);
+        open.selected = chosen
+            .and_then(|name| {
+                open.ranked
+                    .iter()
+                    .position(|&at| open.commands[at].name == name)
+            })
+            .unwrap_or(0);
+        cx.request_render(panel())?;
+        if !open.ranked.is_empty() {
+            cx.select(panel(), LIST, open.selected)?;
+        }
+        Ok(())
+    }
+}
+
+/// The sessions' switcher's entries: the sessions open, in the order of
+/// their use, the active one marked, then the layouts, then the folders of
+/// the config's `[sessions] folders` and the recent ones, those of no
+/// session, each of its parent folder.
+fn session_entries(cx: &mut Cx<'_>) -> Result<Vec<Entry>, Error> {
+    let sessions = cx.sessions()?;
+    let folders = cx.session_folders()?;
+    let untitled = message(cx, "palette-session-untitled");
+    let current = message(cx, "palette-current");
+    let recent_mark = message(cx, "palette-folder-recent");
+    let home = folders.home.clone();
+    // The sessions of no name, numbered in the order they were made, as
+    // their ids follow it: the first of none, then 2 and on.
+    let mut unnamed: Vec<u64> = sessions
+        .iter()
+        .filter(|session| session.name.is_empty())
+        .map(|session| session.id.0)
+        .collect();
+    unnamed.sort_unstable();
+    let mut entries: Vec<Entry> = sessions
+        .iter()
+        .map(|session| Entry {
+            name: format!("{SESSION}{}", session.id.0),
+            title: if session.name.is_empty() {
+                match unnamed.iter().position(|&id| id == session.id.0) {
+                    Some(0) | None => untitled.clone(),
+                    Some(at) => format!("{untitled} {}", at + 1),
+                }
+            } else {
+                session.name.clone()
+            },
+            keys: session.active.then(|| current.clone()),
+            plugin: session.folder.clone(),
+            ..Entry::default()
+        })
+        .collect();
+    let layout_mark = message(cx, "palette-layout");
+    entries.extend(folders.layouts.iter().map(|name| Entry {
+        name: format!("{LAYOUT}{name}"),
+        title: name.clone(),
+        keys: Some(layout_mark.clone()),
+        plugin: None,
+        ..Entry::default()
+    }));
+    let taken: Vec<&str> = sessions
+        .iter()
+        .filter_map(|session| session.folder.as_deref())
+        .collect();
+    let mut seen: Vec<String> = Vec::new();
+    let listed = folders
+        .configured
+        .iter()
+        .map(|folder| (folder, false))
+        .chain(folders.recent.iter().map(|folder| (folder, true)));
+    for (folder, recent) in listed {
+        if taken.contains(&folder.as_str()) || seen.contains(folder) {
+            continue;
+        }
+        seen.push(folder.clone());
+        let (parent, name) = parts(folder, home.as_deref());
+        let keys = match (recent, parent.is_empty()) {
+            (true, true) => Some(recent_mark.clone()),
+            (true, false) => Some(format!("{recent_mark} · {parent}")),
+            (false, true) => None,
+            (false, false) => Some(parent),
+        };
+        entries.push(Entry {
+            name: format!("{FOLDER}{folder}"),
+            title: name,
+            keys,
+            plugin: Some(folder.clone()),
+            ..Entry::default()
+        });
+    }
+    Ok(entries)
+}
+
+impl Palette {
     /// Opens the palette's panel in the focused window, of `mode` and
     /// `entries`.
     fn show(&mut self, cx: &mut Cx<'_>, mode: Mode, entries: Vec<Entry>) -> Result<(), Error> {

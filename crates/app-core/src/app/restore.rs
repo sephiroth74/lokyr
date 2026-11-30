@@ -79,20 +79,16 @@ impl<B: Backend> App<B> {
                 .or_else(|| platform.focused_window())
                 .and_then(|front| self.windows.get(&front))
                 .map(|open| open.window);
-            let host = lokyr_pty::host_name();
             let keeps_scrollback = self.config.app.restore_scrollback;
             let bound = self.config.scrollback.limit.bytes();
             let mut archives: Vec<(String, Vec<u8>)> = Vec::new();
-            // The directory that its shell told last, of this machine, as a
-            // new pane's; its program's otherwise.
+            // The directory that a new pane beside it would start in: its
+            // program's, or its shell's, as the system tells them.
             let mut kept = Kept::of(
                 &self.workspace,
                 &shown,
                 front,
-                |pane| {
-                    pane.told_directory(&host)
-                        .or_else(|| pane.working_directory())
-                },
+                lokyr_kernel::workspace::Pane::new_pane_directory,
                 |pane, index| {
                     if !keeps_scrollback {
                         return None;
@@ -290,7 +286,7 @@ impl<B: Backend> App<B> {
         );
         let remember = window_config.remember_frame;
         let frame = kept.frame.and_then(usable);
-        let size = self.size_of(platform.screen_scale(), cells);
+        let size = self.size_of(platform, cells);
         let attributes = WindowAttributes {
             title: TITLE.to_owned(),
             size,
@@ -309,7 +305,7 @@ impl<B: Backend> App<B> {
         let size = platform
             .window_size(window)
             .unwrap_or_else(|| WindowSize::new(WINDOW_SIZE, 1.0));
-        let grid = self.grid(size);
+        let grid = self.grid(platform, size);
         let colors = self.colors(platform.appearance());
         let settings = self.settings();
         let waker = platform.waker();

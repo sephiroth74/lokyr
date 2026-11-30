@@ -89,7 +89,8 @@ pub(super) fn load(installed: &Installed) -> Result<Found, String> {
         dev,
     } = &mut found;
     for (name, locked) in &lock.packages {
-        // A package of themes holds no plugin.
+        // Of no package of Luau, nothing to load: the packages of themes
+        // that an older Sleip locked are skipped as the lockfile reads.
         if locked.kind != Kind::Luau {
             continue;
         }
@@ -177,6 +178,18 @@ pub(super) struct Reloads {
     /// The timer of the reload, which waits for a burst of changes to
     /// settle.
     pub(super) timer: Option<TimerId>,
+    /// The lockfile's and the decisions' stamps as the launch read them,
+    /// whose watches start at its end: a change between them taken then.
+    launch_stamps: Option<(Option<Stamp>, Option<Stamp>)>,
+}
+
+/// A file's size and its modification's time, which a change of it moves.
+type Stamp = (u64, std::time::SystemTime);
+
+/// The stamp of the file at `path`; none of no file there.
+fn stamp(path: &Path) -> Option<Stamp> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.len(), metadata.modified().ok()?))
 }
 
 /// The watch of a folder that `sleip dev` links: its plugin and the
@@ -307,6 +320,12 @@ impl<B: Backend> App<B> {
         let Some(installed) = self.installed.clone() else {
             return;
         };
+        // Their stamps before they are read, which the launch's end, as it
+        // watches them, compares.
+        if self.launching {
+            self.reloads.launch_stamps =
+                Some((stamp(&installed.lock), stamp(&installed.permissions)));
+        }
         // The config's folder, of the lockfile and the decisions, made
         // first, so that their watches start, as on a new account of none.
         if let Err(error) = crate::watch::make_directory(&installed.lock) {
@@ -323,10 +342,45 @@ impl<B: Backend> App<B> {
             changed: Arc::default(),
             reading: None,
         };
-        file.watch(platform);
+        // The watches at the launch's end, after the first windows show.
+        if !self.launching {
+            file.watch(platform);
+        }
         self.permissions_file = Some(file);
-        self.watch_installed(platform, &installed);
+        if !self.launching {
+            self.watch_installed(platform, &installed);
+        }
         self.apply_installed(platform, &installed);
+    }
+
+    /// Starts the watches of the installed plugins that their adding left
+    /// to the launch's end: the decisions, the lockfile and the store; a
+    /// change of the lockfile or of the decisions since the launch read
+    /// them, as a `sleip add` or a revoked capability of those tenths of a
+    /// second, taken as a change that the watches told.
+    pub(super) fn watch_installed_at_launch(&mut self, platform: &dyn Platform) {
+        let Some(installed) = self.installed.clone() else {
+            return;
+        };
+        self.watch_permissions(platform);
+        self.watch_installed(platform, &installed);
+        let Some((lock, decisions)) = self.reloads.launch_stamps.take() else {
+            return;
+        };
+        let mut changed = false;
+        if stamp(&installed.lock) != lock {
+            self.reloads.changed.store(true, Ordering::Release);
+            changed = true;
+        }
+        if stamp(&installed.permissions) != decisions
+            && let Some(file) = &self.permissions_file
+        {
+            file.changed.store(true, Ordering::Release);
+            changed = true;
+        }
+        if changed {
+            platform.waker().wake();
+        }
     }
 
     /// Takes the lockfile again, as a burst of changes of the installed

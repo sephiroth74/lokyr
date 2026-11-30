@@ -1029,15 +1029,28 @@ impl Workspace {
             if let Some(status) = happened.session {
                 pane.session_status = (!status.is_empty()).then_some(status);
             }
-            // The pane keeps its program's progress, which its tab shows.
-            if let Some(progress) = happened.events.iter().rev().find_map(|event| match event {
-                terminal::Event::Progress(progress) => Some(*progress),
-                _ => None,
-            }) {
+            // The pane keeps its program's progress, which its tab shows,
+            // until the command's end mark that follows it, or until the
+            // program leaves the foreground: a program stopped before it
+            // told its end, as a build's Ctrl-C, leaves none.
+            let told_at = happened
+                .events
+                .iter()
+                .rposition(|event| matches!(event, terminal::Event::Progress(_)));
+            if let Some(terminal::Event::Progress(progress)) =
+                told_at.map(|at| &happened.events[at])
+            {
                 pane.progress = match progress {
                     terminal::Progress::Remove => None,
-                    progress => Some(progress),
+                    progress => Some(*progress),
                 };
+            }
+            let ended_at = happened
+                .events
+                .iter()
+                .rposition(|event| matches!(event, terminal::Event::CommandEnded { .. }));
+            if pane.take_program_gone() || ended_at > told_at {
+                pane.progress = None;
             }
             // What its agent did: printed of its own, told a progress that
             // runs or turned its title's spinner, and asked for the user,
@@ -1112,7 +1125,7 @@ impl Workspace {
             let before = active.and_then(|tab| self.tabs.get(&tab)).map(Tab::look);
             let mut tab = active.and_then(|tab| self.tabs.get_mut(&tab));
             let mut retitled = false;
-            let mut recent: Vec<String> = Vec::new();
+            let mut told_folder = false;
             for event in happened.events {
                 let event = match event {
                     terminal::Event::TitleChanged => {
@@ -1158,11 +1171,10 @@ impl Workspace {
                     terminal::Event::StatusChanged | terminal::Event::SessionStatusChanged => {
                         continue;
                     }
-                    // The folder that the shell told, among the recent ones.
+                    // A folder told of this machine: the one that the system
+                    // finds the shell working in, among the recent ones.
                     terminal::Event::WorkingDirectory(told) => {
-                        if sdk::is_local_host(&told.host, &lokyr_pty::host_name()) {
-                            recent.push(told.path.clone());
-                        }
+                        told_folder |= sdk::is_local_host(&told.host, &lokyr_pty::host_name());
                         Event::Terminal {
                             pane: id,
                             event: terminal::Event::WorkingDirectory(told),
@@ -1179,8 +1191,14 @@ impl Workspace {
                 retitled = true;
                 self.events.push(Event::TitleChanged(id));
             }
-            for folder in recent {
-                self.saw_folder(folder);
+            // Of the system's folder, never the one that output named, which
+            // any program, file or remote host may print, as a session
+            // opened from the switcher would run its shell there.
+            if told_folder
+                && let Some(folder) = self.panes.get(&id).and_then(Pane::new_pane_directory)
+                && let Some(folder) = folder.to_str()
+            {
+                self.saw_folder(folder.to_owned());
             }
             if let (Some(tab), Some(before)) = (active, before) {
                 self.tab_looked(tab, &before);
@@ -2199,21 +2217,26 @@ impl Workspace {
     /// Marks `pane` of a program other than a shell running in its
     /// foreground, or of none, and of whether it shows the alternate
     /// screen, as the app finds them: its tab runs one while any of its
-    /// panes does, and takes the alternate screen of its active pane's;
-    /// whether the pane is open.
+    /// panes does, and takes the alternate screen of its active pane's; a
+    /// program that leaves takes its session's status and its progress
+    /// away; whether the pane is open.
     pub fn set_pane_running(&mut self, pane: PaneId, running: bool, alternate: bool) -> bool {
         let Some(shown) = self.panes.get_mut(&pane) else {
             return false;
         };
         shown.set_running(running);
-        // A program's session's status goes with it.
-        let left = shown.program.0 && !running && shown.forget_session_status();
+        // A program's session's status and progress go with it.
+        let left = shown.program.0 && !running;
+        let forgot_status = left && shown.forget_session_status();
+        let forgot_progress = left && shown.progress.take().is_some();
         shown.program = (running, alternate);
         if let Some(tab) = self.tab_of.get(&pane).copied() {
             self.look_at_programs(tab);
-            if left {
-                let status = self.tab_status(tab);
-                self.mark(tab, |marks| marks.status = status);
+            if forgot_status || forgot_progress {
+                let (status, progress) = (self.tab_status(tab), self.tab_progress(tab));
+                self.mark(tab, |marks| {
+                    (marks.status, marks.progress) = (status, progress);
+                });
             }
         }
         true

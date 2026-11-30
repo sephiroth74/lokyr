@@ -29,6 +29,7 @@ fn reloading(folder: &Path) -> App {
 fn lock(folder: &Path, packages: BTreeMap<String, Locked>) {
     Lock {
         api: lokyr_kernel::plugins::API_VERSION.to_owned(),
+        skipped: Default::default(),
         packages,
     }
     .write(&folder.join("plugins.lock"))
@@ -136,6 +137,41 @@ fn a_plugin_installed_updated_and_removed_is_reloaded_without_a_restart() {
     changed(&mut fake, &mut app);
     settled(&mut fake, &mut app);
     assert_eq!(app.plugins.status("acme/grown"), None);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_change_of_the_lockfile_or_the_decisions_during_the_launch_is_taken_at_its_end() {
+    let folder = shelf("launch-gap");
+    let store = Store::new(folder.join("store"));
+    let fake = Fake::default();
+    // The launch reads the installed plugins, of none, and leaves their
+    // watches to its end.
+    let mut app = reloading(&folder);
+    let mut platform = Fake::default();
+    assert!(app.launching);
+    app.add_installed(&mut platform);
+    assert!(!app.reloads.changed.load(Ordering::Acquire));
+    // A plugin installed and a capability decided meanwhile, as a `sleip
+    // add` and an edit of `permissions.toml` of those tenths of a second.
+    lock(
+        &folder,
+        BTreeMap::from([stored(
+            &store,
+            "late",
+            &manifest("late", &[], "^0.1", ""),
+            &opening("activate", "late", ""),
+        )]),
+    );
+    grant_open(&folder, &["late"]);
+    // The launch's end, as it watches them, takes both as changed.
+    app.watch_installed_at_launch(&fake);
+    assert!(app.reloads.changed.load(Ordering::Acquire));
+    assert!(
+        app.permissions_file
+            .as_ref()
+            .is_some_and(|file| file.changed.load(Ordering::Acquire))
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 

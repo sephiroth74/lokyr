@@ -148,6 +148,16 @@ impl Store {
     /// directories elsewhere, `data` if it is given, as
     /// `$XDG_DATA_HOME`, or `.local/share` in `home`.
     pub fn of_user(home: &Path, data: Option<&Path>) -> Self {
+        Self::of_place(None, home, data)
+    }
+
+    /// The store of `own`, Lokyr's own data's folder where it is given, as
+    /// `LOKYR_DATA_HOME` names it, in its `store`; else the user's, as
+    /// [`Store::of_user`] tells.
+    pub fn of_place(own: Option<&Path>, home: &Path, data: Option<&Path>) -> Self {
+        if let Some(own) = own.filter(|own| own.is_absolute()) {
+            return Self::new(own.join("store"));
+        }
         let base = if cfg!(target_os = "macos") {
             home.join("Library/Application Support")
         } else {

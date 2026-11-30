@@ -63,7 +63,8 @@ folders = ["~/src/*", "~/notes"]
 ```
 
 - **A path** from `/` or `~` lists that folder.
-- **A last part `*`** lists every folder in it, one level down, but those whose names start with a dot.
+- **A last part `*`** lists every folder in it, one level down, but those whose names start with a dot. Lokyr reads the first 500 entries of that folder, files among them.
+- **A folder on a network volume**, or on one that macOS mounts as you reach it, lists by its name alone: Lokyr doesn't look into it, so a server that answers slowly doesn't hold the switcher · Since 1.6.1
 - **The recent folders** come from your shells: the last 50 folders where they worked, as [shell integration](shell-integration.md) reports them. Lokyr keeps them for its next start.
 - **A folder that a session was opened in** shows as that session, not among the folders.
 
@@ -131,7 +132,7 @@ restore-scrollback = true      # their panes show what they showed when you quit
 
 ### A folder doesn't show in the switcher
 
-**Why**: a session was opened in that folder, and shows as that session; or the path in [`folders`](CONFIGURATION.md#folders) starts with neither `/` nor `~`, or names no folder.
+**Why**: a session was opened in that folder, and shows as that session; or the path in [`folders`](CONFIGURATION.md#folders) starts with neither `/` nor `~`, or names no folder. Lokyr lists the folders in the background, and a folder on a slow disk shows a moment after the switcher opens. A last part `*` of a folder of more than 500 entries lists the folders among the first 500 that the folder gives.
 
 **Fix**: choose the session, or correct the path, such as `"~/src/*"` for every folder in `~/src`.
 

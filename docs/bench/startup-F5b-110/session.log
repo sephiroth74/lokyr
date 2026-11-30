@@ -1,0 +1,30 @@
+22:11:06 v160: 1.6.0 (202611281352)
+22:12:08 seasoned
+22:12:08 session
+22:12:08 waiting for the load to settle: 3.62
+22:12:28 load 2.96
+22:12:30 trace v160 1
+22:12:59 trace floor 1
+22:13:19 trace floor 2
+22:13:39 trace v160 2
+22:14:00 trace v160 3
+22:14:22 trace floor 3
+22:14:42 trace floor 4
+22:15:02 trace v160 4
+22:15:23 trace v160 5
+22:15:45 trace floor 5
+22:16:03 session done
+22:43:11 session
+22:43:11 waiting for the load to settle: 4.58
+22:44:01 load 2.69
+22:44:03 trace v160 1
+22:44:36 trace floor 1
+22:45:02 trace floor 2
+22:45:28 trace v160 2
+22:45:56 trace v160 3
+22:46:23 trace floor 3
+22:46:50 trace floor 4
+22:47:17 trace v160 4
+22:47:44 trace v160 5
+22:48:12 trace floor 5
+22:48:36 session done

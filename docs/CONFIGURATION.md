@@ -800,7 +800,7 @@ The folder that a new window's shell starts in, as ⌘N opens one, and a new tab
 | `"inherit"`, `"home"`, or a path from `/` or `~` | `"inherit"` |
 
 - `"inherit"` starts in the folder of the program in the window that has the focus, or that had it last while Lokyr is not active, as from the Dock's menu: the shell's folder, or that of the program that runs in it, as `vim`'s; in your home folder without a window, or when the folder cannot be read, as a program of another user's, as `sudo`'s.
-- A new tab or a split, as ⌘T, ⌘D and ⇧⌘D open them, starts in the folder that the shell of the pane that it comes from told last, by OSC 7, where it is of this Mac and still there, so that a split of a pane where `ssh` runs starts where the shell worked before it; in the folder of the program that runs in the pane otherwise.
+- A new tab or a split, as ⌘T, ⌘D and ⇧⌘D open them, starts in the folder of the program that runs in the pane that it comes from, or of that pane's shell where the program's cannot be read, as `sudo`'s, as macOS tells them, so that a split of a pane where `ssh` runs starts where the shell worked before it. · Since 1.6.1
 - `"home"` starts in your home folder.
 - A path, as `"~/Projects"`, starts there; one that is not there starts in your home folder, and the log tells why.
 - It applies at once, to the windows, tabs and splits that open from then.
@@ -845,7 +845,7 @@ Whether each pane shows a gutter at the left of its cells, with a mark on the pr
 
 <sub>Platforms: macOS</sub>
 
-When each pane shows its scroll bar, over its right edge: a knob whose length and place tell how much of the scrollback and the screen the view shows, and where.
+When each pane shows its scroll bar, at its right edge: a knob whose length and place tell how much of the scrollback and the screen the view shows, and where.
 
 | Value | Meaning |
 |---|---|
@@ -856,12 +856,12 @@ When each pane shows its scroll bar, over its right edge: a knob whose length an
 Default: `"system"`.
 
 - **As the view moves** through the scrollback, by the wheel, the keys, a search or the copy mode, a thin knob shows, and fades a second after; output that comes at the screen shows none. With Reduce motion in macOS's Accessibility settings, it goes at once.
-- **The pointer** over the pane's right edge shows it, wider over its track. A drag of the knob moves the view to the line that its place gives; at the bottom, the view follows the output again. A click on the track moves a page toward it, or the view to the spot clicked, as Click in the scroll bar to in macOS's settings says; Option the other way.
+- **The pointer** over the pane's right edge shows it, wider over its track. A drag of the knob moves the view to the line that its place gives; at the bottom, the view follows the output again. A click on the track moves a page toward it, or the view to the spot clicked, as Click in the scroll bar to in macOS's settings says; Option the other way. Held, a page goes on to the next until the knob reaches the pointer · Since 1.6.1
 - **A search's matches** show along it as marks, the current match's apart, while the find bar shows them, which keeps it shown.
-- It takes no column of the grid: it lies over the padding at the pane's right and the cells next to it, 15 points wide; while it shows, it takes the presses there.
-- A view that shows every row, and a program's own screen, as vim's or less's, have none.
+- **Shown as the view moves**, it takes no column of the grid: it lies over the padding at the pane's right and the cells next to it, 15 points wide; while it shows, it takes the presses there. A view that shows every row, and a program's own screen, as vim's or less's, have none.
+- **Shown always**, each pane keeps a room of 15 points for it at its right, past the padding, as macOS's own scroll bars take theirs: the grid gives it a column or two, and no cell lies under it, so that a click on the last column reaches its cell. A view that shows every row, and a program's own screen, show its track alone. · Since 1.6.1
 - Its colors are the theme's: `scrollbar`, the knob's, `scrollbar.hover`, while a drag holds it, `scrollbar.track`, and `scrollbar.mark` and `scrollbar.mark.current`, the matches'.
-- It applies as you save the file. A change of macOS's settings shows at the window's next frame, as you come back to it.
+- It applies as you save the file. A change of macOS's settings, or a mouse plugged in or out, applies at once, to the panes' columns too. · Since 1.6.1
 
 ### `smooth-scroll`
 
@@ -1422,7 +1422,9 @@ The folders that the sessions' switcher lists, ⌃⌘S or Window › Sessions �
 
 - Each is a path from `/` or `~`, as `"~/.config"`, or of a last part `*`, as `"~/src/*"`, which lists every folder in it, of one level, but those whose names start with a dot.
 - Choosing a folder opens a session there, named after the folder, its first window's shell in it; a session opened there already shows instead.
-- A path that is no folder lists nothing. The switcher lists 500 folders of them at most.
+- A path that is no folder lists nothing. The switcher lists 500 folders of them at most, and of a last part `*` reads the first 500 entries of its folder, files among them.
+- A folder on a network volume, or on one that macOS mounts as it is reached, lists by its name alone, unread, so that a server that answers slowly does not hold the switcher · Since 1.6.1
+- Lokyr lists the folders in the background: a folder on a slow disk shows a moment after the switcher opens.
 - The recent folders are those that your shells told last, as your shell's integration tells them, the last 50, which Lokyr keeps in `~/Library/Application Support/lokyr/state/recent-folders` on macOS.
 - It applies as the switcher opens next.
 
@@ -1831,7 +1833,7 @@ position = "top"
 ```
 
 - **Its keys** are those of the plugin's schema, the JSON Schema file that its manifest names, with their values and their defaults: a key left out takes its default, and a section left out gives all of them.
-- **A wrong value**, of another type or none of its choices, or a number that is not finite, as `nan` or `inf`, refuses that plugin's section alone: the plugin keeps the keys in force, its defaults at the start, and the rest of the file applies. The notice's card tells the error at its line, until you save a section that the plugin takes:
+- **A wrong value**, of another type or none of its choices, or a number that is not finite, as `nan` or `inf`, refuses that plugin's section alone: the plugin keeps the keys in force, its defaults at the start, and the rest of the file applies. So does a value in the section's place, as `tabs = false` under `[plugins]`: `enabled = false` in `[plugins.tabs]` turns a plugin off · Since 1.6.1 The notice's card tells the error at its line, until you save a section that the plugin takes:
 
   ```text
   lokyr: error 109 (usage): /Users/you/.config/lokyr/config.toml:12:1: `position` is one of "top", "bottom", not "middle" in `[plugins.tabs]`; the plugin `lokyr/tabs` keeps its config in force
@@ -1839,7 +1841,7 @@ position = "top"
 
 - **What another version would know** is ignored, as the bar tells: the section of a plugin that is not installed, and a key that the plugin's schema lacks, as one of a newer version, so that one file serves two Macs; but where the schema says what its other keys take, its `additionalProperties`, they are checked against it, and refused of `false`.
 - **Reloading**: as you save the file, each plugin takes its section anew, and hears of a change.
-- `lokyr +validate-config` checks the file's own keys and the sections' form, each a table of keys, and `lokyr +show-config` prints the sections as the file has them; their keys apply as the plugins take them, once Lokyr runs.
+- `lokyr +validate-config` checks the file's own keys and the sections' form, each a table of keys, a section refused told, and `lokyr +show-config` prints the sections as the file has them; their keys apply as the plugins take them, once Lokyr runs.
 
 ### `enabled`
 

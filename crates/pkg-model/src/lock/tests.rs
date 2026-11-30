@@ -243,3 +243,78 @@ fn the_lockfile_is_written_whole_and_read_back_of_its_file() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_package_of_themes_that_an_older_sleip_locked_is_skipped_and_written_back() {
+    // Lokyr 1.0 and 1.1 locked a package of themes of a folder; a plugin
+    // that needs it holds still.
+    let old = format!(
+        "{}\n[[package]]\nname = \"acme/harbor\"\nversion = \"0.1.0\"\nkind = \"themes\"\nsource = \"path+/Users/me/harbor\"\nchecksum = \"{}\"\ncapabilities = []\ndependencies = []\n",
+        example().replace(
+            "dependencies = [\"lokyr/themes 0.3.1\"]",
+            "dependencies = [\"lokyr/themes 0.3.1\", \"acme/harbor 0.1.0\"]"
+        ),
+        digest('e'),
+    );
+    let lock = Lock::parse(&old).unwrap();
+    assert_eq!(lock.packages.len(), 4);
+    assert!(!lock.packages.contains_key("acme/harbor"));
+    assert_eq!(
+        lock.skipped["acme/harbor"],
+        Skipped {
+            version: "0.1.0".to_owned(),
+            source: "path+/Users/me/harbor".to_owned(),
+            checksum: Some(digest('e')),
+        }
+    );
+    // Written back as it was, after the plugins, and read the same.
+    let text = lock.text();
+    assert!(text.ends_with(&format!(
+        "\n[[package]]\nname = \"acme/harbor\"\nversion = \"0.1.0\"\nkind = \"themes\"\nsource = \"path+/Users/me/harbor\"\nchecksum = \"{}\"\ncapabilities = []\ndependencies = []\n",
+        digest('e')
+    )));
+    assert_eq!(Lock::parse(&text).unwrap(), lock);
+    // Of another kind, it is refused at its place, as before.
+    let other = old.replace("kind = \"themes\"", "kind = \"wasm\"");
+    let error = Lock::parse(&other).unwrap_err();
+    assert!(
+        error.message.contains("`wasm` is no kind of package"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_skipped_entry_of_a_plugin_s_name_is_written_once_and_a_needed_one_is_told() {
+    let mut lock = Lock::parse(&format!(
+        "{HEADER}\nversion = {VERSION}\napi = \"0.1.8\"\n\n[[package]]\nname = \"acme/harbor\"\nversion = \"0.1.0\"\nkind = \"themes\"\nsource = \"path+/Users/me/harbor\"\ncapabilities = []\ndependencies = []\n"
+    ))
+    .unwrap();
+    assert!(lock.skipped.contains_key("acme/harbor"));
+    // A plugin of its name takes its place: one entry written, which reads.
+    let plugin = Locked {
+        version: "0.2.0".to_owned(),
+        kind: Kind::Luau,
+        source: Source::Dev("/Users/me/harbor".to_owned()),
+        checksum: None,
+        capabilities: Vec::new(),
+        dependencies: BTreeMap::new(),
+    };
+    lock.packages
+        .insert("acme/harbor".to_owned(), plugin.clone());
+    let text = lock.text();
+    assert_eq!(text.matches("name = \"acme/harbor\"").count(), 1, "{text}");
+    let read = Lock::parse(&text).unwrap();
+    assert!(read.skipped.is_empty());
+    assert_eq!(read.packages["acme/harbor"], plugin);
+    // A plugin that needs a skipped entry is told of it.
+    let mut needing = plugin;
+    needing
+        .dependencies
+        .insert("acme/harbor".to_owned(), "0.1.0".to_owned());
+    lock.packages.clear();
+    lock.packages.insert("acme/ui".to_owned(), needing);
+    assert_eq!(
+        lock.skipped_needed(),
+        BTreeMap::from([("acme/harbor".to_owned(), "acme/ui".to_owned())])
+    );
+}

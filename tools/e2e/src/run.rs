@@ -362,7 +362,12 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "⇧⌘W closes it",
-            act: |pid| keys::press(pid, Key::Letter('w'), SHIFT_CMD),
+            // Once its shell is at its prompt, as a window of a program that
+            // runs, such as a prompt's own, asks before it closes.
+            act: |pid| {
+                thread::sleep(SHELL_START);
+                keys::press(pid, Key::Letter('w'), SHIFT_CMD);
+            },
             done: |shown| shown.windows == 1,
         },
     ]

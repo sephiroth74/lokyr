@@ -3723,18 +3723,28 @@ long-command = 0
 
     #[test]
     fn the_plugins_sections_are_tables_of_values_that_json_holds() {
-        for (text, message) in [
-            (
-                "plugins = 1\n",
-                "config.toml:1:11: `plugins` is a section, not a value",
-            ),
-            (
-                "[plugins]\ntabs = 1\n",
-                "config.toml:2:8: `plugins.tabs` is a plugin's section, of its keys, not a value",
-            ),
-        ] {
-            assert_eq!(parse(text).unwrap_err().to_string(), message, "{text}");
-        }
+        assert_eq!(
+            parse("plugins = 1\n").unwrap_err().to_string(),
+            "config.toml:1:11: `plugins` is a section, not a value"
+        );
+        // A value in a plugin's section's place, as a guess at turning it
+        // off, refuses that section alone, at its place; the file reads,
+        // and so do the other sections, an inline table among them.
+        let config =
+            parse("[font]\nsize = 14\n[plugins]\ntabs = false\nlinks = { underline = true }\n")
+                .unwrap();
+        assert_eq!(config.font.size.points(), 14.0);
+        let tabs = config.plugins.get("tabs").unwrap();
+        let (path, message) = tabs.unread().unwrap();
+        assert_eq!(
+            message,
+            "`tabs = false` is a value, where a plugin's section is a table of its keys: `enabled = false` turns the plugin off"
+        );
+        assert_eq!(tabs.at(path), "config.toml:4:8");
+        assert!(tabs.values().is_empty());
+        let links = config.plugins.get("links").unwrap();
+        assert!(links.unread().is_none());
+        assert_eq!(links.values()["underline"], serde_json::Value::Bool(true));
         // A value that JSON does not hold refuses its section alone, as
         // the plugin's check tells at its place; the file reads, and so do
         // the other sections.
@@ -3748,6 +3758,13 @@ long-command = 0
         assert_eq!(message, "`fade` is not a finite number");
         assert_eq!(tabs.at(path), "config.toml:4:1");
         assert!(config.plugins.get("other").unwrap().unread().is_none());
+        // An array of sections in a plugin's section's place, named so.
+        let config = parse("[[plugins.tabs]]\nx = 1\n").unwrap();
+        let (_, message) = config.plugins.get("tabs").unwrap().unread().unwrap();
+        assert!(
+            message.starts_with("`[[plugins.tabs]]` is an array of sections, where"),
+            "{message}"
+        );
     }
 
     #[test]

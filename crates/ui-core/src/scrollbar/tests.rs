@@ -115,7 +115,7 @@ fn rows_that_the_view_shows_whole_and_a_hidden_bar_have_no_shapes() {
     let area = area(PANE, 1.0);
     let look = Look {
         opacity: 1.0,
-        wide: true,
+        wide: false,
         pressed: false,
     };
     let fit = Rows {
@@ -127,9 +127,22 @@ fn rows_that_the_view_shows_whole_and_a_hidden_bar_have_no_shapes() {
     assert!(shapes(area, fit, look, &[], &tokens(), 1.0).is_empty());
     let hidden = Look {
         opacity: 0.0,
+        wide: true,
         ..look
     };
     assert!(shapes(area, ROWS, hidden, &[], &tokens(), 1.0).is_empty());
+    // Wide over its track, as it shows always: the track alone, of no
+    // knob nor marks.
+    let wide = Look { wide: true, ..look };
+    let marks = [Mark {
+        at: 0.5,
+        current: false,
+    }];
+    let track = tokens().get("scrollbar.track").unwrap();
+    assert_eq!(
+        shapes(area, fit, wide, &marks, &tokens(), 1.0),
+        [Shape::filled(area, track)]
+    );
 }
 
 #[test]

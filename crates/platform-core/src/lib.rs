@@ -436,7 +436,8 @@ pub trait Platform {
     /// accessibility settings: the interface's transitions end at once.
     fn reduce_motion(&self) -> bool;
 
-    /// How the system shows its scroll bars, as its settings say now.
+    /// How the system shows its scroll bars, as its settings say now; a
+    /// change comes as [`AppEvent::ScrollersChanged`].
     fn scrollers(&self) -> Scrollers;
 
     /// How far past white the screen of `window` can show colors, as a

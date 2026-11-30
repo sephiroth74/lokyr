@@ -1365,6 +1365,51 @@ fn a_search_that_a_resize_cuts_short_starts_again_to_its_whole_count() {
 }
 
 #[test]
+fn the_sessions_switcher_opens_while_its_folders_list_and_fills_them_in_as_they_come() {
+    use lokyr_kernel::session_folders::{self, Cache};
+    let root = std::env::temp_dir().join(format!("lokyr-app-switcher-slow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("project")).unwrap();
+    let text = format!("[sessions]\nfolders = [\"{}/*\"]\n", root.display());
+    let mut config = Config::parse(&text, std::path::Path::new("config.toml")).unwrap();
+    config.window = unpadded().window;
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app =
+        App::new(Some(drawing), config, None).with_program(shell("echo ready; read line"));
+    // A listing that waits, as of a volume that answers late, until the
+    // test lets it end, or five seconds pass.
+    let (open, gate) = std::sync::mpsc::channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    app.session_folders = Cache::with_lister(move |asked| {
+        let _ = gate.lock().unwrap().recv_timeout(Duration::from_secs(5));
+        session_folders::list(asked)
+    });
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    // It opens at once, of its session, as the folders list.
+    let asked = Instant::now();
+    command(&mut fake, &mut app, window, "command-palette.sessions");
+    assert!(
+        asked.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert!(panel_frame(&app, window, "command-palette").is_some());
+    let project = |app: &App| palette_titles(app, window).contains(&"project".to_owned());
+    assert!(!project(&app), "{:?}", palette_titles(&app, window));
+    assert!(!palette_titles(&app, window).is_empty());
+    // The listing ends: its folder fills in.
+    open.send(()).unwrap();
+    run_until(&mut fake, &mut app, |_, app| project(app));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn the_command_palette_opens_at_the_window_s_top_ranks_as_it_is_typed_and_runs_its_choice() {
     let none = Modifiers::NONE;
     let drawing = Drawing::new(FontConfig::default()).unwrap();
@@ -2156,7 +2201,9 @@ fn the_sessions_switcher_lists_a_folder_s_session_in_place_of_the_folder() {
     }
     // The config names the projects through a link, as `/tmp` names
     // `/private/tmp` on macOS, whose real path the shells tell.
-    let projects = real.with_file_name("switcher-link");
+    // Beside the folder and named after it, of this process alone, as a
+    // fixed name would be another run's of the tests at the same time too.
+    let projects = real.with_extension("link");
     let _ = std::fs::remove_file(&projects);
     std::os::unix::fs::symlink(&real, &projects).unwrap();
     let mut config = unpadded();
