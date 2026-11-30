@@ -1,6 +1,6 @@
 # The terminals compared, step 8 of 14, about 4 minutes: 256 MiB of colored
 # text and of wide characters printed on screen.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
 cycles = 2

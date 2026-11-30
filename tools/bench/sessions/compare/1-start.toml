@@ -1,11 +1,11 @@
-# The terminals compared, step 1 of 14, about 7 minutes: the launch to the
+# The terminals compared, step 1 of 14, about 6 minutes: the launch to the
 # window, beside ttybench's floor app launched alike in each round, of each
-# terminal seasoned by 3 launches first. Seven terminals take seven cycles
-# to balance their orders.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+# terminal seasoned by 3 launches first. Six terminals take six cycles to
+# balance their orders.
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
-cycles = 7
+cycles = 6
 season = 3
 folder = "/tmp/lokyr/ttybench/sessions/compare-1-start-{date}"
 

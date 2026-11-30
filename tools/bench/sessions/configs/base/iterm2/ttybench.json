@@ -1,0 +1,24 @@
+{
+  "Profiles": [
+    {
+      "Name": "ttybench",
+      "Guid": "ttybench-base",
+      "Normal Font": "Menlo-Regular 13",
+      "Use Non-ASCII Font": false,
+      "ASCII Ligatures": false,
+      "Non-ASCII Ligatures": false,
+      "Columns": 120,
+      "Rows": 40,
+      "Blinking Cursor": false,
+      "Transparency": 0,
+      "Blur": false,
+      "Unlimited Scrollback": false,
+      "Scrollback Lines": 10000,
+      "Custom Command": "No",
+      "Custom Directory": "No",
+      "Close Sessions On End": true,
+      "Prompt Before Closing 2": 0,
+      "Silence Bell": true
+    }
+  ]
+}

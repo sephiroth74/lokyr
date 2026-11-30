@@ -2,7 +2,7 @@
 # terminal in each of two cycles, at every phase of the refresh. Leave the
 # Mac alone before the step starts: a Mac in use echoes keys some
 # milliseconds sooner than one at rest.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
 cycles = 2

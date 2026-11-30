@@ -2,7 +2,7 @@
 # 40 seconds of each terminal, 20 seconds after its launch. A wakeup comes a
 # few times a minute: one long window a terminal counts more of them than
 # two short ones, and a terminal at rest is of no order.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
 cycles = 1

@@ -2,7 +2,7 @@
 # but Instruments' of the least rounds, of every terminal once, to check
 # that each takes each before the steps measure. `dry-traces` checks the
 # tools of Instruments' traces.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
 cycles = 1

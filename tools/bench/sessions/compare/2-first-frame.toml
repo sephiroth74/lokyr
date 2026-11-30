@@ -3,7 +3,7 @@
 # the floor app, of a trace of every process a round, which slows the Mac a
 # little; a terminal whose frames the trace names not is told so. Two
 # cycles, as each round takes some 25 seconds. It takes Xcode.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
 cycles = 2

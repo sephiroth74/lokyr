@@ -1,0 +1,28 @@
+# Warp's base config for the sessions, in a home of its own
+# (`/tmp/lokyr/ttybench/home/warp/.warp`, `HOME` of its launch), so that the
+# user's settings stay as they are: Menlo at 13 points, 120 × 40 cells, no
+# ligatures, a cursor that doesn't blink, an opaque window, a terminal's
+# session rather than an agent's, no session restored, no question at a
+# quit, no update.
+[general]
+default_session_mode = "terminal"
+restore_session = false
+should_confirm_close_session = false
+show_warning_before_quitting = false
+quit_on_last_window_closed = true
+autoupdate_enabled = false
+show_changelog_after_update = false
+
+[appearance.text]
+font_name = "Menlo"
+font_size = 13.0
+ligature_rendering_enabled = false
+
+[appearance.cursor]
+cursor_blink = "Disabled"
+
+[appearance.window]
+open_windows_at_custom_size = true
+new_windows_num_columns = 120
+new_windows_num_rows = 40
+override_opacity = 100

@@ -1,7 +1,7 @@
 # The terminals compared, step 9 of 14, about 4 minutes: 10 seconds of a
 # trackpad's scroll of each terminal, of every terminal's base config, smooth
 # scrolling off. Leave the mouse and the trackpad alone.
-terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
 cycles = 2

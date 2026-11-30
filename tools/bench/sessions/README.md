@@ -59,9 +59,15 @@ just bench-session scenarios/floating
 
 ## The terminals compared
 
-Seven terminals, each of the configs alike in [`configs/base`](configs/base), Lokyr's smooth scrolling off: Lokyr, Ghostty, kitty, Alacritty, iTerm2, Warp and Terminal.app. Terminal.app, iTerm2 and Warp read no config folder: give their default profiles the configs' font, Menlo at 13 points, a window of 120 × 40 cells, no ligatures, a cursor that doesn't blink and an opaque window, by hand, before the first step.
+Six terminals, each of the configs alike in [`configs/base`](configs/base), Lokyr's smooth scrolling off: Lokyr, Ghostty, kitty, iTerm2, Warp and Terminal.app; Alacritty's cask, which Homebrew disabled as it does not pass Gatekeeper, is left out. Each config is given at the launch, and nothing of yours changes for good:
 
-1. Put Lokyr's configs in place, of the installed app beside the release's copies: `just bench-prepare <the release before> <the release>`.
+- Lokyr, Ghostty and kitty read their configs' folder of `XDG_CONFIG_HOME`.
+- Warp launches in a home of its own, `HOME` of `/tmp/lokyr/ttybench/home/warp`, whose `.warp/settings.toml` is [`configs/base/warp/settings.toml`](configs/base/warp/settings.toml).
+- Terminal.app and iTerm2 read no config folder, and write a profile given at their launch into their preferences: [`profiles.py`](profiles.py) exports their preferences, adds the profile `ttybench` of [`configs/base/terminal`](configs/base/terminal) and [`configs/base/iterm2`](configs/base/iterm2) and makes it the default, and gives them back as they were once the step ends, however it ends, which `just bench-session compare/...` does of each step. Both launch of none of their saved windows (`-ApplePersistenceIgnoreState YES`, of the terminals' `args`, which ttybench takes from 0.3.1).
+
+Run the steps from an app other than Terminal.app and iTerm2, such as Lokyr or Ghostty, of the Accessibility and the Screen Recording permissions: `profiles.py` refuses while either runs.
+
+1. Put the configs in place: `just bench-configs`.
 2. Run the dry runs, which check that every terminal takes every tool, then each step, from a terminal of yours, the Mac left alone while it runs, one at a time:
 
    ```sh
@@ -83,7 +89,7 @@ Seven terminals, each of the configs alike in [`configs/base`](configs/base), Lo
    just bench-session compare/14-motion-resize
    ```
 
-   Each step tells its length in its first lines, from 4 to 12 minutes, some 85 in all: seven terminals take seven cycles to balance their orders, which the steps of a costly tool trade for fewer. A terminal that a tool cannot take, such as one that opens no pane beside of its keys for a flood, is left out of that tool's step, and one that is not installed fails its runs.
+   Each step tells its length in its first lines, from 4 to 12 minutes, some 75 in all: six terminals take six cycles to balance their orders, which the steps of a costly tool trade for fewer. A terminal that a tool cannot take, such as one that opens no pane beside of its keys for a flood, is left out of that tool's step, and one that is not installed fails its runs.
 
 ## The one tool
 
