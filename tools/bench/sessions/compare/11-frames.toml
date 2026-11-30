@@ -1,0 +1,13 @@
+# The terminals compared, step 11 of 14, about 5 minutes, of Instruments'
+# traces: each frame of a trackpad's scroll on the GPU and on the display.
+# It takes Xcode. Leave the mouse and the trackpad alone.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 1
+folder = "/tmp/lokyr/ttybench/sessions/compare-11-frames-{date}"
+
+[[run]]
+tool = "frames"
+args = ["--workload", "scroll", "--seconds", "10"]
+rounds = 1

@@ -1,0 +1,18 @@
+# The terminals compared, step 7 of 14, about 5 minutes: 1 GiB of plain
+# text printed on screen, as the releases' budget counts it, and the lines
+# of `seq 1 10000000`.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/compare-7-output-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "1024"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "numbers"]
+rounds = 1

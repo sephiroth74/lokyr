@@ -1,0 +1,23 @@
+# The terminals compared, the dry run of Instruments' traces, about 15
+# minutes: the first frame, the frames of a scroll and a drag, of every
+# terminal once. It takes Xcode. Leave the mouse and the trackpad alone.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 1
+folder = "/tmp/lokyr/ttybench/sessions/compare-dry-traces-{date}"
+
+[[run]]
+tool = "startup"
+args = ["--floor", "--first-frame"]
+rounds = 1
+
+[[run]]
+tool = "frames"
+args = ["--workload", "scroll", "--seconds", "4"]
+rounds = 1
+
+[[run]]
+tool = "motion"
+args = ["--kind", "drag", "--seconds", "4"]
+rounds = 1

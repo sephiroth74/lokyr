@@ -1,0 +1,15 @@
+# The terminals compared, step 2 of 14, about 6 minutes, of Instruments'
+# traces: the first frame that the display showed of each terminal and of
+# the floor app, of a trace of every process a round, which slows the Mac a
+# little; a terminal whose frames the trace names not is told so. Two
+# cycles, as each round takes some 25 seconds. It takes Xcode.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/compare-2-first-frame-{date}"
+
+[[run]]
+tool = "startup"
+args = ["--floor", "--first-frame"]
+rounds = 1

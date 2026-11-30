@@ -5,8 +5,8 @@
 # /tmp/lokyr/ttybench; the configs of `configs/base` are alike for every
 # terminal, Menlo at 13 points, 120 × 40 cells, no ligatures, a cursor
 # that doesn't blink, an opaque window; those of `configs/<feature>` turn a
-# feature on. Terminal.app and iTerm2 read no config folder: give their
-# default profiles the same by hand before a comparison. Each copy of Lokyr
+# feature on. Terminal.app, iTerm2 and Warp read no config folder: give
+# their default profiles the same by hand before a comparison. Each copy of Lokyr
 # keeps its state and its installed plugins in a folder of its own,
 # `LOKYR_DATA_HOME`, of an empty store, which `just bench-prepare` makes anew;
 # a copy before 1.6.1 reads that variable not, and keeps the user's.

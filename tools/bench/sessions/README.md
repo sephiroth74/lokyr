@@ -5,7 +5,7 @@ The releases' A/B and the comparison of the terminals, as sessions of [ttybench]
 - [`terminals.toml`](terminals.toml): the terminals, `lokyr-a` and `lokyr-b` the two copies of an A/B, `lokyr` the installed app, and the terminals that the comparison measures beside it.
 - [`configs/base`](configs/base): each terminal's config, alike: Menlo at 13 points, 120 × 40 cells, no ligatures, a cursor that doesn't blink, an opaque window. Lokyr's is the releases' config of the least work, smooth scrolling off. [`configs/smooth-scroll`](configs/smooth-scroll) turns Lokyr's smooth scrolling on, the feature `smooth-scroll`, and [`configs/blur`](configs/blur) makes its window translucent of a blur, the feature `blur`, which the sessions measure of Lokyr alone and tell skipped of the others.
 - [`ab/`](ab): a release's A/B in six steps of a few minutes each, and the first frame's step of Instruments' traces, `1-first-frame`, each of its own balanced orders, AB BA BA AB, so that the Mac is free between them, and [`ab/dry.toml`](ab/dry.toml), every step's tools of the least rounds, to check everything end to end first.
-- [`compare/`](compare): the terminals compared, in four steps, of six cycles that balance six terminals' orders.
+- [`compare/`](compare): the terminals compared, in fourteen steps of a tool each, and its two dry runs.
 
 ## A release's A/B
 
@@ -59,7 +59,31 @@ just bench-session scenarios/floating
 
 ## The terminals compared
 
-Give Terminal.app's and iTerm2's default profiles the configs' font, size and window by hand, as they read no config folder, then run the four steps of [`compare/`](compare). Six terminals take six cycles to balance their orders: each step runs for a while, the Mac left alone.
+Seven terminals, each of the configs alike in [`configs/base`](configs/base), Lokyr's smooth scrolling off: Lokyr, Ghostty, kitty, Alacritty, iTerm2, Warp and Terminal.app. Terminal.app, iTerm2 and Warp read no config folder: give their default profiles the configs' font, Menlo at 13 points, a window of 120 × 40 cells, no ligatures, a cursor that doesn't blink and an opaque window, by hand, before the first step.
+
+1. Put Lokyr's configs in place, of the installed app beside the release's copies: `just bench-prepare <the release before> <the release>`.
+2. Run the dry runs, which check that every terminal takes every tool, then each step, from a terminal of yours, the Mac left alone while it runs, one at a time:
+
+   ```sh
+   just bench-session compare/dry           # about 12 minutes
+   just bench-session compare/dry-traces    # about 15 minutes, of Instruments' traces
+   just bench-session compare/1-start
+   just bench-session compare/2-first-frame
+   just bench-session compare/3-memory
+   just bench-session compare/4-idle
+   just bench-session compare/5-latency
+   just bench-session compare/6-latency-flood
+   just bench-session compare/7-output
+   just bench-session compare/8-output-texts
+   just bench-session compare/9-scroll
+   just bench-session compare/10-frame-cpu
+   just bench-session compare/11-frames
+   just bench-session compare/12-gpu          # asks for sudo's password once
+   just bench-session compare/13-motion-drag
+   just bench-session compare/14-motion-resize
+   ```
+
+   Each step tells its length in its first lines, from 4 to 12 minutes, some 85 in all: seven terminals take seven cycles to balance their orders, which the steps of a costly tool trade for fewer. A terminal that a tool cannot take, such as one that opens no pane beside of its keys for a flood, is left out of that tool's step, and one that is not installed fails its runs.
 
 ## The one tool
 

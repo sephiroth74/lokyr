@@ -1,0 +1,13 @@
+# The terminals compared, step 3 of 14, about 5 minutes: the memory of each
+# terminal's processes, with and without the GPU's, 17 seconds after the
+# launch, once the start's own memory has gone.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/compare-3-memory-{date}"
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17"]
+rounds = 1

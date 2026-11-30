@@ -1,0 +1,14 @@
+# The terminals compared, step 5 of 14, about 7 minutes: 100 keys of each
+# terminal in each of two cycles, at every phase of the refresh. Leave the
+# Mac alone before the step starts: a Mac in use echoes keys some
+# milliseconds sooner than one at rest.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/compare-5-latency-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "100"]
+rounds = 1

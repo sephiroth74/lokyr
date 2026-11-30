@@ -1,23 +1,15 @@
-# The terminals compared, step 1 of 4: the startup, each terminal launched
-# 30 times first, the memory, and 20 seconds of a window at rest, 20
-# seconds after its launch. Six terminals take six cycles to balance their
-# orders. Alacritty joins where installed.
-terminals = ["lokyr", "ghostty", "kitty", "iterm2", "terminal", "warp"]
+# The terminals compared, step 1 of 14, about 7 minutes: the launch to the
+# window, beside ttybench's floor app launched alike in each round, of each
+# terminal seasoned by 3 launches first. Seven terminals take seven cycles
+# to balance their orders.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
 terminals-file = "../terminals.toml"
 pause = 2
-cycles = 6
-season = 30
+cycles = 7
+season = 3
 folder = "/tmp/lokyr/ttybench/sessions/compare-1-start-{date}"
 
 [[run]]
 tool = "startup"
-rounds = 5
-
-[[run]]
-tool = "memory"
-rounds = 1
-
-[[run]]
-tool = "idle"
-args = ["--settle", "20", "--duration", "20", "--interval", "1"]
+args = ["--floor"]
 rounds = 1

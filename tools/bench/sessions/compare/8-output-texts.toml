@@ -1,0 +1,17 @@
+# The terminals compared, step 8 of 14, about 4 minutes: 256 MiB of colored
+# text and of wide characters printed on screen.
+terminals = ["lokyr", "ghostty", "kitty", "alacritty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/compare-8-output-texts-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "colors", "--mib", "256"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "wide", "--mib", "256"]
+rounds = 1
