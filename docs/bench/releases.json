@@ -165,6 +165,24 @@
       }
     },
     {
+      "id": "startup-first-frame-gap",
+      "name": "Startup, its first frame after the floor app's, of ttybench's trace",
+      "unit": "ms",
+      "better": "lower",
+      "tolerance": 5,
+      "digits": 1,
+      "ttybench": {
+        "tool": "startup",
+        "metric": "first_frame_gap_ms",
+        "stat": "median",
+        "conditions": {
+          "first_frame": true
+        }
+      },
+      "values": {},
+      "baseline": {}
+    },
+    {
       "id": "latency-p50",
       "name": "Latency, a key to its echo, p50",
       "unit": "ms",
@@ -304,6 +322,22 @@
         "lokyr": 28.6,
         "source": "compare-F5a-78.md"
       }
+    },
+    {
+      "id": "footprint-tree",
+      "name": "Memory at rest, its processes without the GPU's, of ttybench",
+      "unit": "MiB",
+      "better": "lower",
+      "budget": 35,
+      "tolerance": 2,
+      "digits": 1,
+      "ttybench": {
+        "tool": "memory",
+        "metric": "footprint_without_gpu_mib",
+        "stat": "median"
+      },
+      "values": {},
+      "baseline": {}
     },
     {
       "id": "wakeups-interrupt",
@@ -480,6 +514,14 @@
         "1.4.0": {
           "title": "the output at rest",
           "report": "rest-F5a-123.md"
+        }
+      },
+      "ttybench": {
+        "tool": "throughput",
+        "metric": "quiet_mib_s",
+        "stat": "median",
+        "conditions": {
+          "text": "numbers"
         }
       }
     },
@@ -673,6 +715,44 @@
       }
     },
     {
+      "id": "frame-cpu-plain",
+      "name": "A frame on the CPU, a wheel's scroll of plain lines, of ttybench",
+      "unit": "ms",
+      "better": "lower",
+      "tolerance_pct": 10,
+      "digits": 2,
+      "ttybench": {
+        "tool": "scroll",
+        "metric": "frame_cpu_ms",
+        "stat": "median",
+        "conditions": {
+          "by": "lines",
+          "text": "plain"
+        }
+      },
+      "values": {},
+      "baseline": {}
+    },
+    {
+      "id": "frame-cpu-wide",
+      "name": "A frame on the CPU, a wheel's scroll of wide characters, of ttybench",
+      "unit": "ms",
+      "better": "lower",
+      "tolerance_pct": 10,
+      "digits": 2,
+      "ttybench": {
+        "tool": "scroll",
+        "metric": "frame_cpu_ms",
+        "stat": "median",
+        "conditions": {
+          "by": "lines",
+          "text": "wide"
+        }
+      },
+      "values": {},
+      "baseline": {}
+    },
+    {
       "id": "drag-fps-opaque",
       "name": "A drag of the window, opaque, frames a second",
       "unit": "/s",
@@ -734,6 +814,15 @@
         "name": "Ghostty",
         "value": 57.3,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "frames_per_s",
+        "stat": "median",
+        "conditions": {
+          "kind": "drag"
+        },
+        "feature": "blur"
       }
     },
     {
@@ -798,6 +887,15 @@
         "name": "Ghostty",
         "value": 57.7,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "frames_per_s",
+        "stat": "median",
+        "conditions": {
+          "kind": "resize"
+        },
+        "feature": "blur"
       }
     },
     {
@@ -862,6 +960,15 @@
         "name": "Ghostty",
         "value": 17.5,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "missed_frames",
+        "stat": "median",
+        "conditions": {
+          "kind": "resize"
+        },
+        "feature": "blur"
       }
     },
     {
@@ -926,6 +1033,15 @@
         "name": "Ghostty",
         "value": 27.5,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "compositor_delay_ms",
+        "stat": "p95",
+        "conditions": {
+          "kind": "resize"
+        },
+        "feature": "blur"
       }
     }
   ],
@@ -1201,6 +1317,10 @@
             }
           },
           {
+            "name": "Its first frame after the floor app's, of ttybench's trace, ms",
+            "cells": {}
+          },
+          {
             "name": "From the launch to its window, of ttybench, ms",
             "cells": {
               "1.5.0": [
@@ -1424,6 +1544,10 @@
                 "the median of four rounds of `lokyr-bench`, 1.6.0's 28.5 in the same session, [ab-F5b-128](ab-F5b-128.md#the-measures-of-lokyr-bench)"
               ]
             }
+          },
+          {
+            "name": "Its processes' footprint without the GPU's, of ttybench, MiB",
+            "cells": {}
           },
           {
             "name": "GPU memory, MB",
@@ -1693,6 +1817,14 @@
                 "1.6.0's 0.751"
               ]
             }
+          },
+          {
+            "name": "A wheel's scroll of plain lines, of ttybench, ms",
+            "cells": {}
+          },
+          {
+            "name": "A wheel's scroll of wide characters, of ttybench, ms",
+            "cells": {}
           }
         ]
       },

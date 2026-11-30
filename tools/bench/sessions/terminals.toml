@@ -17,6 +17,7 @@ launch = "open"
 env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
 beside = { open = ["cmd+d"], back = ["cmd+["] }
 features.smooth-scroll = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/smooth-scroll" } }
+features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" } }
 
 [terminals.lokyr-b]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
@@ -24,6 +25,7 @@ launch = "open"
 env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 beside = { open = ["cmd+d"], back = ["cmd+["] }
 features.smooth-scroll = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/smooth-scroll" } }
+features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" } }
 
 [terminals.lokyr]
 app = "/Applications/Lokyr.app"
@@ -31,6 +33,7 @@ launch = "open"
 env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/lokyr" }
 beside = { open = ["cmd+d"], back = ["cmd+["] }
 features.smooth-scroll = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/smooth-scroll" } }
+features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" } }
 
 [terminals.ghostty]
 app = "/Applications/Ghostty.app"

@@ -1,6 +1,6 @@
 # A release's A/B, step 1 of 6, about 9 minutes: the startup, each copy
 # and the floor app launched 30 times first, the floor beside each round,
-# and the memory at rest.
+# and the memory at rest, with and without the GPU's.
 terminals = ["lokyr-a", "lokyr-b"]
 terminals-file = "../terminals.toml"
 ab = { a = "lokyr-a", b = "lokyr-b" }

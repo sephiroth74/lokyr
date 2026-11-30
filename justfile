@@ -241,7 +241,7 @@ check-theme-guide:
 check-docs:
     cargo xtask docs --check
 
-# Test the measuring tools of tools/bench, which compare the terminals and read powermetrics' recordings (macOS).
+# Test the tools of tools/bench that stay beside ttybench: the releases' table and its charts.
 test-bench-tools:
     python3 -m unittest discover -s tools/bench
 

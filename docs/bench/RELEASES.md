@@ -68,6 +68,7 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | Startup, warm, first frame, ms |  | 237.3 ¹ | 245.6 ² | 254.3 ³ | 238.6 ⁴ | 249.2 ⁵ | 268.2 ⁶ | 237.7 ⁷ | — |
 | Its gap to the minimal app's first window, ms | ≤ 35 | 26.7 ⁸ | 52.2 ✖ ⁹ | 58.5 ✖ ¹⁰ | 27.2 ¹¹ | 20.8 ¹² | 55.0 ✖ ¹³ | 12.8 ▲ ¹⁴ | — |
 | Its window after the floor app's, of ttybench, ms | ≤ 70 | — | — | — | — | — | 70.4 ✖ ¹⁵ | 76.6 ✖ ¹⁶ | 59.0 ▲ ¹⁷ |
+| Its first frame after the floor app's, of ttybench's trace, ms |  | — | — | — | — | — | — | — | — |
 | From the launch to its window, of ttybench, ms |  | — | — | — | — | — | 330.6 ¹⁸ | 327.7 ¹⁹ | 315.2 ²⁰ |
 | **Latency** | | | | | | | | | |
 | A key to its echo, p50, ms | ≤ 33.3 ²¹ | 19.2 | 13.9 ²² | 16.6 ▲ | 17.3 | 13.6 | 16.3 ²³ | 11.4 ²⁴ | 16.9 ²⁵ |
@@ -77,6 +78,7 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | Package idle wakeups, a second | 0 | 0 | 0 | 0 | 0 ³⁰ | 0 | 0 ³¹ | 0 ³² | 0 ³³ |
 | Interrupt wakeups, a second | ≤ 0.5 | 0.35 | 0.35 | 0.34 | 0.36 | 0.35 | 0.33 ³⁴ | 0.32 ³⁵ | 0.33 ³⁶ |
 | Footprint without the GPU's, MB | ≤ 35 | 27.6 | 28.3 | 28.4 ³⁷ | 27.6 ³⁸ | 28.7 ³⁹ | 29.0 ⁴⁰ | 28.4 ⁴¹ | 28.6 ⁴² |
+| Its processes' footprint without the GPU's, of ttybench, MiB |  | — | — | — | — | — | — | — | — |
 | GPU memory, MB |  | 30.1 | 30.6 | 30.6 | 14.2 ⁴³ | 30.6 ⁴⁴ | 30.6 ⁴⁵ | 30.6 ⁴⁶ | 30.6 ⁴⁷ |
 | **Output on screen** | | | | | | | | | |
 | `cat` of 1 GiB of ASCII, MiB/s | ≥ 275.0 ⁴⁸ | 310.9 | 271.1 ✖ ²² | 314.9 | 308.6 | 304.4 ⁴⁹ | 313.9 ⁵⁰ | 316.2 ⁵¹ | 324.2 ⁵² |
@@ -87,6 +89,8 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | ASCII, p50, ms |  | 0.282 | 0.385 ²² | 0.298 | 0.277 | 0.323 | 0.360 ⁶⁵ | 0.299 ⁶⁶ | 0.310 ⁶⁷ |
 | ASCII, p99, ms | ≤ 2 | 0.403 | 0.463 ²² | 0.423 | 0.418 | 0.445 | 0.453 ⁶⁸ | 0.459 ⁶⁹ | 0.447 ⁷⁰ |
 | CJK and emoji, p50, ms |  | 0.73 | 0.79 ²² | 0.78 | 0.73 | 0.68 | 0.777 ⁷¹ | 0.769 ⁷² | 0.779 ⁷³ |
+| A wheel's scroll of plain lines, of ttybench, ms |  | — | — | — | — | — | — | — | — |
+| A wheel's scroll of wide characters, of ttybench, ms |  | — | — | — | — | — | — | — | — |
 | **The window's motion** | | | | | | | | | |
 | A drag, opaque, frames a second |  | — ⁷⁴ | 57.7 ⁷⁵ | 57.1 | 58.3 ⁷⁶ | 58.4 ⁷⁷ | 58.1 ⁷⁸ | 58.0 ⁷⁹ | 57.8 ⁸⁰ |
 | A drag, with a blur, frames a second |  | — | 58.1 | 58.0 | 58.5 | 58.7 ▲ | — | — | — |

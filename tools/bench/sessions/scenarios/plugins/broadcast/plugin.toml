@@ -1,5 +1,5 @@
 [plugin]
-name = "lokyr-bench/broadcast"
+name = "lokyr-sessions/broadcast"
 version = "0.1.0"
 kind = "luau"
 api = "^0.1"

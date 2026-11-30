@@ -4,7 +4,7 @@ version = 1
 api = "0.1.6"
 
 [[package]]
-name = "lokyr-bench/hidden-session"
+name = "lokyr-sessions/hidden-session"
 version = "0.1.0"
 kind = "luau"
 source = "dev+/tmp/lokyr/ttybench/plugins/hidden-session"
