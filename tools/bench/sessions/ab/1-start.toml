@@ -1,6 +1,7 @@
-# A release's A/B, step 1 of 6, about 9 minutes: the startup, each copy
+# A release's A/B, step 1 of 6, about 13 minutes: the startup, each copy
 # and the floor app launched 30 times first, the floor beside each round,
-# and the memory at rest, with and without the GPU's.
+# and the memory at rest, with and without the GPU's, 17 s after the
+# launch, once the start's own memory has gone.
 terminals = ["lokyr-a", "lokyr-b"]
 terminals-file = "../terminals.toml"
 ab = { a = "lokyr-a", b = "lokyr-b" }
@@ -21,4 +22,5 @@ at-most = 70
 
 [[run]]
 tool = "memory"
+args = ["--settle", "17"]
 rounds = 2
