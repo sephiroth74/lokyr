@@ -748,14 +748,17 @@ fn a_frame_with_nothing_new_presents_nothing() {
     // Ready, its terminal of its room's grid, which a resize gives it a
     // while after the first frame; the line's end taken too, the cursor
     // on the next row, as Linux's terminal can give the line's text and
-    // its end in two reads.
-    run_until(&mut fake, &mut app, |_, app| {
+    // its end in two reads; and every glyph drawn, as a frame draws those
+    // that the atlas lacks for a budget of time and asks for another for
+    // the rest, which a busy machine leaves to a later frame.
+    run_until(&mut fake, &mut app, |fake, app| {
         let ready = screen(app, window)
             .iter()
             .position(|line| line.contains("ready"));
         let cursor = app.pane(window).snapshot().cursor().position;
         ready.is_some_and(|row| cursor.x == 0 && usize::from(cursor.y) == row + 1)
             && grids_settled(app, window)
+            && !fake.window(window).unwrap().frame_requested
     });
     let drawn = |app: &App| app.windows[&window].drawn_at;
     fake.send(&mut app, window, WindowEvent::Frame);
@@ -1397,9 +1400,7 @@ fn a_pane_scrolled_a_share_of_a_row_draws_its_rows_and_its_cursor_up_within_thei
     state.cursor_layer.surface = Some(fakes::Surface::default());
     fake.send(&mut app, window, WindowEvent::Focused(true));
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
-    for _ in 0..4 {
-        fake.send(&mut app, window, WindowEvent::Frame);
-    }
+    frames_until_drawn(&mut fake, &mut app, window);
     let view = app.windows[&window].views[0];
     let cell = *app.drawing.as_ref().unwrap().font.cell();
     let band = Rect {
