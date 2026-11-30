@@ -59,7 +59,7 @@ env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base" }
 app = "/Applications/iTerm.app"
 launch = "open"
 args = ["-ApplePersistenceIgnoreState", "YES"]
-beside = { open = ["cmd+d"], back = ["cmd+["] }
+# No `beside`: iTerm2 splits no pane of a ⌘D posted to it.
 
 [terminals.terminal]
 app = "/System/Applications/Utilities/Terminal.app"

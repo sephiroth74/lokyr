@@ -32,7 +32,7 @@ rounds = 1
 tool = "latency"
 args = ["--keys", "20", "--flood"]
 rounds = 1
-terminals = ["lokyr", "ghostty", "kitty", "iterm2"]
+terminals = ["lokyr", "ghostty", "kitty"]
 
 [[run]]
 tool = "throughput"
