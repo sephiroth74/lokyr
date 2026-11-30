@@ -1,6 +1,12 @@
 # Screenshots
 
-Lokyr on macOS, each window as it shows: splits and tabs, the command palette, find, a program's progress, themes and inline images, of the plugins that come with it.
+Lokyr on macOS, each window as it shows: floating panes and splits, tabs and a build's progress, the command palette, find, themes and the Theme Editor, plugins and inline images.
+
+## Floating panes
+
+A floating pane floats over a tab's splits, in a box with its title at the top: here lazygit over Rust source and a system monitor. ⇧⌥⌘F opens one and ⌥⌘F shows or hides them; a popup runs one command in the middle of the tab and closes as it ends. [Floating panes and popups](floating-panes.md) tells more.
+
+<img src="images/screens/floating-panes-1224.webp" srcset="images/screens/floating-panes-1224.webp 1224w, images/screens/floating-panes-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of two panes, Rust source shown by bat on the left and a system monitor on the right, and a floating pane of lazygit over both, with its title and a close button at its top.">
 
 ## Splits and a column of tabs
 
@@ -8,17 +14,11 @@ Two panes side by side and the tabs down a column at the window's left. Each pan
 
 <img src="images/screens/splits-1224.webp" srcset="images/screens/splits-1224.webp 1224w, images/screens/splits-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A Lokyr window with its tabs in a column on the left and two panes: a file listing on the left, faded, and a config file on the right, each with the command that produced it in a pill at the top.">
 
-## Tabs and a quick tip
+## Tabs and a build's progress
 
-Tabs in the titlebar, the one whose program runs marked by a ring. As Lokyr starts, once a week at most, a card at the window's bottom right tells a shortcut or a feature that no menu shows.
+Tabs in the titlebar, each named by its folder and its program. A program that tells its progress, as cargo does, fills its tab's outline and a thin bar across the window; the tab whose program runs is marked by a ring, a tab of new output by a dot, and the command whose output you are reading shows at the pane's top.
 
-<img src="images/screens/tabs-and-tips-1224.webp" srcset="images/screens/tabs-and-tips-1224.webp 1224w, images/screens/tabs-and-tips-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A light Lokyr window with two tabs in the titlebar, a file listing, and a card at the bottom right reading: Hold ⌘ over a link to underline it, then click to open it.">
-
-## A build's progress
-
-A program that tells its progress, as cargo does, fills a thin bar across the window's top and the outline of its tab, and the command that runs shows at the pane's top.
-
-<img src="images/screens/progress-1224.webp" srcset="images/screens/progress-1224.webp 1224w, images/screens/progress-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A light Lokyr window during a cargo build: a blue bar under the titlebar, the second tab's outline half drawn in blue, and the command just bundle in a pill at the pane's top.">
+<img src="images/screens/progress-1224.webp" srcset="images/screens/progress-1224.webp 1224w, images/screens/progress-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of three tabs during a cargo build: the first tab's outline mostly drawn in blue, a blue bar under the titlebar, the command cargo build in a pill at the pane's top, and cargo's progress bar at the bottom.">
 
 ## The command palette
 
@@ -26,11 +26,17 @@ Every command, the plugins' too, in one list ranked as you type, each with its k
 
 <img src="images/screens/command-palette-1224.webp" srcset="images/screens/command-palette-1224.webp 1224w, images/screens/command-palette-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window with the command palette open over a file listing, listing Show a Tip, Choose Theme, Copy Command Output, Choose Font and other commands with their shortcuts.">
 
-## Find
+## Find, and its filter
 
-A pane's screen and scrollback searched as you type, every match highlighted and counted, with the options of case, whole words and regular expressions: ⌘F.
+A pane's screen and scrollback searched as you type, every match highlighted and counted, with the options of case, whole words and regular expressions: ⌘F. The filter, the last toggle, shows only the lines that match, a blank line where it hides others.
 
-<img src="images/screens/search-1224.webp" srcset="images/screens/search-1224.webp 1224w, images/screens/search-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A light Lokyr window of a single tab, its title centred, with the find bar at the top right searching for sign, three matches, two of them highlighted in the build's output.">
+<img src="images/screens/search-1224.webp" srcset="images/screens/search-1224.webp 1224w, images/screens/search-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window with the find bar at the top right searching for lokyr-, its filter on: the build's output shows only the lines that compile Lokyr's own crates, each match highlighted, twelve in all.">
+
+## Find in All Tabs
+
+Every pane of every window searched at once, the hidden tabs' too: ⇧⌘F. Each match names its tab, and Return goes to it.
+
+<img src="images/screens/find-all-1224.webp" srcset="images/screens/find-all-1224.webp 1224w, images/screens/find-all-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window with Find in All Tabs open over a file, searching for error: five matching lines of two windows, each with its line's number and its tab's title.">
 
 ## Themes
 
@@ -38,14 +44,26 @@ htop in one of the 278 themes that come with Lokyr, the tab bar in the theme's o
 
 <img src="images/screens/themes-1224.webp" srcset="images/screens/themes-1224.webp 1224w, images/screens/themes-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="htop running in a Lokyr window of a dark blue theme, its process list and meters in the theme's colours, two tabs in the titlebar.">
 
+## The Theme Editor
+
+Every color of a theme in one list, edited of the system's color panel or a field, with a preview of a terminal window and of a plugin's panel in the theme as you edit it: Settings › Themes › Editor.
+
+<img src="images/screens/theme-editor-1224.webp" srcset="images/screens/theme-editor-1224.webp 1224w, images/screens/theme-editor-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="Lokyr's Settings window on its Themes page, in the dark appearance: the Theme Editor lists a green theme's colors with their values at the left, and previews a terminal window and a plugin's panel in it at the right.">
+
+## Plugins from the registry
+
+Plugins that anyone can write in Luau, installed from the registry with `sleip`, the command line that comes with Lokyr, and loaded at once, each of the capabilities that it asks for. [Plugins](plugins/README.md) tells more.
+
+<img src="images/screens/plugins-1224.webp" srcset="images/screens/plugins-1224.webp 1224w, images/screens/plugins-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of three tabs, one tab group named sleip: sleip search lists six plugins of the registry with their versions and descriptions, then sleip add installs open-in-editor and tells the capabilities that it asks for.">
+
 ## Inline images
 
-Pictures in the terminal, as `kitten icat` and `imgcat` send them, of kitty's and iTerm2's protocols; here the tab bar sits at the window's bottom, Claude Code in the other tab.
+Pictures in the terminal, of the [graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) and of [OSC 1337's inline images](https://iterm2.com/documentation-images.html), as `chafa`, `imgcat` and file managers send them: here Lokyr's icon drawn by `chafa`.
 
-<img src="images/screens/inline-images-1224.webp" srcset="images/screens/inline-images-1224.webp 1224w, images/screens/inline-images-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A light Lokyr window showing Lokyr's icon drawn inline after the command kitten icat, with the tab bar at the bottom: the shell and Claude Code.">
+<img src="images/screens/inline-images-1224.webp" srcset="images/screens/inline-images-1224.webp 1224w, images/screens/inline-images-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window showing Lokyr's icon drawn inline after the command chafa, then a file listing.">
 
 ## Previews in a file manager
 
-yazi previews an image beside its file list, of kitty's graphics protocol, as other terminal file managers do.
+yazi previews an image beside its file list, as other terminal file managers do.
 
-<img src="images/screens/yazi-1224.webp" srcset="images/screens/yazi-1224.webp 1224w, images/screens/yazi-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A light Lokyr window running the yazi file manager: folders on the left, a list of screenshots in the middle, and a preview of lokyr.dev's home page on the right.">
+<img src="images/screens/yazi-1224.webp" srcset="images/screens/yazi-1224.webp 1224w, images/screens/yazi-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of two tabs running the yazi file manager: folders on the left, a list of screenshots in the middle, and a preview of one of them on the right.">
