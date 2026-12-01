@@ -108,7 +108,7 @@ pub fn sections(config: &super::Config) -> Vec<SettingsSection> {
         .written(false)
         .parse()
         .expect("the config writes as TOML");
-    ordered()
+    let mut sections: Vec<SettingsSection> = ordered()
         .properties()
         .unwrap_or_default()
         .iter()
@@ -122,7 +122,68 @@ pub fn sections(config: &super::Config) -> Vec<SettingsSection> {
                     .map(data_of_toml)
             })
         })
-        .collect()
+        .collect();
+    sections.extend(triggers_section(written.get(TRIGGERS)));
+    sections
+}
+
+/// The section of the triggers, `[triggers.<name>]`, a table of each
+/// trigger by its name: as the settings show it, the section `triggers`
+/// of one key, `triggers`, of the triggers' table, as the page's table of
+/// entries edits it, of `written`, the file's triggers, as the config
+/// writes them.
+fn triggers_section(written: Option<&toml_edit::Item>) -> Option<SettingsSection> {
+    let node = ordered().get("properties")?.get(TRIGGERS)?;
+    let description = node
+        .get("description")
+        .and_then(Ordered::text)
+        .unwrap_or_default()
+        .to_owned();
+    let entries: std::collections::BTreeMap<String, Data> = written
+        .and_then(toml_edit::Item::as_table_like)
+        .map_or_default(|table| {
+            table
+                .iter()
+                .filter_map(|(name, item)| Some((name.to_owned(), data_of_item(item)?)))
+                .collect()
+        });
+    Some(SettingsSection {
+        name: TRIGGERS.to_owned(),
+        plugin: None,
+        replaced_by: None,
+        enabled: None,
+        description: description.clone(),
+        keys: vec![SettingKey {
+            name: TRIGGERS.to_owned(),
+            description,
+            platforms: texts(node.get("x-platforms")),
+            kind: map_of(node)?,
+            control: None,
+            default: None,
+            value: (!entries.is_empty()).then_some(Data::Map(entries)),
+            // The guide's section of each trigger's keys.
+            guide: guide_of("triggers.<name>", false, ""),
+            docs: node.get("x-docs").and_then(Ordered::text).and_then(docs_of),
+            applies_when: None,
+        }],
+    })
+}
+
+/// The section of the triggers, and its one key in the settings.
+pub const TRIGGERS: &str = "triggers";
+
+/// `item`, a value or a table of TOML, as plain data; none of another.
+fn data_of_item(item: &toml_edit::Item) -> Option<Data> {
+    match item {
+        toml_edit::Item::Value(value) => Some(data_of_toml(value)),
+        toml_edit::Item::Table(table) => Some(Data::Map(
+            table
+                .iter()
+                .filter_map(|(key, item)| Some((key.to_owned(), data_of_item(item)?)))
+                .collect(),
+        )),
+        _ => None,
+    }
 }
 
 /// The section of the settings `name`, a plugin's of the name `plugin`,
@@ -265,10 +326,12 @@ fn map_of(node: &Ordered) -> Option<SettingKind> {
     }
     let entry = node.get("additionalProperties")?;
     let required = entry.get("required").map_or_default(Ordered::items);
-    let fields = entry
+    // The fields of a value that a field edits; another, as a trigger's
+    // command's arguments, stays in the file, which the page's writes keep.
+    let fields: Vec<SettingField> = entry
         .properties()?
         .iter()
-        .map(|(name, field)| {
+        .filter_map(|(name, field)| {
             let kind = kind_of(field);
             matches!(
                 kind,
@@ -286,9 +349,10 @@ fn map_of(node: &Ordered) -> Option<SettingKind> {
                     .to_owned(),
                 kind,
                 required: required.iter().any(|named| named.text() == Some(name)),
+                default: field.get("default").map(data_of),
             })
         })
-        .collect::<Option<Vec<_>>>()?;
+        .collect();
     (!fields.is_empty()).then_some(SettingKind::Map { fields })
 }
 
@@ -399,7 +463,8 @@ pub fn guide_of(section: &str, plugin: bool, key: &str) -> Option<String> {
 
 /// The anchors of the keys of `guide`, by their sections' names and their
 /// own: each heading of keys, `### \`size\``, under its section's, `##
-/// \`[font]\``, the anchor that GitHub makes of it, of its words in lower
+/// \`[font]\``, and each section's own of no key's name, the anchor that
+/// GitHub makes of it, of its words in lower
 /// case, of no punctuation but `-` and `_`, its spaces `-`, one made twice
 /// of `-1`, `-2` after; the headings of code blocks none.
 fn anchors(guide: &str) -> BTreeMap<(String, String), String> {
@@ -449,6 +514,9 @@ fn anchors(guide: &str) -> BTreeMap<(String, String), String> {
                     .and_then(|name| name.strip_suffix(']'))
                     .unwrap_or_default()
                     .to_owned();
+                if !section.is_empty() {
+                    found.insert((section.clone(), String::new()), anchor.clone());
+                }
             }
             3 if !section.is_empty() => {
                 for name in names {
@@ -495,6 +563,9 @@ pub fn check_app_write(
     value: Option<&Data>,
 ) -> Result<(), (lokyr_plugin_sdk::command::Code, String)> {
     use lokyr_plugin_sdk::command::Code;
+    if section == TRIGGERS {
+        return check_triggers_write(config, key, value);
+    }
     // A binding of any keys, which the parser reads of their grammar.
     let binding = section == "keys";
     let known = binding
@@ -531,6 +602,42 @@ pub fn check_app_write(
     super::Config::parse(&written.to_string(), std::path::Path::new("config.toml"))
         .map(drop)
         .map_err(|error| refused(error.message))
+}
+
+/// Whether the settings may write `value`, the triggers' table, to the key
+/// `key` of the triggers' section, the triggers' own: a table of a table of
+/// each trigger, each of which reads, the rest of the config in force as
+/// it is; or why not, of the first trigger that is wrong.
+fn check_triggers_write(
+    config: &super::Config,
+    key: &str,
+    value: Option<&Data>,
+) -> Result<(), (lokyr_plugin_sdk::command::Code, String)> {
+    use lokyr_plugin_sdk::command::Code;
+    if key != TRIGGERS {
+        return Err((
+            Code::NotFound,
+            format!("the settings have no key `{key}` in `[{TRIGGERS}]`"),
+        ));
+    }
+    let Some(value) = value else {
+        return Ok(());
+    };
+    let refused = |message: String| (Code::InvalidConfig, message);
+    let value = toml_value_of(value)
+        .filter(toml_edit::Value::is_inline_table)
+        .ok_or_else(|| refused(format!("`[{TRIGGERS}]` is a table of each trigger")))?;
+    let mut written: toml_edit::DocumentMut = config
+        .written(false)
+        .parse()
+        .expect("the config writes as TOML");
+    written.insert(TRIGGERS, toml_edit::Item::Value(value));
+    let read = super::Config::parse(&written.to_string(), std::path::Path::new("config.toml"))
+        .map_err(|error| refused(error.message))?;
+    match read.triggers_told.into_iter().next() {
+        Some(told) => Err(refused(told.message)),
+        None => Ok(()),
+    }
 }
 
 /// The bindings of keys in force, as a read of the settings tells them:

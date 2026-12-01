@@ -1930,6 +1930,7 @@ fn each_section_has_an_icon_of_its_own_of_the_host_s() {
         "app",
         "updates",
         "debug",
+        "triggers",
     ];
     let plugins = [
         "tabs",
@@ -2854,12 +2855,14 @@ fn host_of_hints(hints: Option<Data>) -> (FakeHost, SettingsPage) {
                         description: "The regular expression".to_owned(),
                         kind: text(Some(1), 256),
                         required: true,
+                        default: None,
                     },
                     SettingField {
                         name: "url".to_owned(),
                         description: "The URL that a match opens".to_owned(),
                         kind: text(None, 1024),
                         required: false,
+                        default: None,
                     },
                 ],
             },
@@ -3554,4 +3557,204 @@ fn a_key_that_applies_of_another_s_value_dims_while_that_one_has_another() {
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(disabled(&tree, "field:max-length"), Some(false));
     assert!(find_node(&tree, "applies:max-length").is_none());
+}
+
+#[test]
+fn a_map_s_choices_and_switches_are_pop_up_buttons_and_switches_of_their_defaults() {
+    let entry = |action: &str| {
+        Data::Map(BTreeMap::from([
+            ("pattern".to_owned(), Data::Text("error:".to_owned())),
+            ("action".to_owned(), Data::Text(action.to_owned())),
+        ]))
+    };
+    let mut settings = settings();
+    let actions = ["highlight", "notify", "mark"].map(|action| Data::Text(action.to_owned()));
+    settings.sections.push(SettingsSection {
+        name: "triggers".to_owned(),
+        plugin: None,
+        replaced_by: None,
+        enabled: None,
+        description: "The triggers".to_owned(),
+        keys: vec![key(
+            "triggers",
+            Some(Data::Map(BTreeMap::from([(
+                "errors".to_owned(),
+                entry("highlight"),
+            )]))),
+            None,
+            SettingKind::Map {
+                fields: vec![
+                    SettingField {
+                        name: "pattern".to_owned(),
+                        description: "The regex".to_owned(),
+                        kind: SettingKind::Text {
+                            min_length: Some(1),
+                            max_length: Some(256),
+                            examples: Vec::new(),
+                        },
+                        required: true,
+                        default: None,
+                    },
+                    SettingField {
+                        name: "action".to_owned(),
+                        description: "What a match does".to_owned(),
+                        kind: SettingKind::Choice {
+                            choices: actions.to_vec(),
+                        },
+                        required: true,
+                        default: None,
+                    },
+                    SettingField {
+                        name: "enabled".to_owned(),
+                        description: "Whether it matches".to_owned(),
+                        kind: SettingKind::Boolean,
+                        required: false,
+                        default: Some(Data::Boolean(true)),
+                    },
+                ],
+            },
+        )],
+    });
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    let sections = settings.sections.len();
+    host.set_settings(settings);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    let at = |parts: &[&str]| parts.join("\u{1f}");
+    // The triggers' section, the last of the app's.
+    let index = (0..sections)
+        .find(|&index| {
+            host.ui_event(&mut plugin, &choose(index)).unwrap();
+            let tree = rendered(&mut host, &mut plugin);
+            find_node(&tree, &format!("add-entry:{}", "triggers")).is_some()
+        })
+        .expect("the triggers' section");
+    host.ui_event(&mut plugin, &choose(index)).unwrap();
+    let _ = written(&mut host);
+    let tree = rendered(&mut host, &mut plugin);
+    // The entry's choice a pop-up button of its value, its switch of its
+    // default, its text a field.
+    let action = at(&["triggers", "errors", "action"]);
+    let Some(Kind::PopUp(pop_up)) =
+        find_node(&tree, &format!("entry-field:{action}")).map(|node| &node.kind)
+    else {
+        panic!("the action's pop-up button");
+    };
+    assert_eq!(
+        (pop_up.choices.clone(), pop_up.chosen),
+        (
+            vec![
+                "highlight".to_owned(),
+                "notify".to_owned(),
+                "mark".to_owned()
+            ],
+            Some(0)
+        )
+    );
+    let enabled = at(&["triggers", "errors", "enabled"]);
+    assert_eq!(
+        switched(&tree, &format!("entry-field:{enabled}")).map(|(on, _)| on),
+        Some(true)
+    );
+    // A choice and a switch written at once, of the entry's other fields.
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &format!("entry-field:{action}"),
+            UiEventKind::Select { item: 2 },
+        ),
+    )
+    .unwrap();
+    let mut changed = BTreeMap::from([
+        ("pattern".to_owned(), Data::Text("error:".to_owned())),
+        ("action".to_owned(), Data::Text("mark".to_owned())),
+    ]);
+    assert_eq!(
+        written(&mut host),
+        [(
+            "triggers".to_owned(),
+            None,
+            "triggers".to_owned(),
+            Some(Data::Map(BTreeMap::from([(
+                "errors".to_owned(),
+                Data::Map(changed.clone())
+            )])))
+        )]
+    );
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &format!("entry-field:{enabled}"),
+            UiEventKind::Toggle { on: false },
+        ),
+    )
+    .unwrap();
+    changed.insert("enabled".to_owned(), Data::Boolean(false));
+    assert_eq!(
+        written(&mut host),
+        [(
+            "triggers".to_owned(),
+            None,
+            "triggers".to_owned(),
+            Some(Data::Map(BTreeMap::from([(
+                "errors".to_owned(),
+                Data::Map(changed)
+            )])))
+        )]
+    );
+    // The new entry's choice and switch kept until Add, of the default
+    // where untouched.
+    let new = |field: &str| format!("new-entry:{}", at(&["triggers", field]));
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &new(""),
+            UiEventKind::InputChanged {
+                text: "done".to_owned(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &new("pattern"),
+            UiEventKind::InputChanged {
+                text: "^Done".to_owned(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    host.ui_event(
+        &mut plugin,
+        &on(&new("action"), UiEventKind::Select { item: 1 }),
+    )
+    .unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    let Some(Kind::PopUp(pop_up)) = find_node(&tree, &new("action")).map(|node| &node.kind) else {
+        panic!("the new entry's pop-up button");
+    };
+    assert_eq!(pop_up.chosen, Some(1));
+    assert_eq!(
+        switched(&tree, &new("enabled")).map(|(on, _)| on),
+        Some(true)
+    );
+    host.ui_event(&mut plugin, &on("add-entry:triggers", UiEventKind::Click))
+        .unwrap();
+    let writes = written(&mut host);
+    let Some((_, _, _, Some(Data::Map(entries)))) = writes.first() else {
+        panic!("{writes:?}");
+    };
+    assert_eq!(
+        entries.get("done"),
+        Some(&Data::Map(BTreeMap::from([
+            ("pattern".to_owned(), Data::Text("^Done".to_owned())),
+            ("action".to_owned(), Data::Text("notify".to_owned())),
+        ])))
+    );
 }

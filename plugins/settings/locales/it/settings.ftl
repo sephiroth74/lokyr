@@ -98,6 +98,7 @@ section-theme = Tema
 section-app = App
 section-updates = Aggiornamenti
 section-debug = Debug
+section-triggers = Trigger
 section-plugin-tabs = Tab
 section-plugin-splits = Pannelli divisi
 section-plugin-quick-terminal = Terminale rapido

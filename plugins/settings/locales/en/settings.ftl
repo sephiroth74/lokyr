@@ -99,6 +99,7 @@ section-theme = Theme
 section-app = App
 section-updates = Updates
 section-debug = Debug
+section-triggers = Triggers
 section-plugin-tabs = Tabs
 section-plugin-splits = Splits
 section-plugin-quick-terminal = Quick Terminal

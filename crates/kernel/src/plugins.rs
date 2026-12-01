@@ -8136,7 +8136,13 @@ impl Host<'_, '_> {
                             value.as_ref(),
                         )
                         .map_err(|(code, message)| Error::new(code, message))?;
-                        vec![section]
+                        // The triggers' table, `[triggers.<name>]`, is a key
+                        // of the file's root.
+                        if section == crate::config::schema::TRIGGERS {
+                            Vec::new()
+                        } else {
+                            vec![section]
+                        }
                     }
                     // A key of a plugin's section, of a value that its kind
                     // takes, as the plugin's schema tells it.

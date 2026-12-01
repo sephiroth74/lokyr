@@ -1869,6 +1869,7 @@ action = "highlight"
 - **A wrong trigger**, of a pattern that does not compile, a key that it lacks or has wrong, is ignored alone, the others hold; the notice's card tells it at its line.
 - **None costs nothing**: without a trigger that matches, nothing looks at the output.
 - **Reloading**: as you save the file, the triggers apply to the lines that complete from then.
+- **The settings window**: its Settings page's Triggers section adds, renames, edits and removes them, its choices of pop-up buttons and `enabled` of a switch, writing each as a table of its own and keeping the file's comments; a command's `args` you write in the file, which the page keeps.
 
 ### `pattern`
 

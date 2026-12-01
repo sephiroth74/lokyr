@@ -1564,6 +1564,22 @@ impl SettingsPage {
                 });
                 self.write(cx, section, setting, map_value(entries))
             }
+            // A choice of an entry's field, or its switch, written at once.
+            (ENTRY_FIELD, UiEventKind::Select { .. } | UiEventKind::Toggle { .. }) => {
+                let (Some(entry), Some(field)) = (entry, field) else {
+                    return Ok(());
+                };
+                let Some(value) = chosen(setting, &field, &event.kind, *item_of(&event.kind))
+                else {
+                    return Ok(());
+                };
+                let mut entries = entries_of(setting.value.as_ref());
+                let Some(fields) = entries.get_mut(&entry) else {
+                    return Ok(());
+                };
+                fields.insert(field, value);
+                self.write(cx, section, setting, map_value(entries))
+            }
             (ENTRY_NAME | ENTRY_FIELD, kind) => {
                 let Some(entry) = entry else {
                     return Ok(());
@@ -1598,6 +1614,22 @@ impl SettingsPage {
                     UiEventKind::Blur => self.write_typed(cx, Some(key)),
                     _ => Ok(()),
                 }
+            }
+            // A choice of the new entry's field, or its switch, kept until
+            // Add, as the text that its kind reads.
+            (NEW_ENTRY, UiEventKind::Select { .. } | UiEventKind::Toggle { .. }) => {
+                let Some(field) = entry else {
+                    return Ok(());
+                };
+                let Some(value) = chosen(setting, &field, &event.kind, *item_of(&event.kind))
+                else {
+                    return Ok(());
+                };
+                self.new_entries
+                    .entry(setting.name.clone())
+                    .or_default()
+                    .insert(field, plain(&value));
+                self.render_page(cx)
             }
             (NEW_ENTRY, UiEventKind::InputChanged { text, .. }) => {
                 self.new_entries
@@ -1686,10 +1718,22 @@ impl SettingsPage {
         self.told(cx, &setting.name, written)?;
         if fine {
             self.new_entries.remove(&setting.name);
-            for field in std::iter::once("").chain(fields.iter().map(|field| field.name.as_str())) {
+            // The text fields emptied; a choice's and a switch's show their
+            // defaults again as the page renders.
+            let texts = fields
+                .iter()
+                .filter(|field| {
+                    !matches!(
+                        field.kind,
+                        SettingKind::Choice { .. } | SettingKind::Boolean
+                    )
+                })
+                .map(|field| field.name.as_str());
+            for field in std::iter::once("").chain(texts) {
                 let key = format!("{NEW_ENTRY}{}{PART}{field}", setting.name);
                 cx.set_text(page(), key.as_str(), "", u64::MAX)?;
             }
+            self.render_page(cx)?;
         }
         Ok(())
     }
@@ -2247,6 +2291,7 @@ fn icon_of(section: &SettingsSection) -> &'static str {
         "app" => "rocket",
         "updates" => "cloud-download",
         "debug" => "debug",
+        "triggers" => "regex",
         _ => "settings",
     }
 }
@@ -2776,6 +2821,48 @@ fn map_value(entries: BTreeMap<String, BTreeMap<String, Data>>) -> Option<Data> 
     })
 }
 
+/// The control of a field of a map's entry of `field`'s kind, of its
+/// value, `value`, or of its default: a pop-up button of its choices, the
+/// placeholder of none chosen, or a switch; none of a field of text, which
+/// a text field edits.
+fn entry_control(field: &SettingField, value: Option<&Data>, placeholder: &str) -> Option<Node> {
+    let value = value.or(field.default.as_ref());
+    match &field.kind {
+        SettingKind::Choice { choices } => {
+            let chosen = value.and_then(|value| choices.iter().position(|choice| choice == value));
+            let mut pop_up = Node::pop_up(choices.iter().map(plain).collect(), chosen);
+            if let Kind::PopUp(own) = &mut pop_up.kind {
+                own.placeholder = placeholder.to_owned();
+            }
+            Some(pop_up)
+        }
+        SettingKind::Boolean => Some(Node::switch("", value == Some(&Data::Boolean(true)))),
+        _ => None,
+    }
+}
+
+/// The item of a pop-up button's choice, `kind`'s, and none of another.
+fn item_of(kind: &UiEventKind) -> &usize {
+    match kind {
+        UiEventKind::Select { item } => item,
+        _ => &usize::MAX,
+    }
+}
+
+/// The value that `kind`, a choice of `item` or a switch's toggle, gives
+/// the field `field` of the map `setting`'s entries; none of another.
+fn chosen(setting: &SettingKey, field: &str, kind: &UiEventKind, item: usize) -> Option<Data> {
+    let SettingKind::Map { fields } = &setting.kind else {
+        return None;
+    };
+    let field = fields.iter().find(|own| own.name == field)?;
+    match (&field.kind, kind) {
+        (SettingKind::Choice { choices }, UiEventKind::Select { .. }) => choices.get(item).cloned(),
+        (SettingKind::Boolean, UiEventKind::Toggle { on }) => Some(Data::Boolean(*on)),
+        _ => None,
+    }
+}
+
 /// The value of a field of a map's entry of the kind `kind`, of `text`:
 /// none of an empty one, `true` or `false` of a boolean, a number of a
 /// number, a text of another kind; or why not.
@@ -2978,18 +3065,22 @@ fn map_editor(
         ];
         for (field, placeholder) in fields.iter().zip(&placeholders) {
             let node = format!("{ENTRY_FIELD}{name}{PART}{entry}{PART}{}", field.name);
-            let text = shown(&node)
-                .or_else(|| values.get(&field.name).map(plain))
-                .unwrap_or_default();
-            block.push(field_row(
-                field,
-                Node::field(placeholder.clone())
-                    .key(node.as_str())
-                    .label(format!("{entry} {}", field.name))
-                    .holding(text)
-                    .style(field_text())
-                    .layout(grown()),
-            ));
+            let label = format!("{entry} {}", field.name);
+            let control = match entry_control(field, values.get(&field.name), placeholder) {
+                Some(control) => control.key(node.as_str()).label(label),
+                None => {
+                    let text = shown(&node)
+                        .or_else(|| values.get(&field.name).map(plain))
+                        .unwrap_or_default();
+                    Node::field(placeholder.clone())
+                        .key(node.as_str())
+                        .label(label)
+                        .holding(text)
+                        .style(field_text())
+                        .layout(grown())
+                }
+            };
+            block.push(field_row(field, control));
         }
         rows.push(
             Node::container(block)
@@ -3036,19 +3127,26 @@ fn map_editor(
         }),
     ];
     for (field, placeholder) in fields.iter().zip(&placeholders) {
-        block.push(field_row(
-            field,
-            Node::field(placeholder.clone())
-                .key(format!("{NEW_ENTRY}{name}{PART}{}", field.name).as_str())
+        let node = format!("{NEW_ENTRY}{name}{PART}{}", field.name);
+        let label = message(
+            cx,
+            "setting-entry-new-field-label",
+            &[("field", field.name.clone())],
+        );
+        // A choice or a switch of the text that it took, or of none yet.
+        let typed = new_texts
+            .get(&field.name)
+            .and_then(|text| field_value(cx, &field.kind, text).ok().flatten());
+        let control = match entry_control(field, typed.as_ref(), placeholder) {
+            Some(control) => control.key(node.as_str()).label(label),
+            None => Node::field(placeholder.clone())
+                .key(node.as_str())
                 .holding(new_texts.get(&field.name).cloned().unwrap_or_default())
-                .label(message(
-                    cx,
-                    "setting-entry-new-field-label",
-                    &[("field", field.name.clone())],
-                ))
+                .label(label)
                 .style(field_text())
                 .layout(grown()),
-        ));
+        };
+        block.push(field_row(field, control));
     }
     rows.push(
         Node::container(block)

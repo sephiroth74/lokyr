@@ -1123,6 +1123,7 @@ export type SettingField = {
     description: string?,
     kind: SettingKind,
     required: boolean?,
+    default: Data?,
 }
 
 export type SettingKey = {
