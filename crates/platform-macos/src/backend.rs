@@ -95,6 +95,9 @@ pub(crate) struct Backend {
     /// The notifications, once the app shows one: `None` before, and
     /// outside a bundle.
     notifier: Option<Option<Notifier>>,
+    /// Whether the app asked for the permission of the Dock's badges, as
+    /// it does before its first badge.
+    badges_asked: bool,
     /// The secure entry of the keyboard, which turns off as the backend
     /// goes.
     secure: SecureInput,
@@ -145,6 +148,7 @@ impl Backend {
             quit: false,
             stopped: false,
             notifier: None,
+            badges_asked: false,
             secure: SecureInput::default(),
             kept_awake: KeptAwake::default(),
             global_keys: GlobalKeys::new(shared),
@@ -1236,6 +1240,14 @@ impl Platform for Backend {
     }
 
     fn set_badge(&mut self, badge: Option<&str>) {
+        // The system shows the badge of an app that may badge alone.
+        if badge.is_some() && !self.badges_asked {
+            self.badges_asked = true;
+            let waker = self.waker.clone();
+            if let Some(notifier) = self.notifier.get_or_insert_with(|| Notifier::new(waker)) {
+                notifier.ask_badges();
+            }
+        }
         let tile = NSApplication::sharedApplication(self.mtm).dockTile();
         tile.setBadgeLabel(badge.map(NSString::from_str).as_deref());
     }
