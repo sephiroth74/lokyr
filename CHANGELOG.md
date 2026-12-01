@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Changed
+
+- Plugins run on Luau 0.748, of its own fixes, and `sleip check` checks their types with the same Luau.
+
 ## [1.6.2] - 2026-12-01
 
 ### Fixed
