@@ -104,3 +104,13 @@ env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/hidden-session", LOKYR_DA
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
 env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/floating", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-triggers-1]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/triggers-1", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-triggers-10]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/triggers-10", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }

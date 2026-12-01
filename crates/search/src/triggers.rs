@@ -94,6 +94,12 @@ impl Triggers {
         self.each.is_empty()
     }
 
+    /// Whether any trigger matches `text`, of one pass of the set, as most
+    /// lines match none.
+    pub(crate) fn any(&self, text: &[u8]) -> bool {
+        !self.each.is_empty() && self.set.is_match(Input::new(text))
+    }
+
     /// Goes through the matches of `text` of each trigger that matches it,
     /// in the triggers' order, each trigger's from the text's start, none
     /// of them overlapping another of its own, with `found`, until it

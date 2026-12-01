@@ -365,9 +365,55 @@ pub(crate) fn find_all(
     Ok((found, count))
 }
 
+/// Adds the text of `row` to `text`, as [`Line::push_row`] does but of the
+/// text alone, of `left` more cells at most, which it counts down: an
+/// ASCII character's cell of one step, as most cells are, and the empty
+/// cells past the cells that the row keeps as spaces where `pad`, as a row
+/// that the line goes on from, and not at all of its last row, whose spaces
+/// the line's end leaves out.
+fn push_text(row: ListRow<'_>, text: &mut Vec<u8>, left: &mut usize, pad: bool) {
+    let mut utf8 = [0; 4];
+    let last = row.cols() - 1;
+    let kept = row.kept_cells();
+    for (col, cell) in kept.iter().enumerate() {
+        if *left == 0 {
+            return;
+        }
+        if let Some(byte) = cell.ascii() {
+            *left -= 1;
+            text.push(byte);
+            continue;
+        }
+        // A row has `u16::MAX` cells at most.
+        let col = col as u16;
+        match cell.width() {
+            Width::SpacerTail => continue,
+            Width::SpacerHead if col == last => continue,
+            _ => {}
+        }
+        *left -= 1;
+        match cell.content() {
+            Content::Char('\0') | Content::BgPalette(_) | Content::BgRgb(_) => text.push(b' '),
+            Content::Char(c) => text.extend_from_slice(c.encode_utf8(&mut utf8).as_bytes()),
+            Content::Grapheme(first) => {
+                for &c in std::iter::once(&first).chain(row.grapheme(col)) {
+                    text.extend_from_slice(c.encode_utf8(&mut utf8).as_bytes());
+                }
+            }
+        }
+    }
+    if pad {
+        let empty = (usize::from(row.cols()) - kept.len()).min(*left);
+        *left -= empty;
+        text.resize(text.len() + empty, b' ');
+    }
+}
+
 /// The matches of `triggers` in the logical lines of `list` whose first
 /// row's index is in `rows`, each line read once, of its first
-/// [`MOST_CHARS`] cells, in order, `most` at most.
+/// [`MOST_CHARS`] cells, in order, `most` at most. A line's text alone is
+/// read first, which the triggers' set looks at in one pass; the cells of a
+/// line that a trigger matches alone are read, as most lines match none.
 pub(crate) fn match_triggers(
     list: &PageList,
     rows: Range<usize>,
@@ -381,23 +427,54 @@ pub(crate) fn match_triggers(
     // The index of the first row of the line that is read next.
     let mut index = line_start(list, rows.start);
     let mut lines = list.rows_from(index).peekable();
+    let mut group: Vec<ListRow<'_>> = Vec::new();
+    let mut text = Vec::new();
     let mut line = Line::default();
     while index < rows.end && found.len() < most {
-        if !read_line_lowered(&mut lines, &mut line, false) {
+        // The line's rows, oldest first.
+        group.clear();
+        let Some(first_row) = lines.next() else {
             break;
+        };
+        group.push(first_row);
+        while let Some(&after) = lines.peek() {
+            let &row = group.last().expect("the line's first row");
+            if !wraps(row, after) {
+                break;
+            }
+            lines.next();
+            group.push(after);
         }
         let first = index;
-        index += line.rows.len();
+        index += group.len();
         // A line that starts before the rows was matched as it completed.
         if first < rows.start {
             continue;
         }
+        text.clear();
+        let mut left = MOST_CHARS;
+        let rows_of_line = group.len();
+        for (at, &row) in group.iter().enumerate() {
+            push_text(row, &mut text, &mut left, at + 1 < rows_of_line);
+        }
+        let end = text
+            .iter()
+            .rposition(|&byte| byte != b' ')
+            .map_or(0, |at| at + 1);
+        if !triggers.any(&text[..end]) {
+            continue;
+        }
+        line.clear();
+        for &row in &group {
+            line.push_row(row);
+        }
+        line.finish(false);
         line.cut(MOST_CHARS);
         // The line's text, of the first match that needs it.
-        let mut text: Option<String> = None;
+        let mut shown: Option<String> = None;
         triggers.each(&line.text(), |trigger, range, groups| {
             let ((start_row, start_col), (end_row, end_col)) = line.places_of(range);
-            let text = text.get_or_insert_with(|| {
+            let shown = shown.get_or_insert_with(|| {
                 String::from_utf8_lossy(&line.text)
                     .chars()
                     .take(MOST_GROUP_CHARS)
@@ -408,7 +485,7 @@ pub(crate) fn match_triggers(
                 start: (first + start_row, start_col),
                 end: (first + end_row, end_col),
                 groups,
-                line: text.clone(),
+                line: shown.clone(),
             });
             found.len() < most
         });
