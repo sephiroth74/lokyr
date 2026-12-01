@@ -264,8 +264,7 @@ impl FakePane {
                     text: self
                         .rows
                         .get(&row)
-                        .map(|(text, _)| text.trim_end_matches(' ').to_owned())
-                        .unwrap_or_default(),
+                        .map_or_default(|(text, _)| text.trim_end_matches(' ').to_owned()),
                     runs: self.styles.get(&row).cloned().unwrap_or_default(),
                 })
                 .collect(),
@@ -281,8 +280,7 @@ impl FakePane {
             text: self
                 .rows
                 .get(&row)
-                .map(|(text, _)| text.trim_end_matches(' ').to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|(text, _)| text.trim_end_matches(' ').to_owned()),
             runs: self.styles.get(&row).cloned().unwrap_or_default(),
         };
         let mut shown = Vec::with_capacity(usize::from(view.rows));
@@ -1484,8 +1482,7 @@ impl FakeHost {
         let tabs = self
             .windows
             .get(&window)
-            .map(|shown| shown.tabs.clone())
-            .unwrap_or_default();
+            .map_or_default(|shown| shown.tabs.clone());
         for tab in tabs {
             self.drop_tab(tab);
         }
@@ -4193,8 +4190,7 @@ impl FakeHost {
                     self.titles.get(&id).cloned().unwrap_or_default()
                 } else {
                     self.tab_info(window.active, false)
-                        .map(|tab| tab.title)
-                        .unwrap_or_default()
+                        .map_or_default(|tab| tab.title)
                 };
                 WindowInfo {
                     id,

@@ -105,8 +105,7 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Component>> {
             source: package
                 .manifest_path
                 .parent()
-                .map(|directory| directory.as_std_path().to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|directory| directory.as_std_path().to_owned()),
         })
         .collect();
     components.push(standard_library()?);

@@ -990,11 +990,7 @@ fn release_feed(
     );
     for (_, version, date, rendered) in &releases {
         let address = canonical(&folder.join(format!("{version}.html")));
-        let summary = rendered
-            .description
-            .as_deref()
-            .map(shortened)
-            .unwrap_or_default();
+        let summary = rendered.description.as_deref().map_or_default(shortened);
         let _ = write!(
             feed,
             "<entry>\n\
@@ -1051,8 +1047,7 @@ fn copy_folder(from: &Path, to: &Path, taken: &dyn Fn(&str) -> bool) -> Result<(
 pub(crate) fn page_path(document: &Path) -> PathBuf {
     let name = document
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|name| name.to_string_lossy().into_owned());
     let folder = document.parent().unwrap_or(Path::new(""));
     if name == "README.md" {
         return folder.join("index.html");
@@ -1476,8 +1471,7 @@ fn crumbs(
     let mut folder = PathBuf::new();
     let folders: Vec<_> = document
         .parent()
-        .map(|parent| parent.components().collect())
-        .unwrap_or_default();
+        .map_or_default(|parent| parent.components().collect());
     for part in folders {
         folder.push(part);
         let index = folder.join("README.md");
@@ -1962,8 +1956,7 @@ fn html(document: &Path, text: &str) -> Rendered {
     // version, another of its file's name.
     let stem = document
         .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|stem| stem.to_string_lossy().into_owned());
     let fallback = if release_notes(document) {
         format!("Lokyr {stem} release notes")
     } else {

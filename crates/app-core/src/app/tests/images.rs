@@ -250,20 +250,16 @@ fn a_kept_image_s_node_draws_its_picture_and_the_picture_goes_as_it_is_let_go() 
     fake.send_app(&mut app, AppEvent::Command("keeper.keep".to_owned()));
     frames(&mut fake, &mut app);
     let pictures = |app: &App| -> Vec<lokyr_render_core::PictureId> {
-        app.windows[&window]
-            .shown
-            .as_ref()
-            .map(|shown| {
-                shown
-                    .items
-                    .iter()
-                    .filter_map(|item| match item {
-                        Item::Picture { picture, .. } => Some(*picture),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        app.windows[&window].shown.as_ref().map_or_default(|shown| {
+            shown
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Picture { picture, .. } => Some(*picture),
+                    _ => None,
+                })
+                .collect()
+        })
     };
     let first = app.pictures["lokyr/keeper"][&kept.borrow()[0]].id;
     assert_eq!(pictures(&app), [first]);

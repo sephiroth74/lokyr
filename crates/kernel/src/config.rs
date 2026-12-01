@@ -2755,8 +2755,7 @@ pub(crate) fn nearest(name: &str, known: &[&str], open: &str, close: &str) -> St
         .map(|candidate| (distance(name, candidate), candidate))
         .filter(|&(distance, _)| distance <= limit)
         .min_by_key(|&(distance, _)| distance)
-        .map(|(_, candidate)| format!("; did you mean `{open}{candidate}{close}`?"))
-        .unwrap_or_default()
+        .map_or_default(|(_, candidate)| format!("; did you mean `{open}{candidate}{close}`?"))
 }
 
 /// The edit distance of `a` and `b`, in characters: Levenshtein's.

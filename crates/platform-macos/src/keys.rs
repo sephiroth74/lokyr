@@ -37,7 +37,7 @@ pub(crate) fn key_event(event: &NSEvent) -> Option<KeyEvent> {
     let code = iso_swapped(key_code(event.keyCode()));
     let mods = modifiers(flags);
     let text = |text: Option<objc2::rc::Retained<objc2_foundation::NSString>>| {
-        text.map(|text| text.to_string()).unwrap_or_default()
+        text.map_or_default(|text| text.to_string())
     };
     let (state, typed) = match event.r#type() {
         NSEventType::KeyDown | NSEventType::KeyUp => {

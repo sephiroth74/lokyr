@@ -1276,10 +1276,7 @@ fn menu_items(host: &mut FakeHost, plugin: &mut Blocks) -> Vec<(String, String, 
         .iter()
         .map(|node| match &node.kind {
             Kind::Button(button) => (
-                node.key
-                    .as_ref()
-                    .map(|key| key.0.clone())
-                    .unwrap_or_default(),
+                node.key.as_ref().map_or_default(|key| key.0.clone()),
                 button.label.clone(),
                 button.disabled,
             ),

@@ -742,8 +742,7 @@ fn shown_items(app: &App, window: WindowId) -> Vec<Item> {
     app.windows[&window]
         .shown
         .as_ref()
-        .map(|shown| shown.items.clone())
-        .unwrap_or_default()
+        .map_or_default(|shown| shown.items.clone())
 }
 
 /// What changed from `before` to `after`, of each item that differs: its

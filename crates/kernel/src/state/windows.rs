@@ -763,10 +763,7 @@ impl Tab {
         if !self.floating.is_empty() {
             workspace.set_floating_shown(tab, self.floating_shown);
         }
-        let panes = workspace
-            .tab(tab)
-            .map(workspace::Tab::panes)
-            .unwrap_or_default();
+        let panes = workspace.tab(tab).map_or_default(workspace::Tab::panes);
         if let Some(&active) = panes.get(self.active) {
             workspace.focus_pane(active);
         }

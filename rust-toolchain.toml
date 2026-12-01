@@ -1,6 +1,6 @@
 [toolchain]
 # Pinned on purpose: bump it in a dedicated commit, never as a side effect.
-channel = "1.99.0"
+channel = "1.100.1"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
 # Lokyr runs on Apple Silicon only, so aarch64-apple-darwin is the only macOS

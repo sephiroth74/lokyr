@@ -70,9 +70,7 @@ fn host() -> (FakeHost, CopyMode) {
 }
 
 fn run(host: &mut FakeHost, plugin: &mut CopyMode, name: &str, arg: Option<(&str, Value)>) {
-    let args = arg
-        .map(|(name, value)| Args::from([(name.to_owned(), value)]))
-        .unwrap_or_default();
+    let args = arg.map_or_default(|(name, value)| Args::from([(name.to_owned(), value)]));
     host.command(plugin, name, args).unwrap();
 }
 

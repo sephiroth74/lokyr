@@ -499,15 +499,13 @@ fn install(
     let api_version = Version::parse(&api)
         .map_err(|error| format!("`{api}` is no plugin API's version: {error}"))?;
     // Each plugin's candidate: the fetched's, or the lockfile's of its store.
-    let kept: BTreeMap<String, Locked> = lock
-        .map(|lock| {
-            lock.packages
-                .iter()
-                .filter(|(name, _)| !fresh.contains_key(*name) && !offered.holds(name))
-                .map(|(name, locked)| (name.clone(), locked.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let kept: BTreeMap<String, Locked> = lock.map_or_default(|lock| {
+        lock.packages
+            .iter()
+            .filter(|(name, _)| !fresh.contains_key(*name) && !offered.holds(name))
+            .map(|(name, locked)| (name.clone(), locked.clone()))
+            .collect()
+    });
     let mut candidates = Vec::new();
     for fetched in fresh.values() {
         candidates.push(candidate(&fetched.manifest)?);
@@ -717,7 +715,7 @@ fn install(
         let new = Lock {
             api: api.clone(),
             packages,
-            skipped: lock.map(|lock| lock.skipped.clone()).unwrap_or_default(),
+            skipped: lock.map_or_default(|lock| lock.skipped.clone()),
         };
         // Plugins that would replace each other, of which none would.
         let replacing: Vec<(&str, &[lokyr_plugin_sdk::command::Capability])> = new

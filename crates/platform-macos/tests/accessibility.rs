@@ -103,7 +103,7 @@ mod probe {
     fn role(element: &AnyObject) -> String {
         // SAFETY: `NSAccessibility`'s method, of this signature.
         let role: Option<Retained<NSString>> = unsafe { msg_send![element, accessibilityRole] };
-        role.map(|role| role.to_string()).unwrap_or_default()
+        role.map_or_default(|role| role.to_string())
     }
 
     /// An element and its descendants, depth first.

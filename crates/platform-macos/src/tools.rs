@@ -143,8 +143,7 @@ fn directly(links: &[ToolLink]) -> io::Result<()> {
         let name = link
             .link
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|name| name.to_string_lossy().into_owned());
         let beside = folder.join(format!(".{name}.lokyr-{}", std::process::id()));
         let _ = std::fs::remove_file(&beside);
         std::os::unix::fs::symlink(&link.target, &beside)?;

@@ -4608,12 +4608,7 @@ fn held_row_text(app: &App, pane: PaneId, row: i64) -> Option<String> {
     let terminal = reader.lock();
     terminal.row_index(row)?;
     let rows = terminal.read_rows(row, 1);
-    Some(
-        rows.into_iter()
-            .next()
-            .map(|row| row.text)
-            .unwrap_or_default(),
-    )
+    Some(rows.into_iter().next().map_or_default(|row| row.text))
 }
 
 /// A script that prints the rows `1` to `first`, a match on every tenth,

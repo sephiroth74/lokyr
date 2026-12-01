@@ -60,14 +60,12 @@ pub fn keep_last_directory(state: &Path, directory: &Path) -> io::Result<()> {
 /// The recent folders that `state` keeps, the latest first; none of no
 /// file.
 pub fn recent_folders(state: &Path) -> Vec<String> {
-    fs::read_to_string(state.join(RECENT_FOLDERS))
-        .map(|text| {
-            text.lines()
-                .filter(|line| line.starts_with('/'))
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+    fs::read_to_string(state.join(RECENT_FOLDERS)).map_or_default(|text| {
+        text.lines()
+            .filter(|line| line.starts_with('/'))
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 /// Keeps `folders`, the recent ones, in `state`, which it makes, a line

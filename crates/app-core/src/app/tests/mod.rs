@@ -4110,8 +4110,7 @@ fn command_up_and_down_jump_to_the_prompts_that_the_shell_marks_while_blocks_is_
     let pane = app.pane(window);
     let commands = pane
         .terminal()
-        .map(|terminal| terminal.commands())
-        .unwrap_or_default();
+        .map_or_default(|terminal| terminal.commands());
     let statuses: Vec<Option<i32>> = commands.iter().map(|command| command.status).collect();
     assert_eq!(statuses, [Some(0), Some(0), Some(0)]);
 }
@@ -4127,8 +4126,7 @@ fn two_spellings_of_the_same_keys_read_of_a_notice_that_a_fixed_file_takes_away(
     let shown = app
         .diagnostics
         .shown_diagnostic()
-        .map(|diagnostic| diagnostic.text.clone())
-        .unwrap_or_default();
+        .map_or_default(|diagnostic| diagnostic.text.clone());
     assert!(
         shown.contains("`cmd+shift+=` and `cmd++` are the same keys"),
         "{shown}"

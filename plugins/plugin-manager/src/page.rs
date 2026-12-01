@@ -332,13 +332,9 @@ fn details(
     }
     let found = Found {
         name: name.to_owned(),
-        version: newest
-            .map(|version| version.version.clone())
-            .unwrap_or_default(),
+        version: newest.map_or_default(|version| version.version.clone()),
         description: String::new(),
-        capabilities: newest
-            .map(|version| version.capabilities.clone())
-            .unwrap_or_default(),
+        capabilities: newest.map_or_default(|version| version.capabilities.clone()),
         taken: newest.and_then(|version| version.taken),
         // No version that an install takes, of every one yanked.
         yanked: newest.is_none() && !info.versions.is_empty(),

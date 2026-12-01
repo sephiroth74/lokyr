@@ -269,8 +269,7 @@ impl<B: Backend> App<B> {
                 .decisions
                 .plugins
                 .get(&name)
-                .map(|decisions| decisions.granted.clone())
-                .unwrap_or_default();
+                .map_or_default(|decisions| decisions.granted.clone());
             let stopped = self.with_plugins(platform, |plugins, context| {
                 plugins.set_consent(&name, (&decisions.granted, &decisions.refused), context)
             });

@@ -346,7 +346,7 @@ fn look(host: &mut FakeHost, plugin: &mut Header) -> Look {
         Length::Points(points) => Some(points),
         _ => None,
     };
-    let name = |token: Option<&Token>| token.map(|token| token.0.clone()).unwrap_or_default();
+    let name = |token: Option<&Token>| token.map_or_default(|token| token.0.clone());
     let style = &pill.style;
     // Round at either end.
     assert!(style.radius >= 50.0, "{style:?}");

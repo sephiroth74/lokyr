@@ -2029,11 +2029,7 @@ impl Plugins {
             let state = &mut entry.state;
             let namespace = state.namespace.clone();
             let section = config.get(&namespace);
-            let at = |path: &[String]| {
-                section
-                    .map(|section| section.at(path) + ": ")
-                    .unwrap_or_default()
-            };
+            let at = |path: &[String]| section.map_or_default(|section| section.at(path) + ": ");
             // A value in the section's place, as `blocks = true`, refuses
             // the section whole, its plugin on or off as it was, as the
             // notice tells, whether the plugin is wanted or not.
@@ -2054,9 +2050,7 @@ impl Plugins {
             }
             // `enabled`, the host's key of every section, which turns its
             // plugin off, and on again.
-            let mut values = section
-                .map(|section| section.values().clone())
-                .unwrap_or_default();
+            let mut values = section.map_or_default(|section| section.values().clone());
             let mut written = values.clone();
             written.remove(ENABLED);
             state.written = data(&Value::Object(written));
@@ -2160,8 +2154,7 @@ impl Plugins {
                 .join(", ");
             let namespace = cycle
                 .first()
-                .map(|name| name.rsplit('/').next().unwrap_or(name).to_owned())
-                .unwrap_or_default();
+                .map_or_default(|name| name.rsplit('/').next().unwrap_or(name).to_owned());
             notices.push(ConfigNotice {
                 text: format!(
                     "the plugins {names} replace each other, and none of them replaces another"
@@ -2797,17 +2790,15 @@ impl Plugins {
         self.entries
             .iter()
             .find(|entry| entry.state.name == plugin)
-            .map(|entry| {
+            .map_or_default(|entry| {
                 entry.state.status_bar_side.unwrap_or_else(|| {
                     entry
                         .state
                         .manifest
                         .as_ref()
-                        .map(|manifest| manifest.contributes.status_bar_side)
-                        .unwrap_or_default()
+                        .map_or_default(|manifest| manifest.contributes.status_bar_side)
                 })
             })
-            .unwrap_or_default()
     }
 
     /// Where the tab bar of `plugin`, the provider of a window's, goes; at
@@ -2816,8 +2807,7 @@ impl Plugins {
         self.entries
             .iter()
             .find(|entry| entry.state.name == plugin)
-            .map(|entry| entry.state.bar_place)
-            .unwrap_or_default()
+            .map_or_default(|entry| entry.state.bar_place)
     }
 
     /// Where the tab bar of `plugin`, the provider of `window`'s, goes in
@@ -2827,7 +2817,7 @@ impl Plugins {
         self.entries
             .iter()
             .find(|entry| entry.state.name == plugin)
-            .map(|entry| {
+            .map_or_default(|entry| {
                 entry
                     .state
                     .window_places
@@ -2835,7 +2825,6 @@ impl Plugins {
                     .copied()
                     .unwrap_or(entry.state.bar_place)
             })
-            .unwrap_or_default()
     }
 
     /// Gives the column of `plugin`'s tab bar `width` points, within its
@@ -4771,18 +4760,16 @@ fn info(state: &State) -> host::PluginInfo {
         },
         fault: state.fault.clone(),
         replaced_by: state.replaced_by.clone(),
-        capabilities: manifest
-            .map(|manifest| {
-                manifest
-                    .capabilities
-                    .iter()
-                    .map(|capability| host::CapabilityDecision {
-                        capability: capability.to_string(),
-                        decision: decision(capability),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        capabilities: manifest.map_or_default(|manifest| {
+            manifest
+                .capabilities
+                .iter()
+                .map(|capability| host::CapabilityDecision {
+                    capability: capability.to_string(),
+                    decision: decision(capability),
+                })
+                .collect()
+        }),
     }
 }
 
@@ -4791,18 +4778,14 @@ fn info(state: &State) -> host::PluginInfo {
 /// `granted` nor `refused` holds are undecided, which its activation asks
 /// for, unless a question of them is out.
 fn decide(state: &mut State, granted: &[Capability], refused: &[Capability]) {
-    let declared: Vec<Capability> = state
-        .manifest
-        .as_ref()
-        .map(|manifest| {
-            manifest
-                .capabilities
-                .iter()
-                .filter(|capability| !withheld_from(manifest, capability))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let declared: Vec<Capability> = state.manifest.as_ref().map_or_default(|manifest| {
+        manifest
+            .capabilities
+            .iter()
+            .filter(|capability| !withheld_from(manifest, capability))
+            .cloned()
+            .collect()
+    });
     state.granted = Some(
         declared
             .iter()
@@ -5835,8 +5818,7 @@ fn message(payload: &(dyn Any + Send)) -> String {
         .downcast_ref::<&str>()
         .map(|message| (*message).to_owned())
         .or_else(|| payload.downcast_ref::<String>().cloned())
-        .map(|message| format!(": {message}"))
-        .unwrap_or_default()
+        .map_or_default(|message| format!(": {message}"))
 }
 
 /// Disables the plugin of `state`, unless the work that waits for its
@@ -8537,9 +8519,7 @@ fn window_title(workspace: &Workspace, window: &crate::workspace::Window, reads:
     if reads {
         return window.title().to_owned();
     }
-    any_tab_info(workspace, window.active_tab(), false)
-        .map(|tab| tab.title)
-        .unwrap_or_default()
+    any_tab_info(workspace, window.active_tab(), false).map_or_default(|tab| tab.title)
 }
 
 /// `command`, of its folder if the plugin `reads` the processes, whose

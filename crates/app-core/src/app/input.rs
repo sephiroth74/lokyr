@@ -279,10 +279,9 @@ impl<B: Backend> App<B> {
             },
         };
         let keys = recorded.map(|combo| combo.to_string());
-        let shown = keys
-            .as_deref()
-            .map(|keys| lokyr_kernel::keymap::macos_text(keys).unwrap_or_else(|| keys.to_owned()))
-            .unwrap_or_default();
+        let shown = keys.as_deref().map_or_default(|keys| {
+            lokyr_kernel::keymap::macos_text(keys).unwrap_or_else(|| keys.to_owned())
+        });
         view.surface.fields.set_text(&field, &shown);
         let told = plugins::ui::UiEvent {
             view: view.view.clone(),
@@ -1839,7 +1838,7 @@ fn platform_key(combo: lokyr_kernel::keymap::Combo, state: KeyState) -> Option<K
         Press::Wheel(_) | Press::Click => return None,
     };
     let (text, unmodified) = lokyr_kernel::typed::texts(combo)?;
-    let plain = code.base_layout().map(String::from).unwrap_or_default();
+    let plain = code.base_layout().map_or_default(String::from);
     Some(KeyEvent {
         code,
         state,

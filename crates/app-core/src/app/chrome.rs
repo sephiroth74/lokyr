@@ -251,11 +251,10 @@ impl<B: Backend> App<B> {
             .workspace
             .window(state.window)
             .and_then(|shown| self.workspace.tab(shown.active_tab()))
-            .map(|tab| match tab.zoomed() {
+            .map_or_default(|tab| match tab.zoomed() {
                 Some(zoomed) => vec![zoomed],
                 None => tab.layout().panes(),
-            })
-            .unwrap_or_default();
+            });
         // The settings' window of their own shows none of the plugins'
         // views of the terminals' windows: no slot's, and no panel but the
         // app's own and its pages'.
@@ -790,8 +789,7 @@ impl<B: Backend> App<B> {
             // others' an equal share each.
             let mut sided = region
                 .filter(|_| slot == Slot::StatusBar)
-                .map(|region| chrome::status_bar_frames(region, &status_views))
-                .unwrap_or_default()
+                .map_or_default(|region| chrome::status_bar_frames(region, &status_views))
                 .into_iter();
             let mut shown = 0;
             for view in &mut views {
@@ -1298,8 +1296,7 @@ pub(super) fn tab_bar_place(chrome: &[SlotView], plugins: &Plugins) -> BarPlace 
     chrome
         .iter()
         .find(|view| view.view.slot() == Some(Slot::TabBar))
-        .map(|view| bar_place_of(view, plugins))
-        .unwrap_or_default()
+        .map_or_default(|view| bar_place_of(view, plugins))
 }
 
 /// Where the tab bar of `view` goes, as its plugin, of `plugins`, gives it

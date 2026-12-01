@@ -197,8 +197,7 @@ fn a_new_tab_s_program_takes_the_variables_that_the_request_gives() {
         app.workspace
             .pane(PaneId::of(pane))
             .and_then(lokyr_kernel::workspace::Pane::terminal)
-            .map(|terminal| terminal.row_text(0))
-            .unwrap_or_default()
+            .map_or_default(|terminal| terminal.row_text(0))
     };
     run_until(&mut fake, &mut app, |_, app| {
         first_row(app).starts_with("from-a-shortcut")
@@ -237,8 +236,7 @@ fn a_key_runs_its_binding_s_command_or_goes_to_the_program() {
         app.workspace
             .pane(pane)
             .and_then(lokyr_kernel::workspace::Pane::terminal)
-            .map(|terminal| terminal.row_text(0))
-            .unwrap_or_default()
+            .map_or_default(|terminal| terminal.row_text(0))
     };
     run_until(&mut fake, &mut app, |_, app| text(app).starts_with("hello"));
     let key = |keys: &str| platform::Request::SendKey {
@@ -304,8 +302,7 @@ fn a_mouse_event_goes_to_a_program_of_the_mouse_over_its_cell() {
         app.workspace
             .pane(pane)
             .and_then(lokyr_kernel::workspace::Pane::terminal)
-            .map(|terminal| terminal.row_text(0))
-            .unwrap_or_default()
+            .map_or_default(|terminal| terminal.row_text(0))
     };
     run_until(&mut fake, &mut app, |_, app| text(app).starts_with("ready"));
     let press = platform::Request::SendMouse {
@@ -385,8 +382,7 @@ fn a_request_of_no_pane_goes_to_the_window_used_last_while_lokyr_is_behind() {
         app.workspace
             .pane(pane)
             .and_then(lokyr_kernel::workspace::Pane::terminal)
-            .map(|terminal| terminal.row_text(0))
-            .unwrap_or_default()
+            .map_or_default(|terminal| terminal.row_text(0))
     };
     let request = platform::Request::SendText {
         pane: None,
@@ -523,8 +519,7 @@ fn a_request_of_no_pane_goes_to_the_session_that_shows_never_a_hidden_one() {
         app.workspace
             .pane(pane)
             .and_then(lokyr_kernel::workspace::Pane::terminal)
-            .map(|terminal| terminal.row_text(0))
-            .unwrap_or_default()
+            .map_or_default(|terminal| terminal.row_text(0))
     };
     let request = platform::Request::SendText {
         pane: None,

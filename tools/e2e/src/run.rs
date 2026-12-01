@@ -426,19 +426,15 @@ fn wait_for(app: &Element, done: fn(&Shown) -> bool) -> Result<Shown, Shown> {
 
 /// The tree of `app`'s window in front, a line an element, 80 at most.
 fn front_tree(app: &Element) -> String {
-    app.windows()
-        .into_iter()
-        .next()
-        .map(|window| {
-            window
-                .all(DEPTH)
-                .iter()
-                .take(80)
-                .map(Element::line)
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
-        .unwrap_or_default()
+    app.windows().into_iter().next().map_or_default(|window| {
+        window
+            .all(DEPTH)
+            .iter()
+            .take(80)
+            .map(Element::line)
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
 }
 
 fn checks() -> Result<()> {

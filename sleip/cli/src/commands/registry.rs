@@ -603,8 +603,7 @@ impl<'a> Deployed<'a> {
             .remote
             .index(plugin, &self.keys)
             .map_err(|error| format!("the index deployed at {}: {error}", self.remote.url()))?
-            .map(|index| index.entries)
-            .unwrap_or_default())
+            .map_or_default(|index| index.entries))
     }
 }
 
@@ -1501,16 +1500,13 @@ fn files_of(folder: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
             if kind.is_dir() {
                 left.push(path);
             } else {
-                let name = path
-                    .strip_prefix(folder)
-                    .map(|inner| {
-                        inner
-                            .iter()
-                            .map(|part| part.to_string_lossy().into_owned())
-                            .collect::<Vec<_>>()
-                            .join("/")
-                    })
-                    .unwrap_or_default();
+                let name = path.strip_prefix(folder).map_or_default(|inner| {
+                    inner
+                        .iter()
+                        .map(|part| part.to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join("/")
+                });
                 // A link counts by its target's path, as git keeps it.
                 let bytes = if kind.is_symlink() {
                     std::fs::read_link(&path)

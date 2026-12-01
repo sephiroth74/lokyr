@@ -231,9 +231,7 @@ fn read_lines(cx: &mut Cx<'_>, found: &mut [Found], place: (usize, PaneId)) -> b
         let Ok(read) = cx.line_text(place.1, row, REACH) else {
             return false;
         };
-        let line = read
-            .map(|line| shortened(line.text.trim()))
-            .unwrap_or_default();
+        let line = read.map_or_default(|line| shortened(line.text.trim()));
         lines.insert(row, line.clone());
         each.line = Some(line);
     }
@@ -374,8 +372,7 @@ impl Search {
                     let title = all
                         .places
                         .get(found.place)
-                        .map(|place| place.title.clone())
-                        .unwrap_or_default();
+                        .map_or_default(|place| place.title.clone());
                     (found.line.clone().unwrap_or_default(), title)
                 })
                 .collect(),

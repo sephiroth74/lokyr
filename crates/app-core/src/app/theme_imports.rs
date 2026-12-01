@@ -72,8 +72,7 @@ impl<B: Backend> App<B> {
         for source in paths {
             let shown = source
                 .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|name| name.to_string_lossy().into_owned());
             let names = match themes::themes_of(&source) {
                 Ok(found) => found.into_iter().map(|(name, _)| name).collect(),
                 Err(error) => {
@@ -167,8 +166,7 @@ impl<B: Backend> App<B> {
                 Err(error) => {
                     let name = source
                         .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_default();
+                        .map_or_default(|name| name.to_string_lossy().into_owned());
                     failed.push(format!("{name}: {error}"));
                 }
             }
@@ -197,8 +195,7 @@ impl<B: Backend> App<B> {
             let folder = self
                 .theme_places()
                 .folder
-                .map(|folder| shown_path(&folder))
-                .unwrap_or_default();
+                .map_or_default(|folder| shown_path(&folder));
             let detail = self.texts.text_with(
                 "import-themes-done-detail",
                 &[

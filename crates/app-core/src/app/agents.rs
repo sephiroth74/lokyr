@@ -123,8 +123,7 @@ impl<B: Backend> App<B> {
             .workspace
             .tab_of(pane)
             .and_then(|tab| self.workspace.tab(tab))
-            .map(|tab| unspun(tab.title()).to_owned())
-            .unwrap_or_default();
+            .map_or_default(|tab| unspun(tab.title()).to_owned());
         let agent = self.workspace.pane(pane).and_then(workspace::Pane::agent);
         let body = agent_notice(
             &self.texts,
