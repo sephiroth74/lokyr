@@ -3291,9 +3291,11 @@ fn check_floating(dark: bool, scale: u32) {
 
 /// Three panes as cards, one at the left and two one over the other at the
 /// right, in the dark theme or the light one: their boxes of rounded
-/// corners and their borders, the gap's color round them, a selected
-/// block's tint across the first one's top, which its corners cut, and a
-/// broadcast's ring along the last one's edges.
+/// corners, the first of the keyboard, the others of the inactive
+/// background, their rims and the lines round them, the gap's color round
+/// them, the keyboard's card's shadow, a selected block's tint across the
+/// first one's top, which its corners cut, and a broadcast's ring along the
+/// last one's edges.
 fn check_cards(dark: bool, scale: u32) {
     use lokyr_ui_core::cards::{self, Card};
     let Some(mut drawing) = Drawing::new(scale as f32) else {
@@ -3375,13 +3377,20 @@ fn check_cards(dark: bool, scale: u32) {
     let look = cards::Look {
         gap: tokens.get("pane.gap").unwrap(),
         border: tokens.get("pane.card.border").unwrap(),
+        focused_border: tokens.get("pane.card.focus").unwrap(),
+        outline: tokens.get("pane.card.outline").unwrap(),
+        shadow: tokens.get("shadow").unwrap(),
+        sides: if dark { cards::SIDES } else { 1.0 },
         knockout: false,
     };
+    let inactive = tokens.get("pane.card.bg.inactive").unwrap();
     let shown: Vec<Card> = [left_room, top_room, bottom_room]
         .into_iter()
-        .map(|room| Card {
+        .enumerate()
+        .map(|(at, room)| Card {
             room,
-            fill: background,
+            fill: if at == 0 { background } else { inactive },
+            focused: at == 0,
         })
         .collect();
     let scale_of = f64::from(scale);

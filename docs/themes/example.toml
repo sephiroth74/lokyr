@@ -124,7 +124,10 @@ mark = "#ffd60a"
 [pane]                              # the panes
 divider = "#ffffff29"
 gap = "#0f0f10"
-card.border = "#ffffff14"
+card.border = "#ffffff29"
+card.focus = "#ffffff57"
+card.outline = "#00000080"
+card.bg.inactive = "#18181a"
 drop = "accent / 30%"
 
 [broadcast]                         # the panes that take a window's broadcast of the typed input

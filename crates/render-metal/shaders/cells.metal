@@ -387,6 +387,36 @@ static float clear_coverage(float2 p, float size) {
     return disc * (1.0 - cross_out);
 }
 
+// A halo covers a pixel outside a rounded box's outline as a shadow of
+// `sigma` would, a Gaussian blur of its edge, and none inside it.
+static float halo_coverage(float2 p, float2 extent, float radius, float sigma) {
+    float distance = rounded_box(p, extent, radius);
+    float blurred = sigma > 0.0
+        ? 0.5 - 0.5 * erf_approximation(distance / (sigma * M_SQRT2_F))
+        : 0.0;
+    return blurred * clamp(0.5 + distance, 0.0, 1.0);
+}
+
+// A rim: a line of `rim.z` pixels along the inside of a rounded box's
+// outline, of `line`'s color, whole where the outline faces up or down and
+// of `rim.y` of it where it faces the sides, as light runs along a glass's
+// edges; and a glow of `glow`'s color inward from the top and bottom edges,
+// fading over `rim.x` pixels, under the line.
+static float4 rim_color(float2 p, float2 extent, float radius, float4 rim, float4 line,
+                        float4 glow) {
+    float distance = rounded_box(p, extent, radius);
+    float outer = clamp(0.5 - distance, 0.0, 1.0);
+    float inner = clamp(0.5 - (distance + rim.z), 0.0, 1.0);
+    // How much the outline faces up or down: along a corner's curve, its
+    // normal's share; along a straight edge, 1 or 0.
+    float2 q = abs(p) - extent + radius;
+    float facing = (q.x > 0.0 && q.y > 0.0) ? normalize(q).y : (q.y >= q.x ? 1.0 : 0.0);
+    float4 lit = line * (outer - inner) * mix(rim.y, 1.0, facing);
+    float depth = extent.y - abs(p.y);
+    float glowing = rim.x > 0.0 ? (1.0 - smoothstep(0.0, rim.x, depth)) * inner : 0.0;
+    return lit + glow * glowing * (1.0 - lit.a);
+}
+
 // A shadow covers a pixel as a Gaussian blur of the outline's edge, the
 // error function across its distance; a shape, the part of the pixel within
 // its outline, filled to it, and its border over the fill, between its
@@ -395,6 +425,12 @@ static float clear_coverage(float2 p, float size) {
 // of the pixel outside its outline.
 fragment float4 shape_fragment(ShapeFragment in [[stage_in]]) {
     float2 p = in.position.xy - in.center;
+    if (in.arc.w > 7.5) {
+        return in.fill * halo_coverage(p, in.extent, in.radius, in.sigma);
+    }
+    if (in.arc.w > 6.5) {
+        return rim_color(p, in.extent, in.radius, in.arc, in.border_color, in.fill);
+    }
     if (in.arc.w > 5.5) {
         return in.fill * clamp(0.5 + rounded_box(p, in.extent, in.radius), 0.0, 1.0);
     }

@@ -1006,6 +1006,12 @@ impl<B: Backend> App<B> {
         let selection_colors = self.variant(platform, window).selection;
         let match_colors = self.variant(platform, window).match_colors();
         let label_colors = self.variant(platform, window).label_colors();
+        // The theme's own background, which the cards of the panes that
+        // have not the keyboard take toward the gap.
+        let theme_background = {
+            let of = self.variant(platform, window).colors.background;
+            Color::from_rgb8(of.r, of.g, of.b)
+        };
         let colors = (selection_colors, match_colors);
         let dark = platform.appearance() == Appearance::Dark;
         // The chrome of the window's own appearance, as its title is, and
@@ -1303,9 +1309,11 @@ impl<B: Backend> App<B> {
         let Some((_, tokens)) = state.chrome_tokens.as_ref() else {
             return;
         };
-        // The panes' cards: their boxes under all that the panes draw, of
-        // each pane's background, and the gap's color round them, which
-        // takes their corners' place over it.
+        // The panes' cards: their boxes under all that the panes draw, the
+        // card of the pane with the keyboard of its own background, the
+        // others' toward the gap where they show the theme's, and the gap's
+        // color round them, which takes their corners' place over it; their
+        // rims brighter along their top and bottom edges in the dark.
         let card_look = lokyr_ui_core::cards::Look {
             gap: tokens
                 .get("pane.gap")
@@ -1313,19 +1321,34 @@ impl<B: Backend> App<B> {
                     gap.with_alpha(gap.alpha * opacity)
                 }),
             border: tokens.get("pane.card.border").unwrap_or(Color::CLEAR),
+            focused_border: tokens.get("pane.card.focus").unwrap_or(Color::CLEAR),
+            outline: tokens.get("pane.card.outline").unwrap_or(Color::CLEAR),
+            shadow: tokens.get("shadow").unwrap_or(Color::CLEAR),
+            sides: if chrome_dark {
+                lokyr_ui_core::cards::SIDES
+            } else {
+                1.0
+            },
             knockout: opacity < 1.0,
         };
+        let inactive = tokens.get("pane.card.bg.inactive");
         let cards: Vec<lokyr_ui_core::cards::Card> = card_rooms
             .iter()
             .filter_map(|&(pane, room)| {
-                let fill = if pane == active {
+                let focused = pane == active;
+                let own = if focused {
                     background
                 } else {
                     cells::background(self.workspace.pane(pane)?.snapshot())
                 };
+                let fill = match inactive {
+                    Some(inactive) if !focused && own == theme_background => inactive,
+                    _ => own,
+                };
                 Some(lokyr_ui_core::cards::Card {
                     room,
-                    fill: fill.with_alpha(opacity),
+                    fill: fill.with_alpha(fill.alpha * opacity),
+                    focused,
                 })
             })
             .collect();
@@ -1468,13 +1491,14 @@ impl<B: Backend> App<B> {
                 knockout,
                 mark: None,
             };
+            // Of its card's background, where it has one.
             let background = cells::background(snapshot);
-            pinned.push(Item::Shapes(vec![band(
-                at.1,
-                height,
-                background.with_alpha(opacity),
-                true,
-            )]));
+            let under = card_rooms
+                .iter()
+                .find(|&&(of, _)| of == pane)
+                .and_then(|&(_, room)| cards.iter().find(|card| card.room == room))
+                .map_or(background.with_alpha(opacity), |card| card.fill);
+            pinned.push(Item::Shapes(vec![band(at.1, height, under, true)]));
             let mut batch = cells::cells_with(sticky, &cell, at, None, None, look, font);
             cells::fade(&mut batch, background, dim);
             pinned.push(Item::Cells(batch));

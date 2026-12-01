@@ -91,7 +91,9 @@ struct ShapeInstance {
     /// An arc's start and span, in turns, its thickness, and 1; or a check
     /// mark's thickness and 2; or the size of a pair of chevrons and 3, of a
     /// magnifying glass and 4, or of a search field's clear button and 5;
-    /// or 6 of a box's corners; or 0 for a shape of none.
+    /// or 6 of a box's corners; or a rim's glow's reach, its share along
+    /// the sides, its width and 7; or 8 of a halo; or 0 for a shape of
+    /// none.
     arc: [f32; 4],
 }
 
@@ -1272,8 +1274,31 @@ fn shape_instances(shape: &Shape) -> impl Iterator<Item = (Blend, ShapeInstance)
             (None, Some(Mark::Magnifier(size))) => [0.0, 0.0, size.max(0.0), 4.0],
             (None, Some(Mark::Clear(size))) => [0.0, 0.0, size.max(0.0), 5.0],
             (None, Some(Mark::Corners)) => [0.0, 0.0, 0.0, 6.0],
+            (
+                None,
+                Some(Mark::Rim {
+                    width,
+                    sides,
+                    reach,
+                }),
+            ) => [reach.max(0.0), sides.clamp(0.0, 1.0), width.max(0.0), 7.0],
+            (None, Some(Mark::Halo(_))) => [0.0, 0.0, 0.0, 8.0],
             (None, None) => [0.0; 4],
         },
+    };
+    // A halo past the outline, as far as its blur reaches.
+    let own = match (shape.arc, shape.mark) {
+        (None, Some(Mark::Halo(blur))) => {
+            let sigma = blur.max(0.0) / 2.0;
+            let reach = (3.0 * sigma).ceil() + 1.0;
+            ShapeInstance {
+                position: [rect.x as f32 - reach, rect.y as f32 - reach],
+                size: [size[0] + 2.0 * reach, size[1] + 2.0 * reach],
+                sigma,
+                ..own
+            }
+        }
+        _ => own,
     };
     // An arc and a mark cast no shadow; the corners alone of the marks take
     // the place of what is under them.
@@ -2253,6 +2278,55 @@ mod tests {
         assert_eq!(pixel(28, 10), [255, 0, 0, 255]);
         // Past the box, what was there.
         assert_eq!(pixel(19, 10)[..3], [0, 0, 255]);
+    }
+
+    #[test]
+    fn a_rim_is_whole_along_the_top_and_bottom_and_a_halo_lies_outside_alone() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        let white = Color::from_rgb8(255, 255, 255);
+        // A rim of two pixels, a quarter of it along the sides, of no glow,
+        // over black; a halo of black round a box, over white beside it.
+        let rim = Shape {
+            radius: 4.0,
+            border_color: white,
+            mark: Some(Mark::Rim {
+                width: 2.0,
+                sides: 0.25,
+                reach: 0.0,
+            }),
+            ..Shape::filled(rect(2, 2, 36, 20), Color::CLEAR)
+        };
+        let halo = Shape {
+            mark: Some(Mark::Halo(4.0)),
+            ..Shape::filled(rect(60, 6, 16, 12), Color::BLACK)
+        };
+        let list = DisplayList {
+            frame: 1,
+            background: Color::BLACK,
+            items: vec![
+                Item::Shapes(vec![Shape::filled(rect(44, 0, 46, 24), white)]),
+                Item::Shapes(vec![rim, halo]),
+            ],
+        };
+        let rows = drawn(&mut renderer, &list, 90, 24);
+        let pixel = |x: usize, y: usize| rows[y][x * 4..][..4].to_vec();
+        let near = |got: u8, wanted: u8| got.abs_diff(wanted) <= 3;
+        // Along the top and bottom edges, whole; along the sides, a quarter;
+        // inside, nothing.
+        assert!(near(pixel(20, 2)[0], 255), "{:?}", pixel(20, 2));
+        assert!(near(pixel(20, 21)[0], 255), "{:?}", pixel(20, 21));
+        assert!(near(pixel(2, 12)[0], 64), "{:?}", pixel(2, 12));
+        assert!(near(pixel(37, 12)[0], 64), "{:?}", pixel(37, 12));
+        assert_eq!(pixel(20, 12)[..3], [0, 0, 0]);
+        // The halo: the box's inside as it was, darker right outside it,
+        // fading to nothing further.
+        assert_eq!(pixel(68, 12)[..3], [255, 255, 255]);
+        let close = pixel(59, 12)[0];
+        let further = pixel(55, 12)[0];
+        assert!(close < 200 && further > close, "{close} {further}");
+        assert!(near(pixel(46, 12)[0], 255), "{:?}", pixel(46, 12));
     }
 
     #[test]

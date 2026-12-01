@@ -593,7 +593,9 @@ fn a_divider_lies_in_the_cards_gap_or_between_plain_panes_and_its_grab_area_is_w
 /// round its pane's grid, of `padding` in pixels, the window's background
 /// of the theme's `pane.gap` round them, a gap of six points between two
 /// and between them and the edges of the room under the titlebar, and
-/// their boxes drawn first, of rounded corners.
+/// their boxes drawn first, of rounded corners, the one of the pane with
+/// the keyboard last, of its background and of the brighter rim, the
+/// others of the theme's inactive background.
 fn check_cards(fake: &Fake, app: &App, window: WindowId, padding: (u32, u32)) {
     let size = fake.window(window).unwrap().size;
     let gap = lokyr_ui_core::cards::gap(size.scale);
@@ -664,15 +666,67 @@ fn check_cards(fake: &Fake, app: &App, window: WindowId, padding: (u32, u32)) {
         panic!("the cards' boxes first: {:?}", list.items.first());
     };
     let radius = lokyr_ui_core::cards::radius(size.scale);
+    let focused = app.focused(window).unwrap();
+    let raised = cards
+        .iter()
+        .find(|&&(pane, _)| pane == focused)
+        .map(|&(_, room)| room)
+        .unwrap();
+    let mut order: Vec<Rect> = rooms
+        .iter()
+        .copied()
+        .filter(|&room| room != raised)
+        .collect();
+    order.push(raised);
     assert_eq!(
         boxes.iter().map(|shape| shape.rect).collect::<Vec<_>>(),
-        rooms
+        order
     );
     assert!(
         boxes
             .iter()
             .all(|shape| (shape.radius - radius).abs() < f32::EPSILON)
     );
+    let token = |name: &str| {
+        state
+            .chrome_tokens
+            .as_ref()
+            .and_then(|(_, tokens)| tokens.get(name))
+            .unwrap()
+    };
+    // The others' of the theme's inactive background where they show the
+    // theme's own, as a program may give its pane another.
+    let theme = app.variant(fake, window).colors.background;
+    let theme = lokyr_render_core::Color::from_rgb8(theme.r, theme.g, theme.b);
+    for &(pane, room) in cards {
+        let own = lokyr_ui_core::pane::background(app.workspace.pane(pane).unwrap().snapshot());
+        let fill = if room == raised || own != theme {
+            own
+        } else {
+            token("pane.card.bg.inactive")
+        };
+        let shape = boxes.iter().find(|shape| shape.rect == room).unwrap();
+        assert_eq!(shape.fill, fill, "{shape:?}");
+    }
+    let rims: Vec<&lokyr_render_core::Shape> = list
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Shapes(shapes) => Some(shapes),
+            _ => None,
+        })
+        .flatten()
+        .filter(|shape| matches!(shape.mark, Some(lokyr_render_core::Mark::Rim { .. })))
+        .collect();
+    assert_eq!(rims.len(), cards.len());
+    for rim in rims {
+        let color = if rim.rect == raised {
+            token("pane.card.focus")
+        } else {
+            token("pane.card.border")
+        };
+        assert_eq!(rim.border_color, color, "{rim:?}");
+    }
 }
 
 #[test]
@@ -709,6 +763,33 @@ fn a_tab_of_two_three_and_four_panes_shows_them_as_cards_and_of_one_or_zoomed_ed
     split(&mut fake, &mut app, a);
     assert_eq!(app.windows[&window].cards.len(), 4);
     check_cards(&fake, &app, window, padding);
+    // The keyboard to the second pane, then to the first: each time its
+    // card raised, the other's sunk.
+    for to in [b, a] {
+        app.workspace.focus_pane(to);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(app.focused(window), Some(to));
+        check_cards(&fake, &app, window, padding);
+    }
+    // The first pane, of the theme's colors, without the keyboard: its card
+    // of the theme's inactive background.
+    app.workspace.focus_pane(b);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let state = &app.windows[&window];
+    let inactive = state
+        .chrome_tokens
+        .as_ref()
+        .and_then(|(_, tokens)| tokens.get("pane.card.bg.inactive"))
+        .unwrap();
+    let room = state.cards.iter().find(|&&(pane, _)| pane == a).unwrap().1;
+    let surface = state.surface.as_ref().unwrap();
+    let last = surface.last.lock().unwrap();
+    let Some(Item::Shapes(boxes)) = last.as_ref().unwrap().items.first() else {
+        panic!("the cards' boxes first");
+    };
+    let first = boxes.iter().find(|shape| shape.rect == room).unwrap();
+    assert_eq!(first.fill, inactive);
+    drop(last);
     // A zoomed pane: edge to edge, of no card, the window's background its
     // own.
     let shown = app.windows[&window].window;

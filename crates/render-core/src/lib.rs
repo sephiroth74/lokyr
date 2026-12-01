@@ -395,6 +395,25 @@ pub enum Mark {
     /// corners, filled so that what drew there goes under it, as a pane's
     /// card cuts its content at its corners.
     Corners,
+    /// A light line along the inside of the rectangle's rounded outline, of
+    /// the shape's radius and its border's color, as light runs along a
+    /// glass's edges: whole along its top and bottom edges, of `sides` of
+    /// it, from 0 to 1, along its left and right ones; and a glow of the
+    /// shape's fill inward from its top and bottom edges, fading over
+    /// `reach` pixels.
+    Rim {
+        /// The line's width, in pixels.
+        width: f32,
+        /// The share of the line's color along the sides.
+        sides: f32,
+        /// How far the glow reaches inward, in pixels.
+        reach: f32,
+    },
+    /// A shadow of the shape's fill round its rounded outline, of the
+    /// shape's radius, outside it alone, blurred as a [`Shadow`] of this
+    /// blur is: what a raised box casts round it, which leaves what it
+    /// holds as it is.
+    Halo(f32),
 }
 
 /// An arc of a ring: a line along the circle inscribed in a shape's
