@@ -1273,6 +1273,8 @@ export type TextSize =
     | "small"
     | "large"
     | "mini"
+    | "callout"
+    | "title"
 
 export type TextStyle = {
     foreground: Color?,

@@ -15,6 +15,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Changed
 
 - Plugins run on Luau 0.748, of its own fixes, and `sleip check` checks their types with the same Luau.
+- The settings window's text is larger, as the system's settings have it: the settings' names and the sidebars' items a point larger than the interface's text, 14 points by default, and of their regular weight; the controls of the regular size, their text and their menus' of the interface's size; and the descriptions, links and notes under the settings a point smaller than it.
 - Blocks' settings start with how the header looks, then the pill's keys, which the Settings page dims while the header is the prompt rows, as it dims `header-while-running` while the header is a pill, each with a note of the value that it applies with.
 
 ### Fixed

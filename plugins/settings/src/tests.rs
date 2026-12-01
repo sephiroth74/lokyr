@@ -475,11 +475,11 @@ fn a_section_shows_each_key_s_control_of_its_value_in_force_marked_at_its_defaul
         &find_node(&tree, "field:size").unwrap().kind,
         Kind::Field(field) if field.stepped
     ));
-    // Of the interface's small text, whatever the terminal's font's size.
+    // Of the interface's regular text, whatever the terminal's font's size.
     let style = &find_node(&tree, "field:size").unwrap().style;
     assert_eq!(
         (style.font_family, style.text_size),
-        (None, Some(TextSize::Small))
+        (None, Some(TextSize::Regular))
     );
     assert!(find_node(&tree, "less:size").is_none() && find_node(&tree, "more:size").is_none());
     assert!(find_node(&tree, "default:size").is_none());
@@ -666,8 +666,8 @@ fn a_boolean_is_written_of_its_switch_and_a_choice_of_its_menu() {
         switched(&tree, "set:opaque-titlebar"),
         Some((true, Some("opaque-titlebar".to_owned())))
     );
-    // The choice's pop-up button, small, of its values, the one in force
-    // chosen, of its natural width.
+    // The choice's pop-up button, of the regular size, of its values, the
+    // one in force chosen, of its natural width.
     let pop_up = find_node(&tree, "choose:scrollbar").expect("the pop-up button");
     let Kind::PopUp(own) = &pop_up.kind else {
         panic!("{:?}", pop_up.kind);
@@ -675,7 +675,7 @@ fn a_boolean_is_written_of_its_switch_and_a_choice_of_its_menu() {
     assert_eq!(own.choices, ["system", "always", "never"]);
     assert_eq!(
         (own.chosen, own.size, pop_up.label.as_deref()),
-        (Some(0), ControlSize::Small, Some("scrollbar"))
+        (Some(0), ControlSize::Regular, Some("scrollbar"))
     );
     assert_eq!(pop_up.layout.width, Length::Auto);
     assert_eq!(
@@ -2111,11 +2111,11 @@ fn selected(host: &mut FakeHost) -> Vec<usize> {
 fn a_search_shows_the_sections_and_the_keys_that_hold_its_words() {
     let (mut host, mut plugin) = host();
     let tree = rendered(&mut host, &mut plugin);
-    // A search field, of the page's small text, which the host draws of its
-    // magnifying glass and of the button that empties it.
+    // A search field, of the page's regular text, which the host draws of
+    // its magnifying glass and of the button that empties it.
     let field = find_node(&tree, SEARCH).unwrap_or_else(|| panic!("{}", snapshot(&tree)));
     assert!(matches!(&field.kind, Kind::Field(own) if own.search));
-    assert_eq!(field.style.text_size, Some(TextSize::Small));
+    assert_eq!(field.style.text_size, Some(TextSize::Regular));
 
     // A key's name, of its case aside: the font's section alone, of that
     // key alone, still chosen.
@@ -3441,6 +3441,11 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
         .and_then(|title| title.children.first())
         .unwrap();
     assert_eq!(name.style.color, Some(Token::from("text.disabled")));
+    // A name a little larger than the interface's text, of no weight.
+    assert_eq!(
+        (name.style.text_size, name.style.font_weight),
+        (Some(TextSize::Title), None)
+    );
     // On: its key `enabled`, which the host turns, then its keys enabled.
     host.ui_event(
         &mut plugin,

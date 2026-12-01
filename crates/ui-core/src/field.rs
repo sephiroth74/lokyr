@@ -52,6 +52,8 @@ pub fn search_glyph(typeset: Typeset) -> f32 {
         TextSize::Small => 11.0,
         TextSize::Large => 18.0,
         TextSize::Mini => 9.0,
+        TextSize::Callout => 12.0,
+        TextSize::Title => 14.0,
     })
 }
 

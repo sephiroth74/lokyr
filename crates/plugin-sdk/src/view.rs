@@ -1094,6 +1094,12 @@ pub enum TextSize {
     /// Smaller still, as macOS's mini controls have it: nine thirteenths of
     /// the interface's size.
     Mini,
+    /// A little smaller, as a description under a setting: twelve
+    /// thirteenths of the interface's size.
+    Callout,
+    /// A little larger, as a setting's name and a sidebar's items:
+    /// fourteen thirteenths of the interface's size.
+    Title,
 }
 
 /// The family of a node's text.

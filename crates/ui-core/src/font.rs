@@ -80,6 +80,14 @@ pub const LARGE: f32 = 18.0 / 13.0;
 /// of thirteen, as macOS's mini controls' text of its regular ones'.
 pub const MINI: f32 = 9.0 / 13.0;
 
+/// The share of the interface's size that its callout text takes: twelve
+/// points of thirteen, as a description under a setting.
+pub const CALLOUT: f32 = 12.0 / 13.0;
+
+/// The share of the interface's size that its title text takes: fourteen
+/// points of thirteen, as a setting's name and a sidebar's items.
+pub const TITLE: f32 = 14.0 / 13.0;
+
 /// The fewest points of a node's text, as the interface's font's are.
 pub const MOST_SMALL: f32 = 4.0;
 
@@ -1226,6 +1234,8 @@ impl<B: FontBackend> Font<B> {
                 TextSize::Small => regular.size() * SMALL,
                 TextSize::Large => regular.size() * LARGE,
                 TextSize::Mini => regular.size() * MINI,
+                TextSize::Callout => regular.size() * CALLOUT,
+                TextSize::Title => regular.size() * TITLE,
             },
             |points| {
                 if points.is_nan() {
