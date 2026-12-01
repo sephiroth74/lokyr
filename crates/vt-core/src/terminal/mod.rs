@@ -780,6 +780,27 @@ impl Terminal {
         self.alternate_active
     }
 
+    /// The rows of the alternate screen, or of the primary one with its
+    /// scrollback, whichever is active, as a look at the lines that output
+    /// completed on the screen that it then left reads them.
+    pub fn rows_of(&self, alternate: bool) -> &PageList {
+        if alternate {
+            &self.alternate.rows
+        } else {
+            &self.primary.rows
+        }
+    }
+
+    /// The cursor of the alternate screen, or of the primary one, whichever
+    /// is active.
+    pub fn cursor_of(&self, alternate: bool) -> Cursor {
+        if alternate {
+            self.alternate.cursor
+        } else {
+            self.primary.cursor
+        }
+    }
+
     /// The cursor that DECSC saved on the primary screen, if any, which
     /// leaving the alternate screen with 1049 brings back.
     pub fn primary_saved_cursor(&self) -> Option<Cursor> {

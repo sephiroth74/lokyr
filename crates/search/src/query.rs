@@ -71,7 +71,7 @@ fn escaped(text: &str) -> String {
 
 /// A regex that does not compile.
 #[derive(Debug)]
-pub struct PatternError(Box<BuildError>);
+pub struct PatternError(pub(crate) Box<BuildError>);
 
 impl fmt::Display for PatternError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -271,7 +271,7 @@ pub(crate) struct Text<'a> {
 
 impl Text<'_> {
     /// The index of the cell whose text starts at `at`, if one does.
-    fn cell_at(&self, at: usize) -> Option<usize> {
+    pub(crate) fn cell_at(&self, at: usize) -> Option<usize> {
         self.starts.binary_search(&u32::try_from(at).ok()?).ok()
     }
 
@@ -287,7 +287,7 @@ impl Text<'_> {
 }
 
 /// Where the character after the one at `at` starts, or past the end.
-fn next_char(text: &[u8], at: usize) -> usize {
+pub(crate) fn next_char(text: &[u8], at: usize) -> usize {
     let len = match text.get(at) {
         None => 1,
         Some(&byte) if byte < 0x80 => 1,

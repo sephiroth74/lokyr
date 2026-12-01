@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 use lokyr_vt_core::page::{Content, ListRow, PageId, PageList, Position, RowFlag, Width};
 
 use crate::query::Text;
+use crate::triggers::{MOST_CHARS, TriggerMatch, Triggers};
 use crate::{Cancelled, Query};
 
 /// The text of a logical line, as UTF-8, and its cells that show
@@ -104,6 +105,25 @@ impl Line {
         }
     }
 
+    /// Keeps the line's first `most` cells alone, and their text.
+    fn cut(&mut self, most: usize) {
+        if let Some(&end) = self.starts.get(most) {
+            self.text.truncate(end as usize);
+            self.starts.truncate(most);
+            self.cols.truncate(most);
+        }
+    }
+
+    /// The first and the last cell of the text in `range`, which is not
+    /// empty, each of its row, from the line's first, and its column.
+    fn places_of(&self, range: std::ops::Range<usize>) -> ((usize, u16), (usize, u16)) {
+        let place = |offset| {
+            let (line_row, cell) = self.cell_at(offset);
+            (line_row, self.cols[cell])
+        };
+        (place(range.start), place(range.end - 1))
+    }
+
     /// The cells of row `line_row` of the line, as indexes into `starts`.
     fn cells_in(&self, line_row: usize) -> std::ops::Range<usize> {
         let first = |line_row: usize| {
@@ -160,6 +180,17 @@ fn read_line<'a>(
     line: &mut Line,
     query: &Query,
 ) -> bool {
+    read_line_lowered(rows, line, query.lowers_ascii())
+}
+
+/// Reads the next logical line of `rows` into `line`, oldest row first,
+/// and ends it, in lower case if `lower`; false once the rows have run
+/// out.
+fn read_line_lowered<'a>(
+    rows: &mut Peekable<impl Iterator<Item = ListRow<'a>>>,
+    line: &mut Line,
+    lower: bool,
+) -> bool {
     let Some(mut row) = rows.next() else {
         return false;
     };
@@ -173,7 +204,7 @@ fn read_line<'a>(
         line.push_row(after);
         row = after;
     }
-    line.finish(query.lowers_ascii());
+    line.finish(lower);
     true
 }
 
@@ -185,7 +216,7 @@ fn wraps(row: ListRow<'_>, next: ListRow<'_>) -> bool {
 
 /// The index of the first row of the logical line that holds the row at
 /// `index`.
-fn line_start(list: &PageList, index: usize) -> usize {
+pub(crate) fn line_start(list: &PageList, index: usize) -> usize {
     let mut rows = list.rows_before(index + 1);
     let Some(mut row) = rows.next() else {
         return index;
@@ -332,4 +363,46 @@ pub(crate) fn find_all(
         })?;
     }
     Ok((found, count))
+}
+
+/// The matches of `triggers` in the logical lines of `list` whose first
+/// row's index is in `rows`, each line read once, of its first
+/// [`MOST_CHARS`] cells, in order, `most` at most.
+pub(crate) fn match_triggers(
+    list: &PageList,
+    rows: Range<usize>,
+    triggers: &Triggers,
+    most: usize,
+) -> Vec<TriggerMatch> {
+    let mut found = Vec::new();
+    if rows.is_empty() || most == 0 || triggers.is_empty() {
+        return found;
+    }
+    // The index of the first row of the line that is read next.
+    let mut index = line_start(list, rows.start);
+    let mut lines = list.rows_from(index).peekable();
+    let mut line = Line::default();
+    while index < rows.end && found.len() < most {
+        if !read_line_lowered(&mut lines, &mut line, false) {
+            break;
+        }
+        let first = index;
+        index += line.rows.len();
+        // A line that starts before the rows was matched as it completed.
+        if first < rows.start {
+            continue;
+        }
+        line.cut(MOST_CHARS);
+        triggers.each(&line.text(), |trigger, range, groups| {
+            let ((start_row, start_col), (end_row, end_col)) = line.places_of(range);
+            found.push(TriggerMatch {
+                trigger,
+                start: (first + start_row, start_col),
+                end: (first + end_row, end_col),
+                groups,
+            });
+            found.len() < most
+        });
+    }
+    found
 }

@@ -1329,6 +1329,7 @@ name = "lokyr-session"
 version = "1.6.2"
 dependencies = [
  "lokyr-pty",
+ "lokyr-search",
  "lokyr-vt-core",
  "thiserror",
 ]

@@ -7,8 +7,10 @@
 
 mod line;
 mod query;
+mod triggers;
 
 pub use query::{Case, PatternError, Query};
+pub use triggers::{MOST_CHARS, MOST_GROUP_CHARS, MOST_GROUPS, TriggerMatch, Triggers};
 
 use std::fmt;
 use std::ops::Range;
@@ -169,4 +171,31 @@ pub fn find_all(
         })
         .collect();
     Ok(Matches { pinned, count })
+}
+
+/// The matches of `triggers` in the logical lines of `list` whose first
+/// row's index, oldest first, is in `rows`, in order, `most` at most: each
+/// line read once, whole, its soft-wrapped rows joined, then of its first
+/// [`MOST_CHARS`] cells alone, empty cells read as spaces and the spaces
+/// that end it gone, as [`find`] reads it. A line that starts before
+/// `rows` is left out, as the rows that the triggers matched last end
+/// there. Each trigger's matches of a line are its leftmost-first ones,
+/// none of them overlapping another of its own; triggers' matches may
+/// overlap each other's.
+pub fn match_lines(
+    list: &PageList,
+    rows: Range<usize>,
+    triggers: &Triggers,
+    most: usize,
+) -> Vec<TriggerMatch> {
+    let total = list.total_rows();
+    let rows = rows.start.min(total)..rows.end.min(total);
+    line::match_triggers(list, rows, triggers, most)
+}
+
+/// The index of the first row of the logical line of `list` that holds the
+/// row at `index`: the row itself, unless the row before soft-wraps into
+/// it. `index` is a row of the list.
+pub fn line_start(list: &PageList, index: usize) -> usize {
+    line::line_start(list, index)
 }
