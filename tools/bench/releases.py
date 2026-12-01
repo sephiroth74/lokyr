@@ -123,8 +123,8 @@ def summary(data):
                      f"{change_text(measure, before, after)} | {budget_text(measure, after)} | {best} | "
                      f"{verdict(measure, before, after)} |")
     lines += ["", "The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, "
-              "are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the faster of "
-              "Ghostty and Alacritty less 10 %, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md): Ghostty's 305.5 MiB/s.",
+              "are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the fastest of "
+              "the other terminals less 10 %, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md): Ghostty's 316.4 MiB/s.",
               "", "## Over the releases", "",
               "Each measure over the last eight releases, a dot of each release, its budget a dashed line, and the best of the other terminals a dotted one, of "
               "[the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, "

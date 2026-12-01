@@ -469,8 +469,8 @@
         "1.6.0": 315.389,
         "1.6.1": 319.049
       },
-      "budget": 275.0,
-      "budget_label": "Ghostty's less 10 %, 275",
+      "budget": 284.8,
+      "budget_label": "the fastest of the others less 10 %, 284.8",
       "reference": {
         "name": "Ghostty",
         "value": 316.4,
@@ -1635,12 +1635,12 @@
           {
             "name": "`cat` of 1 GiB of ASCII, MiB/s",
             "budget": [
-              "≥ 275.0",
-              "Ghostty's 305.5 MiB/s of the comparison of 21 and 22 November 2026 less 10 %; 294.9 of the comparison of 13 November 2026 before, 275 of the first comparison's before that"
+              "≥ 284.8",
+              "Ghostty's 316.4 MiB/s of the comparison of 30 November and 1 December 2026 less 10 %; 275.0 of the comparison of 21 and 22 November 2026 before, 294.9 of the comparison of 13 November 2026 before that, 275 of the first comparison's before that"
             ],
             "measure": "throughput-cat",
             "limit": {
-              "value": 275.0,
+              "value": 284.8,
               "better": "higher"
             },
             "cells": {

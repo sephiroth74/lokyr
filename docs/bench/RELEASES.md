@@ -28,7 +28,7 @@ Measures of different sessions compare within a few percent alone: a session's l
 | Memory at rest, without the GPU's | 28.5 MB | 28.6 MB | +0.1 MB, +0 % | ≤ 35 MB, 82 % of it | — | ✔ As before |
 | Idle, interrupt wakeups | 0.33/s | 0.33/s | −0.00/s, −0 % | ≤ 0.5/s, 66 % of it | Terminal.app 0.35, Lokyr 0.37 then | ✔ As before |
 | Idle, package idle wakeups | 0.00/s | 0.00/s | ±0.00/s | ≤ 0/s | — | ✔ As before |
-| `cat` of 1 GiB of ASCII on screen | 319.0 MiB/s | 324.2 MiB/s | +5.2 MiB/s, +2 % | ≥ 275 MiB/s | Ghostty 316.4, Lokyr 320.6 then | ✔ As before |
+| `cat` of 1 GiB of ASCII on screen | 319.0 MiB/s | 324.2 MiB/s | +5.2 MiB/s, +2 % | ≥ 284.8 MiB/s | Ghostty 316.4, Lokyr 320.6 then | ✔ As before |
 | `seq 1 10000000` | 220.5 MiB/s | 223.5 MiB/s | +3.0 MiB/s, +1 % | — | Ghostty 206.3, Lokyr 226.8 then | ✔ As before |
 | Colored text, SGR | 284.5 MiB/s | 285.7 MiB/s | +1.2 MiB/s, +0 % | — | Ghostty 259.2, Lokyr 281.1 then | ✔ As before |
 | CJK and emoji | 329.5 MiB/s | 329.8 MiB/s | +0.2 MiB/s, +0 % | — | Ghostty 312.2, Lokyr 322.4 then | ✔ As before |
@@ -40,7 +40,7 @@ Measures of different sessions compare within a few percent alone: a session's l
 | A live resize, opaque, refreshes missed of 600 | 25.5 | 26.5 | +1.0, +4 % | — | Ghostty 20, Lokyr 31 then | ✔ As before |
 | A live resize, opaque, the compositor's delay, p95 | 13.1 ms | 13.9 ms | +0.8 ms, +6 % | — | Ghostty 11.65, Lokyr 11.99 then | ✔ As before |
 
-The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the faster of Ghostty and Alacritty less 10 %, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md): Ghostty's 305.5 MiB/s.
+The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the fastest of the other terminals less 10 %, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md): Ghostty's 316.4 MiB/s.
 
 ## Over the releases
 
@@ -83,7 +83,7 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | Its processes' footprint without the GPU's, of ttybench, MiB |  | — | — | — | — | — | — | — | — |
 | GPU memory, MB |  | 30.1 | 30.6 | 30.6 | 14.2 ⁴³ | 30.6 ⁴⁴ | 30.6 ⁴⁵ | 30.6 ⁴⁶ | 30.6 ⁴⁷ |
 | **Output on screen** | | | | | | | | | |
-| `cat` of 1 GiB of ASCII, MiB/s | ≥ 275.0 ⁴⁸ | 310.9 | 271.1 ✖ ²² | 314.9 | 308.6 | 304.4 ⁴⁹ | 313.9 ⁵⁰ | 316.2 ⁵¹ | 324.2 ⁵² |
+| `cat` of 1 GiB of ASCII, MiB/s | ≥ 284.8 ⁴⁸ | 310.9 | 271.1 ✖ ²² | 314.9 | 308.6 | 304.4 ⁴⁹ | 313.9 ⁵⁰ | 316.2 ⁵¹ | 324.2 ⁵² |
 | `seq 1 10000000`, MiB/s |  | 220.9 | 192.6 ²² | 217.9 | 218.3 | 216.8 ⁵³ | 208.9 ▲ ⁵⁴ | 227.4 ⁵⁵ | 223.5 ⁵⁶ |
 | Colored text, SGR, MiB/s |  | 284.7 | 234.7 ²² | 286.3 | 285.2 | 281.1 ⁵⁷ | 282.0 ⁵⁸ | 283.2 ⁵⁹ | 285.7 ⁶⁰ |
 | CJK and emoji, MiB/s |  | 214.9 | 207.8 ²² | 214.9 | 213.2 | 216.1 ⁶¹ | 330.3 ⁶² | 324.9 ⁶³ | 329.8 ⁶⁴ |
@@ -166,7 +166,7 @@ Notes:
 45. 1.5.0 · GPU memory, MB: of a display at a scale of 2, as 1.4.0's in the same session.
 46. 1.6.0 · GPU memory, MB: of a display at a scale of 2, as 1.5.0's in the same session.
 47. 1.6.1 · GPU memory, MB: of a display at a scale of 2, as 1.6.0's in the same session.
-48. The budget · `cat` of 1 GiB of ASCII, MiB/s: Ghostty's 305.5 MiB/s of the comparison of 21 and 22 November 2026 less 10 %; 294.9 of the comparison of 13 November 2026 before, 275 of the first comparison's before that.
+48. The budget · `cat` of 1 GiB of ASCII, MiB/s: Ghostty's 316.4 MiB/s of the comparison of 30 November and 1 December 2026 less 10 %; 275.0 of the comparison of 21 and 22 November 2026 before, 294.9 of the comparison of 13 November 2026 before that, 275 of the first comparison's before that.
 49. 1.4.0 · `cat` of 1 GiB of ASCII, MiB/s: at rest, 1.3.0's 303.7 in the same session, [rest-F5a-123](rest-F5a-123.md#results); 269.5 in the A/B, of a session's slower output for both.
 50. 1.5.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.4.0's 313.0 in the same session; 270.4 against 277.1 of `lokyr-bench` in a window of 1920 × 1080.
 51. 1.6.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.5.0's 315.4 in the same session; 318.7 against 322.8 in a window of 216 × 64 cells, eight cycles, and 311.4 against 308.0 of `lokyr-bench` in a window of 1920 × 1080.

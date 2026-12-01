@@ -31,5 +31,5 @@ rounds = 1
 [[budget]]
 metric = "quiet_mib_s"
 conditions = { text = "plain" }
-at-least = 275
+at-least = 284.8
 
