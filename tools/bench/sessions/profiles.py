@@ -15,10 +15,13 @@ alone:
 
 `apply` refuses while either app runs, as a running app keeps its own
 preferences and writes them over; and a backup that a session cut off left
-is restored first, never exported over.
+is restored first, never exported over. The backups are their owner's
+alone: in the account's caches, not in `/tmp`, their folder of mode 0700
+and each file of 0600, made anew.
 """
 
 import json
+import os
 import plistlib
 import shutil
 import subprocess
@@ -28,7 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE / "configs" / "base"
-BACKUP = Path("/tmp/lokyr/ttybench/preferences")
+BACKUP = Path.home() / "Library/Caches/lokyr/ttybench-preferences"
 DYNAMIC = Path.home() / "Library/Application Support/iTerm2/DynamicProfiles"
 PROFILE = "ttybench"
 
@@ -81,6 +84,13 @@ def absent_of(domain):
     return BACKUP / f"{domain}.absent"
 
 
+def private_file(path, data=b""):
+    """Writes `data` into `path`, a new file that its owner alone reads."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as file:
+        file.write(data)
+
+
 def apply():
     if names := running():
         sys.exit(
@@ -91,14 +101,17 @@ def apply():
     if BACKUP.exists():
         print("profiles.py: a session cut off left its backups: restoring them first")
         restore()
-    BACKUP.mkdir(parents=True)
+    BACKUP.parent.mkdir(parents=True, exist_ok=True)
+    BACKUP.mkdir(mode=0o700)
+    # Whatever the umask left.
+    BACKUP.chmod(0o700)
     for domain in APPS:
         prefs = exported(domain)
         if prefs is None:
-            absent_of(domain).touch()
+            private_file(absent_of(domain))
             prefs = {}
         else:
-            backup_of(domain).write_bytes(plistlib.dumps(prefs, fmt=plistlib.FMT_BINARY))
+            private_file(backup_of(domain), plistlib.dumps(prefs, fmt=plistlib.FMT_BINARY))
         if domain == TERMINAL:
             profile = plistlib.loads((BASE / "terminal" / f"{PROFILE}.plist").read_bytes())
             prefs.setdefault("Window Settings", {})[PROFILE] = profile
