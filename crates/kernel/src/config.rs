@@ -106,9 +106,11 @@ use toml_edit::{Document, DocumentMut, Item, TableLike};
 
 mod plugins;
 pub mod schema;
+mod triggers;
 mod written;
 
 pub use plugins::{PluginSection, PluginsConfig};
+pub use triggers::{HIGHLIGHT, Trigger, TriggerAction, TriggerCase, TriggersConfig};
 
 /// The version of the file's format that the app reads.
 pub const VERSION: i64 = 1;
@@ -172,6 +174,10 @@ pub struct Config {
     pub debug: DebugConfig,
     /// The `[keys]` section.
     pub keys: KeysConfig,
+    /// The `[triggers]` section, a table of each trigger, which
+    /// [`TriggersConfig::read`] reads with its places.
+    #[serde(skip_serializing)]
+    pub triggers: TriggersConfig,
     /// The plugins' sections, `[plugins.<namespace>]`, which their schemas
     /// check once the plugins are there.
     #[serde(skip_serializing)]
@@ -186,6 +192,10 @@ pub struct Config {
     /// holds.
     #[serde(skip)]
     pub told: Vec<Error>,
+    /// What refused each trigger of `[triggers]` that is wrong, at its
+    /// place: the others hold.
+    #[serde(skip)]
+    pub triggers_told: Vec<Error>,
 }
 
 /// A section that the file's reading ignores, whatever it holds.
@@ -1729,6 +1739,7 @@ impl Config {
             .map_err(|(span, message)| error(span, &message))?;
         let plugins = PluginsConfig::read(document.as_table(), text, path)
             .map_err(|(span, message)| error(span, &message))?;
+        let (triggers, triggers_told) = TriggersConfig::read(document.as_table(), text, path);
         let moved: Vec<(String, Error)> = MOVED
             .iter()
             .filter_map(|&(section, namespace)| {
@@ -1742,6 +1753,8 @@ impl Config {
         let mut config = Self::deserialize(toml_edit::de::Deserializer::from(document))
             .map_err(|e| error(e.span(), e.message()))?;
         config.plugins = plugins;
+        config.triggers = triggers;
+        config.triggers_told = triggers_told;
         config.moved = moved;
         // Of two entries of the same keys, the later of the file holds.
         for (span, message, earlier) in twice {
@@ -3822,6 +3835,7 @@ long-command = 0
                 "updates",
                 "debug",
                 "keys",
+                "triggers",
                 "plugins"
             ]
         );

@@ -91,9 +91,9 @@ pub(super) fn check_lengths(
 }
 
 /// The schema's keys of its own, which no section of the settings shows:
-/// the file's version, the bindings, and the plugins' sections, which their
-/// own schemas describe.
-const OWN: [&str; 3] = ["config_version", "keys", "plugins"];
+/// the file's version, the bindings, the triggers, tables of names of the
+/// user's own, and the plugins' sections, which their own schemas describe.
+const OWN: [&str; 4] = ["config_version", "keys", "triggers", "plugins"];
 
 /// The schema, read once in its order.
 fn ordered() -> &'static Ordered {

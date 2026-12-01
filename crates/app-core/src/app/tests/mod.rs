@@ -4139,6 +4139,69 @@ fn two_spellings_of_the_same_keys_read_of_a_notice_that_a_fixed_file_takes_away(
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
+#[test]
+fn a_wrong_trigger_is_told_and_the_panes_match_the_triggers_in_force() {
+    let (mut fake, mut app, path) = with_file(
+        "triggers",
+        "[triggers.bad]\npattern = \"error(\"\naction = \"mark\"\n\n[triggers.word]\npattern = \"hello\"\naction = \"mark\"\n",
+    );
+    // The wrong one told, the other in force.
+    assert!(app.diagnostics.tells(&About::Triggers));
+    let shown = app
+        .diagnostics
+        .shown_diagnostic()
+        .map_or_default(|diagnostic| diagnostic.text.clone());
+    assert!(
+        shown.contains("`[triggers.bad]` is ignored, as it has a `pattern`"),
+        "{shown}"
+    );
+    assert!(!app.diagnostics.tells(&About::Config));
+    // The pane's lines matched as they complete: the echo of the typed
+    // line, and `cat`'s copy of it.
+    let window = fake.windows().next().unwrap();
+    app.pane(window).send_text("hello\r");
+    let mut found = Vec::new();
+    run_until(&mut fake, &mut app, |_, app| {
+        found.extend(app.pane(window).take_trigger_matches());
+        found.len() == 2
+    });
+    assert!(found.iter().all(|found| found.trigger == 0));
+    // New triggers, in force in the pane at once, the notice gone.
+    std::fs::write(
+        &path,
+        "[triggers.word]\npattern = \"bye\"\naction = \"mark\"\n",
+    )
+    .unwrap();
+    app.reload(&mut fake);
+    assert!(!app.diagnostics.tells(&About::Triggers));
+    app.pane(window).send_text("hello\rbye\r");
+    let mut found = Vec::new();
+    run_until(&mut fake, &mut app, |_, app| {
+        found.extend(app.pane(window).take_trigger_matches());
+        found.len() == 2
+    });
+    let terminal = app.pane(window).terminal().expect("the pane's terminal");
+    for found in &found {
+        let row = terminal.row_index(found.start.1).expect("the match's row");
+        let y = u16::try_from(row - terminal.scrollback_rows()).unwrap();
+        assert_eq!(terminal.row_text(y), "bye");
+    }
+    drop(terminal);
+    // None: the panes match nothing more.
+    std::fs::write(&path, "").unwrap();
+    app.reload(&mut fake);
+    app.pane(window).send_text("bye\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        screen(app, window)
+            .iter()
+            .filter(|line| *line == "bye")
+            .count()
+            == 4
+    });
+    assert!(app.pane(window).take_trigger_matches().is_empty());
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
 /// A shell of `options` on its prompt's mark, in raw mode: ready, then its
 /// prompt and `echo hello` typed, the cursor at its end; it prints in
 /// hexadecimal, on a line of its own, the first bytes that come. It draws

@@ -12,7 +12,7 @@ use super::super::{Config, sections};
 use super::{Ordered, SCHEMA};
 
 /// The schema's keys of its own, which no section of the parser's is.
-const OWN: [&str; 3] = ["config_version", "keys", "plugins"];
+const OWN: [&str; 4] = ["config_version", "keys", "triggers", "plugins"];
 
 /// The plugins' schemas, of their sections in the guide's example.
 const PLUGINS: [(&str, &str); 8] = [

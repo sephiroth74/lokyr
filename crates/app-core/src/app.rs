@@ -465,6 +465,9 @@ pub fn check<B: Backend>(config: &Config) -> Result<(), String> {
             );
         }
     }
+    for told in &config.triggers_told {
+        eprintln!("lokyr: {told}");
+    }
     let resources = environment::resources();
     let own = Environment {
         terminfo: environment::terminfo(resources.as_deref()),
@@ -1752,6 +1755,27 @@ impl<B: Backend> App<B> {
         );
     }
 
+    /// Tells the config's triggers that are wrong, the first in the notice
+    /// and every one in the log, or takes their notice away where the
+    /// config has none.
+    fn tell_triggers(&mut self, platform: &mut dyn Platform) {
+        let Some((first, rest)) = self.config.triggers_told.split_first() else {
+            return self.resolve(platform, &About::Triggers);
+        };
+        for told in rest {
+            eprintln!("lokyr: {told}");
+        }
+        let more = match rest.len() {
+            0 => String::new(),
+            count => format!(", and {count} more in the log"),
+        };
+        let text = format!("{first}{more}");
+        self.report(
+            platform,
+            Diagnostic::new(Code::InvalidConfig, text, About::Triggers),
+        );
+    }
+
     /// Checks the plugins' sections of the config against their schemas,
     /// which tell what they refused and ignored in notices of their own,
     /// in place of those of the config before.
@@ -2284,9 +2308,21 @@ impl<B: Backend> App<B> {
             }
         }
         let told = config.told != self.config.told;
+        let triggers_told = config.triggers_told != self.config.triggers_told;
+        // The panes match the new triggers from the lines that complete
+        // now.
+        if config.triggers != self.config.triggers {
+            let triggers = config.triggers.compiled();
+            for pane in self.workspace.panes() {
+                pane.set_triggers(triggers.clone());
+            }
+        }
         let agents = std::mem::replace(&mut self.config, config).agents;
         if told {
             self.tell_keys(platform);
+        }
+        if triggers_told {
+            self.tell_triggers(platform);
         }
         if self.config.agents != agents {
             self.apply_agents(platform, &agents);
@@ -3847,6 +3883,7 @@ impl<B: Backend> App<B> {
         self.add_installed(platform);
         self.configure_plugins(platform);
         self.tell_keys(platform);
+        self.tell_triggers(platform);
         // A plugin whose activation failed is disabled, which the notice of
         // the plugins that stopped tells.
         let _failed = self.with_plugins(platform, Plugins::activate);

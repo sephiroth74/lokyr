@@ -2,12 +2,14 @@
 //! frames draw, and what its window does once the program ends.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Program, Size};
+use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
-use lokyr_session::{Options, Reader, Session};
+use lokyr_session::{Options, Reader, Session, TriggerMatch};
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
@@ -152,6 +154,9 @@ pub struct Settings {
     pub scrollback: Scrollback,
     /// The memory that its inline images take at most, none of 0.
     pub image_memory: usize,
+    /// The triggers that each line of its program's output is matched
+    /// against as it completes; none of none.
+    pub triggers: Option<Arc<Triggers>>,
 }
 
 impl Default for Settings {
@@ -162,6 +167,7 @@ impl Default for Settings {
             normalization: Normalization::default(),
             scrollback: Scrollback::default(),
             image_memory: lokyr_vt_core::terminal::IMAGE_MEMORY,
+            triggers: None,
         }
     }
 }
@@ -461,6 +467,7 @@ impl Pane {
         options.colors = Some(colors.clone());
         options.cell_size = Some((grid.cell_width, grid.cell_height));
         options.restored.clone_from(&environment.restored);
+        options.triggers.clone_from(&settings.triggers);
         match Session::spawn(&options, wake) {
             Ok(session) => {
                 pane.session = Some(session);
@@ -669,6 +676,23 @@ impl Pane {
             session.lock().set_sticky_prompts(on);
             self.sticky_prompts = on;
         }
+    }
+
+    /// Matches each line of its program's output against `triggers` from
+    /// now, as [`Session::set_triggers`] does; nothing of a pane whose
+    /// program did not start.
+    pub fn set_triggers(&self, triggers: Option<Arc<Triggers>>) {
+        if let Some(session) = &self.session {
+            session.set_triggers(triggers);
+        }
+    }
+
+    /// The triggers' matches in its program's output since the last call,
+    /// in the order of their lines, as its session found them.
+    pub fn take_trigger_matches(&self) -> Vec<TriggerMatch> {
+        self.session
+            .as_ref()
+            .map_or_default(Session::take_trigger_matches)
     }
 
     /// Has its terminal keep the prompt rows that it pins while their

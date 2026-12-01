@@ -45,6 +45,7 @@ pub(super) fn settings(
             budget: Some(Arc::clone(budget)),
         },
         image_memory: terminal.image_memory.bytes(),
+        triggers: config.triggers.compiled(),
     }
 }
 
