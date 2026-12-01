@@ -1333,6 +1333,15 @@ fn tabs(world: &World) -> Scenario {
                 (Request::SetFocusFollowsMouse(true), Response::Done),
                 (Request::SetInactiveDim(0.0), Response::Done),
                 (Request::SetFocusFollowsMouse(false), Response::Done),
+                // The panes' look, plain, and back to cards.
+                (
+                    Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Plain),
+                    Response::Done,
+                ),
+                (
+                    Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Cards),
+                    Response::Done,
+                ),
                 (
                     Request::SetBlockLooks(lokyr_plugin_sdk::host::BlockLooks {
                         bars: true,
@@ -4664,6 +4673,11 @@ fn workspace(world: &World) -> Scenario {
                     // its program's folder is the kernel's alone to know.
                     (
                         Request::PaneTitle(NO_PANE),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                    // And its label's, alike.
+                    (
+                        Request::PaneLabel(NO_PANE),
                         failed(Code::NotFound, "there is no pane 999999"),
                     ),
                     // Swapped, and back.

@@ -1723,6 +1723,13 @@ impl<'a> Cx<'a> {
         self.done(Request::SetInactiveDim(dim))
     }
 
+    /// Shows the panes of a tab of more than one as `look` says, while the
+    /// plugin runs, as this call returns: as cards unless a plugin asks for
+    /// them plain.
+    pub fn set_pane_look(&mut self, look: crate::host::PaneLook) -> Result<(), Error> {
+        self.done(Request::SetPaneLook(look))
+    }
+
     /// Gives the keyboard to the pane that the pointer comes over, or no
     /// more, while the plugin runs, as this call returns.
     pub fn set_focus_follows_mouse(&mut self, on: bool) -> Result<(), Error> {
@@ -1879,6 +1886,16 @@ impl<'a> Cx<'a> {
     pub fn pane_title(&mut self, pane: PaneId) -> Result<Option<String>, Error> {
         match self.request(Request::PaneTitle(pane)) {
             Response::Text(title) => Ok(title),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// The title of `pane` of its parts: its program's name, its program's
+    /// own title and its folder, each none where the host knows it not, to
+    /// a plugin that reads the processes (`process-read`).
+    pub fn pane_label(&mut self, pane: PaneId) -> Result<crate::host::PaneLabel, Error> {
+        match self.request(Request::PaneLabel(pane)) {
+            Response::PaneLabel(label) => Ok(label),
             other => Err(failed(other)),
         }
     }

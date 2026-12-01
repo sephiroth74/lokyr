@@ -780,6 +780,8 @@ struct State {
     /// and whether it asked that the keyboard follow the pointer.
     dim: f32,
     follows: bool,
+    /// How it asked that the panes of a tab of more than one show.
+    look: host::PaneLook,
     /// The looks of the commands' blocks that it asked for.
     block_looks: host::BlockLooks,
     /// The blocks that it selected, by their panes, of their commands' ids.
@@ -1931,6 +1933,7 @@ impl Plugins {
                 window_places: BTreeMap::new(),
                 dim: 0.0,
                 follows: false,
+                look: host::PaneLook::default(),
                 block_looks: host::BlockLooks::default(),
                 selected_blocks: BTreeMap::new(),
                 told_tabs: BTreeMap::new(),
@@ -2730,6 +2733,21 @@ impl Plugins {
             .filter(|entry| entry.state.status == Status::Active)
             .map(|entry| entry.state.dim)
             .fold(0.0, f32::max)
+    }
+
+    /// How the panes of a tab of more than one show: plain where an active
+    /// plugin asked for them so, as cards otherwise.
+    pub fn pane_look(&self) -> host::PaneLook {
+        let plain = self
+            .entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .any(|entry| entry.state.look == host::PaneLook::Plain);
+        if plain {
+            host::PaneLook::Plain
+        } else {
+            host::PaneLook::Cards
+        }
     }
 
     /// The id of the command whose block an active plugin selected in
@@ -5414,6 +5432,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::SetTabBarPlace(place) => state.bar_place = place,
             Asked::SetStatusBarSide(side) => state.status_bar_side = Some(side),
             Asked::SetInactiveDim(dim) => state.dim = dim,
+            Asked::SetPaneLook(look) => state.look = look,
             Asked::SetFocusFollowsMouse(on) => state.follows = on,
             Asked::SetBlockLooks(looks) => state.block_looks = looks,
             Asked::SelectBlock { pane, command } => match command {
@@ -6983,6 +7002,7 @@ impl Host<'_, '_> {
                 }
                 Response::Text(title)
             }
+            Asked::PaneLabel(pane) => Response::PaneLabel(self.pane(pane)?.label()),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
             other => {

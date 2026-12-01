@@ -584,9 +584,31 @@ fn a_divider_lies_in_the_cards_gap_or_between_plain_panes_and_its_grab_area_is_w
     // Cards: the gap between them, six points.
     check(&app, 6.0);
     // Plain: a line of a point.
-    app.plain_panes = true;
-    fake.send(&mut app, window, WindowEvent::Frame);
+    look_plain(&mut fake, &mut app, window, true);
     check(&app, 1.0);
+}
+
+/// Has `app`'s panes show plain, as `[plugins.splits] look` asks, or as
+/// cards, and draws `window` again.
+fn look_plain(fake: &mut Fake, app: &mut App, window: WindowId, plain: bool) {
+    use lokyr_kernel::plugins::host::PaneLook;
+    let look = if plain { "plain" } else { "cards" };
+    let mut config = app.config.clone();
+    config.plugins = Config::parse(
+        &format!("[plugins.splits]\nlook = \"{look}\"\n"),
+        std::path::Path::new("config.toml"),
+    )
+    .unwrap()
+    .plugins;
+    app.apply(fake, config);
+    let wanted = if plain {
+        PaneLook::Plain
+    } else {
+        PaneLook::Cards
+    };
+    run_until(fake, app, |_, app| app.plugins.pane_look() == wanted);
+    fake.send(app, window, WindowEvent::Frame);
+    assert_eq!(app.shows_cards(window), !plain);
 }
 
 /// Asserts that `window`'s panes show as cards, as many as its views: each
@@ -1127,8 +1149,7 @@ fn a_pane_whose_agent_waits_is_ringed_in_a_tab_of_several() {
     assert!(ringed(&app, b));
     assert!(!ringed(&app, a));
     // Plain: a ring of four sides round its room.
-    app.plain_panes = true;
-    fake.send(&mut app, window, WindowEvent::Frame);
+    look_plain(&mut fake, &mut app, window, true);
     let room = app.windows[&window]
         .views
         .iter()
@@ -1142,7 +1163,7 @@ fn a_pane_whose_agent_waits_is_ringed_in_a_tab_of_several() {
             .iter()
             .any(|rect| (rect.x, rect.y, rect.width) == (room.x, room.y, room.width))
     );
-    app.plain_panes = false;
+    look_plain(&mut fake, &mut app, window, false);
     // Answered: the ring goes.
     app.workspace.focus_pane(b);
     fake.send(&mut app, window, key());
@@ -1565,7 +1586,7 @@ fn each_pane_that_takes_the_broadcast_shows_a_ring_of_its_color() {
     assert!(app.workspace.set_broadcast(shown, BroadcastTo::Off));
     assert!(frame(&mut fake, &mut app).is_empty());
     // Plain: four sides round each pane's room.
-    app.plain_panes = true;
+    look_plain(&mut fake, &mut app, window, true);
     let frame = |fake: &mut Fake, app: &mut App| {
         fake.send(app, window, WindowEvent::Frame);
         rects_of(app, window, "broadcast.ring")

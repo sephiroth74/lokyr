@@ -657,10 +657,6 @@ pub struct App<B: Backend> {
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
-    /// Whether a tab of more than one pane shows them as they always were,
-    /// edge to edge between the lines that divide them, rather than as
-    /// cards.
-    pub(crate) plain_panes: bool,
     /// The card of the notice that shows, in every window.
     notice: notice_card::NoticeCard,
     /// The settings tab's pages, the chosen one, and its tree's revision.
@@ -1156,7 +1152,6 @@ impl<B: Backend> App<B> {
             theme_parts_new: false,
             session_folders: lokyr_kernel::session_folders::Cache::default(),
             cursor_guide: config.cursor.guide,
-            plain_panes: false,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
             font_list: std::cell::RefCell::new(None),

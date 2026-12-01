@@ -2,8 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "lokyr/splits",
   "type": "object",
-  "description": "The panes of a tab: the inactive ones' fade, their titles, and the focus following the mouse.",
+  "description": "The panes of a tab: their look, the inactive ones' fade, their titles, and the focus following the mouse.",
   "properties": {
+    "look": {
+      "description": "How the panes of a tab of more than one show: each a card of rounded corners, or edge to edge with a line between two.",
+      "type": "string",
+      "enum": ["cards", "plain"],
+      "default": "cards",
+      "x-platforms": ["macos"],
+      "x-guide": "How the panes of a tab of more than one show.\n\n| Values | Default |\n|---|---|\n| `cards`, `plain` | `cards` |\n\n- `cards` shows each pane as a card of rounded corners, the window's background between the cards and round them, the card of the pane that has the keyboard standing out; the gap between two cards is the divider that a drag moves.\n- `plain` shows the panes edge to edge, a line between two, which a drag moves, and their titles where `pane-titles` asks for them.\n- A tab of one pane, and a zoomed pane, fill the window either way.\n- It applies at once, as you save the file.",
+      "x-example": "\"cards\"",
+      "x-example-comment": "cards | plain: each pane a card, or edge to edge"
+    },
     "dim-inactive": {
       "description": "How much the panes that have not the keyboard fade into their background, from 0, not at all, to 1.",
       "type": "number",
@@ -17,11 +27,12 @@
       "x-example-comment": "0 to 1: how much the panes without the keyboard fade"
     },
     "pane-titles": {
-      "description": "Whether each pane of a tab of more than one shows its title across its top.",
+      "description": "Whether each pane of a tab of more than one shows its title across its top, of the plain look.",
       "type": "boolean",
       "default": false,
       "x-platforms": ["macos"],
-      "x-guide": "Whether each pane of a tab of more than one shows its title across its top.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `false` |\n\n- The title is its program's, or its folder and the program in its foreground, as `src — vim`, of the text's color in the pane that has the keyboard and of a fainter one in the others.\n- The header takes its row of the pane's room, which its grid gives up; none while a pane is zoomed, or in a tab of one pane.\n- It applies at once, as you save the file.",
+      "x-applies-when": { "look": "plain" },
+      "x-guide": "Whether each pane of a tab of more than one shows its title across its top, while `look` is `plain`.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `false` |\n\n- The title is its program's, or its folder and the program in its foreground, as `src — vim`, of the text's color in the pane that has the keyboard and of a fainter one in the others.\n- The header takes its row of the pane's room, which its grid gives up; none while a pane is zoomed, or in a tab of one pane.\n- It applies at once, as you save the file.",
       "x-example": "false",
       "x-example-comment": "true | false: each pane's title across its top"
     },

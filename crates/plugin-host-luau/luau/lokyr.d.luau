@@ -152,6 +152,7 @@ export type Cx = {
     set_status_bar_side: (side: StatusBarSide) -> (true?, string?, number?),
     set_tab_bar_place: (place: BarPlace) -> (true?, string?, number?),
     set_inactive_dim: (dim: number) -> (true?, string?, number?),
+    set_pane_look: (look: PaneLook) -> (true?, string?, number?),
     set_focus_follows_mouse: (on: boolean) -> (true?, string?, number?),
     set_block_looks: (value: BlockLooks) -> (true?, string?, number?),
     select_block: (pane: PaneId, command: number?) -> (true?, string?, number?),
@@ -174,6 +175,7 @@ export type Cx = {
     equalize: (tab: TabId) -> (true?, string?, number?),
     pane_grid: (pane: PaneId) -> ({ columns: number, rows: number }?, string?, number?),
     pane_title: (pane: PaneId) -> (string?, string?, number?),
+    pane_label: (pane: PaneId) -> (PaneLabel?, string?, number?),
     swap_panes: (pane: PaneId, with: PaneId) -> (true?, string?, number?),
     zoom: (tab: TabId, pane: PaneId?) -> (true?, string?, number?),
     request_render: (view: ViewId) -> (true?, string?, number?),
@@ -944,6 +946,16 @@ export type Packages =
     | { remove: { plugin: string } }
 
 export type PaneId = number
+
+export type PaneLabel = {
+    program: string?,
+    title: string?,
+    folder: string?,
+}
+
+export type PaneLook =
+    | "cards"
+    | "plain"
 
 export type PanelId = string
 

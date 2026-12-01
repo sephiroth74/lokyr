@@ -1124,6 +1124,50 @@ impl ShellCommand {
     }
 }
 
+/// How the panes of a tab of more than one show, as a plugin of panes asks
+/// the host while it runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PaneLook {
+    /// Each a card of rounded corners, the window's background between
+    /// them and round them.
+    #[default]
+    Cards,
+    /// Edge to edge, a line between two.
+    Plain,
+}
+
+/// A pane's title of its parts, each none where the host knows it not: the
+/// name of its program, the title that its program gave it, and its
+/// folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaneLabel {
+    /// The name of the program in its terminal's foreground, as `vim`.
+    #[serde(default)]
+    pub program: Option<String>,
+    /// The title that its program gave it, of OSC 0 or 2.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Its folder: the one that its shell told last, of OSC 7, of this
+    /// machine, or else the one that the system tells that its program
+    /// works in; its home's part as `~`.
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+/// `folder`, an absolute path, as a pane's label shows it: its part of
+/// `home`, the home directory, as `~`.
+pub fn folder_label(folder: &str, home: Option<&str>) -> String {
+    let home = home
+        .map(|home| home.trim_end_matches('/'))
+        .filter(|home| !home.is_empty());
+    match home.and_then(|home| folder.strip_prefix(home)) {
+        Some("") => "~".to_owned(),
+        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+        _ => folder.to_owned(),
+    }
+}
+
 /// How the host draws the blocks of the commands that the shells mark, as
 /// a plugin of blocks asks, in every pane, while it runs: each of the
 /// commands' blocks of the view, from its prompt to its output's end.
@@ -3254,6 +3298,15 @@ mod tests {
             assert!(!is_local_host(host, "mac.local"), "{host}");
         }
         assert!(!is_local_host("mac", ""));
+        // A folder's label, its home's part as `~`, a folder that only
+        // starts as the home's name as it is.
+        let home = Some("/Users/me");
+        assert_eq!(folder_label("/Users/me", home), "~");
+        assert_eq!(folder_label("/Users/me/src/lokyr", home), "~/src/lokyr");
+        assert_eq!(folder_label("/Users/mean", home), "/Users/mean");
+        assert_eq!(folder_label("/tmp", home), "/tmp");
+        assert_eq!(folder_label("/Users/me/x", Some("/Users/me/")), "~/x");
+        assert_eq!(folder_label("/Users/me", None), "/Users/me");
     }
 
     #[test]

@@ -344,9 +344,10 @@ impl<B: Backend> App<B> {
     }
 
     /// Whether `window`'s active tab shows its panes as cards: of more than
-    /// one pane, none of them zoomed, unless the panes show plain.
+    /// one pane, none of them zoomed, unless a plugin asks that the panes
+    /// show plain.
     pub(super) fn shows_cards(&self, window: WindowId) -> bool {
-        !self.plain_panes
+        self.plugins.pane_look() == lokyr_kernel::plugins::host::PaneLook::Cards
             && self
                 .windows
                 .get(&window)

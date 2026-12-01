@@ -2596,6 +2596,48 @@ fn the_fake_tells_a_session_s_folder_to_process_read_alone_and_checks_it() {
 }
 
 #[test]
+fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
+    let label = Rc::new(RefCell::new(None));
+    let seen = Rc::clone(&label);
+    let mut probe = Probe::new(move |cx, _| {
+        *seen.borrow_mut() = Some(cx.pane_label(PaneId(1)).map_err(|error| error.code));
+        cx.set_pane_look(crate::host::PaneLook::Plain)
+    });
+    // Of `process-read` and `pane-view`: its parts, its home as `~`, and
+    // the panes plain.
+    let mut host = FakeHost::new("acme/probe")
+        .with_capabilities(vec![Capability::ProcessRead, Capability::PaneView]);
+    host.set_session_folders(SessionFolders {
+        home: Some("/Users/me".to_owned()),
+        ..SessionFolders::default()
+    });
+    let pane = host.pane(PaneId(1));
+    pane.program = Some("vim".to_owned());
+    pane.title = Some("notes.md".to_owned());
+    pane.directory = Some("/Users/me/src".to_owned());
+    assert_eq!(host.pane_look(), crate::host::PaneLook::Cards);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        label.borrow_mut().take(),
+        Some(Ok(crate::host::PaneLabel {
+            program: Some("vim".to_owned()),
+            title: Some("notes.md".to_owned()),
+            folder: Some("~/src".to_owned()),
+        }))
+    );
+    assert_eq!(host.pane_look(), crate::host::PaneLook::Plain);
+    // Of neither: refused, the panes as cards.
+    let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
+    host.pane(PaneId(1));
+    let _ = host.command(&mut probe, "probe.go", Args::new());
+    assert_eq!(
+        label.borrow_mut().take(),
+        Some(Err(Code::MissingCapability))
+    );
+    assert_eq!(host.pane_look(), crate::host::PaneLook::Cards);
+}
+
+#[test]
 fn the_fake_s_moved_panes_and_the_switcher_s_folders_are_the_app_s() {
     let mut host = FakeHost::new("acme/probe").with_capabilities(vec![
         Capability::WorkspaceWrite,

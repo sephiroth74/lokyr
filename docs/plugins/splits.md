@@ -6,7 +6,8 @@ A tab of several panes, side by side and one above another: the commands that sp
 
 ## The panes
 
-- **The dividers** between panes move with a drag; a double click shares the room half and half again.
+- **Each pane is a card** of rounded corners in a tab of more than one, the window's background between the cards; `look = "plain"` shows them edge to edge, a line between two, as before. A tab of one pane, and a zoomed pane, fill the window either way. · not released yet
+- **The dividers** between panes move with a drag, the gap between two cards or the line between two plain panes; a double click shares the room half and half again.
 - **The pane that has the keyboard** stands out: the others fade a little toward their background, as `dim-inactive` says.
 - **A new pane** starts its shell in the folder of the pane that it splits, as the shell tells it.
 - **A tab dragged onto a pane** splits that pane, the tab's panes taking the half where it fell, as the [`tabs`](tabs.md) plugin's drag does.
@@ -47,12 +48,14 @@ Its keys go in [`[plugins.splits]`](../CONFIGURATION.md#pluginssplits), each app
 
 | Key | Values | Default | What it does |
 |---|---|---|---|
+| `look` | `cards`, `plain` | `cards` | How the panes of a tab of more than one show: as cards, or edge to edge with a line between two · not released yet |
 | `dim-inactive` | from `0` to `1` | `0.15` | How much the panes that have not the keyboard fade into their background; `0` leaves them as they are |
-| `pane-titles` | `true`, `false` | `false` | Whether each pane shows its title across its top |
+| `pane-titles` | `true`, `false` | `false` | Whether each pane shows its title across its top, while `look` is `plain` |
 | `focus-follows-mouse` | `true`, `false` | `false` | Whether the keyboard goes to the pane that the pointer comes over, without a click |
 
 ```toml
 [plugins.splits]
+look = "plain"
 dim-inactive = 0.3
 pane-titles = true
 ```

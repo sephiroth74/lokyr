@@ -495,7 +495,8 @@ fn config(pairs: &[(&str, Data)]) -> Data {
 }
 
 #[test]
-fn the_config_fades_the_panes_and_has_the_keyboard_follow_the_pointer() {
+fn the_config_gives_the_panes_look_fades_them_and_has_the_keyboard_follow_the_pointer() {
+    use lokyr_plugin_sdk::host::PaneLook;
     // Of the defaults: a fade of 0.15, the keyboard where the clicks put it.
     let (host, _) = host();
     assert_eq!(host.pane_looks(), (0.15, false));
@@ -509,9 +510,17 @@ fn the_config_fades_the_panes_and_has_the_keyboard_follow_the_pointer() {
     let mut plugin = Splits::default();
     host.activate(&mut plugin).unwrap();
     assert_eq!(host.pane_looks(), (0.3, true));
-    host.set_config(config(&[("dim-inactive", Data::Integer(0))]));
+    assert_eq!(host.pane_look(), PaneLook::Cards);
+    host.set_config(config(&[
+        ("dim-inactive", Data::Integer(0)),
+        ("look", Data::Text("plain".to_owned())),
+    ]));
     host.deliver(&mut plugin).unwrap();
     assert_eq!(host.pane_looks(), (0.0, false));
+    assert_eq!(host.pane_look(), PaneLook::Plain);
+    host.set_config(config(&[]));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(host.pane_look(), PaneLook::Cards);
 }
 
 #[test]
@@ -522,9 +531,15 @@ fn each_pane_of_a_tab_of_splits_shows_its_title_while_the_config_asks() {
     let header = |host: &mut FakeHost, plugin: &mut Splits, pane| {
         host.render(plugin, &ViewId::PaneHeader(pane))
     };
-    // None by default.
+    // None by default, nor of cards, whose header is their own.
     assert_eq!(header(&mut host, &mut plugin, first), None);
     host.set_config(config(&[("pane-titles", Data::Boolean(true))]));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(header(&mut host, &mut plugin, first), None);
+    host.set_config(config(&[
+        ("look", Data::Text("plain".to_owned())),
+        ("pane-titles", Data::Boolean(true)),
+    ]));
     host.deliver(&mut plugin).unwrap();
     // Its title, faint but in the pane of the keyboard, the third; none of
     // a pane whose program set none.
@@ -559,7 +574,10 @@ fn each_pane_of_a_tab_of_splits_shows_its_title_while_the_config_asks() {
     );
     // A tab of one pane, or a zoomed one, has none.
     let (mut single, mut plugin) = self::host();
-    single.set_config(config(&[("pane-titles", Data::Boolean(true))]));
+    single.set_config(config(&[
+        ("look", Data::Text("plain".to_owned())),
+        ("pane-titles", Data::Boolean(true)),
+    ]));
     single.deliver(&mut plugin).unwrap();
     assert_eq!(header(&mut single, &mut plugin, PaneId(1)), None);
 }
@@ -573,7 +591,10 @@ fn the_guide_tells_every_key_of_the_schema_in_its_example_and_its_section() {
         .filter_map(|line| line.strip_prefix("    \"")?.split_once("\": {"))
         .map(|(key, _)| key)
         .collect();
-    assert_eq!(keys, ["dim-inactive", "pane-titles", "focus-follows-mouse"]);
+    assert_eq!(
+        keys,
+        ["look", "dim-inactive", "pane-titles", "focus-follows-mouse"]
+    );
     let example = guide
         .split_once("\n[plugins.splits]\n")
         .and_then(|(_, rest)| rest.split_once("```"))

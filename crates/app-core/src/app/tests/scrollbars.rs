@@ -544,7 +544,7 @@ fn a_search_s_matches_mark_the_bar_and_keep_it_shown() {
 #[test]
 fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     let mut config = Config::parse(
-        "[window]\nscrollbar = \"always\"\n[plugins.splits]\npane-titles = true\n",
+        "[window]\nscrollbar = \"always\"\n[plugins.splits]\nlook = \"plain\"\npane-titles = true\n",
         std::path::Path::new("config.toml"),
     )
     .unwrap();

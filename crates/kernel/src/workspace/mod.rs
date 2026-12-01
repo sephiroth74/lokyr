@@ -1335,20 +1335,22 @@ impl Workspace {
 
     /// Looks at the titles that the headers of `panes` show, their
     /// programs' or their folders and programs, as [`Pane::header_title`]
-    /// gives them, and tells `pane-changed` of each that changed since the
-    /// last look: as a title changes, and as the app finds the panes'
-    /// places after their output, a look at a pane's foreground of some
-    /// microseconds.
+    /// gives them, and at their labels, of [`Pane::label`], and tells
+    /// `pane-changed` of each that changed since the last look: as a title
+    /// changes, and as the app finds the panes' places after their output,
+    /// a look at a pane's foreground of some microseconds.
     pub fn look_at_headers(&mut self, panes: &[PaneId]) {
         for &id in panes {
             let Some(pane) = self.panes.get_mut(&id) else {
                 continue;
             };
             let header = pane.header_title(true);
-            if header == pane.header {
+            let label = pane.label();
+            if header == pane.header && label == pane.label {
                 continue;
             }
             pane.header = header;
+            pane.label = label;
             if let Some(owner) = self.tab_of.get(&id).copied() {
                 self.changed(WorkspaceEvent::PaneChanged {
                     pane: id.into(),

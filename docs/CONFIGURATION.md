@@ -233,6 +233,7 @@ control-tab = "recent"               # recent | order: what Control-Tab steps th
 reopen-seconds = 10                  # 0 to 86400: seconds a closed tab stays ready to reopen
 
 [plugins.splits]
+look = "cards"                       # cards | plain: each pane a card, or edge to edge
 dim-inactive = 0.15                  # 0 to 1: how much the panes without the keyboard fade
 pane-titles = false                  # true | false: each pane's title across its top
 focus-follows-mouse = false          # true | false: the keyboard goes to the pane under the pointer
@@ -2141,6 +2142,21 @@ How many seconds a tab that you close stays ready to come back with Shell › Re
 
 The panes of the built-in plugin `lokyr/splits`: how the panes of a tab of more than one show, and where the keyboard goes. Its commands split a pane, move between panes, resize, zoom and swap them, as [the keys of the defaults](#keys) tell.
 
+### `look`
+
+<sub>Platforms: macOS</sub>
+
+How the panes of a tab of more than one show.
+
+| Values | Default |
+|---|---|
+| `cards`, `plain` | `cards` |
+
+- `cards` shows each pane as a card of rounded corners, the window's background between the cards and round them, the card of the pane that has the keyboard standing out; the gap between two cards is the divider that a drag moves.
+- `plain` shows the panes edge to edge, a line between two, which a drag moves, and their titles where `pane-titles` asks for them.
+- A tab of one pane, and a zoomed pane, fill the window either way.
+- It applies at once, as you save the file.
+
 ### `dim-inactive`
 
 <sub>Platforms: macOS</sub>
@@ -2159,7 +2175,9 @@ How much the panes that have not the keyboard fade into their background, in a t
 
 <sub>Platforms: macOS</sub>
 
-Whether each pane of a tab of more than one shows its title across its top.
+<sub>Applies when `look` is `"plain"`</sub>
+
+Whether each pane of a tab of more than one shows its title across its top, while `look` is `plain`.
 
 | Values | Default |
 |---|---|

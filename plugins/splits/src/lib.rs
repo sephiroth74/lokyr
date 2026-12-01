@@ -19,7 +19,9 @@ use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
 };
 use lokyr_plugin_sdk::event::WorkspaceEvent;
-use lokyr_plugin_sdk::host::{Direction as Lie, Edge, MenuItem, MenuPlace, PaneId, Side, TabInfo};
+use lokyr_plugin_sdk::host::{
+    Direction as Lie, Edge, MenuItem, MenuPlace, PaneId, PaneLook, Side, TabInfo,
+};
 use lokyr_plugin_sdk::message::{Data, Event};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::ViewId;
@@ -212,6 +214,8 @@ pub struct Splits {
 /// Its config, as `[plugins.splits]` gives it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Settings {
+    /// How the panes of a tab of more than one show.
+    look: PaneLook,
     /// How much the panes that have not the keyboard fade, from 0 to 1.
     dim: f32,
     /// Whether each pane of a tab of more than one shows its title.
@@ -223,6 +227,7 @@ struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            look: PaneLook::Cards,
             dim: 0.15,
             titles: false,
             follows: false,
@@ -244,6 +249,12 @@ impl Settings {
             _ => settings.dim,
         }
         .clamp(0.0, 1.0);
+        if let Some(Data::Text(look)) = config.get("look") {
+            settings.look = match look.as_str() {
+                "plain" => PaneLook::Plain,
+                _ => PaneLook::Cards,
+            };
+        }
         let flag = |name: &str| matches!(config.get(name), Some(Data::Boolean(true)));
         settings.titles = flag("pane-titles");
         settings.follows = flag("focus-follows-mouse");
@@ -444,20 +455,21 @@ impl Plugin for Splits {
 }
 
 impl Splits {
-    /// Takes its section of the config, and gives the host the panes' fade
-    /// and the keyboard's following the pointer.
+    /// Takes its section of the config, and gives the host the panes'
+    /// look, their fade and the keyboard's following the pointer.
     fn configure(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
         self.settings = Settings::of(&cx.config()?);
+        cx.set_pane_look(self.settings.look)?;
         cx.set_inactive_dim(self.settings.dim)?;
         cx.set_focus_follows_mouse(self.settings.follows)
     }
 
-    /// The header of `pane`, while the config shows the titles and its tab
-    /// shows more than one pane: its title, in its middle, of the text's
-    /// color in the pane that has the keyboard, of the secondary text's in
-    /// the others, over the bar's background.
+    /// The header of `pane`, while the config shows the titles of plain
+    /// panes and its tab shows more than one pane: its title, in its
+    /// middle, of the text's color in the pane that has the keyboard, of
+    /// the secondary text's in the others, over the bar's background.
     fn header(&self, cx: &mut Cx<'_>, pane: PaneId) -> Option<Node> {
-        if !self.settings.titles {
+        if !self.settings.titles || self.settings.look != PaneLook::Plain {
             return None;
         }
         let tab = tab_of(cx, pane)?;
