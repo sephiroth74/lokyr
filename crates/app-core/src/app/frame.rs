@@ -1563,6 +1563,11 @@ impl<B: Backend> App<B> {
             items.extend(rings(&broadcasting, false, tokens.get("broadcast.ring")));
             items.extend(rings(&waiting, false, tokens.get("progress.paused")));
         } else {
+            // The half of a card that a tab dragged over it lights up,
+            // within its corners.
+            if let (Some(half), Some(color)) = (lit, tokens.get("pane.drop")) {
+                card_edges.push(Item::Rect { rect: half, color });
+            }
             card_edges.push(lokyr_ui_core::cards::edges(&cards, card_look, size.scale));
             let along = |rooms: &[(PaneId, Rect)], color: Option<Color>| {
                 let color = color?;
@@ -1629,8 +1634,11 @@ impl<B: Backend> App<B> {
                 items.extend(rings(&own, true, tokens.get("progress.paused")));
             }
         }
-        // The half of a pane that a tab dragged over it lights up.
-        if let (Some(half), Some(color)) = (lit, tokens.get("pane.drop")) {
+        // The half of a pane that a tab dragged over it lights up, of a tab
+        // of no cards.
+        if let (Some(half), Some(color)) =
+            (lit.filter(|_| cards.is_empty()), tokens.get("pane.drop"))
+        {
             items.push(Item::Rect { rect: half, color });
         }
         // The progresses' fills, which the window server draws where it

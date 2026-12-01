@@ -828,6 +828,35 @@ fn a_tab_of_two_three_and_four_panes_shows_them_as_cards_and_of_one_or_zoomed_ed
 }
 
 #[test]
+fn a_press_in_a_card_s_padding_gives_its_pane_the_keyboard() {
+    let mut config = unpadded();
+    config.window.padding_x = 6.0.try_into().unwrap();
+    config.window.padding_y = 6.0.try_into().unwrap();
+    let (mut fake, mut app, window, a, b) = two_panes_of(config, echoing("a"), &echoing("b"), true);
+    let none = Modifiers::NONE;
+    let scale = fake.window(window).unwrap().size.scale;
+    let state = &app.windows[&window];
+    let card = state.cards.iter().find(|&&(pane, _)| pane == b).unwrap().1;
+    // In the second card's padding at its left, past its grid.
+    let point = Point {
+        x: (f64::from(card.x) + 2.0 * scale) / scale,
+        y: (f64::from(card.y) + f64::from(card.height) / 2.0) / scale,
+    };
+    assert_eq!(app.focused(window), Some(a));
+    assert_eq!(app.pane_at(&fake, window, point), None);
+    assert_eq!(app.card_at(&fake, window, point), Some(b));
+    fake.send(&mut app, window, click(true, point, none, 1));
+    fake.send(&mut app, window, click(false, point, none, 1));
+    assert_eq!(app.focused(window), Some(b));
+    // In the gap: none.
+    let gap = Point {
+        x: (f64::from(card.x) - scale) / scale,
+        ..point
+    };
+    assert_eq!(app.card_at(&fake, window, gap), None);
+}
+
+#[test]
 fn a_divider_s_drag_moves_its_split_and_a_double_click_shares_it_in_half() {
     use lokyr_platform_core::PointerShape;
 
@@ -836,11 +865,14 @@ fn a_divider_s_drag_moves_its_split_and_a_double_click_shares_it_in_half() {
     let start = divider_middle(&fake, &app, window);
     let before = top_share(&app, window);
     let held = |fake: &Fake| fake.window(window).unwrap().held_pointer;
-    // A point beside the line, within its grab area.
+    // A point beside the line's middle, within its grab area: in the gap
+    // between the two cards, of neither.
     let grabbed = Point {
         x: start.x + 2.0,
         ..start
     };
+    assert_eq!(app.pane_at(&fake, window, grabbed), None);
+    assert_eq!(app.card_at(&fake, window, grabbed), None);
     fake.send(&mut app, window, click(true, grabbed, none, 1));
     assert_eq!(held(&fake), Some(PointerShape::ResizeColumn));
     let further = Point {
