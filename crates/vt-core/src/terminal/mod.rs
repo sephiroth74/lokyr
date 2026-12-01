@@ -19,6 +19,7 @@ mod gutter;
 mod images;
 mod keyboard;
 mod kitty;
+mod line_ends;
 mod marks;
 mod matches;
 mod modes;
@@ -576,6 +577,12 @@ pub struct Terminal {
     decorations: Vec<decorations::Decoration>,
     /// The gutter's marks that the embedder laid.
     gutter: Vec<gutter::Laid>,
+    /// Whether it notes the ends of the lines that line feeds end, as an
+    /// embedder asks, which RIS keeps.
+    noting_line_ends: bool,
+    /// The ends noted since the embedder last took them, each a pin of the
+    /// line's last row.
+    line_ends: Vec<selection::CellPin>,
     /// The folds of the primary screen, in their rows' order.
     folds: Vec<folds::Fold>,
     /// Whether the snapshot pins the prompt rows of the block whose output
@@ -722,6 +729,8 @@ impl Terminal {
             held_cursor: None,
             decorations: Vec::new(),
             gutter: Vec::new(),
+            noting_line_ends: false,
+            line_ends: Vec::new(),
             folds: Vec::new(),
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
@@ -788,16 +797,6 @@ impl Terminal {
             &self.alternate.rows
         } else {
             &self.primary.rows
-        }
-    }
-
-    /// The cursor of the alternate screen, or of the primary one, whichever
-    /// is active.
-    pub fn cursor_of(&self, alternate: bool) -> Cursor {
-        if alternate {
-            self.alternate.cursor
-        } else {
-            self.primary.cursor
         }
     }
 

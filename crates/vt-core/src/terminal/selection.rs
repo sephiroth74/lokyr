@@ -859,6 +859,19 @@ impl Terminal {
         self.screen().rows.pin_position(pin.pin)
     }
 
+    /// The screen of `pin`'s cell, the alternate one or not, and the index
+    /// of its row in that screen's list, whichever is active, if the cell
+    /// is still there.
+    pub(super) fn pin_index_of(&self, pin: &CellPin) -> Option<(bool, usize)> {
+        let rows = if pin.alternate {
+            &self.alternate.rows
+        } else {
+            &self.primary.rows
+        };
+        let position = rows.pin_position(pin.pin)?;
+        Some((pin.alternate, rows.row_index(position.page, position.row)?))
+    }
+
     /// Whether `pin`'s cell left its screen's list, or the pin was let go.
     pub(super) fn is_lost(&self, pin: &CellPin) -> bool {
         let rows = if pin.alternate {

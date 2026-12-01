@@ -55,6 +55,7 @@ impl Terminal {
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {
         self.moved();
+        self.note_line_end();
         self.index();
         if self.input.newline {
             self.carriage_return();

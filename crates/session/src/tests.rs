@@ -1065,23 +1065,50 @@ fn matched_by(session: &Session, end: &str) -> Vec<TriggerMatch> {
 }
 
 #[test]
-fn a_line_is_matched_once_as_it_completes() {
-    // A line written again in place, once matched, and a line that never
-    // ends, are not matched again, nor at all; a pause between, as a line
-    // written over within the same slice is matched as the slice leaves it.
-    let script = r"printf 'error: one\nok\n'; sleep 0.3; printf '\033[2Aerror: two\n\n'; printf 'done\n'; printf 'error: unended'; sleep 5";
+fn a_line_is_matched_as_a_line_feed_ends_it_again_of_other_text_alone() {
+    // A line ended again in place of other text is matched again, of the
+    // same text not, and a line that never ends not at all; pauses between,
+    // as a line written over within the same slice is matched as the slice
+    // leaves it.
+    let script = r"printf 'error: one\nok\n'; sleep 0.3; printf '\033[2Aerror: two\n\n'; sleep 0.3; printf '\033[2Aerror: two\n\n'; printf 'done\n'; printf 'error: unended'; sleep 5";
     let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
     let found = matched_by(&session, "unended");
-    assert_eq!(found.len(), 1, "{found:?}");
-    let found = &found[0];
+    let groups: Vec<&[Option<String>]> = found.iter().map(|found| &found.groups[..]).collect();
+    assert_eq!(
+        groups,
+        [&[Some("one".to_owned())][..], &[Some("two".to_owned())][..]],
+        "{found:?}"
+    );
+    let found = &found[1];
     assert_eq!((found.trigger, found.alternate), (0, false));
-    assert_eq!(found.groups, [Some("one".to_owned())]);
+    assert_eq!(found.line, "error: two");
     let terminal = session.lock();
     assert_eq!(found.epoch, terminal.origin().epoch);
     // The first row, from its first column to the match's last.
     let first = terminal.row_number(0);
     assert_eq!((found.start, found.end), ((0, first), (9, first)));
-    assert!(terminal.row_text(0).starts_with("error: two"));
+}
+
+#[test]
+fn the_lines_of_a_scroll_region_and_after_a_clear_are_matched() {
+    // A region of the screen's top rows, as a program of a status line at
+    // the bottom keeps: its lines end at the region's bottom, each, as long
+    // as the region holds them until the slice's end.
+    let script = r"printf '\033[1;8r\033[8;1H'; for n in 1 2 3 4 5 6; do echo error: $n; done; printf '\033[r'; read go; echo error: after; echo end; sleep 5";
+    let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
+    wait_for(&session, "the region's lines", |terminal| {
+        shows(terminal, "error: 6")
+    });
+    let mut found = session.take_trigger_matches();
+    // As the prompt goes to the top, the lines after are matched.
+    session.lock().clear_to_prompt();
+    session.write(b"\r".to_vec());
+    found.extend(matched_by(&session, "end"));
+    let groups: Vec<String> = found
+        .iter()
+        .filter_map(|found| found.groups[0].clone())
+        .collect();
+    assert_eq!(groups, ["1", "2", "3", "4", "5", "6", "after"]);
 }
 
 #[test]

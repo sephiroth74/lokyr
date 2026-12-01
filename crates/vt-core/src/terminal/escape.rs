@@ -35,11 +35,13 @@ impl Terminal {
             // IND: down a row, as LF.
             ([], b'D') => {
                 self.moved();
+                self.note_line_end();
                 self.index();
             }
             // NEL: to the start of the next row, indexing first as xterm
             // does, which matters right of the right margin.
             ([], b'E') => {
+                self.note_line_end();
                 self.index();
                 self.carriage_return();
             }
@@ -211,6 +213,7 @@ impl Terminal {
         let (sticky_prompts, sticky_while_running) =
             (self.sticky_prompts, self.sticky_while_running);
         let block_spacing = self.block_spacing;
+        let noting_line_ends = self.noting_line_ends;
         let working_directory = self.working_directory.take();
         // The commands go, and the next one's id follows the last's.
         let last_command = self.forget_commands();
@@ -244,6 +247,7 @@ impl Terminal {
         self.given_cols = given_cols;
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         self.block_spacing = block_spacing;
+        self.noting_line_ends = noting_line_ends;
         self.synchronized_updates = updates;
         self.working_directory = working_directory;
         self.commands.last = last_command;

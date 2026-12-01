@@ -1862,7 +1862,7 @@ pattern = 'error(\[E\d+\])?:'
 action = "highlight"
 ```
 
-- **A line** is matched once, as the cursor goes past it to the next: a line that wraps is one line, of its first 4096 characters. A line that a program writes again in place is not matched again, nor a line that has not ended yet, as a prompt that waits for you. Lines that come in a burst are matched as the burst leaves them.
+- **A line** is matched as a line feed ends it: a line that wraps is one line, of its first 4096 characters. A line that a program ends again in place of other text is matched again, of the same text not, as a status that it draws again; a line that has not ended yet is not matched, as a prompt that waits for you. Lines that come in a burst are matched as the burst leaves them, and those that a program's scroll region drops within the burst not at all.
 - **Each trigger** matches on its own: two triggers can match the same text, and each does what it says; of two highlights, the one whose name comes first draws over the other.
 - **The screen of a program** such as vim or less is matched too, from its first row each time it shows.
 - **A wrong trigger**, of a pattern that does not compile, a key that it lacks or has wrong, is ignored alone, the others hold; the notice's card tells it at its line.
