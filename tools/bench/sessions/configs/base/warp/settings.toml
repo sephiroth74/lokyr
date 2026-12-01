@@ -1,6 +1,6 @@
 # Warp's base config for the sessions, in a home of its own
 # (`/tmp/lokyr/ttybench/home/warp/.warp`, `HOME` of its launch), so that the
-# user's settings stay as they are: Menlo at 13 points, 120 × 40 cells, no
+# home's own settings stay as they are: Menlo at 13 points, 120 × 40 cells, no
 # ligatures, a cursor that doesn't blink, an opaque window, a terminal's
 # session rather than an agent's, no session restored, no question at a
 # quit, no update.

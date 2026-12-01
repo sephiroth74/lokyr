@@ -12,7 +12,7 @@
 # own, `home/warp`, of `configs/base/warp/settings.toml`. Each copy of Lokyr
 # keeps its state and its installed plugins in a folder of its own,
 # `LOKYR_DATA_HOME`, of an empty store, which `just bench-prepare` makes anew;
-# a copy before 1.6.1 reads that variable not, and keeps the user's.
+# a copy before 1.6.1 reads that variable not, and keeps the home's.
 
 [terminals.lokyr-a]
 app = "/tmp/lokyr/ttybench/a/Lokyr.app"
