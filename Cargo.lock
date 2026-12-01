@@ -2503,7 +2503,7 @@ dependencies = [
 name = "sleip-cli"
 version = "1.6.2"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "fluent-syntax",
  "lokyr-pkg-model",
  "lokyr-plugin-host-luau",
@@ -2524,7 +2524,7 @@ dependencies = [
 name = "sleip-index"
 version = "1.6.2"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "ed25519-dalek",
  "getrandom 0.4.3",
  "lokyr-pkg-model",

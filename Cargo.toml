@@ -103,7 +103,7 @@ tar = { version = "0.4.46", default-features = false }
 # ed25519, its keys and signatures written in base64, a key made of the
 # system's randomness.
 ed25519-dalek = "3.0.0"
-base64 = "0.22.1"
+base64 = "0.23.1"
 getrandom = "0.4.3"
 # Sleip's requests of the registry, over HTTPS: rustls of ring, the system's
 # trust store through the platform's verifier, no list of roots of its own.
