@@ -4,7 +4,7 @@
 use super::folds::{FoldMark, ShownRow, ViewMap};
 use super::{
     BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterMark, Highlighted, InputModes,
-    KeyboardFlags, Origin, Selected, Terminal, ViewRow,
+    KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal, ViewRow,
 };
 use crate::page::{Cell, Content, ListRow, Page, RowFlag, Style, StyleId};
 
@@ -506,6 +506,13 @@ impl Terminal {
         self.sticky_prompts = on;
     }
 
+    /// Whether the prompt rows that [`Terminal::set_sticky_prompts`] pins
+    /// stay while the block's command runs and the view shows the screen,
+    /// where its program draws.
+    pub fn set_sticky_while_running(&mut self, mode: StickyWhileRunning) {
+        self.sticky_while_running = mode;
+    }
+
     /// Brings `snapshot` up to date with the view, and returns how many
     /// rows it copied: those that changed since the last update, as the
     /// rows mark it, those of the screen and those that left it for the
@@ -768,12 +775,19 @@ impl Terminal {
                             .flatten()
                             .next()
                     });
-                // The command that runs, of no command after it, that drew
-                // at the screen's top, as a pager or a remote shell's
-                // `clear` does: nothing pinned over it while the view shows
-                // the screen. Its lines that scroll past its prompt, as a
-                // build's, keep its prompt rows pinned.
-                if next.is_none() && self.viewport_offset() == 0 && self.drew_at_top {
+                // The command that runs, of no command after it, while the
+                // view shows the screen: of `Auto`, nothing pinned over it
+                // once it drew at the screen's top, as a pager or a remote
+                // shell's `clear` does, its lines that scroll past its
+                // prompt, as a build's, keeping its prompt rows pinned; of
+                // `Never`, nothing pinned while it runs; of `Always`, its
+                // prompt rows over what it draws too.
+                let hidden = match self.sticky_while_running {
+                    StickyWhileRunning::Auto => self.drew_at_top,
+                    StickyWhileRunning::Always => false,
+                    StickyWhileRunning::Never => true,
+                };
+                if next.is_none() && self.viewport_offset() == 0 && hidden {
                     return None;
                 }
                 next.map_or(i64::MAX, |(_, row)| row - 1)

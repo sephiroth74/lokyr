@@ -568,6 +568,7 @@ export type BlockLooks = {
     failed_tint: boolean?,
     prompt_rows: boolean?,
     spacing: boolean?,
+    header_while_running: HeaderWhileRunning?,
 }
 
 export type Border = {
@@ -755,6 +756,11 @@ export type GroupInfo = {
     folded: boolean?,
     tabs: { TabId },
 }
+
+export type HeaderWhileRunning =
+    | "auto"
+    | "always"
+    | "never"
 
 export type Hover = {
     background: Token?,

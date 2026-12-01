@@ -16,7 +16,7 @@ Scroll up into the numbers. The prompt and `seq 1 500` stay at the top of the pa
 
 ## What it gives you
 
-- **The command you are reading**: as soon as the first row of a block's prompt scrolls above the view, the block's prompt rows stay pinned at the pane's top, over the rows that scroll under them: its prompt and its command line as your shell drew them, three rows at most, with a thin line under them. When the block's last rows reach the top, the next block pushes them up, so that they never cover its prompt. While a command still runs, its rows pin too as its output scrolls past its prompt, such as a build's. When the command draws at the top of the screen, as a pager, `watch` or a remote shell's `clear` does, nothing is pinned while you are at the bottom of the pane, so that what it draws stays in sight; its rows pin as you scroll up into its output · Since 1.4.
+- **The command you are reading**: as soon as the first row of a block's prompt scrolls above the view, the block's prompt rows stay pinned at the pane's top, over the rows that scroll under them: its prompt and its command line as your shell drew them, three rows at most, with a thin line under them. When the block's last rows reach the top, the next block pushes them up, so that they never cover its prompt. While a command still runs, its rows pin too as its output scrolls past its prompt, such as a build's. When the command draws at the top of the screen, as a pager, `watch` or a remote shell's `clear` does, nothing is pinned while you are at the bottom of the pane, so that what it draws stays in sight; its rows pin as you scroll up into its output · Since 1.4. You can keep them pinned over what it draws, or hide them while any command runs, with [`header-while-running`](#keep-the-header-while-a-command-runs) · not released yet.
 - **The block's start**: a click on the pinned rows scrolls the command's prompt to the top of the pane.
 - **A pill instead**: with `header = "pill"`, the command line shows in a pill on a thin line across the pane's top, as the [command header](plugins/command-header.md) shows it. A click on the pill goes to the prompt, and an arrow beside it goes to the end of the output, with its last row at the bottom of the pane, or, for a command that is still running, to the bottom of the screen, which the view then follows as the output grows.
 - **The command as you typed it**: zsh, and fish 4 or later, report the command line itself, so a right prompt on its row, such as zsh's `RPROMPT`, stays out of the pill.
@@ -145,6 +145,21 @@ The changes apply as you save the file, to a header that shows too.
 > [!TIP]
 > If you changed the command header's look before Blocks came, move its keys from `[plugins.command-header]` to `[plugins.blocks]`: the command header's keys apply only while Blocks is off.
 
+### Keep the header while a command runs
+
+While a command runs and you are at the bottom of the pane, its prompt rows stay pinned as its output scrolls, such as a build's, and go when the program draws at the top of the screen, such as a pager. To choose otherwise:
+
+```toml
+[plugins.blocks]
+header-while-running = "always"    # auto | always | never
+```
+
+- `auto`, the default, keeps them as the output scrolls and hides them over what the program draws at the top.
+- `always` keeps them over what the program draws at the top too. Its top rows then sit under the header.
+- `never` hides them while the command runs, until it ends or you scroll back into its output.
+
+It applies as you save the file · not released yet.
+
 ## Turn blocks on
 
 Blocks is off by default, and Lokyr shows the plain [command header](plugins/command-header.md) in its place: the same pill, without the arrow, whose keys are in [`[plugins.command-header]`](CONFIGURATION.md#pluginscommand-header). To turn Blocks on:
@@ -159,6 +174,7 @@ You can also turn on the **Enabled** switch at the top of the Blocks section of 
 ## Settings
 
 - [`header`](CONFIGURATION.md#header): the block's prompt rows pinned at the pane's top, or a pill of its command line · Since 1.4.
+- [`header-while-running`](CONFIGURATION.md#header-while-running): whether the prompt rows stay while a command runs · not released yet.
 - [`background`, `text`, `border`, `line` and `hover`](CONFIGURATION.md#background-text-border-line-hover-1): the theme's tokens of the pill's background, its text, its border, the line across the pane, and the color under the pointer.
 - [`font-size`](CONFIGURATION.md#font-size-2) and [`font-weight`](CONFIGURATION.md#font-weight-1): the text's size and weight, in the terminal's font.
 - [`padding-x` and `padding-y`](CONFIGURATION.md#padding-x-padding-y-2): the room around the text in the pill.

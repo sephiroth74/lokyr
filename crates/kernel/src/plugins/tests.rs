@@ -928,6 +928,7 @@ fn the_blocks_looks_are_each_that_an_active_plugin_asks_for() {
                         failed_tint: false,
                         prompt_rows: false,
                         spacing: false,
+                        header_while_running: host::HeaderWhileRunning::Auto,
                     })
                 },
                 |_, _, _| Ok(()),
@@ -957,6 +958,7 @@ fn the_blocks_looks_are_each_that_an_active_plugin_asks_for() {
         failed_tint: false,
         prompt_rows: false,
         spacing: false,
+        header_while_running: host::HeaderWhileRunning::Auto,
     };
     assert_eq!(plugins.block_looks(), dividing);
     // A call that fails gives up its writes, and its plugin goes with its

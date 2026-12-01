@@ -14,7 +14,7 @@ use lokyr_vt_core::page::{Rgb, Scrollback};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
     self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, RowCells, Scroll, Selected,
-    SelectionShape, SelectionUnit, Snapshot, Terminal, WORD_SEPARATORS,
+    SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning, Terminal, WORD_SEPARATORS,
 };
 use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
@@ -253,6 +253,9 @@ pub struct Pane {
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
+    /// Whether they stay while the block's command runs, as the app asked
+    /// last.
+    sticky_while_running: StickyWhileRunning,
     /// Whether its terminal puts a blank row before each prompt that
     /// follows a command that ended, as the last ask said.
     block_spacing: bool,
@@ -432,6 +435,7 @@ impl Pane {
             slices: 0,
             told_viewport: None,
             sticky_prompts: false,
+            sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
             command_started: None,
             commands_told: false,
@@ -664,6 +668,20 @@ impl Pane {
         if let Some(session) = &self.session {
             session.lock().set_sticky_prompts(on);
             self.sticky_prompts = on;
+        }
+    }
+
+    /// Has its terminal keep the prompt rows that it pins while their
+    /// block's command runs as `mode` says, as
+    /// [`Terminal::set_sticky_while_running`] does: of the terminal's lock
+    /// only as the ask changes.
+    pub fn set_sticky_while_running(&mut self, mode: StickyWhileRunning) {
+        if self.sticky_while_running == mode {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.lock().set_sticky_while_running(mode);
+            self.sticky_while_running = mode;
         }
     }
 

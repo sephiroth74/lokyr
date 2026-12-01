@@ -436,6 +436,7 @@ fn blocks(light: bool) -> Vec<Scene> {
                 failed_tint: true,
                 prompt_rows: false,
                 spacing: false,
+                header_while_running: lokyr_plugin_sdk::host::HeaderWhileRunning::Auto,
             },
             light,
         )),
@@ -1815,6 +1816,7 @@ fn draw_scrolled(
         failed_tint: true,
         prompt_rows: false,
         spacing: false,
+        header_while_running: lokyr_plugin_sdk::host::HeaderWhileRunning::Auto,
     };
     let scale = f64::from(drawing.font.scale());
     let mut shapes = cells::block_shapes(

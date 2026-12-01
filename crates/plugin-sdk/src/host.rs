@@ -1158,11 +1158,32 @@ pub struct BlockLooks {
     /// look goes.
     #[serde(default)]
     pub spacing: bool,
+    /// While a block's command runs and the view shows the screen, whether
+    /// its prompt rows stay pinned, of `prompt_rows`.
+    #[serde(default)]
+    pub header_while_running: HeaderWhileRunning,
+}
+
+/// Whether a running command's prompt rows stay pinned at the view's top
+/// while the view shows the screen, where its program draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeaderWhileRunning {
+    /// They stay as its output scrolls past its prompt, as a build's, and
+    /// go once its program draws at the screen's top, under them, as a
+    /// pager or a remote shell's `clear` does.
+    #[default]
+    Auto,
+    /// They stay, over what its program draws at the screen's top too.
+    Always,
+    /// They go while it runs.
+    Never,
 }
 
 impl BlockLooks {
     /// The looks of `self` and of `other` together, as several plugins ask
-    /// for them.
+    /// for them: of the header while a command runs, `other`'s where it is
+    /// not the default.
     #[must_use]
     pub fn with(self, other: Self) -> Self {
         Self {
@@ -1171,6 +1192,11 @@ impl BlockLooks {
             failed_tint: self.failed_tint || other.failed_tint,
             prompt_rows: self.prompt_rows || other.prompt_rows,
             spacing: self.spacing || other.spacing,
+            header_while_running: if other.header_while_running == HeaderWhileRunning::Auto {
+                self.header_while_running
+            } else {
+                other.header_while_running
+            },
         }
     }
 }

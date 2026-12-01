@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- Blocks' `header-while-running` chooses whether a block's prompt rows stay pinned at the pane's top while its command runs: as its output scrolls but not over what it draws at the top of the screen, the default; always, over what a pager draws too; or never, until the command ends.
+
 ### Changed
 
 - Plugins run on Luau 0.748, of its own fixes, and `sleip check` checks their types with the same Luau.

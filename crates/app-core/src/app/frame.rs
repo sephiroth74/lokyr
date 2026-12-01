@@ -9,7 +9,7 @@ use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
 use lokyr_kernel::plugins;
-use lokyr_kernel::plugins::host::BarPlace;
+use lokyr_kernel::plugins::host::{BarPlace, HeaderWhileRunning};
 use lokyr_kernel::workspace::{self, Direction, Grid, Layout, Pane, PaneId};
 use lokyr_platform_core::{
     Appearance, Backdrop, Blink as PlatformBlink, ContentRect, Easing, Layer, LayerPlace, Platform,
@@ -26,7 +26,7 @@ use lokyr_ui_core::pane::{CursorLook, TextLook};
 use lokyr_ui_core::theme::Variant;
 use lokyr_ui_core::theme::{MatchColors, SelectionColors};
 use lokyr_ui_core::{cursor, pane as cells};
-use lokyr_vt_core::terminal::MouseTracking;
+use lokyr_vt_core::terminal::{MouseTracking, StickyWhileRunning};
 
 use super::access;
 use super::chrome;
@@ -696,6 +696,11 @@ impl<B: Backend> App<B> {
         // as they show.
         let looks = self.plugins.block_looks();
         let sticky = looks.prompt_rows;
+        let while_running = match looks.header_while_running {
+            HeaderWhileRunning::Auto => StickyWhileRunning::Auto,
+            HeaderWhileRunning::Always => StickyWhileRunning::Always,
+            HeaderWhileRunning::Never => StickyWhileRunning::Never,
+        };
         for pane in self.workspace.panes_mut() {
             pane.set_block_spacing(looks.spacing);
         }
@@ -716,6 +721,7 @@ impl<B: Backend> App<B> {
             };
             if view.pane != active {
                 pane.set_sticky_prompts(sticky);
+                pane.set_sticky_while_running(while_running);
                 let share = pane.snapshot().fraction();
                 let updated = pane.update();
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
@@ -744,6 +750,7 @@ impl<B: Backend> App<B> {
         }
         // Output starts the cursor blinking again, on, as a key does.
         pane.set_sticky_prompts(sticky);
+        pane.set_sticky_while_running(while_running);
         let share = pane.snapshot().fraction();
         let output = pane.update();
         self.pointer_shifted |= shifted_under(self.pointer_told, active, pane, share);

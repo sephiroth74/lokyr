@@ -3,7 +3,7 @@
 
 use crate::page::{Content, Scrollback};
 use crate::parser::Parser;
-use crate::terminal::{Options, Scroll, Snapshot, Terminal};
+use crate::terminal::{Options, Scroll, Snapshot, StickyWhileRunning, Terminal};
 
 fn feed(terminal: &mut Terminal, text: &str) {
     Parser::new().advance(terminal, text.as_bytes());
@@ -323,6 +323,57 @@ fn a_running_command_s_lines_that_scroll_keep_its_rows_pinned_at_the_screen() {
     // The alternate screen's drawing at its top is not the primary's.
     feed(&mut terminal, "\x1b[?1049h\x1b[H\x1b[2Jvim\x1b[?1049l");
     assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ make"]);
+}
+
+#[test]
+fn while_a_command_runs_its_rows_pin_as_the_mode_says() {
+    let options = Options {
+        scrollback: Scrollback {
+            limit: 1 << 30,
+            budget: None,
+        },
+        ..Options::default()
+    };
+    // A build whose lines scroll past its prompt, and a pager that draws at
+    // the screen's top, each running at the screen.
+    let build = |terminal: &mut Terminal| {
+        feed(
+            terminal,
+            "\x1b]133;A\x07$ \x1b]133;B\x07cargo build\r\n\x1b]133;C\x07",
+        );
+        for n in 1..=30 {
+            feed(terminal, &format!("Compiling crate{n}\r\n"));
+        }
+    };
+    let pager = |terminal: &mut Terminal| {
+        feed(
+            terminal,
+            "\x1b]133;A\x07$ \x1b]133;B\x07git log\r\n\x1b]133;C\x07",
+        );
+        for n in 1..=30 {
+            feed(terminal, &format!("commit {n}\r\n"));
+        }
+        feed(terminal, "\x1b[H\x1b[2Jcommit 1\r\nAuthor\r\n");
+    };
+    let build_rows: &[&str] = &["$ cargo build"];
+    let pager_rows: &[&str] = &["$ git log"];
+    for (mode, builds, pages) in [
+        (StickyWhileRunning::Auto, build_rows, &[][..]),
+        (StickyWhileRunning::Always, build_rows, pager_rows),
+        (StickyWhileRunning::Never, &[][..], &[][..]),
+    ] {
+        for (run, running) in [(&build as &dyn Fn(&mut Terminal), builds), (&pager, pages)] {
+            let mut terminal = Terminal::new(40, 10, options.clone());
+            run(&mut terminal);
+            terminal.set_sticky_prompts(true);
+            terminal.set_sticky_while_running(mode);
+            let mut snapshot = Snapshot::default();
+            assert_eq!(pinned(&mut terminal, &mut snapshot), running, "{mode:?}");
+            // Ended, every mode pins its rows.
+            feed(&mut terminal, "\x1b]133;D;0\x07");
+            assert_eq!(pinned(&mut terminal, &mut snapshot).len(), 1, "{mode:?}");
+        }
+    }
 }
 
 #[test]
