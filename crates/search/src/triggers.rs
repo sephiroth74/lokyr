@@ -155,3 +155,47 @@ fn counts(text: &Text<'_>, found: &Range<usize>) -> bool {
         && text.cell_at(found.start).is_some()
         && (found.end == text.bytes.len() || text.cell_at(found.end).is_some())
 }
+
+/// The matches of `triggers` in `text`, as [`crate::match_text`] tells.
+pub(crate) fn match_text(
+    text: &[u8],
+    cols: u16,
+    triggers: &Triggers,
+    most: usize,
+) -> Vec<TriggerMatch> {
+    let mut found = Vec::new();
+    let text = &text[..text.len().min(MOST_CHARS)];
+    let text = &text[..text
+        .iter()
+        .rposition(|&byte| byte != b' ')
+        .map_or(0, |at| at + 1)];
+    if most == 0 || cols == 0 || !triggers.any(text) {
+        return found;
+    }
+    // A byte a cell, from the line's first.
+    let starts: Vec<u32> = (0..u32::try_from(text.len()).unwrap_or(u32::MAX)).collect();
+    let cols = usize::from(cols);
+    // Within the line's cols, a column fits in a u16.
+    let place = |offset: usize| (offset / cols, (offset % cols) as u16);
+    let line: String = String::from_utf8_lossy(text)
+        .chars()
+        .take(MOST_GROUP_CHARS)
+        .collect();
+    triggers.each(
+        &Text {
+            bytes: text,
+            starts: &starts,
+        },
+        |trigger, range, groups| {
+            found.push(TriggerMatch {
+                trigger,
+                start: place(range.start),
+                end: place(range.end - 1),
+                groups,
+                line: line.clone(),
+            });
+            found.len() < most
+        },
+    );
+    found
+}

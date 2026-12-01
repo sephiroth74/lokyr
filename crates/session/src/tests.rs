@@ -1058,10 +1058,21 @@ fn triggered(script: &str, cols: u16, triggers: Option<Arc<Triggers>>) -> Sessio
 
 /// The triggers' matches of `session` once the screen shows `end`, the
 /// program's last line, which no trigger matches: those of every line
-/// before it.
+/// before it, which the matcher's thread may hand on a moment after,
+/// taken until none came for a while.
 fn matched_by(session: &Session, end: &str) -> Vec<TriggerMatch> {
     wait_for(session, end, |terminal| shows(terminal, end));
-    session.take_trigger_matches()
+    let mut found = session.take_trigger_matches();
+    let mut quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(200) {
+        thread::sleep(Duration::from_millis(10));
+        let more = session.take_trigger_matches();
+        if !more.is_empty() {
+            found.extend(more);
+            quiet = Instant::now();
+        }
+    }
+    found
 }
 
 #[test]
@@ -1176,4 +1187,35 @@ fn the_alternate_screen_s_lines_are_matched_from_its_first_row() {
             (true, Some("alternate".to_owned()))
         ]
     );
+}
+
+#[test]
+fn the_lines_that_stream_at_the_bottom_are_matched_of_their_texts_at_their_rows() {
+    // A screen of 5 rows, full: the lines after scroll it, each on a row
+    // that the scroll left blank, of colors and a line that wraps.
+    let script = r"for n in 1 2 3 4 5 6 7 8; do echo $n; done; printf '\033[31merror\033[0m: fast\n'; printf '%s error: wrapped\n' 0123456789012345678; echo end; sleep 5";
+    let mut options = sh(script);
+    options.pty.size.cols = 20;
+    options.pty.size.rows = 5;
+    options.triggers = triggers(&["error: (\\w+)"]);
+    let session = Session::spawn(&options, || {}).unwrap();
+    let found = matched_by(&session, "end");
+    let groups: Vec<Option<String>> = found.iter().map(|found| found.groups[0].clone()).collect();
+    assert_eq!(
+        groups,
+        [Some("fast".to_owned()), Some("wrapped".to_owned())]
+    );
+    // Each match at its row and columns, as the cells read now.
+    let terminal = session.lock();
+    for found in &found {
+        let rows = usize::try_from(found.end.1 - found.start.1 + 1).unwrap();
+        let read: String = terminal
+            .read_rows(found.start.1, rows)
+            .iter()
+            .map(|row| row.text.clone())
+            .collect();
+        let start = usize::from(found.start.0);
+        let end = (rows - 1) * 20 + usize::from(found.end.0);
+        assert!(read[start..=end].starts_with("error: "), "{read:?}");
+    }
 }

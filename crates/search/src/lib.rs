@@ -199,3 +199,12 @@ pub fn match_lines(
 pub fn line_start(list: &PageList, index: usize) -> usize {
     line::line_start(list, index)
 }
+
+/// The matches of `triggers` in a line's text of printable ASCII, a byte a
+/// cell, whose rows wrap at `cols` cells, `most` at most: as
+/// [`match_lines`] gives them of a line of these cells, of its first
+/// [`MOST_CHARS`] and of no spaces at its end, each cell of its row from
+/// the line's first, its index, and its column, with no read of the cells.
+pub fn match_text(text: &[u8], cols: u16, triggers: &Triggers, most: usize) -> Vec<TriggerMatch> {
+    triggers::match_text(text, cols, triggers, most)
+}

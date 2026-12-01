@@ -1,16 +1,95 @@
 //! The ends of the lines that line feeds end, which a terminal notes while
 //! an embedder asks, as a pane's triggers match each line of output as it
 //! ends. A line ends as LF, VT, FF, IND or NEL leaves its last row, never
-//! as the text wraps on: the terminal pins that row's first cell, so that
-//! the note keeps its row as the screen scrolls it, a scroll region too,
-//! or a clear moves it, and goes with it as the row goes.
+//! as the text wraps on.
+//!
+//! While it notes them, the terminal keeps the text of the cursor's line
+//! as printing writes it, a byte a cell, of a line that starts on a row
+//! that the whole screen's scroll left blank, as output that streams at
+//! the screen's bottom does, and that printable ASCII alone writes, of carriage returns,
+//! backspaces and tabs within it, and of the pen's changes: such a line's
+//! end is noted of its text, which the embedder matches with no read of
+//! the cells. Any other line, as one that a cursor's move, an erase or a
+//! character beyond ASCII touched, is noted of a pin of its last row's
+//! first cell, which keeps its row as the screen scrolls it, a scroll
+//! region too, or a clear moves it, and goes with it as the row goes,
+//! for the embedder to read of its cells.
 
 use super::Terminal;
+use super::selection::CellPin;
 
 /// The most ends that the terminal keeps noted between two takes, past
 /// which the next go unnoted, as a slice of output of a line of a byte
 /// each would note tens of thousands.
 pub const MOST_LINE_ENDS: usize = 4096;
+
+/// The most cells of a line's text that the terminal keeps, as an
+/// embedder's matches of a line look at its first 4096 characters.
+pub const MOST_LINE_TEXT: usize = 4096;
+
+/// A line's end, as [`Terminal::take_line_ends`] gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LineEnd {
+    /// A line whose text printing wrote whole, a byte a cell, its rows
+    /// wrapping at the screen's width: its text, of the take's texts, its
+    /// first row's number of its screen's rows' epoch, and that width.
+    Text {
+        /// Where its text is in [`LineEnds::text`].
+        text: std::ops::Range<usize>,
+        /// Whether it is of the alternate screen.
+        alternate: bool,
+        /// The epoch of its first row's number.
+        epoch: u64,
+        /// Its first row's number.
+        first: i64,
+        /// The screen's width, at which its rows wrap.
+        cols: u16,
+    },
+    /// A line to read of its cells: its screen, the alternate one or not,
+    /// and the index of its last row in that screen's list, as the rows
+    /// are at the take.
+    Row {
+        /// Whether it is of the alternate screen.
+        alternate: bool,
+        /// The index of its last row.
+        index: usize,
+    },
+}
+
+/// The ends of the lines noted since the last take, in their order, and
+/// the texts of those noted of their text, one after the other.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LineEnds {
+    /// The ends.
+    pub ends: Vec<LineEnd>,
+    /// The texts of the ends of [`LineEnd::Text`].
+    pub text: Vec<u8>,
+}
+
+/// An end that the terminal noted.
+#[derive(Debug)]
+pub(super) enum Noted {
+    /// Of the line's text, in the noted texts.
+    Text {
+        text: std::ops::Range<usize>,
+        alternate: bool,
+        epoch: u64,
+        first: i64,
+        cols: u16,
+    },
+    /// Of a pin of the line's last row.
+    Row(CellPin),
+}
+
+/// The text of the cursor's line as printing writes it: its bytes, a byte
+/// a cell from its first row's first column; how many rows it took so far;
+/// and whether it holds the line whole.
+#[derive(Debug, Default)]
+pub(super) struct LineText {
+    bytes: Vec<u8>,
+    rows: u16,
+    holds: bool,
+}
 
 impl Terminal {
     /// Notes the ends of the lines that line feeds end from now, if `on`,
@@ -18,9 +97,13 @@ impl Terminal {
     /// notes kept let go. RIS keeps it.
     pub fn set_noting_line_ends(&mut self, on: bool) {
         if !on {
-            for pin in std::mem::take(&mut self.line_ends) {
-                self.unpin_cell(&pin);
+            for noted in std::mem::take(&mut self.line_ends) {
+                if let Noted::Row(pin) = noted {
+                    self.unpin_cell(&pin);
+                }
             }
+            self.line_ends_text = Vec::new();
+            self.line_text = LineText::default();
         }
         self.noting_line_ends = on;
     }
@@ -31,38 +114,127 @@ impl Terminal {
     }
 
     /// Notes that the line of the cursor's row ends there, as a line feed
-    /// leaves it, while an embedder asks.
+    /// leaves it, while an embedder asks: of its text, if the terminal
+    /// holds it whole, or else of a pin of its last row.
     pub(super) fn note_line_end(&mut self) {
         if !self.noting_line_ends || self.line_ends.len() >= MOST_LINE_ENDS {
             return;
         }
         let rows = &self.screen().rows;
-        let index = rows.scrollback_rows() + usize::from(self.cursor().y);
-        if let Some(pin) = self.pin_cell((0, self.row_number(index))) {
-            self.line_ends.push(pin);
+        let (index, epoch) = (
+            rows.scrollback_rows() + usize::from(self.cursor().y),
+            rows.epoch(),
+        );
+        if self.line_text.holds {
+            let bytes = &self.line_text.bytes;
+            let len = bytes
+                .iter()
+                .rposition(|&byte| byte != b' ')
+                .map_or(0, |at| at + 1);
+            let start = self.line_ends_text.len();
+            self.line_ends_text.extend_from_slice(&bytes[..len]);
+            let first = index.saturating_sub(usize::from(self.line_text.rows.max(1) - 1));
+            self.line_ends.push(Noted::Text {
+                text: start..start + len,
+                alternate: self.alternate_active,
+                epoch,
+                first: self.row_number(first),
+                cols: self.cols,
+            });
+        } else if let Some(pin) = self.pin_cell((0, self.row_number(index))) {
+            self.line_ends.push(Noted::Row(pin));
         }
     }
 
-    /// The ends of the lines noted since the last take, in their order,
-    /// each of its screen, the alternate one or not, and of the index of
-    /// the line's last row in that screen's list, as the rows are now;
-    /// none of a row that went. It notes on.
-    pub fn take_line_ends(&mut self) -> Vec<(bool, usize)> {
-        let pins = std::mem::take(&mut self.line_ends);
-        let ends = pins
-            .iter()
-            .filter_map(|pin| self.pin_index_of(pin))
-            .collect();
-        for pin in &pins {
-            self.unpin_cell(pin);
+    /// The ends of the lines noted since the last take, in their order, and
+    /// their texts; a row that went is none. It notes on.
+    pub fn take_line_ends(&mut self) -> LineEnds {
+        let noted = std::mem::take(&mut self.line_ends);
+        let text = std::mem::take(&mut self.line_ends_text);
+        let mut ends = Vec::with_capacity(noted.len());
+        for noted in noted {
+            match noted {
+                Noted::Text {
+                    text,
+                    alternate,
+                    epoch,
+                    first,
+                    cols,
+                } => ends.push(LineEnd::Text {
+                    text,
+                    alternate,
+                    epoch,
+                    first,
+                    cols,
+                }),
+                Noted::Row(pin) => {
+                    if let Some((alternate, index)) = self.pin_index_of(&pin) {
+                        ends.push(LineEnd::Row { alternate, index });
+                    }
+                    self.unpin_cell(&pin);
+                }
+            }
         }
-        ends
+        LineEnds { ends, text }
+    }
+
+    /// Lets go of the cursor's line's text, as something other than the
+    /// printing of ASCII moved the cursor or changed the cells: its end is
+    /// noted of its last row, to read.
+    pub(super) fn leave_line_text(&mut self) {
+        self.line_text.holds = false;
+    }
+
+    /// Whether the terminal holds the cursor's line's text whole.
+    pub(super) fn holds_line_text(&self) -> bool {
+        self.line_text.holds
+    }
+
+    /// Starts the text of the line that the cursor's row starts, after a
+    /// line feed: whole of a row that a scroll left blank, `fresh`, while
+    /// the terminal notes the lines' ends.
+    pub(super) fn begin_line_text(&mut self, fresh: bool) {
+        let text = &mut self.line_text;
+        text.bytes.clear();
+        text.rows = 1;
+        text.holds = self.noting_line_ends && fresh;
+    }
+
+    /// Goes on with the line's text on the next row, as the text wraps
+    /// into a row that a scroll left blank.
+    pub(super) fn go_on_line_text(&mut self) {
+        self.line_text.rows = self.line_text.rows.saturating_add(1);
+        self.line_text.holds = true;
+    }
+
+    /// Writes `text`, printable ASCII that printing wrote at column `x` of
+    /// the cursor's row, into the line's text, if the terminal holds it, of
+    /// its first [`MOST_LINE_TEXT`] cells; one of margins left or right
+    /// lets it go.
+    pub(super) fn write_line_text(&mut self, x: u16, text: &[u8]) {
+        if !self.line_text.holds {
+            return;
+        }
+        if self.margins.left != 0 || self.margins.right != self.cols - 1 {
+            self.line_text.holds = false;
+            return;
+        }
+        let line = &mut self.line_text;
+        let at = usize::from(line.rows - 1) * usize::from(self.cols) + usize::from(x);
+        let end = (at + text.len()).min(MOST_LINE_TEXT);
+        if at >= end {
+            return;
+        }
+        if line.bytes.len() < end {
+            line.bytes.resize(end, b' ');
+        }
+        line.bytes[at..end].copy_from_slice(&text[..end - at]);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::page::Scrollback;
+    use super::{LineEnd, MOST_LINE_ENDS};
     use crate::parser::Parser;
     use crate::terminal::{Options, Terminal};
 
@@ -70,47 +242,118 @@ mod tests {
         Parser::new().advance(terminal, text.as_bytes());
     }
 
-    /// The texts of the rows of the ends taken now, of the active screen.
+    /// The text of the line of the rows numbered from `first`, `rows` of
+    /// them, read of the cells, its wrapped rows joined.
+    fn read(terminal: &Terminal, first: i64, rows: usize) -> String {
+        let read = terminal.read_rows(first, rows);
+        let text: String = read.iter().map(|row| row.text.as_str()).collect();
+        text.trim_end_matches(' ').to_owned()
+    }
+
+    /// The ends taken now, each of whether it is of its text, and of its
+    /// line's text: its own, or its last row's read of the cells; and that
+    /// each text is the cells' as they read now.
     fn ended(terminal: &mut Terminal) -> Vec<(bool, String)> {
-        let ends = terminal.take_line_ends();
-        ends.into_iter()
-            .map(|(alternate, index)| {
-                let row = terminal.row_number(index);
-                let text = terminal
-                    .read_rows(row, 1)
-                    .into_iter()
-                    .next()
-                    .map_or_default(|row| row.text);
-                (alternate, text)
+        let taken = terminal.take_line_ends();
+        taken
+            .ends
+            .iter()
+            .map(|end| match end {
+                LineEnd::Text {
+                    text, first, cols, ..
+                } => {
+                    let text = String::from_utf8(taken.text[text.clone()].to_vec()).unwrap();
+                    let rows = text.len().div_ceil(usize::from(*cols)).max(1);
+                    assert_eq!(text, read(terminal, *first, rows), "the cells of {text:?}");
+                    (true, text)
+                }
+                LineEnd::Row { index, .. } => {
+                    let row = terminal.row_number(*index);
+                    (false, read(terminal, row, 1))
+                }
             })
             .collect()
     }
 
+    /// A terminal of 10 by 3, its screen full, noting the lines' ends: the
+    /// lines that the next line feeds end start on rows that a scroll left
+    /// blank.
+    fn streaming() -> Terminal {
+        let mut terminal = Terminal::new(10, 3, Options::default());
+        feed(&mut terminal, "1\r\n2\r\n3\r\n");
+        terminal.set_noting_line_ends(true);
+        feed(&mut terminal, "\r\n");
+        let _ = terminal.take_line_ends();
+        terminal
+    }
+
     #[test]
-    fn a_line_feed_notes_its_line_s_last_row_and_a_wrap_does_not() {
+    fn a_line_streamed_at_the_bottom_is_noted_of_its_text() {
+        let mut terminal = streaming();
+        // Colors, a carriage return over it, a backspace, a tab, and a line
+        // that wraps into a row that a scroll left blank.
+        feed(
+            &mut terminal,
+            "\x1b[31mred\x1b[0m done\r\nabcdef\rXY\r\nab\x08c\r\na\tb\r\n0123456789abc\r\n",
+        );
+        assert_eq!(
+            ended(&mut terminal),
+            [
+                (true, "red done".to_owned()),
+                (true, "XYcdef".to_owned()),
+                (true, "ac".to_owned()),
+                (true, "a       b".to_owned()),
+                (true, "0123456789abc".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_that_another_change_touched_is_noted_of_its_row() {
+        let mut terminal = streaming();
+        // A cursor's move, an erase, a character beyond ASCII, insert mode:
+        // each line read of its cells.
+        feed(
+            &mut terminal,
+            "ab\x1b[1Gz\r\nabc\x1b[K\r\ncafé\r\n\x1b[4hins\x1b[4l\r\nplain\r\n",
+        );
+        assert_eq!(
+            ended(&mut terminal),
+            [
+                (false, "zb".to_owned()),
+                (false, "abc".to_owned()),
+                (false, "café".to_owned()),
+                (false, "ins".to_owned()),
+                (true, "plain".to_owned()),
+            ]
+        );
+        // A line that starts on a row of the screen, not one that a scroll
+        // left blank, as after a clear, is read too.
+        feed(&mut terminal, "\x1b[H\x1b[2Jfirst\r\nsecond\r\n");
+        let ends = ended(&mut terminal);
+        assert!(ends.iter().all(|(text, _)| !text), "{ends:?}");
+    }
+
+    #[test]
+    fn a_line_feed_notes_its_line_and_a_wrap_does_not() {
         let mut terminal = Terminal::new(10, 5, Options::default());
         feed(&mut terminal, "before\r\n");
         // Not noting: nothing.
-        assert!(terminal.take_line_ends().is_empty());
+        assert!(terminal.take_line_ends().ends.is_empty());
         terminal.set_noting_line_ends(true);
         feed(&mut terminal, "one\r\n0123456789abc\r\n\x1bDtwo\x1bEthree");
-        let ends = ended(&mut terminal);
-        // The wrapped line's last row, not its first; IND of an empty
-        // line, NEL; the line not ended yet, none.
-        assert_eq!(
-            ends,
-            [
-                (false, "one".to_owned()),
-                (false, "abc".to_owned()),
-                (false, String::new()),
-                (false, "two".to_owned()),
-            ]
-        );
-        assert!(terminal.take_line_ends().is_empty());
+        let texts: Vec<String> = ended(&mut terminal)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        // The wrapped line's last row; IND of an empty line, NEL; the line
+        // not ended yet, none.
+        assert_eq!(texts, ["one", "abc", "", "two"]);
+        assert!(terminal.take_line_ends().ends.is_empty());
         // Off: noted no more, and the notes go.
         feed(&mut terminal, "\r\n");
         terminal.set_noting_line_ends(false);
-        assert!(terminal.take_line_ends().is_empty());
+        assert!(terminal.take_line_ends().ends.is_empty());
     }
 
     #[test]
@@ -120,8 +363,10 @@ mod tests {
         // A region of rows 1 to 4, its lines ended at its bottom, which
         // scroll up within it; a row that leaves it goes with its note.
         feed(&mut terminal, "\x1b[1;4r\x1b[4;1Ha\r\nb\r\nc\r\n");
-        let ends = ended(&mut terminal);
-        let texts: Vec<&str> = ends.iter().map(|(_, text)| text.as_str()).collect();
+        let texts: Vec<String> = ended(&mut terminal)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
         assert_eq!(texts, ["a", "b", "c"]);
         // A line ended before the prompt goes to the top with it.
         let mut terminal = Terminal::new(10, 6, Options::default());
@@ -142,27 +387,33 @@ mod tests {
         let mut terminal = Terminal::new(10, 5, Options::default());
         terminal.set_noting_line_ends(true);
         feed(&mut terminal, "main\r\n\x1b[?1049halt\r\n");
-        let ends = terminal.take_line_ends();
-        let screens: Vec<bool> = ends.iter().map(|&(alternate, _)| alternate).collect();
+        let screens: Vec<bool> = terminal
+            .take_line_ends()
+            .ends
+            .iter()
+            .map(|end| match end {
+                LineEnd::Text { alternate, .. } | LineEnd::Row { alternate, .. } => *alternate,
+            })
+            .collect();
         assert_eq!(screens, [false, true]);
         feed(&mut terminal, "\x1b[?1049l\x1bc");
         assert!(terminal.notes_line_ends());
         feed(&mut terminal, "again\r\n");
-        assert_eq!(terminal.take_line_ends().len(), 1);
+        assert_eq!(terminal.take_line_ends().ends.len(), 1);
     }
 
     #[test]
     fn a_burst_notes_its_first_ends_alone() {
-        let mut terminal = Terminal::new(
-            10,
-            5,
-            Options {
-                scrollback: Scrollback::default(),
-                ..Options::default()
-            },
+        let mut terminal = streaming();
+        feed(&mut terminal, &"y\r\n".repeat(MOST_LINE_ENDS + 10));
+        let taken = terminal.take_line_ends();
+        assert_eq!(taken.ends.len(), MOST_LINE_ENDS);
+        assert!(
+            taken
+                .ends
+                .iter()
+                .all(|end| matches!(end, LineEnd::Text { .. }))
         );
-        terminal.set_noting_line_ends(true);
-        feed(&mut terminal, &"y\n".repeat(super::MOST_LINE_ENDS + 10));
-        assert_eq!(terminal.take_line_ends().len(), super::MOST_LINE_ENDS);
+        assert_eq!(taken.text.len(), MOST_LINE_ENDS);
     }
 }

@@ -48,6 +48,7 @@ pub use images::{
     dimensions,
 };
 pub use keyboard::KeyboardFlags;
+pub use line_ends::{LineEnd, LineEnds, MOST_LINE_ENDS, MOST_LINE_TEXT};
 pub use marks::{CommandMarks, MOST_COMMANDS};
 pub use matches::{Highlighted, MatchCells};
 pub use osc::{Event, Progress, WorkingDirectory};
@@ -580,9 +581,14 @@ pub struct Terminal {
     /// Whether it notes the ends of the lines that line feeds end, as an
     /// embedder asks, which RIS keeps.
     noting_line_ends: bool,
-    /// The ends noted since the embedder last took them, each a pin of the
-    /// line's last row.
-    line_ends: Vec<selection::CellPin>,
+    /// The ends noted since the embedder last took them, each of the line's
+    /// text or of a pin of its last row.
+    line_ends: Vec<line_ends::Noted>,
+    /// The texts of the ends noted, one after the other.
+    line_ends_text: Vec<u8>,
+    /// The text of the cursor's line as printing writes it, while the
+    /// terminal notes the lines' ends.
+    line_text: line_ends::LineText,
     /// The folds of the primary screen, in their rows' order.
     folds: Vec<folds::Fold>,
     /// Whether the snapshot pins the prompt rows of the block whose output
@@ -731,6 +737,8 @@ impl Terminal {
             gutter: Vec::new(),
             noting_line_ends: false,
             line_ends: Vec::new(),
+            line_ends_text: Vec::new(),
+            line_text: line_ends::LineText::default(),
             folds: Vec::new(),
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
@@ -887,6 +895,7 @@ impl Terminal {
         if (cols.max(2), rows.max(1)) == (self.cols, self.rows) {
             return;
         }
+        self.leave_line_text();
         self.clear_prompt(cols);
         self.resize_screens(cols, rows);
         self.given_cols = self.cols;
@@ -972,6 +981,7 @@ impl Terminal {
         if self.alternate_active {
             return;
         }
+        self.leave_line_text();
         self.forget_folds();
         let y = self.cursor().y;
         let (start, end) = {
@@ -1438,6 +1448,7 @@ impl Terminal {
 
 impl Handler for Terminal {
     fn print(&mut self, c: char) {
+        self.leave_line_text();
         self.print_translated(c);
     }
 
@@ -1446,6 +1457,7 @@ impl Handler for Terminal {
     }
 
     fn print_chars(&mut self, chars: &[char]) {
+        self.leave_line_text();
         self.print_char_run(chars);
     }
 
@@ -1454,10 +1466,20 @@ impl Handler for Terminal {
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], final_byte: u8) {
+        // IND and NEL carry the line's text as a line feed does, and DECSC
+        // moves nothing; any other may move the cursor or change the cells.
+        if !matches!((intermediates, final_byte), ([], b'D' | b'E' | b'7')) {
+            self.leave_line_text();
+        }
         self.escape(intermediates, final_byte);
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        // SGR changes the pen alone; any other may move the cursor or change
+        // the cells.
+        if final_byte != b'm' {
+            self.leave_line_text();
+        }
         self.csi(params, intermediates, final_byte);
     }
 

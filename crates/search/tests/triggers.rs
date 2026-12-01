@@ -140,3 +140,18 @@ fn a_pattern_that_does_not_compile_is_told_by_its_index() {
     assert_eq!(at, 1);
     assert!(error.to_string().contains("does not compile"), "{error}");
 }
+
+#[test]
+fn a_line_s_text_gives_the_matches_that_its_cells_give() {
+    // A wrapped line of 10 columns, and its cells' matches alike.
+    let text = "0123456789abcdef error: x  ";
+    let terminal = printed(10, 5, &format!("{text}\r\n"));
+    let triggers = triggers(&[("9abc", Case::Sensitive), (r"error: (\w)", Case::Sensitive)]);
+    let of_cells = matches(&terminal, &triggers, 0..3, 100);
+    let of_text = lokyr_search::match_text(text.as_bytes(), 10, &triggers, 100);
+    assert_eq!(of_text, of_cells);
+    assert_eq!(of_text.len(), 2);
+    // Of no match, and of none asked, none.
+    assert!(lokyr_search::match_text(b"nothing", 10, &triggers, 100).is_empty());
+    assert!(lokyr_search::match_text(text.as_bytes(), 10, &triggers, 0).is_empty());
+}

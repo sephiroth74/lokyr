@@ -133,6 +133,7 @@ impl Terminal {
         // other meanings, and an open link takes the cells into its page's
         // table, so they go one at a time.
         while !self.charsets.is_plain() || self.link.is_open() {
+            self.leave_line_text();
             let Some((&first, rest)) = text.split_first() else {
                 return;
             };
@@ -143,6 +144,7 @@ impl Terminal {
             return;
         };
         if self.widths.mode == Mode::Unicode && !self.segmenter.ascii_starts_cluster() {
+            self.leave_line_text();
             self.join_previous(char::from(first));
             text = rest;
         }
@@ -227,6 +229,7 @@ impl Terminal {
         if over_wide {
             self.clear_spacer_head_above(y, None);
         }
+        self.write_line_text(x, &text[..len]);
         Some(len)
     }
 
@@ -569,6 +572,7 @@ impl Terminal {
             // Without autowrap, each character replaces the one in the last
             // column, so only the last of them stays.
             self.write_cells(x, y, &text[text.len() - 1..], end);
+            self.write_line_text(x, &text[text.len() - 1..]);
             self.cluster = Some(Cluster { x, y });
             return text.len();
         }
@@ -576,6 +580,11 @@ impl Terminal {
         // The line has room for `len` cells, so it fits in a u16.
         let width = len as u16;
         self.write_cells(x, y, &text[..len], end);
+        if self.insert {
+            self.leave_line_text();
+        } else {
+            self.write_line_text(x, &text[..len]);
+        }
         self.cluster = Some(Cluster {
             x: x + width - 1,
             y,
@@ -914,7 +923,11 @@ impl Terminal {
         if joins_rows {
             self.row_flag(y, RowFlag::SoftWrapped);
         }
-        self.index();
+        let held = self.holds_line_text();
+        let fresh = self.index();
+        if held && joins_rows && fresh {
+            self.go_on_line_text();
+        }
         self.screen_mut().cursor.x = self.margins.left;
         if joins_rows {
             let y = self.cursor().y;

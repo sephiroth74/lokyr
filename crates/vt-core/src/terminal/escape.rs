@@ -36,13 +36,15 @@ impl Terminal {
             ([], b'D') => {
                 self.moved();
                 self.note_line_end();
-                self.index();
+                let fresh = self.index();
+                self.begin_line_text(fresh);
             }
             // NEL: to the start of the next row, indexing first as xterm
             // does, which matters right of the right margin.
             ([], b'E') => {
                 self.note_line_end();
-                self.index();
+                let fresh = self.index();
+                self.begin_line_text(fresh);
                 self.carriage_return();
             }
             ([], b'H') => self.set_tab_stop(),
