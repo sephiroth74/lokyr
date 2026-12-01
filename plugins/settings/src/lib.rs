@@ -2477,7 +2477,7 @@ fn key_row(
     // which a browser opens.
     let link = |text: String, key: String| {
         Node::button(text).key(key.as_str()).as_link().style(Style {
-            text_size: Some(TextSize::Small),
+            text_size: Some(TextSize::Callout),
             ..Style::default()
         })
     };
@@ -2527,7 +2527,7 @@ fn key_row(
             .key(format!("{RESET}{name}").as_str())
             .as_link()
             .style(Style {
-                text_size: Some(TextSize::Small),
+                text_size: Some(TextSize::Callout),
                 ..Style::default()
             });
         marks.push(reset);
@@ -2603,7 +2603,7 @@ fn plugin_switch(
     });
     let mut switch = Node::switch("", on).key(id.as_str()).label(name);
     if let Kind::Switch(own) = &mut switch.kind {
-        own.size = ControlSize::Small;
+        own.size = ControlSize::Regular;
     }
     let row = Node::container(vec![about, switch])
         .role(Role::Group)
@@ -2713,7 +2713,7 @@ fn list_editor(cx: &mut Cx<'_>, key: &SettingKey) -> Node {
                         .key(format!("{REMOVE}{name}:{at}").as_str())
                         .as_link()
                         .style(Style {
-                            text_size: Some(TextSize::Small),
+                            text_size: Some(TextSize::Callout),
                             ..Style::default()
                         }),
                 ],
@@ -2968,7 +2968,7 @@ fn map_editor(
                         ))
                         .as_link()
                         .style(Style {
-                            text_size: Some(TextSize::Small),
+                            text_size: Some(TextSize::Callout),
                             ..Style::default()
                         }),
                 ],
@@ -3101,7 +3101,7 @@ fn control(
                 .key(format!("{SET}{name}").as_str())
                 .label(name.clone());
             if let Kind::Switch(own) = &mut switch.kind {
-                own.size = ControlSize::Small;
+                own.size = ControlSize::Regular;
             }
             switch
         }
@@ -3208,7 +3208,7 @@ fn menu_pop_up(cx: &mut Cx<'_>, section: &SettingsSection, key: &SettingKey) -> 
         .label(key.name.clone());
     if let Kind::PopUp(own) = &mut pop_up.kind {
         own.placeholder = placeholder;
-        own.size = ControlSize::Small;
+        own.size = ControlSize::Regular;
     }
     if menu_control(key) {
         pop_up = pop_up.layout(Layout {
@@ -3508,7 +3508,7 @@ fn binding_row(
                 .key(format!("{TAKEN}{at}").as_str())
                 .style(Style {
                     color: Some(Token::from("text.warning")),
-                    text_size: Some(TextSize::Small),
+                    text_size: Some(TextSize::Callout),
                     ..Style::default()
                 })
                 .layout(wrapped()),
@@ -3670,7 +3670,7 @@ fn adding_tree(
                 .key("taken")
                 .style(Style {
                     color: Some(Token::from("text.warning")),
-                    text_size: Some(TextSize::Small),
+                    text_size: Some(TextSize::Callout),
                     ..Style::default()
                 })
                 .layout(wrapped()),
@@ -4189,11 +4189,11 @@ fn secondary() -> Style {
     }
 }
 
-/// The style of a field's text: the interface's, small, whatever the
-/// terminal's font's size.
+/// The style of a field's text: the interface's, of its regular size, as
+/// the regular controls beside it, whatever the terminal's font's size.
 fn field_text() -> Style {
     Style {
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Regular),
         ..Style::default()
     }
 }
@@ -4203,15 +4203,16 @@ fn field_text() -> Style {
 fn code() -> Style {
     Style {
         font_family: Some(FontFamily::Terminal),
-        font_size: Some(12.0),
+        font_size: Some(13.0),
         ..Style::default()
     }
 }
 
-/// The style of a small secondary text.
+/// The style of a secondary text a little smaller than the names, as a
+/// key's description under it.
 fn small() -> Style {
     Style {
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Callout),
         ..secondary()
     }
 }

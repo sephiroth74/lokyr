@@ -562,7 +562,7 @@ fn actions_of_found(
                     .key(format!("installed:{name}").as_str())
                     .style(Style {
                         color: Some(Token::from("text.success")),
-                        text_size: Some(TextSize::Small),
+                        text_size: Some(TextSize::Callout),
                         ..Style::default()
                     }),
             ],
@@ -757,7 +757,7 @@ fn heading(text: String, key: &str) -> Node {
         .style(Style {
             font_weight: Some(FontWeight::Semibold),
             color: Some(Token::from("text.secondary")),
-            text_size: Some(TextSize::Small),
+            text_size: Some(TextSize::Callout),
             ..Style::default()
         })
         .layout(Layout {
@@ -794,19 +794,19 @@ fn secondary() -> Style {
     }
 }
 
-/// The style of a small secondary text.
+/// The style of a secondary text a little smaller than the names.
 fn small() -> Style {
     Style {
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Callout),
         ..secondary()
     }
 }
 
-/// The style of a small text of a warning.
+/// The style of a text of a warning, a little smaller than the names.
 fn warning() -> Style {
     Style {
         color: Some(Token::from("text.warning")),
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Callout),
         ..Style::default()
     }
 }
