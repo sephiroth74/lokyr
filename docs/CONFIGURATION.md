@@ -2414,7 +2414,7 @@ While a block's command runs and the pane shows its newest output, whether the b
 |---|---|
 | `auto`, `always`, `never` | `auto` |
 
-- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as a pager, `watch` or a remote shell after `clear`, so that what it draws there stays in sight.
+- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.
 - `always` keeps them over what the program draws at the top of the screen too.
 - `never` hides them while the command runs, until it ends or you scroll back into its output.
 - It applies at once, as you save the file.

@@ -484,8 +484,9 @@ pub struct Terminal {
     /// Whether the command that runs drew at the screen's top since its
     /// output began: its program put the cursor into the rows that a
     /// sticky header of its block's prompt covers, as a pager, `watch` or
-    /// a remote shell's `clear` does, which the header then leaves
-    /// uncovered while the view shows the screen.
+    /// a remote shell's `clear` does, or took the keys one by one, as a
+    /// pager that prints its page line after line does, which the header
+    /// then leaves uncovered while the view shows the screen.
     drew_at_top: bool,
     /// The status of the last command that ended, as OSC 133's `D` tells
     /// it.

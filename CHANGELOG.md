@@ -16,6 +16,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - Plugins run on Luau 0.748, of its own fixes, and `sleip check` checks their types with the same Luau.
 
+### Fixed
+
+- Blocks no longer pins a running command's prompt rows over a pager that prints its page line by line, such as `less -X` or `git log`, at the bottom of the pane: they go as the pager reads your keys, as they do over a program that draws at the top of the screen.
+
 ## [1.6.2] - 2026-12-01
 
 ### Fixed

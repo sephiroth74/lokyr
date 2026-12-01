@@ -23,7 +23,10 @@ impl Terminal {
             ([], b'6') => self.back_index(),
             ([], b'9') => self.forward_index(),
             // DECKPAM and DECKPNM.
-            ([], b'=') => self.input.keypad_application = true,
+            ([], b'=') => {
+                self.input.keypad_application = true;
+                self.note_taking_keys();
+            }
             ([], b'>') => self.input.keypad_application = false,
             ([], b'c') => self.full_reset(),
             // DECID, which DA took the place of, and answers as DA does.

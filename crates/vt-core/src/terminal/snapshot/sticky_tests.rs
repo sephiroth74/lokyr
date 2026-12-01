@@ -334,8 +334,10 @@ fn while_a_command_runs_its_rows_pin_as_the_mode_says() {
         },
         ..Options::default()
     };
-    // A build whose lines scroll past its prompt, and a pager that draws at
-    // the screen's top, each running at the screen.
+    // A build whose lines scroll past its prompt, a pager that draws at the
+    // screen's top, and one that prints its page line after line once it
+    // has the keys send it the application's sequences, as `less -X`
+    // does, each running at the screen.
     let build = |terminal: &mut Terminal| {
         feed(
             terminal,
@@ -355,14 +357,34 @@ fn while_a_command_runs_its_rows_pin_as_the_mode_says() {
         }
         feed(terminal, "\x1b[H\x1b[2Jcommit 1\r\nAuthor\r\n");
     };
+    let pages_by_lines = |terminal: &mut Terminal| {
+        feed(
+            terminal,
+            "\x1b]133;A\x07$ \x1b]133;B\x07less -X\r\n\x1b]133;C\x07\x1b[?1h\x1b=\r",
+        );
+        for n in 1..=9 {
+            feed(terminal, &format!("line {n}\r\n"));
+        }
+        feed(terminal, "\x1b[7mlong.txt\x1b[27m\x1b[K");
+    };
     let build_rows: &[&str] = &["$ cargo build"];
     let pager_rows: &[&str] = &["$ git log"];
-    for (mode, builds, pages) in [
-        (StickyWhileRunning::Auto, build_rows, &[][..]),
-        (StickyWhileRunning::Always, build_rows, pager_rows),
-        (StickyWhileRunning::Never, &[][..], &[][..]),
+    let by_lines_rows: &[&str] = &["$ less -X"];
+    for (mode, builds, pages, by_lines) in [
+        (StickyWhileRunning::Auto, build_rows, &[][..], &[][..]),
+        (
+            StickyWhileRunning::Always,
+            build_rows,
+            pager_rows,
+            by_lines_rows,
+        ),
+        (StickyWhileRunning::Never, &[][..], &[][..], &[][..]),
     ] {
-        for (run, running) in [(&build as &dyn Fn(&mut Terminal), builds), (&pager, pages)] {
+        for (run, running) in [
+            (&build as &dyn Fn(&mut Terminal), builds),
+            (&pager, pages),
+            (&pages_by_lines, by_lines),
+        ] {
             let mut terminal = Terminal::new(40, 10, options.clone());
             run(&mut terminal);
             terminal.set_sticky_prompts(true);
