@@ -241,10 +241,43 @@ fn key_text(node: &Ordered) -> Result<Vec<String>> {
         String::new(),
         format!("<sub>Platforms: {}{since}</sub>", platforms.join(", ")),
     ];
+    if let Some(when) = node.get("x-applies-when") {
+        out.extend([String::new(), applies_when(when)?]);
+    }
     if let Some(text) = node.get("x-guide").and_then(Ordered::text) {
         out.extend([String::new(), text.to_owned()]);
     }
     Ok(out)
+}
+
+/// The line of a key that applies of another key's value alone, of its
+/// `x-applies-when`, `{ "header": "pill" }`, the values as TOML writes
+/// them: `` <sub>Applies when `header` is `"pill"`</sub> ``.
+fn applies_when(node: &Ordered) -> Result<String> {
+    let Ordered::Object(entries) = node else {
+        bail!("an `x-applies-when` of no object");
+    };
+    let [(key, values)] = entries.as_slice() else {
+        bail!("an `x-applies-when` of another key than one");
+    };
+    let values = match values {
+        Ordered::Array(values) => values.iter().collect(),
+        value => vec![value],
+    };
+    let values: Vec<String> = values
+        .into_iter()
+        .map(|value| match value {
+            Ordered::Scalar(value) if !value.is_null() => Ok(format!("`{value}`")),
+            _ => bail!("`{key}`'s value of no text, number nor boolean"),
+        })
+        .collect::<Result<_>>()?;
+    if values.is_empty() {
+        bail!("`{key}` of no value");
+    }
+    Ok(format!(
+        "<sub>Applies when `{key}` is {}</sub>",
+        values.join(" or ")
+    ))
 }
 
 /// The example's lines of `key`: its value, of its comment in the
@@ -343,6 +376,22 @@ mod tests {
         );
         for wrong in ["soon", "1", "1.x", "v1.3"] {
             assert!(line(Some(wrong)).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_key_that_applies_of_another_s_value_tells_it_under_its_platforms() {
+        let line = |text: &str| applies_when(&serde_json::from_str(text).unwrap());
+        assert_eq!(
+            line(r#"{ "header": "pill" }"#).unwrap(),
+            "<sub>Applies when `header` is `\"pill\"`</sub>"
+        );
+        assert_eq!(
+            line(r#"{ "mode": ["a", true, 3] }"#).unwrap(),
+            "<sub>Applies when `mode` is `\"a\"` or `true` or `3`</sub>"
+        );
+        for wrong in [r#""pill""#, "{}", r#"{ "a": 1, "b": 2 }"#, r#"{ "a": [] }"#] {
+            assert!(line(wrong).is_err(), "{wrong}");
         }
     }
 

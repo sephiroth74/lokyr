@@ -1121,6 +1121,7 @@ fn a_key_of_the_settings_is_written_of_a_value_that_it_takes_and_refused_otherwi
             value: Some(Data::Integer(3)),
             guide: None,
             docs: None,
+            applies_when: None,
         }],
     }];
     let mut app = App {

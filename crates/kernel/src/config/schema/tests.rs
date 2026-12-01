@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use toml_edit::{DocumentMut, Item};
 
 use super::super::{Config, sections};
-use super::SCHEMA;
+use super::{Ordered, SCHEMA};
 
 /// The schema's keys of its own, which no section of the parser's is.
 const OWN: [&str; 3] = ["config_version", "keys", "plugins"];
@@ -946,4 +946,103 @@ fn a_key_s_docs_name_a_page_of_the_documentation_and_its_heading() {
             "x-docs names #{anchor}, which {path} has no heading of"
         );
     }
+}
+
+#[test]
+fn a_key_that_applies_of_another_s_value_names_a_key_of_its_section_and_values_it_takes() {
+    use lokyr_plugin_sdk::message::Data;
+
+    // The kernel's sections and the plugins', each of its keys, as JSON
+    // and as the settings read them.
+    let schema = schema();
+    let mut sections: Vec<(String, Map<String, Value>, Ordered)> = parser_sections(&schema)
+        .into_iter()
+        .map(|(name, keys)| {
+            let node = super::ordered()
+                .get("properties")
+                .unwrap()
+                .get(&name)
+                .unwrap();
+            (name, keys, node.clone())
+        })
+        .collect();
+    for (namespace, text) in PLUGINS {
+        let json: Value = serde_json::from_str(text).unwrap();
+        let ordered: Ordered = serde_json::from_str(text).unwrap();
+        sections.push((namespace.to_owned(), properties(&json).clone(), ordered));
+    }
+    let mut found = 0;
+    for (section, keys, ordered) in &sections {
+        let read = super::section(section, None, ordered, |_| None);
+        for (key, node) in keys {
+            let Some(when) = node.get("x-applies-when") else {
+                continue;
+            };
+            found += 1;
+            let entries = when.as_object().expect("an object");
+            assert_eq!(entries.len(), 1, "{section}.{key}: one key");
+            let (other, values) = entries.iter().next().unwrap();
+            assert_ne!(other, key, "{section}.{key}: another key");
+            let other_node = keys
+                .get(other)
+                .unwrap_or_else(|| panic!("{section}.{key}: `{other}` of its section"));
+            assert!(
+                other_node.get("x-applies-when").is_none(),
+                "{section}.{key}: `{other}` applies always"
+            );
+            let values: Vec<&Value> = match values {
+                Value::Array(values) => values.iter().collect(),
+                value => vec![value],
+            };
+            assert!(!values.is_empty(), "{section}.{key}: a value at least");
+            for value in &values {
+                let taken = match other_node.get("enum").and_then(Value::as_array) {
+                    Some(choices) => choices.contains(value),
+                    None => match other_node["type"].as_str() {
+                        Some("boolean") => value.is_boolean(),
+                        Some("string") => value.is_string(),
+                        Some("integer") => value.is_i64(),
+                        Some("number") => value.is_number(),
+                        _ => false,
+                    },
+                };
+                assert!(taken, "{section}.{key}: `{other}` takes {value}");
+            }
+            // The settings read it as it is written.
+            let setting = read
+                .keys
+                .iter()
+                .find(|setting| &setting.name == key)
+                .unwrap();
+            let when = setting.applies_when.as_ref().expect("read");
+            assert_eq!(&when.key, other, "{section}.{key}");
+            let expected: Vec<Data> = values
+                .iter()
+                .map(|value| serde_json::from_value::<Ordered>((*value).clone()).unwrap())
+                .map(|value| super::data_of(&value))
+                .collect();
+            assert_eq!(when.values, expected, "{section}.{key}");
+        }
+    }
+    // Blocks' pill keys and its prompt rows' while a command runs.
+    assert!(found >= 12, "{found}");
+}
+
+#[test]
+fn a_condition_of_another_shape_is_none() {
+    for text in [
+        r#""pill""#,
+        r#"{}"#,
+        r#"{ "a": "x", "b": "y" }"#,
+        r#"{ "a": [] }"#,
+    ] {
+        let node: Ordered = serde_json::from_str(text).unwrap();
+        assert_eq!(super::applies_when_of(&node), None, "{text}");
+    }
+    let node: Ordered = serde_json::from_str(r#"{ "header": ["pill", "rows"] }"#).unwrap();
+    let when = super::applies_when_of(&node).unwrap();
+    assert_eq!(when.key, "header");
+    assert!(when.holds(Some(&lokyr_plugin_sdk::message::Data::Text("rows".into()))));
+    assert!(!when.holds(Some(&lokyr_plugin_sdk::message::Data::Text("other".into()))));
+    assert!(!when.holds(None));
 }

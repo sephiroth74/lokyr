@@ -471,6 +471,11 @@ export type Anchor =
     | { view_window: { view: ViewId, corner: Corner } }
     | { view_pointer: { view: ViewId } }
 
+export type AppliesWhen = {
+    key: string,
+    values: { Data },
+}
+
 export type AutomationAnswer =
     | "done"
     | { opened: { window: WindowId, tab: TabId, pane: PaneId } }
@@ -1130,6 +1135,7 @@ export type SettingKey = {
     value: Data?,
     guide: string?,
     docs: string?,
+    applies_when: AppliesWhen?,
 }
 
 export type SettingKind =

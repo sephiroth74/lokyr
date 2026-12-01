@@ -2461,6 +2461,28 @@ pub struct SettingKey {
     /// its section, which a browser opens; none of a key of no such page.
     #[serde(default)]
     pub docs: Option<String>,
+    /// The other key's value that it applies of alone, of its section,
+    /// whose page shows it dimmed while that key has another; none of a key
+    /// that always applies.
+    #[serde(default)]
+    pub applies_when: Option<AppliesWhen>,
+}
+
+/// The value of another key of its section that a key of the settings
+/// applies of alone, as a pill's colors apply while the header is a pill.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AppliesWhen {
+    /// The other key's name.
+    pub key: String,
+    /// The values of it that the key applies of, any of them.
+    pub values: Vec<Data>,
+}
+
+impl AppliesWhen {
+    /// Whether the key applies of `value`, the other key's value in force.
+    pub fn holds(&self, value: Option<&Data>) -> bool {
+        value.is_some_and(|value| self.values.contains(value))
+    }
 }
 
 /// The values that a key of the settings takes.

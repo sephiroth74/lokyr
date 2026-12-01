@@ -238,6 +238,11 @@ align = "left"                       # left | center | right: where its pill sit
 max-length = 80                      # characters, 1 to 1000, of the line, cut of … beyond them
 
 [plugins.blocks]
+header = "pill"                      # rows | pill: the prompt's rows pinned, or a pill of the command line
+header-while-running = "always"      # auto | always | never: the prompt rows while a command runs
+dividers = true                      # true | false
+failed-tint = true                   # true | false
+spacing = true                       # true | false
 background = "panel.bg"              # the theme's token of the pill's background, by its name
 text = "text"                        # the theme's token of its text
 border = "panel.border"              # the theme's token of its border, as "accent"
@@ -249,11 +254,6 @@ padding-x = 8                        # points, 0 to 40, left and right of the te
 padding-y = 1                        # points, 0 to 20, above and below it
 align = "left"                       # left | center | right: where its pill sits along the line
 max-length = 80                      # characters, 1 to 1000, of the line, cut of … beyond them
-dividers = true                      # true | false
-failed-tint = true                   # true | false
-header = "pill"                      # rows | pill: the prompt's rows pinned, or a pill of the command line
-header-while-running = "always"      # auto | always | never: the prompt rows while a command runs
-spacing = true                       # true | false
 
 [plugins.quick-tips]
 every = 7                            # days, 0 to 365, between two tips as Lokyr starts; 0 for every start
@@ -2281,85 +2281,36 @@ The commands' blocks of the built-in plugin `lokyr/blocks`, off by default: `ena
 
 `lokyr/blocks` replaces `lokyr/command-header`, the plain header, of the same keys, which comes back while `lokyr/blocks` is off: keys of `[plugins.command-header]` apply then, and the settings window notes it above them while `lokyr/blocks` runs.
 
-### `background`, `text`, `border`, `line`, `hover`
+### `header`
 
 <sub>Platforms: macOS</sub>
 
-The theme's tokens of the header's colors, by their names: the pill's background, its text, its border, the line across the pane, and the color over the pill's background under the pointer.
+How the header of the block whose output the pane's top shows looks.
 
 | Values | Default |
 |---|---|
-| a token's name, as `"accent"`, `"panel.bg"`, `"field.bg"` or `"text.secondary"` | `"panel.bg"`, `"text"`, `"panel.border"`, `"panel.border"`, `"button.hover.bg"` |
+| `rows`, `pill` | `rows` |
 
-- The tokens are those of the theme in force, as a theme's `[interface]` names them, and each follows the light and the dark appearance; a name that the theme lacks takes the color of its name without its last part, as `panel` for `panel.foo`, then none.
-- `border = "accent"` draws the pill's border in the theme's accent.
-- They apply at once, as you save the file, to a header that shows too.
+- `rows` pins the block's own prompt rows at the pane's top as soon as the prompt's first row scrolls above it, its prompt and its command line as your shell drew them, three rows at most, over the rows that scroll under them, with a line under them; a click on them scrolls to the prompt.
+- `pill` shows the command line in a pill on a line across the pane, of the keys below, with an arrow to the block's end.
+- It applies at once, as you save the file.
 
-### `font-size`
+### `header-while-running`
 
 <sub>Platforms: macOS</sub>
 
-The size of the header's text, which takes the terminal's font, as [`[font]`](#font) names it.
+<sub>Applies when `header` is `"rows"`</sub>
+
+While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top.
 
 | Values | Default |
 |---|---|
-| points, from `0` to `200`; `0` for the terminal's own size | `0` |
+| `auto`, `always`, `never` | `auto` |
 
-- Of the terminal's own size, the pill is about a row of the terminal high, its padding past it; a smaller size keeps it within the row.
-- It applies at once, as you save the file, to a header that shows too.
-
-### `font-weight`
-
-<sub>Platforms: macOS</sub>
-
-The weight of the header's text, of the terminal's font's faces, the nearest that it has.
-
-| Values | Default |
-|---|---|
-| `light`, `regular`, `medium`, `semibold`, `bold`, `heavy` | `regular` |
-
-- `regular` is the terminal's own face, as [`style`](#style) names it; the others the family's faces nearest to their weights, which a family of a single weight does not have.
-- It applies at once, as you save the file, to a header that shows too.
-
-### `padding-x`, `padding-y`
-
-<sub>Platforms: macOS</sub>
-
-The room in the pill around its text, in points: left and right, and above and below.
-
-| Values | Default |
-|---|---|
-| `padding-x` from `0` to `40`; `padding-y` from `0` to `20` | `8`, `1` |
-
-- The pill's ends stay round, of half its height.
-- They apply at once, as you save the file, to a header that shows too.
-
-### `align`
-
-<sub>Platforms: macOS</sub>
-
-Where the header's pill sits along the line across the pane.
-
-| Values | Default |
-|---|---|
-| `left`, `center`, `right` | `left` |
-
-- `left` and `right` keep it a little in from the pane's edge; `center` in the pane's middle.
-- It applies at once, as you save the file, to a header that shows too.
-
-### `max-length`
-
-<sub>Platforms: macOS</sub>
-
-The most characters of the command's line that the header shows.
-
-| Values | Default |
-|---|---|
-| characters, from `1` to `1000` | `80` |
-
-- A longer line is cut at its end of an ellipsis, `…`; its tooltip, and what VoiceOver reads, keep it whole.
-- Whatever its length, the pill stays within the pane, its line cut of an ellipsis where the pane is narrower.
-- It applies at once, as you save the file, to a header that shows too.
+- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.
+- `always` keeps them over what the program draws at the top of the screen too.
+- `never` hides them while the command runs, until it ends or you scroll back into its output.
+- It applies at once, as you save the file.
 
 ### `dividers`
 
@@ -2390,35 +2341,6 @@ Whether the rows of a block whose command failed are tinted, across the pane.
 - By default a failed block shows the gutter's red bar alone; `true` tints its rows too, of the theme's `blocks.failed`, a faint red by default.
 - It applies at once, as you save the file.
 
-### `header`
-
-<sub>Platforms: macOS</sub>
-
-How the header of the block whose output the pane's top shows looks.
-
-| Values | Default |
-|---|---|
-| `rows`, `pill` | `rows` |
-
-- `rows` pins the block's own prompt rows at the pane's top as soon as the prompt's first row scrolls above it, its prompt and its command line as your shell drew them, three rows at most, over the rows that scroll under them, with a line under them; a click on them scrolls to the prompt.
-- `pill` shows the command line in a pill on a line across the pane, of the keys above, with an arrow to the block's end.
-- It applies at once, as you save the file.
-
-### `header-while-running`
-
-<sub>Platforms: macOS</sub>
-
-While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top, of `header = "rows"`.
-
-| Values | Default |
-|---|---|
-| `auto`, `always`, `never` | `auto` |
-
-- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.
-- `always` keeps them over what the program draws at the top of the screen too.
-- `never` hides them while the command runs, until it ends or you scroll back into its output.
-- It applies at once, as you save the file.
-
 ### `spacing`
 
 <sub>Platforms: macOS</sub>
@@ -2433,6 +2355,98 @@ Whether a blank row comes before each prompt that follows a command, as room bet
 - The divider between the blocks runs through the middle of the blank row, and a selected block's tint reaches it.
 - No blank row comes before the first prompt, after an empty line, or at the top of a cleared screen.
 - It applies at once, from the next prompt, as you save the file; the blank rows already there stay when you turn it off.
+
+### `background`, `text`, `border`, `line`, `hover`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The theme's tokens of the header's colors, by their names: the pill's background, its text, its border, the line across the pane, and the color over the pill's background under the pointer.
+
+| Values | Default |
+|---|---|
+| a token's name, as `"accent"`, `"panel.bg"`, `"field.bg"` or `"text.secondary"` | `"panel.bg"`, `"text"`, `"panel.border"`, `"panel.border"`, `"button.hover.bg"` |
+
+- The tokens are those of the theme in force, as a theme's `[interface]` names them, and each follows the light and the dark appearance; a name that the theme lacks takes the color of its name without its last part, as `panel` for `panel.foo`, then none.
+- `border = "accent"` draws the pill's border in the theme's accent.
+- They apply at once, as you save the file, to a header that shows too.
+
+### `font-size`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The size of the header's text, which takes the terminal's font, as [`[font]`](#font) names it.
+
+| Values | Default |
+|---|---|
+| points, from `0` to `200`; `0` for the terminal's own size | `0` |
+
+- Of the terminal's own size, the pill is about a row of the terminal high, its padding past it; a smaller size keeps it within the row.
+- It applies at once, as you save the file, to a header that shows too.
+
+### `font-weight`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The weight of the header's text, of the terminal's font's faces, the nearest that it has.
+
+| Values | Default |
+|---|---|
+| `light`, `regular`, `medium`, `semibold`, `bold`, `heavy` | `regular` |
+
+- `regular` is the terminal's own face, as [`style`](#style) names it; the others the family's faces nearest to their weights, which a family of a single weight does not have.
+- It applies at once, as you save the file, to a header that shows too.
+
+### `padding-x`, `padding-y`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The room in the pill around its text, in points: left and right, and above and below.
+
+| Values | Default |
+|---|---|
+| `padding-x` from `0` to `40`; `padding-y` from `0` to `20` | `8`, `1` |
+
+- The pill's ends stay round, of half its height.
+- They apply at once, as you save the file, to a header that shows too.
+
+### `align`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+Where the header's pill sits along the line across the pane.
+
+| Values | Default |
+|---|---|
+| `left`, `center`, `right` | `left` |
+
+- `left` and `right` keep it a little in from the pane's edge; `center` in the pane's middle.
+- It applies at once, as you save the file, to a header that shows too.
+
+### `max-length`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The most characters of the command's line that the header shows.
+
+| Values | Default |
+|---|---|
+| characters, from `1` to `1000` | `80` |
+
+- A longer line is cut at its end of an ellipsis, `…`; its tooltip, and what VoiceOver reads, keep it whole.
+- Whatever its length, the pill stays within the pane, its line cut of an ellipsis where the pane is narrower.
+- It applies at once, as you save the file, to a header that shows too.
 
 ## `[plugins.quick-tips]`
 
