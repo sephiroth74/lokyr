@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="314" viewBox="0 0 680 314" role="img" aria-labelledby="gpu-terminal-gpu-ms-per-s-by-lines-workload-scroll-stacked-title gpu-terminal-gpu-ms-per-s-by-lines-workload-scroll-stacked-desc">
+<title id="gpu-terminal-gpu-ms-per-s-by-lines-workload-scroll-stacked-title">GPU time, by lines, workload scroll</title>
+<desc id="gpu-terminal-gpu-ms-per-s-by-lines-workload-scroll-stacked-desc">GPU time, by lines, workload scroll, in ms/s, the median of each: Lokyr, its own 19.5, WindowServer's 27.0; Terminal.app, its own 25.0, WindowServer's 30.9; iTerm2, its own 25.2, WindowServer's 21.5; Ghostty, its own 25.5, WindowServer's 33.9; kitty, its own 34.6, WindowServer's 30.6; Warp, its own 66.6, WindowServer's 55.3.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="314" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">GPU time, by lines, workload scroll</text>
+<text class="secondary" x="16" y="45" font-size="12">Each terminal's own GPU time a second, then WindowServer's, which composes its windows, in gray; less</text>
+<text class="secondary" x="16" y="61" font-size="12">is better; measured on 1 December 2026</text>
+<rect class="context" x="16.0" y="75.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">WindowServer</text>
+<line class="grid" x1="118.0" y1="94.0" x2="118.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="289.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="204.8" y1="94.0" x2="204.8" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="204.8" y="289.0" font-size="11" text-anchor="middle">25</text>
+<line class="grid" x1="291.6" y1="94.0" x2="291.6" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="291.6" y="289.0" font-size="11" text-anchor="middle">50</text>
+<line class="grid" x1="378.4" y1="94.0" x2="378.4" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="378.4" y="289.0" font-size="11" text-anchor="middle">75</text>
+<line class="grid" x1="465.2" y1="94.0" x2="465.2" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="465.2" y="289.0" font-size="11" text-anchor="middle">100</text>
+<line class="grid" x1="552.0" y1="94.0" x2="552.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="289.0" font-size="11" text-anchor="middle">125</text>
+<line class="base" x1="118.0" y1="94.0" x2="118.0" y2="274.0" stroke-width="1"/>
+<text class="primary" x="108.0" y="113.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<rect class="t0" x="118.0" y="100.0" width="67.6" height="18"/>
+<path class="context" d="M187.6,100.0 h87.8 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-87.8 z"/>
+<text class="primary tick" x="287.4" y="113.0" font-size="12" font-weight="600">19.5<tspan class="secondary" font-weight="400">&#160;+ 27.0</tspan></text>
+<rect class="hit" x="0" y="94.0" width="680" height="30"><title>Lokyr: its own 19.5 ms/s, WindowServer's 27.0 ms/s</title></rect>
+<text class="secondary" x="108.0" y="143.0" font-size="12" text-anchor="end">Terminal.app</text>
+<rect class="plain" x="118.0" y="130.0" width="86.9" height="18"/>
+<path class="context" d="M206.9,130.0 h101.3 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-101.3 z"/>
+<text class="primary tick" x="320.2" y="143.0" font-size="12" font-weight="600">25.0<tspan class="secondary" font-weight="400">&#160;+ 30.9</tspan></text>
+<rect class="hit" x="0" y="124.0" width="680" height="30"><title>Terminal.app: its own 25.0 ms/s, WindowServer's 30.9 ms/s</title></rect>
+<text class="secondary" x="108.0" y="173.0" font-size="12" text-anchor="end">iTerm2</text>
+<rect class="plain" x="118.0" y="160.0" width="87.6" height="18"/>
+<path class="context" d="M207.6,160.0 h68.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-68.5 z"/>
+<text class="primary tick" x="288.1" y="173.0" font-size="12" font-weight="600">25.2<tspan class="secondary" font-weight="400">&#160;+ 21.5</tspan></text>
+<rect class="hit" x="0" y="154.0" width="680" height="30"><title>iTerm2: its own 25.2 ms/s, WindowServer's 21.5 ms/s</title></rect>
+<text class="secondary" x="108.0" y="203.0" font-size="12" text-anchor="end">Ghostty</text>
+<rect class="plain" x="118.0" y="190.0" width="88.5" height="18"/>
+<path class="context" d="M208.5,190.0 h111.8 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-111.8 z"/>
+<text class="primary tick" x="332.4" y="203.0" font-size="12" font-weight="600">25.5<tspan class="secondary" font-weight="400">&#160;+ 33.9</tspan></text>
+<rect class="hit" x="0" y="184.0" width="680" height="30"><title>Ghostty: its own 25.5 ms/s, WindowServer's 33.9 ms/s</title></rect>
+<text class="secondary" x="108.0" y="233.0" font-size="12" text-anchor="end">kitty</text>
+<rect class="plain" x="118.0" y="220.0" width="120.2" height="18"/>
+<path class="context" d="M240.2,220.0 h100.4 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-100.4 z"/>
+<text class="primary tick" x="352.5" y="233.0" font-size="12" font-weight="600">34.6<tspan class="secondary" font-weight="400">&#160;+ 30.6</tspan></text>
+<rect class="hit" x="0" y="214.0" width="680" height="30"><title>kitty: its own 34.6 ms/s, WindowServer's 30.6 ms/s</title></rect>
+<text class="secondary" x="108.0" y="263.0" font-size="12" text-anchor="end">Warp</text>
+<rect class="plain" x="118.0" y="250.0" width="231.1" height="18"/>
+<path class="context" d="M351.1,250.0 h186.1 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-186.1 z"/>
+<text class="primary tick" x="549.3" y="263.0" font-size="12" font-weight="600">66.6<tspan class="secondary" font-weight="400">&#160;+ 55.3</tspan></text>
+<rect class="hit" x="0" y="244.0" width="680" height="30"><title>Warp: its own 66.6 ms/s, WindowServer's 55.3 ms/s</title></rect>
+</svg>

@@ -145,7 +145,10 @@
       "ttybench": {
         "tool": "startup",
         "metric": "window_gap_ms",
-        "stat": "median"
+        "stat": "median",
+        "conditions": {
+          "first_frame": null
+        }
       },
       "values": {
         "1.5.0": 70.4,
@@ -169,6 +172,36 @@
       "baseline": {
         "1.6.0": 80.93,
         "1.6.1": 73.5
+      },
+      "reference": {
+        "name": "Terminal.app",
+        "value": 119.4,
+        "lokyr": 60.6,
+        "source": "compare-F5b-153.md"
+      }
+    },
+    {
+      "id": "startup-first-frame-gap",
+      "name": "Startup, its first frame after the floor app's, of ttybench's trace",
+      "unit": "ms",
+      "better": "lower",
+      "tolerance": 5,
+      "digits": 1,
+      "ttybench": {
+        "tool": "startup",
+        "metric": "first_frame_gap_ms",
+        "stat": "median",
+        "conditions": {
+          "first_frame": true
+        }
+      },
+      "values": {},
+      "baseline": {},
+      "reference": {
+        "name": "Ghostty",
+        "value": 165.7,
+        "lokyr": 111.6,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -207,11 +240,10 @@
       "budget": 33.3,
       "budget_label": "2 refreshes, 33.3",
       "reference": {
-        "name": "Alacritty",
-        "value": 23.6,
-        "lokyr": 22.4,
-        "source": "compare-F5a-78.md",
-        "how": "Typometer"
+        "name": "kitty",
+        "value": 22.1,
+        "lokyr": 17.3,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "latency",
@@ -260,10 +292,9 @@
       "budget_label": "4.5 refreshes, 75",
       "reference": {
         "name": "kitty",
-        "value": 33.1,
-        "lokyr": 29.5,
-        "source": "compare-F5a-78.md",
-        "how": "Typometer"
+        "value": 33.5,
+        "lokyr": 29.4,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "latency",
@@ -308,12 +339,28 @@
         "1.5.0": 28.95,
         "1.6.0": 28.5,
         "1.6.1": 28.5
+      }
+    },
+    {
+      "id": "footprint-tree",
+      "name": "Memory at rest, its processes without the GPU's, of ttybench",
+      "unit": "MiB",
+      "better": "lower",
+      "budget": 35,
+      "tolerance": 2,
+      "digits": 1,
+      "ttybench": {
+        "tool": "memory",
+        "metric": "footprint_without_gpu_mib",
+        "stat": "median"
       },
+      "values": {},
+      "baseline": {},
       "reference": {
-        "name": "Alacritty",
-        "value": 31.3,
-        "lokyr": 28.6,
-        "source": "compare-F5a-78.md"
+        "name": "Ghostty",
+        "value": 39.6,
+        "lokyr": 30.3,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -351,10 +398,10 @@
         "1.6.1": 0.3301
       },
       "reference": {
-        "name": "Alacritty",
-        "value": 0.33,
-        "lokyr": 0.35,
-        "source": "compare-F5a-78.md"
+        "name": "Terminal.app",
+        "value": 0.35,
+        "lokyr": 0.37,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "idle",
@@ -435,13 +482,13 @@
         "1.6.1": 319.049,
         "1.6.2": 317.138
       },
-      "budget": 275.0,
-      "budget_label": "Ghostty's less 10 %, 275",
+      "budget": 284.8,
+      "budget_label": "the fastest of the others less 10 %, 284.8",
       "reference": {
         "name": "Ghostty",
-        "value": 305.5,
-        "lokyr": 293.5,
-        "source": "compare-F5a-78.md"
+        "value": 316.4,
+        "lokyr": 320.6,
+        "source": "compare-F5b-153.md"
       },
       "sessions": {
         "1.4.0": {
@@ -494,6 +541,20 @@
           "title": "the output at rest",
           "report": "rest-F5a-123.md"
         }
+      },
+      "ttybench": {
+        "tool": "throughput",
+        "metric": "quiet_mib_s",
+        "stat": "median",
+        "conditions": {
+          "text": "numbers"
+        }
+      },
+      "reference": {
+        "name": "Ghostty",
+        "value": 206.3,
+        "lokyr": 226.8,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -542,6 +603,12 @@
         "conditions": {
           "text": "colors"
         }
+      },
+      "reference": {
+        "name": "Ghostty",
+        "value": 259.2,
+        "lokyr": 281.1,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -590,6 +657,12 @@
         "conditions": {
           "text": "wide"
         }
+      },
+      "reference": {
+        "name": "Ghostty",
+        "value": 312.2,
+        "lokyr": 322.4,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -690,6 +763,56 @@
       }
     },
     {
+      "id": "frame-cpu-plain",
+      "name": "A frame on the CPU, a wheel's scroll of plain lines, of ttybench",
+      "unit": "ms",
+      "better": "lower",
+      "tolerance_pct": 10,
+      "digits": 2,
+      "ttybench": {
+        "tool": "scroll",
+        "metric": "frame_cpu_ms",
+        "stat": "median",
+        "conditions": {
+          "by": "lines",
+          "text": "plain"
+        }
+      },
+      "values": {},
+      "baseline": {},
+      "reference": {
+        "name": "kitty",
+        "value": 2.66,
+        "lokyr": 2.54,
+        "source": "compare-F5b-153.md"
+      }
+    },
+    {
+      "id": "frame-cpu-wide",
+      "name": "A frame on the CPU, a wheel's scroll of wide characters, of ttybench",
+      "unit": "ms",
+      "better": "lower",
+      "tolerance_pct": 10,
+      "digits": 2,
+      "ttybench": {
+        "tool": "scroll",
+        "metric": "frame_cpu_ms",
+        "stat": "median",
+        "conditions": {
+          "by": "lines",
+          "text": "wide"
+        }
+      },
+      "values": {},
+      "baseline": {},
+      "reference": {
+        "name": "kitty",
+        "value": 2.77,
+        "lokyr": 2.5,
+        "source": "compare-F5b-153.md"
+      }
+    },
+    {
       "id": "drag-fps-opaque",
       "name": "A drag of the window, opaque, frames a second",
       "unit": "/s",
@@ -715,9 +838,10 @@
         "1.6.1": 58.022
       },
       "reference": {
-        "name": "Ghostty",
-        "value": 58.3,
-        "source": "motion-F3-152.md"
+        "name": "Warp",
+        "value": 59.8,
+        "lokyr": 57.5,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -751,6 +875,15 @@
         "name": "Ghostty",
         "value": 57.3,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "frames_per_s",
+        "stat": "median",
+        "conditions": {
+          "kind": "drag"
+        },
+        "feature": "blur"
       }
     },
     {
@@ -780,8 +913,9 @@
       },
       "reference": {
         "name": "Ghostty",
-        "value": 57.0,
-        "source": "motion-F3-152.md"
+        "value": 57.9,
+        "lokyr": 56.7,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -815,6 +949,15 @@
         "name": "Ghostty",
         "value": 57.7,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "frames_per_s",
+        "stat": "median",
+        "conditions": {
+          "kind": "resize"
+        },
+        "feature": "blur"
       }
     },
     {
@@ -844,8 +987,9 @@
       },
       "reference": {
         "name": "Ghostty",
-        "value": 25.0,
-        "source": "motion-F3-152.md"
+        "value": 20.0,
+        "lokyr": 31.0,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -879,6 +1023,15 @@
         "name": "Ghostty",
         "value": 17.5,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "missed_frames",
+        "stat": "median",
+        "conditions": {
+          "kind": "resize"
+        },
+        "feature": "blur"
       }
     },
     {
@@ -908,8 +1061,9 @@
       },
       "reference": {
         "name": "Ghostty",
-        "value": 27.7,
-        "source": "motion-F3-152.md"
+        "value": 11.65,
+        "lokyr": 11.99,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -943,6 +1097,15 @@
         "name": "Ghostty",
         "value": 27.5,
         "source": "motion-F3-152.md"
+      },
+      "ttybench": {
+        "tool": "motion",
+        "metric": "compositor_delay_ms",
+        "stat": "p95",
+        "conditions": {
+          "kind": "resize"
+        },
+        "feature": "blur"
       }
     }
   ],
@@ -950,7 +1113,7 @@
     {
       "file": "releases/start.svg",
       "title": "Starting and typing",
-      "subtitle": "The startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz; the others' by Typometer",
+      "subtitle": "The startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz",
       "panels": [
         {
           "title": "Startup's gap, ms",
@@ -1222,6 +1385,10 @@
             }
           },
           {
+            "name": "Its first frame after the floor app's, of ttybench's trace, ms",
+            "cells": {}
+          },
+          {
             "name": "From the launch to its window, of ttybench, ms",
             "cells": {
               "1.5.0": [
@@ -1471,6 +1638,10 @@
             }
           },
           {
+            "name": "Its processes' footprint without the GPU's, of ttybench, MiB",
+            "cells": {}
+          },
+          {
             "name": "GPU memory, MB",
             "cells": {
               "0.7.0": "30.1",
@@ -1513,12 +1684,12 @@
           {
             "name": "`cat` of 1 GiB of ASCII, MiB/s",
             "budget": [
-              "≥ 275.0",
-              "Ghostty's 305.5 MiB/s of the comparison of 21 and 22 November 2026 less 10 %; 294.9 of the comparison of 13 November 2026 before, 275 of the first comparison's before that"
+              "≥ 284.8",
+              "Ghostty's 316.4 MiB/s of the comparison of 30 November and 1 December 2026 less 10 %; 275.0 of the comparison of 21 and 22 November 2026 before, 294.9 of the comparison of 13 November 2026 before that, 275 of the first comparison's before that"
             ],
             "measure": "throughput-cat",
             "limit": {
-              "value": 275.0,
+              "value": 284.8,
               "better": "higher"
             },
             "cells": {
@@ -1770,6 +1941,14 @@
                 "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ]
             }
+          },
+          {
+            "name": "A wheel's scroll of plain lines, of ttybench, ms",
+            "cells": {}
+          },
+          {
+            "name": "A wheel's scroll of wide characters, of ttybench, ms",
+            "cells": {}
           }
         ]
       },

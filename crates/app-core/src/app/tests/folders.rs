@@ -148,8 +148,11 @@ fn a_start_to_open_folders_opens_no_new_window_of_its_own() {
     let mut fake = Fake::default();
     fake.set_default_launch(false);
     let mut app = app_of(Config::default(), quiet());
+    // Half the wait of a time before the start, which armed its timer
+    // after it: a slow machine's start takes past half the wait from now.
+    let before = Instant::now();
     fake.start(&mut app);
-    fake.fire_timers(&mut app, Instant::now() + UNTITLED_WAIT / 2);
+    fake.fire_timers(&mut app, before + UNTITLED_WAIT / 2);
     assert_eq!(fake.windows().count(), 0);
     fake.fire_timers(&mut app, Instant::now() + UNTITLED_WAIT * 2);
     assert_eq!(fake.windows().count(), 1);

@@ -6,7 +6,7 @@ members = ["crates/*", "sleip/*", "plugins/*", "tools/*"]
 # Spikes are throwaway experiments with their own manifests, the fuzz
 # targets build only with nightly, and tools/linux holds the image of
 # Linux's checks, of no crate.
-exclude = ["fuzz", "spikes", "tools/linux"]
+exclude = ["fuzz", "spikes", "tools/linux", "tools/bench"]
 
 [workspace.package]
 version = "1.6.1"

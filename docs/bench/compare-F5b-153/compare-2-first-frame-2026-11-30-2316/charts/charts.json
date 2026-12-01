@@ -1,0 +1,58 @@
+[
+  {
+    "file": "startup-window-ms.svg",
+    "title": "Startup to the window",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "startup-ready-ms.svg",
+    "title": "From the launch to running the payload",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "startup-floor-window-ms.svg",
+    "title": "From the launch to the floor app's window",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "startup-window-gap-ms.svg",
+    "title": "Startup",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "startup-first-frame-ms.svg",
+    "title": "From the launch to its first frame shown",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "startup-floor-first-frame-ms.svg",
+    "title": "From the launch to the floor app's first frame shown",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  },
+  {
+    "file": "startup-first-frame-gap-ms.svg",
+    "title": "Startup to the first frame",
+    "kind": "bars",
+    "groups": [
+      6
+    ]
+  }
+]

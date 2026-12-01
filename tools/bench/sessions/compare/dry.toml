@@ -1,0 +1,70 @@
+# The terminals compared, a dry run, about 12 minutes: every step's tools
+# but Instruments' of the least rounds, of every terminal once, to check
+# that each takes each before the steps measure. `dry-traces` checks the
+# tools of Instruments' traces.
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 1
+season = 1
+folder = "/tmp/lokyr/ttybench/sessions/compare-dry-{date}"
+
+[[run]]
+tool = "startup"
+args = ["--floor"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+rounds = 1
+
+[[run]]
+tool = "idle"
+args = ["--duration", "4", "--interval", "1"]
+rounds = 1
+
+[[run]]
+tool = "latency"
+args = ["--keys", "20"]
+rounds = 1
+
+[[run]]
+tool = "latency"
+args = ["--keys", "20", "--flood"]
+rounds = 1
+terminals = ["lokyr", "ghostty", "kitty"]
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "64"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "numbers", "--count", "200000"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "colors", "--mib", "16"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "wide", "--mib", "16"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "pixels", "--seconds", "4"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "4"]
+rounds = 1
+
+[[run]]
+tool = "gpu"
+args = ["--workload", "scroll", "--seconds", "4"]
+rounds = 1

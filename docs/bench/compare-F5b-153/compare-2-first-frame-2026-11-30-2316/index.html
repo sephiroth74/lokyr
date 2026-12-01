@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ttybench session compare-2-first-frame-2026-11-30-2316</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0 auto; max-width: 760px; padding: 24px 20px 48px; background: #f9f9f7; color: #0b0b0b;
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 22px; margin: 8px 0 12px; }
+  h2 { font-size: 18px; margin: 36px 0 8px; }
+  h3 { font-size: 15px; margin: 24px 0 6px; }
+  p, li { color: #52514e; }
+  table { border-collapse: collapse; margin: 8px 0 16px; font-size: 13px; font-variant-numeric: tabular-nums;
+          display: block; overflow-x: auto; max-width: 100%; }
+  th, td { padding: 4px 10px 4px 0; border-bottom: 1px solid #e1e0d9; text-align: left; vertical-align: top; }
+  th { font-weight: 600; color: #52514e; }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  figure { margin: 12px 0 20px; }
+  figure svg { display: block; max-width: 100%; height: auto; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0d0d0d; color: #f0efec; }
+    p, li, th { color: #c3c2b7; }
+    th, td { border-color: #2c2c2a; }
+  }
+</style>
+</head>
+<body>
+<h1>ttybench session compare-2-first-frame-2026-11-30-2316</h1>
+<p>Measured from 2026-11-30 23:16 to 23:22 on Mac17,8 (Apple M5 Pro), macOS 27.2.1, the main display at 60 Hz. 12 runs: 12 done, 0 failed, 0 skipped.</p>
+<table>
+<tr><th>Terminal</th><th>Version</th></tr>
+<tr><td>lokyr</td><td>1.6.1 (202611300738)</td></tr>
+<tr><td>ghostty</td><td>1.4.0 (18457)</td></tr>
+<tr><td>kitty</td><td>0.51.1</td></tr>
+<tr><td>iterm2</td><td>3.7.9</td></tr>
+<tr><td>warp</td><td>0.2026.11.18.08.17.06</td></tr>
+<tr><td>terminal</td><td>2.15 (488.9)</td></tr>
+</table>
+<h2>startup</h2>
+<h3>From the launch to its window (ms), cols 120, rows 40</h3>
+<p><code>window_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>329.9</td><td>296.6 … 363.2</td><td>359.8</td><td>329.9 ± 47.1</td><td>296.6 … 363.2</td><td>2 (2)</td><td>296.6, 363.2</td></tr>
+<tr><td>ghostty</td><td>302.6</td><td>297.2 … 307.9</td><td>307.4</td><td>302.6 ± 7.6</td><td>297.2 … 307.9</td><td>2 (2)</td><td>307.9, 297.2</td></tr>
+<tr><td>kitty</td><td>804.1</td><td>691.6 … 916.6</td><td>905.4</td><td>804.1 ± 159.1</td><td>691.6 … 916.6</td><td>2 (2)</td><td>691.6, 916.6</td></tr>
+<tr><td>iterm2</td><td>797.3</td><td>658.8 … 935.9</td><td>922.0</td><td>797.3 ± 195.9</td><td>658.8 … 935.9</td><td>2 (2)</td><td>658.8, 935.9</td></tr>
+<tr><td>terminal</td><td>517.6</td><td>472.4 … 562.9</td><td>558.4</td><td>517.6 ± 64.0</td><td>472.4 … 562.9</td><td>2 (2)</td><td>472.4, 562.9</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="298" viewBox="0 0 680 298" role="img" aria-labelledby="startup-window-ms-title startup-window-ms-desc">
+<title id="startup-window-ms-title">Startup to the window</title>
+<desc id="startup-window-ms-desc">Startup to the window, in ms: Ghostty, median 302.6, 95th percentile 307.4, of 2 samples; Lokyr, median 329.9, 95th percentile 359.8, of 2 samples; Terminal.app, median 517.6, 95th percentile 558.4, of 2 samples; Warp (119 × 37), median 622.1, 95th percentile 775.1, of 2 samples; iTerm2, median 797.3, 95th percentile 922.0, of 2 samples; kitty, median 804.1, 95th percentile 905.4, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="298" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Startup to the window</text>
+<text class="secondary" x="16" y="45" font-size="12">startup · each terminal's median, a bar, and its 95th percentile, a ring, in ms</text>
+<rect class="context" x="16.0" y="59.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="68.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="64.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="68.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="273.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="204.8" y1="78.0" x2="204.8" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="204.8" y="273.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="291.6" y1="78.0" x2="291.6" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="291.6" y="273.0" font-size="11" text-anchor="middle">400</text>
+<line class="grid" x1="378.4" y1="78.0" x2="378.4" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="378.4" y="273.0" font-size="11" text-anchor="middle">600</text>
+<line class="grid" x1="465.2" y1="78.0" x2="465.2" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="465.2" y="273.0" font-size="11" text-anchor="middle">800</text>
+<line class="grid" x1="552.0" y1="78.0" x2="552.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="273.0" font-size="11" text-anchor="middle">1K</text>
+<line class="base" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="secondary" x="108.0" y="97.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,84.0 h127.3 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-127.3 z"/>
+<line class="context-line" x1="249.3" y1="93.0" x2="251.4" y2="93.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="251.4" cy="93.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="263.9" y="97.0" font-size="12" font-weight="600">302.6<tspan class="secondary" font-weight="400">&#160;· p95 307.4</tspan></text>
+<rect class="hit" x="0" y="78.0" width="680" height="30"><title>Ghostty: median 302.6 ms, 95th percentile 307.4 ms, of 2 samples</title></rect>
+<text class="primary" x="108.0" y="127.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,114.0 h139.2 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-139.2 z"/>
+<line class="t0-line" x1="261.2" y1="123.0" x2="274.2" y2="123.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="274.2" cy="123.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="286.7" y="127.0" font-size="12" font-weight="600">329.9<tspan class="secondary" font-weight="400">&#160;· p95 359.8</tspan></text>
+<rect class="hit" x="0" y="108.0" width="680" height="30"><title>Lokyr: median 329.9 ms, 95th percentile 359.8 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="157.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,144.0 h220.7 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-220.7 z"/>
+<line class="context-line" x1="342.7" y1="153.0" x2="360.3" y2="153.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="360.3" cy="153.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="372.8" y="157.0" font-size="12" font-weight="600">517.6<tspan class="secondary" font-weight="400">&#160;· p95 558.4</tspan></text>
+<rect class="hit" x="0" y="138.0" width="680" height="30"><title>Terminal.app: median 517.6 ms, 95th percentile 558.4 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="187.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,174.0 h266.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-266.0 z"/>
+<line class="context-line" x1="388.0" y1="183.0" x2="454.4" y2="183.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="454.4" cy="183.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="466.9" y="187.0" font-size="12" font-weight="600">622.1<tspan class="secondary" font-weight="400">&#160;· p95 775.1</tspan></text>
+<rect class="hit" x="0" y="168.0" width="680" height="30"><title>Warp (119 × 37): median 622.1 ms, 95th percentile 775.1 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="217.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,204.0 h342.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-342.0 z"/>
+<line class="context-line" x1="464.0" y1="213.0" x2="518.2" y2="213.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="518.2" cy="213.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="530.7" y="217.0" font-size="12" font-weight="600">797.3<tspan class="secondary" font-weight="400">&#160;· p95 922.0</tspan></text>
+<rect class="hit" x="0" y="198.0" width="680" height="30"><title>iTerm2: median 797.3 ms, 95th percentile 922.0 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="247.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,234.0 h345.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-345.0 z"/>
+<line class="context-line" x1="467.0" y1="243.0" x2="510.9" y2="243.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="510.9" cy="243.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="523.4" y="247.0" font-size="12" font-weight="600">804.1<tspan class="secondary" font-weight="400">&#160;· p95 905.4</tspan></text>
+<rect class="hit" x="0" y="228.0" width="680" height="30"><title>kitty: median 804.1 ms, 95th percentile 905.4 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>From the launch to its window (ms), cols 119, rows 37</h3>
+<p><code>window_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>622.1</td><td>452.1 … 792.1</td><td>775.1</td><td>622.1 ± 240.5</td><td>452.1 … 792.1</td><td>2 (2)</td><td>452.1, 792.1</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="298" viewBox="0 0 680 298" role="img" aria-labelledby="startup-ready-ms-title startup-ready-ms-desc">
+<title id="startup-ready-ms-title">From the launch to running the payload</title>
+<desc id="startup-ready-ms-desc">From the launch to running the payload, in ms: Ghostty, median 320.4, 95th percentile 328.4, of 2 samples; Lokyr, median 655.6, 95th percentile 691.8, of 2 samples; kitty, median 909.0, 95th percentile 998.8, of 2 samples; Terminal.app, median 1084.8, 95th percentile 1125.8, of 2 samples; iTerm2, median 1331.9, 95th percentile 1468.5, of 2 samples; Warp (119 × 37), median 1368.6, 95th percentile 1522.3, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="298" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">From the launch to running the payload</text>
+<text class="secondary" x="16" y="45" font-size="12">startup · each terminal's median, a bar, and its 95th percentile, a ring, in ms</text>
+<rect class="context" x="16.0" y="59.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="68.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="64.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="68.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="273.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="226.5" y1="78.0" x2="226.5" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="226.5" y="273.0" font-size="11" text-anchor="middle">500</text>
+<line class="grid" x1="335.0" y1="78.0" x2="335.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="335.0" y="273.0" font-size="11" text-anchor="middle">1K</text>
+<line class="grid" x1="443.5" y1="78.0" x2="443.5" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="443.5" y="273.0" font-size="11" text-anchor="middle">1.5K</text>
+<line class="grid" x1="552.0" y1="78.0" x2="552.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="273.0" font-size="11" text-anchor="middle">2K</text>
+<line class="base" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="secondary" x="108.0" y="97.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,84.0 h65.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-65.5 z"/>
+<line class="context-line" x1="187.5" y1="93.0" x2="189.3" y2="93.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="189.3" cy="93.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="201.8" y="97.0" font-size="12" font-weight="600">320.4<tspan class="secondary" font-weight="400">&#160;· p95 328.4</tspan></text>
+<rect class="hit" x="0" y="78.0" width="680" height="30"><title>Ghostty: median 320.4 ms, 95th percentile 328.4 ms, of 2 samples</title></rect>
+<text class="primary" x="108.0" y="127.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,114.0 h138.3 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-138.3 z"/>
+<line class="t0-line" x1="260.3" y1="123.0" x2="268.1" y2="123.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="268.1" cy="123.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="280.6" y="127.0" font-size="12" font-weight="600">655.6<tspan class="secondary" font-weight="400">&#160;· p95 691.8</tspan></text>
+<rect class="hit" x="0" y="108.0" width="680" height="30"><title>Lokyr: median 655.6 ms, 95th percentile 691.8 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="157.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,144.0 h193.3 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-193.3 z"/>
+<line class="context-line" x1="315.3" y1="153.0" x2="334.7" y2="153.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="334.7" cy="153.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="347.2" y="157.0" font-size="12" font-weight="600">909.0<tspan class="secondary" font-weight="400">&#160;· p95 998.8</tspan></text>
+<rect class="hit" x="0" y="138.0" width="680" height="30"><title>kitty: median 909.0 ms, 95th percentile 998.8 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="187.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,174.0 h231.4 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-231.4 z"/>
+<line class="context-line" x1="353.4" y1="183.0" x2="362.3" y2="183.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="362.3" cy="183.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="374.8" y="187.0" font-size="12" font-weight="600">1084.8<tspan class="secondary" font-weight="400">&#160;· p95 1125.8</tspan></text>
+<rect class="hit" x="0" y="168.0" width="680" height="30"><title>Terminal.app: median 1084.8 ms, 95th percentile 1125.8 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="217.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,204.0 h285.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-285.0 z"/>
+<line class="context-line" x1="407.0" y1="213.0" x2="436.7" y2="213.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="436.7" cy="213.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="449.2" y="217.0" font-size="12" font-weight="600">1331.9<tspan class="secondary" font-weight="400">&#160;· p95 1468.5</tspan></text>
+<rect class="hit" x="0" y="198.0" width="680" height="30"><title>iTerm2: median 1331.9 ms, 95th percentile 1468.5 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="247.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,234.0 h293.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-293.0 z"/>
+<line class="context-line" x1="415.0" y1="243.0" x2="448.3" y2="243.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="448.3" cy="243.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="460.8" y="247.0" font-size="12" font-weight="600">1368.6<tspan class="secondary" font-weight="400">&#160;· p95 1522.3</tspan></text>
+<rect class="hit" x="0" y="228.0" width="680" height="30"><title>Warp (119 × 37): median 1368.6 ms, 95th percentile 1522.3 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>From the launch to running the payload (ms), cols 120, rows 40</h3>
+<p><code>ready_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>655.6</td><td>615.5 … 695.8</td><td>691.8</td><td>655.6 ± 56.8</td><td>615.5 … 695.8</td><td>2 (2)</td><td>615.5, 695.8</td></tr>
+<tr><td>ghostty</td><td>320.4</td><td>311.5 … 329.3</td><td>328.4</td><td>320.4 ± 12.5</td><td>311.5 … 329.3</td><td>2 (2)</td><td>329.3, 311.5</td></tr>
+<tr><td>kitty</td><td>909.0</td><td>809.2 … 1008.8</td><td>998.8</td><td>909.0 ± 141.1</td><td>809.2 … 1008.8</td><td>2 (2)</td><td>809.2, 1008.8</td></tr>
+<tr><td>iterm2</td><td>1331.9</td><td>1180.2 … 1483.7</td><td>1468.5</td><td>1331.9 ± 214.6</td><td>1180.2 … 1483.7</td><td>2 (2)</td><td>1180.2, 1483.7</td></tr>
+<tr><td>terminal</td><td>1084.8</td><td>1039.2 … 1130.4</td><td>1125.8</td><td>1084.8 ± 64.5</td><td>1039.2 … 1130.4</td><td>2 (2)</td><td>1039.2, 1130.4</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="298" viewBox="0 0 680 298" role="img" aria-labelledby="startup-floor-window-ms-title startup-floor-window-ms-desc">
+<title id="startup-floor-window-ms-title">From the launch to the floor app's window</title>
+<desc id="startup-floor-window-ms-desc">From the launch to the floor app's window, in ms: Ghostty, median 144.9, 95th percentile 147.3, of 2 samples; kitty, median 148.1, 95th percentile 151.1, of 2 samples; Lokyr, median 216.1, 95th percentile 218.2, of 2 samples; iTerm2, median 217.5, 95th percentile 219.3, of 2 samples; Warp (119 × 37), median 225.8, 95th percentile 234.3, of 2 samples; Terminal.app, median 226.3, 95th percentile 228.2, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="298" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">From the launch to the floor app's window</text>
+<text class="secondary" x="16" y="45" font-size="12">startup · each terminal's median, a bar, and its 95th percentile, a ring, in ms</text>
+<rect class="context" x="16.0" y="59.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="68.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="64.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="68.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="273.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="204.8" y1="78.0" x2="204.8" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="204.8" y="273.0" font-size="11" text-anchor="middle">50</text>
+<line class="grid" x1="291.6" y1="78.0" x2="291.6" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="291.6" y="273.0" font-size="11" text-anchor="middle">100</text>
+<line class="grid" x1="378.4" y1="78.0" x2="378.4" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="378.4" y="273.0" font-size="11" text-anchor="middle">150</text>
+<line class="grid" x1="465.2" y1="78.0" x2="465.2" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="465.2" y="273.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="552.0" y1="78.0" x2="552.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="273.0" font-size="11" text-anchor="middle">250</text>
+<line class="base" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="secondary" x="108.0" y="97.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,84.0 h247.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-247.6 z"/>
+<line class="context-line" x1="369.6" y1="93.0" x2="373.8" y2="93.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="373.8" cy="93.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="386.3" y="97.0" font-size="12" font-weight="600">144.9<tspan class="secondary" font-weight="400">&#160;· p95 147.3</tspan></text>
+<rect class="hit" x="0" y="78.0" width="680" height="30"><title>Ghostty: median 144.9 ms, 95th percentile 147.3 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="127.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,114.0 h253.2 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-253.2 z"/>
+<line class="context-line" x1="375.2" y1="123.0" x2="380.3" y2="123.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="380.3" cy="123.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="392.8" y="127.0" font-size="12" font-weight="600">148.1<tspan class="secondary" font-weight="400">&#160;· p95 151.1</tspan></text>
+<rect class="hit" x="0" y="108.0" width="680" height="30"><title>kitty: median 148.1 ms, 95th percentile 151.1 ms, of 2 samples</title></rect>
+<text class="primary" x="108.0" y="157.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,144.0 h371.1 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-371.1 z"/>
+<line class="t0-line" x1="493.1" y1="153.0" x2="496.8" y2="153.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="496.8" cy="153.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="509.3" y="157.0" font-size="12" font-weight="600">216.1<tspan class="secondary" font-weight="400">&#160;· p95 218.2</tspan></text>
+<rect class="hit" x="0" y="138.0" width="680" height="30"><title>Lokyr: median 216.1 ms, 95th percentile 218.2 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="187.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,174.0 h373.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-373.6 z"/>
+<line class="context-line" x1="495.6" y1="183.0" x2="498.6" y2="183.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="498.6" cy="183.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="511.1" y="187.0" font-size="12" font-weight="600">217.5<tspan class="secondary" font-weight="400">&#160;· p95 219.3</tspan></text>
+<rect class="hit" x="0" y="168.0" width="680" height="30"><title>iTerm2: median 217.5 ms, 95th percentile 219.3 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="217.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,204.0 h388.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-388.0 z"/>
+<line class="context-line" x1="510.0" y1="213.0" x2="524.8" y2="213.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="524.8" cy="213.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="537.3" y="217.0" font-size="12" font-weight="600">225.8<tspan class="secondary" font-weight="400">&#160;· p95 234.3</tspan></text>
+<rect class="hit" x="0" y="198.0" width="680" height="30"><title>Warp (119 × 37): median 225.8 ms, 95th percentile 234.3 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="247.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,234.0 h388.8 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-388.8 z"/>
+<line class="context-line" x1="510.8" y1="243.0" x2="514.2" y2="243.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="514.2" cy="243.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="526.7" y="247.0" font-size="12" font-weight="600">226.3<tspan class="secondary" font-weight="400">&#160;· p95 228.2</tspan></text>
+<rect class="hit" x="0" y="228.0" width="680" height="30"><title>Terminal.app: median 226.3 ms, 95th percentile 228.2 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>From the launch to running the payload (ms), cols 119, rows 37</h3>
+<p><code>ready_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>1368.6</td><td>1197.8 … 1539.4</td><td>1522.3</td><td>1368.6 ± 241.5</td><td>1197.8 … 1539.4</td><td>2 (2)</td><td>1197.8, 1539.4</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="314" viewBox="0 0 680 314" role="img" aria-labelledby="startup-window-gap-ms-title startup-window-gap-ms-desc">
+<title id="startup-window-gap-ms-title">Startup</title>
+<desc id="startup-window-gap-ms-desc">Startup, in ms: Lokyr, median 113.8, 95th percentile 145.9, of 2 samples; Ghostty, median 157.6, 95th percentile 160.0, of 2 samples; Terminal.app, median 291.4, 95th percentile 330.2, of 2 samples; Warp (119 × 37), median 396.3, 95th percentile 557.9, of 2 samples; iTerm2, median 579.8, 95th percentile 702.7, of 2 samples; kitty, median 656.0, 95th percentile 760.2, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="314" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Startup</text>
+<text class="secondary" x="16" y="45" font-size="12">From the launch to the window, beyond a least app's launched alike in the same round; less is better;</text>
+<text class="secondary" x="16" y="61" font-size="12">measured on 30 November 2026</text>
+<rect class="context" x="16.0" y="75.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="80.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="84.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="94.0" x2="118.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="289.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="226.5" y1="94.0" x2="226.5" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="226.5" y="289.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="335.0" y1="94.0" x2="335.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="335.0" y="289.0" font-size="11" text-anchor="middle">400</text>
+<line class="grid" x1="443.5" y1="94.0" x2="443.5" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="443.5" y="289.0" font-size="11" text-anchor="middle">600</text>
+<line class="grid" x1="552.0" y1="94.0" x2="552.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="289.0" font-size="11" text-anchor="middle">800</text>
+<line class="base" x1="118.0" y1="94.0" x2="118.0" y2="274.0" stroke-width="1"/>
+<text class="primary" x="108.0" y="113.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,100.0 h57.7 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-57.7 z"/>
+<line class="t0-line" x1="179.7" y1="109.0" x2="197.1" y2="109.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="197.1" cy="109.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="209.6" y="113.0" font-size="12" font-weight="600">113.8<tspan class="secondary" font-weight="400">&#160;· p95 145.9</tspan></text>
+<rect class="hit" x="0" y="94.0" width="680" height="30"><title>Lokyr: median 113.8 ms, 95th percentile 145.9 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="143.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,130.0 h81.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-81.5 z"/>
+<line class="context-line" x1="203.5" y1="139.0" x2="204.8" y2="139.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="204.8" cy="139.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="217.3" y="143.0" font-size="12" font-weight="600">157.6<tspan class="secondary" font-weight="400">&#160;· p95 160.0</tspan></text>
+<rect class="hit" x="0" y="124.0" width="680" height="30"><title>Ghostty: median 157.6 ms, 95th percentile 160.0 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="173.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,160.0 h154.1 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-154.1 z"/>
+<line class="context-line" x1="276.1" y1="169.0" x2="297.1" y2="169.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="297.1" cy="169.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="309.6" y="173.0" font-size="12" font-weight="600">291.4<tspan class="secondary" font-weight="400">&#160;· p95 330.2</tspan></text>
+<rect class="hit" x="0" y="154.0" width="680" height="30"><title>Terminal.app: median 291.4 ms, 95th percentile 330.2 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="203.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,190.0 h211.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-211.0 z"/>
+<line class="context-line" x1="333.0" y1="199.0" x2="420.7" y2="199.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="420.7" cy="199.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="433.2" y="203.0" font-size="12" font-weight="600">396.3<tspan class="secondary" font-weight="400">&#160;· p95 557.9</tspan></text>
+<rect class="hit" x="0" y="184.0" width="680" height="30"><title>Warp (119 × 37): median 396.3 ms, 95th percentile 557.9 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="233.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,220.0 h310.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-310.5 z"/>
+<line class="context-line" x1="432.5" y1="229.0" x2="499.2" y2="229.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="499.2" cy="229.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="511.7" y="233.0" font-size="12" font-weight="600">579.8<tspan class="secondary" font-weight="400">&#160;· p95 702.7</tspan></text>
+<rect class="hit" x="0" y="214.0" width="680" height="30"><title>iTerm2: median 579.8 ms, 95th percentile 702.7 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="263.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,250.0 h351.9 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-351.9 z"/>
+<line class="context-line" x1="473.9" y1="259.0" x2="530.4" y2="259.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="530.4" cy="259.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="542.9" y="263.0" font-size="12" font-weight="600">656.0<tspan class="secondary" font-weight="400">&#160;· p95 760.2</tspan></text>
+<rect class="hit" x="0" y="244.0" width="680" height="30"><title>kitty: median 656.0 ms, 95th percentile 760.2 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>From the launch to the floor app's window (ms), cols 120, rows 40</h3>
+<p><code>floor_window_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>216.1</td><td>213.7 … 218.5</td><td>218.2</td><td>216.1 ± 3.4</td><td>213.7 … 218.5</td><td>2 (2)</td><td>218.5, 213.7</td></tr>
+<tr><td>ghostty</td><td>144.9</td><td>142.3 … 147.6</td><td>147.3</td><td>144.9 ± 3.8</td><td>142.3 … 147.6</td><td>2 (2)</td><td>147.6, 142.3</td></tr>
+<tr><td>kitty</td><td>148.1</td><td>144.8 … 151.4</td><td>151.1</td><td>148.1 ± 4.7</td><td>144.8 … 151.4</td><td>2 (2)</td><td>151.4, 144.8</td></tr>
+<tr><td>iterm2</td><td>217.5</td><td>215.6 … 219.5</td><td>219.3</td><td>217.5 ± 2.7</td><td>215.6 … 219.5</td><td>2 (2)</td><td>215.6, 219.5</td></tr>
+<tr><td>terminal</td><td>226.3</td><td>224.1 … 228.4</td><td>228.2</td><td>226.3 ± 3.0</td><td>224.1 … 228.4</td><td>2 (2)</td><td>224.1, 228.4</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="298" viewBox="0 0 680 298" role="img" aria-labelledby="startup-first-frame-ms-title startup-first-frame-ms-desc">
+<title id="startup-first-frame-ms-title">From the launch to its first frame shown</title>
+<desc id="startup-first-frame-ms-desc">From the launch to its first frame shown, in ms: Ghostty, median 316.0, 95th percentile 324.3, of 2 samples; Lokyr, median 347.1, 95th percentile 370.3, of 2 samples; Terminal.app, median 568.3, 95th percentile 623.8, of 2 samples; Warp (119 × 37), median 638.2, 95th percentile 784.7, of 2 samples; kitty, median 818.5, 95th percentile 929.8, of 2 samples; iTerm2, median 854.3, 95th percentile 995.0, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="298" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">From the launch to its first frame shown</text>
+<text class="secondary" x="16" y="45" font-size="12">startup · each terminal's median, a bar, and its 95th percentile, a ring, in ms</text>
+<rect class="context" x="16.0" y="59.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="68.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="64.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="68.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="273.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="204.8" y1="78.0" x2="204.8" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="204.8" y="273.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="291.6" y1="78.0" x2="291.6" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="291.6" y="273.0" font-size="11" text-anchor="middle">400</text>
+<line class="grid" x1="378.4" y1="78.0" x2="378.4" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="378.4" y="273.0" font-size="11" text-anchor="middle">600</text>
+<line class="grid" x1="465.2" y1="78.0" x2="465.2" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="465.2" y="273.0" font-size="11" text-anchor="middle">800</text>
+<line class="grid" x1="552.0" y1="78.0" x2="552.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="273.0" font-size="11" text-anchor="middle">1K</text>
+<line class="base" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="secondary" x="108.0" y="97.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,84.0 h133.1 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-133.1 z"/>
+<line class="context-line" x1="255.1" y1="93.0" x2="258.7" y2="93.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="258.7" cy="93.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="271.2" y="97.0" font-size="12" font-weight="600">316.0<tspan class="secondary" font-weight="400">&#160;· p95 324.3</tspan></text>
+<rect class="hit" x="0" y="78.0" width="680" height="30"><title>Ghostty: median 316.0 ms, 95th percentile 324.3 ms, of 2 samples</title></rect>
+<text class="primary" x="108.0" y="127.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,114.0 h146.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-146.6 z"/>
+<line class="t0-line" x1="268.6" y1="123.0" x2="278.7" y2="123.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="278.7" cy="123.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="291.2" y="127.0" font-size="12" font-weight="600">347.1<tspan class="secondary" font-weight="400">&#160;· p95 370.3</tspan></text>
+<rect class="hit" x="0" y="108.0" width="680" height="30"><title>Lokyr: median 347.1 ms, 95th percentile 370.3 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="157.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,144.0 h242.7 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-242.7 z"/>
+<line class="context-line" x1="364.7" y1="153.0" x2="388.7" y2="153.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="388.7" cy="153.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="401.2" y="157.0" font-size="12" font-weight="600">568.3<tspan class="secondary" font-weight="400">&#160;· p95 623.8</tspan></text>
+<rect class="hit" x="0" y="138.0" width="680" height="30"><title>Terminal.app: median 568.3 ms, 95th percentile 623.8 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="187.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,174.0 h273.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-273.0 z"/>
+<line class="context-line" x1="395.0" y1="183.0" x2="458.6" y2="183.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="458.6" cy="183.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="471.1" y="187.0" font-size="12" font-weight="600">638.2<tspan class="secondary" font-weight="400">&#160;· p95 784.7</tspan></text>
+<rect class="hit" x="0" y="168.0" width="680" height="30"><title>Warp (119 × 37): median 638.2 ms, 95th percentile 784.7 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="217.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,204.0 h351.2 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-351.2 z"/>
+<line class="context-line" x1="473.2" y1="213.0" x2="521.5" y2="213.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="521.5" cy="213.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="534.0" y="217.0" font-size="12" font-weight="600">818.5<tspan class="secondary" font-weight="400">&#160;· p95 929.8</tspan></text>
+<rect class="hit" x="0" y="198.0" width="680" height="30"><title>kitty: median 818.5 ms, 95th percentile 929.8 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="247.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,234.0 h366.8 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-366.8 z"/>
+<line class="context-line" x1="488.8" y1="243.0" x2="549.8" y2="243.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="549.8" cy="243.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="562.3" y="247.0" font-size="12" font-weight="600">854.3<tspan class="secondary" font-weight="400">&#160;· p95 995.0</tspan></text>
+<rect class="hit" x="0" y="228.0" width="680" height="30"><title>iTerm2: median 854.3 ms, 95th percentile 995.0 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>From the launch to the floor app's window (ms), cols 119, rows 37</h3>
+<p><code>floor_window_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>225.8</td><td>216.3 … 235.3</td><td>234.3</td><td>225.8 ± 13.4</td><td>216.3 … 235.3</td><td>2 (2)</td><td>235.3, 216.3</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="298" viewBox="0 0 680 298" role="img" aria-labelledby="startup-floor-first-frame-ms-title startup-floor-first-frame-ms-desc">
+<title id="startup-floor-first-frame-ms-title">From the launch to the floor app's first frame shown</title>
+<desc id="startup-floor-first-frame-ms-desc">From the launch to the floor app's first frame shown, in ms: Ghostty, median 159.5, 95th percentile 159.5, of 1 samples; kitty, median 168.5, 95th percentile 168.5, of 1 samples; Lokyr, median 235.4, 95th percentile 237.2, of 2 samples; iTerm2, median 239.5, 95th percentile 244.1, of 2 samples; Terminal.app, median 241.2, 95th percentile 242.4, of 2 samples; Warp (119 × 37), median 245.7, 95th percentile 251.3, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="298" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">From the launch to the floor app's first frame shown</text>
+<text class="secondary" x="16" y="45" font-size="12">startup · each terminal's median, a bar, and its 95th percentile, a ring, in ms</text>
+<rect class="context" x="16.0" y="59.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="68.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="64.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="68.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="273.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="262.7" y1="78.0" x2="262.7" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="262.7" y="273.0" font-size="11" text-anchor="middle">100</text>
+<line class="grid" x1="407.3" y1="78.0" x2="407.3" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="407.3" y="273.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="552.0" y1="78.0" x2="552.0" y2="258.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="273.0" font-size="11" text-anchor="middle">300</text>
+<line class="base" x1="118.0" y1="78.0" x2="118.0" y2="258.0" stroke-width="1"/>
+<text class="secondary" x="108.0" y="97.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,84.0 h226.7 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-226.7 z"/>
+<text class="primary tick" x="356.7" y="97.0" font-size="12" font-weight="600">159.5</text>
+<rect class="hit" x="0" y="78.0" width="680" height="30"><title>Ghostty: median 159.5 ms, 95th percentile 159.5 ms, of 1 samples</title></rect>
+<text class="secondary" x="108.0" y="127.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,114.0 h239.7 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-239.7 z"/>
+<text class="primary tick" x="369.7" y="127.0" font-size="12" font-weight="600">168.5</text>
+<rect class="hit" x="0" y="108.0" width="680" height="30"><title>kitty: median 168.5 ms, 95th percentile 168.5 ms, of 1 samples</title></rect>
+<text class="primary" x="108.0" y="157.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,144.0 h336.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-336.6 z"/>
+<line class="t0-line" x1="458.6" y1="153.0" x2="461.2" y2="153.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="461.2" cy="153.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="473.7" y="157.0" font-size="12" font-weight="600">235.4<tspan class="secondary" font-weight="400">&#160;· p95 237.2</tspan></text>
+<rect class="hit" x="0" y="138.0" width="680" height="30"><title>Lokyr: median 235.4 ms, 95th percentile 237.2 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="187.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,174.0 h342.4 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-342.4 z"/>
+<line class="context-line" x1="464.4" y1="183.0" x2="471.1" y2="183.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="471.1" cy="183.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="483.6" y="187.0" font-size="12" font-weight="600">239.5<tspan class="secondary" font-weight="400">&#160;· p95 244.1</tspan></text>
+<rect class="hit" x="0" y="168.0" width="680" height="30"><title>iTerm2: median 239.5 ms, 95th percentile 244.1 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="217.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,204.0 h344.9 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-344.9 z"/>
+<line class="context-line" x1="466.9" y1="213.0" x2="468.7" y2="213.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="468.7" cy="213.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="481.2" y="217.0" font-size="12" font-weight="600">241.2<tspan class="secondary" font-weight="400">&#160;· p95 242.4</tspan></text>
+<rect class="hit" x="0" y="198.0" width="680" height="30"><title>Terminal.app: median 241.2 ms, 95th percentile 242.4 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="247.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,234.0 h351.4 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-351.4 z"/>
+<line class="context-line" x1="473.4" y1="243.0" x2="481.5" y2="243.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="481.5" cy="243.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="494.0" y="247.0" font-size="12" font-weight="600">245.7<tspan class="secondary" font-weight="400">&#160;· p95 251.3</tspan></text>
+<rect class="hit" x="0" y="228.0" width="680" height="30"><title>Warp (119 × 37): median 245.7 ms, 95th percentile 251.3 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>Its window after the floor app's (ms), cols 120, rows 40</h3>
+<p><code>window_gap_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>113.8</td><td>78.1 … 149.5</td><td>145.9</td><td>113.8 ± 50.5</td><td>78.1 … 149.5</td><td>2 (2)</td><td>78.1, 149.5</td></tr>
+<tr><td>ghostty</td><td>157.6</td><td>154.9 … 160.3</td><td>160.0</td><td>157.6 ± 3.8</td><td>154.9 … 160.3</td><td>2 (2)</td><td>160.3, 154.9</td></tr>
+<tr><td>kitty</td><td>656.0</td><td>540.2 … 771.8</td><td>760.2</td><td>656.0 ± 163.7</td><td>540.2 … 771.8</td><td>2 (2)</td><td>540.2, 771.8</td></tr>
+<tr><td>iterm2</td><td>579.8</td><td>443.2 … 716.4</td><td>702.7</td><td>579.8 ± 193.2</td><td>443.2 … 716.4</td><td>2 (2)</td><td>443.2, 716.4</td></tr>
+<tr><td>terminal</td><td>291.4</td><td>248.2 … 334.5</td><td>330.2</td><td>291.4 ± 61.0</td><td>248.2 … 334.5</td><td>2 (2)</td><td>248.2, 334.5</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="314" viewBox="0 0 680 314" role="img" aria-labelledby="startup-first-frame-gap-ms-title startup-first-frame-gap-ms-desc">
+<title id="startup-first-frame-gap-ms-title">Startup to the first frame</title>
+<desc id="startup-first-frame-gap-ms-desc">Startup to the first frame, in ms: Lokyr, median 111.6, 95th percentile 136.6, of 2 samples; Ghostty, median 165.7, 95th percentile 165.7, of 1 samples; Terminal.app, median 327.1, 95th percentile 383.9, of 2 samples; Warp (119 × 37), median 392.5, 95th percentile 544.6, of 2 samples; kitty, median 526.4, 95th percentile 526.4, of 1 samples; iTerm2, median 614.9, 95th percentile 750.9, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="314" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Startup to the first frame</text>
+<text class="secondary" x="16" y="45" font-size="12">From the launch to the first frame on the display, beyond a least app's; less is better; measured on 30</text>
+<text class="secondary" x="16" y="61" font-size="12">November 2026</text>
+<rect class="context" x="16.0" y="75.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="80.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="84.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="94.0" x2="118.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="289.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="226.5" y1="94.0" x2="226.5" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="226.5" y="289.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="335.0" y1="94.0" x2="335.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="335.0" y="289.0" font-size="11" text-anchor="middle">400</text>
+<line class="grid" x1="443.5" y1="94.0" x2="443.5" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="443.5" y="289.0" font-size="11" text-anchor="middle">600</text>
+<line class="grid" x1="552.0" y1="94.0" x2="552.0" y2="274.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="289.0" font-size="11" text-anchor="middle">800</text>
+<line class="base" x1="118.0" y1="94.0" x2="118.0" y2="274.0" stroke-width="1"/>
+<text class="primary" x="108.0" y="113.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,100.0 h56.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-56.6 z"/>
+<line class="t0-line" x1="178.6" y1="109.0" x2="192.1" y2="109.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="192.1" cy="109.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="204.6" y="113.0" font-size="12" font-weight="600">111.6<tspan class="secondary" font-weight="400">&#160;· p95 136.6</tspan></text>
+<rect class="hit" x="0" y="94.0" width="680" height="30"><title>Lokyr: median 111.6 ms, 95th percentile 136.6 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="143.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,130.0 h85.9 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-85.9 z"/>
+<text class="primary tick" x="215.9" y="143.0" font-size="12" font-weight="600">165.7</text>
+<rect class="hit" x="0" y="124.0" width="680" height="30"><title>Ghostty: median 165.7 ms, 95th percentile 165.7 ms, of 1 samples</title></rect>
+<text class="secondary" x="108.0" y="173.0" font-size="12" text-anchor="end">Terminal.app</text>
+<path class="context" d="M118.0,160.0 h173.5 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-173.5 z"/>
+<line class="context-line" x1="295.5" y1="169.0" x2="326.3" y2="169.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="326.3" cy="169.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="338.8" y="173.0" font-size="12" font-weight="600">327.1<tspan class="secondary" font-weight="400">&#160;· p95 383.9</tspan></text>
+<rect class="hit" x="0" y="154.0" width="680" height="30"><title>Terminal.app: median 327.1 ms, 95th percentile 383.9 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="203.0" font-size="12" text-anchor="end">Warp (119 × 37)</text>
+<path class="context" d="M118.0,190.0 h208.9 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-208.9 z"/>
+<line class="context-line" x1="330.9" y1="199.0" x2="413.4" y2="199.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="413.4" cy="199.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="425.9" y="203.0" font-size="12" font-weight="600">392.5<tspan class="secondary" font-weight="400">&#160;· p95 544.6</tspan></text>
+<rect class="hit" x="0" y="184.0" width="680" height="30"><title>Warp (119 × 37): median 392.5 ms, 95th percentile 544.6 ms, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="233.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,220.0 h281.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-281.6 z"/>
+<text class="primary tick" x="411.6" y="233.0" font-size="12" font-weight="600">526.4</text>
+<rect class="hit" x="0" y="214.0" width="680" height="30"><title>kitty: median 526.4 ms, 95th percentile 526.4 ms, of 1 samples</title></rect>
+<text class="secondary" x="108.0" y="263.0" font-size="12" text-anchor="end">iTerm2</text>
+<path class="context" d="M118.0,250.0 h329.6 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-329.6 z"/>
+<line class="context-line" x1="451.6" y1="259.0" x2="525.4" y2="259.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="525.4" cy="259.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="537.9" y="263.0" font-size="12" font-weight="600">614.9<tspan class="secondary" font-weight="400">&#160;· p95 750.9</tspan></text>
+<rect class="hit" x="0" y="244.0" width="680" height="30"><title>iTerm2: median 614.9 ms, 95th percentile 750.9 ms, of 2 samples</title></rect>
+</svg>
+</figure>
+<h3>Its window after the floor app's (ms), cols 119, rows 37</h3>
+<p><code>window_gap_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>396.3</td><td>216.8 … 575.9</td><td>557.9</td><td>396.3 ± 253.9</td><td>216.8 … 575.9</td><td>2 (2)</td><td>216.8, 575.9</td></tr>
+</table>
+<h3>From the launch to its first frame shown (ms), cols 120, rows 40</h3>
+<p><code>first_frame_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>347.1</td><td>321.3 … 372.9</td><td>370.3</td><td>347.1 ± 36.5</td><td>321.3 … 372.9</td><td>2 (2)</td><td>321.3, 372.9</td></tr>
+<tr><td>ghostty</td><td>316.0</td><td>306.8 … 325.2</td><td>324.3</td><td>316.0 ± 13.0</td><td>306.8 … 325.2</td><td>2 (2)</td><td>325.2, 306.8</td></tr>
+<tr><td>kitty</td><td>818.5</td><td>694.9 … 942.2</td><td>929.8</td><td>818.5 ± 174.8</td><td>694.9 … 942.2</td><td>2 (2)</td><td>694.9, 942.2</td></tr>
+<tr><td>iterm2</td><td>854.3</td><td>698.0 … 1010.6</td><td>995.0</td><td>854.3 ± 221.1</td><td>698.0 … 1010.6</td><td>2 (2)</td><td>698.0, 1010.6</td></tr>
+<tr><td>terminal</td><td>568.3</td><td>506.7 … 630.0</td><td>623.8</td><td>568.3 ± 87.2</td><td>506.7 … 630.0</td><td>2 (2)</td><td>506.7, 630.0</td></tr>
+</table>
+<h3>From the launch to its first frame shown (ms), cols 119, rows 37</h3>
+<p><code>first_frame_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>638.2</td><td>475.3 … 801.0</td><td>784.7</td><td>638.2 ± 230.3</td><td>475.3 … 801.0</td><td>2 (2)</td><td>475.3, 801.0</td></tr>
+</table>
+<h3>From the launch to the floor app's first frame shown (ms), cols 120, rows 40</h3>
+<p><code>floor_first_frame_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>235.4</td><td>233.4 … 237.4</td><td>237.2</td><td>235.4 ± 2.8</td><td>233.4 … 237.4</td><td>2 (2)</td><td>237.4, 233.4</td></tr>
+<tr><td>ghostty</td><td>159.5</td><td>159.5 … 159.5</td><td>159.5</td><td>159.5 ± 0.0</td><td>159.5 … 159.5</td><td>1 (1)</td><td>159.5</td></tr>
+<tr><td>kitty</td><td>168.5</td><td>168.5 … 168.5</td><td>168.5</td><td>168.5 ± 0.0</td><td>168.5 … 168.5</td><td>1 (1)</td><td>168.5</td></tr>
+<tr><td>iterm2</td><td>239.5</td><td>234.3 … 244.6</td><td>244.1</td><td>239.5 ± 7.3</td><td>234.3 … 244.6</td><td>2 (2)</td><td>234.3, 244.6</td></tr>
+<tr><td>terminal</td><td>241.2</td><td>239.8 … 242.6</td><td>242.4</td><td>241.2 ± 2.0</td><td>239.8 … 242.6</td><td>2 (2)</td><td>242.6, 239.8</td></tr>
+</table>
+<h3>From the launch to the floor app's first frame shown (ms), cols 119, rows 37</h3>
+<p><code>floor_first_frame_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>245.7</td><td>239.5 … 251.9</td><td>251.3</td><td>245.7 ± 8.8</td><td>239.5 … 251.9</td><td>2 (2)</td><td>251.9, 239.5</td></tr>
+</table>
+<h3>Its first frame after the floor app's (ms), cols 120, rows 40</h3>
+<p><code>first_frame_gap_ms</code>. Conditions: cols 120, first_frame true, pause_s 2.0, rounds 1, rows 40, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>111.6</td><td>83.9 … 139.4</td><td>136.6</td><td>111.6 ± 39.3</td><td>83.9 … 139.4</td><td>2 (2)</td><td>83.9, 139.4</td></tr>
+<tr><td>ghostty</td><td>165.7</td><td>165.7 … 165.7</td><td>165.7</td><td>165.7 ± 0.0</td><td>165.7 … 165.7</td><td>1 (1)</td><td>165.7</td></tr>
+<tr><td>kitty</td><td>526.4</td><td>526.4 … 526.4</td><td>526.4</td><td>526.4 ± 0.0</td><td>526.4 … 526.4</td><td>1 (1)</td><td>526.4</td></tr>
+<tr><td>iterm2</td><td>614.9</td><td>463.7 … 766.0</td><td>750.9</td><td>614.9 ± 213.8</td><td>463.7 … 766.0</td><td>2 (2)</td><td>463.7, 766.0</td></tr>
+<tr><td>terminal</td><td>327.1</td><td>264.1 … 390.2</td><td>383.9</td><td>327.1 ± 89.2</td><td>264.1 … 390.2</td><td>2 (2)</td><td>264.1, 390.2</td></tr>
+</table>
+<h3>Its first frame after the floor app's (ms), cols 119, rows 37</h3>
+<p><code>first_frame_gap_ms</code>. Conditions: cols 119, first_frame true, pause_s 2.0, rounds 1, rows 37, season 0.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>warp</td><td>392.5</td><td>223.4 … 561.5</td><td>544.6</td><td>392.5 ± 239.1</td><td>223.4 … 561.5</td><td>2 (2)</td><td>223.4, 561.5</td></tr>
+</table>
+<h2>Runs</h2>
+<p>Each run's end, the load average of a minute as it started and as it ended, and the busiest processes as it ended, of their share of a core over about the last minute: a run beside another program's work, as a scan of the files, may measure otherwise.</p>
+<table>
+<tr><th>Run</th><th>Started</th><th>Seconds</th><th></th><th>Load</th><th>Busiest as it ended</th></tr>
+<tr><td><code>c1-r1-startup-lokyr</code></td><td>23:16:34</td><td>34</td><td>done</td><td>2.48 → 3.44</td><td></td></tr>
+<tr><td><code>c1-r1-startup-ghostty</code></td><td>23:17:10</td><td>22</td><td>done</td><td>3.25 → 3.92</td><td></td></tr>
+<tr><td><code>c1-r1-startup-kitty</code></td><td>23:17:34</td><td>23</td><td>done</td><td>3.92 → 3.33</td><td></td></tr>
+<tr><td><code>c1-r1-startup-iterm2</code></td><td>23:17:59</td><td>25</td><td>done</td><td>3.33 → 3.52</td><td></td></tr>
+<tr><td><code>c1-r1-startup-warp</code></td><td>23:18:26</td><td>26</td><td>done</td><td>3.32 → 3.45</td><td></td></tr>
+<tr><td><code>c1-r1-startup-terminal</code></td><td>23:18:54</td><td>25</td><td>done</td><td>3.45 → 3.51</td><td></td></tr>
+<tr><td><code>c2-r1-startup-ghostty</code></td><td>23:19:21</td><td>25</td><td>done</td><td>3.47 → 3.19</td><td>jetbrains-toolbox 23 %</td></tr>
+<tr><td><code>c2-r1-startup-kitty</code></td><td>23:19:48</td><td>29</td><td>done</td><td>3.19 → 4.17</td><td>launchd 20 %</td></tr>
+<tr><td><code>c2-r1-startup-iterm2</code></td><td>23:20:19</td><td>25</td><td>done</td><td>4.17 → 3.78</td><td></td></tr>
+<tr><td><code>c2-r1-startup-warp</code></td><td>23:20:47</td><td>27</td><td>done</td><td>3.47 → 2.83</td><td></td></tr>
+<tr><td><code>c2-r1-startup-terminal</code></td><td>23:21:16</td><td>24</td><td>done</td><td>2.83 → 2.81</td><td></td></tr>
+<tr><td><code>c2-r1-startup-lokyr</code></td><td>23:21:42</td><td>23</td><td>done</td><td>2.67 → 2.68</td><td></td></tr>
+</table>
+</body>
+</html>

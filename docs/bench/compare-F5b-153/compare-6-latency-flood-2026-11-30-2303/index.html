@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ttybench session compare-6-latency-flood-2026-11-30-2303</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0 auto; max-width: 760px; padding: 24px 20px 48px; background: #f9f9f7; color: #0b0b0b;
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 22px; margin: 8px 0 12px; }
+  h2 { font-size: 18px; margin: 36px 0 8px; }
+  h3 { font-size: 15px; margin: 24px 0 6px; }
+  p, li { color: #52514e; }
+  table { border-collapse: collapse; margin: 8px 0 16px; font-size: 13px; font-variant-numeric: tabular-nums;
+          display: block; overflow-x: auto; max-width: 100%; }
+  th, td { padding: 4px 10px 4px 0; border-bottom: 1px solid #e1e0d9; text-align: left; vertical-align: top; }
+  th { font-weight: 600; color: #52514e; }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  figure { margin: 12px 0 20px; }
+  figure svg { display: block; max-width: 100%; height: auto; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0d0d0d; color: #f0efec; }
+    p, li, th { color: #c3c2b7; }
+    th, td { border-color: #2c2c2a; }
+  }
+</style>
+</head>
+<body>
+<h1>ttybench session compare-6-latency-flood-2026-11-30-2303</h1>
+<p>Measured from 2026-11-30 23:03 to 23:06 on Mac17,8 (Apple M5 Pro), macOS 27.2.1, the main display at 60 Hz. 6 runs: 6 done, 0 failed, 0 skipped.</p>
+<table>
+<tr><th>Terminal</th><th>Version</th></tr>
+<tr><td>lokyr</td><td>1.6.1 (202611300738)</td></tr>
+<tr><td>ghostty</td><td>1.4.0 (18457)</td></tr>
+<tr><td>kitty</td><td>0.51.1</td></tr>
+<tr><td>iterm2</td><td></td></tr>
+<tr><td>warp</td><td></td></tr>
+<tr><td>terminal</td><td></td></tr>
+</table>
+<h2>latency</h2>
+<h3>A key to its echo (ms)</h3>
+<p><code>latency_ms</code>. Conditions: awake true, beside flood, cols 120, echo tty, jitter_ms 16.666667, keys 100, phase random, refresh_hz 60.0, rounds 1, rows 40, source window, spacing_ms 150.0, to process.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>16.8</td><td>14.9 … 19.6</td><td>29.0</td><td>18.0 ± 6.3</td><td>8.2 … 34.5</td><td>200 (2)</td><td>18.2, 16.1</td></tr>
+<tr><td>ghostty</td><td>29.6</td><td>27.2 … 31.3</td><td>39.6</td><td>27.4 ± 9.0</td><td>8.2 … 41.9</td><td>200 (2)</td><td>29.5, 29.6</td></tr>
+<tr><td>kitty</td><td>100.8</td><td>87.5 … 131.5</td><td>231.0</td><td>117.5 ± 59.5</td><td>10.9 … 287.9</td><td>200 (2)</td><td>97.2, 112.2</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="500" viewBox="0 0 680 500" role="img" aria-labelledby="latency-latency-ms-title latency-latency-ms-desc">
+<title id="latency-latency-ms-title">Latency beside a flood</title>
+<desc id="latency-latency-ms-desc">The distribution of latency beside a flood, in ms, of each terminal: Lokyr, median 16.8, 95th percentile 29.0, 99th 32.9, the slowest 34.5; Ghostty, median 29.6, 95th percentile 39.6, 99th 41.6, the slowest 41.9; kitty, median 100.8, 95th percentile 231.0, 99th 268.0, the slowest 287.9.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="500" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Latency beside a flood</text>
+<text class="secondary" x="16" y="45" font-size="12">latency · the share of the samples at or under each time, in ms, then the slowest tenth</text>
+<line class="t0-line" x1="16.0" y1="64.0" x2="32.0" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="38.0" y="68.0" font-size="12">Lokyr</text>
+<line class="t1-line" x1="91.3" y1="64.0" x2="107.3" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="113.3" y="68.0" font-size="12">Ghostty</text>
+<line class="t2-line" x1="177.3" y1="64.0" x2="193.3" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="199.3" y="68.0" font-size="12">kitty</text>
+<text class="secondary" x="56.0" y="94.0" font-size="12" font-weight="600">Every sample</text>
+<line class="grid" x1="56.0" y1="276.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="280.0" font-size="11" text-anchor="end">0 %</text>
+<line class="grid" x1="56.0" y1="233.5" x2="652.0" y2="233.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="237.5" font-size="11" text-anchor="end">25 %</text>
+<line class="grid" x1="56.0" y1="191.0" x2="652.0" y2="191.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="195.0" font-size="11" text-anchor="end">50 %</text>
+<line class="grid" x1="56.0" y1="148.5" x2="652.0" y2="148.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="152.5" font-size="11" text-anchor="end">75 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="652.0" y2="106.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="110.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="56.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="155.3" y1="106.0" x2="155.3" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="254.7" y1="106.0" x2="254.7" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="106.0" x2="354.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="453.3" y1="106.0" x2="453.3" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="552.7" y1="106.0" x2="552.7" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="106.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<path class="t0-line" d="M72.4,276.0 H72.4 V275.1 H73.1 V274.3 H73.9 V273.4 H74.1 V272.6 H74.1 V271.8 H74.2 V270.9 H74.2 V270.1 H74.3 V269.2 H75.0 V268.4 H75.0 V267.5 H75.2 V266.6 H75.4 V265.8 H75.6 V264.9 H75.7 V264.1 H75.8 V263.2 H75.8 V262.4 H76.3 V261.6 H76.7 V260.7 H76.8 V259.9 H77.0 V259.0 H77.4 V258.1 H77.5 V257.3 H77.5 V256.4 H77.9 V255.6 H77.9 V254.8 H78.1 V253.9 H78.1 V253.1 H78.4 V252.2 H78.5 V251.3 H78.6 V250.5 H78.7 V249.7 H78.7 V248.8 H78.7 V247.9 H78.7 V247.1 H78.7 V246.2 H79.0 V245.4 H79.3 V244.6 H79.5 V243.7 H79.6 V242.8 H79.6 V242.0 H79.8 V241.2 H80.1 V240.3 H80.3 V239.4 H80.5 V238.6 H80.7 V237.8 H80.9 V236.9 H80.9 V236.1 H80.9 V235.2 H81.1 V234.3 H81.3 V233.5 H81.4 V232.7 H81.6 V231.8 H81.8 V230.9 H81.9 V230.1 H82.0 V229.2 H82.2 V228.4 H82.2 V227.6 H82.3 V226.7 H82.4 V225.8 H82.7 V225.0 H82.7 V224.2 H82.8 V223.3 H82.8 V222.4 H83.0 V221.6 H83.1 V220.8 H83.2 V219.9 H83.2 V219.1 H83.6 V218.2 H83.7 V217.3 H83.8 V216.5 H83.9 V215.7 H84.0 V214.8 H84.2 V213.9 H84.2 V213.1 H84.6 V212.2 H84.7 V211.4 H84.9 V210.6 H84.9 V209.7 H85.0 V208.8 H85.4 V208.0 H85.6 V207.1 H85.8 V206.3 H86.1 V205.4 H86.2 V204.6 H86.4 V203.8 H86.6 V202.9 H87.0 V202.1 H87.7 V201.2 H87.8 V200.3 H87.9 V199.5 H87.9 V198.6 H87.9 V197.8 H88.2 V196.9 H88.3 V196.1 H88.3 V195.2 H88.4 V194.4 H88.7 V193.6 H88.7 V192.7 H89.1 V191.8 H89.3 V191.0 H89.5 V190.2 H89.5 V189.3 H89.5 V188.4 H90.0 V187.6 H90.3 V186.8 H90.4 V185.9 H91.4 V185.1 H91.7 V184.2 H91.7 V183.3 H92.5 V182.5 H92.5 V181.6 H92.7 V180.8 H93.5 V179.9 H93.6 V179.1 H93.8 V178.2 H94.1 V177.4 H94.2 V176.6 H94.7 V175.7 H95.0 V174.9 H95.0 V174.0 H95.4 V173.2 H95.8 V172.3 H95.8 V171.4 H95.9 V170.6 H96.2 V169.8 H96.2 V168.9 H96.3 V168.1 H96.5 V167.2 H97.1 V166.3 H97.3 V165.5 H97.4 V164.6 H97.5 V163.8 H97.5 V162.9 H97.6 V162.1 H97.6 V161.2 H98.0 V160.4 H98.0 V159.6 H98.1 V158.7 H98.4 V157.9 H98.5 V157.0 H98.5 V156.2 H98.7 V155.3 H98.9 V154.4 H99.1 V153.6 H99.5 V152.8 H100.0 V151.9 H100.3 V151.1 H100.5 V150.2 H101.1 V149.3 H101.8 V148.5 H101.8 V147.7 H101.8 V146.8 H101.9 V145.9 H102.1 V145.1 H102.2 V144.2 H102.2 V143.4 H102.6 V142.5 H102.7 V141.7 H102.8 V140.8 H103.1 V140.0 H103.4 V139.2 H103.5 V138.3 H103.8 V137.5 H104.4 V136.6 H104.6 V135.8 H104.8 V134.9 H105.0 V134.1 H105.0 V133.2 H105.2 V132.3 H105.2 V131.5 H105.2 V130.7 H105.3 V129.8 H105.4 V128.9 H105.7 V128.1 H106.6 V127.2 H106.8 V126.4 H106.9 V125.6 H107.2 V124.7 H107.8 V123.8 H108.3 V123.0 H108.8 V122.2 H109.3 V121.3 H109.9 V120.4 H110.1 V119.6 H110.7 V118.8 H111.0 V117.9 H113.0 V117.0 H113.2 V116.2 H113.5 V115.3 H113.6 V114.5 H113.8 V113.7 H115.9 V112.8 H116.6 V112.0 H117.1 V111.1 H118.9 V110.2 H119.8 V109.4 H121.0 V108.6 H121.4 V107.7 H124.3 V106.8 H124.6 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Lokyr, 200 samples</title></path>
+<path class="t1-line" d="M72.3,276.0 H72.3 V275.1 H73.9 V274.3 H73.9 V273.4 H74.6 V272.6 H75.2 V271.8 H75.3 V270.9 H76.3 V270.1 H76.4 V269.2 H77.3 V268.4 H78.0 V267.5 H78.4 V266.6 H80.4 V265.8 H81.2 V264.9 H83.3 V264.1 H83.7 V263.2 H84.5 V262.4 H86.1 V261.6 H86.1 V260.7 H87.2 V259.9 H87.5 V259.0 H87.7 V258.1 H87.8 V257.3 H88.1 V256.4 H88.2 V255.6 H88.3 V254.8 H88.3 V253.9 H88.4 V253.1 H88.5 V252.2 H88.5 V251.3 H88.7 V250.5 H89.1 V249.7 H89.1 V248.8 H89.5 V247.9 H89.6 V247.1 H89.6 V246.2 H90.0 V245.4 H90.1 V244.6 H90.3 V243.7 H90.3 V242.8 H90.8 V242.0 H91.1 V241.2 H91.6 V240.3 H91.6 V239.4 H91.7 V238.6 H92.0 V237.8 H92.6 V236.9 H92.7 V236.1 H92.9 V235.2 H92.9 V234.3 H93.0 V233.5 H93.2 V232.7 H93.3 V231.8 H93.5 V230.9 H93.6 V230.1 H95.1 V229.2 H95.1 V228.4 H96.2 V227.6 H96.7 V226.7 H96.9 V225.8 H97.3 V225.0 H98.8 V224.2 H99.2 V223.3 H99.2 V222.4 H100.0 V221.6 H100.3 V220.8 H100.3 V219.9 H100.9 V219.1 H101.1 V218.2 H101.3 V217.3 H102.1 V216.5 H104.0 V215.7 H104.9 V214.8 H105.3 V213.9 H105.4 V213.1 H105.5 V212.2 H105.8 V211.4 H106.5 V210.6 H106.7 V209.7 H107.6 V208.8 H107.6 V208.0 H107.9 V207.1 H108.2 V206.3 H108.4 V205.4 H109.8 V204.6 H109.9 V203.8 H109.9 V202.9 H110.0 V202.1 H110.2 V201.2 H110.6 V200.3 H112.1 V199.5 H112.4 V198.6 H112.5 V197.8 H112.7 V196.9 H112.8 V196.1 H112.8 V195.2 H113.3 V194.4 H113.4 V193.6 H113.4 V192.7 H114.1 V191.8 H114.4 V191.0 H115.2 V190.2 H115.6 V189.3 H115.9 V188.4 H116.0 V187.6 H116.8 V186.8 H117.0 V185.9 H117.2 V185.1 H117.3 V184.2 H117.3 V183.3 H117.4 V182.5 H117.5 V181.6 H117.8 V180.8 H118.0 V179.9 H118.1 V179.1 H118.2 V178.2 H118.8 V177.4 H119.2 V176.6 H119.3 V175.7 H119.9 V174.9 H119.9 V174.0 H120.1 V173.2 H120.2 V172.3 H120.4 V171.4 H120.6 V170.6 H120.6 V169.8 H120.7 V168.9 H121.0 V168.1 H121.0 V167.2 H121.1 V166.3 H121.1 V165.5 H121.2 V164.6 H121.2 V163.8 H121.2 V162.9 H121.4 V162.1 H121.4 V161.2 H121.4 V160.4 H121.5 V159.6 H121.6 V158.7 H121.7 V157.9 H121.7 V157.0 H121.7 V156.2 H121.9 V155.3 H122.1 V154.4 H122.2 V153.6 H122.5 V152.8 H122.5 V151.9 H122.6 V151.1 H122.8 V150.2 H122.8 V149.3 H122.9 V148.5 H123.1 V147.7 H123.5 V146.8 H123.7 V145.9 H124.3 V145.1 H124.7 V144.2 H125.2 V143.4 H126.3 V142.5 H126.3 V141.7 H126.4 V140.8 H127.0 V140.0 H127.0 V139.2 H127.0 V138.3 H127.5 V137.5 H127.8 V136.6 H128.6 V135.8 H128.7 V134.9 H128.9 V134.1 H129.2 V133.2 H129.2 V132.3 H129.2 V131.5 H129.5 V130.7 H129.6 V129.8 H130.2 V128.9 H130.3 V128.1 H130.6 V127.2 H131.9 V126.4 H132.0 V125.6 H132.7 V124.7 H132.7 V123.8 H133.1 V123.0 H133.2 V122.2 H133.3 V121.3 H133.4 V120.4 H133.7 V119.6 H133.7 V118.8 H134.0 V117.9 H134.2 V117.0 H134.4 V116.2 H134.5 V115.3 H134.6 V114.5 H135.1 V113.7 H135.2 V112.8 H136.1 V112.0 H136.3 V111.1 H136.8 V110.2 H137.5 V109.4 H138.5 V108.6 H138.7 V107.7 H138.8 V106.8 H139.2 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Ghostty, 200 samples</title></path>
+<path class="t2-line" d="M77.6,276.0 H77.6 V275.1 H80.8 V274.3 H82.6 V273.4 H83.3 V272.6 H84.2 V271.8 H84.7 V270.9 H85.6 V270.1 H89.1 V269.2 H110.8 V268.4 H116.0 V267.5 H116.9 V266.6 H116.9 V265.8 H117.4 V264.9 H117.4 V264.1 H117.6 V263.2 H117.8 V262.4 H118.7 V261.6 H120.1 V260.7 H120.5 V259.9 H120.6 V259.0 H120.7 V258.1 H120.7 V257.3 H122.1 V256.4 H123.3 V255.6 H127.9 V254.8 H135.1 V253.9 H154.8 V253.1 H184.9 V252.2 H186.0 V251.3 H194.1 V250.5 H211.5 V249.7 H211.8 V248.8 H212.4 V247.9 H214.0 V247.1 H214.6 V246.2 H214.7 V245.4 H214.9 V244.6 H214.9 V243.7 H214.9 V242.8 H215.1 V242.0 H215.5 V241.2 H215.5 V240.3 H215.6 V239.4 H215.7 V238.6 H215.8 V237.8 H216.3 V236.9 H216.4 V236.1 H216.4 V235.2 H216.4 V234.3 H216.7 V233.5 H216.7 V232.7 H216.7 V231.8 H216.8 V230.9 H217.2 V230.1 H217.3 V229.2 H217.5 V228.4 H217.9 V227.6 H218.1 V226.7 H219.0 V225.8 H219.1 V225.0 H219.3 V224.2 H219.7 V223.3 H219.7 V222.4 H219.9 V221.6 H220.1 V220.8 H220.2 V219.9 H220.3 V219.1 H220.4 V218.2 H220.5 V217.3 H220.5 V216.5 H220.6 V215.7 H220.6 V214.8 H220.8 V213.9 H220.8 V213.1 H220.8 V212.2 H221.1 V211.4 H221.2 V210.6 H221.9 V209.7 H222.0 V208.8 H222.4 V208.0 H223.3 V207.1 H224.3 V206.3 H224.4 V205.4 H225.3 V204.6 H225.8 V203.8 H226.5 V202.9 H229.9 V202.1 H231.3 V201.2 H231.5 V200.3 H237.4 V199.5 H238.0 V198.6 H239.7 V197.8 H240.2 V196.9 H240.3 V196.1 H244.3 V195.2 H244.5 V194.4 H248.9 V193.6 H249.1 V192.7 H249.2 V191.8 H251.7 V191.0 H261.0 V190.2 H263.2 V189.3 H268.4 V188.4 H289.5 V187.6 H310.6 V186.8 H311.5 V185.9 H311.7 V185.1 H311.9 V184.2 H313.3 V183.3 H313.4 V182.5 H313.4 V181.6 H315.4 V180.8 H316.4 V179.9 H316.7 V179.1 H317.9 V178.2 H319.8 V177.4 H319.9 V176.6 H320.2 V175.7 H320.4 V174.9 H320.7 V174.0 H320.9 V173.2 H321.3 V172.3 H326.0 V171.4 H331.3 V170.6 H332.0 V169.8 H332.0 V168.9 H332.4 V168.1 H333.2 V167.2 H334.8 V166.3 H337.0 V165.5 H338.0 V164.6 H340.1 V163.8 H340.3 V162.9 H342.6 V162.1 H344.5 V161.2 H347.2 V160.4 H347.4 V159.6 H348.0 V158.7 H348.3 V157.9 H350.2 V157.0 H352.0 V156.2 H355.2 V155.3 H356.9 V154.4 H357.2 V153.6 H357.3 V152.8 H359.0 V151.9 H361.8 V151.1 H363.2 V150.2 H365.5 V149.3 H367.9 V148.5 H368.5 V147.7 H368.9 V146.8 H369.7 V145.9 H370.2 V145.1 H371.1 V144.2 H371.9 V143.4 H372.0 V142.5 H374.5 V141.7 H381.1 V140.8 H383.7 V140.0 H385.0 V139.2 H388.5 V138.3 H388.7 V137.5 H393.1 V136.6 H401.1 V135.8 H404.2 V134.9 H404.5 V134.1 H407.9 V133.2 H408.0 V132.3 H411.4 V131.5 H412.8 V130.7 H414.3 V129.8 H414.4 V128.9 H415.0 V128.1 H416.2 V127.2 H417.7 V126.4 H418.1 V125.6 H437.0 V124.7 H448.7 V123.8 H448.8 V123.0 H450.9 V122.2 H451.4 V121.3 H452.5 V120.4 H453.8 V119.6 H454.2 V118.8 H456.4 V117.9 H470.7 V117.0 H478.1 V116.2 H501.4 V115.3 H514.7 V114.5 H518.3 V113.7 H519.4 V112.8 H540.2 V112.0 H546.9 V111.1 H547.2 V110.2 H548.1 V109.4 H548.3 V108.6 H588.1 V107.7 H625.6 V106.8 H627.9 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>kitty, 200 samples</title></path>
+<text class="secondary" x="56.0" y="308.0" font-size="12" font-weight="600">The slowest tenth</text>
+<line class="grid" x1="56.0" y1="460.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="464.0" font-size="11" text-anchor="end">90 %</text>
+<line class="grid" x1="56.0" y1="390.0" x2="652.0" y2="390.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="394.0" font-size="11" text-anchor="end">95 %</text>
+<line class="grid" x1="56.0" y1="334.0" x2="652.0" y2="334.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="338.0" font-size="11" text-anchor="end">99 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="652.0" y2="320.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="324.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="56.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="155.3" y1="320.0" x2="155.3" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="254.7" y1="320.0" x2="254.7" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="320.0" x2="354.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="453.3" y1="320.0" x2="453.3" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="552.7" y1="320.0" x2="552.7" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="320.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<path class="t0-line" d="M108.3,460.0 H108.3 V460.0 H108.8 V453.0 H109.3 V446.0 H109.9 V439.0 H110.1 V432.0 H110.7 V425.0 H111.0 V418.0 H113.0 V411.0 H113.2 V404.0 H113.5 V397.0 H113.6 V390.0 H113.8 V383.0 H115.9 V376.0 H116.6 V369.0 H117.1 V362.0 H118.9 V355.0 H119.8 V348.0 H121.0 V341.0 H121.4 V334.0 H124.3 V327.0 H124.6 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Lokyr, 200 samples</title></path>
+<path class="t1-line" d="M133.1,460.0 H133.1 V460.0 H133.2 V453.0 H133.3 V446.0 H133.4 V439.0 H133.7 V432.0 H133.7 V425.0 H134.0 V418.0 H134.2 V411.0 H134.4 V404.0 H134.5 V397.0 H134.6 V390.0 H135.1 V383.0 H135.2 V376.0 H136.1 V369.0 H136.3 V362.0 H136.8 V355.0 H137.5 V348.0 H138.5 V341.0 H138.7 V334.0 H138.8 V327.0 H139.2 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Ghostty, 200 samples</title></path>
+<path class="t2-line" d="M448.8,460.0 H448.8 V460.0 H450.9 V453.0 H451.4 V446.0 H452.5 V439.0 H453.8 V432.0 H454.2 V425.0 H456.4 V418.0 H470.7 V411.0 H478.1 V404.0 H501.4 V397.0 H514.7 V390.0 H518.3 V383.0 H519.4 V376.0 H540.2 V369.0 H546.9 V362.0 H547.2 V355.0 H548.1 V348.0 H548.3 V341.0 H588.1 V334.0 H625.6 V327.0 H627.9 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>kitty, 200 samples</title></path>
+<text class="muted tick" x="56.0" y="475.0" font-size="11" text-anchor="middle">0</text>
+<text class="muted tick" x="155.3" y="475.0" font-size="11" text-anchor="middle">50</text>
+<text class="muted tick" x="254.7" y="475.0" font-size="11" text-anchor="middle">100</text>
+<text class="muted tick" x="354.0" y="475.0" font-size="11" text-anchor="middle">150</text>
+<text class="muted tick" x="453.3" y="475.0" font-size="11" text-anchor="middle">200</text>
+<text class="muted tick" x="552.7" y="475.0" font-size="11" text-anchor="middle">250</text>
+<text class="muted tick" x="652.0" y="475.0" font-size="11" text-anchor="middle">300</text>
+<text class="muted" x="652.0" y="490.0" font-size="11" text-anchor="end">ms</text>
+</svg>
+</figure>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="224" viewBox="0 0 680 224" role="img" aria-labelledby="latency-latency-ms-bars-title latency-latency-ms-bars-desc">
+<title id="latency-latency-ms-bars-title">Latency beside a flood</title>
+<desc id="latency-latency-ms-bars-desc">Latency beside a flood, in ms: Lokyr, median 16.8, 95th percentile 29.0, of 200 samples; Ghostty, median 29.6, 95th percentile 39.6, of 200 samples; kitty, median 100.8, 95th percentile 231.0, of 200 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="224" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Latency beside a flood</text>
+<text class="secondary" x="16" y="45" font-size="12">A key to its echo on screen at 60 Hz, a pane beside printing `yes` without pause, 200 keys; less is better;</text>
+<text class="secondary" x="16" y="61" font-size="12">measured on 30 November 2026</text>
+<rect class="context" x="16.0" y="75.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">median</text>
+<circle class="surface context-line" cx="94.8" cy="80.0" r="4.5" stroke-width="2"/>
+<text class="secondary" x="106.8" y="84.0" font-size="12">95th percentile</text>
+<line class="grid" x1="118.0" y1="94.0" x2="118.0" y2="184.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="199.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="204.8" y1="94.0" x2="204.8" y2="184.0" stroke-width="1"/>
+<text class="muted tick" x="204.8" y="199.0" font-size="11" text-anchor="middle">50</text>
+<line class="grid" x1="291.6" y1="94.0" x2="291.6" y2="184.0" stroke-width="1"/>
+<text class="muted tick" x="291.6" y="199.0" font-size="11" text-anchor="middle">100</text>
+<line class="grid" x1="378.4" y1="94.0" x2="378.4" y2="184.0" stroke-width="1"/>
+<text class="muted tick" x="378.4" y="199.0" font-size="11" text-anchor="middle">150</text>
+<line class="grid" x1="465.2" y1="94.0" x2="465.2" y2="184.0" stroke-width="1"/>
+<text class="muted tick" x="465.2" y="199.0" font-size="11" text-anchor="middle">200</text>
+<line class="grid" x1="552.0" y1="94.0" x2="552.0" y2="184.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="199.0" font-size="11" text-anchor="middle">250</text>
+<line class="base" x1="118.0" y1="94.0" x2="118.0" y2="184.0" stroke-width="1"/>
+<text class="primary" x="108.0" y="113.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,100.0 h25.2 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-25.2 z"/>
+<line class="t0-line" x1="147.2" y1="109.0" x2="168.4" y2="109.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface t0-line" cx="168.4" cy="109.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="180.9" y="113.0" font-size="12" font-weight="600">16.8<tspan class="secondary" font-weight="400">&#160;· p95 29.0</tspan></text>
+<rect class="hit" x="0" y="94.0" width="680" height="30"><title>Lokyr: median 16.8 ms, 95th percentile 29.0 ms, of 200 samples</title></rect>
+<text class="secondary" x="108.0" y="143.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,130.0 h47.3 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-47.3 z"/>
+<line class="context-line" x1="169.3" y1="139.0" x2="186.7" y2="139.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="186.7" cy="139.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="199.2" y="143.0" font-size="12" font-weight="600">29.6<tspan class="secondary" font-weight="400">&#160;· p95 39.6</tspan></text>
+<rect class="hit" x="0" y="124.0" width="680" height="30"><title>Ghostty: median 29.6 ms, 95th percentile 39.6 ms, of 200 samples</title></rect>
+<text class="secondary" x="108.0" y="173.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,160.0 h171.0 a4.0,4.0 0 0 1 4.0,4.0 v10.0 a4.0,4.0 0 0 1 -4.0,4.0 h-171.0 z"/>
+<line class="context-line" x1="293.0" y1="169.0" x2="518.9" y2="169.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="surface context-line" cx="518.9" cy="169.0" r="4.5" stroke-width="2"/>
+<text class="primary tick" x="531.4" y="173.0" font-size="12" font-weight="600">100.8<tspan class="secondary" font-weight="400">&#160;· p95 231.0</tspan></text>
+<rect class="hit" x="0" y="154.0" width="680" height="30"><title>kitty: median 100.8 ms, 95th percentile 231.0 ms, of 200 samples</title></rect>
+</svg>
+</figure>
+<h3>Keys of no echo seen (keys)</h3>
+<p><code>missed_keys</code>. Conditions: awake true, beside flood, cols 120, echo tty, jitter_ms 16.666667, keys 100, phase random, refresh_hz 60.0, rounds 1, rows 40, source window, spacing_ms 150.0, to process.</p>
+<table>
+<tr><th>Terminal</th><th>Median</th><th>95 % interval of the median</th><th>p95</th><th>Mean ± sd</th><th>Min … max</th><th>Samples (runs)</th><th>Each cycle's median</th></tr>
+<tr><td>lokyr</td><td>0</td><td>0 … 0</td><td>0</td><td>0 ± 0</td><td>0 … 0</td><td>2 (2)</td><td>0, 0</td></tr>
+<tr><td>ghostty</td><td>0</td><td>0 … 0</td><td>0</td><td>0 ± 0</td><td>0 … 0</td><td>2 (2)</td><td>0, 0</td></tr>
+<tr><td>kitty</td><td>0</td><td>0 … 0</td><td>0</td><td>0 ± 0</td><td>0 … 0</td><td>2 (2)</td><td>0, 0</td></tr>
+</table>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="208" viewBox="0 0 680 208" role="img" aria-labelledby="latency-missed-keys-title latency-missed-keys-desc">
+<title id="latency-missed-keys-title">Keys of no echo seen</title>
+<desc id="latency-missed-keys-desc">Keys of no echo seen, in keys: Lokyr, median 0, 95th percentile 0, of 2 samples; Ghostty, median 0, 95th percentile 0, of 2 samples; kitty, median 0, 95th percentile 0, of 2 samples.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="208" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Keys of no echo seen</text>
+<text class="secondary" x="16" y="45" font-size="12">latency · each terminal's median, in keys</text>
+<rect class="context" x="16.0" y="59.0" width="12" height="10" rx="2"/>
+<text class="secondary" x="34.0" y="68.0" font-size="12">median</text>
+<line class="grid" x1="118.0" y1="78.0" x2="118.0" y2="168.0" stroke-width="1"/>
+<text class="muted tick" x="118.0" y="183.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="552.0" y1="78.0" x2="552.0" y2="168.0" stroke-width="1"/>
+<text class="muted tick" x="552.0" y="183.0" font-size="11" text-anchor="middle">1</text>
+<line class="base" x1="118.0" y1="78.0" x2="118.0" y2="168.0" stroke-width="1"/>
+<text class="primary" x="108.0" y="97.0" font-size="12" font-weight="600" text-anchor="end">Lokyr</text>
+<path class="t0" d="M118.0,84.0 h0.5 a0.5,0.5 0 0 1 0.5,0.5 v17.0 a0.5,0.5 0 0 1 -0.5,0.5 h-0.5 z"/>
+<text class="primary tick" x="126.0" y="97.0" font-size="12" font-weight="600">0<tspan class="secondary" font-weight="400">&#160;· p95 0</tspan></text>
+<rect class="hit" x="0" y="78.0" width="680" height="30"><title>Lokyr: median 0 keys, 95th percentile 0 keys, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="127.0" font-size="12" text-anchor="end">Ghostty</text>
+<path class="context" d="M118.0,114.0 h0.5 a0.5,0.5 0 0 1 0.5,0.5 v17.0 a0.5,0.5 0 0 1 -0.5,0.5 h-0.5 z"/>
+<text class="primary tick" x="126.0" y="127.0" font-size="12" font-weight="600">0<tspan class="secondary" font-weight="400">&#160;· p95 0</tspan></text>
+<rect class="hit" x="0" y="108.0" width="680" height="30"><title>Ghostty: median 0 keys, 95th percentile 0 keys, of 2 samples</title></rect>
+<text class="secondary" x="108.0" y="157.0" font-size="12" text-anchor="end">kitty</text>
+<path class="context" d="M118.0,144.0 h0.5 a0.5,0.5 0 0 1 0.5,0.5 v17.0 a0.5,0.5 0 0 1 -0.5,0.5 h-0.5 z"/>
+<text class="primary tick" x="126.0" y="157.0" font-size="12" font-weight="600">0<tspan class="secondary" font-weight="400">&#160;· p95 0</tspan></text>
+<rect class="hit" x="0" y="138.0" width="680" height="30"><title>kitty: median 0 keys, 95th percentile 0 keys, of 2 samples</title></rect>
+</svg>
+</figure>
+<h2>Runs</h2>
+<p>Each run's end, the load average of a minute as it started and as it ended, and the busiest processes as it ended, of their share of a core over about the last minute: a run beside another program's work, as a scan of the files, may measure otherwise.</p>
+<table>
+<tr><th>Run</th><th>Started</th><th>Seconds</th><th></th><th>Load</th><th>Busiest as it ended</th></tr>
+<tr><td><code>c1-r1-latency-lokyr</code></td><td>23:03:47</td><td>27</td><td>done</td><td>2.96 → 3.20</td><td>WindowServer 34 %, wdavdaemon_unprivileged 21 %, BiomeAgent 20 %</td></tr>
+<tr><td><code>c1-r1-latency-ghostty</code></td><td>23:04:16</td><td>26</td><td>done</td><td>3.20 → 3.20</td><td>WindowServer 41 %, backupd 24 %, wdavdaemon_unprivileged 22 %</td></tr>
+<tr><td><code>c1-r1-latency-kitty</code></td><td>23:04:44</td><td>30</td><td>done</td><td>3.34 → 3.15</td><td>WindowServer 19 %, wdavdaemon_unprivileged 18 %, MenuBarAgent 16 %</td></tr>
+<tr><td><code>c2-r1-latency-ghostty</code></td><td>23:05:16</td><td>26</td><td>done</td><td>3.15 → 3.33</td><td>WindowServer 44 %, wdavdaemon_unprivileged 26 %, BiomeAgent 19 %</td></tr>
+<tr><td><code>c2-r1-latency-kitty</code></td><td>23:05:44</td><td>29</td><td>done</td><td>3.30 → 3.28</td><td>WindowServer 22 %, BiomeAgent 17 %, coreaudiod 13 %</td></tr>
+<tr><td><code>c2-r1-latency-lokyr</code></td><td>23:06:16</td><td>27</td><td>done</td><td>3.18 → 2.93</td><td>WindowServer 30 %, BiomeAgent 16 %, wdavdaemon_unprivileged 16 %</td></tr>
+</table>
+</body>
+</html>

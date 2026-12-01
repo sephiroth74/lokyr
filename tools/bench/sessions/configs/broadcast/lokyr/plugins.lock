@@ -4,7 +4,7 @@ version = 1
 api = "0.1.6"
 
 [[package]]
-name = "lokyr-bench/broadcast"
+name = "lokyr-sessions/broadcast"
 version = "0.1.0"
 kind = "luau"
 source = "dev+/tmp/lokyr/ttybench/plugins/broadcast"

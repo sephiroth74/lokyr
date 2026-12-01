@@ -1507,7 +1507,12 @@ impl<B: Backend> App<B> {
                             if let Some(ease) = slot.take()
                                 && let Some(other) = self.workspace.pane(ease.pane)
                             {
-                                other.scroll_by(ease.left());
+                                match ease.to() {
+                                    Some(to) if !ease.moved_away(other.scrolled_place()) => {
+                                        other.scroll_to(to);
+                                    }
+                                    _ => other.scroll_by(ease.left()),
+                                }
                             }
                             if !at_end(pane, rows) {
                                 let now = Instant::now();
@@ -1678,9 +1683,11 @@ impl<B: Backend> App<B> {
 
     /// Moves the view that a trackpad's scroll eases over `window` by its
     /// step at `now`, as a frame starts, before the frame takes the panes'
-    /// screens, and asks for the next frame at its pace while rows are left;
-    /// at an end of the view, where it moves no more, the rest goes, as a
-    /// scroll past the end goes nowhere.
+    /// screens, to the place where the events take it less the rows left,
+    /// and asks for the next frame at its pace while rows are left; at an
+    /// end of the view, where it moves no more, the rest goes, as a scroll
+    /// past the end goes nowhere, and a view that moved another way since
+    /// the last step, as a key or output moves it, ends it.
     pub(super) fn ease_view(
         &mut self,
         platform: &mut dyn Platform,
@@ -1698,11 +1705,28 @@ impl<B: Backend> App<B> {
             state.mouse.ease = None;
             return;
         };
+        let before = pane.scrolled_place();
+        let Some((_, screen)) = pane.row_ends() else {
+            state.mouse.ease = None;
+            return;
+        };
+        if ease.moved_away(before) {
+            state.mouse.ease = None;
+            return;
+        }
+        // The view's place, of its first row's number: at the screen, its
+        // top row's.
+        let from = match before {
+            // Far fewer rows than an `f64` holds exactly.
+            Some((origin, share)) => origin.top as f64 + f64::from(share),
+            None => screen as f64,
+        };
         // Half a pixel, of the rows' height in pixels.
         let least = 0.5 / f64::from(pane.grid().cell_height.max(1));
-        let before = pane.scrolled_place();
-        pane.scroll_by(ease.step(now, refresh, least));
-        if ease.left() != 0.0 && pane.scrolled_place() != before {
+        let moved = ease.step(now, refresh, least);
+        pane.scroll_to(ease.place(from, moved));
+        ease.last = pane.scrolled_place();
+        if ease.left() != 0.0 && ease.last != before {
             platform.request_frame_at(window, ease.next(now, refresh));
         } else {
             state.mouse.ease = None;

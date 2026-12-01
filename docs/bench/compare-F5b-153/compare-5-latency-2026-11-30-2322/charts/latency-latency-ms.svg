@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="500" viewBox="0 0 680 500" role="img" aria-labelledby="latency-latency-ms-title latency-latency-ms-desc">
+<title id="latency-latency-ms-title">Latency</title>
+<desc id="latency-latency-ms-desc">The distribution of latency, in ms, of each terminal: Lokyr, median 17.32, 95th percentile 27.79, 99th 29.37, the slowest 33.41; Ghostty, median 37.34, 95th percentile 45.55, 99th 46.25, the slowest 46.65; kitty, median 22.06, 95th percentile 30.33, 99th 33.48, the slowest 34.93; iTerm2, median 25.01, 95th percentile 33.08, 99th 34.08, the slowest 52.13; Terminal.app, median 37.70, 95th percentile 45.66, 99th 46.94, the slowest 55.70; Warp (119 × 37), median 36.70, 95th percentile 44.95, 99th 46.47, the slowest 47.08.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="500" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">Latency</text>
+<text class="secondary" x="16" y="45" font-size="12">latency · the share of the samples at or under each time, in ms, then the slowest tenth</text>
+<line class="t0-line" x1="16.0" y1="64.0" x2="32.0" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="38.0" y="68.0" font-size="12">Lokyr</text>
+<line class="t1-line" x1="91.3" y1="64.0" x2="107.3" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="113.3" y="68.0" font-size="12">Ghostty</text>
+<line class="t2-line" x1="177.3" y1="64.0" x2="193.3" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="199.3" y="68.0" font-size="12">kitty</text>
+<line class="t3-line" x1="246.2" y1="64.0" x2="262.2" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="268.2" y="68.0" font-size="12">iTerm2</text>
+<line class="t5-line" x1="328.9" y1="64.0" x2="344.9" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="350.9" y="68.0" font-size="12">Terminal.app</text>
+<line class="t4-line" x1="443.6" y1="64.0" x2="459.6" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="465.6" y="68.0" font-size="12">Warp (119 × 37)</text>
+<text class="secondary" x="56.0" y="94.0" font-size="12" font-weight="600">Every sample</text>
+<line class="grid" x1="56.0" y1="276.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="280.0" font-size="11" text-anchor="end">0 %</text>
+<line class="grid" x1="56.0" y1="233.5" x2="652.0" y2="233.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="237.5" font-size="11" text-anchor="end">25 %</text>
+<line class="grid" x1="56.0" y1="191.0" x2="652.0" y2="191.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="195.0" font-size="11" text-anchor="end">50 %</text>
+<line class="grid" x1="56.0" y1="148.5" x2="652.0" y2="148.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="152.5" font-size="11" text-anchor="end">75 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="652.0" y2="106.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="110.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="56.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="155.3" y1="106.0" x2="155.3" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="254.7" y1="106.0" x2="254.7" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="106.0" x2="354.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="453.3" y1="106.0" x2="453.3" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="552.7" y1="106.0" x2="552.7" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="106.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<path class="t0-line" d="M163.5,276.0 H163.5 V275.1 H163.6 V274.3 H163.7 V273.4 H164.7 V272.6 H166.6 V271.8 H166.8 V270.9 H167.2 V270.1 H167.4 V269.2 H168.6 V268.4 H170.3 V267.5 H170.9 V266.6 H171.2 V265.8 H171.2 V264.9 H171.6 V264.1 H172.1 V263.2 H173.0 V262.4 H173.3 V261.6 H173.7 V260.7 H173.9 V259.9 H174.6 V259.0 H175.7 V258.1 H175.9 V257.3 H176.3 V256.4 H176.4 V255.6 H176.5 V254.8 H178.0 V253.9 H178.0 V253.1 H178.2 V252.2 H178.3 V251.3 H180.9 V250.5 H181.0 V249.7 H183.3 V248.8 H183.4 V247.9 H183.8 V247.1 H185.3 V246.2 H185.8 V245.4 H186.0 V244.6 H186.2 V243.7 H186.2 V242.8 H186.3 V242.0 H187.4 V241.2 H188.0 V240.3 H189.2 V239.4 H189.6 V238.6 H190.2 V237.8 H190.4 V236.9 H190.8 V236.1 H191.6 V235.2 H191.7 V234.3 H192.7 V233.5 H193.1 V232.7 H193.3 V231.8 H194.8 V230.9 H195.2 V230.1 H195.3 V229.2 H195.9 V228.4 H197.4 V227.6 H198.2 V226.7 H198.6 V225.8 H198.7 V225.0 H200.5 V224.2 H201.2 V223.3 H201.5 V222.4 H202.2 V221.6 H203.3 V220.8 H204.0 V219.9 H204.1 V219.1 H204.6 V218.2 H206.2 V217.3 H206.4 V216.5 H207.0 V215.7 H207.2 V214.8 H207.3 V213.9 H207.4 V213.1 H210.1 V212.2 H211.0 V211.4 H211.2 V210.6 H211.3 V209.7 H211.8 V208.8 H214.4 V208.0 H214.8 V207.1 H215.1 V206.3 H215.6 V205.4 H216.4 V204.6 H217.1 V203.8 H218.5 V202.9 H218.6 V202.1 H220.1 V201.2 H221.6 V200.3 H221.7 V199.5 H222.3 V198.6 H223.1 V197.8 H223.2 V196.9 H223.5 V196.1 H224.0 V195.2 H224.4 V194.4 H224.5 V193.6 H227.3 V192.7 H227.8 V191.8 H227.8 V191.0 H228.4 V190.2 H228.7 V189.3 H229.1 V188.4 H229.2 V187.6 H231.3 V186.8 H231.3 V185.9 H233.1 V185.1 H233.7 V184.2 H237.0 V183.3 H237.9 V182.5 H238.8 V181.6 H242.3 V180.8 H243.7 V179.9 H244.3 V179.1 H247.8 V178.2 H248.8 V177.4 H248.9 V176.6 H252.4 V175.7 H254.7 V174.9 H254.7 V174.0 H255.4 V173.2 H255.5 V172.3 H257.6 V171.4 H257.8 V170.6 H262.0 V169.8 H267.5 V168.9 H268.0 V168.1 H269.3 V167.2 H270.0 V166.3 H270.3 V165.5 H270.3 V164.6 H270.9 V163.8 H272.3 V162.9 H274.8 V162.1 H276.5 V161.2 H277.4 V160.4 H278.1 V159.6 H278.9 V158.7 H282.1 V157.9 H282.6 V157.0 H284.7 V156.2 H284.9 V155.3 H285.3 V154.4 H286.0 V153.6 H286.2 V152.8 H287.7 V151.9 H289.1 V151.1 H289.4 V150.2 H290.8 V149.3 H291.8 V148.5 H292.1 V147.7 H295.7 V146.8 H295.8 V145.9 H296.6 V145.1 H298.4 V144.2 H298.6 V143.4 H298.7 V142.5 H299.0 V141.7 H300.0 V140.8 H300.5 V140.0 H300.7 V139.2 H300.7 V138.3 H301.2 V137.5 H303.8 V136.6 H303.9 V135.8 H306.3 V134.9 H308.1 V134.1 H308.4 V133.2 H308.9 V132.3 H309.4 V131.5 H309.6 V130.7 H311.5 V129.8 H311.5 V128.9 H311.6 V128.1 H311.9 V127.2 H312.3 V126.4 H314.3 V125.6 H314.6 V124.7 H316.1 V123.8 H316.5 V123.0 H316.7 V122.2 H318.8 V121.3 H319.3 V120.4 H324.2 V119.6 H324.6 V118.8 H326.6 V117.9 H327.2 V117.0 H330.1 V116.2 H331.6 V115.3 H331.8 V114.5 H336.2 V113.7 H336.8 V112.8 H337.6 V112.0 H337.9 V111.1 H339.1 V110.2 H339.4 V109.4 H341.0 V108.6 H347.5 V107.7 H375.4 V106.8 H387.9 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Lokyr, 200 samples</title></path>
+<path class="t1-line" d="M169.3,276.0 H169.3 V275.1 H177.5 V274.3 H187.2 V273.4 H194.7 V272.6 H199.8 V271.8 H207.9 V270.9 H215.3 V270.1 H218.8 V269.2 H220.2 V268.4 H242.1 V267.5 H253.4 V266.6 H257.1 V265.8 H258.9 V264.9 H260.7 V264.1 H262.8 V263.2 H276.3 V262.4 H292.1 V261.6 H333.0 V260.7 H349.9 V259.9 H352.0 V259.0 H352.6 V258.1 H354.3 V257.3 H358.5 V256.4 H359.9 V255.6 H360.3 V254.8 H360.4 V253.9 H360.7 V253.1 H360.7 V252.2 H361.1 V251.3 H363.9 V250.5 H364.6 V249.7 H365.0 V248.8 H366.2 V247.9 H367.2 V247.1 H368.1 V246.2 H368.2 V245.4 H369.6 V244.6 H370.0 V243.7 H370.1 V242.8 H374.5 V242.0 H375.3 V241.2 H376.9 V240.3 H377.5 V239.4 H379.1 V238.6 H379.3 V237.8 H380.5 V236.9 H381.5 V236.1 H382.4 V235.2 H383.3 V234.3 H383.9 V233.5 H384.5 V232.7 H386.4 V231.8 H386.4 V230.9 H388.1 V230.1 H388.4 V229.2 H389.2 V228.4 H389.4 V227.6 H390.1 V226.7 H390.2 V225.8 H390.7 V225.0 H393.3 V224.2 H393.5 V223.3 H394.7 V222.4 H396.2 V221.6 H398.3 V220.8 H402.8 V219.9 H402.9 V219.1 H402.9 V218.2 H405.5 V217.3 H405.6 V216.5 H406.5 V215.7 H406.6 V214.8 H407.1 V213.9 H407.6 V213.1 H408.0 V212.2 H408.0 V211.4 H408.2 V210.6 H408.7 V209.7 H409.3 V208.8 H409.5 V208.0 H409.6 V207.1 H410.4 V206.3 H412.5 V205.4 H414.5 V204.6 H415.8 V203.8 H416.0 V202.9 H416.4 V202.1 H416.6 V201.2 H417.6 V200.3 H417.7 V199.5 H418.6 V198.6 H418.8 V197.8 H420.4 V196.9 H421.3 V196.1 H422.4 V195.2 H422.6 V194.4 H423.7 V193.6 H423.7 V192.7 H425.2 V191.8 H426.7 V191.0 H427.1 V190.2 H427.5 V189.3 H427.7 V188.4 H428.5 V187.6 H428.7 V186.8 H430.0 V185.9 H432.5 V185.1 H433.1 V184.2 H434.3 V183.3 H435.0 V182.5 H435.4 V181.6 H435.5 V180.8 H435.8 V179.9 H437.7 V179.1 H439.0 V178.2 H439.6 V177.4 H439.6 V176.6 H441.3 V175.7 H443.3 V174.9 H443.5 V174.0 H443.5 V173.2 H443.8 V172.3 H445.2 V171.4 H445.4 V170.6 H446.2 V169.8 H446.3 V168.9 H446.4 V168.1 H446.4 V167.2 H447.0 V166.3 H449.7 V165.5 H450.2 V164.6 H450.6 V163.8 H450.8 V162.9 H452.9 V162.1 H454.3 V161.2 H455.2 V160.4 H456.2 V159.6 H459.5 V158.7 H460.1 V157.9 H460.6 V157.0 H460.9 V156.2 H461.0 V155.3 H461.0 V154.4 H462.8 V153.6 H463.7 V152.8 H464.8 V151.9 H464.9 V151.1 H466.1 V150.2 H468.3 V149.3 H468.4 V148.5 H469.0 V147.7 H469.3 V146.8 H472.4 V145.9 H475.3 V145.1 H475.8 V144.2 H476.0 V143.4 H478.4 V142.5 H478.5 V141.7 H480.5 V140.8 H483.6 V140.0 H483.9 V139.2 H484.8 V138.3 H485.9 V137.5 H486.1 V136.6 H486.9 V135.8 H487.7 V134.9 H488.6 V134.1 H489.3 V133.2 H489.9 V132.3 H490.0 V131.5 H490.1 V130.7 H492.1 V129.8 H492.3 V128.9 H492.6 V128.1 H494.1 V127.2 H495.9 V126.4 H496.0 V125.6 H496.2 V124.7 H496.6 V123.8 H497.5 V123.0 H498.5 V122.2 H500.0 V121.3 H502.6 V120.4 H503.1 V119.6 H503.1 V118.8 H503.9 V117.9 H504.9 V117.0 H506.8 V116.2 H507.9 V115.3 H508.4 V114.5 H509.7 V113.7 H510.7 V112.8 H510.9 V112.0 H511.5 V111.1 H512.1 V110.2 H512.9 V109.4 H513.8 V108.6 H515.4 V107.7 H518.4 V106.8 H519.4 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Ghostty, 200 samples</title></path>
+<path class="t2-line" d="M184.0,276.0 H184.0 V275.1 H187.1 V274.3 H187.6 V273.4 H189.7 V272.6 H195.5 V271.8 H196.1 V270.9 H199.2 V270.1 H200.3 V269.2 H200.9 V268.4 H201.1 V267.5 H204.4 V266.6 H206.1 V265.8 H206.9 V264.9 H207.2 V264.1 H210.0 V263.2 H210.8 V262.4 H211.4 V261.6 H211.4 V260.7 H212.0 V259.9 H212.2 V259.0 H212.3 V258.1 H212.8 V257.3 H212.9 V256.4 H213.5 V255.6 H214.0 V254.8 H214.5 V253.9 H214.8 V253.1 H215.9 V252.2 H216.6 V251.3 H217.4 V250.5 H217.8 V249.7 H218.4 V248.8 H219.1 V247.9 H219.2 V247.1 H219.7 V246.2 H220.0 V245.4 H220.2 V244.6 H220.2 V243.7 H221.3 V242.8 H221.5 V242.0 H223.9 V241.2 H224.6 V240.3 H225.2 V239.4 H226.2 V238.6 H226.5 V237.8 H227.9 V236.9 H229.7 V236.1 H229.7 V235.2 H231.3 V234.3 H232.6 V233.5 H232.9 V232.7 H233.0 V231.8 H233.2 V230.9 H233.8 V230.1 H236.2 V229.2 H238.3 V228.4 H238.6 V227.6 H238.9 V226.7 H239.7 V225.8 H239.8 V225.0 H240.5 V224.2 H241.1 V223.3 H243.3 V222.4 H249.2 V221.6 H250.6 V220.8 H251.3 V219.9 H251.7 V219.1 H252.3 V218.2 H252.8 V217.3 H253.4 V216.5 H253.9 V215.7 H254.1 V214.8 H254.4 V213.9 H255.4 V213.1 H256.1 V212.2 H256.8 V211.4 H258.3 V210.6 H258.7 V209.7 H258.9 V208.8 H259.1 V208.0 H259.4 V207.1 H259.7 V206.3 H259.8 V205.4 H260.2 V204.6 H260.5 V203.8 H260.5 V202.9 H260.8 V202.1 H261.7 V201.2 H262.8 V200.3 H265.8 V199.5 H266.9 V198.6 H269.8 V197.8 H270.7 V196.9 H271.5 V196.1 H271.6 V195.2 H272.5 V194.4 H272.9 V193.6 H273.5 V192.7 H274.1 V191.8 H274.7 V191.0 H275.4 V190.2 H275.6 V189.3 H276.5 V188.4 H278.3 V187.6 H278.9 V186.8 H279.0 V185.9 H279.0 V185.1 H281.2 V184.2 H282.1 V183.3 H282.6 V182.5 H285.3 V181.6 H288.0 V180.8 H288.2 V179.9 H288.2 V179.1 H288.5 V178.2 H288.8 V177.4 H289.9 V176.6 H290.1 V175.7 H291.2 V174.9 H291.8 V174.0 H293.1 V173.2 H295.4 V172.3 H295.7 V171.4 H296.1 V170.6 H297.0 V169.8 H297.1 V168.9 H297.4 V168.1 H299.2 V167.2 H300.1 V166.3 H301.3 V165.5 H301.7 V164.6 H301.7 V163.8 H301.8 V162.9 H302.3 V162.1 H302.5 V161.2 H303.5 V160.4 H303.8 V159.6 H304.3 V158.7 H305.1 V157.9 H305.3 V157.0 H305.8 V156.2 H307.9 V155.3 H308.1 V154.4 H308.2 V153.6 H310.4 V152.8 H310.4 V151.9 H310.5 V151.1 H313.9 V150.2 H314.4 V149.3 H314.5 V148.5 H315.7 V147.7 H316.8 V146.8 H317.1 V145.9 H317.5 V145.1 H318.9 V144.2 H320.5 V143.4 H322.0 V142.5 H322.5 V141.7 H325.6 V140.8 H325.9 V140.0 H325.9 V139.2 H326.0 V138.3 H328.0 V137.5 H328.9 V136.6 H329.7 V135.8 H331.5 V134.9 H333.0 V134.1 H333.3 V133.2 H333.6 V132.3 H334.8 V131.5 H335.5 V130.7 H337.3 V129.8 H338.0 V128.9 H339.1 V128.1 H339.7 V127.2 H340.1 V126.4 H340.7 V125.6 H340.8 V124.7 H341.1 V123.8 H342.0 V123.0 H343.2 V122.2 H343.3 V121.3 H344.0 V120.4 H347.0 V119.6 H348.2 V118.8 H349.1 V117.9 H350.9 V117.0 H351.1 V116.2 H351.4 V115.3 H357.3 V114.5 H358.5 V113.7 H360.7 V112.8 H362.1 V112.0 H363.4 V111.1 H364.7 V110.2 H368.8 V109.4 H381.9 V108.6 H388.5 V107.7 H395.7 V106.8 H403.0 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>kitty, 200 samples</title></path>
+<path class="t3-line" d="M201.6,276.0 H201.6 V275.1 H204.4 V274.3 H208.2 V273.4 H209.1 V272.6 H210.2 V271.8 H212.5 V270.9 H214.0 V270.1 H214.2 V269.2 H215.9 V268.4 H217.8 V267.5 H219.2 V266.6 H224.5 V265.8 H224.7 V264.9 H225.0 V264.1 H225.0 V263.2 H225.3 V262.4 H225.8 V261.6 H226.1 V260.7 H228.1 V259.9 H228.1 V259.0 H228.6 V258.1 H229.6 V257.3 H230.8 V256.4 H231.1 V255.6 H232.1 V254.8 H232.6 V253.9 H233.2 V253.1 H233.8 V252.2 H236.0 V251.3 H236.3 V250.5 H238.4 V249.7 H238.7 V248.8 H240.0 V247.9 H240.3 V247.1 H241.1 V246.2 H241.4 V245.4 H241.8 V244.6 H242.1 V243.7 H243.1 V242.8 H243.1 V242.0 H243.8 V241.2 H244.4 V240.3 H246.1 V239.4 H246.3 V238.6 H247.9 V237.8 H250.0 V236.9 H250.2 V236.1 H253.1 V235.2 H253.5 V234.3 H256.1 V233.5 H256.2 V232.7 H257.9 V231.8 H259.2 V230.9 H260.0 V230.1 H260.8 V229.2 H261.0 V228.4 H261.9 V227.6 H262.6 V226.7 H263.4 V225.8 H264.0 V225.0 H264.3 V224.2 H264.5 V223.3 H264.7 V222.4 H264.9 V221.6 H266.1 V220.8 H266.9 V219.9 H267.5 V219.1 H268.4 V218.2 H268.5 V217.3 H269.4 V216.5 H269.9 V215.7 H272.1 V214.8 H272.8 V213.9 H275.7 V213.1 H278.1 V212.2 H279.9 V211.4 H281.3 V210.6 H281.8 V209.7 H282.8 V208.8 H282.9 V208.0 H283.4 V207.1 H287.0 V206.3 H288.7 V205.4 H289.2 V204.6 H291.5 V203.8 H294.3 V202.9 H294.5 V202.1 H295.3 V201.2 H296.4 V200.3 H296.7 V199.5 H298.0 V198.6 H298.3 V197.8 H299.5 V196.9 H299.7 V196.1 H300.0 V195.2 H300.4 V194.4 H302.6 V193.6 H302.9 V192.7 H302.9 V191.8 H303.8 V191.0 H305.0 V190.2 H307.4 V189.3 H307.4 V188.4 H308.4 V187.6 H308.4 V186.8 H310.6 V185.9 H311.2 V185.1 H311.2 V184.2 H311.4 V183.3 H311.6 V182.5 H312.1 V181.6 H313.5 V180.8 H315.2 V179.9 H316.2 V179.1 H316.4 V178.2 H317.3 V177.4 H318.4 V176.6 H318.6 V175.7 H318.9 V174.9 H319.9 V174.0 H320.0 V173.2 H320.3 V172.3 H320.4 V171.4 H320.9 V170.6 H320.9 V169.8 H322.2 V168.9 H323.1 V168.1 H324.1 V167.2 H325.1 V166.3 H325.3 V165.5 H325.5 V164.6 H330.0 V163.8 H330.8 V162.9 H331.2 V162.1 H332.1 V161.2 H333.2 V160.4 H333.9 V159.6 H334.2 V158.7 H334.5 V157.9 H335.7 V157.0 H335.8 V156.2 H336.8 V155.3 H336.9 V154.4 H338.2 V153.6 H338.9 V152.8 H339.1 V151.9 H339.8 V151.1 H340.7 V150.2 H343.3 V149.3 H343.7 V148.5 H344.4 V147.7 H344.8 V146.8 H346.5 V145.9 H346.6 V145.1 H347.0 V144.2 H348.3 V143.4 H349.4 V142.5 H349.9 V141.7 H350.2 V140.8 H351.0 V140.0 H351.5 V139.2 H351.9 V138.3 H353.6 V137.5 H353.8 V136.6 H354.9 V135.8 H355.4 V134.9 H356.1 V134.1 H357.0 V133.2 H357.9 V132.3 H359.1 V131.5 H359.4 V130.7 H360.2 V129.8 H361.3 V128.9 H362.1 V128.1 H362.7 V127.2 H363.3 V126.4 H364.2 V125.6 H365.4 V124.7 H365.9 V123.8 H369.3 V123.0 H372.2 V122.2 H372.6 V121.3 H373.4 V120.4 H377.5 V119.6 H378.8 V118.8 H380.7 V117.9 H383.3 V117.0 H383.5 V116.2 H383.6 V115.3 H384.6 V114.5 H384.7 V113.7 H385.1 V112.8 H387.4 V112.0 H389.0 V111.1 H390.1 V110.2 H392.2 V109.4 H393.9 V108.6 H394.2 V107.7 H429.0 V106.8 H573.8 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>iTerm2, 200 samples</title></path>
+<path class="t5-line" d="M199.9,276.0 H199.9 V275.1 H238.1 V274.3 H287.4 V273.4 H318.2 V272.6 H346.2 V271.8 H352.7 V270.9 H353.2 V270.1 H356.2 V269.2 H357.8 V268.4 H359.1 V267.5 H360.1 V266.6 H361.2 V265.8 H361.5 V264.9 H363.6 V264.1 H364.1 V263.2 H364.5 V262.4 H364.7 V261.6 H364.7 V260.7 H365.0 V259.9 H365.1 V259.0 H366.2 V258.1 H366.4 V257.3 H367.1 V256.4 H367.1 V255.6 H368.1 V254.8 H368.4 V253.9 H368.4 V253.1 H369.0 V252.2 H369.1 V251.3 H369.4 V250.5 H369.5 V249.7 H369.9 V248.8 H370.5 V247.9 H370.7 V247.1 H373.4 V246.2 H374.5 V245.4 H374.8 V244.6 H377.7 V243.7 H378.4 V242.8 H379.0 V242.0 H381.0 V241.2 H381.9 V240.3 H385.8 V239.4 H385.8 V238.6 H386.0 V237.8 H386.0 V236.9 H386.8 V236.1 H393.1 V235.2 H393.6 V234.3 H394.5 V233.5 H394.6 V232.7 H394.7 V231.8 H395.3 V230.9 H396.3 V230.1 H396.8 V229.2 H398.1 V228.4 H399.0 V227.6 H399.8 V226.7 H400.4 V225.8 H401.2 V225.0 H401.5 V224.2 H402.5 V223.3 H402.8 V222.4 H405.1 V221.6 H406.5 V220.8 H408.1 V219.9 H408.3 V219.1 H408.9 V218.2 H408.9 V217.3 H409.7 V216.5 H410.3 V215.7 H410.3 V214.8 H410.9 V213.9 H411.4 V213.1 H411.9 V212.2 H412.3 V211.4 H412.7 V210.6 H413.1 V209.7 H413.8 V208.8 H414.1 V208.0 H415.3 V207.1 H416.0 V206.3 H416.3 V205.4 H416.8 V204.6 H417.6 V203.8 H418.2 V202.9 H418.9 V202.1 H419.9 V201.2 H421.2 V200.3 H422.2 V199.5 H422.3 V198.6 H422.4 V197.8 H424.8 V196.9 H425.5 V196.1 H425.7 V195.2 H425.8 V194.4 H428.0 V193.6 H428.3 V192.7 H429.8 V191.8 H430.0 V191.0 H430.9 V190.2 H430.9 V189.3 H430.9 V188.4 H432.9 V187.6 H434.7 V186.8 H436.8 V185.9 H438.2 V185.1 H438.4 V184.2 H438.5 V183.3 H438.5 V182.5 H438.7 V181.6 H439.7 V180.8 H441.1 V179.9 H441.8 V179.1 H442.8 V178.2 H443.3 V177.4 H445.0 V176.6 H445.3 V175.7 H445.8 V174.9 H446.0 V174.0 H447.6 V173.2 H450.0 V172.3 H451.3 V171.4 H452.3 V170.6 H453.5 V169.8 H454.3 V168.9 H454.5 V168.1 H456.7 V167.2 H457.7 V166.3 H457.8 V165.5 H460.4 V164.6 H461.8 V163.8 H463.9 V162.9 H465.5 V162.1 H466.1 V161.2 H466.8 V160.4 H467.7 V159.6 H468.3 V158.7 H468.3 V157.9 H468.9 V157.0 H469.1 V156.2 H470.1 V155.3 H470.3 V154.4 H470.4 V153.6 H471.5 V152.8 H471.8 V151.9 H472.2 V151.1 H473.3 V150.2 H473.9 V149.3 H474.8 V148.5 H475.0 V147.7 H475.9 V146.8 H476.2 V145.9 H476.4 V145.1 H478.4 V144.2 H478.5 V143.4 H478.6 V142.5 H479.1 V141.7 H479.3 V140.8 H481.2 V140.0 H481.5 V139.2 H481.9 V138.3 H482.6 V137.5 H483.3 V136.6 H486.7 V135.8 H487.4 V134.9 H487.6 V134.1 H488.0 V133.2 H488.1 V132.3 H488.8 V131.5 H489.4 V130.7 H490.3 V129.8 H490.4 V128.9 H490.7 V128.1 H491.3 V127.2 H493.2 V126.4 H493.6 V125.6 H495.5 V124.7 H496.2 V123.8 H497.1 V123.0 H497.5 V122.2 H501.6 V121.3 H502.8 V120.4 H504.7 V119.6 H505.7 V118.8 H506.3 V117.9 H506.8 V117.0 H507.1 V116.2 H507.7 V115.3 H509.6 V114.5 H509.8 V113.7 H511.5 V112.8 H512.0 V112.0 H512.4 V111.1 H516.2 V110.2 H519.2 V109.4 H521.0 V108.6 H522.2 V107.7 H524.1 V106.8 H609.3 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Terminal.app, 200 samples</title></path>
+<path class="t4-line" d="M343.8,276.0 H343.8 V275.1 H343.9 V274.3 H345.4 V273.4 H346.9 V272.6 H348.0 V271.8 H348.1 V270.9 H349.1 V270.1 H351.1 V269.2 H352.4 V268.4 H352.4 V267.5 H354.8 V266.6 H355.0 V265.8 H355.6 V264.9 H357.0 V264.1 H357.5 V263.2 H359.0 V262.4 H360.9 V261.6 H361.0 V260.7 H361.7 V259.9 H362.8 V259.0 H363.6 V258.1 H363.9 V257.3 H366.0 V256.4 H366.3 V255.6 H366.5 V254.8 H366.6 V253.9 H367.0 V253.1 H367.1 V252.2 H367.1 V251.3 H368.5 V250.5 H369.1 V249.7 H370.2 V248.8 H370.3 V247.9 H371.5 V247.1 H371.6 V246.2 H372.2 V245.4 H372.6 V244.6 H375.3 V243.7 H375.9 V242.8 H377.0 V242.0 H378.7 V241.2 H379.6 V240.3 H379.7 V239.4 H383.1 V238.6 H383.2 V237.8 H383.3 V236.9 H383.5 V236.1 H383.6 V235.2 H383.7 V234.3 H384.3 V233.5 H384.4 V232.7 H385.2 V231.8 H386.9 V230.9 H387.3 V230.1 H388.1 V229.2 H388.3 V228.4 H388.5 V227.6 H388.6 V226.7 H389.1 V225.8 H390.4 V225.0 H392.8 V224.2 H392.9 V223.3 H393.2 V222.4 H393.9 V221.6 H394.2 V220.8 H394.4 V219.9 H395.5 V219.1 H395.5 V218.2 H395.7 V217.3 H395.9 V216.5 H396.1 V215.7 H396.7 V214.8 H399.3 V213.9 H400.1 V213.1 H400.6 V212.2 H401.4 V211.4 H401.5 V210.6 H401.8 V209.7 H402.9 V208.8 H403.1 V208.0 H404.8 V207.1 H405.5 V206.3 H405.6 V205.4 H406.1 V204.6 H406.4 V203.8 H406.6 V202.9 H406.8 V202.1 H408.5 V201.2 H412.8 V200.3 H412.8 V199.5 H412.9 V198.6 H413.1 V197.8 H414.8 V196.9 H415.7 V196.1 H416.2 V195.2 H417.0 V194.4 H418.7 V193.6 H419.5 V192.7 H419.7 V191.8 H420.4 V191.0 H420.7 V190.2 H421.9 V189.3 H422.0 V188.4 H422.6 V187.6 H425.3 V186.8 H425.9 V185.9 H426.2 V185.1 H426.6 V184.2 H428.0 V183.3 H430.9 V182.5 H432.6 V181.6 H432.7 V180.8 H433.0 V179.9 H434.6 V179.1 H435.0 V178.2 H436.6 V177.4 H437.9 V176.6 H438.0 V175.7 H438.2 V174.9 H439.3 V174.0 H440.5 V173.2 H441.0 V172.3 H441.1 V171.4 H445.1 V170.6 H445.1 V169.8 H445.2 V168.9 H445.3 V168.1 H445.4 V167.2 H446.3 V166.3 H446.7 V165.5 H448.0 V164.6 H448.6 V163.8 H450.4 V162.9 H450.5 V162.1 H451.2 V161.2 H451.5 V160.4 H452.3 V159.6 H454.1 V158.7 H457.0 V157.9 H459.3 V157.0 H460.7 V156.2 H460.7 V155.3 H461.8 V154.4 H464.6 V153.6 H464.8 V152.8 H465.8 V151.9 H466.9 V151.1 H467.0 V150.2 H467.1 V149.3 H468.2 V148.5 H468.5 V147.7 H468.9 V146.8 H473.4 V145.9 H473.6 V145.1 H474.7 V144.2 H475.7 V143.4 H478.6 V142.5 H478.8 V141.7 H479.6 V140.8 H480.1 V140.0 H480.7 V139.2 H481.0 V138.3 H481.3 V137.5 H482.1 V136.6 H482.7 V135.8 H483.9 V134.9 H484.8 V134.1 H485.3 V133.2 H485.4 V132.3 H485.8 V131.5 H485.9 V130.7 H486.9 V129.8 H487.1 V128.9 H487.8 V128.1 H487.9 V127.2 H488.9 V126.4 H490.4 V125.6 H490.6 V124.7 H492.2 V123.8 H492.5 V123.0 H492.6 V122.2 H492.9 V121.3 H493.4 V120.4 H493.6 V119.6 H494.3 V118.8 H494.9 V117.9 H496.2 V117.0 H499.2 V116.2 H501.4 V115.3 H502.5 V114.5 H503.4 V113.7 H503.6 V112.8 H505.1 V112.0 H508.9 V111.1 H509.4 V110.2 H511.7 V109.4 H513.7 V108.6 H517.6 V107.7 H520.6 V106.8 H523.6 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Warp (119 × 37), 200 samples</title></path>
+<text class="secondary" x="56.0" y="308.0" font-size="12" font-weight="600">The slowest tenth</text>
+<line class="grid" x1="56.0" y1="460.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="464.0" font-size="11" text-anchor="end">90 %</text>
+<line class="grid" x1="56.0" y1="390.0" x2="652.0" y2="390.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="394.0" font-size="11" text-anchor="end">95 %</text>
+<line class="grid" x1="56.0" y1="334.0" x2="652.0" y2="334.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="338.0" font-size="11" text-anchor="end">99 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="652.0" y2="320.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="324.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="56.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="155.3" y1="320.0" x2="155.3" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="254.7" y1="320.0" x2="254.7" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="320.0" x2="354.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="453.3" y1="320.0" x2="453.3" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="552.7" y1="320.0" x2="552.7" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="320.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<path class="t0-line" d="M316.5,460.0 H316.5 V460.0 H316.7 V453.0 H318.8 V446.0 H319.3 V439.0 H324.2 V432.0 H324.6 V425.0 H326.6 V418.0 H327.2 V411.0 H330.1 V404.0 H331.6 V397.0 H331.8 V390.0 H336.2 V383.0 H336.8 V376.0 H337.6 V369.0 H337.9 V362.0 H339.1 V355.0 H339.4 V348.0 H341.0 V341.0 H347.5 V334.0 H375.4 V327.0 H387.9 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Lokyr, 200 samples</title></path>
+<path class="t1-line" d="M497.5,460.0 H497.5 V460.0 H498.5 V453.0 H500.0 V446.0 H502.6 V439.0 H503.1 V432.0 H503.1 V425.0 H503.9 V418.0 H504.9 V411.0 H506.8 V404.0 H507.9 V397.0 H508.4 V390.0 H509.7 V383.0 H510.7 V376.0 H510.9 V369.0 H511.5 V362.0 H512.1 V355.0 H512.9 V348.0 H513.8 V341.0 H515.4 V334.0 H518.4 V327.0 H519.4 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Ghostty, 200 samples</title></path>
+<path class="t2-line" d="M342.0,460.0 H342.0 V460.0 H343.2 V453.0 H343.3 V446.0 H344.0 V439.0 H347.0 V432.0 H348.2 V425.0 H349.1 V418.0 H350.9 V411.0 H351.1 V404.0 H351.4 V397.0 H357.3 V390.0 H358.5 V383.0 H360.7 V376.0 H362.1 V369.0 H363.4 V362.0 H364.7 V355.0 H368.8 V348.0 H381.9 V341.0 H388.5 V334.0 H395.7 V327.0 H403.0 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>kitty, 200 samples</title></path>
+<path class="t3-line" d="M369.3,460.0 H369.3 V460.0 H372.2 V453.0 H372.6 V446.0 H373.4 V439.0 H377.5 V432.0 H378.8 V425.0 H380.7 V418.0 H383.3 V411.0 H383.5 V404.0 H383.6 V397.0 H384.6 V390.0 H384.7 V383.0 H385.1 V376.0 H387.4 V369.0 H389.0 V362.0 H390.1 V355.0 H392.2 V348.0 H393.9 V341.0 H394.2 V334.0 H429.0 V327.0 H573.8 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>iTerm2, 200 samples</title></path>
+<path class="t5-line" d="M497.1,460.0 H497.1 V460.0 H497.5 V453.0 H501.6 V446.0 H502.8 V439.0 H504.7 V432.0 H505.7 V425.0 H506.3 V418.0 H506.8 V411.0 H507.1 V404.0 H507.7 V397.0 H509.6 V390.0 H509.8 V383.0 H511.5 V376.0 H512.0 V369.0 H512.4 V362.0 H516.2 V355.0 H519.2 V348.0 H521.0 V341.0 H522.2 V334.0 H524.1 V327.0 H609.3 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Terminal.app, 200 samples</title></path>
+<path class="t4-line" d="M492.5,460.0 H492.5 V460.0 H492.6 V453.0 H492.9 V446.0 H493.4 V439.0 H493.6 V432.0 H494.3 V425.0 H494.9 V418.0 H496.2 V411.0 H499.2 V404.0 H501.4 V397.0 H502.5 V390.0 H503.4 V383.0 H503.6 V376.0 H505.1 V369.0 H508.9 V362.0 H509.4 V355.0 H511.7 V348.0 H513.7 V341.0 H517.6 V334.0 H520.6 V327.0 H523.6 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>Warp (119 × 37), 200 samples</title></path>
+<text class="muted tick" x="56.0" y="475.0" font-size="11" text-anchor="middle">0</text>
+<text class="muted tick" x="155.3" y="475.0" font-size="11" text-anchor="middle">10</text>
+<text class="muted tick" x="254.7" y="475.0" font-size="11" text-anchor="middle">20</text>
+<text class="muted tick" x="354.0" y="475.0" font-size="11" text-anchor="middle">30</text>
+<text class="muted tick" x="453.3" y="475.0" font-size="11" text-anchor="middle">40</text>
+<text class="muted tick" x="552.7" y="475.0" font-size="11" text-anchor="middle">50</text>
+<text class="muted tick" x="652.0" y="475.0" font-size="11" text-anchor="middle">60</text>
+<text class="muted" x="652.0" y="490.0" font-size="11" text-anchor="end">ms</text>
+</svg>

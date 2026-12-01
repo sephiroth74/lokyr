@@ -1,0 +1,1102 @@
+{
+  "session": "compare-11-frames-2026-12-01-0554",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796100858,
+    1796101093
+  ],
+  "runs": {
+    "done": 6,
+    "failed": 0,
+    "skipped": 0
+  },
+  "terminals": [
+    {
+      "name": "lokyr",
+      "version": "1.6.1 (202611300738)"
+    },
+    {
+      "name": "ghostty",
+      "version": "1.4.0 (18457)"
+    },
+    {
+      "name": "kitty",
+      "version": "0.51.1"
+    },
+    {
+      "name": "iterm2",
+      "version": "3.7.9"
+    },
+    {
+      "name": "warp",
+      "version": "0.2026.11.18.08.17.06"
+    },
+    {
+      "name": "terminal",
+      "version": "2.15 (488.9)"
+    }
+  ],
+  "ab": null,
+  "groups": [
+    {
+      "tool": "frames",
+      "metric": "frame_gpu_ms",
+      "unit": "ms",
+      "title": "A frame's GPU time",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "workload": "scroll"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 196,
+            "min": 0.264625,
+            "median": 0.265958,
+            "p95": 0.26755225,
+            "p99": 0.26912165,
+            "max": 0.514,
+            "mean": 0.26737773469387743,
+            "stddev": 0.01772716403920383,
+            "median_interval": [
+              0.265792,
+              0.266104
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 212,
+            "min": 0.442083,
+            "median": 0.44475,
+            "p95": 0.44676845,
+            "p99": 0.44777285,
+            "max": 0.448167,
+            "mean": 0.44483117452830195,
+            "stddev": 0.001126748643194451,
+            "median_interval": [
+              0.444542,
+              0.444959
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 390,
+            "min": 0.141166,
+            "median": 0.43675,
+            "p95": 0.73235665,
+            "p99": 0.73400874,
+            "max": 0.738167,
+            "mean": 0.4374497897435897,
+            "stddev": 0.29173995621373283,
+            "median_interval": [
+              0.14779150000000002,
+              0.7256035000000001
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 195,
+            "min": 0.454292,
+            "median": 0.458834,
+            "p95": 0.4689038,
+            "p99": 0.47351247999999996,
+            "max": 0.476209,
+            "mean": 0.46008869230769234,
+            "stddev": 0.0042553579225686,
+            "median_interval": [
+              0.458375,
+              0.459541
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 206,
+            "min": 2.425958,
+            "median": 2.4360204999999997,
+            "p95": 2.452125,
+            "p99": 3.7523115499999986,
+            "max": 3.850125,
+            "mean": 2.4643802427184474,
+            "stddev": 0.18411077251276775,
+            "median_interval": [
+              2.435062475,
+              2.437333
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 195,
+            "min": 0.3805,
+            "median": 0.455791,
+            "p95": 0.5087956,
+            "p99": 0.5202589200000001,
+            "max": 0.523042,
+            "mean": 0.43813161025641034,
+            "stddev": 0.04936328816578205,
+            "median_interval": [
+              0.403542,
+              0.468375
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "frames",
+      "metric": "frames_per_s",
+      "unit": "frames/s",
+      "title": "Frames a second on the GPU",
+      "better": null,
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "workload": "scroll"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 19.69139960038515,
+            "median": 19.69139960038515,
+            "p95": 19.69139960038515,
+            "p99": 19.69139960038515,
+            "max": 19.69139960038515,
+            "mean": 19.69139960038515,
+            "stddev": 0.0,
+            "median_interval": [
+              19.69139960038515,
+              19.69139960038515
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 21.30643201986885,
+            "median": 21.30643201986885,
+            "p95": 21.30643201986885,
+            "p99": 21.30643201986885,
+            "max": 21.30643201986885,
+            "mean": 21.30643201986885,
+            "stddev": 0.0,
+            "median_interval": [
+              21.30643201986885,
+              21.30643201986885
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 39.19133208323033,
+            "median": 39.19133208323033,
+            "p95": 39.19133208323033,
+            "p99": 39.19133208323033,
+            "max": 39.19133208323033,
+            "mean": 39.19133208323033,
+            "stddev": 0.0,
+            "median_interval": [
+              39.19133208323033,
+              39.19133208323033
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 19.590874229199564,
+            "median": 19.590874229199564,
+            "p95": 19.590874229199564,
+            "p99": 19.590874229199564,
+            "max": 19.590874229199564,
+            "mean": 19.590874229199564,
+            "stddev": 0.0,
+            "median_interval": [
+              19.590874229199564,
+              19.590874229199564
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 20.703319918051037,
+            "median": 20.703319918051037,
+            "p95": 20.703319918051037,
+            "p99": 20.703319918051037,
+            "max": 20.703319918051037,
+            "mean": 20.703319918051037,
+            "stddev": 0.0,
+            "median_interval": [
+              20.703319918051037,
+              20.703319918051037
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 19.595677856703137,
+            "median": 19.595677856703137,
+            "p95": 19.595677856703137,
+            "p99": 19.595677856703137,
+            "max": 19.595677856703137,
+            "mean": 19.595677856703137,
+            "stddev": 0.0,
+            "median_interval": [
+              19.595677856703137,
+              19.595677856703137
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "frames",
+      "metric": "frame_gap_ms",
+      "unit": "ms",
+      "title": "The gap between two frames",
+      "better": null,
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "workload": "scroll"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 195,
+            "min": 30.809125,
+            "median": 46.360375,
+            "p95": 62.4713249,
+            "p99": 65.68182248000001,
+            "max": 68.842417,
+            "mean": 49.92633290769228,
+            "stddev": 8.100427984258463,
+            "median_interval": [
+              45.795917,
+              48.183208
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 211,
+            "min": 10.193917,
+            "median": 49.963833,
+            "p95": 50.1767295,
+            "p99": 50.3360125,
+            "max": 50.412209,
+            "mean": 46.21200691469193,
+            "stddev": 9.246409986853651,
+            "median_interval": [
+              49.93075,
+              49.985833
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 389,
+            "min": 0.198,
+            "median": 0.29225,
+            "p95": 52.49375,
+            "p99": 53.67669508,
+            "max": 58.269083,
+            "mean": 24.940487467866323,
+            "stddev": 24.878756248752286,
+            "median_interval": [
+              0.202375,
+              46.922959
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 194,
+            "min": 38.668958,
+            "median": 50.01225,
+            "p95": 53.7465354,
+            "p99": 54.71650187,
+            "max": 56.962,
+            "mean": 50.00605885051543,
+            "stddev": 2.2534142490979465,
+            "median_interval": [
+              49.7755,
+              50.2989375
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 205,
+            "min": 16.479,
+            "median": 49.976709,
+            "p95": 51.1956914,
+            "p99": 51.50717332,
+            "max": 51.7175,
+            "mean": 47.56739187317074,
+            "stddev": 7.604151833566514,
+            "median_interval": [
+              49.906708,
+              50.054583
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 194,
+            "min": 25.398875,
+            "median": 50.03,
+            "p95": 53.4524318,
+            "p99": 54.111059819999994,
+            "max": 74.800291,
+            "mean": 50.00976782474226,
+            "stddev": 3.2882752603122416,
+            "median_interval": [
+              49.78675,
+              50.2562705
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "frames",
+      "metric": "refreshes_with_frame",
+      "unit": "%",
+      "title": "Refreshes of a new frame",
+      "better": null,
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "workload": "scroll"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 32.651554153760095,
+            "median": 32.651554153760095,
+            "p95": 32.651554153760095,
+            "p99": 32.651554153760095,
+            "max": 32.651554153760095,
+            "mean": 32.651554153760095,
+            "stddev": 0.0,
+            "median_interval": [
+              32.651554153760095,
+              32.651554153760095
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 35.17571183332099,
+            "median": 35.17571183332099,
+            "p95": 35.17571183332099,
+            "p99": 35.17571183332099,
+            "max": 35.17571183332099,
+            "mean": 35.17571183332099,
+            "stddev": 0.0,
+            "median_interval": [
+              35.17571183332099,
+              35.17571183332099
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 32.65944209631421,
+            "median": 32.65944209631421,
+            "p95": 32.65944209631421,
+            "p99": 32.65944209631421,
+            "max": 32.65944209631421,
+            "mean": 32.65944209631421,
+            "stddev": 0.0,
+            "median_interval": [
+              32.65944209631421,
+              32.65944209631421
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 15.90711946434732,
+            "median": 15.90711946434732,
+            "p95": 15.90711946434732,
+            "p99": 15.90711946434732,
+            "max": 15.90711946434732,
+            "mean": 15.90711946434732,
+            "stddev": 0.0,
+            "median_interval": [
+              15.90711946434732,
+              15.90711946434732
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 34.33802923489675,
+            "median": 34.33802923489675,
+            "p95": 34.33802923489675,
+            "p99": 34.33802923489675,
+            "max": 34.33802923489675,
+            "mean": 34.33802923489675,
+            "stddev": 0.0,
+            "median_interval": [
+              34.33802923489675,
+              34.33802923489675
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 32.49197736870041,
+            "median": 32.49197736870041,
+            "p95": 32.49197736870041,
+            "p99": 32.49197736870041,
+            "max": 32.49197736870041,
+            "mean": 32.49197736870041,
+            "stddev": 0.0,
+            "median_interval": [
+              32.49197736870041,
+              32.49197736870041
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "frames",
+      "metric": "frames_shown_per_s",
+      "unit": "frames/s",
+      "title": "Frames shown a second",
+      "better": null,
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "workload": "scroll"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 19.590933275893388,
+            "median": 19.590933275893388,
+            "p95": 19.590933275893388,
+            "p99": 19.590933275893388,
+            "max": 19.590933275893388,
+            "mean": 19.590933275893388,
+            "stddev": 0.0,
+            "median_interval": [
+              19.590933275893388,
+              19.590933275893388
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 21.105427944209712,
+            "median": 21.105427944209712,
+            "p95": 21.105427944209712,
+            "p99": 21.105427944209712,
+            "max": 21.105427944209712,
+            "mean": 21.105427944209712,
+            "stddev": 0.0,
+            "median_interval": [
+              21.105427944209712,
+              21.105427944209712
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 19.595666041615164,
+            "median": 19.595666041615164,
+            "p95": 19.595666041615164,
+            "p99": 19.595666041615164,
+            "max": 19.595666041615164,
+            "mean": 19.595666041615164,
+            "stddev": 0.0,
+            "median_interval": [
+              19.595666041615164,
+              19.595666041615164
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 9.544272060379276,
+            "median": 9.544272060379276,
+            "p95": 9.544272060379276,
+            "p99": 9.544272060379276,
+            "max": 9.544272060379276,
+            "mean": 9.544272060379276,
+            "stddev": 0.0,
+            "median_interval": [
+              9.544272060379276,
+              9.544272060379276
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 20.602818365050787,
+            "median": 20.602818365050787,
+            "p95": 20.602818365050787,
+            "p99": 20.602818365050787,
+            "max": 20.602818365050787,
+            "mean": 20.602818365050787,
+            "stddev": 0.0,
+            "median_interval": [
+              20.602818365050787,
+              20.602818365050787
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 19.49518720102774,
+            "median": 19.49518720102774,
+            "p95": 19.49518720102774,
+            "p99": 19.49518720102774,
+            "max": 19.49518720102774,
+            "mean": 19.49518720102774,
+            "stddev": 0.0,
+            "median_interval": [
+              19.49518720102774,
+              19.49518720102774
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "frames",
+      "metric": "frames_dropped",
+      "unit": "frames",
+      "title": "Frames dropped",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "workload": "scroll"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 194.0,
+            "median": 194.0,
+            "p95": 194.0,
+            "p99": 194.0,
+            "max": 194.0,
+            "mean": 194.0,
+            "stddev": 0.0,
+            "median_interval": [
+              194.0,
+              194.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 100.0,
+            "median": 100.0,
+            "p95": 100.0,
+            "p99": 100.0,
+            "max": 100.0,
+            "mean": 100.0,
+            "stddev": 0.0,
+            "median_interval": [
+              100.0,
+              100.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-frames-lokyr",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "frames",
+      "terminal": "lokyr",
+      "args": [
+        "--workload",
+        "scroll",
+        "--by",
+        "lines",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100858,
+      "seconds": 49.160242167,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.80908203125,
+        "after": 3.2421875,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 68.2
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 34.9
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 27.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-frames-ghostty",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "frames",
+      "terminal": "ghostty",
+      "args": [
+        "--workload",
+        "scroll",
+        "--by",
+        "lines",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100910,
+      "seconds": 34.437293792,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.2421875,
+        "after": 2.71728515625,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 73.1
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 30.5
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 25.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-frames-kitty",
+      "cycle": 1,
+      "run": 1,
+      "position": 3,
+      "tool": "frames",
+      "terminal": "kitty",
+      "args": [
+        "--workload",
+        "scroll",
+        "--by",
+        "lines",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100946,
+      "seconds": 35.050293083,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.57958984375,
+        "after": 3.76318359375,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 66.0
+          },
+          {
+            "name": "helpd",
+            "cpu_percent": 36.4
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 32.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-frames-iterm2",
+      "cycle": 1,
+      "run": 1,
+      "position": 4,
+      "tool": "frames",
+      "terminal": "iterm2",
+      "args": [
+        "--workload",
+        "scroll",
+        "--by",
+        "lines",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100983,
+      "seconds": 34.6792935,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.76318359375,
+        "after": 3.34521484375,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 55.1
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 32.4
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 26.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-frames-warp",
+      "cycle": 1,
+      "run": 1,
+      "position": 5,
+      "tool": "frames",
+      "terminal": "warp",
+      "args": [
+        "--workload",
+        "scroll",
+        "--by",
+        "lines",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796101020,
+      "seconds": 36.447953041,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.34521484375,
+        "after": 5.65869140625,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 70.9
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 30.0
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 25.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-frames-terminal",
+      "cycle": 1,
+      "run": 1,
+      "position": 6,
+      "tool": "frames",
+      "terminal": "terminal",
+      "args": [
+        "--workload",
+        "scroll",
+        "--by",
+        "lines",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796101058,
+      "seconds": 34.984479875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 5.65869140625,
+        "after": 3.80078125,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 61.4
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 28.8
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 23.8
+          }
+        ]
+      }
+    }
+  ]
+}

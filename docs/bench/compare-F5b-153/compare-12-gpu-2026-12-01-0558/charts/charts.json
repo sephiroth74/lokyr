@@ -1,0 +1,68 @@
+[
+  {
+    "file": "gpu-terminal-gpu-ms-per-s-workload-rest-stacked.svg",
+    "title": "GPU time, workload rest",
+    "kind": "gpu",
+    "groups": [
+      0,
+      2
+    ]
+  },
+  {
+    "file": "gpu-terminal-gpu-ms-per-s-by-lines-workload-scroll-stacked.svg",
+    "title": "GPU time, by lines, workload scroll",
+    "kind": "gpu",
+    "groups": [
+      1,
+      3
+    ]
+  },
+  {
+    "file": "gpu-gpu-power-mw-workload-rest.svg",
+    "title": "The GPU's power, workload rest",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "gpu-gpu-power-mw-by-lines-workload-scroll.svg",
+    "title": "The GPU's power, by lines, workload scroll",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  },
+  {
+    "file": "gpu-gpu-active-percent-workload-rest.svg",
+    "title": "The GPU's share of the time at work, workload rest",
+    "kind": "bars",
+    "groups": [
+      6
+    ]
+  },
+  {
+    "file": "gpu-gpu-active-percent-by-lines-workload-scroll.svg",
+    "title": "The GPU's share of the time at work, by lines, workload scroll",
+    "kind": "bars",
+    "groups": [
+      7
+    ]
+  },
+  {
+    "file": "gpu-gpu-freq-mhz-workload-rest.svg",
+    "title": "The GPU's frequency at work, workload rest",
+    "kind": "bars",
+    "groups": [
+      8
+    ]
+  },
+  {
+    "file": "gpu-gpu-freq-mhz-by-lines-workload-scroll.svg",
+    "title": "The GPU's frequency at work, by lines, workload scroll",
+    "kind": "bars",
+    "groups": [
+      9
+    ]
+  }
+]

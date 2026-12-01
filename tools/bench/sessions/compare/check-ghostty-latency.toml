@@ -1,0 +1,14 @@
+# A check of step 5, about 3 minutes, as Ghostty's latency at rest came
+# later there than in ttybench's sessions of 24 November, of the same
+# version and config: step 5's tool and configs, Lokyr and kitty beside
+# Ghostty as controls, two cycles of 100 keys. Leave the Mac alone.
+terminals = ["lokyr", "ghostty", "kitty"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/check-ghostty-latency-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "100"]
+rounds = 1

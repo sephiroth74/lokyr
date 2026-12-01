@@ -1,14 +1,15 @@
-"""Charts of the benches' reports, as SVG files that a Markdown page shows:
-bars of one value each, of which one stands out, and pairs of a value
-before and after a change. Each chart follows the reader's light or dark
+"""The releases' charts, as SVG files that a Markdown page shows: trends of
+each measure over the releases, a panel each, of their budgets and the
+best of the other terminals. Each chart follows the reader's light or dark
 appearance, and tells each mark's value as the pointer rests on it, where
-the browser shows the SVG itself. A chart of trends carries its panels',
-releases' and values' data, of which the documentation's site, which puts
-it into its page, marks a release under the pointer and tells its values.
+the browser shows the SVG itself. A chart carries its panels', releases'
+and values' data, of which the documentation's site, which puts it into
+its page, marks a release under the pointer and tells its values. The
+comparisons' charts are ttybench's, of its style file.
 
-The colors: the accent blue for what the chart is about, a gray for the
-rest, which recedes, and an orange for a second series beside the blue;
-text, grid and axes in their own grays.
+The colors: the accent blue for the releases, an orange for a second
+series beside the blue, a gray for what recedes; text, grid and axes in
+their own grays.
 """
 from html import escape
 import math
@@ -61,11 +62,7 @@ STYLE = "\n".join([
 ])
 
 WIDTH = 680
-LEFT = 118
-RIGHT = 70
 TOP = 62
-BAND = 30
-BAR = 18
 
 
 def nice_ticks(top, count=5):
@@ -156,238 +153,6 @@ def header(title, subtitle, height, kind=None):
         parts.append(f'<text class="secondary" x="16" y="{45 + SUBTITLE_LINE * index}" '
                      f'font-size="{SUBTITLE_SIZE}">{escape(line)}</text>')
     return parts
-
-
-def band_of(rows, room, height):
-    """The rows' band: `BAND`, or, for a chart of `height`, the band that
-    fills its `room` of rows, as charts set side by side take one height."""
-    if height is None:
-        return BAND
-    band = room / rows
-    if band < BAND:
-        raise ValueError(f"{rows} rows take more than the height of {height}")
-    return band
-
-
-def axis(parts, ticks, scale, bottom, top=TOP):
-    for tick in ticks:
-        x = LEFT + scale(tick)
-        parts.append(f'<line class="grid" x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" '
-                     f'y2="{bottom}" stroke-width="1"/>')
-        parts.append(f'<text class="muted tick" x="{x:.1f}" y="{bottom + 15}" font-size="11" '
-                     f'text-anchor="middle">{compact(tick)}</text>')
-    parts.append(f'<line class="base" x1="{LEFT}" y1="{top - 6}" x2="{LEFT}" y2="{bottom}" '
-                 'stroke-width="1"/>')
-
-
-def bar_path(x, y, length):
-    """A bar from the baseline at `x`, rounded at its data end only."""
-    r = min(4, length / 2, BAR / 2)
-    return (f"M{x:.1f},{y:.1f} h{max(length - r, 0):.1f} "
-            f"a{r},{r} 0 0 1 {r},{r} v{BAR - 2 * r:.1f} a{r},{r} 0 0 1 {-r},{r} "
-            f"h{-max(length - r, 0):.1f} z")
-
-
-def bars(title, subtitle, rows, unit, digits=0, order="ascending", height=None):
-    """Bars of `rows`, `(label, value, stands_out)`, each labelled with its
-    value in `unit`, sorted as `order` says, the best first; of `height`,
-    if given, the rows spread to fill it."""
-    rows = sorted(rows, key=lambda row: row[1], reverse=order == "descending")
-    top = top_of(subtitle)
-    band = band_of(len(rows), (height or 0) - top - 34, height)
-    height = height or top + band * len(rows) + 34
-    bottom = top + band * len(rows) - 6
-    ticks = nice_ticks(max(row[1] for row in rows))
-    span = WIDTH - LEFT - RIGHT
-    scale = lambda value: value / ticks[-1] * span
-    parts = header(title, subtitle, height)
-    axis(parts, ticks, scale, bottom, top)
-    for index, (label, value, stands_out) in enumerate(rows):
-        y = top + index * band + (band - BAR) / 2 - 6
-        weight = ' font-weight="600"' if stands_out else ""
-        ink = "primary" if stands_out else "secondary"
-        text = number(value, digits)
-        parts.append(f'<text class="{ink}" x="{LEFT - 10}" y="{y + BAR / 2 + 4:.1f}" '
-                     f'font-size="12" text-anchor="end"{weight}>{escape(label)}</text>')
-        parts.append(f'<path class="{"accent" if stands_out else "context"}" '
-                     f'd="{bar_path(LEFT, y, max(scale(value), 1))}">'
-                     f'<title>{escape(label)}: {text} {escape(unit)}</title></path>')
-        parts.append(f'<text class="{ink} tick" x="{LEFT + scale(value) + 6:.1f}" '
-                     f'y="{y + BAR / 2 + 4:.1f}" font-size="12"{weight}>{text}</text>')
-    parts.append("</svg>")
-    return "\n".join(parts)
-
-
-def before_after(title, subtitle, rows, unit, labels=("before", "after"), digits=0,
-                 budgets=None):
-    """For each of `rows`, `(label, before, after)`, a gray dot of the value
-    before, a blue one of the value after, and a line between them, with a
-    legend of `labels`; and, with `budgets`, a value for each row or None, a
-    tick of the row's budget."""
-    base = top_of(subtitle)
-    height = base + 22 + BAND * len(rows) + 34
-    top = base + 22
-    bottom = top + BAND * len(rows) - 6
-    highest = max(max(row[1], row[2]) for row in rows)
-    if budgets:
-        highest = max([highest] + [b for b in budgets if b is not None])
-    ticks = nice_ticks(highest)
-    span = WIDTH - LEFT - RIGHT
-    scale = lambda value: value / ticks[-1] * span
-    parts = header(title, subtitle, height)
-    # The legend, a dot of each beside its name.
-    parts.append(f'<circle class="context" cx="22" cy="{base + 2}" r="5"/>')
-    parts.append(f'<text class="secondary" x="32" y="{base + 6}" font-size="12">{escape(labels[0])}</text>')
-    offset = 44 + 7 * len(labels[0])
-    parts.append(f'<circle class="accent" cx="{offset}" cy="{base + 2}" r="5"/>')
-    parts.append(f'<text class="secondary" x="{offset + 10}" y="{base + 6}" font-size="12">'
-                 f'{escape(labels[1])}</text>')
-    if budgets:
-        offset += 22 + 7 * len(labels[1])
-        parts.append(f'<line class="budget" x1="{offset}" y1="{base - 5}" x2="{offset}" '
-                     f'y2="{base + 9}" stroke-width="2"/>')
-        parts.append(f'<text class="secondary" x="{offset + 8}" y="{base + 6}" font-size="12">'
-                     'budget</text>')
-    for tick in ticks:
-        x = LEFT + scale(tick)
-        parts.append(f'<line class="grid" x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" '
-                     f'y2="{bottom}" stroke-width="1"/>')
-        parts.append(f'<text class="muted tick" x="{x:.1f}" y="{bottom + 15}" font-size="11" '
-                     f'text-anchor="middle">{compact(tick)}</text>')
-    parts.append(f'<line class="base" x1="{LEFT}" y1="{top - 6}" x2="{LEFT}" y2="{bottom}" '
-                 'stroke-width="1"/>')
-    for index, (label, before, after) in enumerate(rows):
-        y = top + index * BAND + BAND / 2 - 6
-        xb, xa = LEFT + scale(before), LEFT + scale(after)
-        parts.append(f'<text class="secondary" x="{LEFT - 10}" y="{y + 4:.1f}" font-size="12" '
-                     f'text-anchor="end">{escape(label)}</text>')
-        if budgets and budgets[index] is not None:
-            xt = LEFT + scale(budgets[index])
-            parts.append(f'<line class="budget" x1="{xt:.1f}" y1="{y - 9:.1f}" x2="{xt:.1f}" '
-                         f'y2="{y + 9:.1f}" stroke-width="2"><title>{escape(label)}, budget: '
-                         f'{number(budgets[index], digits)} {escape(unit)}</title></line>')
-        parts.append(f'<line class="context-line" x1="{xb:.1f}" y1="{y:.1f}" x2="{xa:.1f}" '
-                     f'y2="{y:.1f}" stroke-width="2" stroke-linecap="round"/>')
-        parts.append(f'<circle class="context ring" cx="{xb:.1f}" cy="{y:.1f}" r="5" '
-                     f'stroke-width="2"><title>{escape(label)}, {escape(labels[0])}: '
-                     f'{number(before, digits)} {escape(unit)}</title></circle>')
-        parts.append(f'<circle class="accent ring" cx="{xa:.1f}" cy="{y:.1f}" r="5" '
-                     f'stroke-width="2"><title>{escape(label)}, {escape(labels[1])}: '
-                     f'{number(after, digits)} {escape(unit)}</title></circle>')
-        # The value after beside its dot, on the side away from the line.
-        if after < before:
-            x, anchor = xa - 10, "end"
-        else:
-            x, anchor = xa + 10, "start"
-        parts.append(f'<text class="primary tick" x="{x:.1f}" y="{y + 4:.1f}" font-size="12" '
-                     f'font-weight="600" text-anchor="{anchor}">{number(after, digits)}</text>')
-    parts.append("</svg>")
-    return "\n".join(parts)
-
-
-def paired_columns(title, subtitle, categories, before, after, unit, labels=("before", "after")):
-    """Columns of two series over `categories`, the one before in gray and
-    the one after in blue, side by side, each with its value above it."""
-    base = top_of(subtitle)
-    height = 300
-    top, bottom = base + 34, height - 44
-    left, right = 52, 24
-    ticks = nice_ticks(max(max(before), max(after)), 4)
-    scale = lambda value: value / ticks[-1] * (bottom - top)
-    parts = header(title, subtitle, height)
-    parts.append(f'<rect class="context" x="16" y="{base - 4}" width="12" height="12" rx="2"/>')
-    parts.append(f'<text class="secondary" x="34" y="{base + 6}" font-size="12">{escape(labels[0])}</text>')
-    offset = 50 + 7 * len(labels[0])
-    parts.append(f'<rect class="accent" x="{offset}" y="{base - 4}" width="12" height="12" rx="2"/>')
-    parts.append(f'<text class="secondary" x="{offset + 18}" y="{base + 6}" font-size="12">'
-                 f'{escape(labels[1])}</text>')
-    for tick in ticks:
-        y = bottom - scale(tick)
-        parts.append(f'<line class="grid" x1="{left}" y1="{y:.1f}" x2="{WIDTH - right}" '
-                     f'y2="{y:.1f}" stroke-width="1"/>')
-        parts.append(f'<text class="muted tick" x="{left - 8}" y="{y + 4:.1f}" font-size="11" '
-                     f'text-anchor="end">{compact(tick)}</text>')
-    band = (WIDTH - left - right) / len(categories)
-    width = min(BAR * 2, band / 3)
-    for index, category in enumerate(categories):
-        middle = left + band * (index + 0.5)
-        for value, x, style, name in ((before[index], middle - width - 1, "context", labels[0]),
-                                      (after[index], middle + 1, "accent", labels[1])):
-            h = scale(value)
-            if value:
-                r = min(4, h / 2, width / 2)
-                parts.append(
-                    f'<path class="{style}" d="M{x:.1f},{bottom} v{-(h - r):.1f} '
-                    f'a{r},{r} 0 0 1 {r},{-r} h{width - 2 * r:.1f} a{r},{r} 0 0 1 {r},{r} '
-                    f'v{h - r:.1f} z"><title>{escape(str(category))}, {escape(name)}: '
-                    f'{value:g} {escape(unit)}</title></path>')
-            parts.append(f'<text class="secondary tick" x="{x + width / 2:.1f}" y="{bottom - h - 5:.1f}" '
-                         f'font-size="11" text-anchor="middle">{value:g}</text>')
-        parts.append(f'<text class="secondary" x="{middle:.1f}" y="{bottom + 18}" font-size="12" '
-                     f'text-anchor="middle">{escape(str(category))}</text>')
-    parts.append(f'<line class="base" x1="{left}" y1="{bottom}" x2="{WIDTH - right}" y2="{bottom}" '
-                 'stroke-width="1"/>')
-    parts.append("</svg>")
-    return "\n".join(parts)
-
-
-def ranges(title, subtitle, rows, unit, labels=("median", "99th percentile"), digits=1,
-           height=None):
-    """For each of `rows`, `(label, low, high, stands_out)`, a line from a
-    filled dot of `low` to a ring of `high`, each with its value beside it,
-    the row that stands out in blue and the rest in gray, sorted by `high`,
-    the best first; with a legend of `labels`; of `height`, if given, the
-    rows spread to fill it."""
-    rows = sorted(rows, key=lambda row: row[2])
-    legend = top_of(subtitle)
-    top = legend + 22
-    band = band_of(len(rows), (height or 0) - top - 34, height)
-    height = height or top + band * len(rows) + 34
-    bottom = top + band * len(rows) - 6
-    ticks = nice_ticks(max(row[2] for row in rows))
-    span = WIDTH - LEFT - RIGHT
-    scale = lambda value: value / ticks[-1] * span
-    parts = header(title, subtitle, height)
-    # The legend, of the dots' shapes, which tell the two values apart
-    # without their color.
-    parts.append(f'<circle class="context" cx="22" cy="{legend + 2}" r="5"/>')
-    parts.append(f'<text class="secondary" x="32" y="{legend + 6}" font-size="12">{escape(labels[0])}</text>')
-    offset = 44 + 7 * len(labels[0])
-    parts.append(f'<circle class="surface context-line" cx="{offset}" cy="{legend + 2}" r="4.5" '
-                 'stroke-width="2"/>')
-    parts.append(f'<text class="secondary" x="{offset + 10}" y="{legend + 6}" font-size="12">'
-                 f'{escape(labels[1])}</text>')
-    for tick in ticks:
-        x = LEFT + scale(tick)
-        parts.append(f'<line class="grid" x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" '
-                     f'y2="{bottom}" stroke-width="1"/>')
-        parts.append(f'<text class="muted tick" x="{x:.1f}" y="{bottom + 15}" font-size="11" '
-                     f'text-anchor="middle">{compact(tick)}</text>')
-    parts.append(f'<line class="base" x1="{LEFT}" y1="{top - 6}" x2="{LEFT}" y2="{bottom}" '
-                 'stroke-width="1"/>')
-    for index, (label, low, high, stands_out) in enumerate(rows):
-        y = top + index * band + band / 2 - 6
-        xl, xh = LEFT + scale(low), LEFT + scale(high)
-        tone = "accent" if stands_out else "context"
-        weight = ' font-weight="600"' if stands_out else ""
-        ink = "primary" if stands_out else "secondary"
-        parts.append(f'<text class="{ink}" x="{LEFT - 10}" y="{y + 4:.1f}" font-size="12" '
-                     f'text-anchor="end"{weight}>{escape(label)}</text>')
-        parts.append(f'<line class="{tone}-line" x1="{xl:.1f}" y1="{y:.1f}" x2="{xh:.1f}" '
-                     f'y2="{y:.1f}" stroke-width="2" stroke-linecap="round"/>')
-        parts.append(f'<circle class="{tone} ring" cx="{xl:.1f}" cy="{y:.1f}" r="5" '
-                     f'stroke-width="2"><title>{escape(label)}, {escape(labels[0])}: '
-                     f'{number(low, digits)} {escape(unit)}</title></circle>')
-        parts.append(f'<circle class="surface {tone}-line" cx="{xh:.1f}" cy="{y:.1f}" r="4.5" '
-                     f'stroke-width="2"><title>{escape(label)}, {escape(labels[1])}: '
-                     f'{number(high, digits)} {escape(unit)}</title></circle>')
-        # Each value on its dot's outer side.
-        parts.append(f'<text class="{ink} tick" x="{xl - 10:.1f}" y="{y + 4:.1f}" font-size="12" '
-                     f'text-anchor="end"{weight}>{number(low, digits)}</text>')
-        parts.append(f'<text class="{ink} tick" x="{xh + 10:.1f}" y="{y + 4:.1f}" font-size="12"'
-                     f'{weight}>{number(high, digits)}</text>')
-    parts.append("</svg>")
-    return "\n".join(parts)
 
 
 PANEL_GAP = 28

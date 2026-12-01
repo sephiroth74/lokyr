@@ -1,0 +1,18 @@
+# A release's A/B, step 1b, about 6 minutes, of Instruments' traces: the
+# first frame that the display showed of each copy and of the floor app,
+# from each launch, and the first frames' gap, of a trace of every process
+# a round, which slows the Mac a little: its figures compare within such a
+# session alone. It takes Xcode, and some 150 MB of trace a round, removed
+# once read.
+terminals = ["lokyr-a", "lokyr-b"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-a", b = "lokyr-b" }
+pause = 2
+cycles = 4
+season = 4
+folder = "/tmp/lokyr/ttybench/sessions/ab-1-first-frame-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 2
+args = ["--floor", "--first-frame"]

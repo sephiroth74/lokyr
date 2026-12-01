@@ -302,7 +302,6 @@ mod tests {
         ("sleip-resolver", "sleip/resolver"),
         ("lokyr-app", "crates/app"),
         ("lokyr-app-core", "crates/app-core"),
-        ("lokyr-bench", "tools/bench"),
         ("lokyr-core-actions", "plugins/core-actions"),
         ("lokyr-differential", "tools/differential"),
         ("lokyr-font-coretext", "crates/font-coretext"),

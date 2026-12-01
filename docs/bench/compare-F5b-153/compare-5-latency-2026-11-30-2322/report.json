@@ -1,0 +1,944 @@
+{
+  "session": "compare-5-latency-2026-11-30-2322",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796077329,
+    1796077619
+  ],
+  "runs": {
+    "done": 12,
+    "failed": 0,
+    "skipped": 0
+  },
+  "terminals": [
+    {
+      "name": "lokyr",
+      "version": "1.6.1 (202611300738)"
+    },
+    {
+      "name": "ghostty",
+      "version": "1.4.0 (18457)"
+    },
+    {
+      "name": "kitty",
+      "version": "0.51.1"
+    },
+    {
+      "name": "iterm2",
+      "version": "3.7.9"
+    },
+    {
+      "name": "warp",
+      "version": "0.2026.11.18.08.17.06"
+    },
+    {
+      "name": "terminal",
+      "version": "2.15 (488.9)"
+    }
+  ],
+  "ab": null,
+  "groups": [
+    {
+      "tool": "latency",
+      "metric": "latency_ms",
+      "unit": "ms",
+      "title": "A key to its echo",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 120,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 100,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 40,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [
+        "cols",
+        "rows"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 200,
+            "min": 10.819833,
+            "median": 17.323604500000002,
+            "p95": 27.78595624999999,
+            "p99": 29.372990419999972,
+            "max": 33.414292,
+            "mean": 18.7182569,
+            "stddev": 5.562987738707377,
+            "median_interval": [
+              16.06425,
+              19.1332715
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 17.5395625
+            },
+            {
+              "cycle": 2,
+              "median": 16.8280205
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 200,
+            "min": 11.408875,
+            "median": 37.339979,
+            "p95": 45.5520625,
+            "p99": 46.24640041,
+            "max": 46.65225,
+            "mean": 36.357314955,
+            "stddev": 7.439931208766844,
+            "median_interval": [
+              36.185688,
+              38.790125
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 37.7997715
+            },
+            {
+              "cycle": 2,
+              "median": 36.9532085
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 200,
+            "min": 12.889,
+            "median": 22.0551665,
+            "p95": 30.333656899999998,
+            "p99": 33.47867341999999,
+            "max": 34.93375,
+            "mean": 22.208416724999996,
+            "stddev": 5.059766445693276,
+            "median_interval": [
+              20.61211355,
+              23.426288387499998
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 21.8468125
+            },
+            {
+              "cycle": 2,
+              "median": 22.2639165
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 200,
+            "min": 14.660083,
+            "median": 25.006687499999998,
+            "p95": 33.07782225,
+            "p99": 34.08349541999996,
+            "max": 52.130292,
+            "mean": 24.72886608,
+            "stddev": 5.626235329265199,
+            "median_interval": [
+              23.9994795,
+              26.3176045
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 24.714438
+            },
+            {
+              "cycle": 2,
+              "median": 25.408603999999997
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 200,
+            "min": 14.482333,
+            "median": 37.6987915,
+            "p95": 45.6635375,
+            "p99": 46.939804499999994,
+            "max": 55.700416,
+            "mean": 37.782026495000025,
+            "stddev": 5.5196134064839715,
+            "median_interval": [
+              35.909042,
+              39.242667
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 38.8909795
+            },
+            {
+              "cycle": 2,
+              "median": 36.2823755
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "latency",
+      "metric": "latency_ms",
+      "unit": "ms",
+      "title": "A key to its echo",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 119,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 100,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 37,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [
+        "cols",
+        "rows"
+      ],
+      "rows": [
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 200,
+            "min": 28.977333,
+            "median": 36.7008125,
+            "p95": 44.951308049999994,
+            "p99": 46.47469801,
+            "max": 47.078584,
+            "mean": 37.20743418000001,
+            "stddev": 4.904867546475497,
+            "median_interval": [
+              35.316458,
+              38.450729
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 36.6043545
+            },
+            {
+              "cycle": 2,
+              "median": 37.355375
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "latency",
+      "metric": "missed_keys",
+      "unit": "keys",
+      "title": "Keys of no echo seen",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 120,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 100,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 40,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [
+        "cols",
+        "rows"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "latency",
+      "metric": "missed_keys",
+      "unit": "keys",
+      "title": "Keys of no echo seen",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 119,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 100,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 37,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [
+        "cols",
+        "rows"
+      ],
+      "rows": [
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-latency-lokyr",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077329,
+      "seconds": 21.549782417,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.541015625,
+        "after": 2.4248046875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.3
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.0
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 14.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-latency-ghostty",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "ghostty",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077353,
+      "seconds": 21.0737325,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.23046875,
+        "after": 1.73291015625,
+        "busiest": [
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 27.5
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 23.2
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 22.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-latency-kitty",
+      "cycle": 1,
+      "run": 1,
+      "position": 3,
+      "tool": "latency",
+      "terminal": "kitty",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077376,
+      "seconds": 21.630341166,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.73291015625,
+        "after": 5.34814453125,
+        "busiest": [
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 70.1
+          },
+          {
+            "name": "duetexpertd",
+            "cpu_percent": 30.0
+          },
+          {
+            "name": "siriknowledged",
+            "cpu_percent": 28.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-latency-iterm2",
+      "cycle": 1,
+      "run": 1,
+      "position": 4,
+      "tool": "latency",
+      "terminal": "iterm2",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077399,
+      "seconds": 22.180800875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 5.34814453125,
+        "after": 4.04541015625,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 33.9
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 22.8
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 19.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-latency-warp",
+      "cycle": 1,
+      "run": 1,
+      "position": 5,
+      "tool": "latency",
+      "terminal": "warp",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077424,
+      "seconds": 22.14362075,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.80126953125,
+        "after": 3.1357421875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 23.9
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.4
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 15.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-latency-terminal",
+      "cycle": 1,
+      "run": 1,
+      "position": 6,
+      "tool": "latency",
+      "terminal": "terminal",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077448,
+      "seconds": 23.95959175,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.96435546875,
+        "after": 2.54296875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.9
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 19.3
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-ghostty",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "ghostty",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077474,
+      "seconds": 21.064999792,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.4189453125,
+        "after": 2.0029296875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 22.9
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 15.7
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 14.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-kitty",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "kitty",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077497,
+      "seconds": 22.126892667,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.0029296875,
+        "after": 2.30615234375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.0
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 16.6
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-iterm2",
+      "cycle": 2,
+      "run": 1,
+      "position": 3,
+      "tool": "latency",
+      "terminal": "iterm2",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077521,
+      "seconds": 22.086862667,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.30615234375,
+        "after": 1.92236328125,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 24.9
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 23.7
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 21.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-warp",
+      "cycle": 2,
+      "run": 1,
+      "position": 4,
+      "tool": "latency",
+      "terminal": "warp",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077545,
+      "seconds": 22.09350025,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.84814453125,
+        "after": 1.662109375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 23.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.0
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-terminal",
+      "cycle": 2,
+      "run": 1,
+      "position": 5,
+      "tool": "latency",
+      "terminal": "terminal",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077570,
+      "seconds": 22.193301291,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.52880859375,
+        "after": 1.4755859375,
+        "busiest": [
+          {
+            "name": "sysmond",
+            "cpu_percent": 27.9
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 26.9
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 20.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-lokyr",
+      "cycle": 2,
+      "run": 1,
+      "position": 6,
+      "tool": "latency",
+      "terminal": "lokyr",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077594,
+      "seconds": 24.390644708,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.4755859375,
+        "after": 1.4501953125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 23.1
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 17.1
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 11.7
+          }
+        ]
+      }
+    }
+  ]
+}

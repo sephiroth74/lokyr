@@ -1,0 +1,1606 @@
+{
+  "session": "compare-9-scroll-2026-12-01-0550",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796100612,
+    1796100854
+  ],
+  "runs": {
+    "done": 14,
+    "failed": 0,
+    "skipped": 10
+  },
+  "terminals": [
+    {
+      "name": "lokyr",
+      "version": "1.6.1 (202611300738)"
+    },
+    {
+      "name": "ghostty",
+      "version": "1.4.0 (18457)"
+    },
+    {
+      "name": "kitty",
+      "version": "0.51.1"
+    },
+    {
+      "name": "iterm2",
+      "version": "3.7.9"
+    },
+    {
+      "name": "warp",
+      "version": "0.2026.11.18.08.17.06"
+    },
+    {
+      "name": "terminal",
+      "version": "2.15 (488.9)"
+    }
+  ],
+  "ab": null,
+  "groups": [
+    {
+      "tool": "scroll",
+      "metric": "frames_per_s",
+      "unit": "frames/s",
+      "title": "Frames a second that moved the text",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "by": "pixels",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 15.867769229752092,
+            "median": 15.867769229752092,
+            "p95": 15.867769229752092,
+            "p99": 15.867769229752092,
+            "max": 15.867769229752092,
+            "mean": 15.867769229752092,
+            "stddev": 0.0,
+            "median_interval": [
+              15.867769229752092,
+              15.867769229752092
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 15.867769229752092
+            },
+            {
+              "cycle": 2,
+              "median": 15.867769229752092
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 14.776860095206636,
+            "median": 14.776860095206636,
+            "p95": 14.776860095206636,
+            "p99": 14.776860095206636,
+            "max": 14.776860095206636,
+            "mean": 14.776860095206636,
+            "stddev": 0.0,
+            "median_interval": [
+              14.776860095206636,
+              14.776860095206636
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 14.776860095206636
+            },
+            {
+              "cycle": 2,
+              "median": 14.776860095206636
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 59.90082884231415,
+            "median": 59.90082884231415,
+            "p95": 59.90082884231415,
+            "p99": 59.90082884231415,
+            "max": 59.90082884231415,
+            "mean": 59.90082884231415,
+            "stddev": 0.0,
+            "median_interval": [
+              59.90082884231415,
+              59.90082884231415
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 59.90082884231415
+            },
+            {
+              "cycle": 2,
+              "median": 59.90082884231415
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 55.33884518876042,
+            "median": 55.388431967603395,
+            "p95": 55.43306006856208,
+            "p99": 55.437027010869514,
+            "max": 55.438018746446375,
+            "mean": 55.388431967603395,
+            "stddev": 0.07012629515413131,
+            "median_interval": [
+              55.33884518876042,
+              55.438018746446375
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 55.438018746446375
+            },
+            {
+              "cycle": 2,
+              "median": 55.33884518876042
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 58.90909326545464,
+            "median": 59.35537427504142,
+            "p95": 59.75702718366952,
+            "p99": 59.792729664436465,
+            "max": 59.8016552846282,
+            "mean": 59.35537427504142,
+            "stddev": 0.6311366563871768,
+            "median_interval": [
+              58.90909326545464,
+              59.8016552846282
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 58.90909326545464
+            },
+            {
+              "cycle": 2,
+              "median": 59.8016552846282
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 59.107440380826546,
+            "median": 59.157027159669525,
+            "p95": 59.2016552606282,
+            "p99": 59.205622202935636,
+            "max": 59.2066139385125,
+            "mean": 59.157027159669525,
+            "stddev": 0.07012629515413131,
+            "median_interval": [
+              59.107440380826546,
+              59.2066139385125
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 59.107440380826546
+            },
+            {
+              "cycle": 2,
+              "median": 59.2066139385125
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "scroll",
+      "metric": "frames_per_s",
+      "unit": "frames/s",
+      "title": "Frames a second that moved the text",
+      "better": "higher",
+      "feature": "smooth-scroll",
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "by": "pixels",
+        "feature": "smooth-scroll",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 60.595043746115806,
+            "median": 60.644630524958785,
+            "p95": 60.68925862591746,
+            "p99": 60.6932255682249,
+            "max": 60.69421730380176,
+            "mean": 60.644630524958785,
+            "stddev": 0.07012629515413131,
+            "median_interval": [
+              60.595043746115806,
+              60.69421730380176
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 60.69421730380176
+            },
+            {
+              "cycle": 2,
+              "median": 60.595043746115806
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [
+        {
+          "terminal": "ghostty",
+          "why": "ghostty has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "kitty",
+          "why": "kitty has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "iterm2",
+          "why": "iterm2 has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "warp",
+          "why": "warp has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "terminal",
+          "why": "terminal has no feature `smooth-scroll` in the terminals' file"
+        }
+      ],
+      "change": null
+    },
+    {
+      "tool": "scroll",
+      "metric": "frame_gap_ms",
+      "unit": "ms",
+      "title": "The gap between two frames",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "by": "pixels",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 318,
+            "min": 24.753917,
+            "median": 46.2920625,
+            "p95": 139.7783776,
+            "p99": 147.60633625,
+            "max": 148.186083,
+            "mean": 62.48426795283018,
+            "stddev": 34.817948448056335,
+            "median_interval": [
+              42.7082085,
+              48.8264995
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 45.003416
+            },
+            {
+              "cycle": 2,
+              "median": 46.613084
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 296,
+            "min": 30.895084,
+            "median": 50.237708,
+            "p95": 134.308021,
+            "p99": 167.38595444999999,
+            "max": 169.210834,
+            "mean": 66.89058741554051,
+            "stddev": 34.43890051526546,
+            "median_interval": [
+              49.763125,
+              52.368875
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 50.89114549999999
+            },
+            {
+              "cycle": 2,
+              "median": 49.97387500000001
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1206,
+            "min": 13.006666,
+            "median": 16.4189375,
+            "p95": 19.605833,
+            "p99": 20.4057625,
+            "max": 21.390792,
+            "mean": 16.66130254975123,
+            "stddev": 1.7295762458785877,
+            "median_interval": [
+              16.2875864625,
+              16.515417
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 16.402292
+            },
+            {
+              "cycle": 2,
+              "median": 16.438792
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1115,
+            "min": 13.67375,
+            "median": 16.676292,
+            "p95": 33.3714751,
+            "p99": 33.7776345,
+            "max": 34.960333,
+            "mean": 18.02477813901345,
+            "stddev": 4.6040131117583245,
+            "median_interval": [
+              16.659375,
+              16.69425
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 16.682603999999998
+            },
+            {
+              "cycle": 2,
+              "median": 16.669166
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1195,
+            "min": 13.210375,
+            "median": 16.66625,
+            "p95": 17.697491,
+            "p99": 18.6935975,
+            "max": 155.172,
+            "mean": 16.800833682008374,
+            "stddev": 4.11008707435464,
+            "median_interval": [
+              16.618791,
+              16.706709
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 16.6745
+            },
+            {
+              "cycle": 2,
+              "median": 16.652271
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1191,
+            "min": 12.394792,
+            "median": 16.356125,
+            "p95": 20.022146,
+            "p99": 20.946079499999975,
+            "max": 54.110708,
+            "mean": 16.887921948782527,
+            "stddev": 3.391641287245268,
+            "median_interval": [
+              16.246334,
+              16.487292
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 16.376542
+            },
+            {
+              "cycle": 2,
+              "median": 16.332833
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "scroll",
+      "metric": "frame_gap_ms",
+      "unit": "ms",
+      "title": "The gap between two frames",
+      "better": "lower",
+      "feature": "smooth-scroll",
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "by": "pixels",
+        "feature": "smooth-scroll",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1221,
+            "min": 6.85975,
+            "median": 16.47675,
+            "p95": 18.391125,
+            "p99": 25.714024600000002,
+            "max": 33.846125,
+            "mean": 16.486621689598692,
+            "stddev": 2.017573158535205,
+            "median_interval": [
+              16.411167,
+              16.532542
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 16.47675
+            },
+            {
+              "cycle": 2,
+              "median": 16.4800415
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [
+        {
+          "terminal": "ghostty",
+          "why": "ghostty has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "kitty",
+          "why": "kitty has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "iterm2",
+          "why": "iterm2 has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "warp",
+          "why": "warp has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "terminal",
+          "why": "terminal has no feature `smooth-scroll` in the terminals' file"
+        }
+      ],
+      "change": null
+    },
+    {
+      "tool": "scroll",
+      "metric": "frame_cpu_ms",
+      "unit": "ms",
+      "title": "A frame's time on the CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "by": "pixels",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 3.7110484375,
+            "median": 3.77189114375,
+            "p95": 3.8266495793749997,
+            "p99": 3.831516995875,
+            "max": 3.83273385,
+            "mean": 3.77189114375,
+            "stddev": 0.0860445803502321,
+            "median_interval": [
+              3.7110484375,
+              3.83273385
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 3.83273385
+            },
+            {
+              "cycle": 2,
+              "median": 3.7110484375
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 6.97623433557047,
+            "median": 7.04512122147651,
+            "p95": 7.107119418791946,
+            "p99": 7.112630369664429,
+            "max": 7.11400810738255,
+            "mean": 7.04512122147651,
+            "stddev": 0.0974207683179699,
+            "median_interval": [
+              6.97623433557047,
+              7.11400810738255
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 6.97623433557047
+            },
+            {
+              "cycle": 2,
+              "median": 7.11400810738255
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 2.8210634668874173,
+            "median": 2.830878001655629,
+            "p95": 2.83971108294702,
+            "p99": 2.840496245728477,
+            "max": 2.840692536423841,
+            "mean": 2.830878001655629,
+            "stddev": 0.013879848177587584,
+            "median_interval": [
+              2.8210634668874173,
+              2.840692536423841
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 2.840692536423841
+            },
+            {
+              "cycle": 2,
+              "median": 2.8210634668874173
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 3.1543675322580644,
+            "median": 3.3028017223007673,
+            "p95": 3.4363924933392003,
+            "p99": 3.4482672285426164,
+            "max": 3.4512359123434706,
+            "mean": 3.3028017223007673,
+            "stddev": 0.2099176446782561,
+            "median_interval": [
+              3.1543675322580644,
+              3.4512359123434706
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 3.4512359123434706
+            },
+            {
+              "cycle": 2,
+              "median": 3.1543675322580644
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 3.89998631840796,
+            "median": 4.414946406678728,
+            "p95": 4.878410486122418,
+            "p99": 4.919607293184079,
+            "max": 4.929906494949495,
+            "mean": 4.414946406678728,
+            "stddev": 0.7282635409133652,
+            "median_interval": [
+              3.89998631840796,
+              4.929906494949495
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 4.929906494949495
+            },
+            {
+              "cycle": 2,
+              "median": 3.89998631840796
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 2.644647441275168,
+            "median": 2.6573067608385887,
+            "p95": 2.668700148445668,
+            "p99": 2.6697128940107415,
+            "max": 2.66996608040201,
+            "mean": 2.6573067608385887,
+            "stddev": 0.017902981417005075,
+            "median_interval": [
+              2.644647441275168,
+              2.66996608040201
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 2.644647441275168
+            },
+            {
+              "cycle": 2,
+              "median": 2.66996608040201
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "scroll",
+      "metric": "frame_cpu_ms",
+      "unit": "ms",
+      "title": "A frame's time on the CPU",
+      "better": "lower",
+      "feature": "smooth-scroll",
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "by": "pixels",
+        "feature": "smooth-scroll",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 2.0181819427168577,
+            "median": 2.0232267965218274,
+            "p95": 2.0277671649463005,
+            "p99": 2.028170753250698,
+            "max": 2.0282716503267975,
+            "mean": 2.0232267965218274,
+            "stddev": 0.007134500671177923,
+            "median_interval": [
+              2.0181819427168577,
+              2.0282716503267975
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 2.0282716503267975
+            },
+            {
+              "cycle": 2,
+              "median": 2.0181819427168577
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [
+        {
+          "terminal": "ghostty",
+          "why": "ghostty has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "kitty",
+          "why": "kitty has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "iterm2",
+          "why": "iterm2 has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "warp",
+          "why": "warp has no feature `smooth-scroll` in the terminals' file"
+        },
+        {
+          "terminal": "terminal",
+          "why": "terminal has no feature `smooth-scroll` in the terminals' file"
+        }
+      ],
+      "change": null
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-scroll-lokyr",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "scroll",
+      "terminal": "lokyr",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100612,
+      "seconds": 14.940232209,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.38330078125,
+        "after": 1.4580078125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.9
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 18.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-scroll-ghostty",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "scroll",
+      "terminal": "ghostty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100629,
+      "seconds": 14.292176708,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.3408203125,
+        "after": 1.65625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 33.7
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.9
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 15.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-scroll-kitty",
+      "cycle": 1,
+      "run": 1,
+      "position": 3,
+      "tool": "scroll",
+      "terminal": "kitty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100646,
+      "seconds": 15.6943525,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.763671875,
+        "after": 1.673828125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 30.8
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 19.8
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 14.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-scroll-iterm2",
+      "cycle": 1,
+      "run": 1,
+      "position": 4,
+      "tool": "scroll",
+      "terminal": "iterm2",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100664,
+      "seconds": 16.117762417,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.673828125,
+        "after": 2.6845703125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 31.4
+          },
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 28.9
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-scroll-warp",
+      "cycle": 1,
+      "run": 1,
+      "position": 5,
+      "tool": "scroll",
+      "terminal": "warp",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100682,
+      "seconds": 15.942063375,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.6845703125,
+        "after": 3.27490234375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 33.2
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.0
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 13.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-scroll-terminal",
+      "cycle": 1,
+      "run": 1,
+      "position": 6,
+      "tool": "scroll",
+      "terminal": "terminal",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100700,
+      "seconds": 18.145267583,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.09228515625,
+        "after": 2.8681640625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 31.1
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 17.7
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 14.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-scroll-lokyr",
+      "cycle": 1,
+      "run": 2,
+      "position": 1,
+      "tool": "scroll",
+      "terminal": "lokyr",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100720,
+      "seconds": 14.445044375,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.63818359375,
+        "after": 2.76708984375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 37.8
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 17.8
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-scroll-ghostty",
+      "cycle": 1,
+      "run": 2,
+      "position": 2,
+      "tool": "scroll",
+      "terminal": "ghostty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100734,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "ghostty has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c1-r2-scroll-kitty",
+      "cycle": 1,
+      "run": 2,
+      "position": 3,
+      "tool": "scroll",
+      "terminal": "kitty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100734,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "kitty has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c1-r2-scroll-iterm2",
+      "cycle": 1,
+      "run": 2,
+      "position": 4,
+      "tool": "scroll",
+      "terminal": "iterm2",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100734,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "iterm2 has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c1-r2-scroll-warp",
+      "cycle": 1,
+      "run": 2,
+      "position": 5,
+      "tool": "scroll",
+      "terminal": "warp",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100734,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "warp has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c1-r2-scroll-terminal",
+      "cycle": 1,
+      "run": 2,
+      "position": 6,
+      "tool": "scroll",
+      "terminal": "terminal",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100734,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "terminal has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c2-r1-scroll-ghostty",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "scroll",
+      "terminal": "ghostty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100737,
+      "seconds": 14.94277675,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.18603515625,
+        "after": 3.20556640625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 31.4
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 12.7
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 10.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-scroll-kitty",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "scroll",
+      "terminal": "kitty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100754,
+      "seconds": 14.732026833,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.20556640625,
+        "after": 3.10400390625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 32.9
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 17.4
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 16.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-scroll-iterm2",
+      "cycle": 2,
+      "run": 1,
+      "position": 3,
+      "tool": "scroll",
+      "terminal": "iterm2",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100770,
+      "seconds": 15.61521475,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.93505859375,
+        "after": 2.80078125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 35.0
+          },
+          {
+            "name": "Mac SSO Extension",
+            "cpu_percent": 24.5
+          },
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 21.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-scroll-warp",
+      "cycle": 2,
+      "run": 1,
+      "position": 4,
+      "tool": "scroll",
+      "terminal": "warp",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100788,
+      "seconds": 15.215181041,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.80078125,
+        "after": 3.38525390625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 34.6
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 19.5
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 18.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-scroll-terminal",
+      "cycle": 2,
+      "run": 1,
+      "position": 5,
+      "tool": "scroll",
+      "terminal": "terminal",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100805,
+      "seconds": 15.172988209,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.19384765625,
+        "after": 3.662109375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 30.6
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 18.6
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-scroll-lokyr",
+      "cycle": 2,
+      "run": 1,
+      "position": 6,
+      "tool": "scroll",
+      "terminal": "lokyr",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796100823,
+      "seconds": 14.722185875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.662109375,
+        "after": 3.1396484375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.1
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.9
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 14.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-scroll-ghostty",
+      "cycle": 2,
+      "run": 2,
+      "position": 1,
+      "tool": "scroll",
+      "terminal": "ghostty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100837,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "ghostty has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c2-r2-scroll-kitty",
+      "cycle": 2,
+      "run": 2,
+      "position": 2,
+      "tool": "scroll",
+      "terminal": "kitty",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100837,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "kitty has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c2-r2-scroll-iterm2",
+      "cycle": 2,
+      "run": 2,
+      "position": 3,
+      "tool": "scroll",
+      "terminal": "iterm2",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100837,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "iterm2 has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c2-r2-scroll-warp",
+      "cycle": 2,
+      "run": 2,
+      "position": 4,
+      "tool": "scroll",
+      "terminal": "warp",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100837,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "warp has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c2-r2-scroll-terminal",
+      "cycle": 2,
+      "run": 2,
+      "position": 5,
+      "tool": "scroll",
+      "terminal": "terminal",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100837,
+      "seconds": 0.0,
+      "status": "skipped",
+      "error": "terminal has no feature `smooth-scroll` in the terminals' file"
+    },
+    {
+      "id": "c2-r2-scroll-lokyr",
+      "cycle": 2,
+      "run": 2,
+      "position": 6,
+      "tool": "scroll",
+      "terminal": "lokyr",
+      "args": [
+        "--by",
+        "pixels",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1",
+        "--feature",
+        "smooth-scroll"
+      ],
+      "started": 1796100839,
+      "seconds": 14.673938666,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.1396484375,
+        "after": 2.966796875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 36.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 17.8
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 16.2
+          }
+        ]
+      }
+    }
+  ]
+}

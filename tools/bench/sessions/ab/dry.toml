@@ -1,6 +1,7 @@
-# A dry run of a release's A/B, about 4 minutes: every step's tools of the
+# A dry run of a release's A/B, about 6 minutes: every step's tools of the
 # least rounds, a cycle, to check the copies, the configs and ttybench end
-# to end before the steps; its figures measure nothing worth telling.
+# to end before the steps, the first frame's trace and the blur's config
+# too; its figures measure nothing worth telling.
 terminals = ["lokyr-a", "lokyr-b"]
 terminals-file = "../terminals.toml"
 ab = { a = "lokyr-a", b = "lokyr-b" }
@@ -43,6 +44,27 @@ feature = "smooth-scroll"
 tool = "motion"
 args = ["--kind", "drag", "--seconds", "4"]
 rounds = 1
+
+[[run]]
+tool = "startup"
+rounds = 1
+args = ["--floor", "--first-frame"]
+
+[[run]]
+tool = "throughput"
+args = ["--text", "numbers", "--count", "200000"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "4"]
+rounds = 1
+
+[[run]]
+tool = "motion"
+args = ["--kind", "drag", "--seconds", "4"]
+rounds = 1
+feature = "blur"
 
 [[budget]]
 metric = "latency_ms"

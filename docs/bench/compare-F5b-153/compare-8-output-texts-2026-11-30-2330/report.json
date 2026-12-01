@@ -1,0 +1,1696 @@
+{
+  "session": "compare-8-output-texts-2026-11-30-2330",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796077857,
+    1796078173
+  ],
+  "runs": {
+    "done": 24,
+    "failed": 0,
+    "skipped": 0
+  },
+  "terminals": [
+    {
+      "name": "lokyr",
+      "version": "1.6.1 (202611300738)"
+    },
+    {
+      "name": "ghostty",
+      "version": "1.4.0 (18457)"
+    },
+    {
+      "name": "kitty",
+      "version": "0.51.1"
+    },
+    {
+      "name": "iterm2",
+      "version": "3.7.9"
+    },
+    {
+      "name": "warp",
+      "version": "0.2026.11.18.08.17.06"
+    },
+    {
+      "name": "terminal",
+      "version": "2.15 (488.9)"
+    }
+  ],
+  "ab": null,
+  "groups": [
+    {
+      "tool": "throughput",
+      "metric": "written_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the last write",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "colors"
+      },
+      "telling": [
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 281.6456198251631,
+            "median": 281.90144689711644,
+            "p95": 282.1316912618744,
+            "p99": 282.15215742763064,
+            "max": 282.1572739690697,
+            "mean": 281.90144689711644,
+            "stddev": 0.3617941147785423,
+            "median_interval": [
+              281.6456198251631,
+              282.1572739690697
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 282.1572739690697
+            },
+            {
+              "cycle": 2,
+              "median": 281.6456198251631
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 259.15401441454856,
+            "median": 259.4283302704081,
+            "p95": 259.6752145406816,
+            "p99": 259.6971598091504,
+            "max": 259.70264612626755,
+            "mean": 259.4283302704081,
+            "stddev": 0.3879412037304858,
+            "median_interval": [
+              259.15401441454856,
+              259.70264612626755
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 259.70264612626755
+            },
+            {
+              "cycle": 2,
+              "median": 259.15401441454856
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 144.99807999071038,
+            "median": 144.99990221858087,
+            "p95": 145.00154222366427,
+            "p99": 145.0016880018939,
+            "max": 145.00172444645133,
+            "mean": 144.99990221858087,
+            "stddev": 0.002577019368162707,
+            "median_interval": [
+              144.99807999071038,
+              145.00172444645133
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 145.00172444645133
+            },
+            {
+              "cycle": 2,
+              "median": 144.99807999071038
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 13.9786090962716,
+            "median": 14.013526215491222,
+            "p95": 14.044951622788885,
+            "p99": 14.047744992326454,
+            "max": 14.048443334710846,
+            "mean": 14.013526215491222,
+            "stddev": 0.049380263559389945,
+            "median_interval": [
+              13.9786090962716,
+              14.048443334710846
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 13.9786090962716
+            },
+            {
+              "cycle": 2,
+              "median": 14.048443334710846
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 81.32950454643995,
+            "median": 81.36864173617033,
+            "p95": 81.40386520692768,
+            "p99": 81.40699618210611,
+            "max": 81.40777892590071,
+            "mean": 81.36864173617033,
+            "stddev": 0.05534834450987625,
+            "median_interval": [
+              81.32950454643995,
+              81.40777892590071
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 81.32950454643995
+            },
+            {
+              "cycle": 2,
+              "median": 81.40777892590071
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 3.486590353462878,
+            "median": 3.7750395561923042,
+            "p95": 4.034643838648788,
+            "p99": 4.057719774867142,
+            "max": 4.06348875892173,
+            "mean": 3.7750395561923042,
+            "stddev": 0.40792877455566073,
+            "median_interval": [
+              3.486590353462878,
+              4.06348875892173
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 3.486590353462878
+            },
+            {
+              "cycle": 2,
+              "median": 4.06348875892173
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "throughput",
+      "metric": "written_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the last write",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "wide"
+      },
+      "telling": [
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 322.2583148331203,
+            "median": 323.4616241465299,
+            "p95": 324.54460252859855,
+            "p99": 324.6408672736713,
+            "max": 324.6649334599395,
+            "mean": 323.4616241465299,
+            "stddev": 1.7017363507537004,
+            "median_interval": [
+              322.2583148331203,
+              324.6649334599395
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 322.2583148331203
+            },
+            {
+              "cycle": 2,
+              "median": 324.6649334599395
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 310.64923826353083,
+            "median": 312.50064399901623,
+            "p95": 314.166909160953,
+            "p99": 314.3150216197919,
+            "max": 314.3520497345016,
+            "mean": 312.50064399901623,
+            "stddev": 2.618283100578748,
+            "median_interval": [
+              310.64923826353083,
+              314.3520497345016
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 314.3520497345016
+            },
+            {
+              "cycle": 2,
+              "median": 310.64923826353083
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 140.48875157618,
+            "median": 141.90945010307556,
+            "p95": 143.18807877728156,
+            "p99": 143.3017346594332,
+            "max": 143.33014862997112,
+            "mean": 141.90945010307556,
+            "stddev": 2.0091711247791832,
+            "median_interval": [
+              140.48875157618,
+              143.33014862997112
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 140.48875157618
+            },
+            {
+              "cycle": 2,
+              "median": 143.33014862997112
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 27.271476002009827,
+            "median": 27.612795390013897,
+            "p95": 27.91998283921756,
+            "p99": 27.947288390257885,
+            "max": 27.954114778017967,
+            "mean": 27.612795390013897,
+            "stddev": 0.48269850761624067,
+            "median_interval": [
+              27.271476002009827,
+              27.954114778017967
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 27.954114778017967
+            },
+            {
+              "cycle": 2,
+              "median": 27.271476002009827
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 73.78217461692479,
+            "median": 74.33841834907484,
+            "p95": 74.83903770800988,
+            "p99": 74.88353720658189,
+            "max": 74.8946620812249,
+            "mean": 74.33841834907484,
+            "stddev": 0.7866474299916294,
+            "median_interval": [
+              73.78217461692479,
+              74.8946620812249
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 74.8946620812249
+            },
+            {
+              "cycle": 2,
+              "median": 73.78217461692479
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 42.085135995593625,
+            "median": 42.208992294404034,
+            "p95": 42.320462963333405,
+            "p99": 42.33037146723824,
+            "max": 42.33284859321444,
+            "mean": 42.208992294404034,
+            "stddev": 0.17515925756301542,
+            "median_interval": [
+              42.085135995593625,
+              42.33284859321444
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 42.33284859321444
+            },
+            {
+              "cycle": 2,
+              "median": 42.085135995593625
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "throughput",
+      "metric": "quiet_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the quiet",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "colors"
+      },
+      "telling": [
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 280.8540038998218,
+            "median": 281.1107257509134,
+            "p95": 281.34177541689587,
+            "p99": 281.3623131649832,
+            "max": 281.36744760200503,
+            "mean": 281.1107257509134,
+            "stddev": 0.3630595235712839,
+            "median_interval": [
+              280.8540038998218,
+              281.36744760200503
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 281.36744760200503
+            },
+            {
+              "cycle": 2,
+              "median": 280.8540038998218
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 258.912367507664,
+            "median": 259.18796297333733,
+            "p95": 259.4359988924434,
+            "p99": 259.4580465296973,
+            "max": 259.46355843901074,
+            "mean": 259.18796297333733,
+            "stddev": 0.3897508452838176,
+            "median_interval": [
+              258.912367507664,
+              259.46355843901074
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 259.46355843901074
+            },
+            {
+              "cycle": 2,
+              "median": 258.912367507664
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 142.49963167794797,
+            "median": 143.714844031167,
+            "p95": 144.8085351490641,
+            "p99": 144.90575213732163,
+            "max": 144.930056384386,
+            "mean": 143.714844031167,
+            "stddev": 1.7185697910856566,
+            "median_interval": [
+              142.49963167794797,
+              144.930056384386
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 144.930056384386
+            },
+            {
+              "cycle": 2,
+              "median": 142.49963167794797
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 13.957906180624049,
+            "median": 13.990848990765627,
+            "p95": 14.020497519893047,
+            "p99": 14.023132944704374,
+            "max": 14.023791800907205,
+            "mean": 13.990848990765627,
+            "stddev": 0.04658816888490165,
+            "median_interval": [
+              13.957906180624049,
+              14.023791800907205
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 13.957906180624049
+            },
+            {
+              "cycle": 2,
+              "median": 14.023791800907205
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 81.26081260336622,
+            "median": 81.30437721903108,
+            "p95": 81.34358537312946,
+            "p99": 81.34707054238265,
+            "max": 81.34794183469594,
+            "mean": 81.30437721903108,
+            "stddev": 0.061609670312820684,
+            "median_interval": [
+              81.26081260336622,
+              81.34794183469594
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 81.26081260336622
+            },
+            {
+              "cycle": 2,
+              "median": 81.34794183469594
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 3.484335008916287,
+            "median": 3.771900719202376,
+            "p95": 4.030709858459856,
+            "p99": 4.053715115282743,
+            "max": 4.059466429488465,
+            "mean": 3.771900719202376,
+            "stddev": 0.40667932756003916,
+            "median_interval": [
+              3.484335008916287,
+              4.059466429488465
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 3.484335008916287
+            },
+            {
+              "cycle": 2,
+              "median": 4.059466429488465
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "throughput",
+      "metric": "quiet_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the quiet",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "wide"
+      },
+      "telling": [
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 2,
+            "min": 321.19098862514227,
+            "median": 322.42400767920736,
+            "p95": 323.53372482786597,
+            "p99": 323.6323663521912,
+            "max": 323.65702673327246,
+            "mean": 322.42400767920736,
+            "stddev": 1.7437522689233034,
+            "median_interval": [
+              321.19098862514227,
+              323.65702673327246
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 321.19098862514227
+            },
+            {
+              "cycle": 2,
+              "median": 323.65702673327246
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 2,
+            "min": 310.3110455126129,
+            "median": 312.1626270786684,
+            "p95": 313.82905048811824,
+            "p99": 313.9771770134027,
+            "max": 314.0142086447238,
+            "mean": 312.1626270786684,
+            "stddev": 2.6185317625556235,
+            "median_interval": [
+              310.3110455126129,
+              314.0142086447238
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 314.0142086447238
+            },
+            {
+              "cycle": 2,
+              "median": 310.3110455126129
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 2,
+            "min": 140.41874942111346,
+            "median": 140.65390020891695,
+            "p95": 140.8655359179401,
+            "p99": 140.88434798096438,
+            "max": 140.88905099672044,
+            "mean": 140.65390020891695,
+            "stddev": 0.33255343331441456,
+            "median_interval": [
+              140.41874942111346,
+              140.88905099672044
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 140.41874942111346
+            },
+            {
+              "cycle": 2,
+              "median": 140.88905099672044
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 2,
+            "min": 27.19582901166238,
+            "median": 27.528019404888276,
+            "p95": 27.82699075879158,
+            "p99": 27.853565990249653,
+            "max": 27.86020979811417,
+            "mean": 27.528019404888276,
+            "stddev": 0.4697881593901124,
+            "median_interval": [
+              27.19582901166238,
+              27.86020979811417
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 27.86020979811417
+            },
+            {
+              "cycle": 2,
+              "median": 27.19582901166238
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 2,
+            "min": 73.72353905810054,
+            "median": 74.27938366967584,
+            "p95": 74.77964382009361,
+            "p99": 74.82411138901963,
+            "max": 74.83522828125115,
+            "mean": 74.27938366967584,
+            "stddev": 0.7860829882617983,
+            "median_interval": [
+              73.72353905810054,
+              74.83522828125115
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 74.83522828125115
+            },
+            {
+              "cycle": 2,
+              "median": 73.72353905810054
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 2,
+            "min": 41.87723741596854,
+            "median": 42.09680179024036,
+            "p95": 42.294409727085004,
+            "p99": 42.31197487702675,
+            "max": 42.31636616451219,
+            "mean": 42.09680179024036,
+            "stddev": 0.3105109159091787,
+            "median_interval": [
+              41.87723741596854,
+              42.31636616451219
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 42.31636616451219
+            },
+            {
+              "cycle": 2,
+              "median": 41.87723741596854
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": null
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-throughput-lokyr",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077857,
+      "seconds": 1.830298167,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.7373046875,
+        "after": 2.7373046875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 26.8
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.6
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 10.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-throughput-ghostty",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "ghostty",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077861,
+      "seconds": 1.544192084,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.59814453125,
+        "after": 2.59814453125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 29.5
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 18.7
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 13.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-throughput-kitty",
+      "cycle": 1,
+      "run": 1,
+      "position": 3,
+      "tool": "throughput",
+      "terminal": "kitty",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077864,
+      "seconds": 2.75838575,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.59814453125,
+        "after": 2.5498046875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.4
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 14.6
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 11.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-throughput-iterm2",
+      "cycle": 1,
+      "run": 1,
+      "position": 4,
+      "tool": "throughput",
+      "terminal": "iterm2",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077869,
+      "seconds": 19.813355583,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.5498046875,
+        "after": 3.056640625,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 23.5
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.5
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 19.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-throughput-warp",
+      "cycle": 1,
+      "run": 1,
+      "position": 5,
+      "tool": "throughput",
+      "terminal": "warp",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077891,
+      "seconds": 4.5966506670000005,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.9716796875,
+        "after": 2.8134765625,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 40.5
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-throughput-terminal",
+      "cycle": 1,
+      "run": 1,
+      "position": 6,
+      "tool": "throughput",
+      "terminal": "terminal",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077898,
+      "seconds": 76.958267542,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.8134765625,
+        "after": 2.46630859375,
+        "busiest": [
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 11.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-throughput-lokyr",
+      "cycle": 1,
+      "run": 2,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077977,
+      "seconds": 1.755921625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.6689453125,
+        "after": 2.6689453125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 28.3
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 20.4
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 12.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-throughput-ghostty",
+      "cycle": 1,
+      "run": 2,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "ghostty",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077981,
+      "seconds": 4.315578208,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.6689453125,
+        "after": 3.015625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.5
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 20.7
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-throughput-kitty",
+      "cycle": 1,
+      "run": 2,
+      "position": 3,
+      "tool": "throughput",
+      "terminal": "kitty",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077987,
+      "seconds": 2.709617958,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.85400390625,
+        "after": 2.85400390625,
+        "busiest": [
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.0
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 19.4
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 15.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-throughput-iterm2",
+      "cycle": 1,
+      "run": 2,
+      "position": 4,
+      "tool": "throughput",
+      "terminal": "iterm2",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796077992,
+      "seconds": 13.441882459,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.705078125,
+        "after": 3.310546875,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 25.0
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 21.0
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-throughput-warp",
+      "cycle": 1,
+      "run": 2,
+      "position": 5,
+      "tool": "throughput",
+      "terminal": "warp",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078007,
+      "seconds": 4.655413333,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.12548828125,
+        "after": 2.955078125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 23.5
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 14.3
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 11.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-throughput-terminal",
+      "cycle": 1,
+      "run": 2,
+      "position": 6,
+      "tool": "throughput",
+      "terminal": "terminal",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078014,
+      "seconds": 7.229037958,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.955078125,
+        "after": 2.654296875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 17.2
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-throughput-ghostty",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "ghostty",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078023,
+      "seconds": 1.871542625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.654296875,
+        "after": 2.654296875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.5
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 16.1
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 13.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-throughput-kitty",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "kitty",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078027,
+      "seconds": 2.8363175,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.44140625,
+        "after": 2.44140625,
+        "busiest": [
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.9
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 18.7
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 15.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-throughput-iterm2",
+      "cycle": 2,
+      "run": 1,
+      "position": 3,
+      "tool": "throughput",
+      "terminal": "iterm2",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078032,
+      "seconds": 19.651552,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.32568359375,
+        "after": 2.83935546875,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 37.1
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 19.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 18.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-throughput-warp",
+      "cycle": 2,
+      "run": 1,
+      "position": 4,
+      "tool": "throughput",
+      "terminal": "warp",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078054,
+      "seconds": 4.621610459,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.83935546875,
+        "after": 3.09228515625,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 32.8
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.4
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 16.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-throughput-terminal",
+      "cycle": 2,
+      "run": 1,
+      "position": 5,
+      "tool": "throughput",
+      "terminal": "terminal",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078061,
+      "seconds": 66.544974667,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.09228515625,
+        "after": 2.107421875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 10.7
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 10.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-throughput-lokyr",
+      "cycle": 2,
+      "run": 1,
+      "position": 6,
+      "tool": "throughput",
+      "terminal": "lokyr",
+      "args": [
+        "--text",
+        "colors",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078129,
+      "seconds": 1.924769125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.107421875,
+        "after": 2.107421875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 28.0
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 24.3
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 23.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-throughput-ghostty",
+      "cycle": 2,
+      "run": 2,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "ghostty",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078133,
+      "seconds": 1.410849333,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.0185546875,
+        "after": 2.0185546875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.0
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 14.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 13.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-throughput-kitty",
+      "cycle": 2,
+      "run": 2,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "kitty",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078137,
+      "seconds": 2.87516,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.9365234375,
+        "after": 1.9365234375,
+        "busiest": [
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 24.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 19.1
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 17.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-throughput-iterm2",
+      "cycle": 2,
+      "run": 2,
+      "position": 3,
+      "tool": "throughput",
+      "terminal": "iterm2",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078142,
+      "seconds": 10.866730166,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.9365234375,
+        "after": 2.09716796875,
+        "busiest": [
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 29.9
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.7
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 18.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-throughput-warp",
+      "cycle": 2,
+      "run": 2,
+      "position": 4,
+      "tool": "throughput",
+      "terminal": "warp",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078155,
+      "seconds": 4.935480834,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.09716796875,
+        "after": 2.64990234375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 28.5
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.7
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 18.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-throughput-terminal",
+      "cycle": 2,
+      "run": 2,
+      "position": 5,
+      "tool": "throughput",
+      "terminal": "terminal",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078162,
+      "seconds": 7.529885209,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.64990234375,
+        "after": 2.54296875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 15.5
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 13.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-throughput-lokyr",
+      "cycle": 2,
+      "run": 2,
+      "position": 6,
+      "tool": "throughput",
+      "terminal": "lokyr",
+      "args": [
+        "--text",
+        "wide",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796078171,
+      "seconds": 1.697344791,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.54296875,
+        "after": 2.7392578125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 29.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 21.0
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.1
+          }
+        ]
+      }
+    }
+  ]
+}

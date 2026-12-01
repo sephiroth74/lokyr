@@ -1,0 +1,55 @@
+# The charts' style of the comparison of 30 November and 1 December 2026:
+# each terminal by its name, Lokyr in its color and the others gray, the
+# best first, Warp's window of 119 × 37 cells drawn beside the others'
+# 120 × 40 and told so, and each measure's title. `charts.sh` draws every
+# session's charts of it; the flood's latency of `style-flood.toml`.
+
+[charts]
+focus = "lokyr"
+order = "value"
+merge = ["cols", "rows"]
+
+[charts.terminals.lokyr]
+light = "#2a78d6"
+dark = "#3987e5"
+label = "Lokyr"
+
+[charts.terminals.ghostty]
+label = "Ghostty"
+
+[charts.terminals.kitty]
+label = "kitty"
+
+[charts.terminals.iterm2]
+label = "iTerm2"
+
+[charts.terminals.warp]
+label = "Warp"
+
+[charts.terminals.terminal]
+label = "Terminal.app"
+
+[charts.titles]
+"startup.window_ms" = "Startup to the window"
+"startup.window_gap_ms" = "Startup"
+"startup.first_frame_gap_ms" = "Startup to the first frame"
+"memory.footprint_without_gpu_mib" = "Memory at rest"
+"memory.footprint_mib" = "Memory at rest, the GPU's too"
+"idle.interrupt_wakeups_per_s" = "Wakeups at rest"
+"idle.cpu_percent" = "CPU at rest"
+"throughput.quiet_mib_s" = "Throughput"
+"latency.latency_ms" = "Latency"
+"scroll.frame_cpu_ms" = "A frame's time on the CPU"
+"frames.frame_gpu_ms" = "A frame's time on the GPU"
+"gpu.terminal_gpu_ms_per_s" = "GPU time"
+
+[charts.subtitles]
+"startup.window_gap_ms" = "From the launch to the window, beyond a least app's launched alike in the same round; less is better; measured on 30 November 2026"
+"startup.first_frame_gap_ms" = "From the launch to the first frame on the display, beyond a least app's; less is better; measured on 30 November 2026"
+"memory.footprint_without_gpu_mib" = "Footprint without the GPU's, 17 s after the launch, a window of 120 × 40 cells; less is better; measured on 30 November 2026"
+"idle.interrupt_wakeups_per_s" = "Interrupt wakeups a second, 40 s from 20 s after the launch; less is better; measured on 30 November 2026"
+"throughput.quiet_mib_s" = "Text printed on screen until the window is quiet, in MiB a second; more is better; measured on 30 November 2026"
+"latency.latency_ms" = "A key to its echo on screen at 60 Hz, at every phase of a refresh, 200 keys; less is better; measured on 30 November 2026"
+"scroll.frame_cpu_ms" = "The terminal's CPU time over a wheel's scroll, a frame a step, by the frames that moved the text; less is better; measured on 30 November 2026"
+"frames.frame_gpu_ms" = "Each frame's GPU time over a wheel's scroll, a frame a step; less is better; measured on 1 December 2026"
+"gpu.terminal_gpu_ms_per_s" = "Each terminal's own GPU time a second, then WindowServer's, which composes its windows, in gray; less is better; measured on 1 December 2026"

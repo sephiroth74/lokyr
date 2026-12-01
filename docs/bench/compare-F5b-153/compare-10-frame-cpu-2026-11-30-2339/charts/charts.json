@@ -1,0 +1,50 @@
+[
+  {
+    "file": "scroll-frames-per-s-text-plain.svg",
+    "title": "Frames a second that moved the text, text plain",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "scroll-frames-per-s-text-wide.svg",
+    "title": "Frames a second that moved the text, text wide",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-text-plain-time.svg",
+    "title": "The gap between two frames, text plain in time",
+    "kind": "intervals",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-text-wide-time.svg",
+    "title": "The gap between two frames, text wide in time",
+    "kind": "intervals",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms-text-plain.svg",
+    "title": "A frame's time on the CPU, text plain",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms-text-wide.svg",
+    "title": "A frame's time on the CPU, text wide",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  }
+]

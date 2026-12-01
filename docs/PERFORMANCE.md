@@ -17,78 +17,71 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 | Metric | Target | How it is measured |
 |---|---|---|
-| First presented frame | Warm, ≤ 35 ms past the first window of a minimal AppKit app, at the median, measured in the same session, since 31 October 2026, as a fixed 200 ms could not be measured: the minimal app alone took 193 to 226 ms on one machine on one day; cold, ≤ 1 s at the 90th percentile, after `sudo purge`, as [the startup's measures](bench/startup-F2-53.md) set it | The process's start → `addPresentedHandler`, with `lokyr-bench startup --first-frame`; for other terminals, `lokyr-bench startup`, which times the first window on screen; `wp_presentation` on Linux |
-| Key → presented frame, at 120 Hz | p50 ≤ 2 frames, p99 ≤ 4.5, set on 31 October 2026 from [the latency's measures](bench/latency-F2-54.md), where macOS's composition now and then takes 24 ms from a frame's commit to the display; one extra frame allowed next to a pane flooding output | `NSEvent.timestamp` → presentation time, with `lokyr --bench latency` |
-| Idle | 0 package idle wakeups/s and ≤ 0.5 interrupt wakeups/s, once the cursor stops blinking (15 s after the last key or output, by default); while it blinks, ≤ 2/s at the default interval, faded or not, and with blinking text, as the window server blinks the cursor's layer and the blinking text's without the app, as [the idle's measures](bench/idle-memory-F2-55.md) show | `lokyr-bench idle`: package idle wakeups, which `top -stats idlew` shows, and interrupt wakeups; `powermetrics`; `voluntary_ctxt_switches` deltas on Linux |
-| Footprint excluding GPU memory | ≤ 35 MB with 1 window and 1 pane; ≤ 1 MB per additional pane; ≤ 2 MB per active Luau plugin; back to baseline ±2 MB after closing tabs | `lokyr-bench memory`: `phys_footprint` minus the GPU categories of `footprint`; on Linux PSS and heaptrack, never RSS |
+| Startup, warm, and the first frame | The first window ≤ 70 ms after the first window of ttybench's floor app, an AppKit app that shows one empty window, launched alike in the same round, at the median of a session's rounds, since 25 November 2026, as [the startup's gap beside a floor app](bench/startup-TB-23.md) set it: the gap of the first frame to a minimal app's first window before it, ≤ 35 ms, moved by tens of milliseconds with the Mac's state from a round to the next; the first frame's gap to the floor app's first frame told by each release, of no budget yet; cold, ≤ 1 s at the 90th percentile, after `sudo purge`, as [the startup's measures](bench/startup-F2-53.md) set it | ttybench's `startup --floor`, `window_gap_ms`, and `--first-frame`, `first_frame_gap_ms`, of Instruments' trace; `wp_presentation` on Linux |
+| Key → presented frame, at 120 Hz | p50 ≤ 2 frames, p99 ≤ 4.5, set on 31 October 2026 from [the latency's measures](bench/latency-F2-54.md), where macOS's composition now and then takes 24 ms from a frame's commit to the display; one extra frame allowed next to a pane flooding output; at 60 Hz, as the releases' sessions run, 33.3 and 75 ms | ttybench's `latency`, `latency_ms`: a key to the first frame of its echo that the window server took |
+| Idle | 0 package idle wakeups/s and ≤ 0.5 interrupt wakeups/s, once the cursor stops blinking (15 s after the last key or output, by default); while it blinks, ≤ 2/s at the default interval, faded or not, and with blinking text, as the window server blinks the cursor's layer and the blinking text's without the app, as [the idle's measures](bench/idle-memory-F2-55.md) show | ttybench's `idle`, `package_idle_wakeups_per_s` and `interrupt_wakeups_per_s`, the mean of intervals of a second, 20 s after the launch; `powermetrics`; `voluntary_ctxt_switches` deltas on Linux |
+| Footprint excluding GPU memory | ≤ 35 MB with 1 window and 1 pane; ≤ 1 MB per additional pane; ≤ 2 MB per active Luau plugin; back to baseline ±2 MB after closing tabs | ttybench's `memory`, `footprint_without_gpu_mib`, 17 s after the launch: the footprint of the terminal's processes less the GPU categories of `footprint`, its shell's and ttybench's payload's too, some 3 MB more than Lokyr alone; on Linux PSS and heaptrack, never RSS |
 | Scrollback | ≤ configured limit + 5%; ≈ 8 B per cell | memory tests in CI |
-| GPU memory (accounted separately) | 2 BGRA8 `framebufferOnly` drawables per window (≈ 31 MB each at 3456×2234), three with the build's feature `three-drawables`, none per pane, of which a window that others cover keeps one, the one that shows its last frame, and a window that its session hides one at most; Metal's own memory while frames are drawn, about 85 to 95 MB on an M5 Pro, whatever the window's size, which the driver keeps and the system can take back about two seconds after the last frame, is any Metal app's, not counted against the budget; the glyph atlas, shared by every window, at most 32 MB: a grayscale texture up to 4096² and a color one up to 2048² | The GPU categories of `lokyr-bench memory`; Instruments (Metal System Trace); DRM `fdinfo` on Linux |
-| Throughput | Within 10% of the faster of Ghostty and Alacritty, but in vtebench's bottom region, with its lines of one character | vtebench; `cat` of a 1 GB file, headless and on screen |
-| CPU per frame | ≤ 2 ms p99 (4K, 4 panes); a frame that draws glyphs that the atlas lacks, ≤ 10 ms, of which it starts looking up faces for 2 ms and draws glyphs for 2 ms at most, the rest left to the frames after, set on 31 October 2026 from [the glyphs' measures](bench/glyphs-F2-146.md) | `tracing` spans + signposts; `lokyr --bench output` |
+| GPU memory (accounted separately) | 2 BGRA8 `framebufferOnly` drawables per window (≈ 31 MB each at 3456×2234), three with the build's feature `three-drawables`, none per pane, of which a window that others cover keeps one, the one that shows its last frame, and a window that its session hides one at most; Metal's own memory while frames are drawn, about 85 to 95 MB on an M5 Pro, whatever the window's size, which the driver keeps and the system can take back about two seconds after the last frame, is any Metal app's, not counted against the budget; the glyph atlas, shared by every window, at most 32 MB: a grayscale texture up to 4096² and a color one up to 2048² | The GPU categories of `footprint`, ttybench's `memory`'s `footprint_mib` less `footprint_without_gpu_mib`; Instruments (Metal System Trace); DRM `fdinfo` on Linux |
+| Throughput | Within 10 % of the fastest of the other terminals compared, but in vtebench's bottom region, with its lines of one character | vtebench's scenarios and a file of 1 GiB, headless, `just bench`; on screen, ttybench's `throughput`, `quiet_mib_s`, of 1 GiB of plain text, of colored text and of wide characters, and of `seq`'s lines |
+| CPU per frame | ≤ 2 ms p99 (4K, 4 panes); a frame that draws glyphs that the atlas lacks, ≤ 10 ms, of which it starts looking up faces for 2 ms and draws glyphs for 2 ms at most, the rest left to the frames after, set on 31 October 2026 from [the glyphs' measures](bench/glyphs-F2-146.md) | `tracing` spans + signposts, and `lokyr --bench output`, of the main thread's phases; each release tells ttybench's `scroll --by lines`, `frame_cpu_ms`, a mean of every thread over a wheel's scroll, which counts more than the phases that the budget bounds |
 | Luau plugin activation | ≤ 5 ms, compilation included | `just bench-luau`: a fresh VM's making, its code's compilation and its `activate`, of the template that `sleip new` makes and of a plugin of 2000 lines, in both executions, and its VM's heap |
 
 ## Where Lokyr stands
 
-Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md) and [its notarized DMG's startup](bench/startup-F5b-128.md), and against the other terminals of [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code and each terminal's version of that day. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
+Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md) and [its notarized DMG's startup](bench/startup-F5b-128.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
 
 | Measure | 1.6.1 | Budget | Against the other terminals |
 |---|---|---|---|
-| Startup, its window after the window of ttybench's floor app, launched alike | 59.0 ms of [the release's notarized DMG](bench/startup-F5b-128.md), 1.6.0's 73.5 in the same session; 29.2 against 40.7 of bundles in the A/B | ≤ 70 ms | The first window in 253 ms of 1.4.0's code, the first of five; Alacritty 271 ms |
-| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | By Typometer, 22.4 and 29.5 ms of 1.4.0's code, the first of five at both; Alacritty 23.6 at the median, kitty 33.1 at the 99th percentile |
-| Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | The least of five; Alacritty 31.3 MB |
-| Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | As Alacritty's, 0.33, the least of five with it; 0.35 of 1.4.0's code in the comparison |
-| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 275 MiB/s | Ghostty 305.5 MiB/s in the comparison, of another day; 293.5 of 1.4.0's code there, the second of five |
-| The CPU's energy to show that GiB | — | — | 16.8 J in the comparison, the least of five; kitty 42.2 J |
-| A frame on the CPU, ASCII, 99th percentile | 0.447 ms | ≤ 2 ms | — |
-| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.1 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | — |
+| Startup, its window after the window of ttybench's floor app, launched alike | 59.0 ms of [the release's notarized DMG](bench/startup-F5b-128.md), 1.6.0's 73.5 in the same session; 29.2 against 40.7 of bundles in the A/B | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
+| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
+| Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
+| Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | 0.37 a second, the second of six, 0.02 more than the least; no package idle wakeup, as none of the six |
+| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 284.8 MiB/s | 320.6 MiB/s, the first of six; the next 316.4 MiB/s |
+| A frame on the CPU, ASCII, 99th percentile | 0.447 ms | ≤ 2 ms | Of ttybench, every thread over a wheel's scroll, a frame a step: 2.54 ms, the least of six; the next 2.66 ms |
+| The GPU while a wheel scrolls, 20 frames a second | — | — | 19.5 ms a second of its own, the least of six; the next 25.0 ms |
+| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.1 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | 60.6 of smooth scrolling, as the four others that follow the trackpad at every refresh; 15.9 by rows, of its default, as the one other that scrolls by rows |
 
 The figures of one session compare within it alone: a session's load and display move them by a few percent, which is why each release's A/B measures the release before beside it.
 
 ## How to measure
 
-**Startup**
-- **Lokyr**: `lokyr --bench startup` records when the process started (`proc_pidinfo`) and when the drawable's first `addPresentedHandler` fires. It then exits and prints JSON. `lokyr-bench startup --app target/Lokyr.app --first-frame` runs it 10 times after 2 warmup runs, and summarizes it as below.
-- **The floor**: `lokyr-bench startup --app <minimal app>`, in the same session, as the warm budget is the gap to it: a minimal AppKit app that opens one empty window, as the F0 spike's `Spike.app`. A scanner that looks at each launch, as an antivirus's, and the power source move both together.
-- **Any app**: `lokyr-bench startup --app <path> [--runs <n>] [--warmup <n>]`:
-  - launches the app through LaunchServices, as the Dock does, 10 times after 2 warmup runs;
-  - times its first window on screen from the process start, by polling the window server. This approximates the first presented frame, and works for any terminal;
-  - prints the median, the 90th percentile and the spread: the range from the 10th to the 90th percentile, as a fraction of the median;
-  - needs the app not to be running, and the app takes the focus at every launch.
-- **Cold**: after `sudo purge` on macOS, or after dropping the page cache on Linux. `lokyr-bench startup --cold --warmup 0` runs `sudo purge` before each launch, after a `sudo -v`. Cold, a window shows before its first frame, as the font and the shaders come from the disk: the first window understates the startup.
+Every measure of a release, and every comparison with other terminals, is of [ttybench](https://github.com/sephiroth74/ttybench), the toolkit that measures terminal emulators on macOS, alike for any terminal. Install it with `cargo install ttybench --locked`. Lokyr's sessions, the releases' A/B and the comparison, are in [`tools/bench/sessions`](../tools/bench/sessions), whose README tells how to run them. Each of ttybench's tools launches the terminal running its payload, a small program that prints, reads keys or rests, measures it, and quits it.
 
-**Latency**
-- **In the app**: for every key press, `NSEvent.timestamp` is compared with the presentation time (`MTLDrawable.presentedTime`) of the first frame with new output after it. `lokyr --bench latency [--keys <n>] [--flood]` opens a window whose program echoes the keys, `cat` in raw mode, and prints a histogram as JSON as it quits: of `n` keys that it posts to its own queue of events, one every 40 to 62 ms, or of those typed in it; with `--flood`, beside a window that `yes` floods.
-- **External check**: an occasional run with Typometer or a high-speed camera calibrates the internal measurement.
+macOS asks for two permissions of the app that runs ttybench, such as a terminal or an editor, not of ttybench itself: Accessibility, for the keys, scrolls and drags that it sends, and Screen & System Audio Recording, for its captures of the window. The tools that record Instruments' traces take Xcode, not only its Command Line Tools.
 
-**Idle**
-- macOS:
-  - `lokyr-bench idle --pid <pid> [--interval <ms>] [--duration <s>]` reads the wakeup counters of `proc_pid_rusage` every second, over 60 s by default.
-  - The budget limits two counters: package idle wakeups, which bring the CPU out of idle and which `top -stats idlew` shows, and interrupt wakeups, which count every wakeup caused by an interrupt, such as a timer, whether the CPU was idle or not.
-  - `powermetrics --samplers tasks` gives the picture of the whole system.
-- Linux: the change in `voluntary_ctxt_switches` in `/proc/<pid>/status` over 60 s.
+| Measure | ttybench's tool and metric | What it counts | It takes |
+|---|---|---|---|
+| Startup | `startup --floor`, `window_gap_ms` | The launch, through Launch Services, to the terminal's first window on screen, less the window of ttybench's floor app, launched alike in the same round. What slows both alike, such as the Mac's state or a scan of each launch, drops out. | — |
+| The first frame | `startup --floor --first-frame`, `first_frame_gap_ms` | The terminal's first frame that the display showed, of its own record in Instruments' Metal System Trace, less the floor app's first frame, which presents one Metal frame as its window shows. A window shows some 10 to 30 ms before its first frame. The trace of every process slows the Mac a little: these figures compare with other sessions of the first frame alone. | Xcode |
+| Latency | `latency`, `latency_ms` | A key struck, to the first frame that shows its echo, as the window server took it, of a capture of the window; the keys fall at every phase of the display's refresh; the median and the 99th percentile. `--flood` measures it beside a pane that `yes` floods. | Accessibility, Screen Recording |
+| Idle | `idle`, `package_idle_wakeups_per_s`, `interrupt_wakeups_per_s` | The wakeups of the terminal's processes, of `proc_pid_rusage`, the mean of intervals of a second, 20 s after the launch. Package idle wakeups bring the CPU out of idle, as `top -stats idlew` shows; interrupt wakeups count every wakeup of an interrupt, such as a timer's, whether the CPU was idle or not. | — |
+| Memory | `memory`, `footprint_without_gpu_mib` and `footprint_mib` | The physical footprint of the terminal's processes, its shell and ttybench's payload too, 17 s after the launch, with and without the GPU's memory that Apple's `footprint` tells apart: IOSurface, IOAccelerator and the graphics ledger. The GPU's share is the difference of the two. | — |
+| Throughput | `throughput`, `quiet_mib_s` | A file printed on screen, 1 GiB of plain text, of a color before each character or of wide characters, or the lines of `seq 1 10000000` (`--text numbers`), to the quiet: once the terminal's processes stay below 5 % of a core for 60 ms, having drawn what they took. | — |
+| A frame on the CPU | `scroll --by lines`, `frame_cpu_ms` | The CPU time of the terminal's processes, of every thread, over a wheel's scroll of plain or of wide text, divided by the frames that showed the text moved: a mean of each round, not a frame's own time. | Accessibility, Screen Recording |
+| Scrolling | `scroll`, `frames_per_s`; `frames`, `refreshes_with_frame` | The frames that show the text moved while a trackpad's swipe or a wheel scrolls it, and, of Instruments' trace, the share of the display's refreshes that showed a new frame. | Accessibility, Screen Recording; Xcode for `frames` |
+| The window's motion | `motion`, `frames_per_s`, `missed_frames`, `compositor_delay_ms` | The window dragged by its titlebar or resized by its corner along a sine, of Instruments' Animation Hitches: the frames shown, those missed, and the compositor's delay. The feature `blur` measures a translucent window. | Accessibility, Xcode |
+| The GPU | `gpu`, `terminal_gpu_ms_per_s` | The GPU time of the terminal's processes and of WindowServer, of IOKit's GPU clients, at rest or while it scrolls; `--system` adds the system's GPU power, of `powermetrics`. | `sudo` for `--system` |
 
-**Memory**
-- **macOS**:
-  - `lokyr-bench memory --pid <pid> [--interval <ms>] [--duration <s>]` samples `phys_footprint` through `proc_pid_rusage`, and subtracts the GPU memory that `footprint -j` reports by category: IOSurface, IOAccelerator, and the graphics ledger (`… (graphics)`), which includes GPU memory the process owns without mapping it. It works on any process of the same account, so it measures other terminals too.
-  - `footprint <pid>` and `vmmap -summary <pid>` give the details.
-  - In the app, `task_info(TASK_VM_INFO)` → `phys_footprint`, shown in a debug overlay and over IPC.
-- **Linux**:
-  - PSS from `/proc/<pid>/smaps_rollup`. Never RSS, which counts shared pages more than once.
-  - heaptrack for allocations.
-  - DRM `fdinfo` (`drm-memory-*`) for the GPU.
-- **GPU on macOS**: Instruments, Metal System Trace.
+**Cold**: ttybench measures warm launches. A cold one, after `sudo purge`, was last measured in [the startup's measures of 31 October 2026](bench/startup-F2-53.md).
 
-**Throughput**
-- Alacritty's vtebench, with the standard scenarios.
-- `lokyr-replay --bench <file>`: parsing only, headless.
-- On screen:
-  - `cat` of a 1 GB file;
-  - `seq 1 10000000`;
-  - dense colored (SGR) output;
-  - CJK text and emoji.
+**In the app, for developers**: Lokyr's own `lokyr --bench` modes are diagnostics, which no release's measure takes.
+- `lokyr --bench startup` prints when the process started (`proc_pidinfo`) and when the first drawable's `addPresentedHandler` fired, then quits.
+- `lokyr --bench latency [--keys <n>] [--flood]` compares each key's `NSEvent.timestamp` with the presentation time (`MTLDrawable.presentedTime`) of the first frame with new output after it, and prints a histogram as JSON as it quits: of `n` keys that it posts to its own queue of events, one every 40 to 62 ms, or of those typed in it; with `--flood`, beside a window that `yes` floods.
+- `lokyr --bench output [--window <width>x<height>] -- <program> [args]` times each phase of the frames on the main thread while the program prints: the snapshot, the layout, the display list and the encoding.
+- `tracing` spans and `os_signpost` (Instruments' *Points of Interest*) mark each phase of a frame: snapshot, shaping, display list, encoding, present.
+- `footprint <pid>` and `vmmap -summary <pid>` give the memory's details, and Instruments' Metal System Trace the GPU's.
 
-**CPU per frame**: `tracing` spans and `os_signpost` (Instruments *Points of Interest*) for each phase: snapshot, shaping, display list, encoding, present.
+**Inside the code**:
+- `just bench`: the criterion benchmarks of the VT core and of search, then vtebench's scenarios and a file of 1 GiB parsed headless, by the VT core and by `alacritty_terminal`; `lokyr-replay --bench <file>` parses a recording alone.
+- `just bench-luau`: a Luau plugin's activation, a fresh VM's making, its code's compilation and its `activate`, of the template that `sleip new` makes and of a plugin of 2000 lines, in both executions, and its VM's heap.
+- `just bench-search`: a search of 100 000 lines through the app's service.
 - **A list of the interface**: `cargo test --release -p lokyr-app --test list_frame -- --ignored --nocapture` times the frames of a list that scrolls, of 100 000 rows and of 1 000, in the system's font: its rows' layout, the plugin's render of the items that it asks for, and the paint. On an M-series Mac on 3 November 2026, about 25 µs a frame of either, 140 µs at most past the first, which draws the glyphs.
+
+**On Linux**, as Lokyr comes to it:
+- the memory's PSS from `/proc/<pid>/smaps_rollup`, never RSS, which counts shared pages more than once; heaptrack for allocations; DRM `fdinfo` (`drm-memory-*`) for the GPU;
+- the change in `voluntary_ctxt_switches` in `/proc/<pid>/status` over 60 s at rest;
+- `wp_presentation` for the first frame.
 
 ## Benchmarks and CI
 
@@ -96,7 +89,7 @@ The figures of one session compare within it alone: a session's load and display
 |---|---|---|---|
 | Micro: parser per scenario, cell writes, style dedup, reflow, search over 100k and 1M lines, shaping cache | `criterion` | locally and on the dedicated Mac | report |
 | Instruction counts of vtebench's scenarios and of text as `cat` prints it, against those of the commit that a push or a pull request starts from | `gungraun` (callgrind), `just instructions` | Linux CI (valgrind does not run on Apple Silicon) | +3% blocks |
-| End-to-end: startup, latency, idle, memory, output, frames on the CPU, the window's motion, scrolling | `lokyr-bench`, `lokyr --bench`, Typometer | each release's A/B on a Mac, against the release before, in one session of balanced orders | a budget missed, or a cost past the session's spread, is fixed or decided before the release |
+| End-to-end: startup, the first frame, latency, idle, memory, output, frames on the CPU, scrolling, the window's motion | ttybench, of the sessions in [`tools/bench/sessions`](../tools/bench/sessions) | each release's A/B on a Mac, against the release before, in sessions of balanced orders | a budget missed, or a cost past the session's spread, is fixed or decided before the release |
 | Memory: opening and closing tabs, full scrollback | integration tests | macOS and Linux CI | the budgets above |
 | The bundle's and the disk image's sizes | the release's build | each release | told in its notes |
 
@@ -121,12 +114,12 @@ Every release's results are kept in [`releases.json`](bench/releases.json) and s
 
 ## Comparing with other terminals
 
-To compare Lokyr fairly with Ghostty, Alacritty, kitty, WezTerm and iTerm2:
-- same machine, on AC power;
-- same font, same font size, same window size in pixels;
-- release builds, with ligatures and blur disabled everywhere;
-- same shell, without a complex prompt;
-- multiple runs, reporting median and spread;
-- terminal versions recorded alongside the results.
+Every terminal is compared of ttybench's sessions in [`tools/bench/sessions/compare`](../tools/bench/sessions/compare), of the same tools as the releases' A/B, and of conditions alike:
+- **One config**: each terminal's config in [`tools/bench/sessions/configs/base`](../tools/bench/sessions/configs/base) gives it the same font, font size and window in cells, no ligatures, a cursor that doesn't blink, an opaque window without blur, and no plugins, extensions or shell integration. A terminal that reads no config folder takes them of a profile given at its launch, its own preferences given back after the session.
+- **Features at parity**: a feature that some terminals lack, such as smooth scrolling or a blurred window, is measured of the terminals that have it alone, apart, and the others are told skipped. A trackpad's scroll draws as many frames as a terminal moves its text, by rows or at every refresh, so a frame's cost on the CPU and the GPU is measured of a wheel's scroll by lines, a frame each step, alike for every terminal.
+- **One session**: the same machine, on its power adapter, the same display at its rate, every terminal measured within one session, as a session's load and temperature move the figures more than many changes.
+- **Balanced orders**: each step's cycles turn the terminals' order, so that each runs first as often as last, the same pause before each run.
+- **The Mac left alone**, in steps of a few minutes, nothing else moving on screen, the pointer and the keyboard untouched.
+- **Versions recorded**: each record keeps its terminal's version, and each session its machine.
 
-[The comparison of 31 October 2026](bench/compare-F2-134.md) takes these conditions, and more, with the tools of each measure; [the comparison of 13 November 2026](bench/compare-F3-268.md) and [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code, take them again, of every terminal's version of each day. The README's charts are of the latest.
+[The comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1 and five other terminals, is the first of ttybench alone, and the README's charts are of it. [The comparison of 31 October 2026](bench/compare-F2-134.md), [the comparison of 13 November 2026](bench/compare-F3-268.md) and [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code, took these conditions with the tools of their day, before ttybench; their figures compare loosely with ttybench's, whose latency, of every phase of the refresh, lies within a refresh of theirs.
