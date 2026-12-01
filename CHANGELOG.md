@@ -8,6 +8,13 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-01
+
+### Fixed
+
+- Blocks keeps a block's prompt rows pinned at the top of the pane while its command still runs and prints more than the pane shows, such as a build: they went until the command ended, unless you scrolled up. They still go while the command draws at the top of the screen, such as a pager, `watch` or a remote shell after `clear`, so that what it draws stays in sight.
+- An image that a program sends whole in one command of the graphics protocol, past 64 KiB, as `kitten icat` sends it, shows: it showed nothing, and the command ended as if it had worked.
+
 ## [1.6.1] - 2026-11-29
 
 ### Changed
@@ -455,7 +462,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sephiroth74/lokyr/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/sephiroth74/lokyr/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/sephiroth74/lokyr/compare/v1.4.0...v1.5.0

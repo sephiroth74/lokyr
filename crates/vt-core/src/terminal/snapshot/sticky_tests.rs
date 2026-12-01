@@ -278,3 +278,78 @@ fn a_running_command_s_rows_pin_only_as_the_view_leaves_the_screen() {
     feed(&mut terminal, "\x1b]133;D;0\x07");
     assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ git log"]);
 }
+
+#[test]
+fn a_running_command_s_lines_that_scroll_keep_its_rows_pinned_at_the_screen() {
+    let options = Options {
+        scrollback: Scrollback {
+            limit: 1 << 30,
+            budget: None,
+        },
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(40, 10, options);
+    // A build that runs: its lines scroll past its prompt under a
+    // progress of two lines that it draws again below them, a row up of
+    // its own each time, at the screen's top too while its prompt shows.
+    feed(
+        &mut terminal,
+        "\x1b]133;A\x07$ \x1b]133;B\x07cargo build\r\n\x1b]133;C\x07",
+    );
+    for n in 1..=30 {
+        feed(&mut terminal, &format!("\x1b[KCompiling crate{n}\r\n"));
+        feed(
+            &mut terminal,
+            &format!("\x1b[KBuilding {n}/30\r\n\x1b[Kstatus\r\x1b[1A"),
+        );
+    }
+    terminal.set_sticky_prompts(true);
+    let mut snapshot = Snapshot::default();
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ cargo build"]);
+    // A `clear` of its own, of the cursor home: what it draws at the top
+    // stays in sight.
+    feed(&mut terminal, "\x1b[H\x1b[2Jdone\r\n");
+    assert!(pinned(&mut terminal, &mut snapshot).is_empty());
+    // The next command draws of its own: its lines that scroll pin its
+    // prompt's rows again.
+    feed(
+        &mut terminal,
+        "\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07make\r\n\x1b]133;C\x07",
+    );
+    for n in 1..=30 {
+        feed(&mut terminal, &format!("cc file{n}.c\r\n"));
+    }
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ make"]);
+    // The alternate screen's drawing at its top is not the primary's.
+    feed(&mut terminal, "\x1b[?1049h\x1b[H\x1b[2Jvim\x1b[?1049l");
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ make"]);
+}
+
+#[test]
+fn a_running_command_s_clear_over_an_earlier_block_at_the_screen_s_top_unpins_its_rows() {
+    let options = Options {
+        scrollback: Scrollback {
+            limit: 1 << 30,
+            budget: None,
+        },
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(40, 10, options);
+    // A short block whole at the screen's top, its prompt in sight, then a
+    // command that clears the screen and prints past its own prompt.
+    feed(&mut terminal, &command(1, "ls", 2));
+    feed(
+        &mut terminal,
+        "\x1b]133;A\x07$ \x1b]133;B\x07clear; seq 1 50\r\n\x1b]133;C\x07\x1b[H\x1b[2J",
+    );
+    for n in 1..=50 {
+        feed(&mut terminal, &format!("{n}\r\n"));
+    }
+    terminal.set_sticky_prompts(true);
+    let mut snapshot = Snapshot::default();
+    // At the screen, what it drew from the top stays in sight.
+    assert!(pinned(&mut terminal, &mut snapshot).is_empty());
+    // Scrolled up into its output, its rows pin.
+    terminal.scroll_viewport(Scroll::Up(5));
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ clear; seq 1 50"]);
+}

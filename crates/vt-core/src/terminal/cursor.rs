@@ -6,7 +6,7 @@
 //! within them. All of them end the cluster being printed, and leave no
 //! wrap pending.
 
-use super::{Cursor, Terminal};
+use super::{Cursor, MOST_STICKY_ROWS, Terminal};
 use crate::page::RowFlag;
 
 impl Terminal {
@@ -120,6 +120,43 @@ impl Terminal {
             margins.left + (to % width) as u16,
             margins.top + (to / width) as u16,
         )
+    }
+
+    /// Notes that the command that runs drew at the screen's top, as its
+    /// program, of a move of its own, put the cursor into the primary
+    /// screen's rows that a sticky header of its block's prompt covers:
+    /// rows of an earlier block's, as a `clear` comes to, or its own once
+    /// its prompt's row left the screen, as a pager comes to. Its own rows
+    /// right under its prompt, while the prompt shows, as a progress of a
+    /// few lines on a screen just cleared, are not a top that a header
+    /// would cover.
+    ///
+    /// Every cursor move of a program's comes here: most come of no
+    /// running command, or of one that drew there already, which three
+    /// flags tell before the cursor's row is read.
+    #[inline]
+    pub(super) fn note_drawing_at_top(&mut self) {
+        if self.command_running && !self.drew_at_top && !self.alternate_active {
+            self.note_running_command_s_move();
+        }
+    }
+
+    /// The rest of [`Self::note_drawing_at_top`], of a running command on
+    /// the primary screen that has not drawn at its top yet.
+    #[inline(never)]
+    fn note_running_command_s_move(&mut self) {
+        let y = self.screen().cursor.y;
+        if y >= MOST_STICKY_ROWS {
+            return;
+        }
+        let top = self.screen_top();
+        let running = self.commands.last;
+        let own_under_its_prompt = self.command_at(top + i64::from(y)).is_some_and(|command| {
+            command.id == running && command.prompt.is_some_and(|(_, row)| row >= top)
+        });
+        if !own_under_its_prompt {
+            self.drew_at_top = true;
+        }
     }
 
     /// CUP and HVP: to row `row` and column `col`, both from 0.

@@ -326,6 +326,10 @@ impl Terminal {
             b"A" | b"D" => self.command_running = false,
             _ => {}
         }
+        // Each command's drawing its own, from its output's start.
+        if matches!(kind, b"A" | b"C" | b"D") {
+            self.drew_at_top = false;
+        }
         self.zone = match kind {
             b"A" => {
                 self.take_prompt_options(fields.clone());

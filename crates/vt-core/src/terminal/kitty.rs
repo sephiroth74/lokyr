@@ -15,10 +15,14 @@ use super::Terminal;
 use super::images::{ImageFormat, MOST_PIXELS, Placing, Side, Source, base64, dimensions};
 use crate::parser::StringEnd;
 
-/// The bytes that the APC strings of a transmission's chunks keep at most,
-/// those of a string past them going, as the parser's limit of APC strings
-/// keeps them.
-const MOST_APC: usize = 64 * 1024;
+/// The bytes that an APC string keeps at most, those of a string past them
+/// going, as the parser's limit of APC strings keeps them: a whole image
+/// in one string, as `kitten icat` sends it, or a chunk of one.
+const MOST_APC: usize = 16 * 1024 * 1024;
+
+/// The capacity of the APC string's buffer that stays for the next string,
+/// so that a whole image's string leaves no buffer of its size behind.
+const KEPT_APC: usize = 64 * 1024;
 
 /// A command's keys, as its control data gives them, of the protocol's
 /// defaults.
@@ -172,7 +176,7 @@ impl Terminal {
         {
             self.graphics_command(command);
         }
-        if apc.capacity() <= MOST_APC {
+        if apc.capacity() <= KEPT_APC {
             self.graphics.apc = apc;
         }
     }
@@ -588,6 +592,27 @@ mod tests {
             replies(&mut terminal),
             "\x1b_Gi=3;EINVAL:the image has too many pixels\x1b\\"
         );
+    }
+
+    #[test]
+    fn a_whole_image_in_one_string_past_64_kib_shows() {
+        let (mut terminal, mut parser) = made();
+        // As `kitten icat` sends a PNG of 200 by 100 pixels: one string of
+        // some 130 KiB, its keys of a pixel offset that the subset leaves.
+        let mut data = png(200, 100);
+        data.extend(vec![0; 100_000]);
+        parser.advance(
+            &mut terminal,
+            &command("a=T,q=2,f=100,s=200,v=100,X=9", &data),
+        );
+        let placed: Vec<_> = shown(&mut terminal)
+            .into_iter()
+            .map(|(_, column, row, columns, rows)| (column, row, columns, rows))
+            .collect();
+        assert_eq!(placed, [(0, 0, 20, 5)]);
+        assert_eq!(replies(&mut terminal), "");
+        // The buffer of its string goes, a small one staying.
+        assert!(terminal.graphics.apc.capacity() <= KEPT_APC);
     }
 
     #[test]
