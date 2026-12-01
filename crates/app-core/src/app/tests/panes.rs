@@ -624,9 +624,18 @@ fn check_cards(fake: &Fake, app: &App, window: WindowId, padding: (u32, u32)) {
     let state = &app.windows[&window];
     let cards = &state.cards;
     assert_eq!(cards.len(), state.views.len(), "{cards:?}");
+    // Each round its grid and its padding, its header between the card's
+    // top and its grid, of the header's height where it shows one.
+    let header = (26.0 * size.scale).round() as i32;
     for (view, &(pane, room)) in state.views.iter().zip(cards) {
         assert_eq!(view.pane, pane);
-        assert_eq!(room, lokyr_ui_core::cards::room_of(view.rect, padding, 0));
+        let grid = lokyr_ui_core::cards::room_of(view.rect, padding, 0);
+        let above = grid.y - room.y;
+        assert!(above == 0 || above == header, "{room:?} {grid:?}");
+        assert_eq!(
+            (room.x, room.width, room.y + room.height as i32),
+            (grid.x, grid.width, grid.y + grid.height as i32)
+        );
     }
     let at = |pixels: u32| i32::try_from(pixels).unwrap();
     let (width, height, top) = (
@@ -818,6 +827,18 @@ fn a_tab_of_two_three_and_four_panes_shows_them_as_cards_and_of_one_or_zoomed_ed
     let tab = app.workspace.window(shown).unwrap().active_tab();
     assert!(app.workspace.zoom(tab, Some(a)));
     fake.send(&mut app, window, WindowEvent::Frame);
+    // Of no header, as the plugin renders none of a zoomed pane.
+    let top = i32::try_from(fake.window(window).unwrap().size.bar_pixels() + padding.1).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !(app.windows[&window].views.len() == 1 && app.windows[&window].views[0].rect.y == top) {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            app.windows[&window].views
+        );
+        settle(&mut fake, &mut app, window);
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
     let edge_to_edge = |fake: &Fake, app: &App| {
         let state = &app.windows[&window];
         assert!(state.cards.is_empty());

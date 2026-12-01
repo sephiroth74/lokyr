@@ -5,6 +5,9 @@ use lokyr_plugin_sdk::fake::FakeHost;
 use lokyr_plugin_sdk::host::{Layout, TabId};
 use lokyr_plugin_sdk::message::{Effect, Request};
 
+use lokyr_plugin_sdk::ui::UiEvent;
+use lokyr_plugin_sdk::view::{Key, Kind as NodeKind, UiEventKind};
+
 use super::*;
 use crate::geometry::Towards;
 
@@ -14,10 +17,39 @@ const NAME: &str = "lokyr/splits";
 /// The tab of the tests.
 const TAB: TabId = TabId(1);
 
+/// The app's commands that a card's More menu runs, of their capabilities.
+fn app_commands() -> Vec<Command> {
+    [
+        (FLOAT_PANE, "Float Pane", vec![Capability::WorkspaceWrite]),
+        (
+            LEAVE_BROADCAST,
+            "Leave Broadcast",
+            vec![Capability::WorkspaceWrite, Capability::PtyWrite],
+        ),
+        (
+            JOIN_BROADCAST,
+            "Join Broadcast",
+            vec![Capability::WorkspaceWrite, Capability::PtyWrite],
+        ),
+    ]
+    .into_iter()
+    .map(|(name, title, capabilities)| Command {
+        name: name.to_owned(),
+        title: title.to_owned(),
+        category: Category::Panes,
+        capabilities,
+        params: Vec::new(),
+        when: None,
+    })
+    .collect()
+}
+
 /// A host of one window of one tab of pane 1, which has the keyboard, and
 /// the plugin, activated.
 fn host() -> (FakeHost, Splits) {
-    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    let mut host = FakeHost::new(NAME)
+        .with_manifest(crate::MANIFEST)
+        .with_commands(app_commands());
     host.pane(PaneId(1)).tab = TAB;
     host.focus(Some(PaneId(1)));
     let mut plugin = Splits::default();
@@ -531,9 +563,8 @@ fn each_pane_of_a_tab_of_splits_shows_its_title_while_the_config_asks() {
     let header = |host: &mut FakeHost, plugin: &mut Splits, pane| {
         host.render(plugin, &ViewId::PaneHeader(pane))
     };
-    // None by default, nor of cards, whose header is their own.
-    assert_eq!(header(&mut host, &mut plugin, first), None);
-    host.set_config(config(&[("pane-titles", Data::Boolean(true))]));
+    // Of the plain look, none by default.
+    host.set_config(config(&[("look", Data::Text("plain".to_owned()))]));
     host.deliver(&mut plugin).unwrap();
     assert_eq!(header(&mut host, &mut plugin, first), None);
     host.set_config(config(&[
@@ -580,6 +611,214 @@ fn each_pane_of_a_tab_of_splits_shows_its_title_while_the_config_asks() {
     ]));
     single.deliver(&mut plugin).unwrap();
     assert_eq!(header(&mut single, &mut plugin, PaneId(1)), None);
+}
+
+/// A click on the node of `key` of `view`.
+fn click(view: lokyr_plugin_sdk::ui::ViewId, key: &str) -> UiEvent {
+    UiEvent {
+        view,
+        key: Key::from(key),
+        kind: UiEventKind::Click,
+    }
+}
+
+#[test]
+fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
+    use lokyr_plugin_sdk::ui::ViewId;
+    let (mut host, mut plugin, [first, second, third]) = three();
+    host.set_session_folders(lokyr_plugin_sdk::host::SessionFolders {
+        home: Some("/Users/me".to_owned()),
+        ..Default::default()
+    });
+    let pane = host.pane(first);
+    pane.title = Some("Review the charts".to_owned());
+    pane.program = Some("claude".to_owned());
+    pane.directory = Some("/Users/me/src/rust/lokyr".to_owned());
+    host.pane(second).program = Some("cargo".to_owned());
+    let header = |host: &mut FakeHost, plugin: &mut Splits, pane| {
+        host.render(plugin, &ViewId::PaneHeader(pane))
+    };
+    let texts = HeaderTexts::default();
+    // The first's title of its program's, its folder shortened, of no
+    // buttons as the third has the keyboard; the second's of its program's
+    // name, of no folder.
+    assert_eq!(
+        header(&mut host, &mut plugin, first),
+        Some(card_header(
+            &CardTitle {
+                icon: "terminal".to_owned(),
+                title: "Review the charts".to_owned(),
+                folder: Some("~/…/lokyr".to_owned()),
+            },
+            false,
+            &texts
+        ))
+    );
+    let second_title = CardTitle {
+        icon: "terminal".to_owned(),
+        title: "cargo".to_owned(),
+        folder: None,
+    };
+    assert_eq!(
+        header(&mut host, &mut plugin, second),
+        Some(card_header(&second_title, false, &texts))
+    );
+    // The third's, of the keyboard: of its buttons, each of its tooltip and
+    // its label.
+    let shown = header(&mut host, &mut plugin, third).unwrap();
+    let buttons: Vec<(String, Option<String>, Option<String>)> = shown.children[1..]
+        .iter()
+        .map(|button| {
+            (
+                button.key.as_ref().unwrap().0.clone(),
+                button.tooltip.clone(),
+                button.label.clone(),
+            )
+        })
+        .collect();
+    let wanted = [
+        ("split-right", "Split Right"),
+        ("split-down", "Split Down"),
+        ("zoom", "Zoom Pane"),
+        ("more", "More"),
+        ("close", "Close Pane"),
+    ];
+    assert_eq!(buttons.len(), wanted.len());
+    for ((key, tooltip, label), (want, text)) in buttons.iter().zip(wanted) {
+        assert_eq!(key, want);
+        assert_eq!(tooltip.as_deref(), Some(text));
+        assert_eq!(label.as_deref(), Some(text));
+    }
+    // A click on the second's header gives it the keyboard.
+    host.take_done();
+    host.ui_event(&mut plugin, &click(ViewId::PaneHeader(second), "header"))
+        .unwrap();
+    assert!(host.take_done().contains(&Request::FocusPane(second)));
+    // A tab of one pane, or a zoomed one, has none.
+    let (mut single, mut plugin) = self::host();
+    assert_eq!(header(&mut single, &mut plugin, PaneId(1)), None);
+    let (mut zoomed, mut plugin, [first, ..]) = three();
+    run(&mut zoomed, &mut plugin, ZOOM, Args::new());
+    assert_eq!(header(&mut zoomed, &mut plugin, first), None);
+}
+
+#[test]
+fn a_card_s_buttons_act_on_its_pane_and_more_lists_its_other_actions() {
+    use lokyr_plugin_sdk::ui::{PanelId, ViewId};
+    let (mut host, mut plugin, [_, second, third]) = three();
+    let header = ViewId::PaneHeader(third);
+    let press = |host: &mut FakeHost, plugin: &mut Splits, view: &ViewId, key: &str| {
+        host.take_done();
+        host.ui_event(plugin, &click(view.clone(), key)).unwrap();
+        host.take_done()
+    };
+    // Split Right and Down split it, the new pane of the keyboard.
+    let done = press(&mut host, &mut plugin, &header, "split-right");
+    assert!(done.iter().any(|request| matches!(request,
+        Request::Split { pane, direction: Lie::Horizontal, side: Side::Second, .. } if *pane == third)), "{done:?}");
+    let fourth = focused(&mut host, &mut plugin);
+    let done = press(
+        &mut host,
+        &mut plugin,
+        &ViewId::PaneHeader(fourth),
+        "split-down",
+    );
+    assert!(done.iter().any(|request| matches!(request,
+        Request::Split { pane, direction: Lie::Vertical, side: Side::Second, .. } if *pane == fourth)), "{done:?}");
+    // Zoom takes the tab's room; Close asks before it closes.
+    let done = press(&mut host, &mut plugin, &header, "zoom");
+    assert!(done.contains(&Request::Zoom {
+        tab: TAB,
+        pane: Some(third)
+    }));
+    run(&mut host, &mut plugin, ZOOM, Args::new());
+    let done = press(&mut host, &mut plugin, &header, "close");
+    assert!(
+        done.contains(&Request::ClosePane {
+            pane: third,
+            ask: true
+        }),
+        "{done:?}"
+    );
+    // More opens its menu under its button: the splits left and up, the
+    // moves out, the float; the broadcast's leave while its window
+    // broadcasts, join once it is left out.
+    let menu = ViewId::Panel(PanelId::from(MENU));
+    // The second's header, given the keyboard by a click, of its buttons.
+    press(
+        &mut host,
+        &mut plugin,
+        &ViewId::PaneHeader(second),
+        "header",
+    );
+    host.render(&mut plugin, &ViewId::PaneHeader(second));
+    let done = press(&mut host, &mut plugin, &ViewId::PaneHeader(second), "more");
+    assert!(
+        done.iter().any(|request| matches!(request,
+        Request::OpenPanel { id, .. } if *id == PanelId::from(MENU))),
+        "{done:?}"
+    );
+    let keys = |host: &mut FakeHost, plugin: &mut Splits| -> Vec<(String, bool)> {
+        host.render(plugin, &menu)
+            .unwrap()
+            .children
+            .iter()
+            .filter_map(|item| match &item.kind {
+                NodeKind::Button(button) => Some((item.key.as_ref()?.0.clone(), button.disabled)),
+                _ => None,
+            })
+            .collect()
+    };
+    let items = keys(&mut host, &mut plugin);
+    assert_eq!(
+        items
+            .iter()
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "split-left",
+            "split-up",
+            "move-to-tab",
+            "move-to-window",
+            "float"
+        ]
+    );
+    assert!(items.iter().all(|(_, disabled)| !disabled));
+    // Its items: a split left of the pane, the app's float run with the
+    // pane of the keyboard.
+    let done = press(&mut host, &mut plugin, &menu, "split-left");
+    assert!(done.iter().any(|request| matches!(request,
+        Request::Split { pane, direction: Lie::Horizontal, side: Side::First, .. } if *pane == second)), "{done:?}");
+    assert!(done.contains(&Request::ClosePanel(PanelId::from(MENU))));
+    press(&mut host, &mut plugin, &ViewId::PaneHeader(second), "more");
+    let done = press(&mut host, &mut plugin, &menu, "float");
+    assert!(done.contains(&Request::FocusPane(second)), "{done:?}");
+    assert!(
+        done.contains(&Request::RunCommand {
+            name: "pane.float".to_owned(),
+            args: Args::new()
+        }),
+        "{done:?}"
+    );
+    // While its window broadcasts, the leave last, which runs the app's.
+    host.set_broadcast(
+        lokyr_plugin_sdk::host::WindowId(1),
+        lokyr_plugin_sdk::host::BroadcastTo::Tab,
+    );
+    press(&mut host, &mut plugin, &ViewId::PaneHeader(second), "more");
+    let items = keys(&mut host, &mut plugin);
+    assert_eq!(
+        items.last().map(|(key, _)| key.as_str()),
+        Some("leave-broadcast")
+    );
+    let done = press(&mut host, &mut plugin, &menu, "leave-broadcast");
+    assert!(
+        done.contains(&Request::RunCommand {
+            name: "pane.leave-broadcast".to_owned(),
+            args: Args::new()
+        }),
+        "{done:?}"
+    );
 }
 
 #[test]

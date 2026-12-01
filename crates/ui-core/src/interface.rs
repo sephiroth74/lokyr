@@ -215,6 +215,7 @@ const ICONS: &[(&str, char)] = &[
     ("regex", '\u{eb38}'),
     ("replace", '\u{eb3d}'),
     ("rocket", '\u{eb44}'),
+    ("screen-full", '\u{eb4c}'),
     ("search", '\u{ea6d}'),
     ("settings", '\u{eb51}'),
     ("sparkle", '\u{ec10}'),

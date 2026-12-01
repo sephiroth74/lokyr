@@ -7,6 +7,7 @@ A tab of several panes, side by side and one above another: the commands that sp
 ## The panes
 
 - **Each pane is a card** of rounded corners in a tab of more than one, the window's background between the cards; `look = "plain"` shows them edge to edge, a line between two, as before. A tab of one pane, and a zoomed pane, fill the window either way. · not released yet
+- **A card's header** shows its program's icon, its title in bold, the program's own title or else its name, and its folder after it, such as `~/…/lokyr`. The card that has the keyboard has buttons at the header's right: Split Right, Split Down, Zoom, More and Close. More lists the pane's other actions: Split Left and Split Up, Move Pane to New Tab and to New Window, Float Pane, and Leave or Join Broadcast while the window broadcasts. A click on another card's header gives it the keyboard. · not released yet
 - **The dividers** between panes move with a drag, the gap between two cards or the line between two plain panes; a double click shares the room half and half again.
 - **The pane that has the keyboard** stands out: the others fade a little toward their background, as `dim-inactive` says.
 - **A new pane** starts its shell in the folder of the pane that it splits, as the shell tells it.
@@ -71,4 +72,4 @@ The splits' commands go, with their keys, and the panes no longer fade or show t
 
 ## Permissions
 
-It reads the tabs' layouts, and changes them, as the plugin API lets every plugin; its manifest asks to read the processes, `process-read`, for the panes' folders and programs in their titles.
+It reads the tabs' layouts, and changes them, as the plugin API lets every plugin; its manifest asks to read the processes, `process-read`, for the panes' folders and programs in their titles, and to write to the panes, `pty-write`, for a card's More menu, whose Leave and Join Broadcast change where the typed input goes.

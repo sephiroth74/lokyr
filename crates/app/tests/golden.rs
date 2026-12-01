@@ -1938,6 +1938,65 @@ fn panes_headers_draw_as_their_golden_images() {
 }
 
 #[test]
+fn cards_headers_draw_as_their_golden_images() {
+    use lokyr_splits::{CardTitle, HeaderTexts, card_header};
+    let texts = HeaderTexts::default();
+    let title = |title: &str, folder: Option<&str>| CardTitle {
+        icon: "terminal".to_owned(),
+        title: title.to_owned(),
+        folder: folder.map(str::to_owned),
+    };
+    // Of keys of its own, as each header is a tree of its own in the app.
+    fn rekeyed(mut node: Node, at: usize) -> Node {
+        node.key = node
+            .key
+            .map(|key| lokyr_plugin_sdk::view::Key::from(format!("{at}-{}", key.0).as_str()));
+        node.children = node
+            .children
+            .into_iter()
+            .map(|child| rekeyed(child, at))
+            .collect();
+        node
+    }
+    // The card that has the keyboard, of its buttons; another's; one of a
+    // title too long for its room, cut of an ellipsis; one of a folder
+    // alone.
+    let root = Node::container(
+        [
+            card_header(&title("Review the charts", Some("~/…/lokyr")), true, &texts),
+            card_header(&title("cargo test", Some("lokyr")), false, &texts),
+            card_header(
+                &title(
+                    "A title much too long for the room of its card's header",
+                    Some("~/src"),
+                ),
+                true,
+                &texts,
+            ),
+            card_header(&title("", Some("~")), false, &texts),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(at, header)| rekeyed(header, at))
+        .collect(),
+    )
+    .layout(Box {
+        direction: Direction::Column,
+        width: Length::Points(360.0),
+        gap: 8.0,
+        padding: Edges::all(8.0),
+        ..Box::default()
+    });
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_tree("card-headers", &root, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
 fn the_find_bar_draws_as_its_golden_images() {
     use lokyr_search_plugin::{BarTexts, BarView, Options, find_bar};
     // Of no option, of no result, its field's placeholder showing; then

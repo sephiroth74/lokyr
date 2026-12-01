@@ -26,3 +26,10 @@ menu-select-down = Select Pane Below
 # the Shell menu's, and of the Shell menu's of the splits.
 menu-pane = Pane
 menu-split = Split
+# The items of a card's More menu that run the app's commands.
+menu-float = Float Pane
+menu-leave-broadcast = Leave Broadcast
+menu-join-broadcast = Join Broadcast
+# The tooltip and VoiceOver's label of a card's header's button that opens
+# its More menu.
+header-more = More

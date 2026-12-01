@@ -22,3 +22,7 @@ menu-select-up = Seleziona pannello sopra
 menu-select-down = Seleziona pannello sotto
 menu-pane = Pannello
 menu-split = Dividi
+menu-float = Rendi flottante il pannello
+menu-leave-broadcast = Esci dalla trasmissione
+menu-join-broadcast = Unisciti alla trasmissione
+header-more = Altro
