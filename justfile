@@ -13,7 +13,7 @@ set dotenv-path := "private/lokyr.env"
 
 # The nightly toolchain that cargo-fuzz needs, pinned like the main one:
 # bump it in a dedicated commit.
-fuzz_toolchain := "nightly-2026-10-12"
+fuzz_toolchain := "nightly-2026-11-30"
 
 # The commit of esctest2 (https://github.com/ThomasDickey/esctest2) that
 # `just esctest` runs: bump it in a dedicated commit.
