@@ -17,9 +17,7 @@
 #include <algorithm>
 #include <string>
 
-LUAU_FASTFLAG(LuauIntegerType2)
-LUAU_FASTFLAG(DebugLuauParseExactTables)
-LUAU_FASTFLAG(DebugLuauExactTableTypes)
+
 LUAU_FASTFLAGVARIABLE(LuauBetterInferredGenericNames)
 
 /*
@@ -42,7 +40,6 @@ LUAU_FASTFLAGVARIABLE(LuauBetterInferredGenericNames)
  */
 LUAU_FASTINTVARIABLE(DebugLuauVerboseTypeNames, 0)
 LUAU_FASTFLAGVARIABLE(DebugLuauToStringNoLexicalSort)
-LUAU_FASTFLAGVARIABLE(LuauBetterMetatableStringification)
 
 namespace Luau
 {
@@ -217,9 +214,7 @@ struct StringifierState
         if (!n.empty())
             return n;
 
-        const bool isForGeneric = FFlag::LuauBetterInferredGenericNames
-            ? nullptr != get<GenericType>(follow(ty))
-            : false;
+        const bool isForGeneric = FFlag::LuauBetterInferredGenericNames ? nullptr != get<GenericType>(follow(ty)) : false;
 
         for (int count = 0; count < 256; ++count)
         {
@@ -244,10 +239,7 @@ struct StringifierState
         if (!n.empty())
             return n;
 
-        const bool isForGeneric =
-            FFlag::LuauBetterInferredGenericNames
-            ? nullptr != get<GenericTypePack>(follow(ty))
-            : false;
+        const bool isForGeneric = FFlag::LuauBetterInferredGenericNames ? nullptr != get<GenericTypePack>(follow(ty)) : false;
 
         for (int count = 0; count < 256; ++count)
         {
@@ -661,13 +653,6 @@ struct TypeStringifier
         case PrimitiveType::Table:
             state.emit("table");
             return;
-        case PrimitiveType::Integer:
-            if (FFlag::LuauIntegerType2)
-            {
-                state.emit("integer");
-                return;
-            }
-            [[fallthrough]];
         default:
             LUAU_ASSERT(!"Unknown primitive type");
             throw InternalCompilerError("Unknown primitive type " + std::to_string(ptv.type));
@@ -834,10 +819,6 @@ struct TypeStringifier
             openbrace = "{+";
             closedbrace = "+}";
             break;
-        case TableState::Exact:
-            openbrace = "{";
-            closedbrace = "}";
-            break;
         }
 
         // If this appears to be an array, we want to stringify it using the {T} syntax.
@@ -848,8 +829,6 @@ struct TypeStringifier
                 state.emit("read ");
             stringify(ttv.indexer->indexResultType);
 
-            if (FFlag::DebugLuauExactTableTypes && ttv.state == TableState::Sealed)
-                state.emit(", ...");
             state.emit("}");
 
             state.unsee(&ttv);
@@ -900,36 +879,11 @@ struct TypeStringifier
             ++index;
         }
 
-        if (FFlag::DebugLuauParseExactTables && FFlag::DebugLuauExactTableTypes)
-        {
-            if (ttv.state == TableState::Sealed)
-            {
-                if (comma)
-                {
-                    state.emit(",");
-                    state.newline();
-                }
-                else
-                    state.emit(" ");
-                state.emit("...");
-            }
-        }
-
         state.dedent();
-        if (FFlag::DebugLuauParseExactTables && FFlag::DebugLuauExactTableTypes)
-        {
-            if (comma)
-                state.newline();
-            else
-                state.emit(" ");
-        }
+        if (comma)
+            state.newline();
         else
-        {
-            if (comma)
-                state.newline();
-            else
-                state.emit("  ");
-        }
+            state.emit("  ");
         state.emit(closedbrace);
 
         state.unsee(&ttv);
@@ -937,33 +891,18 @@ struct TypeStringifier
 
     void operator()(TypeId ty, const MetatableType& mtv)
     {
-        if (!FFlag::LuauBetterMetatableStringification)
-            state.result.invalid = true;
-
         if (!state.exhaustive && mtv.syntheticName)
         {
             state.emitAndRecordSpan(*mtv.syntheticName, ty);
             return;
         }
 
-        if (FFlag::LuauBetterMetatableStringification)
-        {
-            state.emit("setmetatable<");
-            stringify(mtv.table);
-            state.emit(",");
-            state.newline();
-            stringify(mtv.metatable);
-            state.emit(">");
-        }
-        else
-        {
-            state.emit("{ @metatable ");
-            stringify(mtv.metatable);
-            state.emit(",");
-            state.newline();
-            stringify(mtv.table);
-            state.emit(" }");
-        }
+        state.emit("setmetatable<");
+        stringify(mtv.table);
+        state.emit(",");
+        state.newline();
+        stringify(mtv.metatable);
+        state.emit(">");
     }
 
     void operator()(TypeId ty, const ExternType& etv)
@@ -2113,7 +2052,7 @@ std::string toString(const Constraint& constraint, ToStringOptions& opts)
         }
         else if constexpr (std::is_same_v<T, HasPropConstraint>)
         {
-            std::string s = tos(c.resultType) + " ~ hasProp " + tos(c.subjectType) + ", \"" + c.prop + "\" ctx=" + std::to_string(int(c.context));
+            std::string s = tos(c.resultType) + " ~ hasProp " + tos(c.subjectType) + ", \"" + c.prop + "\" ";
             if (c.inConditional)
                 s += " (inConditional)";
             return s;

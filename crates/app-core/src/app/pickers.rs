@@ -342,8 +342,7 @@ impl<B: Backend> App<B> {
     pub(super) fn set_font(&mut self, platform: &mut dyn Platform, family: &str) {
         let lacking = B::fonts()
             .family(family)
-            .map(|faces| styles_within(&self.config.font, &faces).1)
-            .unwrap_or_default();
+            .map_or_default(|faces| styles_within(&self.config.font, &faces).1);
         let written = match &self.config_file {
             Some(file) => {
                 config::set_string_hiding(&file.path, "font", ("family", family), &lacking)
@@ -366,8 +365,7 @@ impl<B: Backend> App<B> {
         let default = fonts.default_family();
         let lacking = fonts
             .family(&default)
-            .map(|faces| styles_within(&self.config.font, &faces).1)
-            .unwrap_or_default();
+            .map_or_default(|faces| styles_within(&self.config.font, &faces).1);
         let written = match &self.config_file {
             Some(file) => config::unset_hiding(&file.path, "font", "family", &lacking)
                 .map_err(|error| error.to_string()),

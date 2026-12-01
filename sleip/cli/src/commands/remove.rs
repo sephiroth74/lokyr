@@ -111,8 +111,7 @@ fn needs(lock: &Lock, from: &str) -> BTreeSet<String> {
         lock,
         lock.packages
             .get(from)
-            .map(|locked| locked.dependencies.keys().cloned().collect())
-            .unwrap_or_default(),
+            .map_or_default(|locked| locked.dependencies.keys().cloned().collect()),
     )
 }
 

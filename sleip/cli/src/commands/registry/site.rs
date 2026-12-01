@@ -115,9 +115,8 @@ fn published(
         let commit = file
             .as_ref()
             .and_then(|file| file.version(&shown.vers))
-            .map(|release| release.commit.clone())
-            .unwrap_or_default();
-        let repository = file.map(|file| file.repository).unwrap_or_default();
+            .map_or_default(|release| release.commit.clone());
+        let repository = file.map_or_default(|file| file.repository);
         published.push(Published {
             owner: owner.to_owned(),
             name: name.to_owned(),

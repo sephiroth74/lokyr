@@ -10,7 +10,6 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-lokyr-pkg-model.workspace = true
 pubgrub.workspace = true
 semver.workspace = true
 

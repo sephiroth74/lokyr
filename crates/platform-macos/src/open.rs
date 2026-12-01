@@ -37,8 +37,7 @@ static FAILED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 pub(crate) fn take_failed() -> Vec<(String, String)> {
     FAILED
         .lock()
-        .map(|mut failed| std::mem::take(&mut *failed))
-        .unwrap_or_default()
+        .map_or_default(|mut failed| std::mem::take(&mut *failed))
 }
 
 /// How many aliases a path can lead through, each to the next.

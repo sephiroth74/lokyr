@@ -241,10 +241,7 @@ fn map_of(node: &Ordered) -> Option<SettingKind> {
         return None;
     }
     let entry = node.get("additionalProperties")?;
-    let required = entry
-        .get("required")
-        .map(Ordered::items)
-        .unwrap_or_default();
+    let required = entry.get("required").map_or_default(Ordered::items);
     let fields = entry
         .properties()?
         .iter()
@@ -274,8 +271,7 @@ fn map_of(node: &Ordered) -> Option<SettingKind> {
 
 /// The texts of a list of `node`, none of another.
 fn texts(node: Option<&Ordered>) -> Vec<String> {
-    node.map(Ordered::items)
-        .unwrap_or_default()
+    node.map_or_default(Ordered::items)
         .iter()
         .filter_map(Ordered::text)
         .map(str::to_owned)
@@ -288,8 +284,7 @@ fn first_paragraph(text: &str) -> String {
     text.split("\n\n")
         .map(str::trim)
         .find(|paragraph| !paragraph.is_empty() && !paragraph.starts_with('<'))
-        .map(|paragraph| paragraph.lines().collect::<Vec<_>>().join(" "))
-        .unwrap_or_default()
+        .map_or_default(|paragraph| paragraph.lines().collect::<Vec<_>>().join(" "))
 }
 
 /// `value` as plain data.

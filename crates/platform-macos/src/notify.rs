@@ -30,8 +30,7 @@ static CLICKED: Mutex<Vec<(WindowId, u64)>> = Mutex::new(Vec::new());
 pub(crate) fn take_clicked() -> Vec<(WindowId, u64)> {
     CLICKED
         .lock()
-        .map(|mut clicked| std::mem::take(&mut *clicked))
-        .unwrap_or_default()
+        .map_or_default(|mut clicked| std::mem::take(&mut *clicked))
 }
 
 /// The window that the notification of `identifier` is for, and the app's

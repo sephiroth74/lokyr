@@ -114,8 +114,7 @@ fn thread_name() -> String {
         };
         if told == 0 {
             let name = std::ffi::CStr::from_bytes_until_nul(&name)
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|name| name.to_string_lossy().into_owned());
             return if name.is_empty() {
                 "main".to_owned()
             } else {

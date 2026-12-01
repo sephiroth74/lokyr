@@ -630,8 +630,7 @@ fn card_icon(app: &App, window: WindowId) -> Option<(String, String)> {
             let color = tree
                 .style(node)
                 .and_then(|style| style.color.clone())
-                .map(|token| token.0)
-                .unwrap_or_default();
+                .map_or_default(|token| token.0);
             return Some((icon.clone(), color));
         }
         left.extend(tree.children(node).iter().rev().copied());

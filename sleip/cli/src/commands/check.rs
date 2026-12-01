@@ -266,13 +266,11 @@ fn check_catalogs(folder: &Path, manifest: &Manifest, findings: &mut Findings) {
     let locales = folder.join("locales");
     let mut english = String::new();
     let mut languages: Vec<_> = std::fs::read_dir(&locales)
-        .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
-        .unwrap_or_default();
+        .map_or_default(|entries| entries.flatten().map(|entry| entry.path()).collect());
     languages.sort();
     for language in languages.iter().filter(|path| path.is_dir()) {
         let mut catalogs: Vec<_> = std::fs::read_dir(language)
-            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
-            .unwrap_or_default();
+            .map_or_default(|entries| entries.flatten().map(|entry| entry.path()).collect());
         catalogs.sort();
         for catalog in catalogs
             .iter()

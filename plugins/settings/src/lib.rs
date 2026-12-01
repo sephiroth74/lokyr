@@ -1412,7 +1412,7 @@ impl SettingsPage {
                 continue;
             };
             let text = typed.text.as_str();
-            let now = setting.value.as_ref().map(plain).unwrap_or_default();
+            let now = setting.value.as_ref().map_or_default(plain);
             let Ok(Some(value)) = value_of(cx, &setting.kind, text) else {
                 continue;
             };
@@ -1497,7 +1497,7 @@ impl SettingsPage {
             };
             // Once of a value: none of the value in force.
             let text = typed.text.trim();
-            let now = setting.value.as_ref().map(plain).unwrap_or_default();
+            let now = setting.value.as_ref().map_or_default(plain);
             if text == now || (text.is_empty() && setting.value == setting.default) {
                 if self.refused.remove(&name).is_some() {
                     self.render_page(cx)?;
@@ -3084,10 +3084,8 @@ fn control(
             }
         }
         SettingKind::Number { .. } => {
-            let text = typed.map_or_else(
-                || key.value.as_ref().map(plain).unwrap_or_default(),
-                str::to_owned,
-            );
+            let text =
+                typed.map_or_else(|| key.value.as_ref().map_or_default(plain), str::to_owned);
             Node::field(message(cx, "setting-unset", &[]))
                 .key(format!("{FIELD}{name}").as_str())
                 .label(name.clone())
@@ -3100,10 +3098,8 @@ fn control(
                 })
         }
         SettingKind::Text { examples, .. } => {
-            let text = typed.map_or_else(
-                || key.value.as_ref().map(plain).unwrap_or_default(),
-                str::to_owned,
-            );
+            let text =
+                typed.map_or_else(|| key.value.as_ref().map_or_default(plain), str::to_owned);
             let placeholder = examples
                 .first()
                 .cloned()
@@ -3548,11 +3544,9 @@ fn adding_tree(
             ..Layout::default()
         })
     };
-    let shown = adding
-        .keys
-        .as_deref()
-        .map(|keys| lokyr_plugin_sdk::keys::macos_text(keys).unwrap_or_else(|| keys.to_owned()))
-        .unwrap_or_default();
+    let shown = adding.keys.as_deref().map_or_default(|keys| {
+        lokyr_plugin_sdk::keys::macos_text(keys).unwrap_or_else(|| keys.to_owned())
+    });
     let recorder = Node::field(message(cx, "binding-press", &[]))
         .key(RECORDER)
         .label(message(cx, "binding-keys", &[]))

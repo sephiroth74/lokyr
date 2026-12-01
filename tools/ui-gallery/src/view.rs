@@ -855,8 +855,7 @@ impl View {
         self.captured = None;
         let events = self
             .surface_mut(panel)
-            .map(|surface| surface.released(local, (button, clicks), Instant::now()))
-            .unwrap_or_default();
+            .map_or_default(|surface| surface.released(local, (button, clicks), Instant::now()));
         self.apply(events);
     }
 
@@ -867,8 +866,7 @@ impl View {
         let local = self.local(panel, at);
         let events = self
             .surface_mut(panel)
-            .map(|surface| surface.scrolled(local, delta, Instant::now()))
-            .unwrap_or_default();
+            .map_or_default(|surface| surface.scrolled(local, delta, Instant::now()));
         self.apply(events);
     }
 

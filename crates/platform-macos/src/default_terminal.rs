@@ -264,8 +264,7 @@ fn next() -> bool {
 pub(crate) fn take_answers(shared: &Shared) {
     let answers = ANSWERS
         .lock()
-        .map(|mut answers| std::mem::take(&mut *answers))
-        .unwrap_or_default();
+        .map_or_default(|mut answers| std::mem::take(&mut *answers));
     if answers.is_empty() {
         return;
     }

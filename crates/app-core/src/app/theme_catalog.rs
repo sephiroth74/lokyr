@@ -417,9 +417,8 @@ fn read(places: &Places, parts: &mpsc::Sender<Part>, waker: &Waker) {
         (places.held.as_deref(), ThemeOrigin::Held),
     ];
     for (directory, origin) in sources {
-        for theme in directory
-            .map(|directory| super::pickers::themes_in(directory, origin))
-            .unwrap_or_default()
+        for theme in
+            directory.map_or_default(|directory| super::pickers::themes_in(directory, origin))
         {
             if !listed.iter().any(|known| known.name == theme.name) {
                 listed.push(theme);

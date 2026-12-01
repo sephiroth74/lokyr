@@ -754,11 +754,7 @@ impl Terminal {
                     0 => "\x1b]133;A\x1b\\".to_owned(),
                     1 => "\x1b]133;B\x1b\\".to_owned(),
                     2 => {
-                        let mut bytes = marked
-                            .folder
-                            .as_deref()
-                            .map(told_folder)
-                            .unwrap_or_default();
+                        let mut bytes = marked.folder.as_deref().map_or_default(told_folder);
                         bytes.push_str("\x1b]133;C");
                         if let Some(line) = &marked.line {
                             bytes.push_str(";cmdline_url=");

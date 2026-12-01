@@ -2513,8 +2513,7 @@ impl<B: Backend> App<B> {
         let gpu = self
             .drawing
             .as_mut()
-            .map(|drawing| drawing.renderer.take_gpu_times())
-            .unwrap_or_default();
+            .map_or_default(|drawing| drawing.renderer.take_gpu_times());
         let windows: Vec<WindowId> = self.windows.keys().copied().collect();
         let Some(shown) = &mut self.performance else {
             return;
@@ -3331,8 +3330,7 @@ impl<B: Backend> App<B> {
             .get(&window)
             .and_then(|state| self.workspace.window(state.window))
             .and_then(|shown| self.workspace.tab(shown.active_tab()))
-            .map(lokyr_kernel::workspace::Tab::panes)
-            .unwrap_or_default()
+            .map_or_default(lokyr_kernel::workspace::Tab::panes)
             .into_iter()
             .filter(|&pane| Some(pane) != now)
             .collect();
@@ -3920,12 +3918,9 @@ impl<B: Backend> App<B> {
         let (config_file, held_themes) = (&self.config_file, &self.held_themes);
         // The layouts of the config's folder, read as the switcher opens.
         let layouts = || {
-            config_file
-                .as_ref()
-                .map(|file| {
-                    lokyr_kernel::layouts::names(&lokyr_kernel::layouts::folder(&file.path))
-                })
-                .unwrap_or_default()
+            config_file.as_ref().map_or_default(|file| {
+                lokyr_kernel::layouts::names(&lokyr_kernel::layouts::folder(&file.path))
+            })
         };
         let catalog = &self.theme_catalog;
         let (appearance, theme_config) = (platform.appearance(), &self.config.theme);

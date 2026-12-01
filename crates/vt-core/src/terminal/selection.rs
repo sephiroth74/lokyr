@@ -925,9 +925,9 @@ impl Terminal {
         }
         view.iter()
             .map(|&shown| match shown {
-                ViewRow::Row(index) => row_at(rows, index)
-                    .map(|row| cells_of(row, 0..row.cols()))
-                    .unwrap_or_default(),
+                ViewRow::Row(index) => {
+                    row_at(rows, index).map_or_default(|row| cells_of(row, 0..row.cols()))
+                }
                 ViewRow::Folded { .. } | ViewRow::Past => RowCells::default(),
             })
             .collect()

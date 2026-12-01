@@ -42,15 +42,13 @@ LUAU_FASTINT(LuauTypeInferIterationLimit)
 LUAU_FASTINT(LuauTypeInferRecursionLimit)
 LUAU_FASTINT(LuauTarjanChildLimit)
 
-LUAU_FASTFLAGVARIABLE(LuauKnowsTheDataModel3)
-LUAU_FASTFLAG(LuauSolverV2)
+LUAU_FASTFLAGVARIABLE(LuauKnowsTheDataModel4)
 LUAU_FASTFLAGVARIABLE(DebugLuauLogSolverToJson)
 LUAU_FASTFLAGVARIABLE(DebugLuauLogSolverToJsonFile)
 LUAU_FASTFLAGVARIABLE(DebugLuauForbidInternalTypes)
 LUAU_FASTFLAGVARIABLE(DebugLuauForceStrictMode)
 LUAU_FASTFLAGVARIABLE(DebugLuauForceNonStrictMode)
 LUAU_FASTFLAGVARIABLE(DebugLuauAlwaysShowConstraintSolvingIncomplete)
-LUAU_FASTFLAG(LuauStrictVisitInstantiatedType)
 LUAU_FASTFLAG(LuauExportValueSyntax)
 LUAU_FASTFLAGVARIABLE(LuauExportValueTypecheck)
 LUAU_FLAGVERSION(LuauExportValueTypecheck, 2)
@@ -468,19 +466,6 @@ Frontend::Frontend(SolverMode mode, FileResolver* fileResolver, ConfigResolver* 
     , globalsForAutocomplete(builtinTypes, getLuauSolverMode())
     , configResolver(configResolver)
     , options(std::move(options))
-{
-}
-
-Frontend::Frontend(FileResolver* fileResolver, ConfigResolver* configResolver, const FrontendOptions& options)
-    : useNewLuauSolver(FFlag::LuauSolverV2 ? SolverMode::New : SolverMode::Old)
-    , builtinTypes(NotNull{&builtinTypes_})
-    , fileResolver(fileResolver)
-    , moduleResolver(this)
-    , moduleResolverForAutocomplete(this)
-    , globals(builtinTypes, getLuauSolverMode())
-    , globalsForAutocomplete(builtinTypes, getLuauSolverMode())
-    , configResolver(configResolver)
-    , options(options)
 {
 }
 
@@ -1475,6 +1460,7 @@ void Frontend::checkSCCBuildQueueItem(BuildQueueItem& item)
 
     TypeCheckLimits typeCheckLimits = makeTypeCheckLimits(item.options);
 
+    InternalErrorReporter iceHandler{onInternalError};
     UnifierSharedState unifierState{NotNull{&iceHandler}};
     unifierState.counters.recursionLimit = FInt::LuauTypeInferRecursionLimit;
     unifierState.counters.iterationLimit = typeCheckLimits.unifierIterationLimit.value_or(FInt::LuauTypeInferIterationLimit);
@@ -1671,6 +1657,8 @@ void Frontend::checkSCCBuildQueueItem(BuildQueueItem& item)
 
         module->scopes = std::move(cgData[i].cgScopes);
         module->type = sourceModule.type;
+
+        iceHandler.moduleName = sourceModule.name;
 
         if (module->timeout || module->cancelled)
         {
@@ -1918,11 +1906,8 @@ void Frontend::checkBuildQueueItem(BuildQueueItem& item)
         module->astForInNextTypes.clear();
         module->astResolvedTypes.clear();
         module->astResolvedTypePacks.clear();
-        if (FFlag::LuauStrictVisitInstantiatedType)
-        {
-            module->astTypeReferenceLookupFailures.clear();
-            module->astTypePackReferenceLookupFailures.clear();
-        }
+        module->astTypeReferenceLookupFailures.clear();
+        module->astTypePackReferenceLookupFailures.clear();
         module->astCompoundAssignResultTypes.clear();
         module->astScopes.clear();
         module->upperBoundContributors.clear();
@@ -2336,18 +2321,17 @@ ModulePtr check(
 
     std::unique_ptr<ConstraintGraph> cgraph = std::make_unique<ConstraintGraph>(builtinTypes);
 
-    CFG::CFGAllocator cfgAllocator;
-    std::unique_ptr<CFG::ControlFlowGraph> cfg;
-    std::unique_ptr<CFG::TypeStateMap> state;
-    if (FFlag::DebugLuauCFG && mode != Mode::Definition)
+    CFGAllocator cfgAllocator;
+    std::unique_ptr<ControlFlowGraph> cfg;
+    std::unique_ptr<TypeStateMap> state;
+    if (FFlag::DebugLuauCFG)
     {
-        cfg = CFG::CFGBuilder::makeCFG(NotNull{&cfgAllocator}, sourceModule.root);
+        cfg = CFGBuilder::makeCFG(NotNull{&cfgAllocator}, sourceModule.root);
         if (FFlag::DebugLuauLogCFG)
             printf("%s", dumpCFG(*cfg).c_str());
         if (FFlag::DebugLuauDumpCFGJson)
             printf("%s\n", dumpCFGJson(*cfg).c_str());
-        state =
-            std::make_unique<CFG::TypeStateMap>(NotNull{module->internalTypes.get()}, NotNull{parentScope.get()}, builtinTypes, NotNull{cfg.get()});
+        state = std::make_unique<TypeStateMap>(NotNull{module->internalTypes.get()}, NotNull{parentScope.get()}, builtinTypes, NotNull{cfg.get()});
         state->computeTypes();
     }
 
@@ -2566,6 +2550,8 @@ ModulePtr Frontend::check(
                 prepareModuleScope(name, scope, forAutocomplete);
         };
 
+        InternalErrorReporter iceHandler{onInternalError, sourceModule.name};
+
         try
         {
             return Luau::check(
@@ -2595,6 +2581,8 @@ ModulePtr Frontend::check(
     }
     else
     {
+        InternalErrorReporter iceHandler{onInternalError, sourceModule.name};
+
         TypeChecker typeChecker(
             forAutocomplete ? globalsForAutocomplete.globalScope : globals.globalScope,
             forAutocomplete ? &moduleResolverForAutocomplete : &moduleResolver,

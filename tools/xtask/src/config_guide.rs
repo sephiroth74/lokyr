@@ -75,8 +75,7 @@ pub fn guide(root: &Path) -> Result<String> {
     }
     let plugins: Vec<(String, Ordered)> = schema
         .get("x-plugin-sections")
-        .map(Ordered::items)
-        .unwrap_or_default()
+        .map_or_default(Ordered::items)
         .iter()
         .filter_map(Ordered::text)
         .map(|namespace| {
@@ -189,8 +188,7 @@ fn section(title: &str, node: &Ordered, keys: Option<&Ordered>) -> Result<Vec<St
     for (key, node) in keys.properties().context("a schema of no `properties`")? {
         let group: Vec<&str> = node
             .get("x-group")
-            .map(Ordered::items)
-            .unwrap_or_default()
+            .map_or_default(Ordered::items)
             .iter()
             .filter_map(Ordered::text)
             .collect();
@@ -214,8 +212,7 @@ fn section(title: &str, node: &Ordered, keys: Option<&Ordered>) -> Result<Vec<St
 fn key_text(node: &Ordered) -> Result<Vec<String>> {
     let platforms: Vec<&str> = node
         .get("x-platforms")
-        .map(Ordered::items)
-        .unwrap_or_default()
+        .map_or_default(Ordered::items)
         .iter()
         .filter_map(Ordered::text)
         .map(|name| match name {
@@ -277,8 +274,7 @@ fn entry(key: &str, node: &Ordered) -> Result<Vec<String>> {
 /// The lines of a section's own example, of its `x-example-lines`.
 fn lines(node: &Ordered) -> Vec<String> {
     node.get("x-example-lines")
-        .map(Ordered::items)
-        .unwrap_or_default()
+        .map_or_default(Ordered::items)
         .iter()
         .filter_map(Ordered::text)
         .map(str::to_owned)

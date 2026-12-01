@@ -279,7 +279,7 @@ impl Plugin for Splits {
             cx.add_menu_item(MenuItem {
                 place,
                 command: command.to_owned(),
-                args: direction.map(towards).unwrap_or_default(),
+                args: direction.map_or_default(towards),
                 title: title.map(str::to_owned),
                 submenu: Some(submenu.to_owned()),
                 ticked: false,

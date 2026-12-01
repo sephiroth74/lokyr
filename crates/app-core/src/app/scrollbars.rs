@@ -189,8 +189,7 @@ pub(super) fn settle<B: Backend>(
         let marks: Vec<Mark> = workspace
             .pane(view.pane)
             .filter(|pane| rows.scrolls() && pane.snapshot().matches_shown())
-            .map(|pane| pane.match_marks(slots))
-            .unwrap_or_default()
+            .map_or_default(|pane| pane.match_marks(slots))
             .into_iter()
             .map(|(at, current)| Mark {
                 at: (at as f32 + 0.5) / slots as f32,

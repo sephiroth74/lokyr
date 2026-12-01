@@ -1730,7 +1730,7 @@ impl Workspace {
                 if let Some(before) = gone.agent().and_then(Agent::state) {
                     self.events.push(Event::Agent {
                         pane,
-                        name: gone.agent().map(Agent::name).unwrap_or_default().to_owned(),
+                        name: gone.agent().map_or_default(Agent::name).to_owned(),
                         before: Some(before),
                         now: None,
                         told: false,
@@ -2001,7 +2001,7 @@ impl Workspace {
             self.used(tab);
         }
         self.unfold_group_of(tab);
-        let panes = self.tabs.get(&tab).map(Tab::panes).unwrap_or_default();
+        let panes = self.tabs.get(&tab).map_or_default(Tab::panes);
         for pane in panes {
             self.change_agent(pane, false, Agent::seen);
         }

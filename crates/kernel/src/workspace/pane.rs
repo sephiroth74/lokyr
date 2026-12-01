@@ -1122,8 +1122,7 @@ impl Pane {
     pub fn view_cells(&self) -> Vec<RowCells> {
         self.session
             .as_ref()
-            .map(|session| session.lock().view_cells())
-            .unwrap_or_default()
+            .map_or_default(|session| session.lock().view_cells())
     }
 
     /// The cells of `count` rows from the row numbered `first`, as
@@ -1242,8 +1241,7 @@ impl Pane {
         self.session
             .as_ref()
             .filter(|_| self.ended.is_none())
-            .map(Session::foreground_names)
-            .unwrap_or_default()
+            .map_or_default(Session::foreground_names)
     }
 
     /// Whether a shell is in the terminal's foreground, whose line editor
