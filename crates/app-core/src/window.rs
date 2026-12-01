@@ -246,6 +246,10 @@ pub(crate) struct Window<B: Backend> {
     /// The dividers of its active tab's panes, as its last frame laid them
     /// out, and the drag of one under way, if one is.
     pub(crate) dividers: Vec<crate::app::frame::Divider>,
+    /// The cards' rooms of its active tab's panes, as its last frame laid
+    /// them out, in the layout's order; none while the tab shows them
+    /// plain, of one pane or a zoomed one.
+    pub(crate) cards: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
     pub(crate) divider_drag: Option<DividerDrag>,
     /// The floating pane that the pointer moves or resizes, while it does.
     pub(crate) floating_drag: Option<FloatingDrag>,
@@ -483,6 +487,7 @@ impl<B: Backend> Window<B> {
             selecting: None,
             column_drag: None,
             dividers: Vec::new(),
+            cards: Vec::new(),
             divider_drag: None,
             floating_drag: None,
             floating_close_hover: None,

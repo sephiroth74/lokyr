@@ -726,7 +726,7 @@ mod tests {
     }
 
     /// The tokens that came after the derivation, of their rules alone.
-    const LATE: [&str; 34] = [
+    const LATE: [&str; 36] = [
         "cursor.guide",
         "hints.label.bg",
         "hints.label.fg",
@@ -761,6 +761,8 @@ mod tests {
         "status-bar.bg",
         "trigger.highlight",
         "trigger.mark",
+        "pane.gap",
+        "pane.card.border",
     ];
 
     /// Asserts that `theme` resolves to the derivation of before the

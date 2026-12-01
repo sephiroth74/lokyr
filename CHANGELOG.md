@@ -11,6 +11,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Added
 
 - Triggers: a table of your config's `[triggers]` section, `[triggers.<name>]`, of a regular expression and an action, matched against each line of the programs' output as it completes, highlights the text that matches, tells the line in a notification, which bounces the Dock's icon and counts on its badge while Lokyr is behind, marks it in the gutter, where ⌘↑ and ⌘↓ stop, or runs a command while its pane has the keyboard; the settings window's Triggers section edits them too. A trigger that is wrong is ignored alone, of a notice at its line; one whose command keeps matching its own output pauses until you save the config again.
+- A tab of more than one pane shows each pane as a card of rounded corners and a thin border, a darker gap of the theme's `pane.gap` between the cards and round them in place of the lines between the panes; the gap is the divider that a drag moves. A tab of one pane, and a zoomed pane, fill the window as before.
 - Blocks' `header-while-running` chooses whether a block's prompt rows stay pinned at the pane's top while its command runs: as its output scrolls but not over what it draws at the top of the screen, the default; always, over what a pager draws too; or never, until the command ends.
 
 ### Changed

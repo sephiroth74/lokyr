@@ -190,7 +190,15 @@ impl<B: Backend> App<B> {
                 }
             }
         }
-        let gap = self.gap(platform, size.scale);
+        // A tab of cards: their gap between them, of the dividers', and
+        // round them, past which their padding goes.
+        let cards = self.shows_cards(window);
+        let gap = self.gap(platform, size.scale, cards);
+        let margin = if cards {
+            lokyr_ui_core::cards::gap(size.scale)
+        } else {
+            0
+        };
         let content = match self.lay_out_chrome(window, size) {
             Some(regions) => {
                 let panes = chrome::rect_of(regions.panes);
@@ -201,6 +209,7 @@ impl<B: Backend> App<B> {
             }
             None => self.content(size, gap.bar),
         };
+        let content = inset(content, margin);
         let (width, height) = self.cell_pixels(size.scale);
         let Some(state) = self.windows.get_mut(&window) else {
             return Vec::new();
@@ -238,6 +247,19 @@ impl<B: Backend> App<B> {
             None => Vec::new(),
         };
         state.dividers = lines;
+        // Each pane's card round its room, its header too, its padding and
+        // its scroll bar's room.
+        state.cards = if cards {
+            rooms
+                .iter()
+                .map(|&(pane, rect)| {
+                    let room = lokyr_ui_core::cards::room_of(rect, gap.padding, gap.bar);
+                    (pane, room)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         // Each pane's header at its room's top, and its grid below it.
         let mut rooms = rooms;
         self.lay_out_headers(window, &mut rooms);
@@ -321,13 +343,35 @@ impl<B: Backend> App<B> {
         (x, window.padding_y.pixels(scale))
     }
 
+    /// Whether `window`'s active tab shows its panes as cards: of more than
+    /// one pane, none of them zoomed, unless the panes show plain.
+    pub(super) fn shows_cards(&self, window: WindowId) -> bool {
+        !self.plain_panes
+            && self
+                .windows
+                .get(&window)
+                .and_then(|state| self.workspace.window(state.window))
+                .and_then(|shown| self.workspace.tab(shown.active_tab()))
+                .is_some_and(|tab| {
+                    let layout = tab.layout();
+                    matches!(layout, Layout::Split { .. })
+                        && tab.zoomed().is_none_or(|pane| !layout.contains(pane))
+                })
+    }
+
     /// The room between the two parts of a split, in pixels on a display of
-    /// `scale`: the divider's line, the panes' padding on either side of
-    /// it, and the first part's scroll bar's room where the bars show
-    /// always, as `platform` says.
-    fn gap(&self, platform: &dyn Platform, scale: f64) -> Gap {
+    /// `scale`: the divider's line, or the gap between two cards of a tab
+    /// that shows them, `cards`, the panes' padding on either side of it,
+    /// and the first part's scroll bar's room where the bars show always,
+    /// as `platform` says.
+    fn gap(&self, platform: &dyn Platform, scale: f64, cards: bool) -> Gap {
         Gap {
-            line: (DIVIDER * scale).round() as u32,
+            line: if cards {
+                lokyr_ui_core::cards::gap(scale)
+            } else {
+                // A cast from a float saturates.
+                (DIVIDER * scale).round() as u32
+            },
             padding: self.padding(scale),
             bar: self.bar_room(platform, scale),
         }
@@ -492,7 +536,8 @@ impl<B: Backend> App<B> {
         let size = platform.window_size(window)?;
         let room = self.windows.get(&window)?.panes_room?;
         let (width, height) = self.cell_pixels(size.scale);
-        let gap = self.gap(platform, size.scale);
+        // The picture of the panes alone, of no cards.
+        let gap = self.gap(platform, size.scale, false);
         let variant = self.variant(platform, window);
         let colors = (variant.selection, variant.match_colors());
         let text = self.config.text;
@@ -617,6 +662,11 @@ impl<B: Backend> App<B> {
         // The settings tab's view, as the window shows the tab or not.
         self.settle_settings(platform, window);
         let views = self.lay_out_panes(platform, window, size);
+        // The rooms of the panes' cards, of a tab that shows them.
+        let card_rooms = self
+            .windows
+            .get(&window)
+            .map_or_default(|state| state.cards.clone());
         // The theme that a view's part newly names: its files watched with
         // those of the themes in force.
         if self.theme_parts_new {
@@ -1253,6 +1303,38 @@ impl<B: Backend> App<B> {
         let Some((_, tokens)) = state.chrome_tokens.as_ref() else {
             return;
         };
+        // The panes' cards: their boxes under all that the panes draw, of
+        // each pane's background, and the gap's color round them, which
+        // takes their corners' place over it.
+        let card_look = lokyr_ui_core::cards::Look {
+            gap: tokens
+                .get("pane.gap")
+                .map_or(background.with_alpha(opacity), |gap| {
+                    gap.with_alpha(gap.alpha * opacity)
+                }),
+            border: tokens.get("pane.card.border").unwrap_or(Color::CLEAR),
+            knockout: opacity < 1.0,
+        };
+        let cards: Vec<lokyr_ui_core::cards::Card> = card_rooms
+            .iter()
+            .filter_map(|&(pane, room)| {
+                let fill = if pane == active {
+                    background
+                } else {
+                    cells::background(self.workspace.pane(pane)?.snapshot())
+                };
+                Some(lokyr_ui_core::cards::Card {
+                    room,
+                    fill: fill.with_alpha(opacity),
+                })
+            })
+            .collect();
+        if !cards.is_empty() {
+            items.insert(
+                0,
+                lokyr_ui_core::cards::boxes(&cards, card_look, size.scale),
+            );
+        }
         // The commands' blocks as the plugins ask: a failed one's tint and
         // their dividers across each pane, its paddings too, then the marks
         // of the panes' gutters, in their paddings at the cells' left, along
@@ -1422,8 +1504,9 @@ impl<B: Backend> App<B> {
                 items.extend(rows.clipped(pinned));
             }
         }
-        // The dividers between the panes, under the slots' views.
-        if let Some(line) = tokens.get("pane.divider") {
+        // The dividers between the panes, under the slots' views, of a tab
+        // that shows no cards.
+        if let Some(line) = tokens.get("pane.divider").filter(|_| cards.is_empty()) {
             items.extend(state.dividers.iter().map(|divider| Item::Rect {
                 rect: divider.line,
                 color: line,
@@ -1448,9 +1531,29 @@ impl<B: Backend> App<B> {
                 .collect()
         };
         // A ring round each pane of the layout that takes the window's
-        // broadcast, and round each whose agent waits, over it.
-        items.extend(rings(&broadcasting, false, tokens.get("broadcast.ring")));
-        items.extend(rings(&waiting, false, tokens.get("progress.paused")));
+        // broadcast, and round each whose agent waits, over it: of a card,
+        // along its edges, over its corners and its border, and over the
+        // views of the panes too.
+        let mut card_edges = Vec::new();
+        if cards.is_empty() {
+            items.extend(rings(&broadcasting, false, tokens.get("broadcast.ring")));
+            items.extend(rings(&waiting, false, tokens.get("progress.paused")));
+        } else {
+            card_edges.push(lokyr_ui_core::cards::edges(&cards, card_look, size.scale));
+            let along = |rooms: &[(PaneId, Rect)], color: Option<Color>| {
+                let color = color?;
+                let shapes: Vec<Shape> = card_rooms
+                    .iter()
+                    .filter(|(pane, _)| rooms.iter().any(|(of, _)| of == pane))
+                    .map(|&(_, room)| {
+                        lokyr_ui_core::cards::border(room, width as f32, color, size.scale)
+                    })
+                    .collect();
+                (!shapes.is_empty()).then_some(Item::Shapes(shapes))
+            };
+            card_edges.extend(along(&broadcasting, tokens.get("broadcast.ring")));
+            card_edges.extend(along(&waiting, tokens.get("progress.paused")));
+        }
         // The floating panes over the layout's, from the back to the front:
         // each its frame, of its header and title, its cells, the images
         // over its text, and its rings.
@@ -1571,7 +1674,10 @@ impl<B: Backend> App<B> {
             over_opaque(&mut under, band, opacity);
             over_opaque(&mut painted, band, opacity);
         }
-        items.splice(floating_at..floating_at, under);
+        items.splice(
+            floating_at..floating_at,
+            under.into_iter().chain(card_edges),
+        );
         // The status bar's band across the window, under its plugins' views,
         // while one fills it.
         if let (Some(band), Some(fill)) = (state.status_bar, tokens.get("status-bar.bg")) {
@@ -1793,8 +1899,13 @@ impl<B: Backend> App<B> {
             let glyph = |shown: &cells::CellText<'_>| weighed(font, shown);
             items.extend(performance::panel(lines, &cell, area, corner, glyph));
         }
+        // The window's background of the gap's color round the cards.
         let list = DisplayList {
-            background: background.with_alpha(opacity),
+            background: if cards.is_empty() {
+                background.with_alpha(opacity)
+            } else {
+                card_look.gap
+            },
             items,
             frame: drawing.font.atlas_frame(),
         };
@@ -2104,6 +2215,17 @@ impl Gap {
             Direction::Horizontal => self.padding,
             Direction::Vertical => (self.padding.1, self.padding.0),
         }
+    }
+}
+
+/// `room` less `by` pixels on each side.
+fn inset(room: Rect, by: u32) -> Rect {
+    let side = i32::try_from(by).unwrap_or(i32::MAX);
+    Rect {
+        x: room.x.saturating_add(side),
+        y: room.y.saturating_add(side),
+        width: room.width.saturating_sub(2 * by),
+        height: room.height.saturating_sub(2 * by),
     }
 }
 

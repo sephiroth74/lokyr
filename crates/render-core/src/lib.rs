@@ -359,18 +359,19 @@ pub struct Shape {
     /// The arc of the ring inscribed in its rectangle that it draws, of its
     /// fill, in place of the rectangle, its border and its shadow.
     pub arc: Option<Arc>,
-    /// A mark of lines of round ends that it draws within its rectangle,
-    /// of its fill, in place of the rectangle, its border and its shadow.
+    /// A mark that it draws within its rectangle, of its fill, in place of
+    /// the rectangle, its border and its shadow.
     pub mark: Option<Mark>,
     /// Whether its fill takes the place of what is under it, by the part of
     /// each pixel that it covers, rather than going over it: a background
     /// that shows a translucent window's opacity over what the window
     /// draws of it, rather than its own over that. Its border and its
-    /// shadow go over, and an arc's fill too.
+    /// shadow go over, and an arc's fill and a mark's of lines too.
     pub knockout: bool,
 }
 
-/// A mark of lines of round ends within a shape's rectangle.
+/// A mark within a shape's rectangle: lines of round ends, or the
+/// rectangle's corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mark {
     /// A check, as macOS 27's checkbox draws it, at shares of the
@@ -389,6 +390,11 @@ pub enum Mark {
     /// button that empties it, in the middle of the rectangle, of the size
     /// of the text that it goes with, in pixels, about as tall.
     Clear(f32),
+    /// The parts of the rectangle outside its rounded corners, of the
+    /// shape's radius: what a rounded box of that rectangle leaves at its
+    /// corners, filled so that what drew there goes under it, as a pane's
+    /// card cuts its content at its corners.
+    Corners,
 }
 
 /// An arc of a ring: a line along the circle inscribed in a shape's

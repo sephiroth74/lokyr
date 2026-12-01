@@ -91,7 +91,7 @@ struct ShapeInstance {
     /// An arc's start and span, in turns, its thickness, and 1; or a check
     /// mark's thickness and 2; or the size of a pair of chevrons and 3, of a
     /// magnifying glass and 4, or of a search field's clear button and 5;
-    /// or 0 for a shape of none.
+    /// or 6 of a box's corners; or 0 for a shape of none.
     arc: [f32; 4],
 }
 
@@ -1271,13 +1271,16 @@ fn shape_instances(shape: &Shape) -> impl Iterator<Item = (Blend, ShapeInstance)
             (None, Some(Mark::Chevrons(size))) => [0.0, 0.0, size.max(0.0), 3.0],
             (None, Some(Mark::Magnifier(size))) => [0.0, 0.0, size.max(0.0), 4.0],
             (None, Some(Mark::Clear(size))) => [0.0, 0.0, size.max(0.0), 5.0],
+            (None, Some(Mark::Corners)) => [0.0, 0.0, 0.0, 6.0],
             (None, None) => [0.0; 4],
         },
     };
-    // An arc and a mark cast no shadow.
+    // An arc and a mark cast no shadow; the corners alone of the marks take
+    // the place of what is under them.
+    let corners = shape.arc.is_none() && shape.mark == Some(Mark::Corners);
     let line = shape.arc.is_some() || shape.mark.is_some();
     let shadow = shadow.filter(|_| !line);
-    let knockout = shape.knockout && !line;
+    let knockout = shape.knockout && (!line || corners);
     let own: Vec<(Blend, ShapeInstance)> = if knockout {
         let fill = ShapeInstance {
             border: 0.0,
@@ -2200,6 +2203,56 @@ mod tests {
         assert!(near(pixel(43, 6)[3], 128));
         // Past it, the background.
         assert!(near(pixel(19, 10)[3], 128));
+    }
+
+    #[test]
+    fn a_box_s_corners_cover_what_drew_there_and_leave_its_inside() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        // A red square under the corners of a box of its size, of white
+        // over it and, beside it, of a translucent white in their place.
+        let red = Color::from_rgb8(255, 0, 0);
+        let white = Color::from_rgb8(255, 255, 255);
+        let corners = |x, fill, knockout| Shape {
+            radius: 4.0,
+            mark: Some(Mark::Corners),
+            knockout,
+            ..Shape::filled(rect(x, 2, 16, 16), fill)
+        };
+        let list = DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 255),
+            items: vec![
+                Item::Shapes(vec![
+                    Shape::filled(rect(2, 2, 16, 16), red),
+                    Shape::filled(rect(20, 2, 16, 16), red),
+                ]),
+                Item::Shapes(vec![
+                    corners(2, white, false),
+                    corners(20, white.with_alpha(0.5), true),
+                ]),
+            ],
+        };
+        let rows = drawn(&mut renderer, &list, 40, 20);
+        let pixel = |x: usize, y: usize| rows[y][x * 4..][..4].to_vec();
+        let near = |got: u8, wanted: u8| got.abs_diff(wanted) <= 2;
+        // Its corners' pixels white, its middle and its edges' middles the
+        // square's red, its outline's pixels between.
+        assert_eq!(pixel(2, 2)[..3], [255, 255, 255]);
+        assert_eq!(pixel(17, 17)[..3], [255, 255, 255]);
+        assert_eq!(pixel(10, 10)[..3], [255, 0, 0]);
+        assert_eq!(pixel(2, 10)[..3], [255, 0, 0]);
+        assert_eq!(pixel(10, 2)[..3], [255, 0, 0]);
+        let edge = pixel(3, 3);
+        assert!(edge[1] > 0 && edge[1] < 255, "{edge:?}");
+        // In their place: the corner half opaque of the white, the middle
+        // red still.
+        let corner = pixel(20, 2);
+        assert!(near(corner[3], 128) && near(corner[0], 128), "{corner:?}");
+        assert_eq!(pixel(28, 10), [255, 0, 0, 255]);
+        // Past the box, what was there.
+        assert_eq!(pixel(19, 10)[..3], [0, 0, 255]);
     }
 
     #[test]

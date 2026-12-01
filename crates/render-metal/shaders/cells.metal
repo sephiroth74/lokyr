@@ -391,9 +391,13 @@ static float clear_coverage(float2 p, float size) {
 // error function across its distance; a shape, the part of the pixel within
 // its outline, filled to it, and its border over the fill, between its
 // outline and the border's inner one, so that a border not opaque shows the
-// fill under it, as CSS's `border-box` has it.
+// fill under it, as CSS's `border-box` has it; a box's corners, the part
+// of the pixel outside its outline.
 fragment float4 shape_fragment(ShapeFragment in [[stage_in]]) {
     float2 p = in.position.xy - in.center;
+    if (in.arc.w > 5.5) {
+        return in.fill * clamp(0.5 + rounded_box(p, in.extent, in.radius), 0.0, 1.0);
+    }
     if (in.arc.w > 4.5) {
         return in.fill * clear_coverage(p, in.arc.z);
     }
@@ -441,7 +445,9 @@ struct Knockout {
 
 fragment Knockout shape_knockout_fragment(ShapeFragment in [[stage_in]]) {
     float2 p = in.position.xy - in.center;
-    float cover = clamp(0.5 - rounded_box(p, in.extent, in.radius), 0.0, 1.0);
+    float distance = rounded_box(p, in.extent, in.radius);
+    // The rectangle's corners, outside its outline, or its inside.
+    float cover = clamp(0.5 + (in.arc.w > 5.5 ? distance : -distance), 0.0, 1.0);
     Knockout out;
     out.color = in.fill * cover;
     out.cover = float4(cover);

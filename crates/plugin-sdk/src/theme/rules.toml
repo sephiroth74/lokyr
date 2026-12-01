@@ -41,6 +41,10 @@
 "pane.divider" = "text / 16%"
 # The half of a pane that a dragged tab lights.
 "pane.drop" = { light = "accent / 25%", dark = "accent / 30%" }
+# The window's background between the panes' cards and around them, in a tab of more than one pane · not released yet.
+"pane.gap" = { light = "mix(background, foreground, 7%)", dark = "mix(background, #000000, 50%)" }
+# The hairline border round each pane's card · not released yet.
+"pane.card.border" = { light = "text / 12%", dark = "text / 8%" }
 # The ring round each pane that takes its window's broadcast of the typed
 # input · Since 1.5.
 "broadcast.ring" = "red"

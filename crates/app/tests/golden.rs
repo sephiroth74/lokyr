@@ -3289,6 +3289,159 @@ fn check_floating(dark: bool, scale: u32) {
     );
 }
 
+/// Three panes as cards, one at the left and two one over the other at the
+/// right, in the dark theme or the light one: their boxes of rounded
+/// corners and their borders, the gap's color round them, a selected
+/// block's tint across the first one's top, which its corners cut, and a
+/// broadcast's ring along the last one's edges.
+fn check_cards(dark: bool, scale: u32) {
+    use lokyr_ui_core::cards::{self, Card};
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let scene = |name, columns, rows, text: &str| Scene {
+        name,
+        columns,
+        rows,
+        text: text.to_owned(),
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let gap = cards::gap(f64::from(scale));
+    let padding = 4 * scale;
+    let cell = *drawing.font.cell();
+    let (cell_width, cell_height) = (cell.width, cell.height);
+    let at = |pixels: u32| i32::try_from(pixels).unwrap();
+    // The left pane's grid, of 30 columns and 10 rows; the right ones', of
+    // 26 columns, sharing its height.
+    let left_grid = Rect {
+        x: at(gap + padding),
+        y: at(gap + padding),
+        width: 30 * cell_width,
+        height: 10 * cell_height,
+    };
+    let left_room = cards::room_of(left_grid, (padding, padding), 0);
+    let right_x = left_room.x + at(left_room.width + gap + padding);
+    let top_grid = Rect {
+        x: right_x,
+        y: left_grid.y,
+        width: 26 * cell_width,
+        height: 4 * cell_height,
+    };
+    let top_room = cards::room_of(top_grid, (padding, padding), 0);
+    let bottom_y = top_room.y + at(top_room.height + gap);
+    let bottom_room = Rect {
+        y: bottom_y,
+        height: left_room.height - top_room.height - gap,
+        ..top_room
+    };
+    let bottom_grid = Rect {
+        y: bottom_y + at(padding),
+        height: bottom_room.height - 2 * padding,
+        ..top_grid
+    };
+    let (left, top, bottom) = (
+        scene(
+            "left",
+            30,
+            10,
+            "$ cargo test -p lokyr-vt-core\r\n   Compiling lokyr-vt-core\r\n    Finished `test` profile\r\n\r\nrunning 1284 tests\r\ntest result: ok.\r\n$ ",
+        ),
+        scene(
+            "top",
+            26,
+            4,
+            "$ git log --oneline -2\r\n579feca A check\r\n264eb2a A budget\r\n$ ",
+        ),
+        scene(
+            "bottom",
+            26,
+            u16::try_from(bottom_grid.height / cell_height).unwrap(),
+            "$ ls\r\nCargo.toml  crates  docs\r\n$ ",
+        ),
+    );
+    let (left_batch, background) = drawing.batch(&left, (left_grid.x, left_grid.y));
+    let (top_batch, _) = drawing.batch(&top, (top_grid.x, top_grid.y));
+    let (bottom_batch, _) = drawing.batch(&bottom, (bottom_grid.x, bottom_grid.y));
+    let look = cards::Look {
+        gap: tokens.get("pane.gap").unwrap(),
+        border: tokens.get("pane.card.border").unwrap(),
+        knockout: false,
+    };
+    let shown: Vec<Card> = [left_room, top_room, bottom_room]
+        .into_iter()
+        .map(|room| Card {
+            room,
+            fill: background,
+        })
+        .collect();
+    let scale_of = f64::from(scale);
+    // The selected block's tint across the first card's top two rows and
+    // its paddings, as Blocks draws it.
+    let tint = lokyr_render_core::Shape::filled(
+        Rect {
+            x: left_room.x,
+            y: left_room.y,
+            width: left_room.width,
+            height: padding + 2 * cell_height,
+        },
+        tokens.get("blocks.selected.bg").unwrap(),
+    );
+    let ring = cards::border(
+        bottom_room,
+        2.0 * scale as f32,
+        tokens.get("broadcast.ring").unwrap(),
+        scale_of,
+    );
+    let items = vec![
+        cards::boxes(&shown, look, scale_of),
+        Item::Cells(left_batch),
+        Item::Cells(top_batch),
+        Item::Cells(bottom_batch),
+        Item::Shapes(vec![tint]),
+        cards::edges(&shown, look, scale_of),
+        Item::Shapes(vec![ring]),
+    ];
+    let width = left_room.width + top_room.width + 3 * gap;
+    let height = left_room.height + 2 * gap;
+    let list = DisplayList {
+        background: look.gap,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("cards-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
+#[test]
+fn panes_as_cards_draw_as_their_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_cards(dark, scale);
+        }
+    }
+}
+
 #[test]
 fn a_floating_pane_draws_over_the_splits_as_its_golden_images() {
     for dark in [false, true] {

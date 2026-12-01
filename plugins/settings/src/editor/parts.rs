@@ -80,7 +80,13 @@ pub(super) const PARTS: [(&str, &str, &[&str]); 14] = [
     (
         "panes",
         "part-panes",
-        &["pane.divider", "pane.drop", "broadcast.ring"],
+        &[
+            "pane.divider",
+            "pane.gap",
+            "pane.card.border",
+            "pane.drop",
+            "broadcast.ring",
+        ],
     ),
     (
         "panel",
