@@ -1,0 +1,34 @@
+[
+  {
+    "file": "throughput-written-mib-s-text-colors.svg",
+    "title": "Its rate to the last write, text colors",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "throughput-written-mib-s-text-wide.svg",
+    "title": "Its rate to the last write, text wide",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "throughput-quiet-mib-s-text-colors.svg",
+    "title": "Throughput, text colors",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "throughput-quiet-mib-s-text-wide.svg",
+    "title": "Throughput, text wide",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  }
+]

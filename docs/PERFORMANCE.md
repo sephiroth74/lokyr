@@ -29,18 +29,18 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 ## Where Lokyr stands
 
-Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md) and [its notarized DMG's startup](bench/startup-F5b-128.md), and against the other terminals of [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code and each terminal's version of that day. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
+Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md) and [its notarized DMG's startup](bench/startup-F5b-128.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
 
 | Measure | 1.6.1 | Budget | Against the other terminals |
 |---|---|---|---|
-| Startup, its window after the window of ttybench's floor app, launched alike | 59.0 ms of [the release's notarized DMG](bench/startup-F5b-128.md), 1.6.0's 73.5 in the same session; 29.2 against 40.7 of bundles in the A/B | ≤ 70 ms | The first window in 253 ms of 1.4.0's code, the first of five; Alacritty 271 ms |
-| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | By Typometer, 22.4 and 29.5 ms of 1.4.0's code, the first of five at both; Alacritty 23.6 at the median, kitty 33.1 at the 99th percentile |
-| Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | The least of five; Alacritty 31.3 MB |
-| Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | As Alacritty's, 0.33, the least of five with it; 0.35 of 1.4.0's code in the comparison |
-| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 275 MiB/s | Ghostty 305.5 MiB/s in the comparison, of another day; 293.5 of 1.4.0's code there, the second of five |
-| The CPU's energy to show that GiB | — | — | 16.8 J in the comparison, the least of five; kitty 42.2 J |
-| A frame on the CPU, ASCII, 99th percentile | 0.447 ms | ≤ 2 ms | — |
-| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.1 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | — |
+| Startup, its window after the window of ttybench's floor app, launched alike | 59.0 ms of [the release's notarized DMG](bench/startup-F5b-128.md), 1.6.0's 73.5 in the same session; 29.2 against 40.7 of bundles in the A/B | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
+| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
+| Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
+| Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | 0.37 a second, the second of six, 0.02 more than the least; no package idle wakeup, as none of the six |
+| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 275 MiB/s | 320.6 MiB/s, the first of six; the next 316.4 MiB/s |
+| A frame on the CPU, ASCII, 99th percentile | 0.447 ms | ≤ 2 ms | Of ttybench, every thread over a wheel's scroll, a frame a step: 2.54 ms, the least of six; the next 2.66 ms |
+| The GPU while a wheel scrolls, 20 frames a second | — | — | 19.5 ms a second of its own, the least of six; the next 25.0 ms |
+| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.1 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | 60.6 of smooth scrolling, as the four others that follow the trackpad at every refresh; 15.9 by rows, of its default, as the one other that scrolls by rows |
 
 The figures of one session compare within it alone: a session's load and display move them by a few percent, which is why each release's A/B measures the release before beside it.
 
@@ -115,11 +115,11 @@ Every release's results are kept in [`releases.json`](bench/releases.json) and s
 ## Comparing with other terminals
 
 Every terminal is compared of ttybench's sessions in [`tools/bench/sessions/compare`](../tools/bench/sessions/compare), of the same tools as the releases' A/B, and of conditions alike:
-- **One config**: each terminal's config in [`tools/bench/sessions/configs/base`](../tools/bench/sessions/configs/base) gives it the same font, font size and window in cells, no ligatures, a cursor that doesn't blink, an opaque window without blur, and no plugins, extensions or shell integration. A terminal that reads no config folder takes them in its default profile, by hand.
-- **Features at parity**: a feature that some terminals lack, such as smooth scrolling or a blurred window, is measured of the terminals that have it alone, apart, and the others are told skipped.
+- **One config**: each terminal's config in [`tools/bench/sessions/configs/base`](../tools/bench/sessions/configs/base) gives it the same font, font size and window in cells, no ligatures, a cursor that doesn't blink, an opaque window without blur, and no plugins, extensions or shell integration. A terminal that reads no config folder takes them of a profile given at its launch, its own preferences given back after the session.
+- **Features at parity**: a feature that some terminals lack, such as smooth scrolling or a blurred window, is measured of the terminals that have it alone, apart, and the others are told skipped. A trackpad's scroll draws as many frames as a terminal moves its text, by rows or at every refresh, so a frame's cost on the CPU and the GPU is measured of a wheel's scroll by lines, a frame each step, alike for every terminal.
 - **One session**: the same machine, on its power adapter, the same display at its rate, every terminal measured within one session, as a session's load and temperature move the figures more than many changes.
 - **Balanced orders**: each step's cycles turn the terminals' order, so that each runs first as often as last, the same pause before each run.
 - **The Mac left alone**, in steps of a few minutes, nothing else moving on screen, the pointer and the keyboard untouched.
 - **Versions recorded**: each record keeps its terminal's version, and each session its machine.
 
-[The comparison of 31 October 2026](bench/compare-F2-134.md), [the comparison of 13 November 2026](bench/compare-F3-268.md) and [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code, took these conditions with the tools of their day, before ttybench; their figures compare loosely with ttybench's, whose latency, of every phase of the refresh, lies within a refresh of theirs. The README's charts are of the latest.
+[The comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1 and five other terminals, is the first of ttybench alone, and the README's charts are of it. [The comparison of 31 October 2026](bench/compare-F2-134.md), [the comparison of 13 November 2026](bench/compare-F3-268.md) and [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code, took these conditions with the tools of their day, before ttybench; their figures compare loosely with ttybench's, whose latency, of every phase of the refresh, lies within a refresh of theirs.

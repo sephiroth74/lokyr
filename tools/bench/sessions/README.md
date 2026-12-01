@@ -91,6 +91,8 @@ Run the steps from an app other than Terminal.app and iTerm2, such as Lokyr or G
 
    Each step tells its length in its first lines, from 4 to 12 minutes, some 75 in all: six terminals take six cycles to balance their orders, which the steps of a costly tool trade for fewer. A terminal that a tool cannot take, such as one that opens no pane beside of its keys for a flood, is left out of that tool's step, and one that is not installed fails its runs.
 
+   Each step's session goes into its report's folder in `docs/bench`, of no `runs/` folder, as its `records.jsonl` holds every run's records, and of charts drawn of the comparison's style file, which names each terminal and has Lokyr stand out: [compare-F5b-153](../../../docs/bench/compare-F5b-153.md)'s [`charts.sh`](../../../docs/bench/compare-F5b-153/charts.sh) and [`style.toml`](../../../docs/bench/compare-F5b-153/style.toml), of ttybench 0.3.2.
+
    A trackpad's scroll by pixels draws as many frames as a terminal moves its text: one that scrolls by rows, as Lokyr of its base config, moves it as a row's worth of pixels comes, a quarter of the frames of one that follows the trackpad at every refresh. So `9-scroll` tells how each terminal follows the trackpad, of its base config and then of Lokyr's smooth scrolling, the feature `smooth-scroll`, the others skipped; and the steps that weigh a frame's cost, `10-frame-cpu`, `11-frames` and `12-gpu`'s scroll, scroll by lines, a frame each wheel's step, 20 a second for every terminal, so that their figures, of a frame or of a second, compare the same frames.
 
 ## The one tool

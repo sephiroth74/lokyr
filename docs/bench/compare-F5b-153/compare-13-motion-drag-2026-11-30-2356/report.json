@@ -1,0 +1,960 @@
+{
+  "session": "compare-13-motion-drag-2026-11-30-2356",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796079418,
+    1796080033
+  ],
+  "runs": {
+    "done": 6,
+    "failed": 0,
+    "skipped": 0
+  },
+  "terminals": [
+    {
+      "name": "lokyr",
+      "version": "1.6.1 (202611300738)"
+    },
+    {
+      "name": "ghostty",
+      "version": "1.4.0 (18457)"
+    },
+    {
+      "name": "kitty",
+      "version": "0.51.1"
+    },
+    {
+      "name": "iterm2",
+      "version": "3.7.9"
+    },
+    {
+      "name": "warp",
+      "version": "0.2026.11.18.08.17.06"
+    },
+    {
+      "name": "terminal",
+      "version": "2.15 (488.9)"
+    }
+  ],
+  "ab": null,
+  "groups": [
+    {
+      "tool": "motion",
+      "metric": "frames_per_s",
+      "unit": "frames/s",
+      "title": "Frames a second of the motion",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "kind": "drag",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 57.542729731371175,
+            "median": 57.542729731371175,
+            "p95": 57.542729731371175,
+            "p99": 57.542729731371175,
+            "max": 57.542729731371175,
+            "mean": 57.542729731371175,
+            "stddev": 0.0,
+            "median_interval": [
+              57.542729731371175,
+              57.542729731371175
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 57.649087240512635,
+            "median": 57.649087240512635,
+            "p95": 57.649087240512635,
+            "p99": 57.649087240512635,
+            "max": 57.649087240512635,
+            "mean": 57.649087240512635,
+            "stddev": 0.0,
+            "median_interval": [
+              57.649087240512635,
+              57.649087240512635
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 59.03170768519444,
+            "median": 59.03170768519444,
+            "p95": 59.03170768519444,
+            "p99": 59.03170768519444,
+            "max": 59.03170768519444,
+            "mean": 59.03170768519444,
+            "stddev": 0.0,
+            "median_interval": [
+              59.03170768519444,
+              59.03170768519444
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 57.86003593491129,
+            "median": 57.86003593491129,
+            "p95": 57.86003593491129,
+            "p99": 57.86003593491129,
+            "max": 57.86003593491129,
+            "mean": 57.86003593491129,
+            "stddev": 0.0,
+            "median_interval": [
+              57.86003593491129,
+              57.86003593491129
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 59.77461778279988,
+            "median": 59.77461778279988,
+            "p95": 59.77461778279988,
+            "p99": 59.77461778279988,
+            "max": 59.77461778279988,
+            "mean": 59.77461778279988,
+            "stddev": 0.0,
+            "median_interval": [
+              59.77461778279988,
+              59.77461778279988
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 57.86180834531076,
+            "median": 57.86180834531076,
+            "p95": 57.86180834531076,
+            "p99": 57.86180834531076,
+            "max": 57.86180834531076,
+            "mean": 57.86180834531076,
+            "stddev": 0.0,
+            "median_interval": [
+              57.86180834531076,
+              57.86180834531076
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "motion",
+      "metric": "missed_frames",
+      "unit": "frames",
+      "title": "Frames missed",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "kind": "drag",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 23.0,
+            "median": 23.0,
+            "p95": 23.0,
+            "p99": 23.0,
+            "max": 23.0,
+            "mean": 23.0,
+            "stddev": 0.0,
+            "median_interval": [
+              23.0,
+              23.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 22.0,
+            "median": 22.0,
+            "p95": 22.0,
+            "p99": 22.0,
+            "max": 22.0,
+            "mean": 22.0,
+            "stddev": 0.0,
+            "median_interval": [
+              22.0,
+              22.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 10.0,
+            "median": 10.0,
+            "p95": 10.0,
+            "p99": 10.0,
+            "max": 10.0,
+            "mean": 10.0,
+            "stddev": 0.0,
+            "median_interval": [
+              10.0,
+              10.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 20.0,
+            "median": 20.0,
+            "p95": 20.0,
+            "p99": 20.0,
+            "max": 20.0,
+            "mean": 20.0,
+            "stddev": 0.0,
+            "median_interval": [
+              20.0,
+              20.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 2.0,
+            "median": 2.0,
+            "p95": 2.0,
+            "p99": 2.0,
+            "max": 2.0,
+            "mean": 2.0,
+            "stddev": 0.0,
+            "median_interval": [
+              2.0,
+              2.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 20.0,
+            "median": 20.0,
+            "p95": 20.0,
+            "p99": 20.0,
+            "max": 20.0,
+            "mean": 20.0,
+            "stddev": 0.0,
+            "median_interval": [
+              20.0,
+              20.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "motion",
+      "metric": "compositor_delay_ms",
+      "unit": "ms",
+      "title": "The compositor's delay",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "kind": "drag",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 541,
+            "min": 8.827083,
+            "median": 12.353667,
+            "p95": 13.44325,
+            "p99": 13.7593998,
+            "max": 13.936875,
+            "mean": 12.210158064695017,
+            "stddev": 0.7574822560563808,
+            "median_interval": [
+              12.298834,
+              12.403333
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 542,
+            "min": 10.168333,
+            "median": 12.1871665,
+            "p95": 13.4970208,
+            "p99": 13.78861197,
+            "max": 18.035166,
+            "mean": 12.192413274907734,
+            "stddev": 0.7587896772141087,
+            "median_interval": [
+              12.1189574625,
+              12.253667
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 555,
+            "min": 7.791334,
+            "median": 11.896916,
+            "p95": 13.433233699999999,
+            "p99": 13.823456320000002,
+            "max": 15.261958,
+            "mean": 11.906704380180187,
+            "stddev": 0.871260220114692,
+            "median_interval": [
+              11.829125,
+              11.970333
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 544,
+            "min": 6.6395,
+            "median": 11.888895999999999,
+            "p95": 12.8856544,
+            "p99": 13.620136940000002,
+            "max": 18.544875,
+            "mean": 11.722994275735305,
+            "stddev": 0.937856658738449,
+            "median_interval": [
+              11.802042,
+              11.970150675
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 562,
+            "min": 7.232,
+            "median": 11.5887915,
+            "p95": 13.380308299999998,
+            "p99": 13.85895674,
+            "max": 17.059167,
+            "mean": 11.550448494661921,
+            "stddev": 1.0826137068286728,
+            "median_interval": [
+              11.4460288,
+              11.7014165
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 544,
+            "min": 8.995542,
+            "median": 12.136104,
+            "p95": 27.1075233,
+            "p99": 28.195152880000002,
+            "max": 29.421583,
+            "mean": 13.620021670955886,
+            "stddev": 4.680220458311514,
+            "median_interval": [
+              12.085021000000001,
+              12.2200415
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "motion",
+      "metric": "terminal_cpu_percent",
+      "unit": "%",
+      "title": "Its CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "kind": "drag",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 3.393000144973653,
+            "median": 3.393000144973653,
+            "p95": 3.393000144973653,
+            "p99": 3.393000144973653,
+            "max": 3.393000144973653,
+            "mean": 3.393000144973653,
+            "stddev": 0.0,
+            "median_interval": [
+              3.393000144973653,
+              3.393000144973653
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 4.509817894829791,
+            "median": 4.509817894829791,
+            "p95": 4.509817894829791,
+            "p99": 4.509817894829791,
+            "max": 4.509817894829791,
+            "mean": 4.509817894829791,
+            "stddev": 0.0,
+            "median_interval": [
+              4.509817894829791,
+              4.509817894829791
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 4.318355553187212,
+            "median": 4.318355553187212,
+            "p95": 4.318355553187212,
+            "p99": 4.318355553187212,
+            "max": 4.318355553187212,
+            "mean": 4.318355553187212,
+            "stddev": 0.0,
+            "median_interval": [
+              4.318355553187212,
+              4.318355553187212
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 5.871091881630735,
+            "median": 5.871091881630735,
+            "p95": 5.871091881630735,
+            "p99": 5.871091881630735,
+            "max": 5.871091881630735,
+            "mean": 5.871091881630735,
+            "stddev": 0.0,
+            "median_interval": [
+              5.871091881630735,
+              5.871091881630735
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 25.792428491688472,
+            "median": 25.792428491688472,
+            "p95": 25.792428491688472,
+            "p99": 25.792428491688472,
+            "max": 25.792428491688472,
+            "mean": 25.792428491688472,
+            "stddev": 0.0,
+            "median_interval": [
+              25.792428491688472,
+              25.792428491688472
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 4.041817494709224,
+            "median": 4.041817494709224,
+            "p95": 4.041817494709224,
+            "p99": 4.041817494709224,
+            "max": 4.041817494709224,
+            "mean": 4.041817494709224,
+            "stddev": 0.0,
+            "median_interval": [
+              4.041817494709224,
+              4.041817494709224
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "motion",
+      "metric": "window_server_cpu_percent",
+      "unit": "%",
+      "title": "WindowServer's CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "amplitude": 200.0,
+        "awake": true,
+        "kind": "drag",
+        "rate": 120.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 10.0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 1,
+            "min": 33.18545596337857,
+            "median": 33.18545596337857,
+            "p95": 33.18545596337857,
+            "p99": 33.18545596337857,
+            "max": 33.18545596337857,
+            "mean": 33.18545596337857,
+            "stddev": 0.0,
+            "median_interval": [
+              33.18545596337857,
+              33.18545596337857
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 1,
+            "min": 35.642452277298474,
+            "median": 35.642452277298474,
+            "p95": 35.642452277298474,
+            "p99": 35.642452277298474,
+            "max": 35.642452277298474,
+            "mean": 35.642452277298474,
+            "stddev": 0.0,
+            "median_interval": [
+              35.642452277298474,
+              35.642452277298474
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 1,
+            "min": 36.40820457773346,
+            "median": 36.40820457773346,
+            "p95": 36.40820457773346,
+            "p99": 36.40820457773346,
+            "max": 36.40820457773346,
+            "mean": 36.40820457773346,
+            "stddev": 0.0,
+            "median_interval": [
+              36.40820457773346,
+              36.40820457773346
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 1,
+            "min": 38.53435849121029,
+            "median": 38.53435849121029,
+            "p95": 38.53435849121029,
+            "p99": 38.53435849121029,
+            "max": 38.53435849121029,
+            "mean": 38.53435849121029,
+            "stddev": 0.0,
+            "median_interval": [
+              38.53435849121029,
+              38.53435849121029
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 1,
+            "min": 39.38530420813308,
+            "median": 39.38530420813308,
+            "p95": 39.38530420813308,
+            "p99": 39.38530420813308,
+            "max": 39.38530420813308,
+            "mean": 39.38530420813308,
+            "stddev": 0.0,
+            "median_interval": [
+              39.38530420813308,
+              39.38530420813308
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 1,
+            "min": 33.60026701522727,
+            "median": 33.60026701522727,
+            "p95": 33.60026701522727,
+            "p99": 33.60026701522727,
+            "max": 33.60026701522727,
+            "mean": 33.60026701522727,
+            "stddev": 0.0,
+            "median_interval": [
+              33.60026701522727,
+              33.60026701522727
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-motion-lokyr",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "motion",
+      "terminal": "lokyr",
+      "args": [
+        "--kind",
+        "drag",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796079418,
+      "seconds": 89.356046292,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.3251953125,
+        "after": 2.7265625,
+        "busiest": [
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 26.5
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 20.4
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 20.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-motion-ghostty",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "motion",
+      "terminal": "ghostty",
+      "args": [
+        "--kind",
+        "drag",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796079509,
+      "seconds": 88.377246959,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.587890625,
+        "after": 3.08837890625,
+        "busiest": [
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 24.8
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 19.5
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 17.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-motion-kitty",
+      "cycle": 1,
+      "run": 1,
+      "position": 3,
+      "tool": "motion",
+      "terminal": "kitty",
+      "args": [
+        "--kind",
+        "drag",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796079600,
+      "seconds": 104.041479125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.9208984375,
+        "after": 4.0498046875,
+        "busiest": [
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 26.4
+          },
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 16.5
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 14.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-motion-iterm2",
+      "cycle": 1,
+      "run": 1,
+      "position": 4,
+      "tool": "motion",
+      "terminal": "iterm2",
+      "args": [
+        "--kind",
+        "drag",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796079706,
+      "seconds": 114.196342625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 4.0498046875,
+        "after": 6.587890625,
+        "busiest": [
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 21.9
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 19.3
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 18.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-motion-warp",
+      "cycle": 1,
+      "run": 1,
+      "position": 5,
+      "tool": "motion",
+      "terminal": "warp",
+      "args": [
+        "--kind",
+        "drag",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796079822,
+      "seconds": 111.656663625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 6.587890625,
+        "after": 7.5341796875,
+        "busiest": [
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 25.4
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 20.4
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 18.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-motion-terminal",
+      "cycle": 1,
+      "run": 1,
+      "position": 6,
+      "tool": "motion",
+      "terminal": "terminal",
+      "args": [
+        "--kind",
+        "drag",
+        "--seconds",
+        "10",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796079936,
+      "seconds": 96.4136225,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 7.6513671875,
+        "after": 8.30029296875,
+        "busiest": [
+          {
+            "name": "wdavdaemon",
+            "cpu_percent": 22.9
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 18.7
+          },
+          {
+            "name": "wdavdaemon_enterprise",
+            "cpu_percent": 16.5
+          }
+        ]
+      }
+    }
+  ]
+}

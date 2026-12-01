@@ -18,35 +18,35 @@ Measures of different sessions compare within a few percent alone: a session's l
 
 ## At a glance
 
-1.6.1 against 1.6.0, both measured in 1.6.1's session, [ab-F5b-128](ab-F5b-128.md), but a measure that names another: each measure's change, the share of its budget, the best of the other terminals, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md) and [the window's motion](motion-F3-152.md), with Lokyr's own value of that session where its conditions differ, and whether it is as before, better, or worse beyond its rounds' spread.
+1.6.1 against 1.6.0, both measured in 1.6.1's session, [ab-F5b-128](ab-F5b-128.md), but a measure that names another: each measure's change, the share of its budget, the best of the other terminals, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, with Lokyr's own value of that session, and whether it is as before, better, or worse beyond its rounds' spread.
 
 | Measure | 1.6.0 | 1.6.1 | Change | Budget | The best of the others | |
 |---|---|---|---|---|---|---|
-| Startup, its window after the floor app's, of ttybench, of [the startup of the releases' notarized DMGs](startup-F5b-128.md)'s session | 73.5 ms | 59.0 ms | −14.5 ms, −20 % | ≤ 70 ms, 84 % of it | — | ✔ Better |
-| Latency, a key to its echo, p50 | 17.3 ms | 16.9 ms | −0.4 ms, −2 % | ≤ 33.3 ms, 51 % of it | Alacritty 23.6, Lokyr 22.4 then | ✔ As before |
-| Latency, a key to its echo, p99 | 29.0 ms | 28.6 ms | −0.4 ms, −1 % | ≤ 75 ms, 38 % of it | kitty 33.1, Lokyr 29.5 then | ✔ As before |
-| Memory at rest, without the GPU's | 28.5 MB | 28.6 MB | +0.1 MB, +0 % | ≤ 35 MB, 82 % of it | Alacritty 31.3, Lokyr 28.6 then | ✔ As before |
-| Idle, interrupt wakeups | 0.33/s | 0.33/s | −0.00/s, −0 % | ≤ 0.5/s, 66 % of it | Alacritty 0.33, Lokyr 0.35 then | ✔ As before |
+| Startup, its window after the floor app's, of ttybench, of [the startup of the releases' notarized DMGs](startup-F5b-128.md)'s session | 73.5 ms | 59.0 ms | −14.5 ms, −20 % | ≤ 70 ms, 84 % of it | Terminal.app 119.4, Lokyr 60.6 then | ✔ Better |
+| Latency, a key to its echo, p50 | 17.3 ms | 16.9 ms | −0.4 ms, −2 % | ≤ 33.3 ms, 51 % of it | kitty 22.1, Lokyr 17.3 then | ✔ As before |
+| Latency, a key to its echo, p99 | 29.0 ms | 28.6 ms | −0.4 ms, −1 % | ≤ 75 ms, 38 % of it | kitty 33.5, Lokyr 29.4 then | ✔ As before |
+| Memory at rest, without the GPU's | 28.5 MB | 28.6 MB | +0.1 MB, +0 % | ≤ 35 MB, 82 % of it | — | ✔ As before |
+| Idle, interrupt wakeups | 0.33/s | 0.33/s | −0.00/s, −0 % | ≤ 0.5/s, 66 % of it | Terminal.app 0.35, Lokyr 0.37 then | ✔ As before |
 | Idle, package idle wakeups | 0.00/s | 0.00/s | ±0.00/s | ≤ 0/s | — | ✔ As before |
-| `cat` of 1 GiB of ASCII on screen | 319.0 MiB/s | 324.2 MiB/s | +5.2 MiB/s, +2 % | ≥ 275 MiB/s | Ghostty 305.5, Lokyr 293.5 then | ✔ As before |
-| `seq 1 10000000` | 220.5 MiB/s | 223.5 MiB/s | +3.0 MiB/s, +1 % | — | — | ✔ As before |
-| Colored text, SGR | 284.5 MiB/s | 285.7 MiB/s | +1.2 MiB/s, +0 % | — | — | ✔ As before |
-| CJK and emoji | 329.5 MiB/s | 329.8 MiB/s | +0.2 MiB/s, +0 % | — | — | ✔ As before |
+| `cat` of 1 GiB of ASCII on screen | 319.0 MiB/s | 324.2 MiB/s | +5.2 MiB/s, +2 % | ≥ 275 MiB/s | Ghostty 316.4, Lokyr 320.6 then | ✔ As before |
+| `seq 1 10000000` | 220.5 MiB/s | 223.5 MiB/s | +3.0 MiB/s, +1 % | — | Ghostty 206.3, Lokyr 226.8 then | ✔ As before |
+| Colored text, SGR | 284.5 MiB/s | 285.7 MiB/s | +1.2 MiB/s, +0 % | — | Ghostty 259.2, Lokyr 281.1 then | ✔ As before |
+| CJK and emoji | 329.5 MiB/s | 329.8 MiB/s | +0.2 MiB/s, +0 % | — | Ghostty 312.2, Lokyr 322.4 then | ✔ As before |
 | A frame on the CPU, ASCII, p50 | 0.307 ms | 0.310 ms | +0.003 ms, +1 % | — | — | ✔ As before |
 | A frame on the CPU, ASCII, p99 | 0.599 ms | 0.447 ms | −0.152 ms, −25 % | ≤ 2 ms, 22 % of it | — | ✔ As before |
 | A frame on the CPU, CJK and emoji, p50 | 0.75 ms | 0.78 ms | +0.03 ms, +4 % | — | — | ✔ As before |
-| A drag of the window, opaque, frames a second | 58.0/s | 57.8/s | −0.2/s, −0 % | — | Ghostty 58.3 | ✔ As before |
-| A live resize, opaque, frames a second | 57.3/s | 57.2/s | −0.1/s, −0 % | — | Ghostty 57 | ✔ As before |
-| A live resize, opaque, refreshes missed of 600 | 25.5 | 26.5 | +1.0, +4 % | — | Ghostty 25 | ✔ As before |
-| A live resize, opaque, the compositor's delay, p95 | 13.1 ms | 13.9 ms | +0.8 ms, +6 % | — | Ghostty 27.7 | ✔ As before |
+| A drag of the window, opaque, frames a second | 58.0/s | 57.8/s | −0.2/s, −0 % | — | Warp 59.8, Lokyr 57.5 then | ✔ As before |
+| A live resize, opaque, frames a second | 57.3/s | 57.2/s | −0.1/s, −0 % | — | Ghostty 57.9, Lokyr 56.7 then | ✔ As before |
+| A live resize, opaque, refreshes missed of 600 | 25.5 | 26.5 | +1.0, +4 % | — | Ghostty 20, Lokyr 31 then | ✔ As before |
+| A live resize, opaque, the compositor's delay, p95 | 13.1 ms | 13.9 ms | +0.8 ms, +6 % | — | Ghostty 11.65, Lokyr 11.99 then | ✔ As before |
 
 The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the faster of Ghostty and Alacritty less 10 %, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md): Ghostty's 305.5 MiB/s.
 
 ## Over the releases
 
-Each measure over the last eight releases, a dot of each release, its budget a dashed line, and the best of the other terminals a dotted one, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md), and of [the window's motion](motion-F3-152.md) for the window's motion, measured once of their versions then, Lokyr's own value of that session beside it where its conditions differ from the releases' sessions, the latency's by Typometer, of the screen; of the columns of [the table](#every-measure): different sessions, which compare within a few percent alone. A panel without a dashed line has no budget, as `seq`'s, SGR's, CJK's and the window's motion; without a dotted one, no other terminal was measured of it: that comparison timed no minimal app beside the others' first windows, which their startup's gap needs, nor the four workloads but `cat`, nor a frame's CPU.
+Each measure over the last eight releases, a dot of each release, its budget a dashed line, and the best of the other terminals a dotted one, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, measured once of their versions then, by ttybench as the releases' sessions, Lokyr's own value of that session beside it; of the columns of [the table](#every-measure): different sessions, which compare within a few percent alone. A panel without a dashed line has no budget, as `seq`'s, SGR's, CJK's and the window's motion; without a dotted one, no other terminal was measured of it, as of the measures of the tools before ttybench, which the comparison takes no longer.
 
-![Starting and typing: the startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz; the others' by Typometer](releases/start.svg)
+![Starting and typing: the startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz](releases/start.svg)
 
 ![At rest: a window idle, its memory without the GPU's and its wakeups](releases/rest.svg)
 
@@ -257,6 +257,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 1 December 2026 | [Lokyr against the other terminals, of 1.6.1](compare-F5b-153.md) |
 | 29 November 2026 | [1.6.1's startup of its notarized DMG](startup-F5b-128.md) |
 | 29 November 2026 | [1.6.1 against 1.6.0](ab-F5b-128.md) |
 | 29 November 2026 | [The startup's gap cut](startup-F5b-111.md) |

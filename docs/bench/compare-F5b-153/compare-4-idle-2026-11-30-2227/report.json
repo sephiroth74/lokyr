@@ -1,0 +1,828 @@
+{
+  "session": "compare-4-idle-2026-11-30-2227",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796074067,
+    1796074451
+  ],
+  "runs": {
+    "done": 6,
+    "failed": 0,
+    "skipped": 0
+  },
+  "terminals": [
+    {
+      "name": "lokyr",
+      "version": "1.6.1 (202611300738)"
+    },
+    {
+      "name": "ghostty",
+      "version": "1.4.0 (18457)"
+    },
+    {
+      "name": "kitty",
+      "version": "0.51.1"
+    },
+    {
+      "name": "iterm2",
+      "version": "3.7.9"
+    },
+    {
+      "name": "warp",
+      "version": "0.2026.11.18.08.17.06"
+    },
+    {
+      "name": "terminal",
+      "version": "2.15 (488.9)"
+    }
+  ],
+  "ab": null,
+  "groups": [
+    {
+      "tool": "idle",
+      "metric": "cpu_percent",
+      "unit": "%",
+      "title": "Its CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 40.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 40,
+            "min": 0.027403954780351326,
+            "median": 0.062080132408299085,
+            "p95": 0.0745197968164353,
+            "p99": 0.07897786071385147,
+            "max": 0.08170347292430087,
+            "mean": 0.0579965125575454,
+            "stddev": 0.012842178065214064,
+            "median_interval": [
+              0.05893774390731693,
+              0.06379380627147191
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 40,
+            "min": 0.2088403099194642,
+            "median": 0.41874694348185204,
+            "p95": 0.4759651762406675,
+            "p99": 0.6190455176778329,
+            "max": 0.6995259666732576,
+            "mean": 0.3807399450512745,
+            "stddev": 0.10289300306050976,
+            "median_interval": [
+              0.3656181948520115,
+              0.43111268979696715
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 40,
+            "min": 0.10788330129174688,
+            "median": 0.15421496753126188,
+            "p95": 0.2074282452524813,
+            "p99": 0.33506689444104076,
+            "max": 0.4130746554750261,
+            "mean": 0.1629170485113264,
+            "stddev": 0.04561168905775496,
+            "median_interval": [
+              0.1502857812860167,
+              0.15917835822468507
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 40,
+            "min": 0.7347036321661027,
+            "median": 0.8885645686888903,
+            "p95": 1.4988275449768793,
+            "p99": 1.6102360113562608,
+            "max": 1.6501679515691412,
+            "mean": 0.9751155931552576,
+            "stddev": 0.25015802242912627,
+            "median_interval": [
+              0.8374978435247787,
+              0.9280202353283734
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 40,
+            "min": 0.5005400374812359,
+            "median": 0.5773371715745446,
+            "p95": 1.4093470332088933,
+            "p99": 1.6126467105484954,
+            "max": 1.7277125291613418,
+            "mean": 0.7446459805847846,
+            "stddev": 0.3448877228265865,
+            "median_interval": [
+              0.556082555501201,
+              0.5905861499253919
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 40,
+            "min": 0.028825691597518105,
+            "median": 0.0653372278902711,
+            "p95": 0.08035502268662074,
+            "p99": 0.08681584642092159,
+            "max": 0.09000243340372127,
+            "mean": 0.0633372943252565,
+            "stddev": 0.013519773588646573,
+            "median_interval": [
+              0.061581251119963286,
+              0.06964172113034758
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "idle",
+      "metric": "package_idle_wakeups_per_s",
+      "unit": "/s",
+      "title": "Package idle wakeups a second",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 40.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "idle",
+      "metric": "interrupt_wakeups_per_s",
+      "unit": "/s",
+      "title": "Interrupt wakeups a second",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 40.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.9962450814886478,
+            "p99": 1.5936703748565142,
+            "max": 1.9754648900294207,
+            "mean": 0.3719177656583505,
+            "stddev": 0.5352412309021303,
+            "median_interval": [
+              0.0,
+              0.4943212781848782
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 40,
+            "min": 12.83576161670367,
+            "median": 15.798307340371075,
+            "p95": 41.02488112141359,
+            "p99": 45.19316609755598,
+            "max": 45.52852557454518,
+            "mean": 17.310015522910764,
+            "stddev": 7.839935954398669,
+            "median_interval": [
+              14.830353485452388,
+              15.899511450494828
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 40,
+            "min": 17.889523995923184,
+            "median": 19.876829144023574,
+            "p95": 78.18219518415513,
+            "p99": 78.30324385559759,
+            "max": 78.33301070709531,
+            "mean": 28.756143537024514,
+            "stddev": 20.897952445531402,
+            "median_interval": [
+              19.78310631502375,
+              20.779228489509645
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 40,
+            "min": 4.935117394721917,
+            "median": 4.950396459378894,
+            "p95": 5.9784161724881395,
+            "p99": 6.5491245778066896,
+            "max": 6.912475104288882,
+            "mean": 5.174761221335686,
+            "stddev": 0.47693846851458027,
+            "median_interval": [
+              4.9446031387351805,
+              4.96328644778283
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 40,
+            "min": 54.2686887180083,
+            "median": 57.515119610107014,
+            "p95": 79.53346693689564,
+            "p99": 85.34355827008667,
+            "max": 86.4512506862689,
+            "mean": 60.94666096648348,
+            "stddev": 7.754261199788649,
+            "median_interval": [
+              56.77597446985056,
+              59.227578559104835
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 40,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.9959128451302753,
+            "p99": 0.9965975128313806,
+            "max": 0.9968837831629516,
+            "mean": 0.3468169682887082,
+            "stddev": 0.4786575143587225,
+            "median_interval": [
+              0.0,
+              0.493559074316097
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    },
+    {
+      "tool": "idle",
+      "metric": "power_mw",
+      "unit": "mW",
+      "title": "The power that the kernel bills it",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 40.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr",
+          "summary": {
+            "count": 40,
+            "min": 0.030126610630588833,
+            "median": 0.0675821509467334,
+            "p95": 0.08670668330435558,
+            "p99": 0.10381692203846385,
+            "max": 0.11406858180997996,
+            "mean": 0.06608708589688077,
+            "stddev": 0.016752989551773532,
+            "median_interval": [
+              0.06507365871784004,
+              0.07051117648324737
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "ghostty",
+          "summary": {
+            "count": 40,
+            "min": 0.2511123628588621,
+            "median": 0.5158192034504618,
+            "p95": 0.6248420479683123,
+            "p99": 1.1932923967131304,
+            "max": 1.5217736148355174,
+            "mean": 0.4899792659869672,
+            "stddev": 0.20616918492415678,
+            "median_interval": [
+              0.4314981390940173,
+              0.5361574833916067
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "kitty",
+          "summary": {
+            "count": 40,
+            "min": 0.11543589156663868,
+            "median": 0.17812552029151624,
+            "p95": 0.2574585644864544,
+            "p99": 1.0368980362942433,
+            "max": 1.524841948261071,
+            "mean": 0.2166655146607753,
+            "stddev": 0.21489064456520862,
+            "median_interval": [
+              0.17070998270274568,
+              0.18282207030911488
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "iterm2",
+          "summary": {
+            "count": 40,
+            "min": 1.602270211974257,
+            "median": 2.4622348362330095,
+            "p95": 3.7976120935519955,
+            "p99": 4.008737963679877,
+            "max": 4.129976101003116,
+            "mean": 2.4785891978148946,
+            "stddev": 0.7105845210535454,
+            "median_interval": [
+              1.965701688261366,
+              2.645038320007798
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "warp",
+          "summary": {
+            "count": 40,
+            "min": 0.6063853317636954,
+            "median": 0.6704604704104968,
+            "p95": 2.3256833404233697,
+            "p99": 2.672807359431316,
+            "max": 2.7077812668436385,
+            "mean": 1.042212768133852,
+            "stddev": 0.6624030128621321,
+            "median_interval": [
+              0.6511989705921895,
+              0.7468131597232339
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        },
+        {
+          "terminal": "terminal",
+          "summary": {
+            "count": 40,
+            "min": 0.03293397496647699,
+            "median": 0.07213329065051764,
+            "p95": 0.09080529520835268,
+            "p99": 0.09484149185465039,
+            "max": 0.09614834774230945,
+            "mean": 0.07159051993256978,
+            "stddev": 0.01433740039753679,
+            "median_interval": [
+              0.0697340704508521,
+              0.0760373526978852
+            ]
+          },
+          "cycles": [],
+          "runs": 1
+        }
+      ],
+      "skipped": [],
+      "change": null
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-idle-lokyr",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "idle",
+      "terminal": "lokyr",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "40",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796074067,
+      "seconds": 61.32879025,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 4.0244140625,
+        "after": 3.8828125,
+        "busiest": [
+          {
+            "name": "backupd",
+            "cpu_percent": 76.2
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 35.3
+          },
+          {
+            "name": "Google Chrome Helper (Aperitif Renderer)",
+            "cpu_percent": 23.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-idle-ghostty",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "ghostty",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "40",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796074130,
+      "seconds": 61.035882125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.81201171875,
+        "after": 4.1416015625,
+        "busiest": [
+          {
+            "name": "backupd",
+            "cpu_percent": 111.2
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 32.9
+          },
+          {
+            "name": "Google Chrome Helper (Aperitif Renderer)",
+            "cpu_percent": 20.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-idle-kitty",
+      "cycle": 1,
+      "run": 1,
+      "position": 3,
+      "tool": "idle",
+      "terminal": "kitty",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "40",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796074193,
+      "seconds": 61.428502834,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 4.1416015625,
+        "after": 3.95751953125,
+        "busiest": [
+          {
+            "name": "backupd",
+            "cpu_percent": 95.1
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 32.8
+          },
+          {
+            "name": "Google Chrome Helper (Aperitif Renderer)",
+            "cpu_percent": 21.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-idle-iterm2",
+      "cycle": 1,
+      "run": 1,
+      "position": 4,
+      "tool": "idle",
+      "terminal": "iterm2",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "40",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796074257,
+      "seconds": 63.944106709,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.80029296875,
+        "after": 3.40771484375,
+        "busiest": [
+          {
+            "name": "backupd",
+            "cpu_percent": 140.8
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 32.3
+          },
+          {
+            "name": "Google Chrome Helper (Aperitif Renderer)",
+            "cpu_percent": 22.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-idle-warp",
+      "cycle": 1,
+      "run": 1,
+      "position": 5,
+      "tool": "idle",
+      "terminal": "warp",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "40",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796074323,
+      "seconds": 61.896415,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.40771484375,
+        "after": 3.9619140625,
+        "busiest": [
+          {
+            "name": "backupd",
+            "cpu_percent": 141.8
+          },
+          {
+            "name": "backgroundtaskmanagementd",
+            "cpu_percent": 36.4
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 29.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-idle-terminal",
+      "cycle": 1,
+      "run": 1,
+      "position": 6,
+      "tool": "idle",
+      "terminal": "terminal",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "40",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796074387,
+      "seconds": 63.988841083,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.96484375,
+        "after": 4.00390625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.1
+          },
+          {
+            "name": "Google Chrome Helper (Aperitif Renderer)",
+            "cpu_percent": 21.7
+          },
+          {
+            "name": "Google Chrome Helper (Aperitif)",
+            "cpu_percent": 15.2
+          }
+        ]
+      }
+    }
+  ]
+}

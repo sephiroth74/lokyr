@@ -165,6 +165,12 @@
       "baseline": {
         "1.6.0": 80.93,
         "1.6.1": 73.5
+      },
+      "reference": {
+        "name": "Terminal.app",
+        "value": 119.4,
+        "lokyr": 60.6,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -183,7 +189,13 @@
         }
       },
       "values": {},
-      "baseline": {}
+      "baseline": {},
+      "reference": {
+        "name": "Ghostty",
+        "value": 165.7,
+        "lokyr": 111.6,
+        "source": "compare-F5b-153.md"
+      }
     },
     {
       "id": "latency-p50",
@@ -219,11 +231,10 @@
       "budget": 33.3,
       "budget_label": "2 refreshes, 33.3",
       "reference": {
-        "name": "Alacritty",
-        "value": 23.6,
-        "lokyr": 22.4,
-        "source": "compare-F5a-78.md",
-        "how": "Typometer"
+        "name": "kitty",
+        "value": 22.1,
+        "lokyr": 17.3,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "latency",
@@ -270,10 +281,9 @@
       "budget_label": "4.5 refreshes, 75",
       "reference": {
         "name": "kitty",
-        "value": 33.1,
-        "lokyr": 29.5,
-        "source": "compare-F5a-78.md",
-        "how": "Typometer"
+        "value": 33.5,
+        "lokyr": 29.4,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "latency",
@@ -318,12 +328,6 @@
         "1.5.0": 28.95,
         "1.6.0": 28.5,
         "1.6.1": 28.5
-      },
-      "reference": {
-        "name": "Alacritty",
-        "value": 31.3,
-        "lokyr": 28.6,
-        "source": "compare-F5a-78.md"
       }
     },
     {
@@ -340,7 +344,13 @@
         "stat": "median"
       },
       "values": {},
-      "baseline": {}
+      "baseline": {},
+      "reference": {
+        "name": "Ghostty",
+        "value": 39.6,
+        "lokyr": 30.3,
+        "source": "compare-F5b-153.md"
+      }
     },
     {
       "id": "wakeups-interrupt",
@@ -377,10 +387,10 @@
         "1.6.1": 0.3301
       },
       "reference": {
-        "name": "Alacritty",
-        "value": 0.33,
-        "lokyr": 0.35,
-        "source": "compare-F5a-78.md"
+        "name": "Terminal.app",
+        "value": 0.35,
+        "lokyr": 0.37,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "idle",
@@ -463,9 +473,9 @@
       "budget_label": "Ghostty's less 10 %, 275",
       "reference": {
         "name": "Ghostty",
-        "value": 305.5,
-        "lokyr": 293.5,
-        "source": "compare-F5a-78.md"
+        "value": 316.4,
+        "lokyr": 320.6,
+        "source": "compare-F5b-153.md"
       },
       "sessions": {
         "1.4.0": {
@@ -526,6 +536,12 @@
         "conditions": {
           "text": "numbers"
         }
+      },
+      "reference": {
+        "name": "Ghostty",
+        "value": 206.3,
+        "lokyr": 226.8,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -572,6 +588,12 @@
         "conditions": {
           "text": "colors"
         }
+      },
+      "reference": {
+        "name": "Ghostty",
+        "value": 259.2,
+        "lokyr": 281.1,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -618,6 +640,12 @@
         "conditions": {
           "text": "wide"
         }
+      },
+      "reference": {
+        "name": "Ghostty",
+        "value": 312.2,
+        "lokyr": 322.4,
+        "source": "compare-F5b-153.md"
       }
     },
     {
@@ -734,7 +762,13 @@
         }
       },
       "values": {},
-      "baseline": {}
+      "baseline": {},
+      "reference": {
+        "name": "kitty",
+        "value": 2.66,
+        "lokyr": 2.54,
+        "source": "compare-F5b-153.md"
+      }
     },
     {
       "id": "frame-cpu-wide",
@@ -753,7 +787,13 @@
         }
       },
       "values": {},
-      "baseline": {}
+      "baseline": {},
+      "reference": {
+        "name": "kitty",
+        "value": 2.77,
+        "lokyr": 2.5,
+        "source": "compare-F5b-153.md"
+      }
     },
     {
       "id": "drag-fps-opaque",
@@ -781,9 +821,10 @@
         "1.6.1": 58.022
       },
       "reference": {
-        "name": "Ghostty",
-        "value": 58.3,
-        "source": "motion-F3-152.md"
+        "name": "Warp",
+        "value": 59.8,
+        "lokyr": 57.5,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -855,8 +896,9 @@
       },
       "reference": {
         "name": "Ghostty",
-        "value": 57.0,
-        "source": "motion-F3-152.md"
+        "value": 57.9,
+        "lokyr": 56.7,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -928,8 +970,9 @@
       },
       "reference": {
         "name": "Ghostty",
-        "value": 25.0,
-        "source": "motion-F3-152.md"
+        "value": 20.0,
+        "lokyr": 31.0,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -1001,8 +1044,9 @@
       },
       "reference": {
         "name": "Ghostty",
-        "value": 27.7,
-        "source": "motion-F3-152.md"
+        "value": 11.65,
+        "lokyr": 11.99,
+        "source": "compare-F5b-153.md"
       },
       "ttybench": {
         "tool": "motion",
@@ -1052,7 +1096,7 @@
     {
       "file": "releases/start.svg",
       "title": "Starting and typing",
-      "subtitle": "The startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz; the others' by Typometer",
+      "subtitle": "The startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz",
       "panels": [
         {
           "title": "Startup's gap, ms",

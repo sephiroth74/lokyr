@@ -1,0 +1,26 @@
+[
+  {
+    "file": "memory-footprint-mib.svg",
+    "title": "Memory at rest, the GPU's too",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "memory-footprint-without-gpu-mib.svg",
+    "title": "Memory at rest",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "memory-peak-mib.svg",
+    "title": "Its memory's peak footprint",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  }
+]

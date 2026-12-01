@@ -1,0 +1,26 @@
+[
+  {
+    "file": "latency-latency-ms.svg",
+    "title": "Latency beside a flood",
+    "kind": "distribution",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "latency-latency-ms-bars.svg",
+    "title": "Latency beside a flood",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "latency-missed-keys.svg",
+    "title": "Keys of no echo seen",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  }
+]

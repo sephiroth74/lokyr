@@ -101,9 +101,9 @@ def summary(data):
         f"{last['title']} against {against['title']}, both measured in {last['title']}'s session, "
         f"[{last['report'][:-3]}]({last['report']}), but a measure that names another: each measure's "
         "change, the share of its budget, "
-        "the best of the other terminals, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md) and [the window's motion](motion-F3-152.md), "
-        "with Lokyr's own value of that session where its conditions differ, and whether it is as before, "
-        "better, or worse beyond its rounds' spread.",
+        "the best of the other terminals, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), "
+        "and of [the window's motion](motion-F3-152.md) for a translucent window's, with Lokyr's own value of that "
+        "session, and whether it is as before, better, or worse beyond its rounds' spread.",
         "",
         f"| Measure | {against['title']} | {last['title']} | Change | Budget | The best of the others | |",
         "|---|---|---|---|---|---|---|",
@@ -127,14 +127,12 @@ def summary(data):
               "Ghostty and Alacritty less 10 %, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md): Ghostty's 305.5 MiB/s.",
               "", "## Over the releases", "",
               "Each measure over the last eight releases, a dot of each release, its budget a dashed line, and the best of the other terminals a dotted one, of "
-              "[the comparison of 21 and 22 November 2026](compare-F5a-78.md), and of [the window's motion](motion-F3-152.md) for the window's motion, "
-              "measured once of their versions then, Lokyr's own value of that session beside it where "
-              "its conditions differ from the releases' sessions, the latency's by Typometer, of the "
-              "screen; of the columns of [the table](#every-measure): different sessions, which compare "
+              "[the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, "
+              "measured once of their versions then, by ttybench as the releases' sessions, Lokyr's own value of that session beside it; "
+              "of the columns of [the table](#every-measure): different sessions, which compare "
               "within a few percent alone. A panel without a dashed line has no budget, as `seq`'s, SGR's, "
-              "CJK's and the window's motion; without a dotted one, no other terminal was measured of it: "
-              "that comparison timed no minimal app beside the others' first windows, which their startup's gap needs, "
-              "nor the four workloads but `cat`, nor a frame's CPU.", ""]
+              "CJK's and the window's motion; without a dotted one, no other terminal was measured of it, "
+              "as of the measures of the tools before ttybench, which the comparison takes no longer.", ""]
     for chart in data["charts"]:
         subtitle = chart["subtitle"][0].lower() + chart["subtitle"][1:]
         lines.append(f"![{chart['title']}: {subtitle}]({chart['file']})")

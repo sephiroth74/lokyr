@@ -1,0 +1,42 @@
+[
+  {
+    "file": "motion-frames-per-s.svg",
+    "title": "Frames a second of the motion",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "motion-missed-frames.svg",
+    "title": "Frames missed",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "motion-compositor-delay-ms.svg",
+    "title": "The compositor's delay",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "motion-terminal-cpu-percent.svg",
+    "title": "Its CPU",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "motion-window-server-cpu-percent.svg",
+    "title": "WindowServer's CPU",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  }
+]

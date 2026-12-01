@@ -1,0 +1,16 @@
+# The terminals compared, step 6 of 14, about 4 minutes: 100 keys beside a
+# pane that `yes` floods, of the terminals that open a pane beside of their
+# keys, as `beside` in the terminals' file describes it: Lokyr, Ghostty and
+# kitty, as iTerm2 splits no pane of a key posted to it, and Warp and
+# Terminal.app open none of a key.
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 2
+folder = "/tmp/lokyr/ttybench/sessions/compare-6-latency-flood-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "100", "--flood"]
+rounds = 1
+terminals = ["lokyr", "ghostty", "kitty"]
