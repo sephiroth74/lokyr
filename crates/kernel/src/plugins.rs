@@ -1465,8 +1465,9 @@ struct Restarts {
 /// takes twice.
 static LAST_ID: AtomicU64 = AtomicU64::new(0);
 
-/// An id that no read, search, decoration nor timer of the process took.
-fn new_id() -> u64 {
+/// An id that no read, search, decoration, gutter's mark nor timer of the
+/// process took, as the app's own decorations and marks take theirs.
+pub fn new_id() -> u64 {
     LAST_ID.fetch_add(1, Ordering::Relaxed) + 1
 }
 
@@ -8135,7 +8136,13 @@ impl Host<'_, '_> {
                             value.as_ref(),
                         )
                         .map_err(|(code, message)| Error::new(code, message))?;
-                        vec![section]
+                        // The triggers' table, `[triggers.<name>]`, is a key
+                        // of the file's root.
+                        if section == crate::config::schema::TRIGGERS {
+                            Vec::new()
+                        } else {
+                            vec![section]
+                        }
                     }
                     // A key of a plugin's section, of a value that its kind
                     // takes, as the plugin's schema tells it.

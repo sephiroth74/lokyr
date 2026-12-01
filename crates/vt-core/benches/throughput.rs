@@ -2,7 +2,9 @@
 //! generated text, plain ASCII, colored output, Japanese text with emoji,
 //! clusters of emoji with joiners, skin tones, variation selectors and
 //! flags, and the cursor moved for every character, and of the grid's own
-//! operations: scrolling at the scrollback's limit, and writing rows.
+//! operations: scrolling at the scrollback's limit, and writing rows; and
+//! of the terminal that notes the lines' ends, as a pane's triggers ask, of
+//! slices of 64 KiB, as a session parses them, its ends taken after each.
 
 use std::hint::black_box;
 
@@ -160,5 +162,32 @@ fn throughput(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, parser, throughput, grid);
+/// The size of a session's slices of output.
+const SLICE: usize = 64 * 1024;
+
+fn noting(c: &mut Criterion) {
+    let mut group = c.benchmark_group("noting");
+    for (name, input) in inputs() {
+        group.throughput(Throughput::Bytes(input.len() as u64));
+        group.bench_function(name, |b| {
+            b.iter_batched_ref(
+                || {
+                    let mut terminal = Terminal::new(120, 40, Options::default());
+                    terminal.set_noting_line_ends(true);
+                    (Parser::new(), terminal)
+                },
+                |(parser, terminal)| {
+                    for slice in input.chunks(SLICE) {
+                        parser.advance(terminal, black_box(slice));
+                        black_box(terminal.take_line_ends());
+                    }
+                },
+                BatchSize::LargeInput,
+            );
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, parser, throughput, grid, noting);
 criterion_main!(benches);

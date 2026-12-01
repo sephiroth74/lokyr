@@ -92,6 +92,7 @@ mod theme_catalog;
 mod theme_copies;
 mod theme_imports;
 mod tools;
+mod triggers;
 
 use input::{show_selection, shown_number};
 
@@ -464,6 +465,9 @@ pub fn check<B: Backend>(config: &Config) -> Result<(), String> {
                 section.at(path)
             );
         }
+    }
+    for told in &config.triggers_told {
+        eprintln!("lokyr: {told}");
     }
     let resources = environment::resources();
     let own = Environment {
@@ -956,6 +960,9 @@ pub struct App<B: Backend> {
     /// asked them: of each chain, by its id, and when, within the last
     /// second, as the plugins' own panes are bounded.
     plugin_panes: (BTreeMap<u64, usize>, std::collections::VecDeque<Instant>),
+    /// What the config's triggers did: their paces, those paused, and the
+    /// panes' highlights and marks.
+    triggered: triggers::Triggered,
     /// Whether the cursors and the text that blinks blink as on layers of
     /// their own without them, as the tests' fake platform, which draws
     /// nothing, shows them.
@@ -1247,6 +1254,7 @@ impl<B: Backend> App<B> {
             performance_chosen: None,
             chains: (BTreeMap::new(), Vec::new()),
             plugin_panes: (BTreeMap::new(), std::collections::VecDeque::new()),
+            triggered: triggers::Triggered::default(),
             layers: false,
             menu_contexts: Vec::new(),
             menu_enabled: BTreeMap::new(),
@@ -1752,6 +1760,27 @@ impl<B: Backend> App<B> {
         );
     }
 
+    /// Tells the config's triggers that are wrong, the first in the notice
+    /// and every one in the log, or takes their notice away where the
+    /// config has none.
+    fn tell_triggers(&mut self, platform: &mut dyn Platform) {
+        let Some((first, rest)) = self.config.triggers_told.split_first() else {
+            return self.resolve(platform, &About::Triggers);
+        };
+        for told in rest {
+            eprintln!("lokyr: {told}");
+        }
+        let more = match rest.len() {
+            0 => String::new(),
+            count => format!(", and {count} more in the log"),
+        };
+        let text = format!("{first}{more}");
+        self.report(
+            platform,
+            Diagnostic::new(Code::InvalidConfig, text, About::Triggers),
+        );
+    }
+
     /// Checks the plugins' sections of the config against their schemas,
     /// which tell what they refused and ignored in notices of their own,
     /// in place of those of the config before.
@@ -2196,6 +2225,11 @@ impl<B: Backend> App<B> {
     /// Takes `config` in place of the one in force, whole, in every window;
     /// or nothing of it, if its font fails.
     fn apply(&mut self, platform: &mut dyn Platform, config: Config) {
+        // A config saved again, whatever it changed, starts the triggers
+        // that paused again.
+        if self.triggered.start_again() && config.triggers_told.is_empty() {
+            self.resolve(platform, &About::Triggers);
+        }
         if config == self.config {
             // The plugins' sections of the same values moved, as lines above
             // them came or went: their notices tell their new places.
@@ -2284,9 +2318,21 @@ impl<B: Backend> App<B> {
             }
         }
         let told = config.told != self.config.told;
+        let triggers_told = config.triggers_told != self.config.triggers_told;
+        // The panes match the new triggers from the lines that complete
+        // now.
+        if config.triggers != self.config.triggers {
+            let triggers = config.triggers.compiled();
+            for pane in self.workspace.panes() {
+                pane.set_triggers(triggers.clone());
+            }
+        }
         let agents = std::mem::replace(&mut self.config, config).agents;
         if told {
             self.tell_keys(platform);
+        }
+        if triggers_told {
+            self.tell_triggers(platform);
         }
         if self.config.agents != agents {
             self.apply_agents(platform, &agents);
@@ -3847,6 +3893,7 @@ impl<B: Backend> App<B> {
         self.add_installed(platform);
         self.configure_plugins(platform);
         self.tell_keys(platform);
+        self.tell_triggers(platform);
         // A plugin whose activation failed is disabled, which the notice of
         // the plugins that stopped tells.
         let _failed = self.with_plugins(platform, Plugins::activate);
@@ -4786,6 +4833,7 @@ impl<B: Backend> App<B> {
                     told,
                 } => self.agent_changed(platform, pane, &name, (before, now), told),
                 Event::Reopened(panes) => self.reopened(platform, &panes),
+                Event::Triggered { pane, matches } => self.triggered(platform, pane, &matches),
                 Event::Ended(_) | Event::Terminal { .. } => {}
             }
         }
@@ -5991,6 +6039,11 @@ impl<B: Backend> App<B> {
                     // mark goes with the focus.
                     if focused {
                         self.mark_bell(platform, window, false);
+                    }
+                    // The triggers' notifications that came while Lokyr was
+                    // behind are seen, which the Dock's badge counted.
+                    if focused && self.triggered.seen() {
+                        self.show_badge(platform);
                     }
                     self.settle_secure_input(platform);
                     self.show_title(platform, window);

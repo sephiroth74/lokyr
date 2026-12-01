@@ -251,6 +251,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 1 December 2026 | [What triggers cost](triggers-F5b-115.md) |
 | 1 December 2026 | [Lokyr against the other terminals, of 1.6.1](compare-F5b-153.md) |
 | 30 November 2026 | [1.6.2 against 1.6.1](ab-F5b-156.md) |
 | 29 November 2026 | [1.6.1's startup of its notarized DMG](startup-F5b-128.md) |

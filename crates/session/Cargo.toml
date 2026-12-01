@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 lokyr-pty.workspace = true
+lokyr-search.workspace = true
 lokyr-vt-core.workspace = true
 thiserror.workspace = true
 

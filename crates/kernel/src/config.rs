@@ -106,9 +106,11 @@ use toml_edit::{Document, DocumentMut, Item, TableLike};
 
 mod plugins;
 pub mod schema;
+mod triggers;
 mod written;
 
 pub use plugins::{PluginSection, PluginsConfig};
+pub use triggers::{HIGHLIGHT, Trigger, TriggerAction, TriggerCase, TriggersConfig};
 
 /// The version of the file's format that the app reads.
 pub const VERSION: i64 = 1;
@@ -172,6 +174,10 @@ pub struct Config {
     pub debug: DebugConfig,
     /// The `[keys]` section.
     pub keys: KeysConfig,
+    /// The `[triggers]` section, a table of each trigger, which
+    /// [`TriggersConfig::read`] reads with its places.
+    #[serde(skip_serializing)]
+    pub triggers: TriggersConfig,
     /// The plugins' sections, `[plugins.<namespace>]`, which their schemas
     /// check once the plugins are there.
     #[serde(skip_serializing)]
@@ -186,6 +192,10 @@ pub struct Config {
     /// holds.
     #[serde(skip)]
     pub told: Vec<Error>,
+    /// What refused each trigger of `[triggers]` that is wrong, at its
+    /// place: the others hold.
+    #[serde(skip)]
+    pub triggers_told: Vec<Error>,
 }
 
 /// A section that the file's reading ignores, whatever it holds.
@@ -1729,6 +1739,7 @@ impl Config {
             .map_err(|(span, message)| error(span, &message))?;
         let plugins = PluginsConfig::read(document.as_table(), text, path)
             .map_err(|(span, message)| error(span, &message))?;
+        let (triggers, triggers_told) = TriggersConfig::read(document.as_table(), text, path);
         let moved: Vec<(String, Error)> = MOVED
             .iter()
             .filter_map(|&(section, namespace)| {
@@ -1742,6 +1753,8 @@ impl Config {
         let mut config = Self::deserialize(toml_edit::de::Deserializer::from(document))
             .map_err(|e| error(e.span(), e.message()))?;
         config.plugins = plugins;
+        config.triggers = triggers;
+        config.triggers_told = triggers_told;
         config.moved = moved;
         // Of two entries of the same keys, the later of the file holds.
         for (span, message, earlier) in twice {
@@ -1934,8 +1947,9 @@ pub fn set_plugin_enabled(
 
 /// Sets the key `key` of the section at `section` of the config file at
 /// `path`, `["font"]` of the app's `[font]` or `["plugins", "tabs"]` of
-/// `[plugins.tabs]`, to `value`, keeping the rest of the file, its comments
-/// too, as [`set_string`] does: a value in place of the key's own keeps the
+/// `[plugins.tabs]`, or of the file's root of none, as the triggers' table
+/// is, to `value`, keeping the rest of the file, its comments too, as
+/// [`set_string`] does: a value in place of the key's own keeps the
 /// comment after it; a section that the file lacks goes at its end, after
 /// its last comments, or after the last of its siblings where they come
 /// earlier, the comments staying at the end. Of no value, the key goes, its
@@ -1956,10 +1970,11 @@ pub fn set_value(
         position: None,
         message,
     };
-    let (Some((leaf, parents)), Some(first)) = (section.split_last(), section.first()) else {
-        return Err(failed(path, "no section to write into".to_owned()));
-    };
     let target = link_target(path);
+    let Some((leaf, parents)) = section.split_last() else {
+        return set_root_value(&target, key, value);
+    };
+    let first = &section[0];
     let text = match fs::read_to_string(&target) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -2122,6 +2137,57 @@ pub fn set_value(
     Config::parse(&written, &target)?;
     write_whole(&target, &written)
         .map_err(|error| failed(&target, format!("it cannot be written: {error}")))
+}
+
+/// Sets the key `key` of the root of the config file at `target`, the file
+/// that a link points to, to `value`, a table of entries written as a table
+/// of each, its header of its name, as `[triggers.errors]`, those there
+/// changed in place, their comments kept; of none, the key goes, and its
+/// tables.
+fn set_root_value(target: &Path, key: &str, value: Option<toml_edit::Value>) -> Result<(), Error> {
+    let failed = |message: String| Error {
+        path: target.to_owned(),
+        position: None,
+        message,
+    };
+    let text = match fs::read_to_string(target) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            format!("config_version = {VERSION}\n")
+        }
+        Err(error) => return Err(failed(format!("it cannot be read: {error}"))),
+    };
+    Config::parse(&text, target)?;
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|error: toml_edit::TomlError| failed(error.message().to_owned()))?;
+    match value.as_ref().and_then(entries_of) {
+        None if value.is_none() => {
+            if document.remove(key).is_none() {
+                return Ok(());
+            }
+        }
+        None => {
+            document.insert(
+                key,
+                toml_edit::Item::Value(value.unwrap_or_else(|| false.into())),
+            );
+        }
+        Some(entries) => match document.get_mut(key) {
+            Some(toml_edit::Item::Table(old)) => merge_entries(old, entries, EntryForm::Header),
+            _ => {
+                let mut new = toml_edit::Table::new();
+                new.set_implicit(true);
+                merge_entries(&mut new, entries, EntryForm::Header);
+                // The comments and the blank lines after the last section
+                // stay the document's, after the new tables.
+                document.insert(key, toml_edit::Item::Table(new));
+            }
+        },
+    }
+    let written = document.to_string();
+    Config::parse(&written, target)?;
+    write_whole(target, &written).map_err(|error| failed(format!("it cannot be written: {error}")))
 }
 
 /// The entries of `value`, a table whose every value is a table, as the
@@ -3822,6 +3888,7 @@ long-command = 0
                 "updates",
                 "debug",
                 "keys",
+                "triggers",
                 "plugins"
             ]
         );
@@ -4412,6 +4479,93 @@ long-command = 0
         assert!(set_value(&file, &["font"], "size", Some(toml_edit::Value::from(1000))).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), before);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_triggers_table_is_written_at_the_file_s_root_of_a_table_each() {
+        let root = std::env::temp_dir().join(format!("lokyr-set-triggers-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("config.toml");
+        fs::write(
+            &file,
+            concat!(
+                "[font]\n",
+                "size = 14\n",
+                "\n",
+                "# A build's errors.\n",
+                "[triggers.errors]\n",
+                "pattern = 'error:'   # the compiler's\n",
+                "action = \"highlight\"\n",
+                "\n",
+                "[triggers.answer]\n",
+                "pattern = 'Continue\\?'\n",
+                "action = \"command\"\n",
+                "command = \"pane.send-text\"\n",
+                "args = { text = \"n\" }\n",
+                "\n",
+                "# the end\n",
+            ),
+        )
+        .unwrap();
+        let fields = |pairs: &[(&str, toml_edit::Value)]| {
+            let mut fields = toml_edit::InlineTable::new();
+            for (name, value) in pairs {
+                fields.insert(*name, value.clone());
+            }
+            toml_edit::Value::InlineTable(fields)
+        };
+        let write = |entries: &[(&str, toml_edit::Value)]| {
+            let value = (!entries.is_empty()).then(|| fields(entries));
+            set_value(&file, &[], "triggers", value).unwrap();
+            fs::read_to_string(&file).unwrap()
+        };
+        let mut args = toml_edit::InlineTable::new();
+        args.insert("text", "n".into());
+        let answer = fields(&[
+            ("pattern", "Continue\\?".into()),
+            ("action", "command".into()),
+            ("command", "pane.send-text".into()),
+            ("args", toml_edit::Value::InlineTable(args)),
+        ]);
+        // A field changed in place, its comment and the entry's kept, the
+        // other's arguments kept; a new trigger, a table of its own.
+        let text = write(&[
+            (
+                "errors",
+                fields(&[("pattern", "error:".into()), ("action", "mark".into())]),
+            ),
+            ("answer", answer.clone()),
+            (
+                "done",
+                fields(&[("pattern", "^Done".into()), ("action", "notify".into())]),
+            ),
+        ]);
+        assert!(text.contains("# A build's errors.\n[triggers.errors]\npattern = 'error:'   # the compiler's\naction = \"mark\"\n"), "{text}");
+        assert!(text.contains("args = { text = \"n\" }"), "{text}");
+        assert!(
+            text.contains("\n[triggers.done]\npattern = \"^Done\"\naction = \"notify\"\n"),
+            "{text}"
+        );
+        assert!(text.starts_with("[font]\nsize = 14\n"), "{text}");
+        let config = Config::parse(&text, &file).unwrap();
+        let names: Vec<&str> = config.triggers.iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["answer", "done", "errors"]);
+        // A trigger removed, then one renamed in place, as the page does
+        // one at a time.
+        let errors = fields(&[("pattern", "error:".into()), ("action", "mark".into())]);
+        let text = write(&[("errors", errors.clone()), ("answer", answer.clone())]);
+        assert!(!text.contains("[triggers.done]"), "{text}");
+        let text = write(&[("failures", errors), ("answer", answer.clone())]);
+        assert!(
+            text.contains("# A build's errors.\n[triggers.failures]\n"),
+            "{text}"
+        );
+        // None: the triggers go, the rest stays.
+        let text = write(&[]);
+        assert!(!text.contains("[triggers"), "{text}");
+        assert!(text.starts_with("[font]\nsize = 14\n"), "{text}");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

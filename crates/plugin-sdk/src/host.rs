@@ -2554,6 +2554,9 @@ pub struct SettingField {
     /// Whether every entry has it.
     #[serde(default)]
     pub required: bool,
+    /// Its value where an entry leaves it out, if it has one.
+    #[serde(default)]
+    pub default: Option<Data>,
 }
 
 /// The most characters of the name of an entry of a [`SettingKind::Map`].

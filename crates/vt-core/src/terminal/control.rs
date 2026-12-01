@@ -1,6 +1,6 @@
 //! The C0 controls.
 
-use super::{Cursor, Shift, Terminal};
+use super::{Cursor, Margins, Shift, Terminal};
 
 impl Terminal {
     /// Executes a C0 control. Every one ends the cluster being printed;
@@ -20,8 +20,13 @@ impl Terminal {
         }
     }
 
-    /// BS: one column to the left, as CUB 1 moves.
+    /// BS: one column to the left, as CUB 1 moves; from the left margin,
+    /// which a reverse wrap may take to the row above, the line's text is
+    /// read of its cells.
     fn backspace(&mut self) {
+        if self.cursor().x <= self.margins.left {
+            self.leave_line_text();
+        }
         self.cursor_back(1);
     }
 
@@ -55,7 +60,9 @@ impl Terminal {
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {
         self.moved();
-        self.index();
+        self.note_line_end();
+        let fresh = self.index();
+        self.begin_line_text(fresh);
         if self.input.newline {
             self.carriage_return();
         }
@@ -64,16 +71,23 @@ impl Terminal {
     /// One row down, scrolling the scroll region up at its bottom margin,
     /// without ending the cluster being printed, as wrapping needs. At the
     /// bottom margin but outside the left and right ones, the cursor stays;
-    /// below the region, the last row stops it.
-    pub(super) fn index(&mut self) {
+    /// below the region, the last row stops it. Whether the cursor came to
+    /// a row that the scroll of the whole screen left blank, whose rows'
+    /// numbers the scroll moves with them, as a region's of part of it
+    /// does not: a line feed's and a wrap's line text goes on there, as the
+    /// caller carries it, and none other's.
+    pub(super) fn index(&mut self) -> bool {
         self.screen_mut().cursor.pending_wrap = false;
+        self.leave_line_text();
         if !self.index_moves_on() {
-            return;
+            return false;
         }
         if self.cursor().y == self.margins.bottom {
             self.scroll_region_up(1);
+            self.margins == Margins::screen(self.cols, self.rows)
         } else {
             self.screen_mut().cursor.y += 1;
+            false
         }
     }
 

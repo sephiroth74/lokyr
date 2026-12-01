@@ -189,6 +189,33 @@ performance-corner = "bottom-right"  # top-right | top-left | bottom-right | bot
 "alt+backspace" = { command = "pane.send-text", args = { text = "\u0017" } }   # sends Control-W
 "global:ctrl+`" = "window.toggle-quick-terminal"   # from every app: the quick terminal
 
+# A compiler's errors, highlighted:
+[triggers.errors]
+pattern = 'error(\[E\d+\])?:'         # a regex: each line that completes is matched against it
+action = "highlight"                 # highlight | notify | mark | command
+case = "smart"                       # smart | sensitive | insensitive
+enabled = true                       # true | false
+color = "trigger.highlight"          # of highlight: a theme's token, or "#rrggbb"
+
+# A build's end, told in a notification:
+[triggers.built]
+pattern = '^\s*Finished .* in (\S+)'
+action = "notify"
+title = "Built in $1"                # of notify: its title, $1 the match's first group
+
+# A test that failed, marked in the gutter:
+[triggers.failures]
+pattern = '^test .* FAILED$'
+action = "mark"
+
+# A command of the palette's, run at each match:
+[triggers.agent]
+pattern = 'Do you want to proceed\?'
+action = "command"
+command = "window.next-agent"        # of command: the command that it runs
+args = {}                            # of command: its arguments
+enabled = false
+
 # A plugin's own keys, in a section of its namespace, as its schema has them;
 # `enabled` turns any plugin off:
 # [plugins.<namespace>]
@@ -1405,6 +1432,7 @@ Whether the Dock's icon counts the agents that wait for you, in every window, in
 | `true`, `false` | `true` |
 
 - The badge goes once none waits.
+- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · not released yet.
 - It applies as you save the file.
 
 ## `[sessions]`
@@ -1821,6 +1849,129 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `cmd+[` | `splits.focus-prev` | Gives the keyboard to the tab's previous pane, the last before the first |
 | `ctrl+cmd+left`, `ctrl+cmd+right`, `ctrl+cmd+up`, `ctrl+cmd+down` | `splits.resize` | Moves a divider of the pane a cell, `cells` of 1, towards `direction`: the one on its right, or its bottom, where it has one, the other otherwise |
 | `cmd+shift+enter` | `splits.zoom-toggle` | Has the pane take the tab's whole room, or gives the others theirs back |
+
+## `[triggers.<name>]`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Patterns of the programs' output that Lokyr looks for in each line as it completes, each a table of a name of your choice, `[triggers.<name>]`, of a regex, `pattern`, and of what a match does, `action`.
+
+```toml
+# A compiler's errors, highlighted.
+[triggers.errors]
+pattern = 'error(\[E\d+\])?:'
+action = "highlight"
+```
+
+- **A line** is matched as a line feed ends it: a line that wraps is one line, of its first 4096 characters. A line that a program ends again in place of other text is matched again, of the same text not, as a status that it draws again; a line that has not ended yet is not matched, as a prompt that waits for you. Lines that come in a burst are matched as the burst leaves them, and those that a program's scroll region drops within the burst not at all.
+- **Each trigger** matches on its own: two triggers can match the same text, and each does what it says; of two highlights, the one whose name comes first draws over the other.
+- **The screen of a program** such as vim or less is matched too, from its first row each time it shows.
+- **A wrong trigger**, of a pattern that does not compile, a key that it lacks or has wrong, is ignored alone, the others hold; the notice's card tells it at its line.
+- **None costs nothing**: without a trigger that matches, nothing looks at the output.
+- **Reloading**: as you save the file, the triggers apply to the lines that complete from then.
+- **The settings window**: its Settings page's Triggers section adds, renames, edits and removes them, its choices of pop-up buttons and `enabled` of a switch, writing each as a table of its own and keeping the file's comments; a command's `args` you write in the file, which the page keeps.
+
+### `pattern`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+The regex that each line of the programs' output is matched against, as it completes.
+
+| Values | Default |
+|---|---|
+| a regex, of 1 to 256 characters | none: every trigger has one |
+
+- The regex is the find bar's, of Rust's `regex` syntax: `\d` a digit, `\b` a word's edge, `(...)` a group, `^` and `$` the line's start and end, `(?i)` case that does not count.
+- Between single quotes, TOML keeps its backslashes as they are: `'error\[E\d+\]'`; between double quotes, each is doubled.
+- A line that wraps is matched whole, across its rows, of its first 4096 characters; the spaces that end it go.
+- A pattern that does not compile refuses its trigger alone, as the notice at its line tells.
+
+### `action`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+What a match does.
+
+| Values | Default |
+|---|---|
+| `highlight`, `notify`, `mark`, `command` | none: every trigger has one |
+
+- `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.
+- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most; while Lokyr is behind another app, the Dock's icon bounces once, and its badge counts the notifications until you come back.
+- `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.
+- `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most.
+
+### `case`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether case counts in the pattern.
+
+| Values | Default |
+|---|---|
+| `smart`, `sensitive`, `insensitive` | `smart` |
+
+- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone.
+
+### `enabled`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether the trigger matches.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `false` keeps the trigger in the file, matching nothing.
+
+### `color`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Of `action = "highlight"`: the color that the match's text shows under.
+
+| Values | Default |
+|---|---|
+| a theme's token, as `"accent"` or `"search.match"`, or `"#rrggbb"` | `"trigger.highlight"` |
+
+- A token follows the light and the dark appearance, as the theme has it; `trigger.highlight` is the theme's, a translucent yellow by default.
+
+### `title`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Of `action = "notify"`: the notification's title, its text the matched line.
+
+| Values | Default |
+|---|---|
+| a text, of 256 characters at most, `$1` to `$9` the match's groups, `$$` a `$` | the trigger's name |
+
+- A trigger notifies once a second at most; the matches within the second tell nothing.
+
+### `command`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Of `action = "command"`: the command that a match runs, as a key bound to it would, of its `args`.
+
+| Values | Default |
+|---|---|
+| a command's name, `namespace.action`, as the palette lists them | none: a trigger of `command` has one |
+
+- It runs while the pane that matched has the keyboard in the window in front alone, so that output in a pane behind never acts on another; a match elsewhere runs nothing, as the log tells.
+- It runs once a second at most, a match within the second running nothing: a command that writes a line that its trigger matches again at once, as `pane.send-text` of a text that the shell echoes, runs once. A trigger that runs its command 10 times within 10 seconds pauses until you save the config again, as the notice's card tells.
+- The match's groups do not go into the arguments, so that output never chooses what runs.
+
+### `args`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Of `action = "command"`: the command's arguments, as a key's binding has them.
+
+| Values | Default |
+|---|---|
+| a table of texts, numbers and booleans, as `{ text = "y\r" }` | none |
 
 ## `[plugins.<namespace>]`
 

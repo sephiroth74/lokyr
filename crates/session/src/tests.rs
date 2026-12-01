@@ -1038,3 +1038,184 @@ fn a_command_key_reaches_the_program_of_its_keyboard_flags_as_they_are_now() {
     session.key(&key('j', command), KeyOptions::default());
     wait_for(&session, "⌘J", |terminal| shows(terminal, "got:1b;"));
 }
+
+/// Triggers of `patterns`, each case-sensitive.
+fn triggers(patterns: &[&str]) -> Option<Arc<Triggers>> {
+    let patterns: Vec<(&str, lokyr_search::Case)> = patterns
+        .iter()
+        .map(|&pattern| (pattern, lokyr_search::Case::Sensitive))
+        .collect();
+    Some(Arc::new(Triggers::new(&patterns).unwrap()))
+}
+
+/// The session of `script`, its terminal `cols` wide, of `triggers`.
+fn triggered(script: &str, cols: u16, triggers: Option<Arc<Triggers>>) -> Session {
+    let mut options = sh(script);
+    options.pty.size.cols = cols;
+    options.triggers = triggers;
+    Session::spawn(&options, || {}).unwrap()
+}
+
+/// The triggers' matches of `session` once the screen shows `end`, the
+/// program's last line, which no trigger matches: those of every line
+/// before it, which the matcher's thread may hand on a moment after,
+/// taken until none came for a while.
+fn matched_by(session: &Session, end: &str) -> Vec<TriggerMatch> {
+    wait_for(session, end, |terminal| shows(terminal, end));
+    let mut found = session.take_trigger_matches();
+    let mut quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(200) {
+        thread::sleep(Duration::from_millis(10));
+        let more = session.take_trigger_matches();
+        if !more.is_empty() {
+            found.extend(more);
+            quiet = Instant::now();
+        }
+    }
+    found
+}
+
+#[test]
+fn a_line_is_matched_as_a_line_feed_ends_it_again_of_other_text_alone() {
+    // A line ended again in place of other text is matched again, of the
+    // same text not, and a line that never ends not at all; pauses between,
+    // as a line written over within the same slice is matched as the slice
+    // leaves it.
+    let script = r"printf 'error: one\nok\n'; sleep 0.3; printf '\033[2Aerror: two\n\n'; sleep 0.3; printf '\033[2Aerror: two\n\n'; printf 'done\n'; printf 'error: unended'; sleep 5";
+    let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
+    let found = matched_by(&session, "unended");
+    let groups: Vec<&[Option<String>]> = found.iter().map(|found| &found.groups[..]).collect();
+    assert_eq!(
+        groups,
+        [&[Some("one".to_owned())][..], &[Some("two".to_owned())][..]],
+        "{found:?}"
+    );
+    let found = &found[1];
+    assert_eq!((found.trigger, found.alternate), (0, false));
+    assert_eq!(found.line, "error: two");
+    let terminal = session.lock();
+    assert_eq!(found.epoch, terminal.origin().epoch);
+    // The first row, from its first column to the match's last.
+    let first = terminal.row_number(0);
+    assert_eq!((found.start, found.end), ((0, first), (9, first)));
+}
+
+#[test]
+fn the_lines_of_a_scroll_region_and_after_a_clear_are_matched() {
+    // A region of the screen's top rows, as a program of a status line at
+    // the bottom keeps: its lines end at the region's bottom, each, as long
+    // as the region holds them until the slice's end.
+    let script = r"printf '\033[1;8r\033[8;1H'; for n in 1 2 3 4 5 6; do echo error: $n; done; printf '\033[r'; read go; echo error: after; echo end; sleep 5";
+    let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
+    wait_for(&session, "the region's lines", |terminal| {
+        shows(terminal, "error: 6")
+    });
+    let mut found = session.take_trigger_matches();
+    // As the prompt goes to the top, the lines after are matched.
+    session.lock().clear_to_prompt();
+    session.write(b"\r".to_vec());
+    found.extend(matched_by(&session, "end"));
+    let groups: Vec<String> = found
+        .iter()
+        .filter_map(|found| found.groups[0].clone())
+        .collect();
+    assert_eq!(groups, ["1", "2", "3", "4", "5", "6", "after"]);
+}
+
+#[test]
+fn a_wrapped_line_is_matched_as_one_once_it_ends() {
+    let script = r"printf '%s\n' 0123456789abcdefghij; printf 'end\n'; sleep 5";
+    let session = triggered(script, 10, triggers(&["9abc"]));
+    let found = matched_by(&session, "end");
+    assert_eq!(found.len(), 1, "{found:?}");
+    let first = session.lock().row_number(0);
+    assert_eq!((found[0].start, found[0].end), ((9, first), (2, first + 1)));
+}
+
+#[test]
+fn a_long_line_is_matched_of_its_first_characters_alone() {
+    let script = format!(
+        "printf 'START{}END\\n'; printf 'end\\n'; sleep 5",
+        "x".repeat(lokyr_search::MOST_CHARS)
+    );
+    let session = triggered(&script, 200, triggers(&["START", "END"]));
+    let found = matched_by(&session, "end");
+    let triggered: Vec<usize> = found.iter().map(|found| found.trigger).collect();
+    assert_eq!(triggered, [0]);
+}
+
+#[test]
+fn lines_of_no_match_and_a_session_of_no_trigger_match_nothing() {
+    let script = r"printf 'nothing\nhere\n'; printf 'end\n'; sleep 5";
+    let session = triggered(script, 80, triggers(&["error"]));
+    assert!(matched_by(&session, "end").is_empty());
+    let script = r"printf 'error\n'; printf 'end\n'; sleep 5";
+    let session = triggered(script, 80, None);
+    assert!(matched_by(&session, "end").is_empty());
+}
+
+#[test]
+fn triggers_set_later_match_the_lines_that_complete_from_then() {
+    let script = r"printf 'error: old\n'; read go; printf 'error: new\n'; printf 'end\n'; sleep 5";
+    let session = triggered(script, 80, None);
+    wait_for(&session, "the first line", |terminal| {
+        shows(terminal, "error: old")
+    });
+    session.set_triggers(triggers(&["error: (\\w+)"]));
+    session.write(b"\r".to_vec());
+    let found = matched_by(&session, "end");
+    let groups: Vec<&[Option<String>]> = found.iter().map(|found| &found.groups[..]).collect();
+    assert_eq!(groups, [&[Some("new".to_owned())]]);
+    // None matches no more.
+    session.set_triggers(None);
+    assert!(session.take_trigger_matches().is_empty());
+}
+
+#[test]
+fn the_alternate_screen_s_lines_are_matched_from_its_first_row() {
+    let script = r"printf 'error: primary\n'; printf '\033[?1049herror: alternate\nmore\n'; printf 'end\n'; sleep 5";
+    let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
+    let found = matched_by(&session, "end");
+    let seen: Vec<(bool, Option<String>)> = found
+        .into_iter()
+        .map(|found| (found.alternate, found.groups[0].clone()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (false, Some("primary".to_owned())),
+            (true, Some("alternate".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn the_lines_that_stream_at_the_bottom_are_matched_of_their_texts_at_their_rows() {
+    // A screen of 5 rows, full: the lines after scroll it, each on a row
+    // that the scroll left blank, of colors and a line that wraps.
+    let script = r"for n in 1 2 3 4 5 6 7 8; do echo $n; done; printf '\033[31merror\033[0m: fast\n'; printf '%s error: wrapped\n' 0123456789012345678; echo end; sleep 5";
+    let mut options = sh(script);
+    options.pty.size.cols = 20;
+    options.pty.size.rows = 5;
+    options.triggers = triggers(&["error: (\\w+)"]);
+    let session = Session::spawn(&options, || {}).unwrap();
+    let found = matched_by(&session, "end");
+    let groups: Vec<Option<String>> = found.iter().map(|found| found.groups[0].clone()).collect();
+    assert_eq!(
+        groups,
+        [Some("fast".to_owned()), Some("wrapped".to_owned())]
+    );
+    // Each match at its row and columns, as the cells read now.
+    let terminal = session.lock();
+    for found in &found {
+        let rows = usize::try_from(found.end.1 - found.start.1 + 1).unwrap();
+        let read: String = terminal
+            .read_rows(found.start.1, rows)
+            .iter()
+            .map(|row| row.text.clone())
+            .collect();
+        let start = usize::from(found.start.0);
+        let end = (rows - 1) * 20 + usize::from(found.end.0);
+        assert!(read[start..=end].starts_with("error: "), "{read:?}");
+    }
+}

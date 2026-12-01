@@ -114,6 +114,10 @@ impl Made<'_> {
                     out.extend([String::new(), "[keys]".to_owned()]);
                     out.extend(lines(node));
                 }
+                "triggers" => {
+                    out.push(String::new());
+                    out.extend(lines(node));
+                }
                 "plugins" => {
                     out.push(String::new());
                     out.extend(lines(node));
@@ -152,6 +156,12 @@ impl Made<'_> {
                     out.extend(key_text(node)?);
                 }
                 "keys" => out.extend(section(name, node, None)?),
+                "triggers" => {
+                    let each = node
+                        .get("additionalProperties")
+                        .context("the triggers' section has no keys")?;
+                    out.extend(section("triggers.<name>", node, Some(each))?);
+                }
                 "plugins" => {
                     let own = node
                         .get("additionalProperties")

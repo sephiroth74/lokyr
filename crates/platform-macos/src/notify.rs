@@ -1,7 +1,9 @@
 //! The system's notifications, through the user notification center: each
-//! request asks for the permission first, which the center asks the user
-//! once and keeps, and a delegate shows them while the application is
-//! active too, and tells the window of the one that the user clicks.
+//! request asks for the permission first, of alerts and of the Dock's
+//! badges, which the center asks the user once and keeps, and a delegate
+//! shows them while the application is active too, and tells the window of
+//! the one that the user clicks. A badge asks for the same permission, as
+//! the system shows the Dock's badge of an app that has it alone.
 
 use std::sync::Mutex;
 
@@ -20,6 +22,12 @@ use objc2_user_notifications::{
 /// What starts the identifier of each notification, before its window's
 /// number and its own.
 const PREFIX: &str = "lokyr-";
+
+/// The permission that the notifications and the badges ask for: alerts,
+/// and the Dock's badges.
+fn asked() -> UNAuthorizationOptions {
+    UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge
+}
 
 /// The windows and the app's numbers of the notifications that the user
 /// clicked, which the main thread takes once the delegate wakes it, as the
@@ -82,7 +90,16 @@ impl Notifier {
             }
         });
         self.center
-            .requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &add);
+            .requestAuthorizationWithOptions_completionHandler(asked(), &add);
+    }
+
+    /// Asks for the permission of the Dock's badges, before the first
+    /// badge, as the system shows none of an app that does not have it: the
+    /// center asks the user once, and answers at once after.
+    pub(crate) fn ask_badges(&mut self) {
+        let answered = RcBlock::new(|_: Bool, _: *mut NSError| {});
+        self.center
+            .requestAuthorizationWithOptions_completionHandler(asked(), &answered);
     }
 }
 

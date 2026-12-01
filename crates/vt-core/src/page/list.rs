@@ -189,6 +189,12 @@ impl<'a> ListRow<'a> {
             .unwrap_or(Cell::EMPTY)
     }
 
+    /// The cells that the row keeps, from its first column: those past
+    /// them, to the row's end, are empty.
+    pub fn kept_cells(self) -> &'a [Cell] {
+        self.cells
+    }
+
     /// The row's cells, one for each column.
     pub fn cells(self) -> impl Iterator<Item = Cell> + 'a {
         let empty = usize::from(self.page.cols()) - self.cells.len();

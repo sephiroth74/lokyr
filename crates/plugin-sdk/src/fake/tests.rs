@@ -2418,6 +2418,7 @@ fn a_map_s_entries_are_taken_as_the_kernel_takes_them() {
                     examples: Vec::new(),
                 },
                 required: true,
+                default: None,
             },
             SettingField {
                 name: "url".to_owned(),
@@ -2428,6 +2429,7 @@ fn a_map_s_entries_are_taken_as_the_kernel_takes_them() {
                     examples: Vec::new(),
                 },
                 required: false,
+                default: None,
             },
         ],
     };

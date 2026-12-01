@@ -631,7 +631,8 @@ impl Terminal {
     }
 
     /// The indexes in the primary screen's list of the kept prompts' rows,
-    /// oldest first.
+    /// oldest first, then of the rows of the laid marks that the jumps stop
+    /// at, as a trigger's.
     pub(super) fn prompt_indexes(&self) -> Vec<usize> {
         let rows = &self.primary.rows;
         self.commands
@@ -641,6 +642,7 @@ impl Terminal {
                 let position = rows.pin_position(marked.prompt?)?;
                 rows.row_index(position.page, position.row)
             })
+            .chain(self.stop_indexes())
             .collect()
     }
 }

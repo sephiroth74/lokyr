@@ -10,6 +10,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Added
 
+- Triggers: a table of your config's `[triggers]` section, `[triggers.<name>]`, of a regular expression and an action, matched against each line of the programs' output as it completes, highlights the text that matches, tells the line in a notification, which bounces the Dock's icon and counts on its badge while Lokyr is behind, marks it in the gutter, where ⌘↑ and ⌘↓ stop, or runs a command while its pane has the keyboard; the settings window's Triggers section edits them too. A trigger that is wrong is ignored alone, of a notice at its line; one whose command keeps matching its own output pauses until you save the config again.
 - Blocks' `header-while-running` chooses whether a block's prompt rows stay pinned at the pane's top while its command runs: as its output scrolls but not over what it draws at the top of the screen, the default; always, over what a pager draws too; or never, until the command ends.
 
 ### Changed
@@ -20,6 +21,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- The Dock's badge, of the agents that wait, shows: Lokyr asks for the permission of the Dock's badges with that of its notifications, which System Settings › Notifications › Lokyr turns on or off as Badge application icon.
 - Blocks no longer pins a running command's prompt rows over a pager that prints its page line by line, such as `less -X` or `git log`, at the bottom of the pane: they go as the pager reads your keys, as they do over a program that draws at the top of the screen.
 
 ## [1.6.2] - 2026-12-01

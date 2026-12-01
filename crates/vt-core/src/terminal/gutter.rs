@@ -65,12 +65,14 @@ pub struct BlockMark {
     pub room_below: bool,
 }
 
-/// A mark that a terminal keeps laid.
+/// A mark that a terminal keeps laid: whether the jumps between the
+/// prompts stop at its row too.
 #[derive(Debug)]
 pub(super) struct Laid {
     id: u64,
     pin: CellPin,
     color: Rgb,
+    stop: bool,
 }
 
 impl Terminal {
@@ -79,6 +81,24 @@ impl Terminal {
     /// place of one of that id. Whether it took it: the active screen holds
     /// the row, and the terminal keeps fewer than [`MOST_GUTTER_MARKS`].
     pub fn mark_gutter(&mut self, id: u64, row: i64, color: Rgb) -> bool {
+        self.lay(id, row, color, false)
+    }
+
+    /// Lays a mark of `color` in the gutter at the row numbered `row` of
+    /// the active screen, as [`Terminal::mark_gutter`] does, which the
+    /// jumps between the prompts, [`Scroll::PreviousPrompt`] and
+    /// [`Scroll::NextPrompt`], stop at too, as at a command's prompt, of
+    /// the primary screen.
+    ///
+    /// [`Scroll::PreviousPrompt`]: super::Scroll::PreviousPrompt
+    /// [`Scroll::NextPrompt`]: super::Scroll::NextPrompt
+    pub fn mark_line(&mut self, id: u64, row: i64, color: Rgb) -> bool {
+        self.lay(id, row, color, true)
+    }
+
+    /// Lays the mark `id`, of `color`, at the row numbered `row`, a stop of
+    /// the jumps if `stop`.
+    fn lay(&mut self, id: u64, row: i64, color: Rgb, stop: bool) -> bool {
         self.unmark_gutter(id);
         if self.gutter.len() >= MOST_GUTTER_MARKS {
             return false;
@@ -86,8 +106,26 @@ impl Terminal {
         let Some(pin) = self.pin_cell((0, row)) else {
             return false;
         };
-        self.gutter.push(Laid { id, pin, color });
+        self.gutter.push(Laid {
+            id,
+            pin,
+            color,
+            stop,
+        });
         true
+    }
+
+    /// The indexes in the primary screen's list of the rows of the laid
+    /// marks that the jumps between the prompts stop at.
+    pub(super) fn stop_indexes(&self) -> impl Iterator<Item = usize> + '_ {
+        let rows = &self.primary.rows;
+        self.gutter
+            .iter()
+            .filter(|laid| laid.stop)
+            .filter_map(|laid| {
+                let position = rows.pin_position(laid.pin.primary_pin()?)?;
+                rows.row_index(position.page, position.row)
+            })
     }
 
     /// Takes the gutter's mark `id` away, if the terminal keeps it.
@@ -196,6 +234,36 @@ mod tests {
             .iter()
             .map(|block| (block.first, block.last, block.kind))
             .collect()
+    }
+
+    #[test]
+    fn a_line_s_mark_is_a_stop_of_the_jumps_between_prompts_and_a_plain_one_not() {
+        let mut terminal = Terminal::new(20, 4, Options::default());
+        for line in 0..20 {
+            feed(&mut terminal, &format!("line {line}\r\n"));
+        }
+        let row = |terminal: &Terminal, line: u16| -> i64 {
+            let first = terminal.row_number(0);
+            first + i64::from(line)
+        };
+        let red = Rgb { r: 255, g: 0, b: 0 };
+        assert!(terminal.mark_line(1, row(&terminal, 5), red));
+        assert!(terminal.mark_gutter(2, row(&terminal, 10), red));
+        assert!(terminal.mark_line(3, row(&terminal, 12), red));
+        // Up from the screen: the mark of line 12, then of line 5; the
+        // plain mark of line 10 is no stop.
+        terminal.scroll_viewport(Scroll::PreviousPrompt);
+        assert_eq!(terminal.origin().top, row(&terminal, 12));
+        terminal.scroll_viewport(Scroll::PreviousPrompt);
+        assert_eq!(terminal.origin().top, row(&terminal, 5));
+        terminal.scroll_viewport(Scroll::NextPrompt);
+        assert_eq!(terminal.origin().top, row(&terminal, 12));
+        // Taken away, it stops nothing.
+        terminal.unmark_gutter(3);
+        terminal.scroll_viewport(Scroll::Bottom);
+        terminal.scroll_viewport(Scroll::PreviousPrompt);
+        assert_eq!(terminal.origin().top, row(&terminal, 5));
+        assert_eq!(shown(&mut terminal).len(), 1);
     }
 
     #[test]

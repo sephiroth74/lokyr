@@ -12,7 +12,7 @@ use super::super::{Config, sections};
 use super::{Ordered, SCHEMA};
 
 /// The schema's keys of its own, which no section of the parser's is.
-const OWN: [&str; 3] = ["config_version", "keys", "plugins"];
+const OWN: [&str; 4] = ["config_version", "keys", "triggers", "plugins"];
 
 /// The plugins' schemas, of their sections in the guide's example.
 const PLUGINS: [(&str, &str); 8] = [
@@ -424,7 +424,10 @@ fn the_settings_sections_are_the_schema_s_in_its_order_of_the_values_in_force() 
         .iter()
         .map(|section| section.name.as_str())
         .collect();
-    let parser: Vec<&str> = sections_of_the_parser();
+    // The parser's, in the guide's order, then the triggers' table, the
+    // file's own section of a table of each trigger.
+    let mut parser: Vec<&str> = sections_of_the_parser();
+    parser.push("triggers");
     assert_eq!(names, parser, "the guide's order, as the parser's");
     let font = &sections[0];
     assert!(font.plugin.is_none());
@@ -1045,4 +1048,85 @@ fn a_condition_of_another_shape_is_none() {
     assert!(when.holds(Some(&lokyr_plugin_sdk::message::Data::Text("rows".into()))));
     assert!(!when.holds(Some(&lokyr_plugin_sdk::message::Data::Text("other".into()))));
     assert!(!when.holds(None));
+}
+
+#[test]
+fn the_triggers_are_a_section_of_one_table_of_entries_and_their_writes_are_checked() {
+    use lokyr_plugin_sdk::host::SettingKind;
+    use lokyr_plugin_sdk::message::Data;
+
+    let config = Config::parse(
+        "[triggers.errors]\npattern = 'error:'\naction = \"highlight\"\n\n[triggers.answer]\npattern = 'y/N'\naction = \"command\"\ncommand = \"pane.send-text\"\nargs = { text = \"n\" }\n",
+        Path::new("config.toml"),
+    )
+    .unwrap();
+    let sections = super::sections(&config);
+    let triggers = sections.last().expect("the triggers' section");
+    assert_eq!(triggers.name, "triggers");
+    assert!(triggers.plugin.is_none());
+    let [key] = triggers.keys.as_slice() else {
+        panic!("{:?}", triggers.keys);
+    };
+    assert_eq!(key.name, "triggers");
+    assert!(
+        key.guide
+            .as_deref()
+            .is_some_and(|guide| guide.ends_with("#triggersname")),
+        "{:?}",
+        key.guide
+    );
+    // Its entries' fields, of their defaults, but the arguments, which the
+    // file holds alone.
+    let SettingKind::Map { fields } = &key.kind else {
+        panic!("{:?}", key.kind);
+    };
+    let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "pattern", "action", "case", "enabled", "color", "title", "command"
+        ]
+    );
+    let field = |name: &str| fields.iter().find(|field| field.name == name).unwrap();
+    assert!(field("pattern").required && field("action").required);
+    assert!(matches!(field("action").kind, SettingKind::Choice { .. }));
+    assert_eq!(field("case").default, Some(Data::Text("smart".to_owned())));
+    assert_eq!(field("enabled").default, Some(Data::Boolean(true)));
+    // The file's triggers, each of its fields, the arguments too.
+    let Some(Data::Map(entries)) = &key.value else {
+        panic!("{:?}", key.value);
+    };
+    assert_eq!(entries.keys().collect::<Vec<_>>(), ["answer", "errors"]);
+    let Some(Data::Map(answer)) = entries.get("answer") else {
+        panic!("{entries:?}");
+    };
+    assert!(matches!(answer.get("args"), Some(Data::Map(_))));
+    // A write of triggers that read, taken; of one that does not, refused
+    // of why; of no key of the section's, refused.
+    let check = |value: Option<Data>| {
+        super::check_app_write(&config, "triggers", "triggers", value.as_ref())
+    };
+    let trigger = |pattern: &str| {
+        Data::Map(
+            [
+                ("pattern".to_owned(), Data::Text(pattern.to_owned())),
+                ("action".to_owned(), Data::Text("mark".to_owned())),
+            ]
+            .into(),
+        )
+    };
+    assert!(check(Some(Data::Map([("ok".to_owned(), trigger("ok"))].into()))).is_ok());
+    assert!(check(None).is_ok());
+    let refused = check(Some(Data::Map(
+        [("bad".to_owned(), trigger("error("))].into(),
+    )))
+    .expect_err("a pattern that does not compile");
+    assert!(
+        refused
+            .1
+            .contains("`[triggers.bad]` is ignored, as it has a `pattern`"),
+        "{}",
+        refused.1
+    );
+    assert!(super::check_app_write(&config, "triggers", "other", None).is_err());
 }

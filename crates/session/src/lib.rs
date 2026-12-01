@@ -13,13 +13,15 @@ use std::fmt;
 use std::io::{self, Write};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Next, Pty, PtyWriter, ReadAhead, Size};
+use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::Parser;
+use lokyr_vt_core::terminal::LineEnd;
 use lokyr_vt_core::terminal::{self, ClipboardRequest, Colors, Scroll, Snapshot, Terminal};
 
 use lock::FairMutex;
@@ -36,6 +38,36 @@ const PASTE_CHUNK: usize = 4 * 1024;
 /// than for output of its own: the round trip of a remote shell's echo
 /// over a slow link, with room to spare.
 pub const ECHO: Duration = Duration::from_millis(500);
+
+/// The most matches of the triggers that wait for the main thread, past
+/// which the next are dropped until it takes them, as a line of a pattern
+/// that matches everywhere, printed again and again, would fill memory.
+pub const MOST_TRIGGER_MATCHES: usize = 1024;
+
+/// A trigger's match in a line of the program's output, which the line's
+/// completion found, as [`Session::take_trigger_matches`] gives it: the
+/// trigger, by its index in the triggers' order; the rows' epoch and the
+/// screen, the alternate one or not, of its rows' numbers, which mean
+/// nothing past them; its first and its last cell, each of its column and
+/// its row's number, the last the first half of a wide character that
+/// ends it; its groups' texts, `$1` on; and its line's text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TriggerMatch {
+    /// The trigger's index.
+    pub trigger: usize,
+    /// The epoch of its rows' numbers.
+    pub epoch: u64,
+    /// Whether its rows are the alternate screen's.
+    pub alternate: bool,
+    /// Its first cell: its column and its row's number.
+    pub start: (u16, i64),
+    /// Its last cell: its column and its row's number.
+    pub end: (u16, i64),
+    /// Its groups' texts, `$1` on, none of a group that took no part.
+    pub groups: Vec<Option<String>>,
+    /// The text of its line, of its first 256 characters.
+    pub line: String,
+}
 
 /// How to start a session.
 #[derive(Clone, Debug)]
@@ -59,6 +91,9 @@ pub struct Options {
     /// What the terminal shows before the program's first output, as a
     /// pane that opens again shows what it showed as the app quit.
     pub restored: Option<Restored>,
+    /// The triggers that each line of the program's output is matched
+    /// against as it completes; none of no trigger, which costs nothing.
+    pub triggers: Option<Arc<Triggers>>,
 }
 
 /// What a pane showed as the app quit, which it shows again as it opens,
@@ -113,6 +148,7 @@ impl Options {
             colors: None,
             cell_size: None,
             restored: None,
+            triggers: None,
         }
     }
 }
@@ -164,6 +200,18 @@ struct Shared {
     /// Whether a slice of the program's own woke the main thread, which
     /// [`Session::clear_printed`] lets wake again.
     printed_woken: AtomicBool,
+    /// The triggers that the I/O thread matches each line against, which
+    /// it takes again as their generation changes.
+    triggers: Mutex<Option<Arc<Triggers>>>,
+    /// How many times the triggers changed, which the I/O thread reads at
+    /// each slice, so that it locks nothing while they do not change.
+    triggers_changed: AtomicU64,
+    /// The triggers' matches that wait for the main thread, as their lines
+    /// completed, [`MOST_TRIGGER_MATCHES`] at most.
+    matched: Mutex<Vec<TriggerMatch>>,
+    /// The lines that matched last, of the I/O thread's reads and of the
+    /// matcher's texts, [`MOST_RECENT_LINES`] at most.
+    recent: Mutex<std::collections::VecDeque<SeenLine>>,
 }
 
 impl Shared {
@@ -296,6 +344,10 @@ impl Session {
             asked: AtomicU64::new(0),
             printed: AtomicU64::new(0),
             printed_woken: AtomicBool::new(false),
+            triggers: Mutex::new(options.triggers.clone()),
+            triggers_changed: AtomicU64::new(0),
+            matched: Mutex::new(Vec::new()),
+            recent: Mutex::new(std::collections::VecDeque::new()),
         });
         let sync_timeout = options.sync_timeout;
         let restored = options.restored.clone();
@@ -366,6 +418,27 @@ impl Session {
     /// after it took them calls `wake`.
     pub fn clear_told(&self) {
         self.shared.told_woken.store(false, Ordering::Release);
+    }
+
+    /// Matches each line of the program's output against `triggers` from
+    /// now, as a line feed ends it: the lines that end from now, none that
+    /// ended before. None matches no more. The matches of the triggers
+    /// before that wait go.
+    pub fn set_triggers(&self, triggers: Option<Arc<Triggers>>) {
+        *lock(&self.shared.triggers) = triggers;
+        self.shared.triggers_changed.fetch_add(1, Ordering::AcqRel);
+        // The matches of the triggers before, whose indexes are no longer
+        // theirs, go; the I/O thread drops those that it finds of them
+        // after this.
+        lock(&self.shared.matched).clear();
+    }
+
+    /// The triggers' matches since the last call, in the order of their
+    /// lines, which the lines' completion found on the I/O thread, telling
+    /// the main thread as an event does: a matched line wakes it, unless
+    /// something told waits for it already.
+    pub fn take_trigger_matches(&self) -> Vec<TriggerMatch> {
+        std::mem::take(&mut *lock(&self.shared.matched))
     }
 
     /// When the program last printed of its own: the last slice of output
@@ -796,7 +869,7 @@ const LEFT_AS_NEW: &str = concat!(
 );
 
 fn read_output(
-    shared: &Shared,
+    shared: &Arc<Shared>,
     mut output: ReadAhead,
     sync_timeout: Duration,
     restored: Option<&Restored>,
@@ -808,6 +881,9 @@ fn read_output(
     if let Some(restored) = restored {
         replay(shared, &mut parser, restored);
     }
+    // The triggers match the lines that the program writes, none that the
+    // pane showed again.
+    let mut matching = Matching::new(shared);
     // The synchronized update under way, by its number, and its deadline.
     let mut update = 0;
     let mut deadline = None;
@@ -844,10 +920,12 @@ fn read_output(
         let n = slice.len();
         let mut terminal = shared.terminal.lock_in_turn();
         let bells = terminal.bells();
+        matching.before(&mut terminal);
         parser.advance(&mut *terminal, &slice);
         // Its buffer goes back to the reader.
         drop(slice);
-        let told = started || terminal.has_events() || terminal.bells() != bells;
+        let matched = matching.after(&mut terminal);
+        let told = started || matched || terminal.has_events() || terminal.bells() != bells;
         if terminal.output_scrolls_view() {
             terminal.scroll_viewport(Scroll::Bottom);
         }
@@ -867,6 +945,280 @@ fn read_output(
         }
         shared.changed(told);
     }
+}
+
+/// The most lines that the I/O thread remembers having matched, of their
+/// rows and texts, so that a line that a program ends again as it was, as
+/// a status that it draws again, is not matched again.
+const MOST_RECENT_LINES: usize = 256;
+
+/// A line that matched: its rows' epoch and screen, its first row's
+/// number, and its text, as [`lokyr_search::TriggerMatch::line`] has it.
+type SeenLine = (u64, bool, i64, String);
+
+/// The lines of a slice that the matcher matches of their texts: the
+/// triggers in force as the slice ended, of their generation, and the
+/// lines' ends and texts, as the terminal noted them.
+struct Batch {
+    triggers: Arc<Triggers>,
+    generation: u64,
+    ends: Vec<LineEnd>,
+    text: Vec<u8>,
+}
+
+/// What the I/O thread matches the triggers of: the triggers that it holds,
+/// of the generation of the session's, and the matcher's thread, once a
+/// slice brought it a line's text.
+///
+/// A line completes as a line feed leaves its last row, which the terminal
+/// notes while there are triggers: after each slice, under the lock, the
+/// lines that streamed at the screen's bottom, of printable ASCII, go of
+/// their texts to the matcher's thread, so that the I/O thread reads no
+/// cell of them, and the others are matched there of their cells, as the
+/// slice leaves their rows, wherever a scroll region or a clear moved them.
+/// A line that a program ends again of the same text at the same row, as a
+/// status drawn again, is not matched again; of other text, it is.
+struct Matching {
+    shared: Arc<Shared>,
+    triggers: Option<Arc<Triggers>>,
+    generation: u64,
+    matcher: Option<mpsc::Sender<Batch>>,
+}
+
+impl Matching {
+    /// What the I/O thread matches of `shared`'s triggers, of the lines
+    /// that end from now.
+    fn new(shared: &Arc<Shared>) -> Self {
+        let generation = shared.triggers_changed.load(Ordering::Acquire);
+        let triggers = lock(&shared.triggers).clone();
+        shared
+            .terminal
+            .lock_in_turn()
+            .set_noting_line_ends(triggers.is_some());
+        Self {
+            shared: Arc::clone(shared),
+            triggers,
+            generation,
+            matcher: None,
+        }
+    }
+
+    /// Takes the session's triggers again where they changed, of
+    /// `terminal`, locked, before a slice's parse: the terminal notes the
+    /// lines' ends while there are triggers, from the lines that end in the
+    /// slice, those noted before forgotten.
+    fn before(&mut self, terminal: &mut Terminal) {
+        let generation = self.shared.triggers_changed.load(Ordering::Acquire);
+        if generation == self.generation {
+            return;
+        }
+        self.generation = generation;
+        self.triggers = lock(&self.shared.triggers).clone();
+        lock(&self.shared.recent).clear();
+        terminal.set_noting_line_ends(false);
+        terminal.set_noting_line_ends(self.triggers.is_some());
+    }
+
+    /// Matches the lines of `terminal`, locked, that ended since its last
+    /// look and that it reads of their cells, and hands the others to the
+    /// matcher, of their texts; whether it found a match.
+    fn after(&mut self, terminal: &mut Terminal) -> bool {
+        let Some(triggers) = self.triggers.clone() else {
+            return false;
+        };
+        let taken = terminal.take_line_ends();
+        if taken.ends.is_empty() {
+            return false;
+        }
+        let mut found = Vec::new();
+        let mut texts = Vec::new();
+        let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&self.shared.matched).len());
+        for end in taken.ends {
+            let LineEnd::Row { alternate, index } = end else {
+                texts.push(end);
+                continue;
+            };
+            let left = room.saturating_sub(found.len());
+            if left == 0 {
+                continue;
+            }
+            let screen = Screen::of(terminal, alternate);
+            let first = lokyr_search::line_start(screen.rows, index);
+            let matches = lokyr_search::match_lines(screen.rows, first..first + 1, &triggers, left);
+            let place = |(row, col): (usize, u16)| (col, screen.number(row));
+            found.extend(matches.into_iter().map(|matched| TriggerMatch {
+                trigger: matched.trigger,
+                epoch: screen.rows.epoch(),
+                alternate,
+                start: place(matched.start),
+                end: place(matched.end),
+                groups: matched.groups,
+                line: matched.line,
+            }));
+        }
+        if !texts.is_empty() {
+            self.hand_on(Batch {
+                triggers,
+                generation: self.generation,
+                ends: texts,
+                text: taken.text,
+            });
+        }
+        deliver(&self.shared, self.generation, found)
+    }
+
+    /// Hands `batch` to the matcher's thread, which it starts the first
+    /// time, and again if it ended; a thread that does not start leaves
+    /// the batch unmatched, as the log tells.
+    fn hand_on(&mut self, batch: Batch) {
+        let batch = match &self.matcher {
+            Some(matcher) => match matcher.send(batch) {
+                Ok(()) => return,
+                Err(mpsc::SendError(batch)) => batch,
+            },
+            None => batch,
+        };
+        let (sender, receiver) = mpsc::channel();
+        let shared = Arc::clone(&self.shared);
+        let started = thread::Builder::new()
+            .name("session-triggers".into())
+            .spawn(move || match_texts(&shared, &receiver));
+        match started {
+            Ok(_) => {
+                let _ = sender.send(batch);
+                self.matcher = Some(sender);
+            }
+            Err(error) => eprintln!("lokyr: the triggers' thread does not start: {error}"),
+        }
+    }
+}
+
+/// The matcher's thread: matches the lines of each of `batches` of their
+/// texts, of the triggers of their batch, as long as they are the
+/// session's, and hands the matches to the main thread; it ends as the I/O
+/// thread does, which holds the batches' sender.
+fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
+    while let Ok(batch) = batches.recv() {
+        if shared.triggers_changed.load(Ordering::Acquire) != batch.generation {
+            continue;
+        }
+        let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&shared.matched).len());
+        let mut found = Vec::new();
+        for end in &batch.ends {
+            let &LineEnd::Text {
+                ref text,
+                alternate,
+                epoch,
+                first,
+                cols,
+            } = end
+            else {
+                continue;
+            };
+            let left = room.saturating_sub(found.len());
+            if left == 0 {
+                break;
+            }
+            let matches =
+                lokyr_search::match_text(&batch.text[text.clone()], cols, &batch.triggers, left);
+            // A line's rows fewer than an `i64` holds.
+            let place = |(row, col): (usize, u16)| (col, first.saturating_add(row as i64));
+            found.extend(matches.into_iter().map(|matched| TriggerMatch {
+                trigger: matched.trigger,
+                epoch,
+                alternate,
+                start: place(matched.start),
+                end: place(matched.end),
+                groups: matched.groups,
+                line: matched.line,
+            }));
+        }
+        if deliver(shared, batch.generation, found) {
+            shared.changed(true);
+        }
+    }
+}
+
+/// Hands `found`, matches of the triggers of `generation`, to the main
+/// thread, but those of a line that matched last of the same text at the
+/// same row, and all of them if the session's triggers changed since;
+/// whether it handed one.
+fn deliver(shared: &Shared, generation: u64, found: Vec<TriggerMatch>) -> bool {
+    if found.is_empty() {
+        return false;
+    }
+    let mut kept = Vec::with_capacity(found.len());
+    {
+        let mut recent = lock(&shared.recent);
+        // The matches of a line come together: its first tells whether the
+        // line matched last.
+        let mut line: Option<(SeenLine, bool)> = None;
+        for matched in found {
+            let seen = (
+                matched.epoch,
+                matched.alternate,
+                matched.start.1,
+                matched.line.clone(),
+            );
+            let new = match &line {
+                Some((last, new)) if *last == seen => *new,
+                _ => {
+                    let new = !recent.contains(&seen);
+                    if new {
+                        if recent.len() >= MOST_RECENT_LINES {
+                            recent.pop_front();
+                        }
+                        recent.push_back(seen.clone());
+                    }
+                    line = Some((seen, new));
+                    new
+                }
+            };
+            if new {
+                kept.push(matched);
+            }
+        }
+    }
+    if kept.is_empty() {
+        return false;
+    }
+    // Of the triggers in force alone: those that the owner set while these
+    // matched drop them, as their indexes are no longer theirs.
+    let mut matched = lock(&shared.matched);
+    if shared.triggers_changed.load(Ordering::Acquire) != generation {
+        return false;
+    }
+    matched.extend(kept);
+    true
+}
+
+/// A screen of a terminal, the alternate one or the primary one, active or
+/// not: its rows, which their numbers are of.
+struct Screen<'a> {
+    rows: &'a lokyr_vt_core::page::PageList,
+}
+
+impl<'a> Screen<'a> {
+    /// The alternate screen of `terminal`, or the primary one.
+    fn of(terminal: &'a Terminal, alternate: bool) -> Self {
+        Self {
+            rows: terminal.rows_of(alternate),
+        }
+    }
+
+    /// The number of its row at `index` of its list, as the terminal
+    /// numbers the active screen's.
+    fn number(&self, index: usize) -> i64 {
+        // Fewer rows, and scrolls, than an `i64` holds.
+        let first = self.rows.scrolled() as i64 - self.rows.scrollback_rows() as i64;
+        first.saturating_add(index as i64)
+    }
+}
+
+/// The value under `mutex`, whatever thread panicked with it held, as the
+/// triggers and their matches stay whole through any panic.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Ends the session as the I/O thread ends, as the output does or by a
