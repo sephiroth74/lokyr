@@ -51,13 +51,16 @@ const TELLER: &str = "lokyr/triggers";
 /// The token of a mark's color.
 const MARK: &str = "trigger.mark";
 
-/// What the triggers did: each trigger's, by its name, and each pane's
-/// highlights and marks, by their ids, oldest first.
+/// What the triggers did: each trigger's, by its name, each pane's
+/// highlights and marks, by their ids, oldest first, and how many of their
+/// notifications came while Lokyr was behind, which the Dock's badge
+/// counts until a window of Lokyr's takes the focus.
 #[derive(Debug, Default)]
 pub(super) struct Triggered {
     fired: HashMap<String, Fired>,
     highlights: BTreeMap<PaneId, VecDeque<u64>>,
     marks: BTreeMap<PaneId, VecDeque<u64>>,
+    unseen: usize,
 }
 
 /// What a trigger did: when it last notified, when it ran its command
@@ -115,6 +118,18 @@ impl Triggered {
         let ids = kept.entry(pane).or_default();
         ids.push_back(id);
         (ids.len() > MOST_KEPT).then(|| ids.pop_front()).flatten()
+    }
+
+    /// How many of their notifications came while Lokyr was behind, since a
+    /// window of Lokyr's last took the focus.
+    pub(super) fn unseen(&self) -> usize {
+        self.unseen
+    }
+
+    /// Forgets the notifications that came while Lokyr was behind, as a
+    /// window of Lokyr's takes the focus; whether there were some.
+    pub(super) fn seen(&mut self) -> bool {
+        std::mem::take(&mut self.unseen) > 0
     }
 
     /// Forgets the panes that `open` does not hold.
@@ -245,7 +260,8 @@ impl<B: Backend> App<B> {
 
     /// Tells a match of `title` and of its line, `line`: in a notification
     /// while `pane`'s window is not the one in front, in Lokyr's card while
-    /// it is.
+    /// it is; while Lokyr is behind another app, the Dock's icon bounces
+    /// once, and its badge counts it.
     fn tell_match(&mut self, platform: &mut dyn Platform, pane: PaneId, title: &str, line: &str) {
         let Some(window) = self.window_of(pane) else {
             return;
@@ -260,6 +276,11 @@ impl<B: Backend> App<B> {
             self.request_frames(platform);
         } else {
             self.notify(platform, pane, title, line);
+        }
+        if platform.focused_window().is_none() {
+            platform.request_attention();
+            self.triggered.unseen += 1;
+            self.show_badge(platform);
         }
     }
 

@@ -4231,15 +4231,20 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
         trigger_marks(app, window) == 2
     });
     // Behind: a notification of its title, of its groups, and of its
-    // line, once for both lines.
+    // line, once for both lines; the Dock's icon bounces once, and its
+    // badge counts it.
+    let attention = fake.attention_requests();
     app.pane(window).send_text("tell you\r");
     run_until(&mut fake, &mut app, |fake, _| {
         fake.notifications()
             .iter()
             .any(|told| told.title == "Told you" && told.body == "tell you")
     });
-    // In front: Lokyr's card.
+    assert_eq!(fake.attention_requests(), attention + 1);
+    assert_eq!(fake.badge(), Some("1"));
+    // In front: Lokyr's card, the badge gone, no bounce.
     fake.send(&mut app, window, WindowEvent::Focused(true));
+    assert_eq!(fake.badge(), None);
     std::thread::sleep(triggers::PACE);
     app.pane(window).send_text("tell me\r");
     run_until(&mut fake, &mut app, |_, app| {
@@ -4251,6 +4256,8 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
     });
     let told = fake.notifications().len();
     assert_eq!(told, 1, "{:?}", fake.notifications());
+    assert_eq!(fake.attention_requests(), attention + 1);
+    assert_eq!(fake.badge(), None);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 

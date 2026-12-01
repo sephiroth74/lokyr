@@ -1432,6 +1432,7 @@ Whether the Dock's icon counts the agents that wait for you, in every window, in
 | `true`, `false` | `true` |
 
 - The badge goes once none waits.
+- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · not released yet.
 - It applies as you save the file.
 
 ## `[sessions]`
@@ -1895,7 +1896,7 @@ What a match does.
 | `highlight`, `notify`, `mark`, `command` | none: every trigger has one |
 
 - `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.
-- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most.
+- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most; while Lokyr is behind another app, the Dock's icon bounces once, and its badge counts the notifications until you come back.
 - `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.
 - `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most.
 

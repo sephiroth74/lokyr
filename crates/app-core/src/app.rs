@@ -6040,6 +6040,11 @@ impl<B: Backend> App<B> {
                     if focused {
                         self.mark_bell(platform, window, false);
                     }
+                    // The triggers' notifications that came while Lokyr was
+                    // behind are seen, which the Dock's badge counted.
+                    if focused && self.triggered.seen() {
+                        self.show_badge(platform);
+                    }
                     self.settle_secure_input(platform);
                     self.show_title(platform, window);
                 }

@@ -1006,7 +1006,7 @@
           "default": true,
           "description": "Whether the Dock's icon counts the agents that wait for you, in every window, in a badge.",
           "x-platforms": ["macos"],
-          "x-guide": "Whether the Dock's icon counts the agents that wait for you, in every window, in a badge.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- The badge goes once none waits.\n- It applies as you save the file.",
+          "x-guide": "Whether the Dock's icon counts the agents that wait for you, in every window, in a badge.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- The badge goes once none waits.\n- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · not released yet.\n- It applies as you save the file.",
           "x-example": "true",
           "x-example-comment": "true | false: the Dock's icon counts the agents that wait for you"
         }
@@ -1256,7 +1256,7 @@
             "enum": ["highlight", "notify", "mark", "command"],
             "x-platforms": ["macos"],
           "x-since": "next",
-            "x-guide": "What a match does.\n\n| Values | Default |\n|---|---|\n| `highlight`, `notify`, `mark`, `command` | none: every trigger has one |\n\n- `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.\n- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most.\n- `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.\n- `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most."
+            "x-guide": "What a match does.\n\n| Values | Default |\n|---|---|\n| `highlight`, `notify`, `mark`, `command` | none: every trigger has one |\n\n- `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.\n- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most; while Lokyr is behind another app, the Dock's icon bounces once, and its badge counts the notifications until you come back.\n- `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.\n- `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most."
           },
           "case": {
             "description": "Whether case counts in the pattern: only where it has a capital letter, always, or never.",
