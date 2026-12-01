@@ -89,7 +89,7 @@ fn sidebar(cx: &mut Cx<'_>) -> Node {
             color: Some(Token::from("accent")),
             ..Style::default()
         }),
-        Node::text(""),
+        Node::text("").style(name_text()),
     ])
     .layout(Layout {
         direction: Direction::Row,
@@ -634,10 +634,7 @@ fn asks(cx: &mut Cx<'_>, capabilities: &[String]) -> String {
 
 /// The line of a plugin's name, of its version.
 fn name_line(name: &str, version: Option<&str>) -> Node {
-    let mut line = vec![Node::text(name.to_owned()).style(Style {
-        font_weight: Some(FontWeight::Semibold),
-        ..Style::default()
-    })];
+    let mut line = vec![Node::text(name.to_owned()).style(name_text())];
     if let Some(version) = version.filter(|version| !version.is_empty()) {
         line.push(Node::text(version.to_owned()).style(secondary()));
     }
@@ -783,6 +780,16 @@ fn wrapped() -> Layout {
     Layout {
         lines: Some(0),
         ..Layout::default()
+    }
+}
+
+/// The style of a plugin's name and of the sidebar's items: a little
+/// larger than the interface's text, of its regular weight, as the
+/// system's settings name theirs.
+fn name_text() -> Style {
+    Style {
+        text_size: Some(TextSize::Title),
+        ..Style::default()
     }
 }
 

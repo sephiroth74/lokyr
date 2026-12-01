@@ -2125,7 +2125,7 @@ fn sidebar(cx: &mut Cx<'_>, settings: &Settings, shown: &[usize]) -> Node {
             color: Some(Token::from("accent")),
             ..Style::default()
         }),
-        Node::text(""),
+        Node::text("").style(name_text()),
     ])
     .layout(Layout {
         direction: Direction::Row,
@@ -2430,10 +2430,7 @@ fn key_row(
     let name = &key.name;
     let all_typed = typed;
     let typed = typed.get(name).map(|typed| typed.text.as_str());
-    let mut title = vec![Node::text(name.clone()).style(Style {
-        font_weight: Some(FontWeight::Semibold),
-        ..Style::default()
-    })];
+    let mut title = vec![Node::text(name.clone()).style(name_text())];
     // Its platforms where it does not apply on every one that Lokyr runs on.
     let everywhere = PLATFORMS
         .iter()
@@ -2578,10 +2575,7 @@ fn plugin_switch(
     let id = format!("{PLUGIN_ON}{}", section.name);
     let name = title(cx, section);
     let mut about = vec![
-        Node::text(message(cx, "settings-plugin-on", &[])).style(Style {
-            font_weight: Some(FontWeight::Semibold),
-            ..Style::default()
-        }),
+        Node::text(message(cx, "settings-plugin-on", &[])).style(name_text()),
         Node::text(message(
             cx,
             "settings-plugin-on-about",
@@ -4185,6 +4179,16 @@ fn wrapped() -> Layout {
 fn secondary() -> Style {
     Style {
         color: Some(Token::from("text.secondary")),
+        ..Style::default()
+    }
+}
+
+/// The style of a setting's name and of a sidebar's items: a little larger
+/// than the interface's text, of its regular weight, as the system's
+/// settings name theirs.
+fn name_text() -> Style {
+    Style {
+        text_size: Some(TextSize::Title),
         ..Style::default()
     }
 }

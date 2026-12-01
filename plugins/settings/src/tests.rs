@@ -3441,6 +3441,11 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
         .and_then(|title| title.children.first())
         .unwrap();
     assert_eq!(name.style.color, Some(Token::from("text.disabled")));
+    // A name a little larger than the interface's text, of no weight.
+    assert_eq!(
+        (name.style.text_size, name.style.font_weight),
+        (Some(TextSize::Title), None)
+    );
     // On: its key `enabled`, which the host turns, then its keys enabled.
     host.ui_event(
         &mut plugin,
