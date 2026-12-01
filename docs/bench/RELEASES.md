@@ -10,41 +10,43 @@ From 1.1.0 the sessions run of [a config of the least work](ab-F3b-20/config.tom
 
 1.6.1's session is of ttybench too, [ab-F5b-128](ab-F5b-128.md): 1.6.0's tag of a bundle against 1.6.1's bundle, signed alike and neither notarized, on the display of 1.6.0's session. Its startup is of [the releases' notarized DMGs](startup-F5b-128.md), at rest, of ttybench alone: the launch to the window, 13.8 ms sooner than 1.6.0's, and the gap to the floor app's window, 59.0 ms against 73.5, within the budget for 1.6.1 alone, a change within that session's noise that the A/B of bundles told beyond it, 29.2 ms against 40.7; `lokyr-bench`'s first frame and its gap to the minimal app were not measured. The memory without the GPU's, a frame on the CPU and `seq` are of `lokyr-bench`, as before.
 
-Measures of different sessions compare within a few percent alone: a session's load and display move them, as each report tells; the A/B of a release against the one before, in one session of balanced orders, is what tells a cost. The window's motion, a drag by the titlebar and a live resize along a sine of 200 points, is measured as [motion-F3-152](motion-F3-152.md) measures it, of its config, Menlo at 20 points, 88 × 27 cells.
+From 1.7.0 every measure is of ttybench alone, of [Lokyr's sessions](../../tools/bench/sessions), the tools that measured before it gone. Four measures come anew from there, each of the way that ttybench measures any terminal: the first frame's gap to the floor app's first frame, of Instruments' trace; the memory without the GPU's of the terminal's processes, its shell and ttybench's payload too, where the earlier figure was Lokyr's alone; and a frame's time on the CPU of a wheel's scroll, of plain and of wide text, of every thread, where the earlier figures timed the main thread's phases of steady output. The earlier measures keep their values to 1.6.x as their history. `seq`'s throughput and the translucent window's motion keep their rows, of ttybench's lines of numbers and of its feature `blur`.
+
+Measures of different sessions compare within a few percent alone: a session's load and display move them, as each report tells; the A/B of a release against the one before, in one session of balanced orders, is what tells a cost. The window's motion, a drag by the titlebar and a live resize along a sine of 200 points, is measured as [motion-F3-152](motion-F3-152.md) measured it, of ttybench's `motion` from 1.5.0 on.
 
 <!-- The summary and the charts, which tools/bench/releases.py writes from releases.json: edit those, not this. -->
 
 ## At a glance
 
-1.6.1 against 1.6.0, both measured in 1.6.1's session, [ab-F5b-128](ab-F5b-128.md), but a measure that names another: each measure's change, the share of its budget, the best of the other terminals, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md) and [the window's motion](motion-F3-152.md), with Lokyr's own value of that session where its conditions differ, and whether it is as before, better, or worse beyond its rounds' spread.
+1.6.1 against 1.6.0, both measured in 1.6.1's session, [ab-F5b-128](ab-F5b-128.md), but a measure that names another: each measure's change, the share of its budget, the best of the other terminals, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, with Lokyr's own value of that session, and whether it is as before, better, or worse beyond its rounds' spread.
 
 | Measure | 1.6.0 | 1.6.1 | Change | Budget | The best of the others | |
 |---|---|---|---|---|---|---|
-| Startup, its window after the floor app's, of ttybench, of [the startup of the releases' notarized DMGs](startup-F5b-128.md)'s session | 73.5 ms | 59.0 ms | −14.5 ms, −20 % | ≤ 70 ms, 84 % of it | — | ✔ Better |
-| Latency, a key to its echo, p50 | 17.3 ms | 16.9 ms | −0.4 ms, −2 % | ≤ 33.3 ms, 51 % of it | Alacritty 23.6, Lokyr 22.4 then | ✔ As before |
-| Latency, a key to its echo, p99 | 29.0 ms | 28.6 ms | −0.4 ms, −1 % | ≤ 75 ms, 38 % of it | kitty 33.1, Lokyr 29.5 then | ✔ As before |
-| Memory at rest, without the GPU's | 28.5 MB | 28.6 MB | +0.1 MB, +0 % | ≤ 35 MB, 82 % of it | Alacritty 31.3, Lokyr 28.6 then | ✔ As before |
-| Idle, interrupt wakeups | 0.33/s | 0.33/s | −0.00/s, −0 % | ≤ 0.5/s, 66 % of it | Alacritty 0.33, Lokyr 0.35 then | ✔ As before |
+| Startup, its window after the floor app's, of ttybench, of [the startup of the releases' notarized DMGs](startup-F5b-128.md)'s session | 73.5 ms | 59.0 ms | −14.5 ms, −20 % | ≤ 70 ms, 84 % of it | Terminal.app 119.4, Lokyr 60.6 then | ✔ Better |
+| Latency, a key to its echo, p50 | 17.3 ms | 16.9 ms | −0.4 ms, −2 % | ≤ 33.3 ms, 51 % of it | kitty 22.1, Lokyr 17.3 then | ✔ As before |
+| Latency, a key to its echo, p99 | 29.0 ms | 28.6 ms | −0.4 ms, −1 % | ≤ 75 ms, 38 % of it | kitty 33.5, Lokyr 29.4 then | ✔ As before |
+| Memory at rest, without the GPU's | 28.5 MB | 28.6 MB | +0.1 MB, +0 % | ≤ 35 MB, 82 % of it | — | ✔ As before |
+| Idle, interrupt wakeups | 0.33/s | 0.33/s | −0.00/s, −0 % | ≤ 0.5/s, 66 % of it | Terminal.app 0.35, Lokyr 0.37 then | ✔ As before |
 | Idle, package idle wakeups | 0.00/s | 0.00/s | ±0.00/s | ≤ 0/s | — | ✔ As before |
-| `cat` of 1 GiB of ASCII on screen | 319.0 MiB/s | 324.2 MiB/s | +5.2 MiB/s, +2 % | ≥ 275 MiB/s | Ghostty 305.5, Lokyr 293.5 then | ✔ As before |
-| `seq 1 10000000` | 220.5 MiB/s | 223.5 MiB/s | +3.0 MiB/s, +1 % | — | — | ✔ As before |
-| Colored text, SGR | 284.5 MiB/s | 285.7 MiB/s | +1.2 MiB/s, +0 % | — | — | ✔ As before |
-| CJK and emoji | 329.5 MiB/s | 329.8 MiB/s | +0.2 MiB/s, +0 % | — | — | ✔ As before |
+| `cat` of 1 GiB of ASCII on screen | 319.0 MiB/s | 324.2 MiB/s | +5.2 MiB/s, +2 % | ≥ 284.8 MiB/s | Ghostty 316.4, Lokyr 320.6 then | ✔ As before |
+| `seq 1 10000000` | 220.5 MiB/s | 223.5 MiB/s | +3.0 MiB/s, +1 % | — | Ghostty 206.3, Lokyr 226.8 then | ✔ As before |
+| Colored text, SGR | 284.5 MiB/s | 285.7 MiB/s | +1.2 MiB/s, +0 % | — | Ghostty 259.2, Lokyr 281.1 then | ✔ As before |
+| CJK and emoji | 329.5 MiB/s | 329.8 MiB/s | +0.2 MiB/s, +0 % | — | Ghostty 312.2, Lokyr 322.4 then | ✔ As before |
 | A frame on the CPU, ASCII, p50 | 0.307 ms | 0.310 ms | +0.003 ms, +1 % | — | — | ✔ As before |
 | A frame on the CPU, ASCII, p99 | 0.599 ms | 0.447 ms | −0.152 ms, −25 % | ≤ 2 ms, 22 % of it | — | ✔ As before |
 | A frame on the CPU, CJK and emoji, p50 | 0.75 ms | 0.78 ms | +0.03 ms, +4 % | — | — | ✔ As before |
-| A drag of the window, opaque, frames a second | 58.0/s | 57.8/s | −0.2/s, −0 % | — | Ghostty 58.3 | ✔ As before |
-| A live resize, opaque, frames a second | 57.3/s | 57.2/s | −0.1/s, −0 % | — | Ghostty 57 | ✔ As before |
-| A live resize, opaque, refreshes missed of 600 | 25.5 | 26.5 | +1.0, +4 % | — | Ghostty 25 | ✔ As before |
-| A live resize, opaque, the compositor's delay, p95 | 13.1 ms | 13.9 ms | +0.8 ms, +6 % | — | Ghostty 27.7 | ✔ As before |
+| A drag of the window, opaque, frames a second | 58.0/s | 57.8/s | −0.2/s, −0 % | — | Warp 59.8, Lokyr 57.5 then | ✔ As before |
+| A live resize, opaque, frames a second | 57.3/s | 57.2/s | −0.1/s, −0 % | — | Ghostty 57.9, Lokyr 56.7 then | ✔ As before |
+| A live resize, opaque, refreshes missed of 600 | 25.5 | 26.5 | +1.0, +4 % | — | Ghostty 20, Lokyr 31 then | ✔ As before |
+| A live resize, opaque, the compositor's delay, p95 | 13.1 ms | 13.9 ms | +0.8 ms, +6 % | — | Ghostty 11.65, Lokyr 11.99 then | ✔ As before |
 
-The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the faster of Ghostty and Alacritty less 10 %, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md): Ghostty's 305.5 MiB/s.
+The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the fastest of the other terminals less 10 %, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md): Ghostty's 316.4 MiB/s.
 
 ## Over the releases
 
-Each measure over the last eight releases, a dot of each release, its budget a dashed line, and the best of the other terminals a dotted one, of [the comparison of 21 and 22 November 2026](compare-F5a-78.md), and of [the window's motion](motion-F3-152.md) for the window's motion, measured once of their versions then, Lokyr's own value of that session beside it where its conditions differ from the releases' sessions, the latency's by Typometer, of the screen; of the columns of [the table](#every-measure): different sessions, which compare within a few percent alone. A panel without a dashed line has no budget, as `seq`'s, SGR's, CJK's and the window's motion; without a dotted one, no other terminal was measured of it: that comparison timed no minimal app beside the others' first windows, which their startup's gap needs, nor the four workloads but `cat`, nor a frame's CPU.
+Each measure over the last eight releases, a dot of each release, its budget a dashed line, and the best of the other terminals a dotted one, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, measured once of their versions then, by ttybench as the releases' sessions, Lokyr's own value of that session beside it; of the columns of [the table](#every-measure): different sessions, which compare within a few percent alone. A panel without a dashed line has no budget, as `seq`'s, SGR's, CJK's and the window's motion; without a dotted one, no other terminal was measured of it, as of the measures of the tools before ttybench, which the comparison takes no longer.
 
-![Starting and typing: the startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz; the others' by Typometer](releases/start.svg)
+![Starting and typing: the startup's gap to a minimal app, then to ttybench's floor app; a key to its echo, at 60 Hz](releases/start.svg)
 
 ![At rest: a window idle, its memory without the GPU's and its wakeups](releases/rest.svg)
 
@@ -68,6 +70,7 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | Startup, warm, first frame, ms |  | 237.3 ¹ | 245.6 ² | 254.3 ³ | 238.6 ⁴ | 249.2 ⁵ | 268.2 ⁶ | 237.7 ⁷ | — |
 | Its gap to the minimal app's first window, ms | ≤ 35 | 26.7 ⁸ | 52.2 ✖ ⁹ | 58.5 ✖ ¹⁰ | 27.2 ¹¹ | 20.8 ¹² | 55.0 ✖ ¹³ | 12.8 ▲ ¹⁴ | — |
 | Its window after the floor app's, of ttybench, ms | ≤ 70 | — | — | — | — | — | 70.4 ✖ ¹⁵ | 76.6 ✖ ¹⁶ | 59.0 ▲ ¹⁷ |
+| Its first frame after the floor app's, of ttybench's trace, ms |  | — | — | — | — | — | — | — | — |
 | From the launch to its window, of ttybench, ms |  | — | — | — | — | — | 330.6 ¹⁸ | 327.7 ¹⁹ | 315.2 ²⁰ |
 | **Latency** | | | | | | | | | |
 | A key to its echo, p50, ms | ≤ 33.3 ²¹ | 19.2 | 13.9 ²² | 16.6 ▲ | 17.3 | 13.6 | 16.3 ²³ | 11.4 ²⁴ | 16.9 ²⁵ |
@@ -77,9 +80,10 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | Package idle wakeups, a second | 0 | 0 | 0 | 0 | 0 ³⁰ | 0 | 0 ³¹ | 0 ³² | 0 ³³ |
 | Interrupt wakeups, a second | ≤ 0.5 | 0.35 | 0.35 | 0.34 | 0.36 | 0.35 | 0.33 ³⁴ | 0.32 ³⁵ | 0.33 ³⁶ |
 | Footprint without the GPU's, MB | ≤ 35 | 27.6 | 28.3 | 28.4 ³⁷ | 27.6 ³⁸ | 28.7 ³⁹ | 29.0 ⁴⁰ | 28.4 ⁴¹ | 28.6 ⁴² |
+| Its processes' footprint without the GPU's, of ttybench, MiB |  | — | — | — | — | — | — | — | — |
 | GPU memory, MB |  | 30.1 | 30.6 | 30.6 | 14.2 ⁴³ | 30.6 ⁴⁴ | 30.6 ⁴⁵ | 30.6 ⁴⁶ | 30.6 ⁴⁷ |
 | **Output on screen** | | | | | | | | | |
-| `cat` of 1 GiB of ASCII, MiB/s | ≥ 275.0 ⁴⁸ | 310.9 | 271.1 ✖ ²² | 314.9 | 308.6 | 304.4 ⁴⁹ | 313.9 ⁵⁰ | 316.2 ⁵¹ | 324.2 ⁵² |
+| `cat` of 1 GiB of ASCII, MiB/s | ≥ 284.8 ⁴⁸ | 310.9 | 271.1 ✖ ²² | 314.9 | 308.6 | 304.4 ⁴⁹ | 313.9 ⁵⁰ | 316.2 ⁵¹ | 324.2 ⁵² |
 | `seq 1 10000000`, MiB/s |  | 220.9 | 192.6 ²² | 217.9 | 218.3 | 216.8 ⁵³ | 208.9 ▲ ⁵⁴ | 227.4 ⁵⁵ | 223.5 ⁵⁶ |
 | Colored text, SGR, MiB/s |  | 284.7 | 234.7 ²² | 286.3 | 285.2 | 281.1 ⁵⁷ | 282.0 ⁵⁸ | 283.2 ⁵⁹ | 285.7 ⁶⁰ |
 | CJK and emoji, MiB/s |  | 214.9 | 207.8 ²² | 214.9 | 213.2 | 216.1 ⁶¹ | 330.3 ⁶² | 324.9 ⁶³ | 329.8 ⁶⁴ |
@@ -87,6 +91,8 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | ASCII, p50, ms |  | 0.282 | 0.385 ²² | 0.298 | 0.277 | 0.323 | 0.360 ⁶⁵ | 0.299 ⁶⁶ | 0.310 ⁶⁷ |
 | ASCII, p99, ms | ≤ 2 | 0.403 | 0.463 ²² | 0.423 | 0.418 | 0.445 | 0.453 ⁶⁸ | 0.459 ⁶⁹ | 0.447 ⁷⁰ |
 | CJK and emoji, p50, ms |  | 0.73 | 0.79 ²² | 0.78 | 0.73 | 0.68 | 0.777 ⁷¹ | 0.769 ⁷² | 0.779 ⁷³ |
+| A wheel's scroll of plain lines, of ttybench, ms |  | — | — | — | — | — | — | — | — |
+| A wheel's scroll of wide characters, of ttybench, ms |  | — | — | — | — | — | — | — | — |
 | **The window's motion** | | | | | | | | | |
 | A drag, opaque, frames a second |  | — ⁷⁴ | 57.7 ⁷⁵ | 57.1 | 58.3 ⁷⁶ | 58.4 ⁷⁷ | 58.1 ⁷⁸ | 58.0 ⁷⁹ | 57.8 ⁸⁰ |
 | A drag, with a blur, frames a second |  | — | 58.1 | 58.0 | 58.5 | 58.7 ▲ | — | — | — |
@@ -160,7 +166,7 @@ Notes:
 45. 1.5.0 · GPU memory, MB: of a display at a scale of 2, as 1.4.0's in the same session.
 46. 1.6.0 · GPU memory, MB: of a display at a scale of 2, as 1.5.0's in the same session.
 47. 1.6.1 · GPU memory, MB: of a display at a scale of 2, as 1.6.0's in the same session.
-48. The budget · `cat` of 1 GiB of ASCII, MiB/s: Ghostty's 305.5 MiB/s of the comparison of 21 and 22 November 2026 less 10 %; 294.9 of the comparison of 13 November 2026 before, 275 of the first comparison's before that.
+48. The budget · `cat` of 1 GiB of ASCII, MiB/s: Ghostty's 316.4 MiB/s of the comparison of 30 November and 1 December 2026 less 10 %; 275.0 of the comparison of 21 and 22 November 2026 before, 294.9 of the comparison of 13 November 2026 before that, 275 of the first comparison's before that.
 49. 1.4.0 · `cat` of 1 GiB of ASCII, MiB/s: at rest, 1.3.0's 303.7 in the same session, [rest-F5a-123](rest-F5a-123.md#results); 269.5 in the A/B, of a session's slower output for both.
 50. 1.5.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.4.0's 313.0 in the same session; 270.4 against 277.1 of `lokyr-bench` in a window of 1920 × 1080.
 51. 1.6.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.5.0's 315.4 in the same session; 318.7 against 322.8 in a window of 216 × 64 cells, eight cycles, and 311.4 against 308.0 of `lokyr-bench` in a window of 1920 × 1080.
@@ -251,6 +257,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 1 December 2026 | [Lokyr against the other terminals, of 1.6.1](compare-F5b-153.md) |
 | 29 November 2026 | [1.6.1's startup of its notarized DMG](startup-F5b-128.md) |
 | 29 November 2026 | [1.6.1 against 1.6.0](ab-F5b-128.md) |
 | 29 November 2026 | [The startup's gap cut](startup-F5b-111.md) |

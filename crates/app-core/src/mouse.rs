@@ -376,7 +376,10 @@ impl Glide {
 /// change little from one frame to the next, and stops where the events
 /// took it, never past. It paces its frames itself, a little quicker than
 /// the refreshes, as the display link follows the input while it comes,
-/// its ticks uneven.
+/// its ticks uneven. Each step puts the view at a place, of where the
+/// events take it less the rows left, rather than moving it by the step:
+/// a view that a step leaves within a float's rounding of a whole row
+/// takes that row, which steps that move it would add up.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ease {
     /// The pane whose view eases.
@@ -388,6 +391,12 @@ pub(crate) struct Ease {
     at: Instant,
     /// When its frame is due.
     due: Instant,
+    /// Where the events take the view, its first row's number and the share
+    /// past it, of where the view was at the first step; none before it.
+    to: Option<f64>,
+    /// Where the view was left by the last step, which another scroll, a
+    /// key's or output's back to the screen, moves it from.
+    pub(crate) last: Place,
 }
 
 impl Ease {
@@ -401,12 +410,38 @@ impl Ease {
             left: rows,
             at: now.checked_sub(refresh).unwrap_or(now),
             due: now,
+            to: None,
+            last: None,
         }
     }
 
-    /// Adds `rows`, of another event, to those left.
+    /// Adds `rows`, of another event, to those left, and moves where the
+    /// events take the view by them.
     pub(crate) fn add(&mut self, rows: f64) {
         self.left += rows;
+        if let Some(to) = &mut self.to {
+            *to -= rows;
+        }
+    }
+
+    /// Where the events take the view, once its first step read where it
+    /// was: none before.
+    pub(crate) fn to(&self) -> Option<f64> {
+        self.to
+    }
+
+    /// Whether the view moved another way since the last step, from
+    /// `place`, where it is now: never before the first step.
+    pub(crate) fn moved_away(&self, place: Place) -> bool {
+        self.to.is_some() && place != self.last
+    }
+
+    /// The place where the view goes at a step from `from`, where the view
+    /// is, the rows left moved by the step before: where the events take
+    /// it less the rows still left, of `from` at the first step.
+    pub(crate) fn place(&mut self, from: f64, moved: f64) -> f64 {
+        let to = *self.to.get_or_insert(from - (self.left + moved));
+        to + self.left
     }
 
     /// The rows that the view has yet to move.
@@ -941,6 +976,17 @@ mod tests {
         assert!(close(moved, 5.0), "{moved}");
         assert!(time <= 24 + 16 * 8, "{time}");
         // A late frame moves the more; one of no time, nothing.
+        let mut ease = Ease::new(pane, 8.0, start, refresh);
+        // Of the view's place at the first step, 100: each step's place
+        // where the events take it less the rows left, whatever the view
+        // took of a step before, as a whole row of a float's rounding.
+        let moved = ease.step(start, refresh, least);
+        assert_eq!(ease.place(100.0, moved), 96.0);
+        assert!(!ease.moved_away(None));
+        ease.last = Some((Origin { epoch: 0, top: 96 }, 0.0));
+        ease.add(2.0);
+        assert_eq!(ease.place(95.9996, 0.0), 96.0);
+        assert!(ease.moved_away(None));
         let mut ease = Ease::new(pane, 8.0, start, refresh);
         ease.step(start, refresh, least);
         assert_eq!(ease.step(start, refresh, least), 0.0);

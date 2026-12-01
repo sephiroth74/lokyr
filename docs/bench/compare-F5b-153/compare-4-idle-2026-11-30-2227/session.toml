@@ -1,0 +1,14 @@
+# The terminals compared, step 4 of 14, about 8 minutes: a window at rest,
+# 40 seconds of each terminal, 20 seconds after its launch. A wakeup comes a
+# few times a minute: one long window a terminal counts more of them than
+# two short ones, and a terminal at rest is of no order.
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 1
+folder = "/tmp/lokyr/ttybench/sessions/compare-4-idle-{date}"
+
+[[run]]
+tool = "idle"
+args = ["--settle", "20", "--duration", "40", "--interval", "1"]
+rounds = 1

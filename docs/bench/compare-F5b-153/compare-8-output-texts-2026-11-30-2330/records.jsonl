@@ -1,0 +1,48 @@
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"written_mib_s","unit":"MiB/s","samples":[282.1572739690697],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"quiet_mib_s","unit":"MiB/s","samples":[281.36744760200503],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"written_mib_s","unit":"MiB/s","samples":[259.70264612626755],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"quiet_mib_s","unit":"MiB/s","samples":[259.46355843901074],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"written_mib_s","unit":"MiB/s","samples":[145.00172444645133],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"quiet_mib_s","unit":"MiB/s","samples":[144.930056384386],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"written_mib_s","unit":"MiB/s","samples":[13.9786090962716],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"quiet_mib_s","unit":"MiB/s","samples":[13.957906180624049],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"written_mib_s","unit":"MiB/s","samples":[81.32950454643995],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"quiet_mib_s","unit":"MiB/s","samples":[81.26081260336622],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"written_mib_s","unit":"MiB/s","samples":[3.486590353462878],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"quiet_mib_s","unit":"MiB/s","samples":[3.484335008916287],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":1}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"written_mib_s","unit":"MiB/s","samples":[322.2583148331203],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"quiet_mib_s","unit":"MiB/s","samples":[321.19098862514227],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"written_mib_s","unit":"MiB/s","samples":[314.3520497345016],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"quiet_mib_s","unit":"MiB/s","samples":[314.0142086447238],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"written_mib_s","unit":"MiB/s","samples":[140.48875157618],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"quiet_mib_s","unit":"MiB/s","samples":[140.41874942111346],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"written_mib_s","unit":"MiB/s","samples":[27.954114778017967],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"quiet_mib_s","unit":"MiB/s","samples":[27.86020979811417],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"written_mib_s","unit":"MiB/s","samples":[74.8946620812249],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"quiet_mib_s","unit":"MiB/s","samples":[74.83522828125115],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"written_mib_s","unit":"MiB/s","samples":[42.33284859321444],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"quiet_mib_s","unit":"MiB/s","samples":[42.31636616451219],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":1}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"written_mib_s","unit":"MiB/s","samples":[259.15401441454856],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"quiet_mib_s","unit":"MiB/s","samples":[258.912367507664],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"written_mib_s","unit":"MiB/s","samples":[144.99807999071038],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"quiet_mib_s","unit":"MiB/s","samples":[142.49963167794797],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"written_mib_s","unit":"MiB/s","samples":[14.048443334710846],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"quiet_mib_s","unit":"MiB/s","samples":[14.023791800907205],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"written_mib_s","unit":"MiB/s","samples":[81.40777892590071],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"quiet_mib_s","unit":"MiB/s","samples":[81.34794183469594],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"written_mib_s","unit":"MiB/s","samples":[4.06348875892173],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"quiet_mib_s","unit":"MiB/s","samples":[4.059466429488465],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"written_mib_s","unit":"MiB/s","samples":[281.6456198251631],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"quiet_mib_s","unit":"MiB/s","samples":[280.8540038998218],"conditions":{"mib":256,"rounds":1,"text":"colors"},"cycle":2}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"written_mib_s","unit":"MiB/s","samples":[310.64923826353083],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"ghostty","version":"1.4.0 (18457)","metric":"quiet_mib_s","unit":"MiB/s","samples":[310.3110455126129],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"written_mib_s","unit":"MiB/s","samples":[143.33014862997112],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"kitty","version":"0.51.1","metric":"quiet_mib_s","unit":"MiB/s","samples":[140.88905099672044],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"written_mib_s","unit":"MiB/s","samples":[27.271476002009827],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"iterm2","version":"3.7.9","metric":"quiet_mib_s","unit":"MiB/s","samples":[27.19582901166238],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"written_mib_s","unit":"MiB/s","samples":[73.78217461692479],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"warp","version":"0.2026.11.18.08.17.06","metric":"quiet_mib_s","unit":"MiB/s","samples":[73.72353905810054],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"written_mib_s","unit":"MiB/s","samples":[42.085135995593625],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"terminal","version":"2.15 (488.9)","metric":"quiet_mib_s","unit":"MiB/s","samples":[41.87723741596854],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"written_mib_s","unit":"MiB/s","samples":[324.6649334599395],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}
+{"tool":"throughput","terminal":"lokyr","version":"1.6.1 (202611300738)","metric":"quiet_mib_s","unit":"MiB/s","samples":[323.65702673327246],"conditions":{"mib":256,"rounds":1,"text":"wide"},"cycle":2}

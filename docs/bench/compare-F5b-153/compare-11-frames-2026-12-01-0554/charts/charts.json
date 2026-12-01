@@ -1,0 +1,50 @@
+[
+  {
+    "file": "frames-frame-gpu-ms.svg",
+    "title": "A frame's time on the GPU",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "frames-frames-per-s.svg",
+    "title": "Frames a second on the GPU",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "frames-frame-gap-ms-time.svg",
+    "title": "The gap between two frames in time",
+    "kind": "intervals",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "frames-refreshes-with-frame.svg",
+    "title": "Refreshes of a new frame",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "frames-frames-shown-per-s.svg",
+    "title": "Frames shown a second",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "frames-frames-dropped.svg",
+    "title": "Frames dropped",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  }
+]

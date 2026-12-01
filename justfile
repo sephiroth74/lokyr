@@ -241,7 +241,7 @@ check-theme-guide:
 check-docs:
     cargo xtask docs --check
 
-# Test the measuring tools of tools/bench, which compare the terminals and read powermetrics' recordings (macOS).
+# Test the tools of tools/bench that stay beside ttybench: the releases' table and its charts.
 test-bench-tools:
     python3 -m unittest discover -s tools/bench
 
@@ -370,13 +370,10 @@ release-charts:
     python3 tools/bench/releases.py
 
 # Put a release's A/B's two copies, the sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, as tools/bench/sessions/terminals.toml names them: `a`, the release before, and `b`, the one measured, each a DMG or an app, copied of their signatures as they are.
-bench-prepare a b:
+bench-prepare a b: bench-configs
     #!/usr/bin/env bash
     set -euo pipefail
     place=/tmp/lokyr/ttybench
-    mkdir -p "$place"
-    rm -rf "$place/configs" && cp -R tools/bench/sessions/configs "$place/configs"
-    rm -rf "$place/plugins" && cp -R tools/bench/sessions/scenarios/plugins "$place/plugins"
     # Each copy's own state and installed plugins, of an empty store, as a
     # user's who installed a plugin once.
     rm -rf "$place/data" && mkdir -p "$place/data/a/store" "$place/data/b/store" "$place/data/lokyr/store"
@@ -396,8 +393,27 @@ bench-prepare a b:
     copy "{{a}}" a
     copy "{{b}}" b
 
+# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them.
+bench-configs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    place=/tmp/lokyr/ttybench
+    mkdir -p "$place"
+    rm -rf "$place/configs" && cp -R tools/bench/sessions/configs "$place/configs"
+    rm -rf "$place/plugins" && cp -R tools/bench/sessions/scenarios/plugins "$place/plugins"
+    rm -rf "$place/home" && mkdir -p "$place/home/warp/.warp"
+    cp tools/bench/sessions/configs/base/warp/settings.toml "$place/home/warp/.warp/settings.toml"
+
 # Run one of tools/bench/sessions' sessions of ttybench, as `ab/3-latency` or `scenarios/broadcast`, or `ab/dry` first: `ttybench` on the PATH, or as TTYBENCH names it.
 bench-session name *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # A comparison gives Terminal.app and iTerm2 the sessions' profile for
+    # its time alone, and their preferences back as it ends, however.
+    if [[ "{{name}}" == compare/* ]]; then
+        python3 tools/bench/sessions/profiles.py apply
+        trap 'python3 tools/bench/sessions/profiles.py restore' EXIT
+    fi
     ${TTYBENCH:-ttybench} run tools/bench/sessions/{{name}}.toml {{args}}
 
 # Give docs/bench/releases.json a release's values, of its A/B's ttybench sessions' folders, as `just bench-import 1.5.0 1.4.0 ab-F5b-20.md /tmp/lokyr/ttybench/sessions/ab-*`, then `just release-charts`; `--dry-run` after the folders tells it alone.

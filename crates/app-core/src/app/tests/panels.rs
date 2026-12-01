@@ -2220,7 +2220,10 @@ fn the_sessions_switcher_lists_a_folder_s_session_in_place_of_the_folder() {
             app,
             AppEvent::Command("command-palette.sessions".to_owned()),
         );
-        run_until(fake, app, |_, app| !palette_titles(app, window).is_empty());
+        // The folders come of a thread, which the palette waits 30 ms for
+        // and asks again every 250 ms: a slow machine's first list holds
+        // the sessions alone.
+        run_until(fake, app, |_, app| palette_titles(app, window).len() >= 3);
         palette_titles(app, window)
     };
     assert_eq!(

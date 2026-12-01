@@ -1051,18 +1051,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lokyr-bench"
-version = "1.6.1"
-dependencies = [
- "anyhow",
- "libc",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "lokyr-blocks"
 version = "1.6.1"
 dependencies = [

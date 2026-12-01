@@ -1,0 +1,18 @@
+# The terminals compared, step 10 of 14, about 4 minutes: a wheel's scroll
+# by lines, a frame each step, of plain lines and of wide characters, of a
+# frame's time on the CPU. Leave the mouse and the trackpad alone.
+terminals = ["lokyr", "ghostty", "kitty", "iterm2", "warp", "terminal"]
+terminals-file = "../terminals.toml"
+pause = 2
+cycles = 1
+folder = "/tmp/lokyr/ttybench/sessions/compare-10-frame-cpu-{date}"
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "plain", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "10"]
+rounds = 1

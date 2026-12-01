@@ -1,5 +1,5 @@
 [plugin]
-name = "lokyr-bench/floating"
+name = "lokyr-sessions/floating"
 version = "0.1.0"
 kind = "luau"
 api = "^0.1"
