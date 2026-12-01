@@ -2548,7 +2548,6 @@ dependencies = [
 name = "sleip-resolver"
 version = "1.6.2"
 dependencies = [
- "lokyr-pkg-model",
  "pubgrub",
  "semver",
 ]

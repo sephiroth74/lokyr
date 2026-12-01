@@ -111,7 +111,6 @@ ureq = { version = "3.5.1", default-features = false, features = ["rustls-no-pro
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # The plugins' READMEs on the registry's site, its raw HTML shown as text.
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
-tracing = "0.1.44"
 unicode-normalization = "0.1.25"
 # The language tags of the catalogs.
 unic-langid = "0.9.6"
