@@ -92,6 +92,7 @@ mod theme_catalog;
 mod theme_copies;
 mod theme_imports;
 mod tools;
+mod triggers;
 
 use input::{show_selection, shown_number};
 
@@ -959,6 +960,9 @@ pub struct App<B: Backend> {
     /// asked them: of each chain, by its id, and when, within the last
     /// second, as the plugins' own panes are bounded.
     plugin_panes: (BTreeMap<u64, usize>, std::collections::VecDeque<Instant>),
+    /// What the config's triggers did: their paces, those paused, and the
+    /// panes' highlights and marks.
+    triggered: triggers::Triggered,
     /// Whether the cursors and the text that blinks blink as on layers of
     /// their own without them, as the tests' fake platform, which draws
     /// nothing, shows them.
@@ -1250,6 +1254,7 @@ impl<B: Backend> App<B> {
             performance_chosen: None,
             chains: (BTreeMap::new(), Vec::new()),
             plugin_panes: (BTreeMap::new(), std::collections::VecDeque::new()),
+            triggered: triggers::Triggered::default(),
             layers: false,
             menu_contexts: Vec::new(),
             menu_enabled: BTreeMap::new(),
@@ -2220,6 +2225,11 @@ impl<B: Backend> App<B> {
     /// Takes `config` in place of the one in force, whole, in every window;
     /// or nothing of it, if its font fails.
     fn apply(&mut self, platform: &mut dyn Platform, config: Config) {
+        // A config saved again, whatever it changed, starts the triggers
+        // that paused again.
+        if self.triggered.start_again() && config.triggers_told.is_empty() {
+            self.resolve(platform, &About::Triggers);
+        }
         if config == self.config {
             // The plugins' sections of the same values moved, as lines above
             // them came or went: their notices tell their new places.
@@ -4823,6 +4833,7 @@ impl<B: Backend> App<B> {
                     told,
                 } => self.agent_changed(platform, pane, &name, (before, now), told),
                 Event::Reopened(panes) => self.reopened(platform, &panes),
+                Event::Triggered { pane, matches } => self.triggered(platform, pane, &matches),
                 Event::Ended(_) | Event::Terminal { .. } => {}
             }
         }

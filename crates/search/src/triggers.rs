@@ -20,7 +20,7 @@ pub const MOST_CHARS: usize = 4096;
 /// The most groups of a match that it keeps, `$1` to `$9`.
 pub const MOST_GROUPS: usize = 9;
 
-/// The most characters of a group that it keeps.
+/// The most characters of a group that it keeps, and of its line.
 pub const MOST_GROUP_CHARS: usize = 256;
 
 /// Regexes, each of its case, that lines are matched against.
@@ -35,9 +35,9 @@ pub struct Triggers {
 
 /// A trigger's match in a line: the trigger, by its index; its first and
 /// its last cell, each of its row's index in the list and its column, the
-/// last the first half of a wide character that ends it; and its groups,
-/// `$1` on, none of a group that took no part, each of
-/// [`MOST_GROUP_CHARS`] at most.
+/// last the first half of a wide character that ends it; its groups, `$1`
+/// on, none of a group that took no part, each of [`MOST_GROUP_CHARS`] at
+/// most; and its line's text, of as many characters at most.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TriggerMatch {
     /// The trigger's index, in the order of the patterns.
@@ -48,6 +48,8 @@ pub struct TriggerMatch {
     pub end: (usize, u16),
     /// The groups' texts, `$1` on.
     pub groups: Vec<Option<String>>,
+    /// The text of the line that it is in.
+    pub line: String,
 }
 
 impl Triggers {

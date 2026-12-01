@@ -246,6 +246,8 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `blocks.divider` | The line at the top of each command's block, across the pane, as Blocks shows it · Since 1.4 | `separator` |
 | `blocks.selected.bg` | The tint over the rows of the block that the keyboard selects, across the pane · Since 1.4 | light `accent / 12%`, dark `accent / 20%` |
 | `blocks.failed` | The tint over the rows of a block whose command failed, as Blocks shows it where asked · Since 1.4 | light `gutter.failed / 8%`, dark `gutter.failed / 12%` |
+| `trigger.highlight` | The text that a trigger highlights, of no color of its own · not released yet | light `yellow / 45%`, dark `yellow / 35%` |
+| `trigger.mark` | A trigger's mark in the gutter beside the line that it matched · not released yet | `yellow` |
 
 <!-- The tokens' table's end. -->
 

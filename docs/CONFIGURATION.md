@@ -1895,9 +1895,9 @@ What a match does.
 | `highlight`, `notify`, `mark`, `command` | none: every trigger has one |
 
 - `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.
-- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`.
-- `mark` marks the line in the gutter, as a command's, and ⌘↑ and ⌘↓ reach it.
-- `command` runs the command of `command`, of its `args`, as a key bound to it would.
+- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most.
+- `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.
+- `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most.
 
 ### `case`
 
@@ -1943,7 +1943,9 @@ Of `action = "notify"`: the notification's title, its text the matched line.
 
 | Values | Default |
 |---|---|
-| a text, of 256 characters at most, `$1` to `$9` the match's groups | the trigger's name |
+| a text, of 256 characters at most, `$1` to `$9` the match's groups, `$$` a `$` | the trigger's name |
+
+- A trigger notifies once a second at most; the matches within the second tell nothing.
 
 ### `command`
 
@@ -1955,6 +1957,8 @@ Of `action = "command"`: the command that a match runs, as a key bound to it wou
 |---|---|
 | a command's name, `namespace.action`, as the palette lists them | none: a trigger of `command` has one |
 
+- It runs while the pane that matched has the keyboard in the window in front alone, so that output in a pane behind never acts on another; a match elsewhere runs nothing, as the log tells.
+- It runs once a second at most, a match within the second running nothing: a command that writes a line that its trigger matches again at once, as `pane.send-text` of a text that the shell echoes, runs once. A trigger that runs its command 10 times within 10 seconds pauses until you save the config again, as the notice's card tells.
 - The match's groups do not go into the arguments, so that output never chooses what runs.
 
 ### `args`

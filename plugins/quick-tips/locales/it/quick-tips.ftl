@@ -11,6 +11,7 @@ tip-palette = Premi { $keys } per la palette dei comandi, che esegue qualsiasi c
 tip-search = Premi { $keys } per cercare un testo nel pannello, anche nello scrollback.
 tip-find-all = Premi { $keys } per cercare in tutte le schede insieme, e andare al risultato che scegli.
 tip-search-filter = Nella barra di ricerca, il filtro mostra solo le righe trovate, anche quelle del nuovo output mentre arriva.
+tip-triggers = Aggiungi al config una tabella [triggers.<nome>], con un pattern e un'azione, per evidenziare, notificare o segnare ogni riga di output che vi corrisponde, come gli errori di una build.
 tip-split = Premi { $keys } per dividere il pannello; trascina il divisore per ridimensionarlo, fai doppio clic per pareggiare le metà.
 tip-switch-tab = Premi { $keys } per tornare al tab che hai usato prima. Tieni premuto Control e premi di nuovo Tab per andare più indietro.
 tip-reopen-tab = Hai chiuso un tab per sbaglio? Premi subito { $keys } per riaverlo com'era, scrollback compreso.

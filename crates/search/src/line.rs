@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 use lokyr_vt_core::page::{Content, ListRow, PageId, PageList, Position, RowFlag, Width};
 
 use crate::query::Text;
-use crate::triggers::{MOST_CHARS, TriggerMatch, Triggers};
+use crate::triggers::{MOST_CHARS, MOST_GROUP_CHARS, TriggerMatch, Triggers};
 use crate::{Cancelled, Query};
 
 /// The text of a logical line, as UTF-8, and its cells that show
@@ -393,13 +393,22 @@ pub(crate) fn match_triggers(
             continue;
         }
         line.cut(MOST_CHARS);
+        // The line's text, of the first match that needs it.
+        let mut text: Option<String> = None;
         triggers.each(&line.text(), |trigger, range, groups| {
             let ((start_row, start_col), (end_row, end_col)) = line.places_of(range);
+            let text = text.get_or_insert_with(|| {
+                String::from_utf8_lossy(&line.text)
+                    .chars()
+                    .take(MOST_GROUP_CHARS)
+                    .collect()
+            });
             found.push(TriggerMatch {
                 trigger,
                 start: (first + start_row, start_col),
                 end: (first + end_row, end_col),
                 groups,
+                line: text.clone(),
             });
             found.len() < most
         });

@@ -169,6 +169,10 @@ running = "accent"
 succeeded = "#ffffff40"
 failed = "#ff5f57"
 
+[trigger]                           # the triggers' highlights and marks
+highlight = "#ffd60a59"             # under the text that a trigger highlights
+mark = "#ffd60a"                    # beside the line that a trigger marks
+
 # The commands' blocks, as Blocks shows them, and a plugin's tokens, of a
 # section of its own name: [blocks]'s "pill" is the token "blocks.pill",
 # which the plugin's config names, as [plugins.blocks] background =

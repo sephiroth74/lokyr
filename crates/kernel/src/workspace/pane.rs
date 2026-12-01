@@ -172,6 +172,12 @@ impl Default for Settings {
     }
 }
 
+/// Whether `terminal` shows the screen of a trigger's match `matched`, of
+/// the rows' epoch that numbered it.
+fn matched_here(terminal: &Terminal, matched: &TriggerMatch) -> bool {
+    terminal.is_alternate_screen() == matched.alternate && terminal.origin().epoch == matched.epoch
+}
+
 /// The program of a pane, in its session, and the screen that its frames
 /// draw.
 pub struct Pane {
@@ -368,6 +374,8 @@ pub(super) struct Happened {
     pub(super) told: Option<Option<Told>>,
     /// The session's status that OSC 21337 tells, if it changed.
     pub(super) session: Option<terminal::SessionStatus>,
+    /// The triggers' matches of the lines that completed.
+    pub(super) triggered: Vec<TriggerMatch>,
 }
 
 impl Pane {
@@ -566,12 +574,13 @@ impl Pane {
     pub(super) fn happened(&mut self, now: Instant) -> Option<Happened> {
         let session = self.session.as_ref()?;
         self.told_at = Some(now);
-        let (events, title, bells, (told, session_status)) = {
+        let (events, title, bells, (told, session_status), triggered) = {
             let mut terminal = session.lock();
             // What the terminal tells from now on wakes the main thread
             // again, whether the pane is drawn or not.
             session.clear_told();
             let events = terminal.take_events();
+            let triggered = session.take_trigger_matches();
             let titled = events.contains(&terminal::Event::TitleChanged);
             let title = titled.then(|| terminal.title().to_owned());
             let told = events
@@ -580,7 +589,13 @@ impl Pane {
             let session_status = events
                 .contains(&terminal::Event::SessionStatusChanged)
                 .then(|| terminal.session_status().clone());
-            (events, title, terminal.bells(), (told, session_status))
+            (
+                events,
+                title,
+                terminal.bells(),
+                (told, session_status),
+                triggered,
+            )
         };
         let bell = bells != self.bells;
         self.bells = bells;
@@ -597,6 +612,7 @@ impl Pane {
             output,
             told,
             session: session_status,
+            triggered,
         })
     }
 
@@ -1199,6 +1215,29 @@ impl Pane {
         self.session
             .as_ref()
             .is_some_and(|session| session.lock().decorate(id, from, to, look))
+    }
+
+    /// Decorates the cells of a trigger's match `matched` with `look`, as
+    /// the decoration `id`, of the screen and the rows' epoch that it was
+    /// found in alone, as a resize renumbers the rows and the other screen
+    /// has rows of its own; whether it took it.
+    pub fn decorate_match(&self, id: u64, matched: &TriggerMatch, look: Look) -> bool {
+        self.session.as_ref().is_some_and(|session| {
+            let mut terminal = session.lock();
+            matched_here(&terminal, matched)
+                && terminal.decorate(id, matched.start, matched.end, look)
+        })
+    }
+
+    /// Lays a mark of `color` in the gutter at the first row of a trigger's
+    /// match `matched`, which the jumps between the prompts stop at, as the
+    /// mark `id`, as [`Terminal::mark_line`] does, of the screen and the
+    /// rows' epoch that it was found in alone; whether it took it.
+    pub fn mark_match(&self, id: u64, matched: &TriggerMatch, color: Rgb) -> bool {
+        self.session.as_ref().is_some_and(|session| {
+            let mut terminal = session.lock();
+            matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+        })
     }
 
     /// Takes the decoration `id` away, as [`Terminal::undecorate`] does.

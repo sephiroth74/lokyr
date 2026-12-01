@@ -1465,8 +1465,9 @@ struct Restarts {
 /// takes twice.
 static LAST_ID: AtomicU64 = AtomicU64::new(0);
 
-/// An id that no read, search, decoration nor timer of the process took.
-fn new_id() -> u64 {
+/// An id that no read, search, decoration, gutter's mark nor timer of the
+/// process took, as the app's own decorations and marks take theirs.
+pub fn new_id() -> u64 {
     LAST_ID.fetch_add(1, Ordering::Relaxed) + 1
 }
 

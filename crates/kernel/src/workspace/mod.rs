@@ -43,6 +43,7 @@ use agent::{HOOKED, Told};
 pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
+pub use lokyr_session::TriggerMatch;
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, Restored, Settings,
     TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
@@ -540,6 +541,14 @@ pub enum Event {
     /// be of a theme or an appearance gone: the app looks at them, and
     /// gives them the colors of now.
     Reopened(Vec<PaneId>),
+    /// The config's triggers matched lines of a pane's program's output,
+    /// as they completed, in their order.
+    Triggered {
+        /// The pane.
+        pane: PaneId,
+        /// The matches.
+        matches: Vec<TriggerMatch>,
+    },
 }
 
 /// The windows, their tabs and panes, and the events that wait.
@@ -1256,6 +1265,12 @@ impl Workspace {
             }
             if happened.bell {
                 self.events.push(Event::Bell(id));
+            }
+            if !happened.triggered.is_empty() {
+                self.events.push(Event::Triggered {
+                    pane: id,
+                    matches: happened.triggered,
+                });
             }
             if happened.ended {
                 self.events.push(Event::Ended(id));

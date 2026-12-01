@@ -49,7 +49,7 @@ pub const MOST_TRIGGER_MATCHES: usize = 1024;
 /// screen, the alternate one or not, of its rows' numbers, which mean
 /// nothing past them; its first and its last cell, each of its column and
 /// its row's number, the last the first half of a wide character that
-/// ends it; and its groups' texts, `$1` on.
+/// ends it; its groups' texts, `$1` on; and its line's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TriggerMatch {
     /// The trigger's index.
@@ -64,6 +64,8 @@ pub struct TriggerMatch {
     pub end: (u16, i64),
     /// Its groups' texts, `$1` on, none of a group that took no part.
     pub groups: Vec<Option<String>>,
+    /// The text of its line, of its first 256 characters.
+    pub line: String,
 }
 
 /// How to start a session.
@@ -416,10 +418,15 @@ impl Session {
     /// Matches each line of the program's output against `triggers` from
     /// now, as it completes: the lines that complete after the cursor's
     /// line now, none of the rows that it holds, nor of those above it,
-    /// which were there before. None matches no more.
+    /// which were there before. None matches no more. The matches of the
+    /// triggers before that wait go.
     pub fn set_triggers(&self, triggers: Option<Arc<Triggers>>) {
         *lock(&self.shared.triggers) = triggers;
         self.shared.triggers_changed.fetch_add(1, Ordering::AcqRel);
+        // The matches of the triggers before, whose indexes are no longer
+        // theirs, go; the I/O thread drops those that it finds of them
+        // after this.
+        lock(&self.shared.matched).clear();
     }
 
     /// The triggers' matches since the last call, in the order of their
@@ -1042,7 +1049,13 @@ impl Matching {
         if found.is_empty() {
             return false;
         }
-        lock(&shared.matched).extend(found);
+        // Of the triggers in force alone: those that the owner set while
+        // these matched drop them, as their indexes are no longer theirs.
+        let mut matched = lock(&shared.matched);
+        if shared.triggers_changed.load(Ordering::Acquire) != self.generation {
+            return false;
+        }
+        matched.extend(found);
         true
     }
 
@@ -1096,6 +1109,7 @@ impl Matching {
                         start: place(found.start),
                         end: place(found.end),
                         groups: found.groups,
+                        line: found.line,
                     }),
             );
         }

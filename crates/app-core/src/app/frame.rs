@@ -72,7 +72,7 @@ impl<B: Backend> App<B> {
 
     /// The variant of the theme that `window` takes: a man page's, or the
     /// app's appearance's.
-    fn variant(&self, platform: &dyn Platform, window: WindowId) -> &Variant {
+    pub(super) fn variant(&self, platform: &dyn Platform, window: WindowId) -> &Variant {
         if self
             .windows
             .get(&window)

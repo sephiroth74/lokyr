@@ -62,6 +62,8 @@ pub(super) const PARTS: [(&str, &str, &[&str]); 14] = [
             "cursor.guide",
             "hints.label.bg",
             "hints.label.fg",
+            "trigger.highlight",
+            "trigger.mark",
         ],
     ),
     (

@@ -4139,6 +4139,13 @@ fn two_spellings_of_the_same_keys_read_of_a_notice_that_a_fixed_file_takes_away(
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
+/// How many marks the triggers laid in `window`'s pane's gutter.
+fn trigger_marks(app: &App, window: WindowId) -> usize {
+    app.pane(window)
+        .terminal()
+        .map_or(0, |terminal| terminal.gutter_marks().len())
+}
+
 #[test]
 fn a_wrong_trigger_is_told_and_the_panes_match_the_triggers_in_force() {
     let (mut fake, mut app, path) = with_file(
@@ -4157,15 +4164,12 @@ fn a_wrong_trigger_is_told_and_the_panes_match_the_triggers_in_force() {
     );
     assert!(!app.diagnostics.tells(&About::Config));
     // The pane's lines matched as they complete: the echo of the typed
-    // line, and `cat`'s copy of it.
+    // line, and `cat`'s copy of it, each marked.
     let window = fake.windows().next().unwrap();
     app.pane(window).send_text("hello\r");
-    let mut found = Vec::new();
     run_until(&mut fake, &mut app, |_, app| {
-        found.extend(app.pane(window).take_trigger_matches());
-        found.len() == 2
+        trigger_marks(app, window) == 2
     });
-    assert!(found.iter().all(|found| found.trigger == 0));
     // New triggers, in force in the pane at once, the notice gone.
     std::fs::write(
         &path,
@@ -4175,18 +4179,16 @@ fn a_wrong_trigger_is_told_and_the_panes_match_the_triggers_in_force() {
     app.reload(&mut fake);
     assert!(!app.diagnostics.tells(&About::Triggers));
     app.pane(window).send_text("hello\rbye\r");
-    let mut found = Vec::new();
     run_until(&mut fake, &mut app, |_, app| {
-        found.extend(app.pane(window).take_trigger_matches());
-        found.len() == 2
+        screen(app, window)
+            .iter()
+            .filter(|line| *line == "bye")
+            .count()
+            == 2
     });
-    let terminal = app.pane(window).terminal().expect("the pane's terminal");
-    for found in &found {
-        let row = terminal.row_index(found.start.1).expect("the match's row");
-        let y = u16::try_from(row - terminal.scrollback_rows()).unwrap();
-        assert_eq!(terminal.row_text(y), "bye");
-    }
-    drop(terminal);
+    run_until(&mut fake, &mut app, |_, app| {
+        trigger_marks(app, window) == 4
+    });
     // None: the panes match nothing more.
     std::fs::write(&path, "").unwrap();
     app.reload(&mut fake);
@@ -4198,8 +4200,119 @@ fn a_wrong_trigger_is_told_and_the_panes_match_the_triggers_in_force() {
             .count()
             == 4
     });
-    assert!(app.pane(window).take_trigger_matches().is_empty());
+    settle(&mut fake, &mut app, window);
+    assert_eq!(trigger_marks(&app, window), 4);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
+    let (mut fake, mut app, path) = with_file(
+        "trigger-actions",
+        concat!(
+            "[triggers.lit]\npattern = \"hello\"\naction = \"highlight\"\n\n",
+            "[triggers.marked]\npattern = \"mark me\"\naction = \"mark\"\n\n",
+            "[triggers.told]\npattern = 'tell (\\w+)'\naction = \"notify\"\ntitle = \"Told $1\"\n",
+        ),
+    );
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    let decorations = |app: &App| {
+        app.pane(window)
+            .terminal()
+            .map_or(0, |terminal| terminal.decorations().len())
+    };
+    // The typed line's echo and `cat`'s copy, each highlighted, of the
+    // theme's token over the terminal's background.
+    app.pane(window).send_text("hello\r");
+    run_until(&mut fake, &mut app, |_, app| decorations(app) == 2);
+    app.pane(window).send_text("mark me\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        trigger_marks(app, window) == 2
+    });
+    // Behind: a notification of its title, of its groups, and of its
+    // line, once for both lines.
+    app.pane(window).send_text("tell you\r");
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.notifications()
+            .iter()
+            .any(|told| told.title == "Told you" && told.body == "tell you")
+    });
+    // In front: Lokyr's card.
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    std::thread::sleep(triggers::PACE);
+    app.pane(window).send_text("tell me\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        matches!(
+            app.diagnostics.shown(),
+            Some(lokyr_kernel::diagnostics::Notice::Plugin { plugin, notice })
+                if plugin == "lokyr/triggers" && notice.title == "Told me" && notice.text == "tell me"
+        )
+    });
+    let told = fake.notifications().len();
+    assert_eq!(told, 1, "{:?}", fake.notifications());
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_trigger_s_command_runs_in_its_pane_and_one_that_feeds_itself_pauses() {
+    // A command that sends a line that the trigger matches again, which a
+    // program writes back slower than a pace, as the terminal's own echo
+    // comes within one, which drops its match.
+    let config = "[triggers.echo]\npattern = '^again$'\naction = \"command\"\ncommand = \"pane.send-text\"\nargs = { text = \"again\\r\" }\n";
+    let directory =
+        std::env::temp_dir().join(format!("lokyr-app-trigger-loop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("config.toml");
+    std::fs::write(&path, config).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(None, Config::read(&path).unwrap(), Some(path.clone())).with_program(
+        shell(r#"while read line; do sleep 0.05; echo "$line"; done"#),
+    );
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let again = |app: &App| {
+        screen(app, window)
+            .iter()
+            .filter(|line| *line == "again")
+            .count()
+    };
+    // A pane without the keyboard runs nothing.
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    app.pane(window).send_text("again\r");
+    run_until(&mut fake, &mut app, |_, app| again(app) == 2);
+    for _ in 0..3 {
+        std::thread::sleep(triggers::PACE * 3);
+        fake.deliver_wake(&mut app);
+    }
+    assert_eq!(again(&app), 2);
+    // With the keyboard: it runs, once a pace, until it pauses of its
+    // notice, and runs no more.
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    app.pane(window).send_text("again\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        app.diagnostics.tells(&About::Triggers)
+    });
+    let shown = app
+        .diagnostics
+        .shown_diagnostic()
+        .map_or_default(|diagnostic| diagnostic.text.clone());
+    assert!(shown.contains("`[triggers.echo]` is paused"), "{shown}");
+    assert!(again(&app) > 2 + triggers::BURST, "{}", again(&app));
+    // Its last run's line, and no more.
+    run_until(&mut fake, &mut app, |_, app| again(app) % 2 == 0);
+    let paused = again(&app);
+    for _ in 0..5 {
+        std::thread::sleep(triggers::PACE * 3);
+        fake.deliver_wake(&mut app);
+    }
+    assert_eq!(again(&app), paused);
+    // Saving the config again starts it again, the notice gone.
+    std::fs::write(&path, config).unwrap();
+    app.reload(&mut fake);
+    assert!(!app.diagnostics.tells(&About::Triggers));
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// A shell of `options` on its prompt's mark, in raw mode: ready, then its

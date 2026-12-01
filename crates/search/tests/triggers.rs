@@ -42,18 +42,21 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 start: (0, 0),
                 end: (0, 4),
                 groups: vec![],
+                line: "error: one".to_owned(),
             },
             TriggerMatch {
                 trigger: 0,
                 start: (2, 13),
                 end: (2, 17),
                 groups: vec![],
+                line: "warning: two error".to_owned(),
             },
             TriggerMatch {
                 trigger: 1,
                 start: (2, 0),
                 end: (2, 11),
                 groups: vec![Some("warn".to_owned()), Some("two".to_owned())],
+                line: "warning: two error".to_owned(),
             },
         ]
     );
