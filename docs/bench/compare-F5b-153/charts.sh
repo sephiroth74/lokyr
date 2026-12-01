@@ -6,7 +6,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 ttybench=${TTYBENCH:-ttybench}
-for session in "$here"/compare-*/; do
+for session in "$here"/*/; do
     style="$here/style.toml"
     case "$session" in
         *latency-flood*) style="$here/style-flood.toml" ;;

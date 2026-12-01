@@ -213,7 +213,9 @@ The GPU at rest, of `ttybench gpu --workload rest`: Lokyr, kitty and Terminal.ap
 | Ghostty | 37.3 ms | 45.6 | 46.2 | 46.7 |
 | Terminal.app | 37.7 ms | 45.7 | 46.9 | 55.7 |
 
-Lokyr's keys came at the median more than a refresh sooner than Ghostty's, Warp's and Terminal.app's, its slowest of 200 at 33.4 ms, two refreshes. Ghostty 1.4.0, the same version, echoed a key at every phase in 20.2 ms in ttybench's sessions of 24 November, beside Typometer's 19.6, and in 32.2 ms beside a flood, as [ttybench's README](https://github.com/sephiroth74/ttybench#beside-typometer) tells; on this night, at rest, 37.8 and 37.0 ms in each cycle and 31 to 34 ms in the dry runs before, and 29.6 beside a flood: its keys at rest came later than that day's, of a cause not found. kitty's came some 3 ms later than that day's too, and Lokyr's as in its release's session, 16.9 ms.
+Lokyr's keys came at the median more than a refresh sooner than Ghostty's, Warp's and Terminal.app's, its slowest of 200 at 33.4 ms, two refreshes. Ghostty 1.4.0, the same version, echoed a key at every phase in 20.2 ms in ttybench's sessions of 24 November, beside Typometer's 19.6, and in 32.2 ms beside a flood, as [ttybench's README](https://github.com/sephiroth74/ttybench#beside-typometer) tells; on this night, at rest, 37.8 and 37.0 ms in each cycle and 31 to 34 ms in the dry runs before, and 29.6 beside a flood: its keys at rest came later than that day's, of a cause not found, as its config is the same as that day's. kitty's came some 3 ms later than that day's too, and Lokyr's as in its release's session, 16.9 ms.
+
+A check on 1 December at 06:47, of [`check-ghostty-latency`](../../tools/bench/sessions/compare/check-ghostty-latency.toml), step 5's tool and configs, Lokyr and kitty beside Ghostty, two cycles of 100 keys, the load at 1.2: Ghostty 39.5 and 40.0 ms at the median in each cycle, kitty 20.8 and 24.7, Lokyr 12.3 and 12.5, 82 % of its keys within 11 and 15 ms and 5 % past 20, where on the night 32 % came within 11 and 15 ms and 41 % past 20, a refresh later. Ghostty's figure of this comparison holds; Lokyr's is the night's, a few milliseconds above the morning's.
 
 ### Beside a flood
 
@@ -377,6 +379,7 @@ Each step of [`tools/bench/sessions/compare`](../../tools/bench/sessions/compare
 | 3 | Memory at rest | [compare-3-memory-2026-11-30-2223](compare-F5b-153/compare-3-memory-2026-11-30-2223/report.md) |
 | 4 | Idle | [compare-4-idle-2026-11-30-2227](compare-F5b-153/compare-4-idle-2026-11-30-2227/report.md) |
 | 5 | Latency | [compare-5-latency-2026-11-30-2322](compare-F5b-153/compare-5-latency-2026-11-30-2322/report.md) |
+| 5, again | Latency, a check of Ghostty's beside Lokyr's and kitty's | [check-ghostty-latency-2026-12-01-0647](compare-F5b-153/check-ghostty-latency-2026-12-01-0647/report.md) |
 | 6 | Latency beside a flood | [compare-6-latency-flood-2026-11-30-2303](compare-F5b-153/compare-6-latency-flood-2026-11-30-2303/report.md) |
 | 7 | Throughput, plain text and `seq`'s lines | [compare-7-output-2026-11-30-2327](compare-F5b-153/compare-7-output-2026-11-30-2327/report.md) |
 | 8 | Throughput, colored text and wide characters | [compare-8-output-texts-2026-11-30-2330](compare-F5b-153/compare-8-output-texts-2026-11-30-2330/report.md) |
