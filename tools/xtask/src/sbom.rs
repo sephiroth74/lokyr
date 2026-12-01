@@ -24,7 +24,7 @@ const BINARIES: [&str; 3] = ["lokyr-app", "sleip-cli", "lokyr-platform-macos-doc
 
 /// The release of Luau whose type checker, its `Analysis` library, Sleip's
 /// `sleip-analyzer` holds of its vendored sources.
-const LUAU_RELEASE: &str = "0.740";
+const LUAU_RELEASE: &str = "0.748";
 
 /// The platform that the bundle runs on.
 const PLATFORM: &str = "aarch64-apple-darwin";
