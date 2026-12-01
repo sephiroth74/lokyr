@@ -122,6 +122,19 @@ impl Terminal {
         )
     }
 
+    /// Notes that the command that runs takes the screen as its program
+    /// has the keys send it the application's sequences, the cursor keys'
+    /// (DECCKM) or the keypad's (DECKPAM, DECNKM), as a program that reads
+    /// its keys one by one does, a pager, an editor or a screen of its own:
+    /// `less -X` prints its page line after line, as a build prints its
+    /// lines, and its first lines are what a header would cover. A build
+    /// takes no keys.
+    pub(super) fn note_taking_keys(&mut self) {
+        if self.command_running && !self.alternate_active {
+            self.drew_at_top = true;
+        }
+    }
+
     /// Notes that the command that runs drew at the screen's top, as its
     /// program, of a move of its own, put the cursor into the primary
     /// screen's rows that a sticky header of its block's prompt covers:

@@ -252,6 +252,7 @@ max-length = 80                      # characters, 1 to 1000, of the line, cut o
 dividers = true                      # true | false
 failed-tint = true                   # true | false
 header = "pill"                      # rows | pill: the prompt's rows pinned, or a pill of the command line
+header-while-running = "always"      # auto | always | never: the prompt rows while a command runs
 spacing = true                       # true | false
 
 [plugins.quick-tips]
@@ -2401,6 +2402,21 @@ How the header of the block whose output the pane's top shows looks.
 
 - `rows` pins the block's own prompt rows at the pane's top as soon as the prompt's first row scrolls above it, its prompt and its command line as your shell drew them, three rows at most, over the rows that scroll under them, with a line under them; a click on them scrolls to the prompt.
 - `pill` shows the command line in a pill on a line across the pane, of the keys above, with an arrow to the block's end.
+- It applies at once, as you save the file.
+
+### `header-while-running`
+
+<sub>Platforms: macOS</sub>
+
+While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top, of `header = "rows"`.
+
+| Values | Default |
+|---|---|
+| `auto`, `always`, `never` | `auto` |
+
+- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.
+- `always` keeps them over what the program draws at the top of the screen too.
+- `never` hides them while the command runs, until it ends or you scroll back into its output.
 - It applies at once, as you save the file.
 
 ### `spacing`

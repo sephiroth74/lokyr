@@ -1340,6 +1340,7 @@ fn tabs(world: &World) -> Scenario {
                         failed_tint: false,
                         prompt_rows: false,
                         spacing: false,
+                        header_while_running: lokyr_plugin_sdk::host::HeaderWhileRunning::Auto,
                     }),
                     Response::Done,
                 ),

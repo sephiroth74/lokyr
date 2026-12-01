@@ -162,6 +162,16 @@
       "x-example": "\"pill\"",
       "x-example-comment": "rows | pill: the prompt's rows pinned, or a pill of the command line"
     },
+    "header-while-running": {
+      "description": "While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top: as the output scrolls but not over what the program draws at the screen's top, always, or never.",
+      "type": "string",
+      "enum": ["auto", "always", "never"],
+      "default": "auto",
+      "x-platforms": ["macos"],
+      "x-guide": "While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top, of `header = \"rows\"`.\n\n| Values | Default |\n|---|---|\n| `auto`, `always`, `never` | `auto` |\n\n- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.\n- `always` keeps them over what the program draws at the top of the screen too.\n- `never` hides them while the command runs, until it ends or you scroll back into its output.\n- It applies at once, as you save the file.",
+      "x-example": "\"always\"",
+      "x-example-comment": "auto | always | never: the prompt rows while a command runs"
+    },
     "spacing": {
       "description": "Whether a blank row comes before each prompt that follows a command, as room between the blocks, the divider drawn through its middle.",
       "type": "boolean",

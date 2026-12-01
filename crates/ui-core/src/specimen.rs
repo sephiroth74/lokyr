@@ -160,6 +160,7 @@ pub fn cells(
         failed_tint: true,
         prompt_rows: false,
         spacing: false,
+        header_while_running: lokyr_plugin_sdk::host::HeaderWhileRunning::Auto,
     };
     let across = (
         origin.0 - i32::try_from(padding).unwrap_or(0),

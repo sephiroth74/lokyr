@@ -196,6 +196,20 @@ pub struct CursorStyle {
     pub blinking: bool,
 }
 
+/// Whether a block's prompt rows, pinned at the view's top, stay while its
+/// command runs and the view shows the screen, where its program draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StickyWhileRunning {
+    /// They stay as its output scrolls past its prompt, and go once its
+    /// program draws at the screen's top, under them.
+    #[default]
+    Auto,
+    /// They stay, over what its program draws at the screen's top too.
+    Always,
+    /// They go while it runs.
+    Never,
+}
+
 /// Which mouse events a program asks for (modes 9, 1000, 1002 and 1003).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MouseTracking {
@@ -470,8 +484,9 @@ pub struct Terminal {
     /// Whether the command that runs drew at the screen's top since its
     /// output began: its program put the cursor into the rows that a
     /// sticky header of its block's prompt covers, as a pager, `watch` or
-    /// a remote shell's `clear` does, which the header then leaves
-    /// uncovered while the view shows the screen.
+    /// a remote shell's `clear` does, or took the keys one by one, as a
+    /// pager that prints its page line after line does, which the header
+    /// then leaves uncovered while the view shows the screen.
     drew_at_top: bool,
     /// The status of the last command that ended, as OSC 133's `D` tells
     /// it.
@@ -566,6 +581,9 @@ pub struct Terminal {
     /// Whether the snapshot pins the prompt rows of the block whose output
     /// the view's top shows, as an embedder asks, which RIS keeps.
     sticky_prompts: bool,
+    /// Whether they stay while the block's command runs and the view shows
+    /// the screen, as an embedder asks, which RIS keeps.
+    sticky_while_running: StickyWhileRunning,
     /// Whether a blank row comes before each prompt that follows a command
     /// that ended, as an embedder asks, which RIS keeps.
     block_spacing: bool,
@@ -706,6 +724,7 @@ impl Terminal {
             gutter: Vec::new(),
             folds: Vec::new(),
             sticky_prompts: false,
+            sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
             matches: Vec::new(),
             filter: None,
