@@ -182,6 +182,10 @@ const PLUGIN_ON: &str = "plugin-on:";
 /// topic.
 const DOCS: &str = "docs:";
 
+/// The prefix of the key of a key's note of the other key's value that it
+/// applies of, which tells why its row is dimmed.
+const APPLIES: &str = "applies:";
+
 /// The prefix of the key of a list's value's button that takes it away,
 /// `remove:<key>:<index>`.
 const REMOVE: &str = "remove:";
@@ -2325,7 +2329,11 @@ fn section_part(
                 (section, key),
                 (refused.get(&key.name), typed, new_entries),
             );
-            if off { dimmed(row) } else { row }
+            if off || !applies(section, key) {
+                dimmed(row)
+            } else {
+                row
+            }
         })
         .collect();
     // Of none that the search shows, no group, as the joined sections'
@@ -2396,7 +2404,11 @@ fn section_part(
                     (joined, key),
                     (refused.get(&key.name), typed, new_entries),
                 );
-                if off { dimmed(row) } else { row }
+                if off || !applies(joined, key) {
+                    dimmed(row)
+                } else {
+                    row
+                }
             })
             .collect();
         part.push(group(rows, &at("keys")));
@@ -2444,6 +2456,21 @@ fn key_row(
                 .key(format!("description:{name}").as_str())
                 .style(small())
                 .layout(wrapped()),
+        );
+    }
+    // The other key's value that it applies of, while that one has
+    // another, of its row dimmed.
+    if let Some(when) = key.applies_when.as_ref().filter(|_| !applies(section, key)) {
+        let values: Vec<String> = when.values.iter().map(value_text).collect();
+        about.push(
+            Node::text(message(
+                cx,
+                "setting-applies-when",
+                &[("key", when.key.clone()), ("values", values.join(", "))],
+            ))
+            .key(format!("{APPLIES}{name}").as_str())
+            .style(small())
+            .layout(wrapped()),
         );
     }
     // Its text in the guide, and the documentation's page of its topic,
@@ -2596,15 +2623,15 @@ fn plugin_switch(
     Some(group(vec![row], &format!("{id}:group")))
 }
 
-/// `row`, a key's row of a plugin that is off: its controls disabled, so
-/// that nothing changes its value, and its texts dimmed, its links to the
-/// guide and to the documentation kept.
+/// `row`, a key's row of a plugin that is off, or of a key that applies
+/// of another's value that it has not: its controls disabled, so that
+/// nothing changes its value, and its texts dimmed, its links to the guide
+/// and to the documentation and its note of why kept.
 fn dimmed(mut row: Node) -> Node {
     fn walk(node: &mut Node) {
-        let link = node
-            .key
-            .as_ref()
-            .is_some_and(|key| key.0.starts_with(GUIDE) || key.0.starts_with(DOCS));
+        let link = node.key.as_ref().is_some_and(|key| {
+            key.0.starts_with(GUIDE) || key.0.starts_with(DOCS) || key.0.starts_with(APPLIES)
+        });
         match &mut node.kind {
             _ if link => {}
             Kind::Button(button) => button.disabled = true,
@@ -2623,6 +2650,31 @@ fn dimmed(mut row: Node) -> Node {
     }
     walk(&mut row);
     row
+}
+
+/// Whether `key` of `section` applies: always, or of the value in force of
+/// the other key that its condition names; always too of a condition that
+/// names no key of its section, as a schema not of Lokyr's own may.
+fn applies(section: &SettingsSection, key: &SettingKey) -> bool {
+    key.applies_when.as_ref().is_none_or(|when| {
+        section
+            .keys
+            .iter()
+            .find(|other| other.name == when.key)
+            .is_none_or(|other| when.holds(other.value.as_ref()))
+    })
+}
+
+/// A value of the settings as the page writes it in a text: a text as it
+/// is, a number or a boolean as the config writes them.
+fn value_text(value: &Data) -> String {
+    match value {
+        Data::Text(text) => text.clone(),
+        Data::Boolean(on) => on.to_string(),
+        Data::Integer(number) => number.to_string(),
+        Data::Number(number) => number.to_string(),
+        other => format!("{other:?}"),
+    }
 }
 
 /// Whether the page writes a key of `kind`: a boolean, a value of its

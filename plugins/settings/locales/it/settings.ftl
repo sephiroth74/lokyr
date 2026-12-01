@@ -115,6 +115,7 @@ settings-plugin-on = Attivo
 settings-plugin-on-about = Attiva o disattiva { $plugin }. Mentre è spento, le sue impostazioni sono attenuate e valgono quando lo riattivi.
 setting-unset = Non impostato
 setting-platforms = { $platforms }
+setting-applies-when = Vale quando { $key } è { $values }
 settings-none = Nessuna impostazione da mostrare.
 settings-search = Cerca
 keys-filter = Filtra le assegnazioni

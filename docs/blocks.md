@@ -175,14 +175,16 @@ You can also turn on the **Enabled** switch at the top of the Blocks section of 
 
 - [`header`](CONFIGURATION.md#header): the block's prompt rows pinned at the pane's top, or a pill of its command line · Since 1.4.
 - [`header-while-running`](CONFIGURATION.md#header-while-running): whether the prompt rows stay while a command runs · not released yet.
+- [`dividers`](CONFIGURATION.md#dividers): the line between the blocks · Since 1.4.
+- [`failed-tint`](CONFIGURATION.md#failed-tint): a failed block's rows tinted · Since 1.4.
+- [`spacing`](CONFIGURATION.md#spacing): a blank row before each prompt that follows a command · Since 1.4.
 - [`background`, `text`, `border`, `line` and `hover`](CONFIGURATION.md#background-text-border-line-hover-1): the theme's tokens of the pill's background, its text, its border, the line across the pane, and the color under the pointer.
 - [`font-size`](CONFIGURATION.md#font-size-2) and [`font-weight`](CONFIGURATION.md#font-weight-1): the text's size and weight, in the terminal's font.
 - [`padding-x` and `padding-y`](CONFIGURATION.md#padding-x-padding-y-2): the room around the text in the pill.
 - [`align`](CONFIGURATION.md#align-1): where the pill sits along the line.
 - [`max-length`](CONFIGURATION.md#max-length-1): the most characters of the command line that the pill shows.
-- [`dividers`](CONFIGURATION.md#dividers): the line between the blocks · Since 1.4.
-- [`failed-tint`](CONFIGURATION.md#failed-tint): a failed block's rows tinted · Since 1.4.
-- [`spacing`](CONFIGURATION.md#spacing): a blank row before each prompt that follows a command · Since 1.4.
+
+On the settings window's Settings page, the pill's keys are dimmed while `header` is `rows`, and `header-while-running` while it is `pill`, each with a note of the value that it applies with · not released yet.
 
 ## Commands and keys
 

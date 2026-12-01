@@ -15,6 +15,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Changed
 
 - Plugins run on Luau 0.748, of its own fixes, and `sleip check` checks their types with the same Luau.
+- Blocks' settings start with how the header looks, then the pill's keys, which the Settings page dims while the header is the prompt rows, as it dims `header-while-running` while the header is a pill, each with a note of the value that it applies with.
 
 ### Fixed
 

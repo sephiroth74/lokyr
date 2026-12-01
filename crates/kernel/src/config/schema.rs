@@ -11,7 +11,9 @@ use std::sync::OnceLock;
 use toml_edit::TableLike;
 
 pub use lokyr_pkg_model::schema::Ordered;
-use lokyr_plugin_sdk::host::{self, SettingField, SettingKey, SettingKind, SettingsSection};
+use lokyr_plugin_sdk::host::{
+    self, AppliesWhen, SettingField, SettingKey, SettingKind, SettingsSection,
+};
 use lokyr_plugin_sdk::message::Data;
 
 /// The schema, as the kernel holds it, JSON.
@@ -176,6 +178,7 @@ pub fn section(
                 kind,
                 guide: guide_of(name, plugin.is_some(), key),
                 docs: node.get("x-docs").and_then(Ordered::text).and_then(docs_of),
+                applies_when: node.get("x-applies-when").and_then(applies_when_of),
             }
         })
         .collect();
@@ -187,6 +190,26 @@ pub fn section(
         description,
         keys,
     }
+}
+
+/// The other key's value that a key applies of alone, of its schema's
+/// `x-applies-when`, `{ "header": "pill" }`: an object of one key, of a
+/// value or an array of the values that apply; none of another shape.
+fn applies_when_of(node: &Ordered) -> Option<AppliesWhen> {
+    let Ordered::Object(entries) = node else {
+        return None;
+    };
+    let [(key, values)] = entries.as_slice() else {
+        return None;
+    };
+    let values: Vec<Data> = match values {
+        Ordered::Array(_) => values.items().iter().map(data_of).collect(),
+        value => vec![data_of(value)],
+    };
+    (!values.is_empty()).then(|| AppliesWhen {
+        key: key.clone(),
+        values,
+    })
 }
 
 /// The values that a key of `node`'s schema takes.

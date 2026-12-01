@@ -4,7 +4,7 @@
 
 use lokyr_plugin_sdk::command::Category;
 use lokyr_plugin_sdk::fake::{FakeHost, snapshot};
-use lokyr_plugin_sdk::host::{PaneId, SettingKind};
+use lokyr_plugin_sdk::host::{AppliesWhen, PaneId, SettingKind};
 use lokyr_plugin_sdk::message::Request;
 
 use super::*;
@@ -29,6 +29,7 @@ fn key(name: &str, value: Option<Data>, default: Option<Data>, kind: SettingKind
         value,
         guide: Some(format!("https://lokyr.dev/guide#{name}")),
         docs: None,
+        applies_when: None,
     }
 }
 
@@ -3467,4 +3468,85 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
     host.ui_event(&mut plugin, &choose(0)).unwrap();
     let tree = rendered(&mut host, &mut plugin);
     assert!(find_node(&tree, "plugin-on:font").is_none());
+}
+
+#[test]
+fn a_key_that_applies_of_another_s_value_dims_while_that_one_has_another() {
+    let header = |value: &str| {
+        let mut settings = settings();
+        let pill = Some(AppliesWhen {
+            key: "header".to_owned(),
+            values: vec![Data::Text("pill".to_owned())],
+        });
+        settings.sections.push(SettingsSection {
+            name: "blocks".to_owned(),
+            plugin: Some("lokyr/blocks".to_owned()),
+            replaced_by: None,
+            enabled: Some(true),
+            description: String::new(),
+            keys: vec![
+                key(
+                    "header",
+                    Some(Data::Text(value.to_owned())),
+                    Some(Data::Text("rows".to_owned())),
+                    SettingKind::Choice {
+                        choices: vec![Data::Text("rows".to_owned()), Data::Text("pill".to_owned())],
+                    },
+                ),
+                SettingKey {
+                    applies_when: pill.clone(),
+                    ..key(
+                        "max-length",
+                        None,
+                        Some(Data::Integer(80)),
+                        SettingKind::Number {
+                            minimum: Some(1.0),
+                            maximum: Some(1000.0),
+                            step: Some(1.0),
+                            integer: true,
+                        },
+                    )
+                },
+                key("dividers", None, None, SettingKind::Boolean),
+                // Of a condition that names no key of its section.
+                SettingKey {
+                    applies_when: Some(AppliesWhen {
+                        key: "missing".to_owned(),
+                        values: vec![Data::Boolean(true)],
+                    }),
+                    ..key("orphan", None, None, SettingKind::Boolean)
+                },
+            ],
+        });
+        settings
+    };
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.set_settings(header("rows"));
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    host.ui_event(&mut plugin, &choose(4)).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    let disabled = |tree: &Node, key: &str| find_node(tree, key).map(|node| node.kind.disabled());
+    // Of `rows`: its control disabled, its note telling the value that it
+    // applies of, in the note's own color; the others alive.
+    assert_eq!(disabled(&tree, "field:max-length"), Some(true));
+    assert_eq!(disabled(&tree, "set:dividers"), Some(false));
+    assert_eq!(
+        text_of(&tree, "applies:max-length").as_deref(),
+        Some("setting-applies-when")
+    );
+    let note = find_node(&tree, "applies:max-length").unwrap();
+    assert_ne!(note.style.color, Some(Token::from("text.disabled")));
+    assert!(find_node(&tree, "applies:dividers").is_none());
+    assert_eq!(disabled(&tree, "set:orphan"), Some(false));
+    assert!(find_node(&tree, "applies:orphan").is_none());
+    // Of `pill`, as the header's value changes: alive, of no note.
+    host.set_settings(header("pill"));
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(disabled(&tree, "field:max-length"), Some(false));
+    assert!(find_node(&tree, "applies:max-length").is_none());
 }

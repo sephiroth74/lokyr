@@ -296,8 +296,8 @@ fn it_replaces_the_plain_header_of_the_same_keys() {
         "{}",
         crate::MANIFEST
     );
-    // The same keys, of the same defaults, bounds and texts, then those of
-    // the blocks' own looks.
+    // The blocks' own looks, then the same keys, of the same defaults,
+    // bounds and texts, each applying while the header is a pill.
     let keys = |schema: &'static str| {
         schema
             .split_once("\n  \"properties\": {\n")
@@ -309,8 +309,30 @@ fn it_replaces_the_plain_header_of_the_same_keys() {
         "../../command-header/command-header.schema.json"
     ));
     let own = keys(include_str!("../blocks.schema.json"));
-    assert!(own.starts_with(&format!("{header},\n")), "{own}");
-    assert!(own.contains("\n    \"dividers\": {\n") && own.contains("\n    \"failed-tint\": {\n"));
+    let pill = "      \"x-applies-when\": { \"header\": \"pill\" },";
+    let (looks, pills) = own
+        .split_once("\n    \"background\": {\n")
+        .map(|(looks, rest)| (looks, format!("    \"background\": {{\n{rest}")))
+        .expect("the pill's keys");
+    assert_eq!(
+        pills.lines().filter(|line| *line == pill).count(),
+        header
+            .lines()
+            .filter(|line| line.starts_with("    \""))
+            .count(),
+        "{pills}"
+    );
+    let plain: Vec<&str> = pills.lines().filter(|line| *line != pill).collect();
+    assert_eq!(plain.join("\n"), header);
+    for key in [
+        "header",
+        "header-while-running",
+        "dividers",
+        "failed-tint",
+        "spacing",
+    ] {
+        assert!(looks.contains(&format!("    \"{key}\": {{\n")), "{key}");
+    }
 }
 
 #[test]

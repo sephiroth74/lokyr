@@ -118,6 +118,8 @@ settings-plugin-on = Enabled
 settings-plugin-on-about = Turns { $plugin } on or off. While it is off, its settings are dimmed, and apply once you turn it on.
 setting-unset = Not set
 setting-platforms = { $platforms }
+# A key that applies of another's value alone, which its row shows dimmed while the other has another, as `header` of `pill`.
+setting-applies-when = Applies when { $key } is { $values }
 settings-none = No setting to show.
 settings-search = Search
 keys-filter = Filter the bindings
