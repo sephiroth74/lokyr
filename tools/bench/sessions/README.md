@@ -50,11 +50,15 @@ A feature that the release before lacks has no A/B of the two copies: its scenar
 - [`scenarios/broadcast.toml`](scenarios/broadcast.toml): a key's latency of B alone, and of B whose typed input goes to eight panes of the tab: the measured pane above, of the window's whole width, and seven below, each of a program that takes the keys and draws nothing, so that the capture sees the measured pane alone while every key goes to eight terminals.
 - [`scenarios/hidden-session.toml`](scenarios/hidden-session.toml): a window at rest of B alone, and of B whose second session's window hides, of a program at rest in its shell's place, as a login shell's prompt may wake each second of its own.
 - [`scenarios/floating.toml`](scenarios/floating.toml): a window at rest, its memory and its frames, of B alone and of B of a popup of `cat` at rest over its pane.
+- [`scenarios/triggers.toml`](scenarios/triggers.toml): `cat` of 1 GiB of plain text on the screen of B of no trigger, of one and of ten, none of which matches the text.
+- [`scenarios/four-panes.toml`](scenarios/four-panes.toml): a tab of four panes of B, as cards against plain, the measured pane on the left under the window's middle and three beside it: a window at rest, its memory, a wheel's scroll by lines and a frame's time on the CPU, and the GPU's time of the same scroll.
 
 ```sh
 just bench-session scenarios/broadcast
 just bench-session scenarios/hidden-session
 just bench-session scenarios/floating
+just bench-session scenarios/triggers
+just bench-session scenarios/four-panes
 ```
 
 ## The terminals compared

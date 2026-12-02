@@ -1,0 +1,13 @@
+[plugin]
+name = "lokyr-sessions/four-panes"
+version = "0.1.0"
+kind = "luau"
+api = "^0.1"
+license = "MIT"
+description = "Builds the four panes' scenario of Lokyr's benchmarks as Lokyr starts: the first pane on the left, under the window's middle, and three panes beside it, the keyboard back on the first."
+
+[activation]
+on = ["startup"]
+
+[capabilities]
+workspace-write = true
