@@ -1145,6 +1145,83 @@ fn a_long_line_is_matched_of_its_first_characters_alone() {
 }
 
 #[test]
+fn line_feeds_through_a_line_wrapped_over_the_scrollback_hold_the_terminal_no_longer() {
+    // A line of 2 MB of other characters than ASCII's, read of its cells,
+    // wrapped over the whole scrollback, a trigger's text at its start;
+    // then the cursor back at the top and line feeds down through it,
+    // thousands of times: the line's rows end no line, and the frames'
+    // lock is never held long.
+    let script = r#"awk 'BEGIN { s = "error é "; for (i = 0; i < 18; i++) s = s s; printf "%s", s; for (i = 0; i < 2000; i++) printf "\033[H\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"; printf "\033[24;1Hend\n" }'; sleep 5"#;
+    let session = triggered(script, 80, triggers(&["error"]));
+    let start = Instant::now();
+    let _ = matched_by(&session, "end");
+    assert!(
+        start.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn the_triggers_queue_of_a_matcher_that_lags_stays_bounded() {
+    // The matcher's thread held, as a slow one, under a flood of lines in
+    // many slices: past the queue's batches, the others go unmatched and
+    // counted, the session going on; let go, it matches what it holds.
+    let script = r"read go; i=0; while [ $i -lt 400 ]; do printf 'error: %04d\n' $i; sleep 0.002; i=$((i+1)); done; printf 'end\n'; sleep 5";
+    let session = triggered(script, 80, triggers(&["error"]));
+    session.shared.matcher_held.store(true, Ordering::Release);
+    session.write(b"\r".to_vec());
+    wait_for(&session, "end", |terminal| shows(terminal, "end"));
+    assert!(session.unmatched_batches() > 0);
+    session.shared.matcher_held.store(false, Ordering::Release);
+    let found = matched_by(&session, "end");
+    assert!(!found.is_empty() && found.len() < 400, "{}", found.len());
+}
+
+#[test]
+fn a_trigger_s_flood_leaves_room_for_another_s_match() {
+    // Thousands of lines that one trigger matches in a burst, and one of
+    // the other's among them: the other's match comes, each trigger kept
+    // to its share of the room.
+    let script = r#"awk 'BEGIN { for (i = 0; i < 3000; i++) { printf "info %d\n", i; if (i == 2500) printf "error here\n" } }'; printf 'end\n'; sleep 5"#;
+    let session = triggered(script, 80, triggers(&["info", "error"]));
+    let found = matched_by(&session, "end");
+    let errors = found.iter().filter(|found| found.trigger == 1).count();
+    // Unless the matcher lagged, as under a load of other tests, and its
+    // queue left a batch unmatched, which may be the one of the error.
+    if session.unmatched_batches() == 0 {
+        assert_eq!(errors, 1, "{} matches", found.len());
+    }
+    assert!(found.len() <= crate::MOST_TRIGGER_MATCHES);
+}
+
+#[test]
+fn each_trigger_keeps_its_share_of_the_room() {
+    let triggers = triggers(&["info", "error", "warning"]).unwrap();
+    let waiting = |trigger: usize| TriggerMatch {
+        trigger,
+        epoch: 0,
+        alternate: false,
+        start: (0, 0),
+        end: (0, 0),
+        groups: Vec::new(),
+        line: String::new(),
+        text: String::new(),
+    };
+    // Of three triggers, 341 each; the first's 340 waiting, one more.
+    let pending: Vec<TriggerMatch> = (0..340).map(|_| waiting(0)).collect();
+    let mut shares = crate::Shares::of(&triggers, &pending);
+    assert!(shares.keep(0));
+    assert!(!shares.keep(0));
+    // The others' whole.
+    assert!((0..341).all(|_| shares.keep(1)));
+    assert!(!shares.keep(1));
+    assert!(shares.keep(2));
+    // Of no such trigger: none.
+    assert!(!shares.keep(3));
+}
+
+#[test]
 fn lines_of_no_match_and_a_session_of_no_trigger_match_nothing() {
     let script = r"printf 'nothing\nhere\n'; printf 'end\n'; sleep 5";
     let session = triggered(script, 80, triggers(&["error"]));
@@ -1172,7 +1249,9 @@ fn triggers_set_later_match_the_lines_that_complete_from_then() {
 }
 
 #[test]
-fn the_alternate_screen_s_lines_are_matched_from_its_first_row() {
+fn the_alternate_screen_s_lines_are_not_matched() {
+    // A full-screen program's page, of the alternate screen: the primary
+    // screen's line alone.
     let script = r"printf 'error: primary\n'; printf '\033[?1049herror: alternate\nmore\n'; printf 'end\n'; sleep 5";
     let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
     let found = matched_by(&session, "end");
@@ -1180,13 +1259,7 @@ fn the_alternate_screen_s_lines_are_matched_from_its_first_row() {
         .into_iter()
         .map(|found| (found.alternate, found.groups[0].clone()))
         .collect();
-    assert_eq!(
-        seen,
-        [
-            (false, Some("primary".to_owned())),
-            (true, Some("alternate".to_owned()))
-        ]
-    );
+    assert_eq!(seen, [(false, Some("primary".to_owned()))]);
 }
 
 #[test]

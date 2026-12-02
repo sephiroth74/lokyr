@@ -245,6 +245,10 @@ const BUTTON: f32 = 22.0;
 /// the card's top.
 const HEADER_HEIGHT: f32 = 26.0;
 
+/// The most characters of a card's header's title and folder, far more
+/// than its room shows.
+const MOST_SHOWN: usize = 256;
+
 /// The plugin of the splits: its config, the icons of its programs, the
 /// notice that told its icons that the host has not, the panes' headers
 /// that it rendered, each of its last tree, which it renders again as
@@ -860,16 +864,22 @@ impl CardTitle {
     /// What a card's header shows of the pane of `label`, its program's
     /// icon `icon`.
     pub fn of(label: &PaneLabel, icon: &str) -> Self {
+        // Of what the program told, of no character that hides or moves
+        // the text around it, and of a header's room.
+        let cleaned = |text: &str| lokyr_plugin_sdk::text::cleaned(text, MOST_SHOWN, false);
         let title = label
             .title
-            .clone()
+            .as_deref()
             .filter(|title| !title.trim().is_empty())
-            .or_else(|| label.program.clone())
-            .unwrap_or_default();
+            .or(label.program.as_deref())
+            .map_or_default(cleaned);
         Self {
             icon: icon.to_owned(),
             title,
-            folder: label.folder.as_deref().map(short_folder),
+            folder: label
+                .folder
+                .as_deref()
+                .map(|folder| cleaned(&short_folder(folder))),
         }
     }
 }

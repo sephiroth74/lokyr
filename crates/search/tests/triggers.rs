@@ -43,6 +43,7 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 end: (0, 4),
                 groups: vec![],
                 line: "error: one".to_owned(),
+                text: "error".to_owned(),
             },
             TriggerMatch {
                 trigger: 0,
@@ -50,6 +51,7 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 end: (2, 17),
                 groups: vec![],
                 line: "warning: two error".to_owned(),
+                text: "error".to_owned(),
             },
             TriggerMatch {
                 trigger: 1,
@@ -57,6 +59,7 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 end: (2, 11),
                 groups: vec![Some("warn".to_owned()), Some("two".to_owned())],
                 line: "warning: two error".to_owned(),
+                text: "warning: two".to_owned(),
             },
         ]
     );
@@ -154,4 +157,31 @@ fn a_line_s_text_gives_the_matches_that_its_cells_give() {
     // Of no match, and of none asked, none.
     assert!(lokyr_search::match_text(b"nothing", 10, &triggers, 100).is_empty());
     assert!(lokyr_search::match_text(text.as_bytes(), 10, &triggers, 0).is_empty());
+}
+
+#[test]
+fn a_line_past_the_matched_rows_is_walked_back_no_further_and_read_of_its_first_rows() {
+    // A line of 300 000 characters over 7 500 rows of 40 columns, then one
+    // of its own.
+    let long = "x".repeat(300_000);
+    let terminal = printed(40, 7600, &format!("{long} error\r\nerror after\r\n"));
+    let rows = terminal.screen_rows();
+    let cols = 40;
+    let most = (MOST_CHARS / cols + 1) * 64;
+    // Its last row's start, past 64 times the rows that the matched cells
+    // take: none, of a walk of those rows alone.
+    let last = 300_006 / cols;
+    assert_eq!(lokyr_search::trigger_line_start(rows, last), None);
+    // A row within them, and the next line's, found.
+    assert_eq!(lokyr_search::trigger_line_start(rows, most - 1), Some(0));
+    assert_eq!(
+        lokyr_search::trigger_line_start(rows, last + 1),
+        Some(last + 1)
+    );
+    // Its matches of its first cells, and the next line's after it, of the
+    // rows' numbers past the whole line.
+    let triggers = triggers(&[(r"error", Case::Sensitive)]);
+    let found = matches(&terminal, &triggers, 0..last + 2, 100);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].start, (last + 1, 0));
 }

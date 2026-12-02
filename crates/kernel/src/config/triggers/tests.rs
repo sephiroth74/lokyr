@@ -263,3 +263,55 @@ fn colors_are_tokens_or_hex() {
         assert!(!is_color(bad), "{bad}");
     }
 }
+
+#[test]
+fn a_trigger_whose_pattern_makes_the_set_too_large_is_refused_alone() {
+    // Patterns of Unicode's `\w` that each read alone and make a set past
+    // a small limit together: the first that passes it refused, told at
+    // its line, and the one after that fits kept.
+    let text = concat!(
+        "[triggers.one]\npattern = '\\w{64}1'\naction = \"mark\"\n",
+        "[triggers.two]\npattern = '\\w{64}2'\naction = \"mark\"\n",
+        "[triggers.three]\npattern = '\\w{64}3'\naction = \"mark\"\n",
+        "[triggers.small]\npattern = 'error'\naction = \"mark\"\n",
+    );
+    let document = toml_edit::Document::parse(text).unwrap();
+    let path = Path::new("config.toml");
+    let one = TriggersConfig::read_within(document.as_table(), text, path, 1 << 30)
+        .0
+        .compiled()
+        .expect("a set of all of them");
+    let limit = 6 << 20;
+    assert!(
+        lokyr_search::Triggers::within(&[(r"\w{64}1", Case::Insensitive)], limit).is_ok()
+            && one.len() == 4
+    );
+    let (config, told) = TriggersConfig::read_within(document.as_table(), text, path, limit);
+    let names: Vec<&str> = config.iter().map(|(name, _)| name).collect();
+    assert!(config.compiled().is_some());
+    assert!(!names.is_empty() && names.contains(&"small"), "{names:?}");
+    assert_eq!(told.len(), 4 - names.len(), "{told:?}");
+    for error in &told {
+        assert!(
+            error.message.contains("too large to match together"),
+            "{}",
+            error.message
+        );
+        assert!(error.position.is_some());
+    }
+}
+
+#[test]
+fn triggers_past_the_most_are_refused_each() {
+    let text: String = (0..=MOST_TRIGGERS)
+        .map(|at| format!("[triggers.t{at:03}]\npattern = 'x{at}'\naction = \"mark\"\n"))
+        .collect();
+    let config = parsed(&text);
+    assert_eq!(config.triggers.iter().count(), MOST_TRIGGERS);
+    assert_eq!(config.triggers_told.len(), 1);
+    assert!(
+        config.triggers_told[0].message.contains("t128"),
+        "{}",
+        config.triggers_told[0].message
+    );
+}

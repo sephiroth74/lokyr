@@ -282,6 +282,25 @@ fn a_login_command_s_program_is_its_command_s_and_not_login_s() {
         .foreground_directory()
         .and_then(|folder| folder.canonicalize().ok());
     assert_eq!(folder, std::path::Path::new("/tmp").canonicalize().ok());
+    // A command that starts a child of its own: the command's, not the
+    // child's.
+    let command = Program::LoginCommand {
+        command: "perl -e 'system(\"sleep 30\")'; true".into(),
+    };
+    let pty = spawn(&Options::new(command, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    while pty.foreground_program().as_deref() != Some("perl") {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pty.foreground_program()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The child there for a while, still the command's.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(pty.foreground_program().as_deref(), Some("perl"));
 }
 
 #[test]

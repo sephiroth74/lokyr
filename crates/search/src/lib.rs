@@ -10,7 +10,7 @@ mod query;
 mod triggers;
 
 pub use query::{Case, PatternError, Query};
-pub use triggers::{MOST_CHARS, MOST_GROUP_CHARS, MOST_GROUPS, TriggerMatch, Triggers};
+pub use triggers::{MOST_CHARS, MOST_GROUP_CHARS, MOST_GROUPS, SET_NFA, TriggerMatch, Triggers};
 
 use std::fmt;
 use std::ops::Range;
@@ -198,6 +198,14 @@ pub fn match_lines(
 /// it. `index` is a row of the list.
 pub fn line_start(list: &PageList, index: usize) -> usize {
     line::line_start(list, index)
+}
+
+/// The index of the first row of the logical line that holds the row at
+/// `index` of `list`, within the rows that the triggers read of it; none of
+/// a line that starts before them, which a line's end of its own would
+/// walk back over.
+pub fn trigger_line_start(list: &PageList, index: usize) -> Option<usize> {
+    line::trigger_line_start(list, index)
 }
 
 /// The matches of `triggers` in a line's text of printable ASCII, a byte a

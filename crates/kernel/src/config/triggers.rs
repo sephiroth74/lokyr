@@ -57,6 +57,9 @@ pub struct Trigger {
     pub enabled: bool,
 }
 
+/// The most triggers that the config holds, past which each is refused.
+pub const MOST_TRIGGERS: usize = 128;
+
 /// Whether case counts in a trigger's pattern.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TriggerCase {
@@ -121,6 +124,17 @@ impl TriggersConfig {
     /// at `path`, and what refused each trigger that is wrong, at its
     /// place: a table of a table of each trigger.
     pub fn read(root: &dyn TableLike, text: &str, path: &Path) -> (Self, Vec<Error>) {
+        Self::read_within(root, text, path, lokyr_search::SET_NFA)
+    }
+
+    /// [`TriggersConfig::read`], of a set of the patterns of `set_nfa`
+    /// bytes at most.
+    fn read_within(
+        root: &dyn TableLike,
+        text: &str,
+        path: &Path,
+        set_nfa: usize,
+    ) -> (Self, Vec<Error>) {
         let error = |span: Span, message: String| Error {
             path: path.to_owned(),
             position: span.map(|span| Position::at(text, span.start)),
@@ -136,11 +150,20 @@ impl TriggersConfig {
             told.push(error(item.span(), message));
             return (config, told);
         };
+        let mut spans = BTreeMap::new();
         for (name, item) in section.iter() {
             let span = section.key(name).and_then(toml_edit::Key::span);
+            if config.triggers.len() >= MOST_TRIGGERS {
+                told.push(error(
+                    span,
+                    format!("`[triggers.{name}]` is ignored, as {MOST_TRIGGERS} triggers come before it, the most"),
+                ));
+                continue;
+            }
             match trigger(name, item) {
                 Ok(trigger) => {
                     config.triggers.insert(name.to_owned(), trigger);
+                    spans.insert(name.to_owned(), span.clone().or_else(|| item.span()));
                 }
                 Err((at, why)) => {
                     told.push(error(
@@ -150,7 +173,43 @@ impl TriggersConfig {
                 }
             }
         }
-        config.compiled = config.compile();
+        // The set of the patterns, which may be past its size together
+        // where each reads alone: the first trigger whose pattern makes it
+        // so, found by halves, is refused alone, told, again until the
+        // others hold.
+        loop {
+            config.compiled = config.compile(set_nfa);
+            if config.compiled.is_some() || config.enabled().next().is_none() {
+                break;
+            }
+            let held: Vec<(String, Case)> = config
+                .enabled()
+                .map(|(name, trigger)| (name.to_owned(), trigger.case.of(&trigger.pattern)))
+                .collect();
+            let fits = |count: usize| {
+                let patterns: Vec<(&str, Case)> = held[..count]
+                    .iter()
+                    .map(|(name, case)| (config.triggers[name].pattern.as_str(), *case))
+                    .collect();
+                Triggers::within(&patterns, set_nfa).is_ok()
+            };
+            // The most of the first ones that fit, by halves.
+            let (mut fit, mut over) = (0, held.len());
+            while fit + 1 < over {
+                let middle = fit.midpoint(over);
+                if fits(middle) {
+                    fit = middle;
+                } else {
+                    over = middle;
+                }
+            }
+            let name = held[over - 1].0.clone();
+            config.triggers.remove(&name);
+            told.push(error(
+                spans.get(&name).cloned().flatten(),
+                format!("`[triggers.{name}]` is ignored, as its pattern and those before it are too large to match together"),
+            ));
+        }
         (config, told)
     }
 
@@ -229,7 +288,7 @@ impl TriggersConfig {
 
     /// The patterns of the triggers that match, compiled, in their order;
     /// none of none.
-    fn compile(&self) -> Option<Arc<Triggers>> {
+    fn compile(&self, set_nfa: usize) -> Option<Arc<Triggers>> {
         let patterns: Vec<(&str, Case)> = self
             .enabled()
             .map(|(_, trigger)| (trigger.pattern.as_str(), trigger.case.of(&trigger.pattern)))
@@ -238,7 +297,7 @@ impl TriggersConfig {
             return None;
         }
         // Each pattern compiled as it was read.
-        Triggers::new(&patterns).ok().map(Arc::new)
+        Triggers::within(&patterns, set_nfa).ok().map(Arc::new)
     }
 }
 

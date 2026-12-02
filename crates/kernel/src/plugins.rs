@@ -2738,6 +2738,28 @@ impl Plugins {
             .fold(0.0, f32::max)
     }
 
+    /// The icon of a pane whose program is `program`, where an AI agent of
+    /// its name, `agent`, runs or not: an active plugin's own, of two that
+    /// give it one the one whose namespace comes last, over the built-in
+    /// ones, as [`host::program_icon`] finds them; of no copy of the
+    /// plugins' icons, as a frame of floating cards asks.
+    pub fn program_icon(&self, program: Option<&str>, agent: Option<&str>) -> String {
+        let mut giving: Vec<&Entry> = self
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.state.status == Status::Active && !entry.state.program_icons.is_empty()
+            })
+            .collect();
+        giving.sort_by(|a, b| b.state.namespace.cmp(&a.state.namespace));
+        let none = BTreeMap::new();
+        giving
+            .into_iter()
+            .find_map(|entry| host::own_program_icon(&entry.state.program_icons, program, agent))
+            .unwrap_or_else(|| host::program_icon(&none, program, agent))
+            .to_owned()
+    }
+
     /// The icons of programs of the active plugins' own, by their names in
     /// lowercase, over the built-in ones: of two plugins that give a
     /// program one, the one whose namespace comes last.

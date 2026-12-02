@@ -214,6 +214,33 @@ fn wraps(row: ListRow<'_>, next: ListRow<'_>) -> bool {
     row.metadata().has(RowFlag::SoftWrapped) && next.metadata().has(RowFlag::Continuation)
 }
 
+/// How many times the rows of the cells that the triggers read of a line,
+/// [`MOST_CHARS`], [`trigger_line_start`] walks back at most.
+const LONGEST_WALK: usize = 64;
+
+/// The index of the first row of the logical line that holds the row at
+/// `index`, within [`LONGEST_WALK`] times the rows of the cells that the
+/// triggers read of it: none of a line that starts before them, as a line
+/// of megabytes wrapped across the scrollback, which they would walk back
+/// over at each of its ends.
+pub(crate) fn trigger_line_start(list: &PageList, index: usize) -> Option<usize> {
+    let most = (MOST_CHARS / usize::from(list.cols().max(1)) + 1) * LONGEST_WALK;
+    let mut rows = list.rows_before(index + 1);
+    let mut row = rows.next()?;
+    let mut start = index;
+    for before in rows {
+        if !wraps(before, row) {
+            return Some(start);
+        }
+        if index - start >= most {
+            return None;
+        }
+        start -= 1;
+        row = before;
+    }
+    Some(start)
+}
+
 /// The index of the first row of the logical line that holds the row at
 /// `index`.
 pub(crate) fn line_start(list: &PageList, index: usize) -> usize {
@@ -437,16 +464,25 @@ pub(crate) fn match_triggers(
             break;
         };
         group.push(first_row);
+        // The line's rows that its first cells take, and the count of the
+        // rest, which it walks past alone.
+        let most_rows = MOST_CHARS / usize::from(list.cols().max(1)) + 1;
+        let mut past = 0;
+        let mut previous = first_row;
         while let Some(&after) = lines.peek() {
-            let &row = group.last().expect("the line's first row");
-            if !wraps(row, after) {
+            if !wraps(previous, after) {
                 break;
             }
             lines.next();
-            group.push(after);
+            previous = after;
+            if group.len() < most_rows {
+                group.push(after);
+            } else {
+                past += 1;
+            }
         }
         let first = index;
-        index += group.len();
+        index += group.len() + past;
         // A line that starts before the rows was matched as it completed.
         if first < rows.start {
             continue;
@@ -473,6 +509,7 @@ pub(crate) fn match_triggers(
         // The line's text, of the first match that needs it.
         let mut shown: Option<String> = None;
         triggers.each(&line.text(), |trigger, range, groups| {
+            let matched = String::from_utf8_lossy(&line.text[range.clone()]).into_owned();
             let ((start_row, start_col), (end_row, end_col)) = line.places_of(range);
             let shown = shown.get_or_insert_with(|| {
                 String::from_utf8_lossy(&line.text)
@@ -486,6 +523,7 @@ pub(crate) fn match_triggers(
                 end: (first + end_row, end_col),
                 groups,
                 line: shown.clone(),
+                text: matched,
             });
             found.len() < most
         });

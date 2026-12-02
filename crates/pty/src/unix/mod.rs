@@ -41,7 +41,8 @@ pub struct Pty {
     child: Option<Child>,
     pid: u32,
     /// Whether its first process starts the user's shell rather than being
-    /// the program itself: a login shell's, as `login` runs it on macOS.
+    /// the program itself: a login shell's, as `login` runs it on macOS;
+    /// elsewhere, the shell is the first process.
     login: bool,
     tty: PathBuf,
 }
@@ -132,10 +133,11 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         _closing: closing,
         pid: child.id(),
         child: Some(child),
-        login: matches!(
-            options.program,
-            Program::LoginShell | Program::LoginCommand { .. }
-        ),
+        login: cfg!(target_os = "macos")
+            && matches!(
+                options.program,
+                Program::LoginShell | Program::LoginCommand { .. }
+            ),
         tty,
     })
 }
@@ -268,16 +270,16 @@ impl Pty {
     /// group's first process; or, where that is the terminal's first
     /// process of a login shell's, as `login` that runs a command of a
     /// shell of no job control, as a popup's, whose processes stay in its
-    /// group, the newest of the group's other processes that starts none of
-    /// them, the group's first where it has none, as a shell at its prompt.
-    /// A look at the terminal's processes in that case alone, some
-    /// microseconds.
+    /// group, the first process down from it, through `login` and the
+    /// shells, that is none of them, the program that the command runs, not
+    /// one that it started; the last shell where none is. A look at the
+    /// terminal's processes in that case alone, some microseconds.
     fn foreground_process(&self) -> Option<u32> {
         let group = self.foreground_process_group()?;
         if group != self.pid || !self.login {
             return Some(group);
         }
-        Some(last_of_group(&terminal_processes(&self.tty), group).unwrap_or(group))
+        Some(program_of_group(&terminal_processes(&self.tty), group))
     }
 
     /// The names of the processes whose terminal this is, as the program's
@@ -532,20 +534,43 @@ struct Process {
     name: String,
 }
 
-/// The newest of `processes` of the group `group` but its first process,
-/// `group` itself, that starts none of them: the program that a command of
-/// no job control runs last, as `lazygit` of `zsh -c lazygit`; none of a
-/// group of its first process alone.
-fn last_of_group(processes: &[Process], group: u32) -> Option<u32> {
-    let members: Vec<&Process> = processes
-        .iter()
-        .filter(|process| process.group == group && process.id != group)
-        .collect();
-    members
-        .iter()
-        .filter(|process| !members.iter().any(|other| other.parent == process.id))
-        .map(|process| process.id)
-        .max()
+/// The programs that run a program of a login shell's terminal of their
+/// own, by their names, a login shell's `-` left out: `login`, and the
+/// shells, which run the command of a popup.
+const STARTERS: [&str; 17] = [
+    "login", "bash", "sh", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "yash", "nu",
+    "pwsh", "elvish", "xonsh", "osh", "ysh",
+];
+
+/// The process of the program that `processes` of the group `group` run,
+/// from its first process, `group` itself, down from parent to child within
+/// the group, past `login` and the shells, which start it, to the first
+/// that is none of them, of the oldest child of each: the program that a
+/// command of no job control runs, as `lazygit` of `zsh -c lazygit`, and
+/// not a child of its own, as its `git fetch`; the last of them where none
+/// is, as a shell that runs a command of its own.
+fn program_of_group(processes: &[Process], group: u32) -> u32 {
+    let mut at = group;
+    // A chain of the group's processes, each once, as ids come round.
+    for _ in 0..processes.len() {
+        let starts = processes
+            .iter()
+            .find(|process| process.id == at)
+            .is_none_or(|process| STARTERS.contains(&process.name.trim_start_matches('-')));
+        if !starts {
+            return at;
+        }
+        let Some(child) = processes
+            .iter()
+            .filter(|process| process.parent == at && process.group == group && process.id != at)
+            .map(|process| process.id)
+            .min()
+        else {
+            return at;
+        };
+        at = child;
+    }
+    at
 }
 
 /// The shell of a terminal's `processes`, under its first process, `first`:
@@ -1588,27 +1613,42 @@ mod tests {
     }
 
     #[test]
-    fn a_command_of_no_job_control_is_the_newest_of_its_group_that_starts_none() {
-        let process = |id, group, parent| Process {
+    fn a_command_of_no_job_control_is_its_program_past_login_and_the_shells() {
+        let process = |id, group, parent, name: &str| Process {
             id,
             group,
             parent,
-            name: String::new(),
+            name: name.to_owned(),
         };
-        // `login`'s group, as a popup's: its wrapper, the shell of no job
-        // control, and its command.
+        // `login`'s group, as a popup's: `login`, another user's, of no
+        // group read; the wrapper that waits for the shell; the shell of no
+        // job control; its command; and a child of the command's.
         let processes = [
-            process(100, 0, 0),
-            process(101, 100, 100),
-            process(102, 100, 101),
-            process(103, 100, 102),
+            process(100, 0, 0, "login"),
+            process(101, 100, 100, "bash"),
+            process(102, 100, 101, "zsh"),
+            process(103, 100, 102, "lazygit"),
+            process(104, 100, 103, "git"),
         ];
-        assert_eq!(last_of_group(&processes, 100), Some(103));
-        // The shell that became its command.
-        assert_eq!(last_of_group(&processes[..3], 100), Some(102));
-        // A shell at its prompt, its jobs of groups of their own: none.
-        let processes = [process(100, 100, 1), process(101, 101, 100)];
-        assert_eq!(last_of_group(&processes, 100), None);
+        assert_eq!(program_of_group(&processes, 100), 103);
+        // The shell that became its command; a command's id that came
+        // round, below its parent's.
+        let became = [
+            process(100, 0, 0, "login"),
+            process(101, 100, 100, "bash"),
+            process(102, 100, 101, "top"),
+        ];
+        assert_eq!(program_of_group(&became, 100), 102);
+        let round = [
+            process(100, 0, 0, "login"),
+            process(101, 100, 100, "bash"),
+            process(102, 100, 101, "-zsh"),
+            process(50, 100, 102, "fzf"),
+        ];
+        assert_eq!(program_of_group(&round, 100), 50);
+        // A shell of no command: the last shell.
+        let shells = [process(100, 0, 0, "login"), process(101, 100, 100, "bash")];
+        assert_eq!(program_of_group(&shells, 100), 101);
     }
 
     #[test]

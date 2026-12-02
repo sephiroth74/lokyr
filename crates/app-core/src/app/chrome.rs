@@ -835,6 +835,7 @@ impl<B: Backend> App<B> {
             return;
         };
         let font = &mut drawing.font;
+        let row = font.cell().height as f32;
         let mut events = Vec::new();
         for view in &mut state.chrome {
             if view.view.slot() == Some(Slot::PaneHeader) {
@@ -857,6 +858,14 @@ impl<B: Backend> App<B> {
                     .map(|event| (view.plugin.clone(), view.view.clone(), event)),
             );
             let height = view.surface.size().map_or(0.0, |size| size.1);
+            // A header that would leave its pane no row of its grid shows
+            // none, as of a pane that a divider at its limit makes smaller
+            // than it, whose grid would draw past its room.
+            let height = if room.height >= height + row {
+                height
+            } else {
+                0.0
+            };
             let regions = chrome::pane_regions(room, height);
             view.frame = regions.header;
             if let Some(frame) = regions.header {

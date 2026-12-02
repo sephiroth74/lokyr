@@ -1,7 +1,8 @@
 # The documentation's site's settings, which `cargo xtask site` reads.
 
-# The project's accounts, each linked from every page where it is set, as
-# "https://bsky.app/profile/<handle>"; none shown of an empty one.
+# The project's accounts, each linked from every page where it is set, by
+# its whole address, as "https://bsky.app/profile/<handle>" and
+# "https://x.com/<handle>"; none shown of an empty one.
 [social]
-bluesky = ""
-x = ""
+bluesky = "https://bsky.app/profile/lokyr-dev.bsky.social"
+x = "https://x.com/lokyrdev"

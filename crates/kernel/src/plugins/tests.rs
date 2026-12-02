@@ -2180,7 +2180,7 @@ fn label_and_look_of(
                     let _ = cx.set_pane_look(host::PaneLook::Plain);
                     // Icons of programs, the host's alone.
                     let icons =
-                        |icon: &str| BTreeMap::from([("lazydocker".to_owned(), icon.to_owned())]);
+                        |icon: &str| BTreeMap::from([("mytool".to_owned(), icon.to_owned())]);
                     let _ = cx.set_program_icons(icons("docker"));
                     assert!(cx.set_program_icons(icons("crab")).is_err());
                     Ok(())
@@ -2194,7 +2194,15 @@ fn label_and_look_of(
         .run("looks.go", Args::new(), &mut app.context())
         .unwrap();
     let label = log.borrow_mut().take().unwrap();
-    (label, plugins.pane_look(), plugins.program_icons())
+    // Of the plugin's own, over the built-in ones, of no copy of them.
+    let icons = plugins.program_icons();
+    assert_eq!(
+        plugins.program_icon(Some("mytool"), None),
+        icons.get("mytool").map_or("terminal", String::as_str)
+    );
+    assert_eq!(plugins.program_icon(Some("cargo"), None), "rust");
+    assert_eq!(plugins.program_icon(Some("node"), Some("claude")), "claude");
+    (label, plugins.pane_look(), icons)
 }
 
 #[test]
@@ -2211,7 +2219,7 @@ fn a_pane_s_label_takes_process_read_and_the_panes_look_pane_view() {
     assert_eq!(look, host::PaneLook::Plain);
     assert_eq!(
         icons,
-        BTreeMap::from([("lazydocker".to_owned(), "docker".to_owned())])
+        BTreeMap::from([("mytool".to_owned(), "docker".to_owned())])
     );
 }
 

@@ -871,6 +871,46 @@ fn a_tab_of_two_three_and_four_panes_shows_them_as_cards_and_of_one_or_zoomed_ed
 }
 
 #[test]
+fn a_pane_too_small_for_its_card_s_header_and_a_row_shows_none_and_keeps_to_its_card() {
+    let (mut fake, mut app, window, _, b) =
+        two_panes_of(unpadded(), echoing("a"), &echoing("b"), true);
+    // A third below the second, the divider between them at its limit: the
+    // third's room is smaller than a header and a row.
+    let grid = app.pane(window).grid();
+    let pane = app.spawn_pane(
+        &fake,
+        &echoing("c"),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    app.workspace
+        .split(b, Direction::Vertical, pane, Side::Second)
+        .unwrap();
+    let tab = app.workspace.tab_of(b).unwrap();
+    assert!(app.workspace.set_ratio(
+        tab,
+        &[Side::Second],
+        Some(lokyr_kernel::workspace::Ratio::MAX)
+    ));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    settle(&mut fake, &mut app, window);
+    let state = &app.windows[&window];
+    let cell = app.drawing.as_ref().unwrap().font.cell().height;
+    // Each grid within its card, of a row at least.
+    for (view, &(of, room)) in state.views.iter().zip(&state.cards) {
+        assert_eq!(view.pane, of);
+        assert!(view.rect.height >= cell, "{:?}", view.rect);
+        assert!(
+            view.rect.y >= room.y
+                && view.rect.y + view.rect.height as i32 <= room.y + room.height as i32,
+            "{:?} in {room:?}",
+            view.rect
+        );
+    }
+}
+
+#[test]
 fn a_press_in_a_card_s_padding_gives_its_pane_the_keyboard() {
     let mut config = unpadded();
     config.window.padding_x = 6.0.try_into().unwrap();

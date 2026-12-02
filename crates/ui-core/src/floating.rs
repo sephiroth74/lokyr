@@ -43,6 +43,10 @@ const CARD_GAP: f64 = 6.0;
 /// shows none.
 const LEAST_FOLDER: f64 = 24.0;
 
+/// The most characters of a card's header's title and folder that it
+/// shapes, far more than a header's room shows.
+const MOST_TITLE: usize = 256;
+
 /// A floating pane's room in its window, in pixels from the content's top
 /// left corner: its box, its header across the box's top, and its grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -368,7 +372,13 @@ pub fn card_frame<B: FontBackend>(
         glyphs.push(glyph);
     }
     let mut pen = left + side + gap;
-    // The title, bold, cut where it would pass the room.
+    // The title, bold, cut where it would pass the room, of its first
+    // characters alone, as a program's title may be of 64 KiB.
+    let title: String = header.title.chars().take(MOST_TITLE).collect();
+    let header = Header {
+        title: &title,
+        ..header
+    };
     if !header.title.is_empty() && pen < right {
         font.set_typeset(Typeset {
             weight: FontWeight::Semibold,
@@ -390,8 +400,9 @@ pub fn card_frame<B: FontBackend>(
     if let Some(folder) = header.folder
         && right - pen >= LEAST_FOLDER as f32 * scale
     {
+        let folder: String = folder.chars().take(MOST_TITLE).collect();
         let shown = if header.title.is_empty() {
-            folder.to_owned()
+            folder
         } else {
             format!("· {folder}")
         };

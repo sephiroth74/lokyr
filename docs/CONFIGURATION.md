@@ -1867,7 +1867,7 @@ action = "highlight"
 
 - **A line** is matched as a line feed ends it: a line that wraps is one line, of its first 4096 characters. A line that a program ends again in place of other text is matched again, of the same text not, as a status that it draws again; a line that has not ended yet is not matched, as a prompt that waits for you. Lines that come in a burst are matched as the burst leaves them, and those that a program's scroll region drops within the burst not at all.
 - **Each trigger** matches on its own: two triggers can match the same text, and each does what it says; of two highlights, the one whose name comes first draws over the other.
-- **The screen of a program** such as vim or less is matched too, from its first row each time it shows.
+- **The screen of a full-screen program**, such as less, vim or htop, isn't matched: a trigger looks at the output that scrolls in the terminal, as a build's, a log's tail or a command's.
 - **A wrong trigger**, of a pattern that does not compile, a key that it lacks or has wrong, is ignored alone, the others hold; the notice's card tells it at its line.
 - **None costs nothing**: without a trigger that matches, nothing looks at the output.
 - **Reloading**: as you save the file, the triggers apply to the lines that complete from then.

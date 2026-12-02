@@ -30,6 +30,16 @@ use queue::Queue;
 /// The most bytes that the I/O thread parses at a time, with the lock held.
 const SLICE: usize = 64 * 1024;
 
+/// The most time that the I/O thread spends a take matching the triggers
+/// of the lines that it reads of their cells, under the terminal's lock,
+/// which the frames wait for; the rest of the take's such lines go
+/// unmatched, as a flood of them would hold the lock.
+const ROWS_MATCHING: Duration = Duration::from_millis(4);
+
+/// The most batches of completed lines that wait for the triggers' thread,
+/// each a slice's lines at most: past them, a batch goes unmatched.
+const MATCHER_QUEUE: usize = 16;
+
 /// The most bytes that the writer writes at a time.
 const PASTE_CHUNK: usize = 4 * 1024;
 
@@ -67,6 +77,8 @@ pub struct TriggerMatch {
     pub groups: Vec<Option<String>>,
     /// The text of its line, of its first 256 characters.
     pub line: String,
+    /// Its own text, as its cells read, which a highlight of it holds to.
+    pub text: String,
 }
 
 /// How to start a session.
@@ -209,6 +221,13 @@ struct Shared {
     /// The triggers' matches that wait for the main thread, as their lines
     /// completed, [`MOST_TRIGGER_MATCHES`] at most.
     matched: Mutex<Vec<TriggerMatch>>,
+    /// How many batches of lines the matcher's thread had no room for, as
+    /// it matched slower than the output came, left unmatched.
+    unmatched: AtomicU64,
+    /// Whether the matcher's thread waits before each batch, as a slow one
+    /// would, which the tests set.
+    #[cfg(test)]
+    matcher_held: AtomicBool,
     /// The lines that matched last, of the I/O thread's reads and of the
     /// matcher's texts, [`MOST_RECENT_LINES`] at most.
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
@@ -347,6 +366,9 @@ impl Session {
             triggers: Mutex::new(options.triggers.clone()),
             triggers_changed: AtomicU64::new(0),
             matched: Mutex::new(Vec::new()),
+            unmatched: AtomicU64::new(0),
+            #[cfg(test)]
+            matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
         });
         let sync_timeout = options.sync_timeout;
@@ -439,6 +461,12 @@ impl Session {
     /// something told waits for it already.
     pub fn take_trigger_matches(&self) -> Vec<TriggerMatch> {
         std::mem::take(&mut *lock(&self.shared.matched))
+    }
+
+    /// How many batches of completed lines went unmatched, as the
+    /// triggers' thread matched slower than the output came.
+    pub fn unmatched_batches(&self) -> u64 {
+        self.shared.unmatched.load(Ordering::Relaxed)
     }
 
     /// When the program last printed of its own: the last slice of output
@@ -982,7 +1010,7 @@ struct Matching {
     shared: Arc<Shared>,
     triggers: Option<Arc<Triggers>>,
     generation: u64,
-    matcher: Option<mpsc::Sender<Batch>>,
+    matcher: Option<mpsc::SyncSender<Batch>>,
 }
 
 impl Matching {
@@ -1032,29 +1060,54 @@ impl Matching {
         }
         let mut found = Vec::new();
         let mut texts = Vec::new();
-        let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&self.shared.matched).len());
+        let (room, mut shares) = {
+            let matched = lock(&self.shared.matched);
+            (
+                MOST_TRIGGER_MATCHES.saturating_sub(matched.len()),
+                Shares::of(&triggers, &matched),
+            )
+        };
+        // The rows matched under the terminal's lock, each line once a
+        // take, within a time's budget, as the I/O thread holds the lock
+        // that the frames wait for.
+        let start = Instant::now();
+        let mut seen = std::collections::HashSet::new();
         for end in taken.ends {
             let LineEnd::Row { alternate, index } = end else {
                 texts.push(end);
                 continue;
             };
             let left = room.saturating_sub(found.len());
-            if left == 0 {
+            if left == 0 || start.elapsed() > ROWS_MATCHING {
                 continue;
             }
             let screen = Screen::of(terminal, alternate);
-            let first = lokyr_search::line_start(screen.rows, index);
+            // A line that starts past the rows that its matched cells
+            // take, as one of megabytes wrapped over the scrollback, is
+            // left alone.
+            let Some(first) = lokyr_search::trigger_line_start(screen.rows, index) else {
+                continue;
+            };
+            if !seen.insert((alternate, first)) {
+                continue;
+            }
             let matches = lokyr_search::match_lines(screen.rows, first..first + 1, &triggers, left);
             let place = |(row, col): (usize, u16)| (col, screen.number(row));
-            found.extend(matches.into_iter().map(|matched| TriggerMatch {
-                trigger: matched.trigger,
-                epoch: screen.rows.epoch(),
-                alternate,
-                start: place(matched.start),
-                end: place(matched.end),
-                groups: matched.groups,
-                line: matched.line,
-            }));
+            found.extend(
+                matches
+                    .into_iter()
+                    .filter(|matched| shares.keep(matched.trigger))
+                    .map(|matched| TriggerMatch {
+                        trigger: matched.trigger,
+                        epoch: screen.rows.epoch(),
+                        alternate,
+                        start: place(matched.start),
+                        end: place(matched.end),
+                        groups: matched.groups,
+                        line: matched.line,
+                        text: matched.text,
+                    }),
+            );
         }
         if !texts.is_empty() {
             self.hand_on(Batch {
@@ -1072,20 +1125,26 @@ impl Matching {
     /// the batch unmatched, as the log tells.
     fn hand_on(&mut self, batch: Batch) {
         let batch = match &self.matcher {
-            Some(matcher) => match matcher.send(batch) {
+            Some(matcher) => match matcher.try_send(batch) {
                 Ok(()) => return,
-                Err(mpsc::SendError(batch)) => batch,
+                // A flood that the matcher does not keep up with: the
+                // batch goes unmatched, as the queue's memory stays bounded.
+                Err(mpsc::TrySendError::Full(_)) => {
+                    self.shared.unmatched.fetch_add(1, Ordering::Relaxed);
+                    return;
+                }
+                Err(mpsc::TrySendError::Disconnected(batch)) => batch,
             },
             None => batch,
         };
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = mpsc::sync_channel(MATCHER_QUEUE);
         let shared = Arc::clone(&self.shared);
         let started = thread::Builder::new()
             .name("session-triggers".into())
             .spawn(move || match_texts(&shared, &receiver));
         match started {
             Ok(_) => {
-                let _ = sender.send(batch);
+                let _ = sender.try_send(batch);
                 self.matcher = Some(sender);
             }
             Err(error) => eprintln!("lokyr: the triggers' thread does not start: {error}"),
@@ -1099,10 +1158,20 @@ impl Matching {
 /// thread does, which holds the batches' sender.
 fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
     while let Ok(batch) = batches.recv() {
+        #[cfg(test)]
+        while shared.matcher_held.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(5));
+        }
         if shared.triggers_changed.load(Ordering::Acquire) != batch.generation {
             continue;
         }
-        let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&shared.matched).len());
+        let (room, mut shares) = {
+            let matched = lock(&shared.matched);
+            (
+                MOST_TRIGGER_MATCHES.saturating_sub(matched.len()),
+                Shares::of(&batch.triggers, &matched),
+            )
+        };
         let mut found = Vec::new();
         for end in &batch.ends {
             let &LineEnd::Text {
@@ -1123,18 +1192,67 @@ fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
                 lokyr_search::match_text(&batch.text[text.clone()], cols, &batch.triggers, left);
             // A line's rows fewer than an `i64` holds.
             let place = |(row, col): (usize, u16)| (col, first.saturating_add(row as i64));
-            found.extend(matches.into_iter().map(|matched| TriggerMatch {
-                trigger: matched.trigger,
-                epoch,
-                alternate,
-                start: place(matched.start),
-                end: place(matched.end),
-                groups: matched.groups,
-                line: matched.line,
-            }));
+            found.extend(
+                matches
+                    .into_iter()
+                    .filter(|matched| shares.keep(matched.trigger))
+                    .map(|matched| TriggerMatch {
+                        trigger: matched.trigger,
+                        epoch,
+                        alternate,
+                        start: place(matched.start),
+                        end: place(matched.end),
+                        groups: matched.groups,
+                        line: matched.line,
+                        text: matched.text,
+                    }),
+            );
         }
         if deliver(shared, batch.generation, found) {
             shared.changed(true);
+        }
+    }
+}
+
+/// The matches that each trigger has room for, of the room of
+/// [`MOST_TRIGGER_MATCHES`] shared out among them, so that one trigger's
+/// flood, as a highlight of every line of a log, leaves room for another's
+/// match, as a notification's of its errors.
+struct Shares {
+    /// The matches of each trigger, by its index, that wait already or
+    /// were kept.
+    counts: Vec<usize>,
+    /// The most of each trigger.
+    share: usize,
+}
+
+impl Shares {
+    /// The least share of a trigger, of many.
+    const LEAST: usize = 16;
+
+    /// The shares of `triggers`, of the matches that wait, `waiting`.
+    fn of(triggers: &Triggers, waiting: &[TriggerMatch]) -> Self {
+        let mut counts = vec![0; triggers.len()];
+        for matched in waiting {
+            if let Some(count) = counts.get_mut(matched.trigger) {
+                *count += 1;
+            }
+        }
+        Self {
+            counts,
+            share: (MOST_TRIGGER_MATCHES / triggers.len().max(1)).max(Self::LEAST),
+        }
+    }
+
+    /// Whether a match of the trigger `trigger` has room, which it then
+    /// takes.
+    fn keep(&mut self, trigger: usize) -> bool {
+        match self.counts.get_mut(trigger) {
+            Some(count) if *count < self.share => {
+                *count += 1;
+                true
+            }
+            _ => false,
         }
     }
 }

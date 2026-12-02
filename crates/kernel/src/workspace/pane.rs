@@ -1223,12 +1223,13 @@ impl Pane {
     /// Decorates the cells of a trigger's match `matched` with `look`, as
     /// the decoration `id`, of the screen and the rows' epoch that it was
     /// found in alone, as a resize renumbers the rows and the other screen
-    /// has rows of its own; whether it took it.
+    /// has rows of its own, while its cells read its text, as
+    /// [`Terminal::decorate_text`] holds it to; whether it took it.
     pub fn decorate_match(&self, id: u64, matched: &TriggerMatch, look: Look) -> bool {
         self.session.as_ref().is_some_and(|session| {
             let mut terminal = session.lock();
             matched_here(&terminal, matched)
-                && terminal.decorate(id, matched.start, matched.end, look)
+                && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
         })
     }
 
@@ -1241,6 +1242,49 @@ impl Pane {
             let mut terminal = session.lock();
             matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
         })
+    }
+
+    /// Draws each of `matches`, a decoration's id, a trigger's match and
+    /// its look, as [`Pane::decorate_match`] does, under one lock of the
+    /// terminal, and takes the decorations `gone` away; whether each took.
+    pub fn decorate_matches(
+        &self,
+        matches: &[(u64, &TriggerMatch, Look)],
+        gone: &[u64],
+    ) -> Vec<bool> {
+        let Some(session) = &self.session else {
+            return vec![false; matches.len()];
+        };
+        let mut terminal = session.lock();
+        for &id in gone {
+            terminal.undecorate(id);
+        }
+        matches
+            .iter()
+            .map(|&(id, matched, look)| {
+                matched_here(&terminal, matched)
+                    && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
+            })
+            .collect()
+    }
+
+    /// Lays each of `marks`, a mark's id, a trigger's match and its color,
+    /// as [`Pane::mark_match`] does, under one lock of the terminal, and
+    /// takes the marks `gone` away; whether each took.
+    pub fn mark_matches(&self, marks: &[(u64, &TriggerMatch, Rgb)], gone: &[u64]) -> Vec<bool> {
+        let Some(session) = &self.session else {
+            return vec![false; marks.len()];
+        };
+        let mut terminal = session.lock();
+        for &id in gone {
+            terminal.unmark_gutter(id);
+        }
+        marks
+            .iter()
+            .map(|&(id, matched, color)| {
+                matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+            })
+            .collect()
     }
 
     /// Takes the decoration `id` away, as [`Terminal::undecorate`] does.
@@ -1405,6 +1449,13 @@ impl Pane {
             title: (!self.title.is_empty()).then(|| self.title.clone()),
             folder: folder.map(|folder| lokyr_plugin_sdk::host::folder_label(&folder, home)),
         }
+    }
+
+    /// Its title of its parts as [`Workspace::look_at_headers`] looked at it
+    /// last, as [`Pane::label`] gives it: none of its parts before the
+    /// first look, a look of the processes of no frame's.
+    pub fn kept_label(&self) -> &lokyr_plugin_sdk::host::PaneLabel {
+        &self.label
     }
 
     /// Whether its shell marks its commands' starts, of OSC 133, as a shell

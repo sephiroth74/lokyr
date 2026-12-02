@@ -156,14 +156,28 @@ impl<B: Backend> App<B> {
             .map(|(name, trigger)| (name.to_owned(), trigger.clone()))
             .collect();
         let now = Instant::now();
-        let mut drawn = false;
+        // The highlights and the marks of the take, each color looked up
+        // once, drawn under one lock of the pane's terminal each, as a
+        // flood of them would wait for the output's parse at each.
+        let mut colors: BTreeMap<&str, Option<Rgb>> = BTreeMap::new();
+        let mut highlights: Vec<(u64, &TriggerMatch, Look)> = Vec::new();
+        let mut marks: Vec<(u64, &TriggerMatch, Rgb)> = Vec::new();
         for matched in matches {
             let Some((name, trigger)) = triggers.get(matched.trigger) else {
                 continue;
             };
             match &trigger.action {
                 TriggerAction::Highlight { color } => {
-                    drawn |= self.highlight_match(platform, pane, matched, color);
+                    let color = *colors
+                        .entry(color.as_str())
+                        .or_insert_with(|| self.match_color(platform, pane, color));
+                    if let Some(background) = color {
+                        let look = Look {
+                            background: Some(background),
+                            ..Look::default()
+                        };
+                        highlights.push((lokyr_kernel::plugins::new_id(), matched, look));
+                    }
                 }
                 TriggerAction::Notify { title } => {
                     if self.triggered.may_notify(name, now) {
@@ -171,12 +185,20 @@ impl<B: Backend> App<B> {
                         self.tell_match(platform, pane, &title, &matched.line);
                     }
                 }
-                TriggerAction::Mark => drawn |= self.mark_match(platform, pane, matched),
+                TriggerAction::Mark => {
+                    let color = *colors
+                        .entry(MARK)
+                        .or_insert_with(|| self.match_color(platform, pane, MARK));
+                    if let Some(color) = color {
+                        marks.push((lokyr_kernel::plugins::new_id(), matched, color));
+                    }
+                }
                 TriggerAction::Command { command, args } => {
                     self.run_for_match(platform, pane, name, command, args, now);
                 }
             }
         }
+        let drawn = self.draw_matches(pane, &highlights, &marks);
         let workspace = &self.workspace;
         self.triggered
             .forget_closed(|pane| workspace.pane(pane).is_some());
@@ -206,56 +228,57 @@ impl<B: Backend> App<B> {
         })
     }
 
-    /// Draws `matched`'s text in `pane` under `color`; whether it did.
-    fn highlight_match(
+    /// Draws `highlights`' texts in `pane`, each of its decoration's id and
+    /// look, and lays `marks` in its gutter, each of its mark's id and
+    /// color, stops of the jumps between the prompts, under one lock of its
+    /// terminal each, the oldest past [`MOST_KEPT`] taken away; whether it
+    /// drew one.
+    fn draw_matches(
         &mut self,
-        platform: &dyn Platform,
         pane: PaneId,
-        matched: &TriggerMatch,
-        color: &str,
+        highlights: &[(u64, &TriggerMatch, Look)],
+        marks: &[(u64, &TriggerMatch, Rgb)],
     ) -> bool {
-        let Some(background) = self.match_color(platform, pane, color) else {
-            return false;
-        };
         let Some(shown) = self.workspace.pane(pane) else {
             return false;
         };
-        let id = lokyr_kernel::plugins::new_id();
-        let look = Look {
-            background: Some(background),
-            ..Look::default()
+        let mut drawn = false;
+        // The ones that a take of more than are kept would push out go
+        // first, of the ones that it holds after them.
+        let keep = |kept: &mut BTreeMap<PaneId, VecDeque<u64>>, ids: &[u64]| -> Vec<u64> {
+            ids.iter()
+                .filter_map(|&id| Triggered::keep(kept, pane, id))
+                .collect()
         };
-        if !shown.decorate_match(id, matched, look) {
-            return false;
+        if !highlights.is_empty() {
+            let took = shown.decorate_matches(highlights, &[]);
+            let ids: Vec<u64> = highlights
+                .iter()
+                .zip(&took)
+                .filter(|(_, took)| **took)
+                .map(|(&(id, ..), _)| id)
+                .collect();
+            let gone = keep(&mut self.triggered.highlights, &ids);
+            if !gone.is_empty() {
+                shown.decorate_matches(&[], &gone);
+            }
+            drawn |= !ids.is_empty();
         }
-        if let Some(old) = Triggered::keep(&mut self.triggered.highlights, pane, id) {
-            shown.undecorate(old);
+        if !marks.is_empty() {
+            let took = shown.mark_matches(marks, &[]);
+            let ids: Vec<u64> = marks
+                .iter()
+                .zip(&took)
+                .filter(|(_, took)| **took)
+                .map(|(&(id, ..), _)| id)
+                .collect();
+            let gone = keep(&mut self.triggered.marks, &ids);
+            if !gone.is_empty() {
+                shown.mark_matches(&[], &gone);
+            }
+            drawn |= !ids.is_empty();
         }
-        true
-    }
-
-    /// Marks `matched`'s line in `pane`'s gutter, a stop of the jumps
-    /// between the prompts; whether it did.
-    fn mark_match(
-        &mut self,
-        platform: &dyn Platform,
-        pane: PaneId,
-        matched: &TriggerMatch,
-    ) -> bool {
-        let Some(color) = self.match_color(platform, pane, MARK) else {
-            return false;
-        };
-        let Some(shown) = self.workspace.pane(pane) else {
-            return false;
-        };
-        let id = lokyr_kernel::plugins::new_id();
-        if !shown.mark_match(id, matched, color) {
-            return false;
-        }
-        if let Some(old) = Triggered::keep(&mut self.triggered.marks, pane, id) {
-            shown.unmark_gutter(old);
-        }
-        true
+        drawn
     }
 
     /// Tells a match of `title` and of its line, `line`: in a notification
@@ -266,6 +289,8 @@ impl<B: Backend> App<B> {
         let Some(window) = self.window_of(pane) else {
             return;
         };
+        let (title, line) = notice_texts(title, line);
+        let (title, line) = (title.as_str(), line.as_str());
         if self.windows.get(&window).is_some_and(|state| state.focused) {
             let notice = Notice {
                 level: NoticeLevel::Info,
@@ -336,6 +361,19 @@ impl<B: Backend> App<B> {
 
 /// `title` of `$1` to `$9` the texts of `groups`, a group that took no part
 /// none, and `$$` a `$`.
+/// The title and the text of a match's notice, of `title` and of its
+/// line, `line`, of what the program printed, as a plugin's notice is: no
+/// control character, none that hides or moves the text around it, within
+/// a notice's bounds.
+fn notice_texts(title: &str, line: &str) -> (String, String) {
+    use lokyr_kernel::plugins::host::{LONGEST_NOTICE, LONGEST_NOTICE_TITLE};
+    use lokyr_kernel::plugins::text::cleaned;
+    (
+        cleaned(title, LONGEST_NOTICE_TITLE, false),
+        cleaned(line, LONGEST_NOTICE, false),
+    )
+}
+
 fn expand(title: &str, groups: &[Option<String>]) -> String {
     let mut out = String::with_capacity(title.len());
     let mut chars = title.chars().peekable();
@@ -371,6 +409,20 @@ mod tests {
         let groups = [Some("3.2s".to_owned()), None];
         assert_eq!(expand("Built in $1", &groups), "Built in 3.2s");
         assert_eq!(expand("[$2] $3 $$1 $x $", &groups), "[]  $1 $x $");
+    }
+
+    #[test]
+    fn a_match_s_notice_holds_no_hidden_character_within_a_notice_s_bounds() {
+        use lokyr_kernel::plugins::host::{LONGEST_NOTICE, LONGEST_NOTICE_TITLE};
+        // A line of a change of direction, which would show its text
+        // reversed, of a mark of no width and of a bell; a title of a
+        // group that repeats past the bound.
+        let title = expand("Told $1 $1 $1", &[Some("x".repeat(300))]);
+        let (title, text) = notice_texts(&title, "tell zz\u{202E}moc.evil\u{200B}\u{0007}");
+        assert_eq!(text, "tell zzmoc.evil");
+        assert_eq!(title.chars().count(), LONGEST_NOTICE_TITLE);
+        let (_, text) = notice_texts("t", &"y".repeat(LONGEST_NOTICE + 10));
+        assert_eq!(text.chars().count(), LONGEST_NOTICE);
     }
 
     #[test]

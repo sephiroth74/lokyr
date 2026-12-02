@@ -82,6 +82,9 @@ pub(super) struct Decoration {
     start: CellPin,
     end: CellPin,
     look: Look,
+    /// The text of its cells that it holds to, if it was given one: it
+    /// goes as they read otherwise.
+    text: Option<Box<str>>,
 }
 
 impl Terminal {
@@ -107,8 +110,50 @@ impl Terminal {
             start,
             end,
             look,
+            text: None,
         });
         true
+    }
+
+    /// Decorates the cells from `from` to `to` as [`Terminal::decorate`]
+    /// does, while they read `text`, as a match of a pattern found them:
+    /// none where they read otherwise now, as the program wrote over them
+    /// since; and it goes as soon as they read otherwise, as a pager's next
+    /// page written over them, so that it never shows over other text.
+    pub fn decorate_text(
+        &mut self,
+        id: u64,
+        from: (u16, i64),
+        to: (u16, i64),
+        look: Look,
+        text: &str,
+    ) -> bool {
+        if self.span_text(from, to).as_deref() != Some(text) || !self.decorate(id, from, to, look) {
+            return false;
+        }
+        if let Some(decoration) = self
+            .decorations
+            .iter_mut()
+            .find(|decoration| decoration.id == id)
+        {
+            decoration.text = Some(text.into());
+        }
+        true
+    }
+
+    /// Lets the decorations of the alternate screen go, as it is erased or
+    /// left: they draw over cells, not over text, and its next text is
+    /// another's, as the next page of a pager or another program.
+    pub(super) fn drop_alternate_decorations(&mut self) {
+        let (gone, kept): (Vec<Decoration>, Vec<Decoration>) =
+            std::mem::take(&mut self.decorations)
+                .into_iter()
+                .partition(|decoration| decoration.start.is_alternate());
+        self.decorations = kept;
+        for decoration in gone {
+            self.unpin_cell(&decoration.start);
+            self.unpin_cell(&decoration.end);
+        }
     }
 
     /// Takes the decoration `id` away, if the terminal keeps it.
@@ -153,6 +198,9 @@ impl Terminal {
         }
         let last_column = self.cols - 1;
         let mut spans = Vec::new();
+        // The decorations of a text whose cells read otherwise now, which
+        // go.
+        let mut rewritten = Vec::new();
         for decoration in &self.decorations {
             let (Some(start), Some(end)) = (
                 self.pinned_cell(&decoration.start),
@@ -165,7 +213,15 @@ impl Terminal {
             if (end.1, end.0) < (start.1, start.0) {
                 continue;
             }
-            for (y, row) in map.shown(start.1, end.1) {
+            let mut shown = map.shown(start.1, end.1).peekable();
+            if shown.peek().is_some()
+                && let Some(text) = &decoration.text
+                && self.span_text(start, end).as_deref() != Some(&**text)
+            {
+                rewritten.push(decoration.id);
+                continue;
+            }
+            for (y, row) in shown {
                 spans.push(Decorated {
                     id: decoration.id,
                     row: y,
@@ -174,6 +230,9 @@ impl Terminal {
                     look: decoration.look,
                 });
             }
+        }
+        for id in rewritten {
+            self.undecorate(id);
         }
         spans
     }
@@ -270,6 +329,50 @@ mod tests {
             assert!(lines < 100_000, "the scrollback keeps every row");
         }
         assert_eq!(shown(&mut terminal), []);
+    }
+
+    #[test]
+    fn the_alternate_screen_s_decorations_go_as_it_is_erased_or_left() {
+        let mut terminal = Terminal::new(10, 3, Options::default());
+        feed(&mut terminal, "main");
+        assert!(terminal.decorate(1, (0, 0), (3, 0), UNDERLINED));
+        // A pager's page, decorated; its next page erases the screen: the
+        // decoration goes with it, the primary screen's stays.
+        feed(&mut terminal, "\x1b[?1049hpage one");
+        assert!(terminal.decorate(2, (0, 0), (3, 0), UNDERLINED));
+        assert_eq!(shown(&mut terminal), [(0, 0, 3)]);
+        let pins = terminal.screen_rows().pins();
+        feed(&mut terminal, "\x1b[2J\x1b[Hpage two");
+        assert_eq!(terminal.decorations(), [1]);
+        assert_eq!(terminal.screen_rows().pins(), pins - 2);
+        assert_eq!(shown(&mut terminal), []);
+        // Decorated again, then left: it goes too, the primary's showing.
+        assert!(terminal.decorate(3, (0, 0), (3, 0), UNDERLINED));
+        feed(&mut terminal, "\x1b[?1049l");
+        assert_eq!(terminal.decorations(), [1]);
+        assert_eq!(shown(&mut terminal), [(0, 0, 3)]);
+    }
+
+    #[test]
+    fn a_decoration_of_a_text_holds_to_it_and_goes_as_it_is_written_over() {
+        let mut terminal = Terminal::new(20, 3, Options::default());
+        feed(&mut terminal, "an error here\r\nnext");
+        // Of another text: none.
+        assert!(!terminal.decorate_text(1, (3, 0), (7, 0), UNDERLINED, "fault"));
+        assert!(terminal.decorations().is_empty());
+        // Of its own: it shows, as output scrolls it too.
+        assert!(terminal.decorate_text(2, (3, 0), (7, 0), UNDERLINED, "error"));
+        assert_eq!(shown(&mut terminal), [(0, 3, 7)]);
+        // Written over in place, as a pager's page that repaints its rows:
+        // it goes.
+        feed(&mut terminal, "\x1b[1;1Ha different line");
+        assert_eq!(shown(&mut terminal), []);
+        assert!(terminal.decorations().is_empty());
+        // Across a wrapped line's rows, of a wide character too.
+        let mut terminal = Terminal::new(10, 3, Options::default());
+        feed(&mut terminal, "abcdefgh漢ij");
+        assert!(terminal.decorate_text(3, (6, 0), (1, 1), UNDERLINED, "gh漢ij"));
+        assert_eq!(shown(&mut terminal), [(0, 6, 9), (1, 0, 1)]);
     }
 
     #[test]
