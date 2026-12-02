@@ -352,6 +352,13 @@ body {
           background-clip: text;
   color: transparent;
 }
+/* A blog post's date and author, under its title. */
+.doc h1:has(+ .byline) { margin-bottom: 10px; }
+.doc .byline {
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 15px;
+}
 .doc h2 {
   margin: 56px 0 16px;
   padding-top: 24px;
