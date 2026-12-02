@@ -77,6 +77,8 @@ pub struct TriggerMatch {
     pub groups: Vec<Option<String>>,
     /// The text of its line, of its first 256 characters.
     pub line: String,
+    /// Its own text, as its cells read, which a highlight of it holds to.
+    pub text: String,
 }
 
 /// How to start a session.
@@ -1103,6 +1105,7 @@ impl Matching {
                         end: place(matched.end),
                         groups: matched.groups,
                         line: matched.line,
+                        text: matched.text,
                     }),
             );
         }
@@ -1201,6 +1204,7 @@ fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
                         end: place(matched.end),
                         groups: matched.groups,
                         line: matched.line,
+                        text: matched.text,
                     }),
             );
         }

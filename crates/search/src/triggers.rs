@@ -55,6 +55,8 @@ pub struct TriggerMatch {
     pub groups: Vec<Option<String>>,
     /// The text of the line that it is in.
     pub line: String,
+    /// Its own text, as its cells read.
+    pub text: String,
 }
 
 impl Triggers {
@@ -211,6 +213,7 @@ pub(crate) fn match_text(
                 end: place(range.end - 1),
                 groups,
                 line: line.clone(),
+                text: String::from_utf8_lossy(&text[range]).into_owned(),
             });
             found.len() < most
         },

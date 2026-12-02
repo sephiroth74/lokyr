@@ -882,6 +882,30 @@ impl Terminal {
         rows.pin_position(pin.pin).is_none()
     }
 
+    /// The text of the active screen's cells from `from` to `to`, each its
+    /// column and its row's number, in reading order, both included, as a
+    /// selection of them reads, its rows joined; none of a row that the
+    /// list does not hold, or of cells out of order.
+    pub(super) fn span_text(&self, from: (u16, i64), to: (u16, i64)) -> Option<String> {
+        if (to.1, to.0) < (from.1, from.0) {
+            return None;
+        }
+        let rows = &self.screen().rows;
+        let first = self.row_index(from.1)?;
+        let count = usize::try_from(to.1 - from.1).ok()? + 1;
+        let mut text = String::new();
+        for (at, row) in rows.rows_from(first).take(count).enumerate() {
+            let start = if at == 0 { from.0 } else { 0 };
+            let end = if at + 1 == count {
+                to.0 + 1
+            } else {
+                row.cols()
+            };
+            push_cells(&mut text, row, start.min(row.cols())..end.min(row.cols()));
+        }
+        Some(text)
+    }
+
     /// The texts of the rows of the active screen and of its scrollback
     /// numbered from `first`, `count` at most, those that the list holds,
     /// from its first if `first` left it, read in one pass, oldest first.

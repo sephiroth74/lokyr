@@ -509,6 +509,7 @@ pub(crate) fn match_triggers(
         // The line's text, of the first match that needs it.
         let mut shown: Option<String> = None;
         triggers.each(&line.text(), |trigger, range, groups| {
+            let matched = String::from_utf8_lossy(&line.text[range.clone()]).into_owned();
             let ((start_row, start_col), (end_row, end_col)) = line.places_of(range);
             let shown = shown.get_or_insert_with(|| {
                 String::from_utf8_lossy(&line.text)
@@ -522,6 +523,7 @@ pub(crate) fn match_triggers(
                 end: (first + end_row, end_col),
                 groups,
                 line: shown.clone(),
+                text: matched,
             });
             found.len() < most
         });

@@ -43,6 +43,7 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 end: (0, 4),
                 groups: vec![],
                 line: "error: one".to_owned(),
+                text: "error".to_owned(),
             },
             TriggerMatch {
                 trigger: 0,
@@ -50,6 +51,7 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 end: (2, 17),
                 groups: vec![],
                 line: "warning: two error".to_owned(),
+                text: "error".to_owned(),
             },
             TriggerMatch {
                 trigger: 1,
@@ -57,6 +59,7 @@ fn a_line_s_matches_are_each_trigger_s_with_its_cells_and_groups() {
                 end: (2, 11),
                 groups: vec![Some("warn".to_owned()), Some("two".to_owned())],
                 line: "warning: two error".to_owned(),
+                text: "warning: two".to_owned(),
             },
         ]
     );

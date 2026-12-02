@@ -1223,12 +1223,13 @@ impl Pane {
     /// Decorates the cells of a trigger's match `matched` with `look`, as
     /// the decoration `id`, of the screen and the rows' epoch that it was
     /// found in alone, as a resize renumbers the rows and the other screen
-    /// has rows of its own; whether it took it.
+    /// has rows of its own, while its cells read its text, as
+    /// [`Terminal::decorate_text`] holds it to; whether it took it.
     pub fn decorate_match(&self, id: u64, matched: &TriggerMatch, look: Look) -> bool {
         self.session.as_ref().is_some_and(|session| {
             let mut terminal = session.lock();
             matched_here(&terminal, matched)
-                && terminal.decorate(id, matched.start, matched.end, look)
+                && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
         })
     }
 
@@ -1262,7 +1263,7 @@ impl Pane {
             .iter()
             .map(|&(id, matched, look)| {
                 matched_here(&terminal, matched)
-                    && terminal.decorate(id, matched.start, matched.end, look)
+                    && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
             })
             .collect()
     }
