@@ -48,7 +48,9 @@ pub use images::{
     dimensions,
 };
 pub use keyboard::KeyboardFlags;
-pub use line_ends::{LineEnd, LineEnds, MOST_LINE_ENDS, MOST_LINE_TEXT};
+pub use line_ends::{
+    LineEnd, LineEnds, MOST_LINE_ENDS, MOST_LINE_TEXT, MOST_TEXT_BYTES, MOST_TEXT_ENDS,
+};
 pub use marks::{CommandMarks, MOST_COMMANDS};
 pub use matches::{Highlighted, MatchCells};
 pub use osc::{Event, Progress, WorkingDirectory};
@@ -586,6 +588,8 @@ pub struct Terminal {
     line_ends: Vec<line_ends::Noted>,
     /// The texts of the ends noted, one after the other.
     line_ends_text: Vec<u8>,
+    /// How many of the ends noted are of rows, each of a pin.
+    line_end_rows: usize,
     /// The text of the cursor's line as printing writes it, while the
     /// terminal notes the lines' ends.
     line_text: line_ends::LineText,
@@ -738,6 +742,7 @@ impl Terminal {
             noting_line_ends: false,
             line_ends: Vec::new(),
             line_ends_text: Vec::new(),
+            line_end_rows: 0,
             line_text: line_ends::LineText::default(),
             folds: Vec::new(),
             sticky_prompts: false,

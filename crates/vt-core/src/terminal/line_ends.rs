@@ -18,10 +18,19 @@
 use super::Terminal;
 use super::selection::CellPin;
 
-/// The most ends that the terminal keeps noted between two takes, past
-/// which the next go unnoted, as a slice of output of a line of a byte
-/// each would note tens of thousands.
+/// The most ends of rows, of the lines that printing did not write whole,
+/// that the terminal keeps noted between two takes, past which the next go
+/// unnoted: each holds a pin of the rows, which a flood of them would take.
 pub const MOST_LINE_ENDS: usize = 4096;
+
+/// The most ends of lines of their texts that the terminal keeps noted
+/// between two takes, past which the next go unnoted: a slice of output of
+/// 64 KiB, of a line feed a byte at most, notes them all.
+pub const MOST_TEXT_ENDS: usize = 65_536;
+
+/// The most bytes of the texts of the lines' ends that the terminal keeps
+/// noted between two takes, past which the next go unnoted.
+pub const MOST_TEXT_BYTES: usize = 1 << 20;
 
 /// The most cells of a line's text that the terminal keeps, as an
 /// embedder's matches of a line look at its first 4096 characters.
@@ -103,6 +112,7 @@ impl Terminal {
                 }
             }
             self.line_ends_text = Vec::new();
+            self.line_end_rows = 0;
             self.line_text = LineText::default();
         }
         self.noting_line_ends = on;
@@ -117,7 +127,7 @@ impl Terminal {
     /// leaves it, while an embedder asks: of its text, if the terminal
     /// holds it whole, or else of a pin of its last row.
     pub(super) fn note_line_end(&mut self) {
-        if !self.noting_line_ends || self.line_ends.len() >= MOST_LINE_ENDS {
+        if !self.noting_line_ends {
             return;
         }
         let rows = &self.screen().rows;
@@ -132,6 +142,11 @@ impl Terminal {
                 .rposition(|&byte| byte != b' ')
                 .map_or(0, |at| at + 1);
             let start = self.line_ends_text.len();
+            if self.line_ends.len() - self.line_end_rows >= MOST_TEXT_ENDS
+                || start + len > MOST_TEXT_BYTES
+            {
+                return;
+            }
             self.line_ends_text.extend_from_slice(&bytes[..len]);
             let first = index.saturating_sub(usize::from(self.line_text.rows.max(1) - 1));
             self.line_ends.push(Noted::Text {
@@ -141,13 +156,15 @@ impl Terminal {
                 first: self.row_number(first),
                 cols: self.cols,
             });
-        } else if !wraps_on(rows, index)
+        } else if self.line_end_rows < MOST_LINE_ENDS
+            && !wraps_on(rows, index)
             && let Some(pin) = self.pin_cell((0, self.row_number(index)))
         {
             // A row that wraps into the next one ends no line: its line
             // goes on there, as a line feed in the middle of a long line
             // that the cursor came back to leaves it.
             self.line_ends.push(Noted::Row(pin));
+            self.line_end_rows += 1;
         }
     }
 
@@ -156,6 +173,7 @@ impl Terminal {
     pub fn take_line_ends(&mut self) -> LineEnds {
         let noted = std::mem::take(&mut self.line_ends);
         let text = std::mem::take(&mut self.line_ends_text);
+        self.line_end_rows = 0;
         let mut ends = Vec::with_capacity(noted.len());
         for noted in noted {
             match noted {
@@ -434,17 +452,34 @@ mod tests {
     }
 
     #[test]
-    fn a_burst_notes_its_first_ends_alone() {
+    fn a_burst_notes_its_lines_of_texts_all_and_its_rows_first_ends_alone() {
+        // A slice of output of short lines, as `seq`'s, 8 192 of 8 bytes:
+        // each noted of its text.
         let mut terminal = streaming();
-        feed(&mut terminal, &"y\r\n".repeat(MOST_LINE_ENDS + 10));
+        let lines = 8192;
+        feed(
+            &mut terminal,
+            &"1234567\n".repeat(lines).replace('\n', "\r\n"),
+        );
         let taken = terminal.take_line_ends();
-        assert_eq!(taken.ends.len(), MOST_LINE_ENDS);
+        assert_eq!(taken.ends.len(), lines);
         assert!(
             taken
                 .ends
                 .iter()
                 .all(|end| matches!(end, LineEnd::Text { .. }))
         );
-        assert_eq!(taken.text.len(), MOST_LINE_ENDS);
+        assert_eq!(taken.text.len(), lines * 7);
+        // Lines that a cursor's move touched, of their rows: the first
+        // ends alone, as each holds a pin.
+        feed(&mut terminal, &"y\x1b[1D\r\n".repeat(MOST_LINE_ENDS + 10));
+        let taken = terminal.take_line_ends();
+        assert_eq!(taken.ends.len(), MOST_LINE_ENDS);
+        assert!(
+            taken
+                .ends
+                .iter()
+                .all(|end| matches!(end, LineEnd::Row { .. }))
+        );
     }
 }
