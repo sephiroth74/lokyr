@@ -1218,7 +1218,9 @@ fn triggers_set_later_match_the_lines_that_complete_from_then() {
 }
 
 #[test]
-fn the_alternate_screen_s_lines_are_matched_from_its_first_row() {
+fn the_alternate_screen_s_lines_are_not_matched() {
+    // A full-screen program's page, of the alternate screen: the primary
+    // screen's line alone.
     let script = r"printf 'error: primary\n'; printf '\033[?1049herror: alternate\nmore\n'; printf 'end\n'; sleep 5";
     let session = triggered(script, 80, triggers(&["error: (\\w+)"]));
     let found = matched_by(&session, "end");
@@ -1226,13 +1228,7 @@ fn the_alternate_screen_s_lines_are_matched_from_its_first_row() {
         .into_iter()
         .map(|found| (found.alternate, found.groups[0].clone()))
         .collect();
-    assert_eq!(
-        seen,
-        [
-            (false, Some("primary".to_owned())),
-            (true, Some("alternate".to_owned()))
-        ]
-    );
+    assert_eq!(seen, [(false, Some("primary".to_owned()))]);
 }
 
 #[test]

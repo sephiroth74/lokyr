@@ -127,7 +127,10 @@ impl Terminal {
     /// leaves it, while an embedder asks: of its text, if the terminal
     /// holds it whole, or else of a pin of its last row.
     pub(super) fn note_line_end(&mut self) {
-        if !self.noting_line_ends {
+        // The alternate screen's lines are a full-screen program's, which
+        // draws them as it likes, a pager's page or an editor's moves of
+        // the cursor: the triggers take the shell's output alone.
+        if !self.noting_line_ends || self.alternate_active {
             return;
         }
         let rows = &self.screen().rows;
@@ -432,10 +435,11 @@ mod tests {
     }
 
     #[test]
-    fn the_alternate_screen_s_ends_tell_their_screen_and_a_reset_keeps_noting() {
+    fn the_alternate_screen_s_lines_are_not_noted_and_a_reset_keeps_noting() {
         let mut terminal = Terminal::new(10, 5, Options::default());
         terminal.set_noting_line_ends(true);
-        feed(&mut terminal, "main\r\n\x1b[?1049halt\r\n");
+        // A full-screen program's lines, of the alternate screen: none.
+        feed(&mut terminal, "main\r\n\x1b[?1049halt\r\npage\r\n");
         let screens: Vec<bool> = terminal
             .take_line_ends()
             .ends
@@ -444,7 +448,7 @@ mod tests {
                 LineEnd::Text { alternate, .. } | LineEnd::Row { alternate, .. } => *alternate,
             })
             .collect();
-        assert_eq!(screens, [false, true]);
+        assert_eq!(screens, [false]);
         feed(&mut terminal, "\x1b[?1049l\x1bc");
         assert!(terminal.notes_line_ends());
         feed(&mut terminal, "again\r\n");
