@@ -200,6 +200,14 @@ pub fn line_start(list: &PageList, index: usize) -> usize {
     line::line_start(list, index)
 }
 
+/// The index of the first row of the logical line that holds the row at
+/// `index` of `list`, within the rows that the triggers read of it; none of
+/// a line that starts before them, which a line's end of its own would
+/// walk back over.
+pub fn trigger_line_start(list: &PageList, index: usize) -> Option<usize> {
+    line::trigger_line_start(list, index)
+}
+
 /// The matches of `triggers` in a line's text of printable ASCII, a byte a
 /// cell, whose rows wrap at `cols` cells, `most` at most: as
 /// [`match_lines`] gives them of a line of these cells, of its first

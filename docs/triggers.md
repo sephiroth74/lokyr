@@ -115,7 +115,7 @@ Printing 1 GiB of text with `cat`, of no trigger, of one and of ten, the pattern
 
 - A line that a program writes over again within the same moment of output, before it ends it, is matched as it ends: the earlier text is not.
 - A program that scrolls only part of the screen, such as one that keeps a status line at the bottom, can push lines out of that part faster than Lokyr looks: in a large burst, those lines are not matched.
-- A trigger looks at the first 4096 characters of a line.
+- A trigger looks at the first 4096 characters of a line. A very long line, of more than some 250,000 characters wrapped over the window, isn't matched when it holds other characters than plain text, such as colors or accented letters, or when the program moved the cursor while it wrote it.
 - A command runs only from the pane that has the keyboard: a trigger can't act on a pane behind another.
 
 ## Troubleshooting

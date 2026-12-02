@@ -30,6 +30,12 @@ use queue::Queue;
 /// The most bytes that the I/O thread parses at a time, with the lock held.
 const SLICE: usize = 64 * 1024;
 
+/// The most time that the I/O thread spends a take matching the triggers
+/// of the lines that it reads of their cells, under the terminal's lock,
+/// which the frames wait for; the rest of the take's such lines go
+/// unmatched, as a flood of them would hold the lock.
+const ROWS_MATCHING: Duration = Duration::from_millis(4);
+
 /// The most bytes that the writer writes at a time.
 const PASTE_CHUNK: usize = 4 * 1024;
 
@@ -1033,17 +1039,30 @@ impl Matching {
         let mut found = Vec::new();
         let mut texts = Vec::new();
         let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&self.shared.matched).len());
+        // The rows matched under the terminal's lock, each line once a
+        // take, within a time's budget, as the I/O thread holds the lock
+        // that the frames wait for.
+        let start = Instant::now();
+        let mut seen = std::collections::HashSet::new();
         for end in taken.ends {
             let LineEnd::Row { alternate, index } = end else {
                 texts.push(end);
                 continue;
             };
             let left = room.saturating_sub(found.len());
-            if left == 0 {
+            if left == 0 || start.elapsed() > ROWS_MATCHING {
                 continue;
             }
             let screen = Screen::of(terminal, alternate);
-            let first = lokyr_search::line_start(screen.rows, index);
+            // A line that starts past the rows that its matched cells
+            // take, as one of megabytes wrapped over the scrollback, is
+            // left alone.
+            let Some(first) = lokyr_search::trigger_line_start(screen.rows, index) else {
+                continue;
+            };
+            if !seen.insert((alternate, first)) {
+                continue;
+            }
             let matches = lokyr_search::match_lines(screen.rows, first..first + 1, &triggers, left);
             let place = |(row, col): (usize, u16)| (col, screen.number(row));
             found.extend(matches.into_iter().map(|matched| TriggerMatch {

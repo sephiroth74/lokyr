@@ -141,7 +141,12 @@ impl Terminal {
                 first: self.row_number(first),
                 cols: self.cols,
             });
-        } else if let Some(pin) = self.pin_cell((0, self.row_number(index))) {
+        } else if !wraps_on(rows, index)
+            && let Some(pin) = self.pin_cell((0, self.row_number(index)))
+        {
+            // A row that wraps into the next one ends no line: its line
+            // goes on there, as a line feed in the middle of a long line
+            // that the cursor came back to leaves it.
             self.line_ends.push(Noted::Row(pin));
         }
     }
@@ -229,6 +234,19 @@ impl Terminal {
             line.bytes.resize(end, b' ');
         }
         line.bytes[at..end].copy_from_slice(&text[..end - at]);
+    }
+}
+
+/// Whether the row at `index` of `rows` wraps into the next one, its line
+/// going on there.
+fn wraps_on(rows: &crate::page::PageList, index: usize) -> bool {
+    use crate::page::RowFlag;
+    let mut from = rows.rows_from(index);
+    match (from.next(), from.next()) {
+        (Some(row), Some(next)) => {
+            row.metadata().has(RowFlag::SoftWrapped) && next.metadata().has(RowFlag::Continuation)
+        }
+        _ => false,
     }
 }
 
@@ -354,6 +372,19 @@ mod tests {
         feed(&mut terminal, "\r\n");
         terminal.set_noting_line_ends(false);
         assert!(terminal.take_line_ends().ends.is_empty());
+    }
+
+    #[test]
+    fn a_line_feed_in_the_middle_of_a_wrapped_line_ends_none() {
+        let mut terminal = Terminal::new(10, 5, Options::default());
+        // A line over three rows, then the cursor back at the top and line
+        // feeds down through it: its first two rows wrap on, and end no
+        // line; its last does, of its row.
+        feed(&mut terminal, "0123456789abcdefghijKLM");
+        terminal.set_noting_line_ends(true);
+        feed(&mut terminal, "\x1b[H\n\n\n");
+        let ended = ended(&mut terminal);
+        assert_eq!(ended, [(false, "KLM".to_owned())]);
     }
 
     #[test]

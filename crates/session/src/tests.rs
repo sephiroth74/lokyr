@@ -1145,6 +1145,24 @@ fn a_long_line_is_matched_of_its_first_characters_alone() {
 }
 
 #[test]
+fn line_feeds_through_a_line_wrapped_over_the_scrollback_hold_the_terminal_no_longer() {
+    // A line of 2 MB of other characters than ASCII's, read of its cells,
+    // wrapped over the whole scrollback, a trigger's text at its start;
+    // then the cursor back at the top and line feeds down through it,
+    // thousands of times: the line's rows end no line, and the frames'
+    // lock is never held long.
+    let script = r#"awk 'BEGIN { s = "error é "; for (i = 0; i < 18; i++) s = s s; printf "%s", s; for (i = 0; i < 2000; i++) printf "\033[H\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"; printf "\033[24;1Hend\n" }'; sleep 5"#;
+    let session = triggered(script, 80, triggers(&["error"]));
+    let start = Instant::now();
+    let _ = matched_by(&session, "end");
+    assert!(
+        start.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn lines_of_no_match_and_a_session_of_no_trigger_match_nothing() {
     let script = r"printf 'nothing\nhere\n'; printf 'end\n'; sleep 5";
     let session = triggered(script, 80, triggers(&["error"]));
