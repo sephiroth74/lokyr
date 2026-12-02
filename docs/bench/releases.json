@@ -161,7 +161,7 @@
         "1.5.0": 70.4,
         "1.6.0": 76.57,
         "1.6.1": 58.98,
-        "1.7.0": 87.582
+        "1.7.0": 94.665
       },
       "sessions": {
         "1.5.0": {
@@ -175,12 +175,16 @@
         "1.6.1": {
           "title": "the startup of the releases' notarized DMGs",
           "report": "startup-F5b-128.md"
+        },
+        "1.7.0": {
+          "title": "the startup of the releases' notarized DMGs",
+          "report": "startup-F5b-125.md"
         }
       },
       "baseline": {
         "1.6.0": 80.93,
         "1.6.1": 73.5,
-        "1.7.0": 78.303
+        "1.7.0": 87.948
       },
       "reference": {
         "name": "Terminal.app",
@@ -1424,8 +1428,8 @@
                 "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ],
               "1.7.0": [
-                "87.6",
-                "of bundles not notarized, 1.6.2's 78.3 in the same session, within the noise, [ab-F5b-125](ab-F5b-125.md#results); the candidate's notarized DMG measures it at rest"
+                "94.7",
+                "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.2's 87.9 in the same session, within the noise, past the budget for both, [startup-F5b-125](startup-F5b-125.md#results); 87.6 against 78.3 of bundles not notarized in the A/B, [ab-F5b-125](ab-F5b-125.md#results)"
               ]
             }
           },
@@ -1458,8 +1462,8 @@
                 "1.6.1's, not measured again: 1.6.2 changes no code that it measures"
               ],
               "1.7.0": [
-                "358.1",
-                "of bundles not notarized, 1.6.2's 356.2 in the same session"
+                "340.2",
+                "the median of 32 rounds of the notarized DMGs, 1.6.2's 337.5 in the same session, [startup-F5b-125](startup-F5b-125.md#results); 358.1 against 356.2 of bundles not notarized in the A/B"
               ]
             }
           }
