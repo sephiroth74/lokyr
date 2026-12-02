@@ -20,7 +20,7 @@
       "enum": ["auto", "always", "never"],
       "default": "auto",
       "x-platforms": ["macos"],
-      "x-since": "next",
+      "x-since": "1.7",
       "x-applies-when": { "header": "rows" },
       "x-guide": "While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top.\n\n| Values | Default |\n|---|---|\n| `auto`, `always`, `never` | `auto` |\n\n- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.\n- `always` keeps them over what the program draws at the top of the screen too.\n- `never` hides them while the command runs, until it ends or you scroll back into its output.\n- It applies at once, as you save the file.",
       "x-example": "\"always\"",

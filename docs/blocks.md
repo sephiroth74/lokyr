@@ -16,7 +16,7 @@ Scroll up into the numbers. The prompt and `seq 1 500` stay at the top of the pa
 
 ## What it gives you
 
-- **The command you are reading**: as soon as the first row of a block's prompt scrolls above the view, the block's prompt rows stay pinned at the pane's top, over the rows that scroll under them: its prompt and its command line as your shell drew them, three rows at most, with a thin line under them. When the block's last rows reach the top, the next block pushes them up, so that they never cover its prompt. While a command still runs, its rows pin too as its output scrolls past its prompt, such as a build's. When the command draws at the top of the screen, as `watch` or a remote shell's `clear` does, or reads your keys one by one, as a pager such as `less` or `git log` does, nothing is pinned while you are at the bottom of the pane, so that what it draws stays in sight; its rows pin as you scroll up into its output · Since 1.4. You can keep them pinned over what it draws, or hide them while any command runs, with [`header-while-running`](#keep-the-header-while-a-command-runs) · not released yet.
+- **The command you are reading**: as soon as the first row of a block's prompt scrolls above the view, the block's prompt rows stay pinned at the pane's top, over the rows that scroll under them: its prompt and its command line as your shell drew them, three rows at most, with a thin line under them. When the block's last rows reach the top, the next block pushes them up, so that they never cover its prompt. While a command still runs, its rows pin too as its output scrolls past its prompt, such as a build's. When the command draws at the top of the screen, as `watch` or a remote shell's `clear` does, or reads your keys one by one, as a pager such as `less` or `git log` does, nothing is pinned while you are at the bottom of the pane, so that what it draws stays in sight; its rows pin as you scroll up into its output · Since 1.4. You can keep them pinned over what it draws, or hide them while any command runs, with [`header-while-running`](#keep-the-header-while-a-command-runs) · Since 1.7.
 - **The block's start**: a click on the pinned rows scrolls the command's prompt to the top of the pane.
 - **A pill instead**: with `header = "pill"`, the command line shows in a pill on a thin line across the pane's top, as the [command header](plugins/command-header.md) shows it. A click on the pill goes to the prompt, and an arrow beside it goes to the end of the output, with its last row at the bottom of the pane, or, for a command that is still running, to the bottom of the screen, which the view then follows as the output grows.
 - **The command as you typed it**: zsh, and fish 4 or later, report the command line itself, so a right prompt on its row, such as zsh's `RPROMPT`, stays out of the pill.
@@ -158,7 +158,7 @@ header-while-running = "always"    # auto | always | never
 - `always` keeps them over what the program draws at the top too. Its top rows then sit under the header.
 - `never` hides them while the command runs, until it ends or you scroll back into its output.
 
-It applies as you save the file · not released yet.
+It applies as you save the file · Since 1.7.
 
 ## Turn blocks on
 
@@ -174,7 +174,7 @@ You can also turn on the **Enabled** switch at the top of the Blocks section of 
 ## Settings
 
 - [`header`](CONFIGURATION.md#header): the block's prompt rows pinned at the pane's top, or a pill of its command line · Since 1.4.
-- [`header-while-running`](CONFIGURATION.md#header-while-running): whether the prompt rows stay while a command runs · not released yet.
+- [`header-while-running`](CONFIGURATION.md#header-while-running): whether the prompt rows stay while a command runs · Since 1.7.
 - [`dividers`](CONFIGURATION.md#dividers): the line between the blocks · Since 1.4.
 - [`failed-tint`](CONFIGURATION.md#failed-tint): a failed block's rows tinted · Since 1.4.
 - [`spacing`](CONFIGURATION.md#spacing): a blank row before each prompt that follows a command · Since 1.4.
@@ -184,7 +184,7 @@ You can also turn on the **Enabled** switch at the top of the Blocks section of 
 - [`align`](CONFIGURATION.md#align-1): where the pill sits along the line.
 - [`max-length`](CONFIGURATION.md#max-length-1): the most characters of the command line that the pill shows.
 
-On the settings window's Settings page, the pill's keys are dimmed while `header` is `rows`, and `header-while-running` while it is `pill`, each with a note of the value that it applies with · not released yet.
+On the settings window's Settings page, the pill's keys are dimmed while `header` is `rows`, and `header-while-running` while it is `pill`, each with a note of the value that it applies with · Since 1.7.
 
 ## Commands and keys
 

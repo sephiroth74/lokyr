@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
 ### Added
 
 - Triggers: a pattern of your programs' output and what to do when a line matches it, each a table of your config, `[triggers.<name>]`. A trigger highlights the text that matches; tells you the line in a notification, which bounces the Dock's icon and counts on its badge while Lokyr is behind; marks the line in the gutter, where ⌘↑ and ⌘↓ stop; or runs a command while its pane has the keyboard. The settings window's Triggers section edits them too. A trigger that is wrong is ignored alone, and a card tells you its line. A trigger whose command keeps matching its own output pauses until you save the config again. The screen of a full-screen program, such as vim or less, isn't matched.
@@ -16,6 +18,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Floating panes and popups show as cards too, with the same header and a × that closes them.
 - `[plugins.splits] look = "plain"` shows the panes edge to edge, and floating panes in their box, as before. The theme's `pane.gap`, `pane.card.border`, `pane.card.focus`, `pane.card.outline` and `pane.card.bg.inactive` color the cards, and the Theme Editor's window preview shows a split as cards.
 - Blocks' `header-while-running` chooses when a running command's prompt rows stay pinned at the pane's top: `auto`, the default, keeps them as its output scrolls, but not over what the program draws at the top of the screen; `always` keeps them over a pager too; `never` hides them until the command ends.
+- Plugins: the plugin API 0.1.9 sets the panes' look and gives the headers' programs icons of a plugin's own, reads a pane's title of its parts, its program, its title and its folder, and chooses whether Blocks' prompt rows stay pinned while a command runs. A plugin that needs it asks for `api = "^0.1.9"`.
 
 ### Changed
 
@@ -483,7 +486,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sephiroth74/lokyr/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/sephiroth74/lokyr/compare/v1.5.0...v1.6.0

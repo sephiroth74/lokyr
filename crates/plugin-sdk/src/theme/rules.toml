@@ -41,15 +41,15 @@
 "pane.divider" = "text / 16%"
 # The half of a pane that a dragged tab lights.
 "pane.drop" = { light = "accent / 25%", dark = "accent / 30%" }
-# The window's background between the panes' cards and around them, in a tab of more than one pane · not released yet.
+# The window's background between the panes' cards and around them, in a tab of more than one pane · Since 1.7.
 "pane.gap" = { light = "mix(background, foreground, 7%)", dark = "mix(background, #000000, 50%)" }
-# The rim along the inside of each pane's card, brighter along its top and bottom edges in the dark appearance · not released yet.
+# The rim along the inside of each pane's card, brighter along its top and bottom edges in the dark appearance · Since 1.7.
 "pane.card.border" = { light = "text / 12%", dark = "text / 16%" }
-# The rim of the card of the pane that has the keyboard · not released yet.
+# The rim of the card of the pane that has the keyboard · Since 1.7.
 "pane.card.focus" = { light = "text / 24%", dark = "text / 34%" }
-# The line round each pane's card, outside it · not released yet.
+# The line round each pane's card, outside it · Since 1.7.
 "pane.card.outline" = { light = "#000000 / 6%", dark = "#000000 / 50%" }
-# The background of the cards of the panes that have not the keyboard, toward the gap · not released yet.
+# The background of the cards of the panes that have not the keyboard, toward the gap · Since 1.7.
 "pane.card.bg.inactive" = { light = "mix(background, pane.gap, 30%)", dark = "mix(background, pane.gap, 40%)" }
 # The ring round each pane that takes its window's broadcast of the typed
 # input · Since 1.5.
@@ -221,7 +221,7 @@
 "blocks.selected.bg" = { light = "accent / 12%", dark = "accent / 20%" }
 # The tint over the rows of a block whose command failed, as Blocks shows it where asked · Since 1.4.
 "blocks.failed" = { light = "gutter.failed / 8%", dark = "gutter.failed / 12%" }
-# The text that a trigger highlights, of no color of its own · not released yet.
+# The text that a trigger highlights, of no color of its own · Since 1.7.
 "trigger.highlight" = { light = "yellow / 45%", dark = "yellow / 35%" }
-# A trigger's mark in the gutter beside the line that it matched · not released yet.
+# A trigger's mark in the gutter beside the line that it matched · Since 1.7.
 "trigger.mark" = "yellow"

@@ -1,6 +1,6 @@
 # Triggers
 
-<sub>macOS · [`[triggers.<name>]`](CONFIGURATION.md#triggersname) · not released yet</sub>
+<sub>macOS · [`[triggers.<name>]`](CONFIGURATION.md#triggersname) · Since 1.7</sub>
 
 A trigger is a pattern that Lokyr looks for in each line of your programs' output, and what it does when it finds it: highlight the text, tell you in a notification, mark the line, or run a command. A build's errors stand out as they scroll by, and a long job tells you when it is done while you work in another app.
 
@@ -96,8 +96,8 @@ A pattern is a regular expression of Rust's `regex` syntax, the find bar's.
 
 ## Settings
 
-- [`[triggers.<name>]`](CONFIGURATION.md#triggersname): each trigger, of `pattern`, `action`, `case`, `enabled`, and the keys of its action, `color`, `title`, `command` and `args` · not released yet.
-- [`trigger.highlight` and `trigger.mark`](themes/authoring.md): the theme's colors of a highlight and of a mark · not released yet.
+- [`[triggers.<name>]`](CONFIGURATION.md#triggersname): each trigger, of `pattern`, `action`, `case`, `enabled`, and the keys of its action, `color`, `title`, `command` and `args` · Since 1.7.
+- [`trigger.highlight` and `trigger.mark`](themes/authoring.md): the theme's colors of a highlight and of a mark · Since 1.7.
 
 ## How it works
 

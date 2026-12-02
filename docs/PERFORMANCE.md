@@ -29,18 +29,18 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 ## Where Lokyr stands
 
-Lokyr 1.6.1, of 29 November 2026, against its budgets, of [its A/B against 1.6.0](bench/ab-F5b-128.md) and [its notarized DMG's startup](bench/startup-F5b-128.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
+Lokyr 1.7.0, of 2 December 2026, against its budgets, of [its A/B against 1.6.2](bench/ab-F5b-125.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
 
-| Measure | 1.6.1 | Budget | Against the other terminals |
+| Measure | 1.7.0 | Budget | Against the other terminals |
 |---|---|---|---|
-| Startup, its window after the window of ttybench's floor app, launched alike | 59.0 ms of [the release's notarized DMG](bench/startup-F5b-128.md), 1.6.0's 73.5 in the same session; 29.2 against 40.7 of bundles in the A/B | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
-| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 16.9 and 28.6 ms | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
-| Memory at rest, without the GPU's | 28.6 MB | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
+| Startup, its window after the window of ttybench's floor app, launched alike | 87.6 ms of bundles not notarized in the A/B, 1.6.2's 78.3 in the same session, past the budget for both | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
+| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 12.3 and 29.9 ms, 1.6.2's alike in the same session | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
+| Memory at rest, without the GPU's | 31.1 MiB of its processes and the measure's payload, of ttybench | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
 | Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | 0.37 a second, the second of six, 0.02 more than the least; no package idle wakeup, as none of the six |
-| `cat` of 1 GiB of ASCII on screen | 324.2 MiB/s, of ttybench | ≥ 284.8 MiB/s | 320.6 MiB/s, the first of six; the next 316.4 MiB/s |
-| A frame on the CPU, ASCII, 99th percentile | 0.447 ms | ≤ 2 ms | Of ttybench, every thread over a wheel's scroll, a frame a step: 2.54 ms, the least of six; the next 2.66 ms |
+| `cat` of 1 GiB of ASCII on screen | 304.3 MiB/s, of ttybench, 1.6.2's 310.0 in the same session | ≥ 284.8 MiB/s | 320.6 MiB/s, the first of six; the next 316.4 MiB/s |
+| A frame on the CPU, of ttybench, every thread over a wheel's scroll, a frame a step | 2.44 ms, 1.6.2's 2.39 in the same session | — | Of ttybench, every thread over a wheel's scroll, a frame a step: 2.54 ms, the least of six; the next 2.66 ms |
 | The GPU while a wheel scrolls, 20 frames a second | — | — | 19.5 ms a second of its own, the least of six; the next 25.0 ms |
-| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.1 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | 60.6 of smooth scrolling, as the four others that follow the trackpad at every refresh; 15.9 by rows, of its default, as the one other that scrolls by rows |
+| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, a frame at 99.8 % of the refreshes; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | 60.6 of smooth scrolling, as the four others that follow the trackpad at every refresh; 15.9 by rows, of its default, as the one other that scrolls by rows |
 
 The figures of one session compare within it alone: a session's load and display move them by a few percent, which is why each release's A/B measures the release before beside it.
 
