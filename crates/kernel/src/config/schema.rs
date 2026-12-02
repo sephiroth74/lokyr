@@ -127,6 +127,20 @@ pub fn sections(config: &super::Config) -> Vec<SettingsSection> {
     sections
 }
 
+/// Whether `value` is the default of the field `field` of each entry of the
+/// root's table of entries `key`, as the triggers' `case = "smart"`, which
+/// a write leaves out of an entry that lacks it.
+pub(super) fn is_entry_default(key: &str, field: &str, value: &toml_edit::Value) -> bool {
+    ordered()
+        .get("properties")
+        .and_then(|properties| properties.get(key))
+        .and_then(|node| node.get("additionalProperties"))
+        .and_then(|entry| entry.get("properties"))
+        .and_then(|fields| fields.get(field))
+        .and_then(|node| node.get("default"))
+        .is_some_and(|default| data_of(default) == data_of_toml(value))
+}
+
 /// The section of the triggers, `[triggers.<name>]`, a table of each
 /// trigger by its name: as the settings show it, the section `triggers`
 /// of one key, `triggers`, of the triggers' table, as the page's table of
