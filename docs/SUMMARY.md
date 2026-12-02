@@ -1,11 +1,12 @@
 # Summary
 
-The pages of Lokyr's documentation, in their groups and their order: lokyr.dev shows them as its sidebar. Every public page is listed here, except the measurements and the release notes, which their folders' first pages list.
+The pages of Lokyr's documentation, in their groups and their order: lokyr.dev shows them as its sidebar. Every public page is listed here, except the measurements, the blog's posts and the release notes, which their folders' first pages list.
 
 ## Start
 
 - [Lokyr's documentation](README.md)
 - [Screenshots](screenshots.md)
+- [Blog](blog/README.md)
 
 ## Use
 

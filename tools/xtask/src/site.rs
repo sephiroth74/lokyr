@@ -62,10 +62,18 @@ const ROOT_DOCUMENTS: [&str; 3] = ["CHANGELOG.md", "CONTRIBUTING.md", "TRANSLATI
 /// draws as its sidebar: every public page but itself is in it.
 const SUMMARY: &str = "docs/SUMMARY.md";
 
-/// The folders of dated reports, the measurements and the release notes,
-/// whose pages the summary covers by any one of them that it lists, as a
-/// list of each would drown the rest.
-const COLLECTIONS: [&str; 2] = ["docs/bench", "docs/releases"];
+/// The folders of dated reports, the measurements, the blog's posts and
+/// the release notes, whose pages the summary covers by any one of them
+/// that it lists, as a list of each would drown the rest.
+const COLLECTIONS: [&str; 3] = ["docs/bench", "docs/blog", "docs/releases"];
+
+/// The blog's folder: its index, `README.md`, and its posts, each of a
+/// name of its date, `YYYY-MM-DD-slug.md`.
+const BLOG: &str = "docs/blog";
+
+/// Who writes the blog's posts and the releases' notes, as the feeds and
+/// the posts' pages tell.
+const AUTHOR: &str = "Alessandro Crugnola";
 
 /// The repository's editor of a file, which a page's footer links.
 const EDIT: &str = "https://github.com/sephiroth74/lokyr/edit/main";
@@ -493,6 +501,8 @@ pub(crate) fn build(root: &Path, out: &Path, appcast: Option<&str>) -> Result<us
         release_feed(&documents, &texts, &release_dates(&changelog)),
     )
     .context("writing the releases' feed")?;
+    fs::write(out.join("blog.xml"), blog_feed(&documents, &texts))
+        .context("writing the blog's feed")?;
     for (document, text) in documents.iter().zip(&texts) {
         let page = with_sizes(
             root,
@@ -1009,6 +1019,104 @@ fn release_feed(
     feed
 }
 
+/// The date, `YYYY-MM-DD`, of `document` if it is a post of the blog: a
+/// file of the blog's folder whose name begins with its date and a dash.
+/// The folder's index is none.
+fn blog_date(document: &Path) -> Option<&str> {
+    if document.parent() != Some(Path::new(BLOG)) {
+        return None;
+    }
+    let name = document.file_stem()?.to_str()?;
+    let date = name.get(..10)?;
+    let dated = date.char_indices().all(|(at, c)| match at {
+        4 | 7 => c == '-',
+        _ => c.is_ascii_digit(),
+    });
+    (dated && name[10..].starts_with('-') && name.len() > 11).then_some(date)
+}
+
+/// `date`, `YYYY-MM-DD`, as the pages write a day: `17 December 2026`.
+fn long_date(date: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let mut parts = date.splitn(3, '-');
+    let year: u32 = parts.next()?.parse().ok()?;
+    let month: usize = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    let name = MONTHS.get(month.checked_sub(1)?)?;
+    (1..=31)
+        .contains(&day)
+        .then(|| format!("{day} {name} {year}"))
+}
+
+/// The Atom feed of the blog's posts among `documents`, of their `texts`,
+/// the newest first, each of the date of its name: each entry its post
+/// whole, its links of the blog's folder.
+fn blog_feed(documents: &[PathBuf], texts: &[String]) -> String {
+    let mut posts: Vec<(&str, &Path, Rendered)> = documents
+        .iter()
+        .zip(texts)
+        .filter_map(|(document, text)| {
+            Some((
+                blog_date(document)?,
+                document.as_path(),
+                html(document, text),
+            ))
+        })
+        .collect();
+    posts.sort_by(|a, b| b.0.cmp(a.0).then_with(|| b.1.cmp(a.1)));
+    let updated = posts.first().map_or("2026-12-01", |post| post.0);
+    let mut feed = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+         <feed xmlns=\"http://www.w3.org/2005/Atom\">\n\
+         <title>Lokyr blog</title>\n\
+         <subtitle>How Lokyr, a fast, open-source terminal emulator for macOS, is made: its terminal core, its plugins and its features.</subtitle>\n\
+         <id>{ORIGIN}/blog.xml</id>\n\
+         <link rel=\"self\" type=\"application/atom+xml\" href=\"{ORIGIN}/blog.xml\"/>\n\
+         <link rel=\"alternate\" type=\"text/html\" href=\"{ORIGIN}/{BLOG}/\"/>\n\
+         <icon>{ORIGIN}/apple-touch-icon.png</icon>\n\
+         <author><name>{AUTHOR}</name></author>\n\
+         <updated>{updated}T00:00:00Z</updated>\n"
+    );
+    for (date, document, rendered) in &posts {
+        let address = canonical(&page_path(document));
+        let summary = rendered
+            .description
+            .as_deref()
+            .map(shortened)
+            .unwrap_or_default();
+        let _ = write!(
+            feed,
+            "<entry>\n\
+             <title>{}</title>\n\
+             <id>{address}</id>\n\
+             <link rel=\"alternate\" type=\"text/html\" href=\"{address}\"/>\n\
+             <published>{date}T00:00:00Z</published>\n\
+             <updated>{date}T00:00:00Z</updated>\n\
+             <summary>{}</summary>\n\
+             <content type=\"html\" xml:base=\"{ORIGIN}/{BLOG}/\">{}</content>\n\
+             </entry>\n",
+            escaped(&rendered.title),
+            escaped(&summary),
+            escaped(&rendered.body)
+        );
+    }
+    feed.push_str("</feed>\n");
+    feed
+}
+
 /// The canonical address of the site's `page`, from the root: a folder's
 /// `index.html` as its folder.
 fn canonical(page: &Path) -> String {
@@ -1087,6 +1195,20 @@ fn page(
             escaped(&title)
         )
     };
+    // A post of the blog tells its date and its author under its title.
+    let date = blog_date(document);
+    let body = match (date.and_then(long_date), body.find("</h1>\n")) {
+        (Some(day), Some(end)) => {
+            let end = end + "</h1>\n".len();
+            format!(
+                "{}<p class=\"byline\"><time datetime=\"{}\">{day}</time> · {AUTHOR}</p>\n{}",
+                &body[..end],
+                date.unwrap_or_default(),
+                &body[end..]
+            )
+        }
+        _ => body,
+    };
     let depth = document.components().count().saturating_sub(1);
     let up = "../".repeat(depth);
     // A page made of a source links the source, which a change goes to.
@@ -1113,11 +1235,18 @@ fn page(
         .iter()
         .find(|(page, _)| document == Path::new(page))
         .map_or(title.as_str(), |(_, shown)| shown);
+    let address = canonical(&page_path(document));
+    let posting = date.map_or(String::new(), |date| {
+        format!(
+            "<script type=\"application/ld+json\">{}</script>\n",
+            blog_posting(&title, &description, date, &address)
+        )
+    });
     template(
         &Head {
             title: shown,
             description: Some(&shortened(&description)),
-            canonical: Some(&canonical(&page_path(document))),
+            canonical: Some(&address),
             indexed: !appendix(document),
             section: Section::of(document),
             structured: Some(&breadcrumbs(&crumbs(document, &title, titles))),
@@ -1126,8 +1255,28 @@ fn page(
         settings,
         &contents(&body, &headings, &navigation(summary, document, &up)),
         &source,
-        "",
+        &posting,
     )
+}
+
+/// The structured data of a post of the blog, of its `title`, its
+/// `description`, its `date` and its `address`, for the search engines,
+/// as a script's text.
+fn blog_posting(title: &str, description: &str, date: &str, address: &str) -> String {
+    let posting = serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "headline": title,
+        "description": description,
+        "datePublished": date,
+        "author": { "@type": "Person", "name": AUTHOR },
+        "publisher": { "@type": "Organization", "name": "Lokyr", "url": ORIGIN },
+        "image": SOCIAL_IMAGE,
+        "url": address,
+        "mainEntityOfPage": address,
+    });
+    // As a script's text: no `</` that would end it.
+    posting.to_string().replace("</", "<\\/")
 }
 
 /// `page`, of `document`, of its charts' images in it as their SVG: a
@@ -1526,16 +1675,18 @@ enum Section {
     Configuration,
     Plugins,
     Themes,
+    Blog,
     Changelog,
     Search,
 }
 
 impl Section {
-    const ALL: [Section; 6] = [
+    const ALL: [Section; 7] = [
         Section::Docs,
         Section::Configuration,
         Section::Plugins,
         Section::Themes,
+        Section::Blog,
         Section::Changelog,
         Section::Search,
     ];
@@ -1546,6 +1697,7 @@ impl Section {
             Section::Configuration => "Configuration",
             Section::Plugins => "Plugins",
             Section::Themes => "Themes",
+            Section::Blog => "Blog",
             Section::Changelog => "Changelog",
             Section::Search => "Search",
         }
@@ -1557,14 +1709,16 @@ impl Section {
             Section::Configuration => "docs/CONFIGURATION.html",
             Section::Plugins => "docs/plugins/",
             Section::Themes => "docs/themes/authoring.html",
+            Section::Blog => "docs/blog/",
             Section::Changelog => "changelog.html",
             Section::Search => "search.html",
         }
     }
 
     /// The section of `document`: the configuration's, a plugin's or a
-    /// theme's guide, the changelog and the release notes; the other
-    /// documents of `docs/` the documentation's; the root's guides none.
+    /// theme's guide, the blog, the changelog and the release notes; the
+    /// other documents of `docs/` the documentation's; the root's guides
+    /// none.
     fn of(document: &Path) -> Option<Section> {
         if document == Path::new("docs/CONFIGURATION.md") {
             Some(Section::Configuration)
@@ -1572,6 +1726,8 @@ impl Section {
             Some(Section::Plugins)
         } else if document.starts_with("docs/themes") {
             Some(Section::Themes)
+        } else if document.starts_with(BLOG) {
+            Some(Section::Blog)
         } else if document == Path::new("CHANGELOG.md") || document.starts_with("docs/releases") {
             Some(Section::Changelog)
         } else if document.starts_with("docs") {
@@ -1703,6 +1859,7 @@ fn template(
 <link rel="icon" href="{up}icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{up}apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Lokyr releases" href="{up}releases.xml">
+<link rel="alternate" type="application/atom+xml" title="Lokyr blog" href="{up}blog.xml">
 <link rel="stylesheet" href="{up}style.css">
 <script src="{up}site.js" defer></script>
 {more}</head>
@@ -1725,6 +1882,8 @@ fn template(
       <a href="https://pkg.lokyr.dev">Plugin registry</a>
       <a href="{up}docs/releases/">Release notes</a>
       <a href="{up}releases.xml">Releases feed</a>
+      <a href="{up}docs/blog/">Blog</a>
+      <a href="{up}blog.xml">Blog feed</a>
     </nav>
     <p>© 2026 Alessandro Crugnola · Lokyr and Sleip are under the MIT License.</p>
     <p>{extra}</p>
@@ -2298,6 +2457,110 @@ mod tests {
     }
 
     #[test]
+    fn a_post_of_the_blog_is_dated_of_its_name() {
+        assert_eq!(
+            blog_date(Path::new("docs/blog/2026-12-17-plugins.md")),
+            Some("2026-12-17")
+        );
+        // The index, a name of no date, a date of no slug, and a dated file
+        // of another folder are no post.
+        for document in [
+            "docs/blog/README.md",
+            "docs/blog/plugins.md",
+            "docs/blog/2026-12-17.md",
+            "docs/blog/2026-12-17-.md",
+            "docs/blog/2026-1-17-plugins.md",
+            "docs/releases/2026-12-17-plugins.md",
+            "docs/blog/images/2026-12-17-plugins.md",
+        ] {
+            assert_eq!(blog_date(Path::new(document)), None, "{document}");
+        }
+        assert_eq!(long_date("2026-12-17").as_deref(), Some("17 December 2026"));
+        assert_eq!(long_date("2027-01-03").as_deref(), Some("3 January 2027"));
+        assert_eq!(long_date("2027-13-03"), None);
+        assert_eq!(long_date("2027-00-03"), None);
+    }
+
+    #[test]
+    fn the_blog_s_feed_holds_each_post_the_newest_first() {
+        let documents = [
+            PathBuf::from("docs/blog/README.md"),
+            PathBuf::from("docs/blog/2026-12-17-plugins.md"),
+            PathBuf::from("docs/blog/2027-01-13-vt-core.md"),
+            PathBuf::from("docs/blog/notes.md"),
+            PathBuf::from("docs/x.md"),
+        ];
+        let texts = [
+            "# Blog\n".to_owned(),
+            "# Every feature is a plugin\n\nThe tab bar, the splits & the search are plugins, as [the reference](../plugins/reference.md) lists.\n".to_owned(),
+            "# A terminal core on crates.io\n\nLokyr's terminal core, its parser and its grid, is a crate of its own now.\n".to_owned(),
+            "# Notes\n".to_owned(),
+            "# X\n".to_owned(),
+        ];
+        let feed = blog_feed(&documents, &texts);
+        assert!(feed.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">"));
+        assert!(feed.contains("<id>https://lokyr.dev/blog.xml</id>"));
+        assert!(feed.contains("<updated>2027-01-13T00:00:00Z</updated>\n<entry>"));
+        let first = feed
+            .find("<title>A terminal core on crates.io</title>")
+            .unwrap();
+        let second = feed
+            .find("<title>Every feature is a plugin</title>")
+            .unwrap();
+        assert!(first < second);
+        assert!(feed.contains("<id>https://lokyr.dev/docs/blog/2026-12-17-plugins.html</id>"));
+        assert!(feed.contains("<published>2026-12-17T00:00:00Z</published>"));
+        assert!(
+            feed.contains("href=&quot;../plugins/reference.html&quot;"),
+            "{feed}"
+        );
+        assert!(feed.contains("the splits &amp;amp; the search"), "{feed}");
+        // The index and a post of no date are none.
+        assert!(!feed.contains("<title>Blog</title>") && !feed.contains("Notes"));
+        assert_eq!(feed.matches("<entry>").count(), 2);
+        // A blog of no post yet is a feed of no entry, of a date of its own.
+        let empty = blog_feed(&documents[..1], &texts[..1]);
+        assert!(!empty.contains("<entry>"));
+        assert!(empty.contains("<updated>2026-12-01T00:00:00Z</updated>"));
+    }
+
+    #[test]
+    fn a_post_of_the_blog_tells_its_date_and_author() {
+        let shown = page(
+            Path::new("docs/blog/2026-12-17-plugins.md"),
+            "# Every feature is a plugin\n\nThe tab bar, the splits and the search are plugins, on the same API as anyone's.\n",
+            &Settings::default(),
+            &HashMap::new(),
+            &Summary::default(),
+        );
+        assert!(shown.contains("</h1>\n<p class=\"byline\"><time datetime=\"2026-12-17\">17 December 2026</time> · Alessandro Crugnola</p>\n<p>The tab bar"), "{shown}");
+        assert!(shown.contains(r#"<a href="../../docs/blog/" aria-current="page">Blog</a>"#));
+        let posting = shown
+            .split("<script type=\"application/ld+json\">")
+            .find(|part| part.contains("BlogPosting"))
+            .unwrap();
+        let posting = &posting[..posting.find("</script>").unwrap()];
+        let posting: serde_json::Value = serde_json::from_str(posting).unwrap();
+        assert_eq!(posting["headline"], "Every feature is a plugin");
+        assert_eq!(posting["datePublished"], "2026-12-17");
+        assert_eq!(posting["author"]["name"], "Alessandro Crugnola");
+        assert_eq!(
+            posting["url"],
+            "https://lokyr.dev/docs/blog/2026-12-17-plugins.html"
+        );
+        // The blog's index is no post: no date, no posting.
+        let index = page(
+            Path::new("docs/blog/README.md"),
+            "# Blog\n\nHow Lokyr is made: its terminal core, its plugins and its features.\n",
+            &Settings::default(),
+            &HashMap::new(),
+            &Summary::default(),
+        );
+        assert!(!index.contains("byline") && !index.contains("BlogPosting"));
+        assert!(index.contains(r#"<link rel="alternate" type="application/atom+xml" title="Lokyr blog" href="../../blog.xml">"#));
+    }
+
+    #[test]
     fn the_releases_feed_holds_each_release_s_notes_the_newest_first() {
         let documents = [
             PathBuf::from("docs/releases/0.9.0.md"),
@@ -2441,6 +2704,10 @@ mod tests {
         assert_eq!(
             Section::of(Path::new("docs/bench/RELEASES.md")),
             Some(Section::Docs)
+        );
+        assert_eq!(
+            Section::of(Path::new("docs/blog/2026-12-17-plugins.md")),
+            Some(Section::Blog)
         );
         assert_eq!(Section::of(Path::new("CONTRIBUTING.md")), None);
         let missing = missing_page(&settings);
@@ -3067,6 +3334,7 @@ mod tests {
             "robots.txt",
             "llms.txt",
             "releases.xml",
+            "blog.xml",
             "404.html",
             "sitemap.xml",
             "docs/images/lokyr-htop.png",
