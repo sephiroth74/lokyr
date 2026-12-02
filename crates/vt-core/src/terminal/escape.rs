@@ -35,16 +35,12 @@ impl Terminal {
             // IND: down a row, as LF.
             ([], b'D') => {
                 self.moved();
-                self.note_line_end();
-                let fresh = self.index();
-                self.begin_line_text(fresh);
+                self.index_ending_line();
             }
             // NEL: to the start of the next row, indexing first as xterm
             // does, which matters right of the right margin.
             ([], b'E') => {
-                self.note_line_end();
-                let fresh = self.index();
-                self.begin_line_text(fresh);
+                self.index_ending_line();
                 self.carriage_return();
             }
             ([], b'H') => self.set_tab_stop(),

@@ -238,6 +238,8 @@ impl Terminal {
         let spaced = mark == Mark::Prompt && !kept_space && self.spaces_prompt();
         if spaced {
             self.moved();
+            // The blank row before the prompt is no line of text.
+            self.leave_line_text();
             if self.primary.cursor.x > 0 {
                 self.carriage_return();
                 self.index();
