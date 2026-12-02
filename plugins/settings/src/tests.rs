@@ -3758,3 +3758,15 @@ fn a_map_s_choices_and_switches_are_pop_up_buttons_and_switches_of_their_default
         ])))
     );
 }
+
+#[test]
+fn a_value_of_no_control_shows_as_the_config_writes_it() {
+    use std::collections::BTreeMap;
+    assert_eq!(shown(&Data::Map(BTreeMap::new())), "{}");
+    let icons = BTreeMap::from([("cargo".to_owned(), Data::Text("zap".to_owned()))]);
+    assert_eq!(shown(&Data::Map(icons)), "{ cargo = \"zap\" }");
+    assert_eq!(
+        shown(&Data::List(vec![Data::Integer(1), Data::Boolean(true)])),
+        "[1, true]"
+    );
+}

@@ -26,3 +26,4 @@ menu-float = Rendi flottante il pannello
 menu-leave-broadcast = Esci dalla trasmissione
 menu-join-broadcast = Unisciti alla trasmissione
 header-more = Altro
+icons-refused = Le icone di { $entries } non sono di Lokyr, quindi i loro programmi tengono la propria

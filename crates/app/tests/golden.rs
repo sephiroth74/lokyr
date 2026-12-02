@@ -1941,8 +1941,8 @@ fn panes_headers_draw_as_their_golden_images() {
 fn cards_headers_draw_as_their_golden_images() {
     use lokyr_splits::{CardTitle, HeaderTexts, card_header};
     let texts = HeaderTexts::default();
-    let title = |title: &str, folder: Option<&str>| CardTitle {
-        icon: "terminal".to_owned(),
+    let title = |icon: &str, title: &str, folder: Option<&str>| CardTitle {
+        icon: icon.to_owned(),
         title: title.to_owned(),
         folder: folder.map(str::to_owned),
     };
@@ -1958,22 +1958,27 @@ fn cards_headers_draw_as_their_golden_images() {
             .collect();
         node
     }
-    // The card that has the keyboard, of its buttons; another's; one of a
-    // title too long for its room, cut of an ellipsis; one of a folder
-    // alone.
+    // The card that has the keyboard, of its buttons, an agent's; another's,
+    // of its program's mark; one of a title too long for its room, cut of an
+    // ellipsis; one of a folder alone, a shell's.
     let root = Node::container(
         [
-            card_header(&title("Review the charts", Some("~/…/lokyr")), true, &texts),
-            card_header(&title("cargo test", Some("lokyr")), false, &texts),
+            card_header(
+                &title("sparkle", "Review the charts", Some("~/…/lokyr")),
+                true,
+                &texts,
+            ),
+            card_header(&title("rust", "cargo test", Some("lokyr")), false, &texts),
             card_header(
                 &title(
+                    "python",
                     "A title much too long for the room of its card's header",
                     Some("~/src"),
                 ),
                 true,
                 &texts,
             ),
-            card_header(&title("", Some("~")), false, &texts),
+            card_header(&title("terminal", "", Some("~")), false, &texts),
         ]
         .into_iter()
         .enumerate()
@@ -1992,6 +1997,31 @@ fn cards_headers_draw_as_their_golden_images() {
             check_tree("card-headers", &root, (dark, scale), |_| {
                 (None, None, None, None)
             });
+        }
+    }
+}
+
+/// Every icon of the host, sixteen a row, in the text's color.
+#[test]
+fn the_host_s_icons_draw_as_their_golden_images() {
+    let rows = view::ICONS
+        .chunks(16)
+        .map(|row| {
+            Node::container(row.iter().map(|&name| Node::icon(name)).collect()).layout(Box {
+                gap: 8.0,
+                ..Box::default()
+            })
+        })
+        .collect();
+    let root = Node::container(rows).layout(Box {
+        direction: Direction::Column,
+        gap: 8.0,
+        padding: Edges::all(8.0),
+        ..Box::default()
+    });
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_tree("icons", &root, (dark, scale), |_| (None, None, None, None));
         }
     }
 }

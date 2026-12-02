@@ -168,15 +168,20 @@ impl InterfaceFace {
 }
 
 /// The icons of the host, by their names, which a view tree's icon names:
-/// the codicons of Symbols Nerd Font, which the terminal's text takes too,
-/// drawn in the text's color.
+/// of Symbols Nerd Font, which the terminal's text takes too, the codicons,
+/// and the marks of programs and languages, as `rust`, `python` or `git`,
+/// of its devicons and a few of its other sets, each drawn in the text's
+/// color.
 const ICONS: &[(&str, char)] = &[
     ("add", '\u{ea60}'),
     ("arrow-down", '\u{ea9a}'),
     ("arrow-up", '\u{eaa1}'),
     ("bell", '\u{eaa2}'),
     ("bold", '\u{eaa3}'),
+    ("book", '\u{eaa4}'),
     ("browser", '\u{eaae}'),
+    ("bun", '\u{e76f}'),
+    ("c", '\u{e771}'),
     ("case-sensitive", '\u{eab1}'),
     ("check", '\u{eab2}'),
     ("chevron-down", '\u{eab4}'),
@@ -186,49 +191,99 @@ const ICONS: &[(&str, char)] = &[
     ("circle", '\u{eabc}'),
     ("circle-filled", '\u{ea71}'),
     ("clippy", '\u{eac0}'),
+    ("clojure", '\u{e768}'),
     ("close", '\u{ea76}'),
     ("cloud-download", '\u{eac2}'),
     ("coffee", '\u{ec15}'),
     ("copy", '\u{ebcc}'),
+    ("cplusplus", '\u{e7a3}'),
+    ("dart", '\u{e798}'),
+    ("database", '\u{eace}'),
     ("debug", '\u{ead8}'),
+    ("docker", '\u{e7b0}'),
+    ("dotnet", '\u{e77f}'),
     ("edit", '\u{ea73}'),
+    ("elixir", '\u{e7cd}'),
     ("ellipsis", '\u{ea7c}'),
+    ("emacs", '\u{e7cf}'),
+    ("erlang", '\u{e7b1}'),
     ("error", '\u{ea87}'),
     ("extensions", '\u{eae6}'),
     ("eye-closed", '\u{eae7}'),
     ("filter", '\u{eaf1}'),
+    ("flutter", '\u{e7dd}'),
     ("folder", '\u{ea83}'),
+    ("git", '\u{e702}'),
     ("git-branch", '\u{ec6f}'),
+    ("github", '\u{ea84}'),
+    ("gitlab", '\u{e7eb}'),
+    ("go", '\u{e627}'),
+    ("gradle", '\u{e7f2}'),
+    ("haskell", '\u{e777}'),
     ("history", '\u{ea82}'),
+    ("homebrew", '\u{e7fd}'),
     ("hubot", '\u{eb08}'),
     ("info", '\u{ea74}'),
+    ("java", '\u{e738}'),
+    ("javascript", '\u{e781}'),
+    ("julia", '\u{e80d}'),
     ("keyboard", '\u{ea65}'),
+    ("kotlin", '\u{e81b}'),
+    ("kubernetes", '\u{e81d}'),
     ("layout", '\u{ebeb}'),
     ("layout-panel", '\u{ebf2}'),
     ("lightbulb", '\u{ea61}'),
     ("link", '\u{eb15}'),
     ("lock", '\u{ea75}'),
+    ("lua", '\u{e826}'),
+    ("maven", '\u{e82c}'),
     ("megaphone", '\u{eb1e}'),
+    ("mongodb", '\u{e7a4}'),
+    ("mysql", '\u{e704}'),
+    ("nano", '\u{e838}'),
+    ("neovim", '\u{f36f}'),
+    ("nodejs", '\u{ed0d}'),
+    ("npm", '\u{e71e}'),
+    ("ocaml", '\u{e84e}'),
+    ("perl", '\u{e769}'),
+    ("php", '\u{e73d}'),
     ("pin", '\u{eb2b}'),
     ("pinned", '\u{eba0}'),
+    ("pnpm", '\u{e865}'),
+    ("postgresql", '\u{e76e}'),
     ("pulse", '\u{eb31}'),
+    ("python", '\u{e73c}'),
+    ("r", '\u{e881}'),
+    ("redis", '\u{e76d}'),
     ("regex", '\u{eb38}'),
+    ("remote", '\u{eb3a}'),
     ("replace", '\u{eb3d}'),
     ("rocket", '\u{eb44}'),
+    ("ruby", '\u{e739}'),
+    ("rust", '\u{e7a8}'),
+    ("scala", '\u{e737}'),
     ("screen-full", '\u{eb4c}'),
     ("search", '\u{ea6d}'),
     ("settings", '\u{eb51}'),
     ("sparkle", '\u{ec10}'),
     ("split-horizontal", '\u{eb56}'),
     ("split-vertical", '\u{eb57}'),
+    ("sqlite", '\u{e7c4}'),
+    ("swift", '\u{e755}'),
     ("symbol-color", '\u{eb5c}'),
     ("terminal", '\u{ea85}'),
+    ("terraform", '\u{e8bd}'),
     ("text-size", '\u{eb69}'),
+    ("tmux", '\u{e94c}'),
     ("trash", '\u{ea81}'),
+    ("typescript", '\u{e8ca}'),
+    ("vim", '\u{e62b}'),
     ("warning", '\u{ea6c}'),
     ("whole-word", '\u{eb7e}'),
     ("window", '\u{eb7f}'),
+    ("yarn", '\u{e8ec}'),
     ("zap", '\u{ea86}'),
+    ("zig", '\u{e8ef}'),
 ];
 
 /// The icons that the host draws of its own, as macOS 27's search field
@@ -262,6 +317,23 @@ mod tests {
         assert!(icons().eq(lokyr_plugin_sdk::view::ICONS));
     }
 
+    /// Each icon of the font is one that the binary's symbols' font draws,
+    /// not a box of the system's last resort.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_symbols_font_draws_every_icon() {
+        use lokyr_font_coretext::CoreText;
+        use lokyr_text_core::FontBackend;
+        let mut backend = CoreText::new();
+        let symbols = backend.symbols().expect("the symbols' font loads");
+        let missing: Vec<&str> = ICONS
+            .iter()
+            .filter(|(_, character)| backend.glyph(symbols, *character).is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        assert!(missing.is_empty(), "no glyph of {missing:?}");
+    }
+
     #[test]
     fn the_icons_are_named_in_order_and_found_by_their_names() {
         assert!(ICONS.windows(2).all(|pair| pair[0].0 < pair[1].0));
@@ -273,6 +345,10 @@ mod tests {
         assert_eq!(icon("coffee"), Some('\u{ec15}'));
         assert_eq!(icon("eye-closed"), Some('\u{eae7}'));
         assert_eq!(icon("pulse"), Some('\u{eb31}'));
+        // The marks of programs, of the devicons.
+        assert_eq!(icon("rust"), Some('\u{e7a8}'));
+        assert_eq!(icon("python"), Some('\u{e73c}'));
+        assert_eq!(icon("neovim"), Some('\u{f36f}'));
         assert_eq!(icon("Terminal"), None);
         assert_eq!(icon(""), None);
         assert_eq!(icons().count(), ICONS.len() + DRAWN.len());

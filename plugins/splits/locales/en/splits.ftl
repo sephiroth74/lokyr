@@ -33,3 +33,6 @@ menu-join-broadcast = Join Broadcast
 # The tooltip and VoiceOver's label of a card's header's button that opens
 # its More menu.
 header-more = More
+# The notice of the entries of `[plugins.splits] icons` whose icon Lokyr
+# has not, `program = "icon"` each, in backticks, parted by commas.
+icons-refused = The icons of { $entries } aren't Lokyr's, so their programs keep their own

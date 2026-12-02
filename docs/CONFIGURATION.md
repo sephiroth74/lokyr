@@ -234,6 +234,7 @@ reopen-seconds = 10                  # 0 to 86400: seconds a closed tab stays re
 
 [plugins.splits]
 look = "cards"                       # cards | plain: each pane a card, or edge to edge
+icons = { lazydocker = "kubernetes" }   # a program's name, and its icon in the cards' headers
 dim-inactive = 0.15                  # 0 to 1: how much the panes without the keyboard fade
 pane-titles = false                  # true | false: each pane's title across its top
 focus-follows-mouse = false          # true | false: the keyboard goes to the pane under the pointer
@@ -2144,7 +2145,7 @@ The panes of the built-in plugin `lokyr/splits`: how the panes of a tab of more 
 
 ### `look`
 
-<sub>Platforms: macOS</sub>
+<sub>Platforms: macOS · not released yet</sub>
 
 How the panes of a tab of more than one show.
 
@@ -2155,6 +2156,31 @@ How the panes of a tab of more than one show.
 - `cards` shows each pane as a card of rounded corners, the window's background between the cards and round them, the card of the pane that has the keyboard standing out; the gap between two cards is the divider that a drag moves.
 - `plain` shows the panes edge to edge, a line between two, which a drag moves, and their titles where `pane-titles` asks for them.
 - A tab of one pane, and a zoomed pane, fill the window either way.
+- It applies at once, as you save the file.
+
+### `icons`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+<sub>Applies when `look` is `"cards"`</sub>
+
+The icons of programs of your own in the cards' headers, over Lokyr's: each entry a program's name, as it runs, and one of Lokyr's icons.
+
+| Values | Default |
+|---|---|
+| a table of programs' names and icons | none |
+
+```toml
+[plugins.splits.icons]
+lazydocker = "kubernetes"
+just = "zap"
+```
+
+- A card's header shows the icon of the program in its pane's foreground: yours, of this table, or Lokyr's own, as `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker` of `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, and `book` of `less` and `man`; `sparkle` of an AI agent of [`[agents] programs`](#agents), whatever program runs it; and `terminal` of a shell and of any other program.
+- A program's name is in any case, and a version after it is left out: `python3.12` takes `python`'s icon.
+- An AI agent takes the icon of its own name, as `claude = "hubot"`, before the one of the program that runs it.
+- Lokyr's icons are `add`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copy`, `cplusplus`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `git`, `git-branch`, `github`, `gitlab`, `go`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `yarn`, `zap`, `zig`.
+- An entry of an icon that isn't Lokyr's is left out, its program keeping its own icon, and a notice reports it; the others hold.
 - It applies at once, as you save the file.
 
 ### `dim-inactive`
@@ -2466,7 +2492,7 @@ How the header of the block whose output the pane's top shows looks.
 
 ### `header-while-running`
 
-<sub>Platforms: macOS</sub>
+<sub>Platforms: macOS · not released yet</sub>
 
 <sub>Applies when `header` is `"rows"`</sub>
 

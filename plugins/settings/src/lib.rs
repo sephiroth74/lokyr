@@ -4211,7 +4211,8 @@ fn platform(name: &str) -> &str {
     }
 }
 
-/// `value` as the config writes it: a text in quotes, a list in brackets.
+/// `value` as the config writes it: a text in quotes, a list in brackets,
+/// a table in braces, `{}` of none.
 fn shown(value: &Data) -> String {
     match value {
         Data::Nil => String::new(),
@@ -4229,6 +4230,7 @@ fn shown(value: &Data) -> String {
             let items: Vec<String> = items.iter().map(shown).collect();
             format!("[{}]", items.join(", "))
         }
+        Data::Map(map) if map.is_empty() => "{}".to_owned(),
         Data::Map(map) => {
             let entries: Vec<String> = map
                 .iter()

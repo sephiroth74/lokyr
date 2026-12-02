@@ -614,6 +614,20 @@ fn each_pane_of_a_tab_of_splits_shows_its_title_while_the_config_asks() {
 }
 
 /// A click on the node of `key` of `view`.
+/// An AI agent of `name` that works in `pane`, of the tab of the tests.
+fn agent(pane: PaneId, name: &str) -> lokyr_plugin_sdk::host::AgentInfo {
+    lokyr_plugin_sdk::host::AgentInfo {
+        pane,
+        tab: TAB,
+        window: lokyr_plugin_sdk::host::WindowId(1),
+        name: name.to_owned(),
+        state: None,
+        message: None,
+        kind: None,
+        since: 0,
+    }
+}
+
 fn click(view: lokyr_plugin_sdk::ui::ViewId, key: &str) -> UiEvent {
     UiEvent {
         view,
@@ -635,18 +649,19 @@ fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
     pane.program = Some("claude".to_owned());
     pane.directory = Some("/Users/me/src/rust/lokyr".to_owned());
     host.pane(second).program = Some("cargo".to_owned());
+    host.set_agents(vec![agent(first, "claude")]);
     let header = |host: &mut FakeHost, plugin: &mut Splits, pane| {
         host.render(plugin, &ViewId::PaneHeader(pane))
     };
     let texts = HeaderTexts::default();
-    // The first's title of its program's, its folder shortened, of no
-    // buttons as the third has the keyboard; the second's of its program's
-    // name, of no folder.
+    // The first's title of its program's, its folder shortened, its icon an
+    // agent's, of no buttons as the third has the keyboard; the second's of
+    // its program's name and icon, of no folder.
     assert_eq!(
         header(&mut host, &mut plugin, first),
         Some(card_header(
             &CardTitle {
-                icon: "terminal".to_owned(),
+                icon: "sparkle".to_owned(),
                 title: "Review the charts".to_owned(),
                 folder: Some("~/…/lokyr".to_owned()),
             },
@@ -655,7 +670,7 @@ fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
         ))
     );
     let second_title = CardTitle {
-        icon: "terminal".to_owned(),
+        icon: "rust".to_owned(),
         title: "cargo".to_owned(),
         folder: None,
     };
@@ -700,6 +715,62 @@ fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
     let (mut zoomed, mut plugin, [first, ..]) = three();
     run(&mut zoomed, &mut plugin, ZOOM, Args::new());
     assert_eq!(header(&mut zoomed, &mut plugin, first), None);
+}
+
+#[test]
+fn each_card_shows_its_program_s_icon_the_config_s_own_first_and_tells_one_not_lokyr_s() {
+    use lokyr_plugin_sdk::host::NoticeLevel;
+    use lokyr_plugin_sdk::ui::ViewId;
+    let (mut host, mut plugin, [first, second, third]) = three();
+    host.pane(first).program = Some("cargo".to_owned());
+    host.pane(second).program = Some("python3.12".to_owned());
+    host.pane(third).program = Some("-zsh".to_owned());
+    let icon = |host: &mut FakeHost, plugin: &mut Splits, pane| {
+        let header = host.render(plugin, &ViewId::PaneHeader(pane)).unwrap();
+        match &header.children[0].children[0].kind {
+            NodeKind::Icon(name) => name.clone(),
+            other => panic!("an icon first, not {other:?}"),
+        }
+    };
+    // Lokyr's own, of the program's name, its version left out; a shell's
+    // the terminal's.
+    assert_eq!(icon(&mut host, &mut plugin, first), "rust");
+    assert_eq!(icon(&mut host, &mut plugin, second), "python");
+    assert_eq!(icon(&mut host, &mut plugin, third), "terminal");
+    // The config's, before Lokyr's, of any case; an entry of an icon that
+    // the host has not left out alone, and told once.
+    let icons = config(&[
+        ("Cargo", Data::Text("zap".to_owned())),
+        ("zsh", Data::Text("crab".to_owned())),
+    ]);
+    host.set_config(config(&[("icons", icons.clone())]));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(icon(&mut host, &mut plugin, first), "zap");
+    assert_eq!(icon(&mut host, &mut plugin, third), "terminal");
+    let notices = host.notices().to_vec();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].level, NoticeLevel::Warning);
+    assert_eq!(
+        notices[0].text,
+        "The icons of `zsh = \"crab\"` aren't Lokyr's, so their programs keep their own"
+    );
+    // Not again as the config changes and keeps it, a second later.
+    host.advance(std::time::Duration::from_secs(2));
+    host.set_config(config(&[
+        ("icons", icons),
+        ("dim-inactive", Data::Number(0.2)),
+    ]));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(host.notices().len(), 1);
+    // An agent's, of its own name's entry, before the sparkle.
+    host.set_agents(vec![agent(second, "claude"), agent(third, "codex")]);
+    host.set_config(config(&[(
+        "icons",
+        config(&[("claude", Data::Text("hubot".to_owned()))]),
+    )]));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(icon(&mut host, &mut plugin, second), "hubot");
+    assert_eq!(icon(&mut host, &mut plugin, third), "sparkle");
 }
 
 #[test]
@@ -832,7 +903,13 @@ fn the_guide_tells_every_key_of_the_schema_in_its_example_and_its_section() {
         .collect();
     assert_eq!(
         keys,
-        ["look", "dim-inactive", "pane-titles", "focus-follows-mouse"]
+        [
+            "look",
+            "icons",
+            "dim-inactive",
+            "pane-titles",
+            "focus-follows-mouse"
+        ]
     );
     let example = guide
         .split_once("\n[plugins.splits]\n")
@@ -856,6 +933,21 @@ fn the_guide_tells_every_key_of_the_schema_in_its_example_and_its_section() {
         assert!(
             section.contains(&format!("\n### `{key}`\n")),
             "`{key}` in the section"
+        );
+    }
+}
+
+#[test]
+fn the_guide_of_icons_names_every_icon_of_the_host() {
+    let schema = include_str!("../splits.schema.json");
+    let guide = schema
+        .lines()
+        .find(|line| line.contains("The icons of programs of your own in the cards' headers, over Lokyr's: each entry a program's name, as it runs"))
+        .expect("the guide of `icons`");
+    for icon in lokyr_plugin_sdk::view::ICONS {
+        assert!(
+            guide.contains(&format!("`{icon}`")),
+            "`{icon}` in the guide"
         );
     }
 }

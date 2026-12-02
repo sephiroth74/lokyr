@@ -16,14 +16,15 @@
 #![forbid(unsafe_code)]
 
 mod geometry;
+mod icons;
 
 use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
 };
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
-    BroadcastTo, Direction as Lie, Edge, MenuItem, MenuPlace, PaneId, PaneLabel, PaneLook, Side,
-    TabInfo,
+    BroadcastTo, Direction as Lie, Edge, LONGEST_NOTICE, MenuItem, MenuPlace, NoticeLevel, PaneId,
+    PaneLabel, PaneLook, Side, TabInfo,
 };
 use lokyr_plugin_sdk::message::{Data, Event};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
@@ -34,6 +35,7 @@ use lokyr_plugin_sdk::view::{
 };
 
 use crate::geometry::{Towards, rects};
+pub use crate::icons::Icons;
 
 lokyr_plugin_sdk::export_plugin!(Splits);
 
@@ -242,12 +244,16 @@ const BUTTON: f32 = 22.0;
 /// the card's top.
 const HEADER_HEIGHT: f32 = 26.0;
 
-/// The plugin of the splits: its config, the panes' headers that it
-/// rendered, each of its last tree, which it renders again as their trees
-/// change, and the pane whose More menu shows; the layouts are the host's.
+/// The plugin of the splits: its config, the icons of its programs, the
+/// notice that told its icons that the host has not, the panes' headers
+/// that it rendered, each of its last tree, which it renders again as
+/// their trees change, and the pane whose More menu shows; the layouts are
+/// the host's.
 #[derive(Debug, Default)]
 pub struct Splits {
     settings: Settings,
+    icons: Icons,
+    told: Option<String>,
     headers: Vec<(PaneId, Option<Node>)>,
     menu: Option<PaneId>,
 }
@@ -556,9 +562,18 @@ fn act(cx: &mut Cx<'_>, tab: &TabInfo, pane: PaneId, name: &str, args: &Args) ->
 
 impl Splits {
     /// Takes its section of the config, and gives the host the panes'
-    /// look, their fade and the keyboard's following the pointer.
+    /// look, their fade and the keyboard's following the pointer; tells
+    /// the icons of the config that the host has not, once.
     fn configure(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
-        self.settings = Settings::of(&cx.config()?);
+        let config = cx.config()?;
+        self.settings = Settings::of(&config);
+        let icons = match &config {
+            Data::Map(config) => config.get("icons"),
+            _ => None,
+        };
+        let (icons, refused) = Icons::of(icons);
+        self.icons = icons;
+        self.tell_refused(cx, &refused);
         cx.set_pane_look(self.settings.look)?;
         cx.set_inactive_dim(self.settings.dim)?;
         cx.set_focus_follows_mouse(self.settings.follows)
@@ -586,11 +601,52 @@ impl Splits {
             return Some(title_header(&title, focused));
         }
         let label = cx.pane_label(pane).unwrap_or_default();
+        let agents = cx.agents().unwrap_or_default();
+        let agent = agents.iter().find(|agent| agent.pane == pane);
+        let icon = self.icons.of_program(
+            label.program.as_deref(),
+            agent.map(|agent| agent.name.as_str()),
+        );
         Some(card_header(
-            &CardTitle::of(&label),
+            &CardTitle::of(&label, icon),
             focused,
             &header_texts(cx),
         ))
+    }
+
+    /// Tells the entries of `[plugins.splits] icons` whose icon the host
+    /// has not, `refused`, in a notice, unless the last told them; one
+    /// that the host did not take, as it came too soon after another, is
+    /// told at the next change.
+    fn tell_refused(&mut self, cx: &mut Cx<'_>, refused: &[String]) {
+        let told = (!refused.is_empty()).then(|| {
+            let entries = refused
+                .iter()
+                .map(|entry| format!("`{entry}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let text = cx
+                .message("icons-refused", &[("entries", Data::Text(entries.clone()))])
+                .ok()
+                .filter(|text| !text.is_empty() && text != "icons-refused")
+                .unwrap_or_else(|| {
+                    format!(
+                        "The icons of {entries} aren't Lokyr's, so their programs keep their own"
+                    )
+                });
+            notice_text(&text)
+        });
+        if told == self.told {
+            return;
+        }
+        match &told {
+            Some(text) => {
+                if cx.notify(text, NoticeLevel::Warning, None).is_ok() {
+                    self.told = told;
+                }
+            }
+            None => self.told = None,
+        }
     }
 
     /// The More menu of the pane whose card's button opened it: its other
@@ -714,6 +770,23 @@ fn more(cx: &mut Cx<'_>, pane: PaneId, key: &str) -> Result<(), Error> {
     }
 }
 
+/// `text` as a notice shows it: each control character, and each that
+/// hides the text around it, a space, the spaces of a run one, and cut to
+/// the longest notice.
+fn notice_text(text: &str) -> String {
+    let words = text
+        .split(|c: char| {
+            c.is_whitespace() || c.is_control() || lokyr_plugin_sdk::text::is_hidden(c)
+        })
+        .filter(|word| !word.is_empty());
+    let mut shown = words.collect::<Vec<_>>().join(" ");
+    if shown.chars().count() > LONGEST_NOTICE {
+        shown = shown.chars().take(LONGEST_NOTICE - 1).collect();
+        shown.push('…');
+    }
+    shown
+}
+
 /// The text of the message `name` of the catalogs, or `english` where they
 /// lack it.
 fn text(cx: &mut Cx<'_>, name: &str, english: &str) -> String {
@@ -771,8 +844,9 @@ pub struct CardTitle {
 }
 
 impl CardTitle {
-    /// What a card's header shows of the pane of `label`.
-    pub fn of(label: &PaneLabel) -> Self {
+    /// What a card's header shows of the pane of `label`, its program's
+    /// icon `icon`.
+    pub fn of(label: &PaneLabel, icon: &str) -> Self {
         let title = label
             .title
             .clone()
@@ -780,7 +854,7 @@ impl CardTitle {
             .or_else(|| label.program.clone())
             .unwrap_or_default();
         Self {
-            icon: "terminal".to_owned(),
+            icon: icon.to_owned(),
             title,
             folder: label.folder.as_deref().map(short_folder),
         }

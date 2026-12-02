@@ -2091,6 +2091,11 @@ mod tests {
         // The indeterminate bar's sweep shows, its section scrolled into
         // view; a menu over it leaves it out.
         let tokens = &Theme::builtin().light.tokens;
+        // From the page's top, which the note's scroll left above the view.
+        let page = view.main.tree.by_key(&"page".into()).unwrap();
+        let scrolled = view.main.layout.scrolled(page);
+        view.main.layout.scroll_by(&view.main.tree, page, -scrolled);
+        view.lay_out(&mut Fixed, (ROOM.0, Some(ROOM.1)));
         middle(&mut view, "less");
         let before = view.sweeps(tokens, Instant::now());
         let sweep = *before
