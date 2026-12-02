@@ -26,6 +26,7 @@ use crate::{Error, Exit, Options, Program, Size};
 ///
 /// Dropping it hangs the program up, as closing a terminal does, with
 /// SIGHUP to the program and to the terminal's foreground process group,
+/// the program's own too, and to the shell that `login` starts after it,
 /// and ends the reads and writes of its readers and writers, so that the
 /// terminal closes once they drop, even for a program that ignores SIGHUP;
 /// a thread then waits for the program to go, so that it leaves no zombie
@@ -860,24 +861,87 @@ impl Drop for Pty {
         }
         // SAFETY: `getpgrp` only reads this process's group.
         let own = unsafe { libc::getpgrp() } as u32;
-        // A job in the foreground, not the program, nor this process's own
-        // group, which a mistaken id would hang up.
-        let group = self
+        let program = child.id();
+        // The terminal's foreground: a job's own group, or the program's,
+        // which also holds what the program runs without job control, such
+        // as `login`'s shell as it starts or a popup's command; never this
+        // process's own group, which a mistaken id would hang up.
+        let foreground = self
             .foreground_process_group()
-            .filter(|&group| group != child.id() && group != own);
+            .filter(|&group| group != own);
         // SAFETY: sending SIGHUP touches no memory. The program has not
-        // been waited for, so its id is still its own.
+        // been waited for, so its id, and its group's, are still its own.
         unsafe {
-            libc::kill(child.id() as libc::pid_t, libc::SIGHUP);
-            if let Some(group) = group {
-                libc::kill(-(group as libc::pid_t), libc::SIGHUP);
+            match foreground {
+                // The program's own group, the program in it: one signal
+                // each.
+                Some(group) if group == program => {
+                    libc::kill(-(group as libc::pid_t), libc::SIGHUP);
+                }
+                Some(job) => {
+                    libc::kill(program as libc::pid_t, libc::SIGHUP);
+                    libc::kill(-(job as libc::pid_t), libc::SIGHUP);
+                }
+                None => {
+                    libc::kill(program as libc::pid_t, libc::SIGHUP);
+                }
             }
         }
+        // `login`, which runs as root, takes the hang-up as it starts and
+        // goes on to start the shell, whose start would then wait to open
+        // the closed terminal until a signal comes.
+        let starting = (self.login && foreground == Some(program))
+            .then(|| self.tty.clone())
+            .filter(|tty| !past_login(tty, program));
         // Without a thread, the program stays a zombie until the app ends.
         let _ = std::thread::Builder::new()
             .name("pty-wait".into())
-            .spawn(move || child.wait());
+            .spawn(move || {
+                if let Some(tty) = starting {
+                    hang_up_its_shell(&mut child, &tty);
+                }
+                child.wait()
+            });
     }
+}
+
+/// How long a dropped terminal's `login` is looked at for the shell that
+/// it starts, at most.
+const HANG_UP_WITHIN: Duration = Duration::from_secs(5);
+
+/// How often `login` is looked at meanwhile.
+const HANG_UP_EVERY: Duration = Duration::from_millis(20);
+
+/// Hangs up, once, the shell that `login`, `child`, starts in its group
+/// after the terminal `tty` closed, as it comes, until `login` ends, for
+/// [`HANG_UP_WITHIN`] at most. Its process takes no hang-up before it runs
+/// the shell, while `login` keeps SIGHUP ignored; one signal after, as a
+/// terminal's close sends.
+fn hang_up_its_shell(child: &mut Child, tty: &Path) {
+    let program = child.id();
+    let start = Instant::now();
+    loop {
+        std::thread::sleep(HANG_UP_EVERY);
+        if start.elapsed() >= HANG_UP_WITHIN || !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        if past_login(tty, program) {
+            // SAFETY: sending SIGHUP touches no memory. `login`, which
+            // leads the group, has not been waited for, so the group's id
+            // is still its own.
+            unsafe { libc::kill(-(program as libc::pid_t), libc::SIGHUP) };
+            return;
+        }
+    }
+}
+
+/// Whether `login`, the process `program` of the terminal `tty`, runs its
+/// shell: a process of its group but itself that runs another program than
+/// `login`'s own.
+fn past_login(tty: &Path, program: u32) -> bool {
+    terminal_processes(tty)
+        .iter()
+        .any(|process| process.group == program && process.id != program && process.name != "login")
 }
 
 /// How a process that `status` describes ended.
