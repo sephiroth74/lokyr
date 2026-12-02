@@ -1058,7 +1058,13 @@ impl Matching {
         }
         let mut found = Vec::new();
         let mut texts = Vec::new();
-        let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&self.shared.matched).len());
+        let (room, mut shares) = {
+            let matched = lock(&self.shared.matched);
+            (
+                MOST_TRIGGER_MATCHES.saturating_sub(matched.len()),
+                Shares::of(&triggers, &matched),
+            )
+        };
         // The rows matched under the terminal's lock, each line once a
         // take, within a time's budget, as the I/O thread holds the lock
         // that the frames wait for.
@@ -1085,15 +1091,20 @@ impl Matching {
             }
             let matches = lokyr_search::match_lines(screen.rows, first..first + 1, &triggers, left);
             let place = |(row, col): (usize, u16)| (col, screen.number(row));
-            found.extend(matches.into_iter().map(|matched| TriggerMatch {
-                trigger: matched.trigger,
-                epoch: screen.rows.epoch(),
-                alternate,
-                start: place(matched.start),
-                end: place(matched.end),
-                groups: matched.groups,
-                line: matched.line,
-            }));
+            found.extend(
+                matches
+                    .into_iter()
+                    .filter(|matched| shares.keep(matched.trigger))
+                    .map(|matched| TriggerMatch {
+                        trigger: matched.trigger,
+                        epoch: screen.rows.epoch(),
+                        alternate,
+                        start: place(matched.start),
+                        end: place(matched.end),
+                        groups: matched.groups,
+                        line: matched.line,
+                    }),
+            );
         }
         if !texts.is_empty() {
             self.hand_on(Batch {
@@ -1151,7 +1162,13 @@ fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
         if shared.triggers_changed.load(Ordering::Acquire) != batch.generation {
             continue;
         }
-        let room = MOST_TRIGGER_MATCHES.saturating_sub(lock(&shared.matched).len());
+        let (room, mut shares) = {
+            let matched = lock(&shared.matched);
+            (
+                MOST_TRIGGER_MATCHES.saturating_sub(matched.len()),
+                Shares::of(&batch.triggers, &matched),
+            )
+        };
         let mut found = Vec::new();
         for end in &batch.ends {
             let &LineEnd::Text {
@@ -1172,18 +1189,66 @@ fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
                 lokyr_search::match_text(&batch.text[text.clone()], cols, &batch.triggers, left);
             // A line's rows fewer than an `i64` holds.
             let place = |(row, col): (usize, u16)| (col, first.saturating_add(row as i64));
-            found.extend(matches.into_iter().map(|matched| TriggerMatch {
-                trigger: matched.trigger,
-                epoch,
-                alternate,
-                start: place(matched.start),
-                end: place(matched.end),
-                groups: matched.groups,
-                line: matched.line,
-            }));
+            found.extend(
+                matches
+                    .into_iter()
+                    .filter(|matched| shares.keep(matched.trigger))
+                    .map(|matched| TriggerMatch {
+                        trigger: matched.trigger,
+                        epoch,
+                        alternate,
+                        start: place(matched.start),
+                        end: place(matched.end),
+                        groups: matched.groups,
+                        line: matched.line,
+                    }),
+            );
         }
         if deliver(shared, batch.generation, found) {
             shared.changed(true);
+        }
+    }
+}
+
+/// The matches that each trigger has room for, of the room of
+/// [`MOST_TRIGGER_MATCHES`] shared out among them, so that one trigger's
+/// flood, as a highlight of every line of a log, leaves room for another's
+/// match, as a notification's of its errors.
+struct Shares {
+    /// The matches of each trigger, by its index, that wait already or
+    /// were kept.
+    counts: Vec<usize>,
+    /// The most of each trigger.
+    share: usize,
+}
+
+impl Shares {
+    /// The least share of a trigger, of many.
+    const LEAST: usize = 16;
+
+    /// The shares of `triggers`, of the matches that wait, `waiting`.
+    fn of(triggers: &Triggers, waiting: &[TriggerMatch]) -> Self {
+        let mut counts = vec![0; triggers.len()];
+        for matched in waiting {
+            if let Some(count) = counts.get_mut(matched.trigger) {
+                *count += 1;
+            }
+        }
+        Self {
+            counts,
+            share: (MOST_TRIGGER_MATCHES / triggers.len().max(1)).max(Self::LEAST),
+        }
+    }
+
+    /// Whether a match of the trigger `trigger` has room, which it then
+    /// takes.
+    fn keep(&mut self, trigger: usize) -> bool {
+        match self.counts.get_mut(trigger) {
+            Some(count) if *count < self.share => {
+                *count += 1;
+                true
+            }
+            _ => false,
         }
     }
 }

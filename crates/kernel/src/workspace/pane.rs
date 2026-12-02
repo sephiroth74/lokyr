@@ -1243,6 +1243,49 @@ impl Pane {
         })
     }
 
+    /// Draws each of `matches`, a decoration's id, a trigger's match and
+    /// its look, as [`Pane::decorate_match`] does, under one lock of the
+    /// terminal, and takes the decorations `gone` away; whether each took.
+    pub fn decorate_matches(
+        &self,
+        matches: &[(u64, &TriggerMatch, Look)],
+        gone: &[u64],
+    ) -> Vec<bool> {
+        let Some(session) = &self.session else {
+            return vec![false; matches.len()];
+        };
+        let mut terminal = session.lock();
+        for &id in gone {
+            terminal.undecorate(id);
+        }
+        matches
+            .iter()
+            .map(|&(id, matched, look)| {
+                matched_here(&terminal, matched)
+                    && terminal.decorate(id, matched.start, matched.end, look)
+            })
+            .collect()
+    }
+
+    /// Lays each of `marks`, a mark's id, a trigger's match and its color,
+    /// as [`Pane::mark_match`] does, under one lock of the terminal, and
+    /// takes the marks `gone` away; whether each took.
+    pub fn mark_matches(&self, marks: &[(u64, &TriggerMatch, Rgb)], gone: &[u64]) -> Vec<bool> {
+        let Some(session) = &self.session else {
+            return vec![false; marks.len()];
+        };
+        let mut terminal = session.lock();
+        for &id in gone {
+            terminal.unmark_gutter(id);
+        }
+        marks
+            .iter()
+            .map(|&(id, matched, color)| {
+                matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+            })
+            .collect()
+    }
+
     /// Takes the decoration `id` away, as [`Terminal::undecorate`] does.
     pub fn undecorate(&self, id: u64) {
         if let Some(session) = &self.session {

@@ -1179,6 +1179,18 @@ fn the_triggers_queue_of_a_matcher_that_lags_stays_bounded() {
 }
 
 #[test]
+fn a_trigger_s_flood_leaves_room_for_another_s_match() {
+    // Thousands of lines that one trigger matches in a burst, and one of
+    // the other's among them: the other's match comes, each trigger kept
+    // to its share of the room.
+    let script = r#"awk 'BEGIN { for (i = 0; i < 3000; i++) { printf "info %d\n", i; if (i == 2500) printf "error here\n" } }'; printf 'end\n'; sleep 5"#;
+    let session = triggered(script, 80, triggers(&["info", "error"]));
+    let found = matched_by(&session, "end");
+    let errors = found.iter().filter(|found| found.trigger == 1).count();
+    assert_eq!(errors, 1, "{} matches", found.len());
+}
+
+#[test]
 fn lines_of_no_match_and_a_session_of_no_trigger_match_nothing() {
     let script = r"printf 'nothing\nhere\n'; printf 'end\n'; sleep 5";
     let session = triggered(script, 80, triggers(&["error"]));
