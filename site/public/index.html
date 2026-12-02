@@ -21,6 +21,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Lokyr releases" href="releases.xml">
+<link rel="alternate" type="application/atom+xml" title="Lokyr blog" href="blog.xml">
 <!-- What the search engines read of Lokyr. Its version and release notes
      are the latest release's, as the updates' feed tells them; a test of the
      site checks them against site/public/appcast.xml. -->
@@ -36,7 +37,7 @@
       "url": "https://lokyr.dev/",
       "image": "https://lokyr.dev/og.png",
       "screenshot": [
-        { "@type": "ImageObject", "url": "https://lokyr.dev/docs/images/screens/floating-panes-2448.webp", "width": 2448, "height": 1540, "caption": "A Lokyr window of two panes, Rust source shown by bat and a system monitor, and a floating pane of lazygit over both, with its title and a close button at its top." },
+        { "@type": "ImageObject", "url": "https://lokyr.dev/docs/images/screens/floating-panes-2448.webp", "width": 2448, "height": 1540, "caption": "A Lokyr window of three panes as cards, Rust source in nvim, a cargo build and a system monitor, and a popup of lazygit over them, each card's header showing its program's icon, its title and its folder." },
         { "@type": "ImageObject", "url": "https://lokyr.dev/docs/images/screens/command-palette-2448.webp", "width": 2448, "height": 1540, "caption": "Lokyr's command palette open over a file listing." },
         { "@type": "ImageObject", "url": "https://lokyr.dev/docs/images/screens/search-2448.webp", "width": 2448, "height": 1540, "caption": "Lokyr's find bar searching a build's output, its filter showing only the matching lines." },
         { "@type": "ImageObject", "url": "https://lokyr.dev/docs/images/screens/plugins-2448.webp", "width": 2448, "height": 1540, "caption": "sleip searching the registry's plugins in a Lokyr window, then installing one." }
@@ -45,8 +46,8 @@
       "applicationSubCategory": "Terminal emulator",
       "operatingSystem": "macOS 26 or later",
       "processorRequirements": "Apple Silicon",
-      "softwareVersion": "1.6.2",
-      "releaseNotes": "https://lokyr.dev/docs/releases/1.6.2.html",
+      "softwareVersion": "1.7.0",
+      "releaseNotes": "https://lokyr.dev/docs/releases/1.7.0.html",
       "downloadUrl": "https://github.com/sephiroth74/lokyr/releases/latest",
       "installUrl": "https://lokyr.dev/#install",
       "license": "https://opensource.org/licenses/MIT",
@@ -797,8 +798,9 @@
     <a href="#install">Install</a>
     <a href="docs/">Docs</a>
     <a href="docs/plugins/">Plugins</a>
+    <a href="docs/blog/">Blog</a>
     <a href="search.html">Search</a>
-    <a class="pill" href="docs/releases/1.6.2.html"><span class="dot" aria-hidden="true"></span>1.6.2 is out</a>
+    <a class="pill" href="docs/releases/1.7.0.html"><span class="dot" aria-hidden="true"></span>1.7.0 is out</a>
   </nav>
 </div>
 </header>
@@ -906,7 +908,7 @@
   <section class="wrap" aria-labelledby="in-use">
     <p class="eyebrow">In use</p>
     <h2 id="in-use">Splits, floating panes and a palette, in a native window.</h2>
-    <a class="shot" href="docs/screenshots.html#floating-panes"><img src="docs/images/screens/floating-panes-1224.webp" srcset="docs/images/screens/floating-panes-1224.webp 1224w, docs/images/screens/floating-panes-2448.webp 2448w" sizes="(max-width: 1128px) calc(100vw - 48px), 1080px" width="1224" height="770" loading="lazy" decoding="async" alt="A Lokyr window of two panes, Rust source shown by bat and a system monitor, and a floating pane of lazygit over both, with its title and a close button at its top."></a>
+    <a class="shot" href="docs/screenshots.html#floating-panes"><img src="docs/images/screens/floating-panes-1224.webp" srcset="docs/images/screens/floating-panes-1224.webp 1224w, docs/images/screens/floating-panes-2448.webp 2448w" sizes="(max-width: 1128px) calc(100vw - 48px), 1080px" width="1224" height="770" loading="lazy" decoding="async" alt="A Lokyr window of three panes as cards, Rust source in nvim, a cargo build and a system monitor, and a popup of lazygit over them, each card's header showing its program's icon, its title and its folder."></a>
     <ul class="shots">
       <li><a href="docs/screenshots.html#the-command-palette"><img src="docs/images/screens/command-palette-1224.webp" srcset="docs/images/screens/command-palette-1224.webp 1224w, docs/images/screens/command-palette-2448.webp 2448w" sizes="(max-width: 900px) calc(100vw - 48px), 350px" width="1224" height="770" loading="lazy" decoding="async" alt="Lokyr's command palette open over a file listing."></a></li>
       <li><a href="docs/screenshots.html#find-and-its-filter"><img src="docs/images/screens/search-1224.webp" srcset="docs/images/screens/search-1224.webp 1224w, docs/images/screens/search-2448.webp 2448w" sizes="(max-width: 900px) calc(100vw - 48px), 350px" width="1224" height="770" loading="lazy" decoding="async" alt="Lokyr's find bar searching a build's output, its filter showing only the matching lines."></a></li>
@@ -921,13 +923,13 @@
     <dl class="numbers">
       <div>
         <dt>Startup</dt>
-        <dd>315<small>ms</small></dd>
+        <dd>340<small>ms</small></dd>
         <dd>from the launch to the window</dd>
       </div>
       <div>
         <dt>Memory</dt>
-        <dd>29<small>MB</small></dd>
-        <dd>at rest, without the GPU’s</dd>
+        <dd>31<small>MiB</small></dd>
+        <dd>at rest with its shell, without the GPU’s</dd>
       </div>
       <div>
         <dt>Wakeups</dt>
@@ -936,17 +938,17 @@
       </div>
       <div>
         <dt>Throughput</dt>
-        <dd>324<small>MiB/s</small></dd>
+        <dd>304<small>MiB/s</small></dd>
         <dd>cat of 1 GiB on screen</dd>
       </div>
     </dl>
-    <p class="footnote">Lokyr 1.6.1 on an M5 Pro, Menlo 13 in 120 × 40 cells, measured on 29 November 2026. Every measure, its method and its limits: <a href="docs/bench/RELEASES.html">the benchmarks</a>.</p>
+    <p class="footnote">Lokyr 1.7.0 on an M5 Pro, Menlo 13 in 120 × 40 cells, measured on 2 December 2026. Every measure, its method and its limits: <a href="docs/bench/RELEASES.html">the benchmarks</a>.</p>
   </section>
 
   <section class="wrap" aria-labelledby="road">
     <p class="eyebrow">The road</p>
     <h2 id="road">Built in phases, each with criteria that are measured.</h2>
-    <ol class="road" style="--steps: 11; --now: 11">
+    <ol class="road" style="--steps: 12; --now: 12">
       <li class="done"><strong>Foundations</strong><span>Workspace, CI, the measuring tools</span><em>done</em></li>
       <li class="done"><strong>Terminal core</strong><span>Checked against xterm and fuzzers</span><em>done</em></li>
       <li class="done"><strong>The macOS app</strong><span>A window of one pane</span><em>in daily use</em></li>
@@ -957,7 +959,8 @@
       <li class="done"><strong>1.4</strong><span>Blocks of commands, smooth scrolling, and plugins of Lokyr's own in the registry</span><em>released</em></li>
       <li class="done"><strong>1.5</strong><span>Sessions and layouts, broadcast input, floating panes and popups, the scrollback kept</span><em>released</em></li>
       <li class="done"><strong>1.6</strong><span>Shortcuts and AppleScript, the search's filter and a search of every tab</span><em>released</em></li>
-      <li class="now"><strong>1.7</strong><span>tmux's control mode, triggers and profiles</span><em>next</em></li>
+      <li class="done"><strong>1.7</strong><span>Triggers, and a split tab's panes as cards</span><em>released</em></li>
+      <li class="now"><strong>1.8</strong><span>tmux's control mode, profiles and the context menu's items</span><em>next</em></li>
     </ol>
   </section>
 
@@ -996,6 +999,8 @@
       <a href="changelog.html">Changelog</a>
       <a href="docs/releases/">Release notes</a>
       <a href="releases.xml">Releases feed</a>
+      <a href="docs/blog/">Blog</a>
+      <a href="blog.xml">Blog feed</a>
     </nav>
     <p>© 2026 Alessandro Crugnola · Lokyr and Sleip are under the MIT License.</p>
     <p>This page sets no cookies and loads nothing from elsewhere.</p>

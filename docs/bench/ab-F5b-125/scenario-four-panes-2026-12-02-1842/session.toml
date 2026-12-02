@@ -1,0 +1,49 @@
+# The four panes' scenario, about 12 minutes: a tab of four panes of B, as
+# cards against plain, the first on the left under the window's middle,
+# which the measures point at and scroll: 30 seconds of rest, 20 seconds
+# after the launch, its memory, 10 seconds of a wheel's scroll by lines and
+# a frame's time on the CPU, and the GPU's time of the same scroll; four
+# cycles. The cards cost nothing at rest, and a frame of theirs stays
+# within 5 % of plain's on the CPU. Leave the mouse and the trackpad alone.
+terminals = ["lokyr-b-plain", "lokyr-b-cards"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-b-plain", b = "lokyr-b-cards" }
+pause = 2
+cycles = 4
+season = 1
+folder = "/tmp/lokyr/ttybench/sessions/scenario-four-panes-{date}"
+
+[[run]]
+tool = "idle"
+args = ["--settle", "20", "--duration", "30", "--interval", "1"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "plain", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "gpu"
+args = ["--workload", "scroll", "--by", "lines", "--seconds", "10"]
+rounds = 1
+
+[[budget]]
+metric = "interrupt_wakeups_per_s"
+stat = "mean"
+at-most = 0.5
+change-at-most = 0.1
+
+[[budget]]
+metric = "package_idle_wakeups_per_s"
+stat = "mean"
+at-most = 0
+
+[[budget]]
+metric = "frame_cpu_ms"
+change-at-most = "5%"

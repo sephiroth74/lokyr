@@ -6,7 +6,7 @@
 
 use lokyr_plugin_sdk::command::{Args, Category, Value};
 use lokyr_plugin_sdk::fake::FakeHost;
-use lokyr_plugin_sdk::host::{PaneId, Scroll, ShellCommand, TabId, Viewport};
+use lokyr_plugin_sdk::host::{HeaderWhileRunning, PaneId, Scroll, ShellCommand, TabId, Viewport};
 use lokyr_plugin_sdk::message::{Data, Request};
 use lokyr_plugin_sdk::ui::{PanelId, UiEvent, ViewId};
 use lokyr_plugin_sdk::view::{Key, Kind, Length, Node, Token, UiEventKind};
@@ -296,8 +296,8 @@ fn it_replaces_the_plain_header_of_the_same_keys() {
         "{}",
         crate::MANIFEST
     );
-    // The same keys, of the same defaults, bounds and texts, then those of
-    // the blocks' own looks.
+    // The blocks' own looks, then the same keys, of the same defaults,
+    // bounds and texts, each applying while the header is a pill.
     let keys = |schema: &'static str| {
         schema
             .split_once("\n  \"properties\": {\n")
@@ -309,8 +309,30 @@ fn it_replaces_the_plain_header_of_the_same_keys() {
         "../../command-header/command-header.schema.json"
     ));
     let own = keys(include_str!("../blocks.schema.json"));
-    assert!(own.starts_with(&format!("{header},\n")), "{own}");
-    assert!(own.contains("\n    \"dividers\": {\n") && own.contains("\n    \"failed-tint\": {\n"));
+    let pill = "      \"x-applies-when\": { \"header\": \"pill\" },";
+    let (looks, pills) = own
+        .split_once("\n    \"background\": {\n")
+        .map(|(looks, rest)| (looks, format!("    \"background\": {{\n{rest}")))
+        .expect("the pill's keys");
+    assert_eq!(
+        pills.lines().filter(|line| *line == pill).count(),
+        header
+            .lines()
+            .filter(|line| line.starts_with("    \""))
+            .count(),
+        "{pills}"
+    );
+    let plain: Vec<&str> = pills.lines().filter(|line| *line != pill).collect();
+    assert_eq!(plain.join("\n"), header);
+    for key in [
+        "header",
+        "header-while-running",
+        "dividers",
+        "failed-tint",
+        "spacing",
+    ] {
+        assert!(looks.contains(&format!("    \"{key}\": {{\n")), "{key}");
+    }
 }
 
 #[test]
@@ -322,7 +344,7 @@ fn the_guide_tells_every_key_of_the_schema_in_its_example_and_its_section() {
         .filter_map(|line| line.strip_prefix("    \"")?.split_once("\": {"))
         .map(|(key, _)| key)
         .collect();
-    assert_eq!(keys.len(), 15, "{keys:?}");
+    assert_eq!(keys.len(), 16, "{keys:?}");
     let example = guide
         .split_once("\n[plugins.blocks]\n")
         .and_then(|(_, rest)| rest.split_once("\n\n"))
@@ -1015,6 +1037,7 @@ fn the_host_draws_the_blocks_as_the_config_says() {
             failed_tint: false,
             prompt_rows: false,
             spacing: false,
+            header_while_running: HeaderWhileRunning::Auto,
         }
     );
     let config = |pairs: &[(&str, bool)]| {
@@ -1039,6 +1062,7 @@ fn the_host_draws_the_blocks_as_the_config_says() {
             failed_tint: true,
             prompt_rows: true,
             spacing: true,
+            header_while_running: HeaderWhileRunning::Auto,
         }
     );
     // A change of other keys asks nothing anew.
@@ -1266,6 +1290,30 @@ fn the_prompt_rows_pin_by_default_in_place_of_the_pill_which_header_brings_back(
     assert!(scrolled(&mut host, &mut plugin, 7).is_none());
 }
 
+#[test]
+fn header_while_running_tells_the_host_whether_a_running_command_s_rows_stay() {
+    let (mut host, mut plugin) = host();
+    // Of the config's default, `auto`, as 1.6.2 keeps them.
+    host.set_config(Data::Map(std::collections::BTreeMap::new()));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(
+        host.block_looks().header_while_running,
+        HeaderWhileRunning::Auto
+    );
+    for (value, mode) in [
+        ("always", HeaderWhileRunning::Always),
+        ("never", HeaderWhileRunning::Never),
+        ("auto", HeaderWhileRunning::Auto),
+    ] {
+        host.set_config(Data::Map(std::collections::BTreeMap::from([(
+            "header-while-running".to_owned(),
+            Data::Text(value.to_owned()),
+        )])));
+        host.deliver(&mut plugin).unwrap();
+        assert_eq!(host.block_looks().header_while_running, mode, "{value}");
+    }
+}
+
 /// The items of the block's menu that shows, of `host`: each button's key,
 /// title and whether it is dimmed, and a line as `-`.
 fn menu_items(host: &mut FakeHost, plugin: &mut Blocks) -> Vec<(String, String, bool)> {
@@ -1276,10 +1324,7 @@ fn menu_items(host: &mut FakeHost, plugin: &mut Blocks) -> Vec<(String, String, 
         .iter()
         .map(|node| match &node.kind {
             Kind::Button(button) => (
-                node.key
-                    .as_ref()
-                    .map(|key| key.0.clone())
-                    .unwrap_or_default(),
+                node.key.as_ref().map_or_default(|key| key.0.clone()),
                 button.label.clone(),
                 button.disabled,
             ),

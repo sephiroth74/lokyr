@@ -4,7 +4,7 @@
 
 use lokyr_plugin_sdk::command::Category;
 use lokyr_plugin_sdk::fake::{FakeHost, snapshot};
-use lokyr_plugin_sdk::host::{PaneId, SettingKind};
+use lokyr_plugin_sdk::host::{AppliesWhen, PaneId, SettingKind};
 use lokyr_plugin_sdk::message::Request;
 
 use super::*;
@@ -29,6 +29,7 @@ fn key(name: &str, value: Option<Data>, default: Option<Data>, kind: SettingKind
         value,
         guide: Some(format!("https://lokyr.dev/guide#{name}")),
         docs: None,
+        applies_when: None,
     }
 }
 
@@ -474,11 +475,11 @@ fn a_section_shows_each_key_s_control_of_its_value_in_force_marked_at_its_defaul
         &find_node(&tree, "field:size").unwrap().kind,
         Kind::Field(field) if field.stepped
     ));
-    // Of the interface's small text, whatever the terminal's font's size.
+    // Of the interface's regular text, whatever the terminal's font's size.
     let style = &find_node(&tree, "field:size").unwrap().style;
     assert_eq!(
         (style.font_family, style.text_size),
-        (None, Some(TextSize::Small))
+        (None, Some(TextSize::Regular))
     );
     assert!(find_node(&tree, "less:size").is_none() && find_node(&tree, "more:size").is_none());
     assert!(find_node(&tree, "default:size").is_none());
@@ -665,8 +666,8 @@ fn a_boolean_is_written_of_its_switch_and_a_choice_of_its_menu() {
         switched(&tree, "set:opaque-titlebar"),
         Some((true, Some("opaque-titlebar".to_owned())))
     );
-    // The choice's pop-up button, small, of its values, the one in force
-    // chosen, of its natural width.
+    // The choice's pop-up button, of the regular size, of its values, the
+    // one in force chosen, of its natural width.
     let pop_up = find_node(&tree, "choose:scrollbar").expect("the pop-up button");
     let Kind::PopUp(own) = &pop_up.kind else {
         panic!("{:?}", pop_up.kind);
@@ -674,7 +675,7 @@ fn a_boolean_is_written_of_its_switch_and_a_choice_of_its_menu() {
     assert_eq!(own.choices, ["system", "always", "never"]);
     assert_eq!(
         (own.chosen, own.size, pop_up.label.as_deref()),
-        (Some(0), ControlSize::Small, Some("scrollbar"))
+        (Some(0), ControlSize::Regular, Some("scrollbar"))
     );
     assert_eq!(pop_up.layout.width, Length::Auto);
     assert_eq!(
@@ -1929,6 +1930,7 @@ fn each_section_has_an_icon_of_its_own_of_the_host_s() {
         "app",
         "updates",
         "debug",
+        "triggers",
     ];
     let plugins = [
         "tabs",
@@ -2110,11 +2112,11 @@ fn selected(host: &mut FakeHost) -> Vec<usize> {
 fn a_search_shows_the_sections_and_the_keys_that_hold_its_words() {
     let (mut host, mut plugin) = host();
     let tree = rendered(&mut host, &mut plugin);
-    // A search field, of the page's small text, which the host draws of its
-    // magnifying glass and of the button that empties it.
+    // A search field, of the page's regular text, which the host draws of
+    // its magnifying glass and of the button that empties it.
     let field = find_node(&tree, SEARCH).unwrap_or_else(|| panic!("{}", snapshot(&tree)));
     assert!(matches!(&field.kind, Kind::Field(own) if own.search));
-    assert_eq!(field.style.text_size, Some(TextSize::Small));
+    assert_eq!(field.style.text_size, Some(TextSize::Regular));
 
     // A key's name, of its case aside: the font's section alone, of that
     // key alone, still chosen.
@@ -2853,12 +2855,14 @@ fn host_of_hints(hints: Option<Data>) -> (FakeHost, SettingsPage) {
                         description: "The regular expression".to_owned(),
                         kind: text(Some(1), 256),
                         required: true,
+                        default: None,
                     },
                     SettingField {
                         name: "url".to_owned(),
                         description: "The URL that a match opens".to_owned(),
                         kind: text(None, 1024),
                         required: false,
+                        default: None,
                     },
                 ],
             },
@@ -3440,6 +3444,11 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
         .and_then(|title| title.children.first())
         .unwrap();
     assert_eq!(name.style.color, Some(Token::from("text.disabled")));
+    // A name a little larger than the interface's text, of no weight.
+    assert_eq!(
+        (name.style.text_size, name.style.font_weight),
+        (Some(TextSize::Title), None)
+    );
     // On: its key `enabled`, which the host turns, then its keys enabled.
     host.ui_event(
         &mut plugin,
@@ -3467,4 +3476,297 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
     host.ui_event(&mut plugin, &choose(0)).unwrap();
     let tree = rendered(&mut host, &mut plugin);
     assert!(find_node(&tree, "plugin-on:font").is_none());
+}
+
+#[test]
+fn a_key_that_applies_of_another_s_value_dims_while_that_one_has_another() {
+    let header = |value: &str| {
+        let mut settings = settings();
+        let pill = Some(AppliesWhen {
+            key: "header".to_owned(),
+            values: vec![Data::Text("pill".to_owned())],
+        });
+        settings.sections.push(SettingsSection {
+            name: "blocks".to_owned(),
+            plugin: Some("lokyr/blocks".to_owned()),
+            replaced_by: None,
+            enabled: Some(true),
+            description: String::new(),
+            keys: vec![
+                key(
+                    "header",
+                    Some(Data::Text(value.to_owned())),
+                    Some(Data::Text("rows".to_owned())),
+                    SettingKind::Choice {
+                        choices: vec![Data::Text("rows".to_owned()), Data::Text("pill".to_owned())],
+                    },
+                ),
+                SettingKey {
+                    applies_when: pill.clone(),
+                    ..key(
+                        "max-length",
+                        None,
+                        Some(Data::Integer(80)),
+                        SettingKind::Number {
+                            minimum: Some(1.0),
+                            maximum: Some(1000.0),
+                            step: Some(1.0),
+                            integer: true,
+                        },
+                    )
+                },
+                key("dividers", None, None, SettingKind::Boolean),
+                // Of a condition that names no key of its section.
+                SettingKey {
+                    applies_when: Some(AppliesWhen {
+                        key: "missing".to_owned(),
+                        values: vec![Data::Boolean(true)],
+                    }),
+                    ..key("orphan", None, None, SettingKind::Boolean)
+                },
+            ],
+        });
+        settings
+    };
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.set_settings(header("rows"));
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    host.ui_event(&mut plugin, &choose(4)).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    let disabled = |tree: &Node, key: &str| find_node(tree, key).map(|node| node.kind.disabled());
+    // Of `rows`: its control disabled, its note telling the value that it
+    // applies of, in the note's own color; the others alive.
+    assert_eq!(disabled(&tree, "field:max-length"), Some(true));
+    assert_eq!(disabled(&tree, "set:dividers"), Some(false));
+    assert_eq!(
+        text_of(&tree, "applies:max-length").as_deref(),
+        Some("setting-applies-when")
+    );
+    let note = find_node(&tree, "applies:max-length").unwrap();
+    assert_ne!(note.style.color, Some(Token::from("text.disabled")));
+    assert!(find_node(&tree, "applies:dividers").is_none());
+    assert_eq!(disabled(&tree, "set:orphan"), Some(false));
+    assert!(find_node(&tree, "applies:orphan").is_none());
+    // Of `pill`, as the header's value changes: alive, of no note.
+    host.set_settings(header("pill"));
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(disabled(&tree, "field:max-length"), Some(false));
+    assert!(find_node(&tree, "applies:max-length").is_none());
+}
+
+#[test]
+fn a_map_s_choices_and_switches_are_pop_up_buttons_and_switches_of_their_defaults() {
+    let entry = |action: &str| {
+        Data::Map(BTreeMap::from([
+            ("pattern".to_owned(), Data::Text("error:".to_owned())),
+            ("action".to_owned(), Data::Text(action.to_owned())),
+        ]))
+    };
+    let mut settings = settings();
+    let actions = ["highlight", "notify", "mark"].map(|action| Data::Text(action.to_owned()));
+    settings.sections.push(SettingsSection {
+        name: "triggers".to_owned(),
+        plugin: None,
+        replaced_by: None,
+        enabled: None,
+        description: "The triggers".to_owned(),
+        keys: vec![key(
+            "triggers",
+            Some(Data::Map(BTreeMap::from([(
+                "errors".to_owned(),
+                entry("highlight"),
+            )]))),
+            None,
+            SettingKind::Map {
+                fields: vec![
+                    SettingField {
+                        name: "pattern".to_owned(),
+                        description: "The regex".to_owned(),
+                        kind: SettingKind::Text {
+                            min_length: Some(1),
+                            max_length: Some(256),
+                            examples: Vec::new(),
+                        },
+                        required: true,
+                        default: None,
+                    },
+                    SettingField {
+                        name: "action".to_owned(),
+                        description: "What a match does".to_owned(),
+                        kind: SettingKind::Choice {
+                            choices: actions.to_vec(),
+                        },
+                        required: true,
+                        default: None,
+                    },
+                    SettingField {
+                        name: "enabled".to_owned(),
+                        description: "Whether it matches".to_owned(),
+                        kind: SettingKind::Boolean,
+                        required: false,
+                        default: Some(Data::Boolean(true)),
+                    },
+                ],
+            },
+        )],
+    });
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    let sections = settings.sections.len();
+    host.set_settings(settings);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    let at = |parts: &[&str]| parts.join("\u{1f}");
+    // The triggers' section, the last of the app's.
+    let index = (0..sections)
+        .find(|&index| {
+            host.ui_event(&mut plugin, &choose(index)).unwrap();
+            let tree = rendered(&mut host, &mut plugin);
+            find_node(&tree, &format!("add-entry:{}", "triggers")).is_some()
+        })
+        .expect("the triggers' section");
+    host.ui_event(&mut plugin, &choose(index)).unwrap();
+    let _ = written(&mut host);
+    let tree = rendered(&mut host, &mut plugin);
+    // The entry's choice a pop-up button of its value, its switch of its
+    // default, its text a field.
+    let action = at(&["triggers", "errors", "action"]);
+    let Some(Kind::PopUp(pop_up)) =
+        find_node(&tree, &format!("entry-field:{action}")).map(|node| &node.kind)
+    else {
+        panic!("the action's pop-up button");
+    };
+    assert_eq!(
+        (pop_up.choices.clone(), pop_up.chosen),
+        (
+            vec![
+                "highlight".to_owned(),
+                "notify".to_owned(),
+                "mark".to_owned()
+            ],
+            Some(0)
+        )
+    );
+    let enabled = at(&["triggers", "errors", "enabled"]);
+    assert_eq!(
+        switched(&tree, &format!("entry-field:{enabled}")).map(|(on, _)| on),
+        Some(true)
+    );
+    // A choice and a switch written at once, of the entry's other fields.
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &format!("entry-field:{action}"),
+            UiEventKind::Select { item: 2 },
+        ),
+    )
+    .unwrap();
+    let mut changed = BTreeMap::from([
+        ("pattern".to_owned(), Data::Text("error:".to_owned())),
+        ("action".to_owned(), Data::Text("mark".to_owned())),
+    ]);
+    assert_eq!(
+        written(&mut host),
+        [(
+            "triggers".to_owned(),
+            None,
+            "triggers".to_owned(),
+            Some(Data::Map(BTreeMap::from([(
+                "errors".to_owned(),
+                Data::Map(changed.clone())
+            )])))
+        )]
+    );
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &format!("entry-field:{enabled}"),
+            UiEventKind::Toggle { on: false },
+        ),
+    )
+    .unwrap();
+    changed.insert("enabled".to_owned(), Data::Boolean(false));
+    assert_eq!(
+        written(&mut host),
+        [(
+            "triggers".to_owned(),
+            None,
+            "triggers".to_owned(),
+            Some(Data::Map(BTreeMap::from([(
+                "errors".to_owned(),
+                Data::Map(changed)
+            )])))
+        )]
+    );
+    // The new entry's choice and switch kept until Add, of the default
+    // where untouched.
+    let new = |field: &str| format!("new-entry:{}", at(&["triggers", field]));
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &new(""),
+            UiEventKind::InputChanged {
+                text: "done".to_owned(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &new("pattern"),
+            UiEventKind::InputChanged {
+                text: "^Done".to_owned(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    host.ui_event(
+        &mut plugin,
+        &on(&new("action"), UiEventKind::Select { item: 1 }),
+    )
+    .unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    let Some(Kind::PopUp(pop_up)) = find_node(&tree, &new("action")).map(|node| &node.kind) else {
+        panic!("the new entry's pop-up button");
+    };
+    assert_eq!(pop_up.chosen, Some(1));
+    assert_eq!(
+        switched(&tree, &new("enabled")).map(|(on, _)| on),
+        Some(true)
+    );
+    host.ui_event(&mut plugin, &on("add-entry:triggers", UiEventKind::Click))
+        .unwrap();
+    let writes = written(&mut host);
+    let Some((_, _, _, Some(Data::Map(entries)))) = writes.first() else {
+        panic!("{writes:?}");
+    };
+    assert_eq!(
+        entries.get("done"),
+        Some(&Data::Map(BTreeMap::from([
+            ("pattern".to_owned(), Data::Text("^Done".to_owned())),
+            ("action".to_owned(), Data::Text("notify".to_owned())),
+        ])))
+    );
+}
+
+#[test]
+fn a_value_of_no_control_shows_as_the_config_writes_it() {
+    use std::collections::BTreeMap;
+    assert_eq!(shown(&Data::Map(BTreeMap::new())), "{}");
+    let icons = BTreeMap::from([("cargo".to_owned(), Data::Text("zap".to_owned()))]);
+    assert_eq!(shown(&Data::Map(icons)), "{ cargo = \"zap\" }");
+    assert_eq!(
+        shown(&Data::List(vec![Data::Integer(1), Data::Boolean(true)])),
+        "[1, true]"
+    );
 }

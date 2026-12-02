@@ -61,14 +61,12 @@ impl Jobs {
             .and_then(|executable| executable.parent())
             .map(|folder| folder.join("sleip"))
             .filter(|sleip| sleip.is_file());
-        let env = executable
-            .map(|executable| {
-                vec![(
-                    "SLEIP_LOKYR".to_owned(),
-                    executable.to_string_lossy().into_owned(),
-                )]
-            })
-            .unwrap_or_default();
+        let env = executable.map_or_default(|executable| {
+            vec![(
+                "SLEIP_LOKYR".to_owned(),
+                executable.to_string_lossy().into_owned(),
+            )]
+        });
         Self {
             sleip,
             env,

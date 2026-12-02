@@ -222,6 +222,7 @@ fn the_cursor_the_blocks_and_the_gutter_s_marks_of_the_row_below_draw_there() {
         failed_tint: true,
         prompt_rows: false,
         spacing: false,
+        header_while_running: lokyr_plugin_sdk::host::HeaderWhileRunning::Auto,
     };
     let shapes: Vec<(i32, u32)> =
         block_shapes(&shown, 0, 16, (0, 176), 1.0, &tokens, (looks, None))

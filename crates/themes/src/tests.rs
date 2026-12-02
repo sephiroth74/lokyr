@@ -762,8 +762,7 @@ fn a_new_theme_of_a_built_in_one_writes_every_key_its_optional_ones_as_comments(
     let text = new_theme_of(&bare, "Bare");
     assert!(text.find("the text's when left out").unwrap() < text.find("\n[interface]\n").unwrap());
     assert!(
-        text.trim_end()
-            .ends_with("\"blocks.failed\" = \"gutter.failed / 12%\""),
+        text.trim_end().ends_with("\"trigger.mark\" = \"yellow\""),
         "{text}"
     );
     let _ = fs::remove_dir_all(folder);

@@ -27,6 +27,9 @@ pub enum About {
     /// The config's `[keys]`, of two entries of the same keys written two
     /// ways, which a config of none fixes.
     Keys,
+    /// The config's `[triggers]`, of triggers that are wrong, which a
+    /// config of none fixes.
+    Triggers,
     /// A plugin's section of the config, `[plugins.<namespace>]`, by the
     /// namespace, which a section that its plugin takes fixes.
     PluginConfig(String),

@@ -41,11 +41,7 @@ fn binding_line(binding: &Binding) -> String {
         .iter()
         .map(|(name, given)| format!("{name}={}", value(given)))
         .collect();
-    let when = binding
-        .when
-        .as_ref()
-        .map(ToString::to_string)
-        .unwrap_or_default();
+    let when = binding.when.as_ref().map_or_default(ToString::to_string);
     format!(
         "{}\t{}\t{}\t{when}",
         binding.invocation.command,
@@ -353,12 +349,7 @@ fn keys_in_full(bindings: &[&Binding], released: &Released) -> String {
             .iter()
             .map(|(name, given)| match &run.rising {
                 Some(rising) if rising == name => {
-                    let end = last
-                        .invocation
-                        .args
-                        .get(name)
-                        .map(value)
-                        .unwrap_or_default();
+                    let end = last.invocation.args.get(name).map_or_default(value);
                     format!("`{name}` {} to {end}", value(given))
                 }
                 _ => code(&format!("{name} = {}", value(given))),

@@ -122,7 +122,7 @@ pub fn doctor(paths: &Paths, out: Out) -> Result<(), String> {
             "Lokyr is not found, of SLEIP_LOKYR, the Applications folders or the PATH, and so neither its plugin API",
         ),
     }
-    let packages = lock.map(|lock| lock.packages).unwrap_or_default();
+    let packages = lock.map_or_default(|lock| lock.packages);
     for (name, locked) in &packages {
         let check = format!("plugin {name}");
         let folder = match (&locked.source, &locked.checksum) {

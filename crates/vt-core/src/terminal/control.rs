@@ -1,6 +1,6 @@
 //! The C0 controls.
 
-use super::{Cursor, Shift, Terminal};
+use super::{Cursor, Margins, Shift, Terminal};
 
 impl Terminal {
     /// Executes a C0 control. Every one ends the cluster being printed;
@@ -20,8 +20,13 @@ impl Terminal {
         }
     }
 
-    /// BS: one column to the left, as CUB 1 moves.
+    /// BS: one column to the left, as CUB 1 moves; from the left margin,
+    /// which a reverse wrap may take to the row above, the line's text is
+    /// read of its cells.
     fn backspace(&mut self) {
+        if self.cursor().x <= self.margins.left {
+            self.leave_line_text();
+        }
         self.cursor_back(1);
     }
 
@@ -55,10 +60,44 @@ impl Terminal {
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {
         self.moved();
-        self.index();
+        self.index_ending_line();
         if self.input.newline {
             self.carriage_return();
         }
+    }
+
+    /// One row down as a line's end, of LF, IND and NEL, as
+    /// [`Terminal::index`] goes: while the terminal notes the lines' ends,
+    /// the line's end noted and the next line's text begun, apart, so that
+    /// a terminal that notes none, of no trigger, takes one test of it.
+    #[inline]
+    pub(super) fn index_ending_line(&mut self) {
+        if self.noting_line_ends {
+            self.index_noting_line();
+        } else {
+            self.index();
+        }
+    }
+
+    /// [`Terminal::index_ending_line`] while the terminal notes the lines'
+    /// ends.
+    #[inline(never)]
+    fn index_noting_line(&mut self) {
+        self.note_line_end();
+        let fresh = self.index_fresh();
+        self.begin_line_text(fresh);
+    }
+
+    /// [`Terminal::index`], and whether the cursor came to a row that the
+    /// scroll of the whole screen left blank, whose rows' numbers the
+    /// scroll moves with them, as a region's of part of it does not: a line
+    /// feed's and a wrap's line text goes on there, as the caller carries
+    /// it, and none other's. While the terminal notes the lines' ends.
+    pub(super) fn index_fresh(&mut self) -> bool {
+        self.leave_line_text();
+        let scrolls = self.index_moves_on() && self.cursor().y == self.margins.bottom;
+        self.index();
+        scrolls && self.margins == Margins::screen(self.cols, self.rows)
     }
 
     /// One row down, scrolling the scroll region up at its bottom margin,

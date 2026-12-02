@@ -2,19 +2,21 @@
 //! frames draw, and what its window does once the program ends.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Program, Size};
+use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
-use lokyr_session::{Options, Reader, Session};
+use lokyr_session::{Options, Reader, Session, TriggerMatch};
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
     self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, RowCells, Scroll, Selected,
-    SelectionShape, SelectionUnit, Snapshot, Terminal, WORD_SEPARATORS,
+    SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning, Terminal, WORD_SEPARATORS,
 };
 use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
@@ -152,6 +154,9 @@ pub struct Settings {
     pub scrollback: Scrollback,
     /// The memory that its inline images take at most, none of 0.
     pub image_memory: usize,
+    /// The triggers that each line of its program's output is matched
+    /// against as it completes; none of none.
+    pub triggers: Option<Arc<Triggers>>,
 }
 
 impl Default for Settings {
@@ -162,8 +167,15 @@ impl Default for Settings {
             normalization: Normalization::default(),
             scrollback: Scrollback::default(),
             image_memory: lokyr_vt_core::terminal::IMAGE_MEMORY,
+            triggers: None,
         }
     }
+}
+
+/// Whether `terminal` shows the screen of a trigger's match `matched`, of
+/// the rows' epoch that numbered it.
+fn matched_here(terminal: &Terminal, matched: &TriggerMatch) -> bool {
+    terminal.is_alternate_screen() == matched.alternate && terminal.origin().epoch == matched.epoch
 }
 
 /// The program of a pane, in its session, and the screen that its frames
@@ -242,8 +254,10 @@ pub struct Pane {
     /// before it told its end, as a build's Ctrl-C, leaves its last.
     program_gone: bool,
     /// The title that its header showed as the workspace last looked, of
-    /// [`Pane::header_title`], whose change tells `pane-changed`.
+    /// [`Pane::header_title`], and its label, of [`Pane::label`], whose
+    /// change tells `pane-changed`.
     pub(super) header: Option<String>,
+    pub(super) label: lokyr_plugin_sdk::host::PaneLabel,
     /// How many slices of output the session had parsed when the
     /// workspace last looked.
     slices: u64,
@@ -253,6 +267,9 @@ pub struct Pane {
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
+    /// Whether they stay while the block's command runs, as the app asked
+    /// last.
+    sticky_while_running: StickyWhileRunning,
     /// Whether its terminal puts a blank row before each prompt that
     /// follows a command that ended, as the last ask said.
     block_spacing: bool,
@@ -359,6 +376,8 @@ pub(super) struct Happened {
     pub(super) told: Option<Option<Told>>,
     /// The session's status that OSC 21337 tells, if it changed.
     pub(super) session: Option<terminal::SessionStatus>,
+    /// The triggers' matches of the lines that completed.
+    pub(super) triggered: Vec<TriggerMatch>,
 }
 
 impl Pane {
@@ -425,6 +444,7 @@ impl Pane {
             program_left: false,
             program_gone: false,
             header: None,
+            label: lokyr_plugin_sdk::host::PaneLabel::default(),
             selection_touched: AtomicBool::new(false),
             title: String::new(),
             tab_color: None,
@@ -432,6 +452,7 @@ impl Pane {
             slices: 0,
             told_viewport: None,
             sticky_prompts: false,
+            sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
             command_started: None,
             commands_told: false,
@@ -457,6 +478,7 @@ impl Pane {
         options.colors = Some(colors.clone());
         options.cell_size = Some((grid.cell_width, grid.cell_height));
         options.restored.clone_from(&environment.restored);
+        options.triggers.clone_from(&settings.triggers);
         match Session::spawn(&options, wake) {
             Ok(session) => {
                 pane.session = Some(session);
@@ -555,12 +577,13 @@ impl Pane {
     pub(super) fn happened(&mut self, now: Instant) -> Option<Happened> {
         let session = self.session.as_ref()?;
         self.told_at = Some(now);
-        let (events, title, bells, (told, session_status)) = {
+        let (events, title, bells, (told, session_status), triggered) = {
             let mut terminal = session.lock();
             // What the terminal tells from now on wakes the main thread
             // again, whether the pane is drawn or not.
             session.clear_told();
             let events = terminal.take_events();
+            let triggered = session.take_trigger_matches();
             let titled = events.contains(&terminal::Event::TitleChanged);
             let title = titled.then(|| terminal.title().to_owned());
             let told = events
@@ -569,7 +592,13 @@ impl Pane {
             let session_status = events
                 .contains(&terminal::Event::SessionStatusChanged)
                 .then(|| terminal.session_status().clone());
-            (events, title, terminal.bells(), (told, session_status))
+            (
+                events,
+                title,
+                terminal.bells(),
+                (told, session_status),
+                triggered,
+            )
         };
         let bell = bells != self.bells;
         self.bells = bells;
@@ -586,6 +615,7 @@ impl Pane {
             output,
             told,
             session: session_status,
+            triggered,
         })
     }
 
@@ -664,6 +694,37 @@ impl Pane {
         if let Some(session) = &self.session {
             session.lock().set_sticky_prompts(on);
             self.sticky_prompts = on;
+        }
+    }
+
+    /// Matches each line of its program's output against `triggers` from
+    /// now, as [`Session::set_triggers`] does; nothing of a pane whose
+    /// program did not start.
+    pub fn set_triggers(&self, triggers: Option<Arc<Triggers>>) {
+        if let Some(session) = &self.session {
+            session.set_triggers(triggers);
+        }
+    }
+
+    /// The triggers' matches in its program's output since the last call,
+    /// in the order of their lines, as its session found them.
+    pub fn take_trigger_matches(&self) -> Vec<TriggerMatch> {
+        self.session
+            .as_ref()
+            .map_or_default(Session::take_trigger_matches)
+    }
+
+    /// Has its terminal keep the prompt rows that it pins while their
+    /// block's command runs as `mode` says, as
+    /// [`Terminal::set_sticky_while_running`] does: of the terminal's lock
+    /// only as the ask changes.
+    pub fn set_sticky_while_running(&mut self, mode: StickyWhileRunning) {
+        if self.sticky_while_running == mode {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.lock().set_sticky_while_running(mode);
+            self.sticky_while_running = mode;
         }
     }
 
@@ -1122,8 +1183,7 @@ impl Pane {
     pub fn view_cells(&self) -> Vec<RowCells> {
         self.session
             .as_ref()
-            .map(|session| session.lock().view_cells())
-            .unwrap_or_default()
+            .map_or_default(|session| session.lock().view_cells())
     }
 
     /// The cells of `count` rows from the row numbered `first`, as
@@ -1158,6 +1218,73 @@ impl Pane {
         self.session
             .as_ref()
             .is_some_and(|session| session.lock().decorate(id, from, to, look))
+    }
+
+    /// Decorates the cells of a trigger's match `matched` with `look`, as
+    /// the decoration `id`, of the screen and the rows' epoch that it was
+    /// found in alone, as a resize renumbers the rows and the other screen
+    /// has rows of its own, while its cells read its text, as
+    /// [`Terminal::decorate_text`] holds it to; whether it took it.
+    pub fn decorate_match(&self, id: u64, matched: &TriggerMatch, look: Look) -> bool {
+        self.session.as_ref().is_some_and(|session| {
+            let mut terminal = session.lock();
+            matched_here(&terminal, matched)
+                && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
+        })
+    }
+
+    /// Lays a mark of `color` in the gutter at the first row of a trigger's
+    /// match `matched`, which the jumps between the prompts stop at, as the
+    /// mark `id`, as [`Terminal::mark_line`] does, of the screen and the
+    /// rows' epoch that it was found in alone; whether it took it.
+    pub fn mark_match(&self, id: u64, matched: &TriggerMatch, color: Rgb) -> bool {
+        self.session.as_ref().is_some_and(|session| {
+            let mut terminal = session.lock();
+            matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+        })
+    }
+
+    /// Draws each of `matches`, a decoration's id, a trigger's match and
+    /// its look, as [`Pane::decorate_match`] does, under one lock of the
+    /// terminal, and takes the decorations `gone` away; whether each took.
+    pub fn decorate_matches(
+        &self,
+        matches: &[(u64, &TriggerMatch, Look)],
+        gone: &[u64],
+    ) -> Vec<bool> {
+        let Some(session) = &self.session else {
+            return vec![false; matches.len()];
+        };
+        let mut terminal = session.lock();
+        for &id in gone {
+            terminal.undecorate(id);
+        }
+        matches
+            .iter()
+            .map(|&(id, matched, look)| {
+                matched_here(&terminal, matched)
+                    && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
+            })
+            .collect()
+    }
+
+    /// Lays each of `marks`, a mark's id, a trigger's match and its color,
+    /// as [`Pane::mark_match`] does, under one lock of the terminal, and
+    /// takes the marks `gone` away; whether each took.
+    pub fn mark_matches(&self, marks: &[(u64, &TriggerMatch, Rgb)], gone: &[u64]) -> Vec<bool> {
+        let Some(session) = &self.session else {
+            return vec![false; marks.len()];
+        };
+        let mut terminal = session.lock();
+        for &id in gone {
+            terminal.unmark_gutter(id);
+        }
+        marks
+            .iter()
+            .map(|&(id, matched, color)| {
+                matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+            })
+            .collect()
     }
 
     /// Takes the decoration `id` away, as [`Terminal::undecorate`] does.
@@ -1242,8 +1369,7 @@ impl Pane {
         self.session
             .as_ref()
             .filter(|_| self.ended.is_none())
-            .map(Session::foreground_names)
-            .unwrap_or_default()
+            .map_or_default(Session::foreground_names)
     }
 
     /// Whether a shell is in the terminal's foreground, whose line editor
@@ -1296,6 +1422,40 @@ impl Pane {
             &name,
             &self.foreground_program().unwrap_or_default(),
         ))
+    }
+
+    /// Its title of its parts, as a plugin that reads the processes reads
+    /// it: the name of the program in its foreground, the title that its
+    /// program gave it, and its folder, the one that its shell told last of
+    /// this machine, of OSC 7, the path that it named of no look at the
+    /// disk, or else the one that the system tells its program works in;
+    /// its home as `~`.
+    pub fn label(&self) -> lokyr_plugin_sdk::host::PaneLabel {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none());
+        let told = session.and_then(|session| {
+            let told = session.lock().working_directory().cloned()?;
+            lokyr_plugin_sdk::host::is_local_host(&told.host, &lokyr_pty::host_name())
+                .then_some(told.path)
+                .filter(|path| path.starts_with('/'))
+        });
+        let folder = told.or_else(|| {
+            self.working_directory()
+                .map(|path| path.to_string_lossy().into_owned())
+        });
+        let home = std::env::home_dir();
+        let home = home.as_deref().and_then(std::path::Path::to_str);
+        lokyr_plugin_sdk::host::PaneLabel {
+            program: self.foreground_program(),
+            title: (!self.title.is_empty()).then(|| self.title.clone()),
+            folder: folder.map(|folder| lokyr_plugin_sdk::host::folder_label(&folder, home)),
+        }
+    }
+
+    /// Its title of its parts as [`Workspace::look_at_headers`] looked at it
+    /// last, as [`Pane::label`] gives it: none of its parts before the
+    /// first look, a look of the processes of no frame's.
+    pub fn kept_label(&self) -> &lokyr_plugin_sdk::host::PaneLabel {
+        &self.label
     }
 
     /// Whether its shell marks its commands' starts, of OSC 133, as a shell

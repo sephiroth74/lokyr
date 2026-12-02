@@ -780,6 +780,10 @@ struct State {
     /// and whether it asked that the keyboard follow the pointer.
     dim: f32,
     follows: bool,
+    /// How it asked that the panes of a tab of more than one show.
+    look: host::PaneLook,
+    /// Its own icons of programs, by their names in lowercase.
+    program_icons: BTreeMap<String, String>,
     /// The looks of the commands' blocks that it asked for.
     block_looks: host::BlockLooks,
     /// The blocks that it selected, by their panes, of their commands' ids.
@@ -1465,8 +1469,9 @@ struct Restarts {
 /// takes twice.
 static LAST_ID: AtomicU64 = AtomicU64::new(0);
 
-/// An id that no read, search, decoration nor timer of the process took.
-fn new_id() -> u64 {
+/// An id that no read, search, decoration, gutter's mark nor timer of the
+/// process took, as the app's own decorations and marks take theirs.
+pub fn new_id() -> u64 {
     LAST_ID.fetch_add(1, Ordering::Relaxed) + 1
 }
 
@@ -1930,6 +1935,8 @@ impl Plugins {
                 window_places: BTreeMap::new(),
                 dim: 0.0,
                 follows: false,
+                look: host::PaneLook::default(),
+                program_icons: BTreeMap::new(),
                 block_looks: host::BlockLooks::default(),
                 selected_blocks: BTreeMap::new(),
                 told_tabs: BTreeMap::new(),
@@ -2029,11 +2036,7 @@ impl Plugins {
             let state = &mut entry.state;
             let namespace = state.namespace.clone();
             let section = config.get(&namespace);
-            let at = |path: &[String]| {
-                section
-                    .map(|section| section.at(path) + ": ")
-                    .unwrap_or_default()
-            };
+            let at = |path: &[String]| section.map_or_default(|section| section.at(path) + ": ");
             // A value in the section's place, as `blocks = true`, refuses
             // the section whole, its plugin on or off as it was, as the
             // notice tells, whether the plugin is wanted or not.
@@ -2054,9 +2057,7 @@ impl Plugins {
             }
             // `enabled`, the host's key of every section, which turns its
             // plugin off, and on again.
-            let mut values = section
-                .map(|section| section.values().clone())
-                .unwrap_or_default();
+            let mut values = section.map_or_default(|section| section.values().clone());
             let mut written = values.clone();
             written.remove(ENABLED);
             state.written = data(&Value::Object(written));
@@ -2160,8 +2161,7 @@ impl Plugins {
                 .join(", ");
             let namespace = cycle
                 .first()
-                .map(|name| name.rsplit('/').next().unwrap_or(name).to_owned())
-                .unwrap_or_default();
+                .map_or_default(|name| name.rsplit('/').next().unwrap_or(name).to_owned());
             notices.push(ConfigNotice {
                 text: format!(
                     "the plugins {names} replace each other, and none of them replaces another"
@@ -2738,6 +2738,59 @@ impl Plugins {
             .fold(0.0, f32::max)
     }
 
+    /// The icon of a pane whose program is `program`, where an AI agent of
+    /// its name, `agent`, runs or not: an active plugin's own, of two that
+    /// give it one the one whose namespace comes last, over the built-in
+    /// ones, as [`host::program_icon`] finds them; of no copy of the
+    /// plugins' icons, as a frame of floating cards asks.
+    pub fn program_icon(&self, program: Option<&str>, agent: Option<&str>) -> String {
+        let mut giving: Vec<&Entry> = self
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.state.status == Status::Active && !entry.state.program_icons.is_empty()
+            })
+            .collect();
+        giving.sort_by(|a, b| b.state.namespace.cmp(&a.state.namespace));
+        let none = BTreeMap::new();
+        giving
+            .into_iter()
+            .find_map(|entry| host::own_program_icon(&entry.state.program_icons, program, agent))
+            .unwrap_or_else(|| host::program_icon(&none, program, agent))
+            .to_owned()
+    }
+
+    /// The icons of programs of the active plugins' own, by their names in
+    /// lowercase, over the built-in ones: of two plugins that give a
+    /// program one, the one whose namespace comes last.
+    pub fn program_icons(&self) -> BTreeMap<String, String> {
+        let mut active: Vec<&Entry> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .collect();
+        active.sort_by(|a, b| a.state.namespace.cmp(&b.state.namespace));
+        active
+            .into_iter()
+            .flat_map(|entry| entry.state.program_icons.clone())
+            .collect()
+    }
+
+    /// How the panes of a tab of more than one show: plain where an active
+    /// plugin asked for them so, as cards otherwise.
+    pub fn pane_look(&self) -> host::PaneLook {
+        let plain = self
+            .entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .any(|entry| entry.state.look == host::PaneLook::Plain);
+        if plain {
+            host::PaneLook::Plain
+        } else {
+            host::PaneLook::Cards
+        }
+    }
+
     /// The id of the command whose block an active plugin selected in
     /// `pane`, if one did.
     pub fn selected_block(&self, pane: host::PaneId) -> Option<u64> {
@@ -2797,17 +2850,15 @@ impl Plugins {
         self.entries
             .iter()
             .find(|entry| entry.state.name == plugin)
-            .map(|entry| {
+            .map_or_default(|entry| {
                 entry.state.status_bar_side.unwrap_or_else(|| {
                     entry
                         .state
                         .manifest
                         .as_ref()
-                        .map(|manifest| manifest.contributes.status_bar_side)
-                        .unwrap_or_default()
+                        .map_or_default(|manifest| manifest.contributes.status_bar_side)
                 })
             })
-            .unwrap_or_default()
     }
 
     /// Where the tab bar of `plugin`, the provider of a window's, goes; at
@@ -2816,8 +2867,7 @@ impl Plugins {
         self.entries
             .iter()
             .find(|entry| entry.state.name == plugin)
-            .map(|entry| entry.state.bar_place)
-            .unwrap_or_default()
+            .map_or_default(|entry| entry.state.bar_place)
     }
 
     /// Where the tab bar of `plugin`, the provider of `window`'s, goes in
@@ -2827,7 +2877,7 @@ impl Plugins {
         self.entries
             .iter()
             .find(|entry| entry.state.name == plugin)
-            .map(|entry| {
+            .map_or_default(|entry| {
                 entry
                     .state
                     .window_places
@@ -2835,7 +2885,6 @@ impl Plugins {
                     .copied()
                     .unwrap_or(entry.state.bar_place)
             })
-            .unwrap_or_default()
     }
 
     /// Gives the column of `plugin`'s tab bar `width` points, within its
@@ -4771,18 +4820,16 @@ fn info(state: &State) -> host::PluginInfo {
         },
         fault: state.fault.clone(),
         replaced_by: state.replaced_by.clone(),
-        capabilities: manifest
-            .map(|manifest| {
-                manifest
-                    .capabilities
-                    .iter()
-                    .map(|capability| host::CapabilityDecision {
-                        capability: capability.to_string(),
-                        decision: decision(capability),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        capabilities: manifest.map_or_default(|manifest| {
+            manifest
+                .capabilities
+                .iter()
+                .map(|capability| host::CapabilityDecision {
+                    capability: capability.to_string(),
+                    decision: decision(capability),
+                })
+                .collect()
+        }),
     }
 }
 
@@ -4791,18 +4838,14 @@ fn info(state: &State) -> host::PluginInfo {
 /// `granted` nor `refused` holds are undecided, which its activation asks
 /// for, unless a question of them is out.
 fn decide(state: &mut State, granted: &[Capability], refused: &[Capability]) {
-    let declared: Vec<Capability> = state
-        .manifest
-        .as_ref()
-        .map(|manifest| {
-            manifest
-                .capabilities
-                .iter()
-                .filter(|capability| !withheld_from(manifest, capability))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let declared: Vec<Capability> = state.manifest.as_ref().map_or_default(|manifest| {
+        manifest
+            .capabilities
+            .iter()
+            .filter(|capability| !withheld_from(manifest, capability))
+            .cloned()
+            .collect()
+    });
     state.granted = Some(
         declared
             .iter()
@@ -5430,6 +5473,8 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::SetTabBarPlace(place) => state.bar_place = place,
             Asked::SetStatusBarSide(side) => state.status_bar_side = Some(side),
             Asked::SetInactiveDim(dim) => state.dim = dim,
+            Asked::SetPaneLook(look) => state.look = look,
+            Asked::SetProgramIcons(icons) => state.program_icons = icons,
             Asked::SetFocusFollowsMouse(on) => state.follows = on,
             Asked::SetBlockLooks(looks) => state.block_looks = looks,
             Asked::SelectBlock { pane, command } => match command {
@@ -5835,8 +5880,7 @@ fn message(payload: &(dyn Any + Send)) -> String {
         .downcast_ref::<&str>()
         .map(|message| (*message).to_owned())
         .or_else(|| payload.downcast_ref::<String>().cloned())
-        .map(|message| format!(": {message}"))
-        .unwrap_or_default()
+        .map_or_default(|message| format!(": {message}"))
 }
 
 /// Disables the plugin of `state`, unless the work that waits for its
@@ -7000,6 +7044,7 @@ impl Host<'_, '_> {
                 }
                 Response::Text(title)
             }
+            Asked::PaneLabel(pane) => Response::PaneLabel(self.pane(pane)?.label()),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
             other => {
@@ -7272,6 +7317,10 @@ impl Host<'_, '_> {
                         lokyr_plugin_sdk::message::DIM_RANGE,
                     ));
                 }
+            }
+            Asked::SetProgramIcons(icons) => {
+                host::check_program_icons(icons)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
             }
             Asked::SetClipboardImage(png) => png.check_png()?,
             Asked::SetWindowTabBarPlace { window, place } => {
@@ -8153,7 +8202,13 @@ impl Host<'_, '_> {
                             value.as_ref(),
                         )
                         .map_err(|(code, message)| Error::new(code, message))?;
-                        vec![section]
+                        // The triggers' table, `[triggers.<name>]`, is a key
+                        // of the file's root.
+                        if section == crate::config::schema::TRIGGERS {
+                            Vec::new()
+                        } else {
+                            vec![section]
+                        }
                     }
                     // A key of a plugin's section, of a value that its kind
                     // takes, as the plugin's schema tells it.
@@ -8537,9 +8592,7 @@ fn window_title(workspace: &Workspace, window: &crate::workspace::Window, reads:
     if reads {
         return window.title().to_owned();
     }
-    any_tab_info(workspace, window.active_tab(), false)
-        .map(|tab| tab.title)
-        .unwrap_or_default()
+    any_tab_info(workspace, window.active_tab(), false).map_or_default(|tab| tab.title)
 }
 
 /// `command`, of its folder if the plugin `reads` the processes, whose

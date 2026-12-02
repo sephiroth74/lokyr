@@ -544,7 +544,7 @@ fn a_search_s_matches_mark_the_bar_and_keep_it_shown() {
 #[test]
 fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     let mut config = Config::parse(
-        "[window]\nscrollbar = \"always\"\n[plugins.splits]\npane-titles = true\n",
+        "[window]\nscrollbar = \"always\"\n[plugins.splits]\nlook = \"plain\"\npane-titles = true\n",
         std::path::Path::new("config.toml"),
     )
     .unwrap();
@@ -658,8 +658,9 @@ fn shown_always_each_pane_keeps_a_room_for_its_bar_past_its_cells() {
     assert_eq!(shown.area.width, room);
     assert_eq!(shown.area.x + shown.area.width as i32, width);
     assert!(shown.area.x >= cells_end(&state.views[0]));
-    // Two panes side by side: each its bar at its right, the left one's
-    // before the divider's line, past each one's cells.
+    // Two panes side by side, as cards: each its bar at its right, within
+    // its card, the left one's before the divider's line, the gap between
+    // the cards, past each one's cells.
     let mut args = Args::new();
     args.insert("direction".to_owned(), Value::String("right".to_owned()));
     app.run(&mut fake, "splits.split", args);
@@ -670,7 +671,10 @@ fn shown_always_each_pane_keeps_a_room_for_its_bar_past_its_cells() {
     };
     let line = state.dividers[0].line;
     assert_eq!(left.area.x + left.area.width as i32, line.x);
-    assert_eq!(right.area.x + right.area.width as i32, width);
+    let gap = i32::try_from(lokyr_ui_core::cards::gap(scale(&fake, window))).unwrap();
+    assert_eq!(right.area.x + right.area.width as i32, width - gap);
+    let card = state.cards[1].1;
+    assert_eq!(card.x + card.width as i32, width - gap);
     for (view, shown) in state.views.iter().zip([left, right]) {
         assert_eq!(view.pane, shown.pane);
         assert!(shown.area.x >= cells_end(view), "{view:?} {shown:?}");

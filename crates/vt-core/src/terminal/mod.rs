@@ -19,6 +19,7 @@ mod gutter;
 mod images;
 mod keyboard;
 mod kitty;
+mod line_ends;
 mod marks;
 mod matches;
 mod modes;
@@ -47,6 +48,9 @@ pub use images::{
     dimensions,
 };
 pub use keyboard::KeyboardFlags;
+pub use line_ends::{
+    LineEnd, LineEnds, MOST_LINE_ENDS, MOST_LINE_TEXT, MOST_TEXT_BYTES, MOST_TEXT_ENDS,
+};
 pub use marks::{CommandMarks, MOST_COMMANDS};
 pub use matches::{Highlighted, MatchCells};
 pub use osc::{Event, Progress, WorkingDirectory};
@@ -194,6 +198,20 @@ pub struct CursorStyle {
     pub shape: CursorShape,
     /// Whether it blinks.
     pub blinking: bool,
+}
+
+/// Whether a block's prompt rows, pinned at the view's top, stay while its
+/// command runs and the view shows the screen, where its program draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StickyWhileRunning {
+    /// They stay as its output scrolls past its prompt, and go once its
+    /// program draws at the screen's top, under them.
+    #[default]
+    Auto,
+    /// They stay, over what its program draws at the screen's top too.
+    Always,
+    /// They go while it runs.
+    Never,
 }
 
 /// Which mouse events a program asks for (modes 9, 1000, 1002 and 1003).
@@ -470,8 +488,9 @@ pub struct Terminal {
     /// Whether the command that runs drew at the screen's top since its
     /// output began: its program put the cursor into the rows that a
     /// sticky header of its block's prompt covers, as a pager, `watch` or
-    /// a remote shell's `clear` does, which the header then leaves
-    /// uncovered while the view shows the screen.
+    /// a remote shell's `clear` does, or took the keys one by one, as a
+    /// pager that prints its page line after line does, which the header
+    /// then leaves uncovered while the view shows the screen.
     drew_at_top: bool,
     /// The status of the last command that ended, as OSC 133's `D` tells
     /// it.
@@ -561,11 +580,27 @@ pub struct Terminal {
     decorations: Vec<decorations::Decoration>,
     /// The gutter's marks that the embedder laid.
     gutter: Vec<gutter::Laid>,
+    /// Whether it notes the ends of the lines that line feeds end, as an
+    /// embedder asks, which RIS keeps.
+    noting_line_ends: bool,
+    /// The ends noted since the embedder last took them, each of the line's
+    /// text or of a pin of its last row.
+    line_ends: Vec<line_ends::Noted>,
+    /// The texts of the ends noted, one after the other.
+    line_ends_text: Vec<u8>,
+    /// How many of the ends noted are of rows, each of a pin.
+    line_end_rows: usize,
+    /// The text of the cursor's line as printing writes it, while the
+    /// terminal notes the lines' ends.
+    line_text: line_ends::LineText,
     /// The folds of the primary screen, in their rows' order.
     folds: Vec<folds::Fold>,
     /// Whether the snapshot pins the prompt rows of the block whose output
     /// the view's top shows, as an embedder asks, which RIS keeps.
     sticky_prompts: bool,
+    /// Whether they stay while the block's command runs and the view shows
+    /// the screen, as an embedder asks, which RIS keeps.
+    sticky_while_running: StickyWhileRunning,
     /// Whether a blank row comes before each prompt that follows a command
     /// that ended, as an embedder asks, which RIS keeps.
     block_spacing: bool,
@@ -704,8 +739,14 @@ impl Terminal {
             held_cursor: None,
             decorations: Vec::new(),
             gutter: Vec::new(),
+            noting_line_ends: false,
+            line_ends: Vec::new(),
+            line_ends_text: Vec::new(),
+            line_end_rows: 0,
+            line_text: line_ends::LineText::default(),
             folds: Vec::new(),
             sticky_prompts: false,
+            sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
             matches: Vec::new(),
             filter: None,
@@ -759,6 +800,17 @@ impl Terminal {
     /// Whether the alternate screen is the active one.
     pub fn is_alternate_screen(&self) -> bool {
         self.alternate_active
+    }
+
+    /// The rows of the alternate screen, or of the primary one with its
+    /// scrollback, whichever is active, as a look at the lines that output
+    /// completed on the screen that it then left reads them.
+    pub fn rows_of(&self, alternate: bool) -> &PageList {
+        if alternate {
+            &self.alternate.rows
+        } else {
+            &self.primary.rows
+        }
     }
 
     /// The cursor that DECSC saved on the primary screen, if any, which
@@ -848,6 +900,7 @@ impl Terminal {
         if (cols.max(2), rows.max(1)) == (self.cols, self.rows) {
             return;
         }
+        self.leave_line_text();
         self.clear_prompt(cols);
         self.resize_screens(cols, rows);
         self.given_cols = self.cols;
@@ -933,6 +986,7 @@ impl Terminal {
         if self.alternate_active {
             return;
         }
+        self.leave_line_text();
         self.forget_folds();
         let y = self.cursor().y;
         let (start, end) = {
@@ -1399,6 +1453,7 @@ impl Terminal {
 
 impl Handler for Terminal {
     fn print(&mut self, c: char) {
+        self.leave_line_text();
         self.print_translated(c);
     }
 
@@ -1407,6 +1462,7 @@ impl Handler for Terminal {
     }
 
     fn print_chars(&mut self, chars: &[char]) {
+        self.leave_line_text();
         self.print_char_run(chars);
     }
 
@@ -1415,10 +1471,20 @@ impl Handler for Terminal {
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], final_byte: u8) {
+        // IND and NEL carry the line's text as a line feed does, and DECSC
+        // moves nothing; any other may move the cursor or change the cells.
+        if !matches!((intermediates, final_byte), ([], b'D' | b'E' | b'7')) {
+            self.leave_line_text();
+        }
         self.escape(intermediates, final_byte);
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        // SGR changes the pen alone; any other may move the cursor or change
+        // the cells.
+        if final_byte != b'm' {
+            self.leave_line_text();
+        }
         self.csi(params, intermediates, final_byte);
     }
 

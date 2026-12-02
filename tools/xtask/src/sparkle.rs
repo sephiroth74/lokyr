@@ -88,7 +88,10 @@ pub(crate) fn release(target: &Path) -> Result<PathBuf> {
         run(
             Command::new("curl")
                 .args(["--fail", "--silent", "--show-error", "--location"])
-                .args(["--retry", "3", "--output"])
+                // Of any failure, as GitHub's assets answer now and then
+                // a status that passes, which curl's own retries leave.
+                .args(["--retry", "4", "--retry-delay", "5", "--retry-all-errors"])
+                .arg("--output")
                 .arg(&partial)
                 .arg(&url),
             "downloading Sparkle",

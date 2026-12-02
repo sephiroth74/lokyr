@@ -12,6 +12,8 @@ From 1.1.0 the sessions run of [a config of the least work](ab-F3b-20/config.tom
 
 1.6.2's session is of ttybench too, [ab-F5b-156](ab-F5b-156.md): 1.6.1's tag of a bundle against 1.6.2's bundle, signed alike and neither notarized, on the display of 1.6.1's session, of the two steps that its one change could move, the output on screen and the latency: 1.6.2 changes how the terminal takes a program's cursor moves alone. Its other cells are 1.6.1's, not measured again, as 1.6.2 changes no code that they measure, and its column joins the charts of those two steps alone.
 
+1.7.0's session is of ttybench too, [ab-F5b-125](ab-F5b-125.md): 1.6.2's tag of a bundle against 1.7's bundle, signed alike and neither notarized, on a display at 60 Hz looking like 2560 × 1440 at a scale of 2. Its startup is of [the releases' notarized DMGs](startup-F5b-125.md), at rest, of ttybench alone: the launch to the window, 1.6.2's within 3 ms, and the gap to the floor app's window, 94.7 ms against 87.9, within the noise and past the budget for both, as of the bundles in the A/B, 87.6 against 78.3. Its window's motion was not compared with the releases before: both versions drew about half the frames of 1.6.1's session, of the Mac's state that day, within each other's noise, and its cells are empty.
+
 From 1.7.0 every measure is of ttybench alone, of [Lokyr's sessions](../../tools/bench/sessions), the tools that measured before it gone. Four measures come anew from there, each of the way that ttybench measures any terminal: the first frame's gap to the floor app's first frame, of Instruments' trace; the memory without the GPU's of the terminal's processes, its shell and ttybench's payload too, where the earlier figure was Lokyr's alone; and a frame's time on the CPU of a wheel's scroll, of plain and of wide text, of every thread, where the earlier figures timed the main thread's phases of steady output. The earlier measures keep their values to 1.6.x as their history. `seq`'s throughput and the translucent window's motion keep their rows, of ttybench's lines of numbers and of its feature `blur`.
 
 Measures of different sessions compare within a few percent alone: a session's load and display move them, as each report tells; the A/B of a release against the one before, in one session of balanced orders, is what tells a cost. The window's motion, a drag by the titlebar and a live resize along a sine of 200 points, is measured as [motion-F3-152](motion-F3-152.md) measured it, of ttybench's `motion` from 1.5.0 on.
@@ -20,15 +22,23 @@ Measures of different sessions compare within a few percent alone: a session's l
 
 ## At a glance
 
-1.6.2 against 1.6.1, both measured in 1.6.2's session, [ab-F5b-156](ab-F5b-156.md), but a measure that names another: each measure's change, the share of its budget, the best of the other terminals, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, with Lokyr's own value of that session, and whether it is as before, better, or worse beyond its rounds' spread.
+1.7.0 against 1.6.2, both measured in 1.7.0's session, [ab-F5b-125](ab-F5b-125.md), but a measure that names another: each measure's change, the share of its budget, the best of the other terminals, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md), and of [the window's motion](motion-F3-152.md) for a translucent window's, with Lokyr's own value of that session, and whether it is as before, better, or worse beyond its rounds' spread.
 
-| Measure | 1.6.1 | 1.6.2 | Change | Budget | The best of the others | |
+| Measure | 1.6.2 | 1.7.0 | Change | Budget | The best of the others | |
 |---|---|---|---|---|---|---|
-| Latency, a key to its echo, p50 | 15.5 ms | 16.6 ms | +1.1 ms, +7 % | ≤ 33.3 ms, 50 % of it | kitty 22.1, Lokyr 17.3 then | ⚠️ Worse, within its budget |
-| Latency, a key to its echo, p99 | 30.6 ms | 32.6 ms | +2.0 ms, +7 % | ≤ 75 ms, 43 % of it | kitty 33.5, Lokyr 29.4 then | ✔ As before |
-| `cat` of 1 GiB of ASCII on screen | 317.1 MiB/s | 313.0 MiB/s | −4.1 MiB/s, −1 % | ≥ 284.8 MiB/s | Ghostty 316.4, Lokyr 320.6 then | ✔ As before |
-| Colored text, SGR | 282.9 MiB/s | 285.7 MiB/s | +2.9 MiB/s, +1 % | — | Ghostty 259.2, Lokyr 281.1 then | ✔ As before |
-| CJK and emoji | 325.1 MiB/s | 328.4 MiB/s | +3.3 MiB/s, +1 % | — | Ghostty 312.2, Lokyr 322.4 then | ✔ As before |
+| Startup, its window after the floor app's, of ttybench, of [the startup of the releases' notarized DMGs](startup-F5b-125.md)'s session | 87.9 ms | 94.7 ms | +6.7 ms, +8 % | ≤ 70 ms, 135 % of it | Terminal.app 119.4, Lokyr 60.6 then | ❌ Over its budget |
+| Startup, its first frame after the floor app's, of ttybench's trace | 92.2 ms | 74.1 ms | −18.1 ms, −20 % | — | Ghostty 165.7, Lokyr 111.6 then | ✔ Better |
+| Latency, a key to its echo, p50 | 12.3 ms | 12.3 ms | −0.0 ms, −0 % | ≤ 33.3 ms, 37 % of it | kitty 22.1, Lokyr 17.3 then | ✔ As before |
+| Latency, a key to its echo, p99 | 29.9 ms | 29.9 ms | −0.1 ms, −0 % | ≤ 75 ms, 40 % of it | kitty 33.5, Lokyr 29.4 then | ✔ As before |
+| Memory at rest, its processes without the GPU's, of ttybench | 30.7 MiB | 31.1 MiB | +0.4 MiB, +1 % | ≤ 35 MiB, 89 % of it | Ghostty 39.6, Lokyr 30.3 then | ✔ As before |
+| Idle, interrupt wakeups | 0.33/s | 0.33/s | +0.00/s, +0 % | ≤ 0.5/s, 66 % of it | Terminal.app 0.35, Lokyr 0.37 then | ✔ As before |
+| Idle, package idle wakeups | 0.00/s | 0.00/s | ±0.00/s | ≤ 0/s | — | ✔ As before |
+| `cat` of 1 GiB of ASCII on screen | 310.0 MiB/s | 304.3 MiB/s | −5.7 MiB/s, −2 % | ≥ 284.8 MiB/s | Ghostty 316.4, Lokyr 320.6 then | ✔ As before |
+| `seq 1 10000000` | 219.1 MiB/s | 215.8 MiB/s | −3.3 MiB/s, −2 % | — | Ghostty 206.3, Lokyr 226.8 then | ✔ As before |
+| Colored text, SGR | 282.5 MiB/s | 276.8 MiB/s | −5.7 MiB/s, −2 % | — | Ghostty 259.2, Lokyr 281.1 then | ✔ As before |
+| CJK and emoji | 324.6 MiB/s | 322.6 MiB/s | −2.0 MiB/s, −1 % | — | Ghostty 312.2, Lokyr 322.4 then | ✔ As before |
+| A frame on the CPU, a wheel's scroll of plain lines, of ttybench | 2.39 ms | 2.44 ms | +0.05 ms, +2 % | — | kitty 2.66, Lokyr 2.54 then | ✔ As before |
+| A frame on the CPU, a wheel's scroll of wide characters, of ttybench | 2.36 ms | 2.44 ms | +0.08 ms, +3 % | — | kitty 2.77, Lokyr 2.5 then | ✔ As before |
 
 The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the fastest of the other terminals less 10 %, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md): Ghostty's 316.4 MiB/s.
 
@@ -54,177 +64,191 @@ Each measure over the last eight releases, a dot of each release, its budget a d
 
 Each release's measures in its own session: ▲ better and ▼ worse than the release before, as that session measured both, beyond the rounds' spread; ✖ past the budget; — not measured; the numbers, the notes under the table.
 
-| Measure | Budget | [1.1.0](ab-F3b-20.md) | [1.2.0](ab-F3b-29.md) | [1.3.0](ab-F5a-17.md) | [1.4.0](ab-F5a-78.md) | [1.5.0](ab-F5b-20.md) | [1.6.0](ab-F5b-67.md) | [1.6.1](ab-F5b-128.md) | [1.6.2](ab-F5b-156.md) |
+| Measure | Budget | [1.2.0](ab-F3b-29.md) | [1.3.0](ab-F5a-17.md) | [1.4.0](ab-F5a-78.md) | [1.5.0](ab-F5b-20.md) | [1.6.0](ab-F5b-67.md) | [1.6.1](ab-F5b-128.md) | [1.6.2](ab-F5b-156.md) | [1.7.0](ab-F5b-125.md) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | **Startup** | | | | | | | | | |
-| Startup, warm, first frame, ms |  | 245.6 ¹ | 254.3 ² | 238.6 ³ | 249.2 ⁴ | 268.2 ⁵ | 237.7 ⁶ | — | — |
-| Its gap to the minimal app's first window, ms | ≤ 35 | 52.2 ✖ ⁷ | 58.5 ✖ ⁸ | 27.2 ⁹ | 20.8 ¹⁰ | 55.0 ✖ ¹¹ | 12.8 ▲ ¹² | — | — |
-| Its window after the floor app's, of ttybench, ms | ≤ 70 | — | — | — | — | 70.4 ✖ ¹³ | 76.6 ✖ ¹⁴ | 59.0 ▲ ¹⁵ | 59.0 ¹⁶ |
-| Its first frame after the floor app's, of ttybench's trace, ms |  | — | — | — | — | — | — | — | — |
-| From the launch to its window, of ttybench, ms |  | — | — | — | — | 330.6 ¹⁷ | 327.7 ¹⁸ | 315.2 ¹⁹ | 315.2 ¹⁶ |
+| Startup, warm, first frame, ms |  | 254.3 ¹ | 238.6 ² | 249.2 ³ | 268.2 ⁴ | 237.7 ⁵ | — | — | — |
+| Its gap to the minimal app's first window, ms | ≤ 35 | 58.5 ✖ ⁶ | 27.2 ⁷ | 20.8 ⁸ | 55.0 ✖ ⁹ | 12.8 ▲ ¹⁰ | — | — | — |
+| Its window after the floor app's, of ttybench, ms | ≤ 70 | — | — | — | 70.4 ✖ ¹¹ | 76.6 ✖ ¹² | 59.0 ▲ ¹³ | 59.0 ¹⁴ | 94.7 ✖ ¹⁵ |
+| Its first frame after the floor app's, of ttybench's trace, ms |  | — | — | — | — | — | — | — | 74.1 ¹⁶ |
+| From the launch to its window, of ttybench, ms |  | — | — | — | 330.6 ¹⁷ | 327.7 ¹⁸ | 315.2 ¹⁹ | 315.2 ¹⁴ | 340.2 ²⁰ |
 | **Latency** | | | | | | | | | |
-| A key to its echo, p50, ms | ≤ 33.3 ²⁰ | 13.9 ²¹ | 16.6 ▲ | 17.3 | 13.6 | 16.3 ²² | 11.4 ²³ | 16.9 ²⁴ | 16.6 ▼ ²⁵ |
-| A key to its echo, p99, ms | ≤ 75 ²⁶ | 32.0 ²¹ | 31.5 | 31.5 | 27.5 | 28.0 ²⁷ | 24.5 ²⁸ | 28.6 ²⁹ | 32.6 ³⁰ |
-| Its samples in the fourth refresh or later |  | 46 of 1592 ²¹ | 0 of 1591 | 0 of 1592 | 0 of 1592 | — | — | — | — |
+| A key to its echo, p50, ms | ≤ 33.3 ²¹ | 16.6 ▲ | 17.3 | 13.6 | 16.3 ²² | 11.4 ²³ | 16.9 ²⁴ | 16.6 ▼ ²⁵ | 12.3 ²⁶ |
+| A key to its echo, p99, ms | ≤ 75 ²⁷ | 31.5 | 31.5 | 27.5 | 28.0 ²⁸ | 24.5 ²⁹ | 28.6 ³⁰ | 32.6 ³¹ | 29.9 ³² |
+| Its samples in the fourth refresh or later |  | 0 of 1591 | 0 of 1592 | 0 of 1592 | — | — | — | — | — |
 | **At rest** | | | | | | | | | |
-| Package idle wakeups, a second | 0 | 0 | 0 | 0 ³¹ | 0 | 0 ³² | 0 ³³ | 0 ³⁴ | 0 ¹⁶ |
-| Interrupt wakeups, a second | ≤ 0.5 | 0.35 | 0.34 | 0.36 | 0.35 | 0.33 ³⁵ | 0.32 ³⁶ | 0.33 ³⁷ | 0.33 ¹⁶ |
-| Footprint without the GPU's, MB | ≤ 35 | 28.3 | 28.4 ³⁸ | 27.6 ³⁹ | 28.7 ⁴⁰ | 29.0 ⁴¹ | 28.4 ⁴² | 28.6 ⁴³ | 28.6 ¹⁶ |
-| Its processes' footprint without the GPU's, of ttybench, MiB |  | — | — | — | — | — | — | — | — |
-| GPU memory, MB |  | 30.6 | 30.6 | 14.2 ⁴⁴ | 30.6 ⁴⁵ | 30.6 ⁴⁶ | 30.6 ⁴⁷ | 30.6 ⁴⁸ | 30.6 ¹⁶ |
+| Package idle wakeups, a second | 0 | 0 | 0 ³³ | 0 | 0 ³⁴ | 0 ³⁵ | 0 ³⁶ | 0 ¹⁴ | 0 ³⁷ |
+| Interrupt wakeups, a second | ≤ 0.5 | 0.34 | 0.36 | 0.35 | 0.33 ³⁸ | 0.32 ³⁹ | 0.33 ⁴⁰ | 0.33 ¹⁴ | 0.33 ⁴¹ |
+| Footprint without the GPU's, MB | ≤ 35 | 28.4 ⁴² | 27.6 ⁴³ | 28.7 ⁴⁴ | 29.0 ⁴⁵ | 28.4 ⁴⁶ | 28.6 ⁴⁷ | 28.6 ¹⁴ | — |
+| Its processes' footprint without the GPU's, of ttybench, MiB |  | — | — | — | — | — | — | — | 31.1 ⁴⁸ |
+| GPU memory, MB |  | 30.6 | 14.2 ⁴⁹ | 30.6 ⁵⁰ | 30.6 ⁵¹ | 30.6 ⁵² | 30.6 ⁵³ | 30.6 ¹⁴ | — |
 | **Output on screen** | | | | | | | | | |
-| `cat` of 1 GiB of ASCII, MiB/s | ≥ 284.8 ⁴⁹ | 271.1 ✖ ²¹ | 314.9 | 308.6 | 304.4 ⁵⁰ | 313.9 ⁵¹ | 316.2 ⁵² | 324.2 ⁵³ | 313.0 ⁵⁴ |
-| `seq 1 10000000`, MiB/s |  | 192.6 ²¹ | 217.9 | 218.3 | 216.8 ⁵⁵ | 208.9 ▲ ⁵⁶ | 227.4 ⁵⁷ | 223.5 ⁵⁸ | 223.5 ¹⁶ |
-| Colored text, SGR, MiB/s |  | 234.7 ²¹ | 286.3 | 285.2 | 281.1 ⁵⁹ | 282.0 ⁶⁰ | 283.2 ⁶¹ | 285.7 ⁶² | 285.7 ⁶³ |
-| CJK and emoji, MiB/s |  | 207.8 ²¹ | 214.9 | 213.2 | 216.1 ⁶⁴ | 330.3 ⁶⁵ | 324.9 ⁶⁶ | 329.8 ⁶⁷ | 328.4 ⁶⁸ |
+| `cat` of 1 GiB of ASCII, MiB/s | ≥ 284.8 ⁵⁴ | 314.9 | 308.6 | 304.4 ⁵⁵ | 313.9 ⁵⁶ | 316.2 ⁵⁷ | 324.2 ⁵⁸ | 313.0 ⁵⁹ | 304.3 ⁶⁰ |
+| `seq 1 10000000`, MiB/s |  | 217.9 | 218.3 | 216.8 ⁶¹ | 208.9 ▲ ⁶² | 227.4 ⁶³ | 223.5 ⁶⁴ | 223.5 ¹⁴ | 215.8 ⁶⁵ |
+| Colored text, SGR, MiB/s |  | 286.3 | 285.2 | 281.1 ⁶⁶ | 282.0 ⁶⁷ | 283.2 ⁶⁸ | 285.7 ⁶⁹ | 285.7 ⁷⁰ | 276.8 ⁷¹ |
+| CJK and emoji, MiB/s |  | 214.9 | 213.2 | 216.1 ⁷² | 330.3 ⁷³ | 324.9 ⁷⁴ | 329.8 ⁷⁵ | 328.4 ⁷⁶ | 322.6 ⁷⁷ |
 | **A frame on the CPU** | | | | | | | | | |
-| ASCII, p50, ms |  | 0.385 ²¹ | 0.298 | 0.277 | 0.323 | 0.360 ⁶⁹ | 0.299 ⁷⁰ | 0.310 ⁷¹ | 0.310 ¹⁶ |
-| ASCII, p99, ms | ≤ 2 | 0.463 ²¹ | 0.423 | 0.418 | 0.445 | 0.453 ⁷² | 0.459 ⁷³ | 0.447 ⁷⁴ | 0.447 ¹⁶ |
-| CJK and emoji, p50, ms |  | 0.79 ²¹ | 0.78 | 0.73 | 0.68 | 0.777 ⁷⁵ | 0.769 ⁷⁶ | 0.779 ⁷⁷ | 0.779 ¹⁶ |
-| A wheel's scroll of plain lines, of ttybench, ms |  | — | — | — | — | — | — | — | — |
-| A wheel's scroll of wide characters, of ttybench, ms |  | — | — | — | — | — | — | — | — |
+| ASCII, p50, ms |  | 0.298 | 0.277 | 0.323 | 0.360 ⁷⁸ | 0.299 ⁷⁹ | 0.310 ⁸⁰ | 0.310 ¹⁴ | — |
+| ASCII, p99, ms | ≤ 2 | 0.423 | 0.418 | 0.445 | 0.453 ⁸¹ | 0.459 ⁸² | 0.447 ⁸³ | 0.447 ¹⁴ | — |
+| CJK and emoji, p50, ms |  | 0.78 | 0.73 | 0.68 | 0.777 ⁸⁴ | 0.769 ⁸⁵ | 0.779 ⁸⁶ | 0.779 ¹⁴ | — |
+| A wheel's scroll of plain lines, of ttybench, ms |  | — | — | — | — | — | — | — | 2.44 ⁸⁷ |
+| A wheel's scroll of wide characters, of ttybench, ms |  | — | — | — | — | — | — | — | 2.44 ⁸⁸ |
 | **The window's motion** | | | | | | | | | |
-| A drag, opaque, frames a second |  | 57.7 ⁷⁸ | 57.1 | 58.3 ⁷⁹ | 58.4 ⁸⁰ | 58.1 ⁸¹ | 58.0 ⁸² | 57.8 ⁸³ | 57.8 ¹⁶ |
-| A drag, with a blur, frames a second |  | 58.1 | 58.0 | 58.5 | 58.7 ▲ | — | — | — | — |
-| A drag, opaque, refreshes missed of 600 |  | 16.0 | 23.0 | 7.5 | 11.5 | 17.5 ⁸⁴ | 19 ⁸⁵ | 20.5 ⁸⁶ | 20.5 ¹⁶ |
-| A drag, with a blur, refreshes missed of 600 |  | 15.0 | 16.0 | 9.0 | 9.5 | — | — | — | — |
-| A live resize, opaque, frames a second |  | 56.2 | 55.7 | 57.4 | 55.5 | 58.8 ⁸⁷ | 57.0 ⁸⁸ | 57.2 ⁸⁹ | 57.2 ¹⁶ |
-| A live resize, with a blur, frames a second |  | 55.8 | 56.3 | 57.6 | 56.8 | — | — | — | — |
-| A live resize, opaque, refreshes missed of 600 |  | 31.5 | 33.0 | 15.0 ⁹⁰ | 36.0 ⁹¹ | 11 ⁹² | 28 ⁹³ | 26.5 ⁹⁴ | 26.5 ¹⁶ |
-| A live resize, with a blur, refreshes missed of 600 |  | 36.5 | 31.0 | 13.7 | 23.5 | — | — | — | — |
-| A live resize, opaque, the window server's CPU, % |  | 35 | 34 | 35 | 35 | 44 ⁹⁵ | 40 ⁹⁶ | 39 ⁹⁷ | 39 ¹⁶ |
-| A live resize, opaque, the app's CPU, % |  | 16 | 16 | 15 | 17 | 31 ⁹⁸ | 31 ⁹⁹ | 30 ¹⁰⁰ | 30 ¹⁶ |
-| A live resize, with a blur, the window server's CPU, % |  | 31 | 34 | 38 | 37 | — | — | — | — |
-| A live resize, with a blur, the app's CPU, % |  | 15 | 15 | 15 | 16 | — | — | — | — |
-| A live resize, opaque, the compositor's delay, p95, ms |  | 20.6 | 28.3 ¹⁰¹ | 21.0 ¹⁰² | 13.4 | 27.9 ¹⁰³ | 26.7 ¹⁰⁴ | 13.9 ¹⁰⁵ | 13.9 ¹⁶ |
-| A live resize, with a blur, the compositor's delay, p95, ms |  | 20.8 | 19.8 | 18.4 | 28.4 ¹⁰⁶ | — | — | — | — |
+| A drag, opaque, frames a second |  | 57.1 | 58.3 ⁸⁹ | 58.4 ⁹⁰ | 58.1 ⁹¹ | 58.0 ⁹² | 57.8 ⁹³ | 57.8 ¹⁴ | — ⁹⁴ |
+| A drag, with a blur, frames a second |  | 58.0 | 58.5 | 58.7 ▲ | — | — | — | — | — ⁹⁵ |
+| A drag, opaque, refreshes missed of 600 |  | 23.0 | 7.5 | 11.5 | 17.5 ⁹⁶ | 19 ⁹⁷ | 20.5 ⁹⁸ | 20.5 ¹⁴ | — ⁹⁵ |
+| A drag, with a blur, refreshes missed of 600 |  | 16.0 | 9.0 | 9.5 | — | — | — | — | — ⁹⁵ |
+| A live resize, opaque, frames a second |  | 55.7 | 57.4 | 55.5 | 58.8 ⁹⁹ | 57.0 ¹⁰⁰ | 57.2 ¹⁰¹ | 57.2 ¹⁴ | — ⁹⁵ |
+| A live resize, with a blur, frames a second |  | 56.3 | 57.6 | 56.8 | — | — | — | — | — ⁹⁵ |
+| A live resize, opaque, refreshes missed of 600 |  | 33.0 | 15.0 ¹⁰² | 36.0 ¹⁰³ | 11 ¹⁰⁴ | 28 ¹⁰⁵ | 26.5 ¹⁰⁶ | 26.5 ¹⁴ | — ⁹⁵ |
+| A live resize, with a blur, refreshes missed of 600 |  | 31.0 | 13.7 | 23.5 | — | — | — | — | — ⁹⁵ |
+| A live resize, opaque, the window server's CPU, % |  | 34 | 35 | 35 | 44 ¹⁰⁷ | 40 ¹⁰⁸ | 39 ¹⁰⁹ | 39 ¹⁴ | — ⁹⁵ |
+| A live resize, opaque, the app's CPU, % |  | 16 | 15 | 17 | 31 ¹¹⁰ | 31 ¹¹¹ | 30 ¹¹² | 30 ¹⁴ | — ⁹⁵ |
+| A live resize, with a blur, the window server's CPU, % |  | 34 | 38 | 37 | — | — | — | — | — ⁹⁵ |
+| A live resize, with a blur, the app's CPU, % |  | 15 | 15 | 16 | — | — | — | — | — ⁹⁵ |
+| A live resize, opaque, the compositor's delay, p95, ms |  | 28.3 ¹¹³ | 21.0 ¹¹⁴ | 13.4 | 27.9 ¹¹⁵ | 26.7 ¹¹⁶ | 13.9 ¹¹⁷ | 13.9 ¹⁴ | — ⁹⁵ |
+| A live resize, with a blur, the compositor's delay, p95, ms |  | 19.8 | 18.4 | 28.4 ¹¹⁸ | — | — | — | — | — ⁹⁵ |
 | **Scrolling by pixels** | | | | | | | | | |
-| A trackpad's scroll, the app's frames a second, at 60 Hz |  | — | — | — | 60.8 ¹⁰⁷ | 60.7 ¹⁰⁸ | 60.8 ¹⁰⁹ | 60.7 ¹¹⁰ | 60.7 ¹⁶ |
-| Its refreshes with a frame, % |  | — | — | — | 99 | 99.2 ¹¹¹ | 99.0 ¹¹² | 99.1 ¹¹³ | 99.1 ¹⁶ |
-| Its app's CPU, % |  | — | — | — | 6.9 ¹¹⁴ | — | — | — | — |
-| Package idle wakeups after it, a second |  | — | — | — | 0 | — | — | — | — |
-| The same at 120 Hz, the app's frames a second |  | — | — | — | 123.3 ¹¹⁵ | — | — | — | — |
-| Its refreshes with a frame at 120 Hz, % |  | — | — | — | 98.6 | — | — | — | — |
-| Its app's CPU at 120 Hz, % |  | — | — | — | 10.7 ¹¹⁶ | — | — | — | — |
+| A trackpad's scroll, the app's frames a second, at 60 Hz |  | — | — | 60.8 ¹¹⁹ | 60.7 ¹²⁰ | 60.8 ¹²¹ | 60.7 ¹²² | 60.7 ¹⁴ | 60.7 ¹²³ |
+| Its refreshes with a frame, % |  | — | — | 99 | 99.2 ¹²⁴ | 99.0 ¹²⁵ | 99.1 ¹²⁶ | 99.1 ¹⁴ | 99.8 ¹²⁷ |
+| Its app's CPU, % |  | — | — | 6.9 ¹²⁸ | — | — | — | — | — |
+| Package idle wakeups after it, a second |  | — | — | 0 | — | — | — | — | — |
+| The same at 120 Hz, the app's frames a second |  | — | — | 123.3 ¹²⁹ | — | — | — | — | — |
+| Its refreshes with a frame at 120 Hz, % |  | — | — | 98.6 | — | — | — | — | — |
+| Its app's CPU at 120 Hz, % |  | — | — | 10.7 ¹³⁰ | — | — | — | — | — |
 
 Notes:
 
-1. 1.1.0 · Startup, warm, first frame, ms: the mean of eight rounds of copies started as often as 1.0.0's, 242.9; a new copy's four rounds 245.5, 243.8, 252.2 and 246.8.
-2. 1.2.0 · Startup, warm, first frame, ms: the mean of eight rounds of copies started as often as 1.1.0's, 248.9; a new copy's four rounds 254.1, 262.8, 237.3 and 252.3.
-3. 1.3.0 · Startup, warm, first frame, ms: the mean of eight rounds of copies started 60 times, 1.2.0's 240.0; four rounds of copies started 30 times 239.3, 270.6, 263.2 and 284.4.
-4. 1.4.0 · Startup, warm, first frame, ms: the mean of twelve rounds of the release's DMG, notarized, 1.3.0's DMG 250.1 in the same session, [startup-F5a-79](startup-F5a-79.md#results); 240.5 in the A/B and 267.2 at rest, of a bundle not notarized.
-5. 1.5.0 · Startup, warm, first frame, ms: the mean of twelve rounds of the release's DMG, notarized, 1.4.0's DMG 267.8 in the same session, [startup-F5b-21](startup-F5b-21.md#results); 253.1 of bundles not notarized in the A/B, 1.4.0's tag 250.2, [ab-F5b-20](ab-F5b-20.md#the-measures-of-lokyr-bench).
-6. 1.6.0 · Startup, warm, first frame, ms: the mean of eight rounds of the release's candidate's DMG, notarized, of the release's code, 1.5.0's DMG 247.0 in the same session, [startup-F5b-68](startup-F5b-68.md#results).
-7. 1.1.0 · Its gap to the minimal app's first window, ms: of a new copy against 1.0.0's 42.5 in the session, of a minimal app 15 ms faster than before; the startup 2.7 ms longer than 1.0.0's of copies started as often, [ab-F3b-20](ab-F3b-20.md#the-startup).
-8. 1.2.0 · Its gap to the minimal app's first window, ms: of eight rounds against 1.1.0's 53.2, of a minimal app of 179 to 210 ms; the startup 5.3 ms longer, within the rounds' spread, [ab-F3b-29](ab-F3b-29.md#results).
-9. 1.3.0 · Its gap to the minimal app's first window, ms: of eight rounds against 1.2.0's 28.6, of a minimal app of 207 to 218 ms, as before 1.1.0's sessions.
-10. 1.4.0 · Its gap to the minimal app's first window, ms: of twelve rounds of the releases' notarized DMGs, 1.3.0's 21.7, of a minimal app of 222 to 243 ms, [startup-F5a-79](startup-F5a-79.md#results); 60.9 in the A/B and 43.5 at rest, of a bundle not notarized.
-11. 1.5.0 · Its gap to the minimal app's first window, ms: of twelve rounds of the releases' notarized DMGs, 1.4.0's 54.6 in the same session, past the budget for both, of a minimal app of 209 to 216 ms, while 1.4.0's DMG had 20.8 on 22 November, [startup-F5b-21](startup-F5b-21.md#results); 34.6 at rest of bundles not notarized, 1.4.0's 34.9, and 47.8 in the A/B, [ab-F5b-20](ab-F5b-20.md#the-measures-of-lokyr-bench); after a restart, 28.3 ms, then 51.5 within the same session as the minimal app's launch moved, of no change to the copies, [startup-F5b-45](startup-F5b-45.md#why-the-gap-moves).
-12. 1.6.0 · Its gap to the minimal app's first window, ms: of eight rounds of the notarized DMGs, 1.5.0's 22.1 in the same session, of a minimal app of 221 to 232 ms, [startup-F5b-68](startup-F5b-68.md#results).
-13. 1.5.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the release's DMG, notarized, each beside ttybench's floor app launched alike, lokyr-bench's gap 44.8 in the same session, moving from 70.6 to 24.2 between its rounds, [startup-TB-23](startup-TB-23.md#results).
-14. 1.6.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.5.0's 80.9 in the same session, past the budget for both; 86.0 against 92.5 of bundles not notarized in the A/B, an editor open beside them, [ab-F5b-67](ab-F5b-67.md#results).
-15. 1.6.1 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.0's 73.5 in the same session, past the budget for 1.6.0 alone, [startup-F5b-128](startup-F5b-128.md#results); 29.2 against 40.7 of bundles not notarized in the A/B, [ab-F5b-128](ab-F5b-128.md#results).
-16. 1.6.2: 1.6.1's, not measured again: 1.6.2 changes no code that it measures.
+1. 1.2.0 · Startup, warm, first frame, ms: the mean of eight rounds of copies started as often as 1.1.0's, 248.9; a new copy's four rounds 254.1, 262.8, 237.3 and 252.3.
+2. 1.3.0 · Startup, warm, first frame, ms: the mean of eight rounds of copies started 60 times, 1.2.0's 240.0; four rounds of copies started 30 times 239.3, 270.6, 263.2 and 284.4.
+3. 1.4.0 · Startup, warm, first frame, ms: the mean of twelve rounds of the release's DMG, notarized, 1.3.0's DMG 250.1 in the same session, [startup-F5a-79](startup-F5a-79.md#results); 240.5 in the A/B and 267.2 at rest, of a bundle not notarized.
+4. 1.5.0 · Startup, warm, first frame, ms: the mean of twelve rounds of the release's DMG, notarized, 1.4.0's DMG 267.8 in the same session, [startup-F5b-21](startup-F5b-21.md#results); 253.1 of bundles not notarized in the A/B, 1.4.0's tag 250.2, [ab-F5b-20](ab-F5b-20.md#the-measures-of-lokyr-bench).
+5. 1.6.0 · Startup, warm, first frame, ms: the mean of eight rounds of the release's candidate's DMG, notarized, of the release's code, 1.5.0's DMG 247.0 in the same session, [startup-F5b-68](startup-F5b-68.md#results).
+6. 1.2.0 · Its gap to the minimal app's first window, ms: of eight rounds against 1.1.0's 53.2, of a minimal app of 179 to 210 ms; the startup 5.3 ms longer, within the rounds' spread, [ab-F3b-29](ab-F3b-29.md#results).
+7. 1.3.0 · Its gap to the minimal app's first window, ms: of eight rounds against 1.2.0's 28.6, of a minimal app of 207 to 218 ms, as before 1.1.0's sessions.
+8. 1.4.0 · Its gap to the minimal app's first window, ms: of twelve rounds of the releases' notarized DMGs, 1.3.0's 21.7, of a minimal app of 222 to 243 ms, [startup-F5a-79](startup-F5a-79.md#results); 60.9 in the A/B and 43.5 at rest, of a bundle not notarized.
+9. 1.5.0 · Its gap to the minimal app's first window, ms: of twelve rounds of the releases' notarized DMGs, 1.4.0's 54.6 in the same session, past the budget for both, of a minimal app of 209 to 216 ms, while 1.4.0's DMG had 20.8 on 22 November, [startup-F5b-21](startup-F5b-21.md#results); 34.6 at rest of bundles not notarized, 1.4.0's 34.9, and 47.8 in the A/B, [ab-F5b-20](ab-F5b-20.md#the-measures-of-lokyr-bench); after a restart, 28.3 ms, then 51.5 within the same session as the minimal app's launch moved, of no change to the copies, [startup-F5b-45](startup-F5b-45.md#why-the-gap-moves).
+10. 1.6.0 · Its gap to the minimal app's first window, ms: of eight rounds of the notarized DMGs, 1.5.0's 22.1 in the same session, of a minimal app of 221 to 232 ms, [startup-F5b-68](startup-F5b-68.md#results).
+11. 1.5.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the release's DMG, notarized, each beside ttybench's floor app launched alike, lokyr-bench's gap 44.8 in the same session, moving from 70.6 to 24.2 between its rounds, [startup-TB-23](startup-TB-23.md#results).
+12. 1.6.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.5.0's 80.9 in the same session, past the budget for both; 86.0 against 92.5 of bundles not notarized in the A/B, an editor open beside them, [ab-F5b-67](ab-F5b-67.md#results).
+13. 1.6.1 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.0's 73.5 in the same session, past the budget for 1.6.0 alone, [startup-F5b-128](startup-F5b-128.md#results); 29.2 against 40.7 of bundles not notarized in the A/B, [ab-F5b-128](ab-F5b-128.md#results).
+14. 1.6.2: 1.6.1's, not measured again: 1.6.2 changes no code that it measures.
+15. 1.7.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.2's 87.9 in the same session, within the noise, past the budget for both, [startup-F5b-125](startup-F5b-125.md#results); 87.6 against 78.3 of bundles not notarized in the A/B, [ab-F5b-125](ab-F5b-125.md#results).
+16. 1.7.0 · Its first frame after the floor app's, of ttybench's trace, ms: of Instruments' trace, 1.6.2's 92.2 in the same session, within the noise.
 17. 1.5.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the release's DMG, notarized, launched by `open`, [startup-TB-23](startup-TB-23.md#results).
 18. 1.6.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.5.0's 335.9 in the same session, [startup-F5b-68](startup-F5b-68.md#results); 357.5 against 354.6 of bundles not notarized in the A/B.
 19. 1.6.1 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.6.0's 329.0 in the same session, [startup-F5b-128](startup-F5b-128.md#results); 289.0 against 302.1 of bundles not notarized in the A/B.
-20. The budget · A key to its echo, p50, ms: 2 refreshes at 60 Hz, as the budget of 2 at 120 Hz.
-21. 1.1.0: of its session on the built-in display at 120 Hz, of the config of the least work, against 1.0.0's of the same session.
+20. 1.7.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.6.2's 337.5 in the same session, [startup-F5b-125](startup-F5b-125.md#results); 358.1 against 356.2 of bundles not notarized in the A/B.
+21. The budget · A key to its echo, p50, ms: 2 refreshes at 60 Hz, as the budget of 2 at 120 Hz.
 22. 1.5.0 · A key to its echo, p50, ms: of ttybench, its capture of the window and its keys at every phase of the refresh, eight runs of 100 keys, on a 5K display at 60 Hz; 1.4.0's 16.8 in the same session.
 23. 1.6.0 · A key to its echo, p50, ms: of ttybench, eight runs of 100 keys, on a 4K display at 60 Hz and a scale of 2; 1.5.0's 11.4 in the same session.
 24. 1.6.1 · A key to its echo, p50, ms: of ttybench, eight runs of 100 keys, on a display at 60 Hz and a scale of 2; 1.6.0's 17.3 in the same session.
 25. 1.6.2 · A key to its echo, p50, ms: of ttybench, eight runs of 100 keys, on a display at 60 Hz and a scale of 2; 1.6.1's 15.5 in the same session, within the noise, [ab-F5b-156](ab-F5b-156.md#results).
-26. The budget · A key to its echo, p99, ms: 4.5 refreshes at 60 Hz, as the budget of 4.5 at 120 Hz.
-27. 1.5.0 · A key to its echo, p99, ms: of ttybench; 1.4.0's 31.2 in the same session.
-28. 1.6.0 · A key to its echo, p99, ms: of ttybench; 1.5.0's 26.3 in the same session.
-29. 1.6.1 · A key to its echo, p99, ms: of ttybench; 1.6.0's 29.0 in the same session.
-30. 1.6.2 · A key to its echo, p99, ms: of ttybench; 1.6.1's 30.6 in the same session.
-31. 1.3.0 · Package idle wakeups, a second: over 240 s, two rounds; 0.017 in two of four rounds of 60 s, of the same interrupt wakeups as 1.2.0's, [ab-F5a-17](ab-F5a-17.md#results).
-32. 1.5.0 · Package idle wakeups, a second: of ttybench, 30 s of each copy 20 s after its launch, in four cycles; 1.4.0's 0.
-33. 1.6.0 · Package idle wakeups, a second: of ttybench, 30 s of each copy 20 s after its launch, in four cycles, the automation's plugin running in 1.6.0's; 1.5.0's 0.
-34. 1.6.1 · Package idle wakeups, a second: of ttybench, 30 s of each copy 20 s after its launch, in four cycles; 1.6.0's 0.
-35. 1.5.0 · Interrupt wakeups, a second: of ttybench, the mean of its intervals of a second; 1.4.0's 0.35 in the same session.
-36. 1.6.0 · Interrupt wakeups, a second: of ttybench, the mean of its intervals of a second; 1.5.0's 0.33 in the same session.
-37. 1.6.1 · Interrupt wakeups, a second: of ttybench, the mean of its intervals of a second; 1.6.0's 0.33 in the same session.
-38. 1.2.0 · Footprint without the GPU's, MB: the mean of four rounds.
-39. 1.3.0 · Footprint without the GPU's, MB: the median of four rounds, one of 31.5.
-40. 1.4.0 · Footprint without the GPU's, MB: the median of four rounds.
-41. 1.5.0 · Footprint without the GPU's, MB: the median of four rounds of `lokyr-bench`, 1.4.0's 28.9 in the same session.
-42. 1.6.0 · Footprint without the GPU's, MB: the median of four rounds of `lokyr-bench`, 1.5.0's 28.5 in the same session, [ab-F5b-67](ab-F5b-67.md#the-measures-of-lokyr-bench).
-43. 1.6.1 · Footprint without the GPU's, MB: the median of four rounds of `lokyr-bench`, 1.6.0's 28.5 in the same session, [ab-F5b-128](ab-F5b-128.md#the-measures-of-lokyr-bench).
-44. 1.3.0 · GPU memory, MB: of a display at a scale of 1, as 1.2.0's in the same session.
-45. 1.4.0 · GPU memory, MB: of a display at a scale of 2, as 1.3.0's in the same session.
-46. 1.5.0 · GPU memory, MB: of a display at a scale of 2, as 1.4.0's in the same session.
-47. 1.6.0 · GPU memory, MB: of a display at a scale of 2, as 1.5.0's in the same session.
-48. 1.6.1 · GPU memory, MB: of a display at a scale of 2, as 1.6.0's in the same session.
-49. The budget · `cat` of 1 GiB of ASCII, MiB/s: Ghostty's 316.4 MiB/s of the comparison of 30 November and 1 December 2026 less 10 %; 275.0 of the comparison of 21 and 22 November 2026 before, 294.9 of the comparison of 13 November 2026 before that, 275 of the first comparison's before that.
-50. 1.4.0 · `cat` of 1 GiB of ASCII, MiB/s: at rest, 1.3.0's 303.7 in the same session, [rest-F5a-123](rest-F5a-123.md#results); 269.5 in the A/B, of a session's slower output for both.
-51. 1.5.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.4.0's 313.0 in the same session; 270.4 against 277.1 of `lokyr-bench` in a window of 1920 × 1080.
-52. 1.6.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.5.0's 315.4 in the same session; 318.7 against 322.8 in a window of 216 × 64 cells, eight cycles, and 311.4 against 308.0 of `lokyr-bench` in a window of 1920 × 1080.
-53. 1.6.1 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.0's 319.0 in the same session; 323.2 against 316.9 in a window of 216 × 64 cells, and 306.8 against 309.9 of `lokyr-bench` in a window of 1920 × 1080.
-54. 1.6.2 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.1's 317.1 in the same session, within the noise, [ab-F5b-156](ab-F5b-156.md#results).
-55. 1.4.0 · `seq 1 10000000`, MiB/s: at rest, 1.3.0's 218.4, [rest-F5a-123](rest-F5a-123.md#results); 185.9 in the A/B.
-56. 1.5.0 · `seq 1 10000000`, MiB/s: of `lokyr-bench`, of runs of 147 to 231, 1.4.0's 185.8 in the same session.
-57. 1.6.0 · `seq 1 10000000`, MiB/s: of `lokyr-bench`, of runs of 219 to 233, 1.5.0's 221.1 in the same session.
-58. 1.6.1 · `seq 1 10000000`, MiB/s: of `lokyr-bench`, of runs of 219 to 228, 1.6.0's 220.5 in the same session.
-59. 1.4.0 · Colored text, SGR, MiB/s: at rest, 1.3.0's 271.8, [rest-F5a-123](rest-F5a-123.md#results); 191.9 in the A/B.
-60. 1.5.0 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.4.0's 282.5 in the same session.
-61. 1.6.0 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.5.0's 278.5 in the same session.
-62. 1.6.1 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.6.0's 284.5 in the same session.
-63. 1.6.2 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.6.1's 282.9 in the same session.
-64. 1.4.0 · CJK and emoji, MiB/s: at rest, 1.3.0's 217.2, [rest-F5a-123](rest-F5a-123.md#results); 204.6 in the A/B.
-65. 1.5.0 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.4.0's 330.3 in the same session.
-66. 1.6.0 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.5.0's 328.0 in the same session.
-67. 1.6.1 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.6.0's 329.5 in the same session.
-68. 1.6.2 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.6.1's 325.1 in the same session.
-69. 1.5.0 · ASCII, p50, ms: the mean of two rounds of `lokyr-bench`, 1.4.0's 0.361.
-70. 1.6.0 · ASCII, p50, ms: the mean of two rounds of `lokyr-bench`, 1.5.0's 0.298.
-71. 1.6.1 · ASCII, p50, ms: the mean of two rounds of `lokyr-bench`, 1.6.0's 0.307.
-72. 1.5.0 · ASCII, p99, ms: 1.4.0's 0.451.
-73. 1.6.0 · ASCII, p99, ms: 1.5.0's 0.430.
-74. 1.6.1 · ASCII, p99, ms: 1.6.0's 0.599, of a round's 0.705.
-75. 1.5.0 · CJK and emoji, p50, ms: 1.4.0's 0.793.
-76. 1.6.0 · CJK and emoji, p50, ms: 1.5.0's 0.757.
-77. 1.6.1 · CJK and emoji, p50, ms: 1.6.0's 0.751.
-78. 1.1.0 · A drag, opaque, frames a second: measured in 1.2.0's session.
-79. 1.3.0 · A drag, opaque, frames a second: of 1.3.0's session on a Dell U3417W at 60 Hz, of two rounds of the opaque look and three of the blur.
-80. 1.4.0 · A drag, opaque, frames a second: of 1.4.0's session on a Dell P2721Q at 60 Hz and a scale of 2, of two rounds of each look.
-81. 1.5.0 · A drag, opaque, frames a second: of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a 5K display at 60 Hz and a scale of 2, four cycles of the drag alone; 1.4.0's 57.9 in the same session.
-82. 1.6.0 · A drag, opaque, frames a second: of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a 4K display at 60 Hz and a scale of 2, six cycles of the drag alone; 1.5.0's 58.1 in the same session.
-83. 1.6.1 · A drag, opaque, frames a second: of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a display at 60 Hz and a scale of 2, two cycles; 1.6.0's 58.0 in the same session.
-84. 1.5.0 · A drag, opaque, refreshes missed of 600: 1.4.0's 20 in the same session.
-85. 1.6.0 · A drag, opaque, refreshes missed of 600: 1.5.0's 18 in the same session.
-86. 1.6.1 · A drag, opaque, refreshes missed of 600: 1.6.0's 18.5 in the same session.
-87. 1.5.0 · A live resize, opaque, frames a second: of ttybench, two cycles; 1.4.0's 58.8.
-88. 1.6.0 · A live resize, opaque, frames a second: of ttybench, two cycles; 1.5.0's 56.6.
-89. 1.6.1 · A live resize, opaque, frames a second: of ttybench, six cycles; 1.6.0's 57.3.
-90. 1.3.0 · A live resize, opaque, refreshes missed of 600: fewer on a display at a scale of 1, 1.2.0's 20.0 there.
-91. 1.4.0 · A live resize, opaque, refreshes missed of 600: 1.3.0's 26.0 in the same session, as many as 1.2.0's 33 on this display at a scale of 2.
-92. 1.5.0 · A live resize, opaque, refreshes missed of 600: 1.4.0's 11.
-93. 1.6.0 · A live resize, opaque, refreshes missed of 600: 1.5.0's 31.5.
-94. 1.6.1 · A live resize, opaque, refreshes missed of 600: 1.6.0's 25.5.
-95. 1.5.0 · A live resize, opaque, the window server's CPU, %: 1.4.0's 44.
-96. 1.6.0 · A live resize, opaque, the window server's CPU, %: 1.5.0's 40.
-97. 1.6.1 · A live resize, opaque, the window server's CPU, %: six cycles, 1.6.0's 41.
-98. 1.5.0 · A live resize, opaque, the app's CPU, %: of ttybench, of the app's processes, 1.4.0's 32.
-99. 1.6.0 · A live resize, opaque, the app's CPU, %: of ttybench, of the app's processes, 1.5.0's 31.
-100. 1.6.1 · A live resize, opaque, the app's CPU, %: of ttybench, of the app's processes, 1.6.0's 31.
-101. 1.2.0 · A live resize, opaque, the compositor's delay, p95, ms: of runs of 13 or 28 ms for both versions, [ab-F3b-29](ab-F3b-29.md#the-windows-motion).
-102. 1.3.0 · A live resize, opaque, the compositor's delay, p95, ms: of runs of 13 or 28 ms for both versions, [ab-F5a-17](ab-F5a-17.md#the-windows-motion).
-103. 1.5.0 · A live resize, opaque, the compositor's delay, p95, ms: of ttybench, of runs of 13 and of 28 ms; 1.4.0's 26.5 in the same session.
-104. 1.6.0 · A live resize, opaque, the compositor's delay, p95, ms: of ttybench, of runs of 13 and of 29 ms, as one run of the two was a refresh longer; 1.5.0's 12.9 in the same session, of runs of 13 ms.
-105. 1.6.1 · A live resize, opaque, the compositor's delay, p95, ms: of ttybench, six cycles; 1.6.0's 13.1 in the same session.
-106. 1.4.0 · A live resize, with a blur, the compositor's delay, p95, ms: of runs of 28 ms, 1.3.0's of 13 in the same session, of the two values that every session finds.
-107. 1.4.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: of synthetic swipes and their momentum, smooth scrolling on; by rows 32.1, as 1.3.0's 32.2, a frame only as a row is crossed, [ab-F5a-78](ab-F5a-78.md#scrolling-by-pixels).
-108. 1.5.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.4.0's 60.7 in the same session; by rows 15.9 for both.
-109. 1.6.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.5.0's 60.8 in the same session; by rows 15.9 for both.
-110. 1.6.1 · A trackpad's scroll, the app's frames a second, at 60 Hz: of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.6.0's 60.7 in the same session; by rows 15.9 for both.
-111. 1.5.0 · Its refreshes with a frame, %: of Instruments' trace of the display, 1.4.0's 98.6 in the same session.
-112. 1.6.0 · Its refreshes with a frame, %: of Instruments' trace of the display, 1.5.0's 98.9 in the same session.
-113. 1.6.1 · Its refreshes with a frame, %: of Instruments' trace of the display, six cycles, 1.6.0's 99.0 in the same session.
-114. 1.4.0 · Its app's CPU, %: by rows 4.8.
-115. 1.4.0 · The same at 120 Hz, the app's frames a second: of the built-in display, 3 % more than its refreshes, as at 60 Hz the frames are paced a quarter of a millisecond quicker than the refresh; by rows 34.3, as 1.3.0's 34.0, [ab-F5a-78](ab-F5a-78.md#at-120-hz).
-116. 1.4.0 · Its app's CPU at 120 Hz, %: by rows 6.8.
+26. 1.7.0 · A key to its echo, p50, ms: of ttybench, eight runs of 100 keys, on a display at 60 Hz looking like 2560 × 1440 at a scale of 2; 1.6.2's 12.3 in the same session, [ab-F5b-125](ab-F5b-125.md#results).
+27. The budget · A key to its echo, p99, ms: 4.5 refreshes at 60 Hz, as the budget of 4.5 at 120 Hz.
+28. 1.5.0 · A key to its echo, p99, ms: of ttybench; 1.4.0's 31.2 in the same session.
+29. 1.6.0 · A key to its echo, p99, ms: of ttybench; 1.5.0's 26.3 in the same session.
+30. 1.6.1 · A key to its echo, p99, ms: of ttybench; 1.6.0's 29.0 in the same session.
+31. 1.6.2 · A key to its echo, p99, ms: of ttybench; 1.6.1's 30.6 in the same session.
+32. 1.7.0 · A key to its echo, p99, ms: of ttybench; 1.6.2's 29.9 in the same session.
+33. 1.3.0 · Package idle wakeups, a second: over 240 s, two rounds; 0.017 in two of four rounds of 60 s, of the same interrupt wakeups as 1.2.0's, [ab-F5a-17](ab-F5a-17.md#results).
+34. 1.5.0 · Package idle wakeups, a second: of ttybench, 30 s of each copy 20 s after its launch, in four cycles; 1.4.0's 0.
+35. 1.6.0 · Package idle wakeups, a second: of ttybench, 30 s of each copy 20 s after its launch, in four cycles, the automation's plugin running in 1.6.0's; 1.5.0's 0.
+36. 1.6.1 · Package idle wakeups, a second: of ttybench, 30 s of each copy 20 s after its launch, in four cycles; 1.6.0's 0.
+37. 1.7.0 · Package idle wakeups, a second: of ttybench, 30 s of each of four runs; 1.6.2's 0 in the same session.
+38. 1.5.0 · Interrupt wakeups, a second: of ttybench, the mean of its intervals of a second; 1.4.0's 0.35 in the same session.
+39. 1.6.0 · Interrupt wakeups, a second: of ttybench, the mean of its intervals of a second; 1.5.0's 0.33 in the same session.
+40. 1.6.1 · Interrupt wakeups, a second: of ttybench, the mean of its intervals of a second; 1.6.0's 0.33 in the same session.
+41. 1.7.0 · Interrupt wakeups, a second: of ttybench, the mean of 30 s of each of four runs; 1.6.2's 0.33 in the same session.
+42. 1.2.0 · Footprint without the GPU's, MB: the mean of four rounds.
+43. 1.3.0 · Footprint without the GPU's, MB: the median of four rounds, one of 31.5.
+44. 1.4.0 · Footprint without the GPU's, MB: the median of four rounds.
+45. 1.5.0 · Footprint without the GPU's, MB: the median of four rounds of `lokyr-bench`, 1.4.0's 28.9 in the same session.
+46. 1.6.0 · Footprint without the GPU's, MB: the median of four rounds of `lokyr-bench`, 1.5.0's 28.5 in the same session, [ab-F5b-67](ab-F5b-67.md#the-measures-of-lokyr-bench).
+47. 1.6.1 · Footprint without the GPU's, MB: the median of four rounds of `lokyr-bench`, 1.6.0's 28.5 in the same session, [ab-F5b-128](ab-F5b-128.md#the-measures-of-lokyr-bench).
+48. 1.7.0 · Its processes' footprint without the GPU's, of ttybench, MiB: the app, its shell and ttybench's payload, 17 s after the launch; 1.6.2's 30.7 in the same session.
+49. 1.3.0 · GPU memory, MB: of a display at a scale of 1, as 1.2.0's in the same session.
+50. 1.4.0 · GPU memory, MB: of a display at a scale of 2, as 1.3.0's in the same session.
+51. 1.5.0 · GPU memory, MB: of a display at a scale of 2, as 1.4.0's in the same session.
+52. 1.6.0 · GPU memory, MB: of a display at a scale of 2, as 1.5.0's in the same session.
+53. 1.6.1 · GPU memory, MB: of a display at a scale of 2, as 1.6.0's in the same session.
+54. The budget · `cat` of 1 GiB of ASCII, MiB/s: Ghostty's 316.4 MiB/s of the comparison of 30 November and 1 December 2026 less 10 %; 275.0 of the comparison of 21 and 22 November 2026 before, 294.9 of the comparison of 13 November 2026 before that, 275 of the first comparison's before that.
+55. 1.4.0 · `cat` of 1 GiB of ASCII, MiB/s: at rest, 1.3.0's 303.7 in the same session, [rest-F5a-123](rest-F5a-123.md#results); 269.5 in the A/B, of a session's slower output for both.
+56. 1.5.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.4.0's 313.0 in the same session; 270.4 against 277.1 of `lokyr-bench` in a window of 1920 × 1080.
+57. 1.6.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.5.0's 315.4 in the same session; 318.7 against 322.8 in a window of 216 × 64 cells, eight cycles, and 311.4 against 308.0 of `lokyr-bench` in a window of 1920 × 1080.
+58. 1.6.1 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.0's 319.0 in the same session; 323.2 against 316.9 in a window of 216 × 64 cells, and 306.8 against 309.9 of `lokyr-bench` in a window of 1920 × 1080.
+59. 1.6.2 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.1's 317.1 in the same session, within the noise, [ab-F5b-156](ab-F5b-156.md#results).
+60. 1.7.0 · `cat` of 1 GiB of ASCII, MiB/s: of ttybench, to the quiet, a window of 120 × 40 cells, 1.6.2's 310.0 in the same session, within the noise, [ab-F5b-125](ab-F5b-125.md#results).
+61. 1.4.0 · `seq 1 10000000`, MiB/s: at rest, 1.3.0's 218.4, [rest-F5a-123](rest-F5a-123.md#results); 185.9 in the A/B.
+62. 1.5.0 · `seq 1 10000000`, MiB/s: of `lokyr-bench`, of runs of 147 to 231, 1.4.0's 185.8 in the same session.
+63. 1.6.0 · `seq 1 10000000`, MiB/s: of `lokyr-bench`, of runs of 219 to 233, 1.5.0's 221.1 in the same session.
+64. 1.6.1 · `seq 1 10000000`, MiB/s: of `lokyr-bench`, of runs of 219 to 228, 1.6.0's 220.5 in the same session.
+65. 1.7.0 · `seq 1 10000000`, MiB/s: of ttybench's lines of numbers, 1.6.2's 219.1 in the same session, 1.5 % slower.
+66. 1.4.0 · Colored text, SGR, MiB/s: at rest, 1.3.0's 271.8, [rest-F5a-123](rest-F5a-123.md#results); 191.9 in the A/B.
+67. 1.5.0 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.4.0's 282.5 in the same session.
+68. 1.6.0 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.5.0's 278.5 in the same session.
+69. 1.6.1 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.6.0's 284.5 in the same session.
+70. 1.6.2 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.6.1's 282.9 in the same session.
+71. 1.7.0 · Colored text, SGR, MiB/s: of ttybench's colored text, 1.6.2's 282.5 in the same session, 2.0 % slower.
+72. 1.4.0 · CJK and emoji, MiB/s: at rest, 1.3.0's 217.2, [rest-F5a-123](rest-F5a-123.md#results); 204.6 in the A/B.
+73. 1.5.0 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.4.0's 330.3 in the same session.
+74. 1.6.0 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.5.0's 328.0 in the same session.
+75. 1.6.1 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.6.0's 329.5 in the same session.
+76. 1.6.2 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.6.1's 325.1 in the same session.
+77. 1.7.0 · CJK and emoji, MiB/s: of ttybench's wide characters, two cells each, 1.6.2's 324.6 in the same session.
+78. 1.5.0 · ASCII, p50, ms: the mean of two rounds of `lokyr-bench`, 1.4.0's 0.361.
+79. 1.6.0 · ASCII, p50, ms: the mean of two rounds of `lokyr-bench`, 1.5.0's 0.298.
+80. 1.6.1 · ASCII, p50, ms: the mean of two rounds of `lokyr-bench`, 1.6.0's 0.307.
+81. 1.5.0 · ASCII, p99, ms: 1.4.0's 0.451.
+82. 1.6.0 · ASCII, p99, ms: 1.5.0's 0.430.
+83. 1.6.1 · ASCII, p99, ms: 1.6.0's 0.599, of a round's 0.705.
+84. 1.5.0 · CJK and emoji, p50, ms: 1.4.0's 0.793.
+85. 1.6.0 · CJK and emoji, p50, ms: 1.5.0's 0.757.
+86. 1.6.1 · CJK and emoji, p50, ms: 1.6.0's 0.751.
+87. 1.7.0 · A wheel's scroll of plain lines, of ttybench, ms: every thread's CPU over 10 s of a wheel's scroll, of each frame that moved the text; 1.6.2's 2.39 in the same session, within the noise.
+88. 1.7.0 · A wheel's scroll of wide characters, of ttybench, ms: 1.6.2's 2.36 in the same session, within the noise.
+89. 1.3.0 · A drag, opaque, frames a second: of 1.3.0's session on a Dell U3417W at 60 Hz, of two rounds of the opaque look and three of the blur.
+90. 1.4.0 · A drag, opaque, frames a second: of 1.4.0's session on a Dell P2721Q at 60 Hz and a scale of 2, of two rounds of each look.
+91. 1.5.0 · A drag, opaque, frames a second: of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a 5K display at 60 Hz and a scale of 2, four cycles of the drag alone; 1.4.0's 57.9 in the same session.
+92. 1.6.0 · A drag, opaque, frames a second: of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a 4K display at 60 Hz and a scale of 2, six cycles of the drag alone; 1.5.0's 58.1 in the same session.
+93. 1.6.1 · A drag, opaque, frames a second: of ttybench, a window of 120 × 40 cells of Menlo at 13 points on a display at 60 Hz and a scale of 2, two cycles; 1.6.0's 58.0 in the same session.
+94. 1.7.0 · A drag, opaque, frames a second: not compared: both versions drew about half the frames of 1.6.1's session, of the Mac's state that day, within each other's noise, [ab-F5b-125](ab-F5b-125.md#the-windows-motion).
+95. 1.7.0: not compared, as above.
+96. 1.5.0 · A drag, opaque, refreshes missed of 600: 1.4.0's 20 in the same session.
+97. 1.6.0 · A drag, opaque, refreshes missed of 600: 1.5.0's 18 in the same session.
+98. 1.6.1 · A drag, opaque, refreshes missed of 600: 1.6.0's 18.5 in the same session.
+99. 1.5.0 · A live resize, opaque, frames a second: of ttybench, two cycles; 1.4.0's 58.8.
+100. 1.6.0 · A live resize, opaque, frames a second: of ttybench, two cycles; 1.5.0's 56.6.
+101. 1.6.1 · A live resize, opaque, frames a second: of ttybench, six cycles; 1.6.0's 57.3.
+102. 1.3.0 · A live resize, opaque, refreshes missed of 600: fewer on a display at a scale of 1, 1.2.0's 20.0 there.
+103. 1.4.0 · A live resize, opaque, refreshes missed of 600: 1.3.0's 26.0 in the same session, as many as 1.2.0's 33 on this display at a scale of 2.
+104. 1.5.0 · A live resize, opaque, refreshes missed of 600: 1.4.0's 11.
+105. 1.6.0 · A live resize, opaque, refreshes missed of 600: 1.5.0's 31.5.
+106. 1.6.1 · A live resize, opaque, refreshes missed of 600: 1.6.0's 25.5.
+107. 1.5.0 · A live resize, opaque, the window server's CPU, %: 1.4.0's 44.
+108. 1.6.0 · A live resize, opaque, the window server's CPU, %: 1.5.0's 40.
+109. 1.6.1 · A live resize, opaque, the window server's CPU, %: six cycles, 1.6.0's 41.
+110. 1.5.0 · A live resize, opaque, the app's CPU, %: of ttybench, of the app's processes, 1.4.0's 32.
+111. 1.6.0 · A live resize, opaque, the app's CPU, %: of ttybench, of the app's processes, 1.5.0's 31.
+112. 1.6.1 · A live resize, opaque, the app's CPU, %: of ttybench, of the app's processes, 1.6.0's 31.
+113. 1.2.0 · A live resize, opaque, the compositor's delay, p95, ms: of runs of 13 or 28 ms for both versions, [ab-F3b-29](ab-F3b-29.md#the-windows-motion).
+114. 1.3.0 · A live resize, opaque, the compositor's delay, p95, ms: of runs of 13 or 28 ms for both versions, [ab-F5a-17](ab-F5a-17.md#the-windows-motion).
+115. 1.5.0 · A live resize, opaque, the compositor's delay, p95, ms: of ttybench, of runs of 13 and of 28 ms; 1.4.0's 26.5 in the same session.
+116. 1.6.0 · A live resize, opaque, the compositor's delay, p95, ms: of ttybench, of runs of 13 and of 29 ms, as one run of the two was a refresh longer; 1.5.0's 12.9 in the same session, of runs of 13 ms.
+117. 1.6.1 · A live resize, opaque, the compositor's delay, p95, ms: of ttybench, six cycles; 1.6.0's 13.1 in the same session.
+118. 1.4.0 · A live resize, with a blur, the compositor's delay, p95, ms: of runs of 28 ms, 1.3.0's of 13 in the same session, of the two values that every session finds.
+119. 1.4.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: of synthetic swipes and their momentum, smooth scrolling on; by rows 32.1, as 1.3.0's 32.2, a frame only as a row is crossed, [ab-F5a-78](ab-F5a-78.md#scrolling-by-pixels).
+120. 1.5.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.4.0's 60.7 in the same session; by rows 15.9 for both.
+121. 1.6.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.5.0's 60.8 in the same session; by rows 15.9 for both.
+122. 1.6.1 · A trackpad's scroll, the app's frames a second, at 60 Hz: of ttybench, the frames that moved the text, smooth scrolling on, four cycles; 1.6.0's 60.7 in the same session; by rows 15.9 for both.
+123. 1.7.0 · A trackpad's scroll, the app's frames a second, at 60 Hz: smooth scrolling, of ttybench; 1.6.2's 60.7 in the same session.
+124. 1.5.0 · Its refreshes with a frame, %: of Instruments' trace of the display, 1.4.0's 98.6 in the same session.
+125. 1.6.0 · Its refreshes with a frame, %: of Instruments' trace of the display, 1.5.0's 98.9 in the same session.
+126. 1.6.1 · Its refreshes with a frame, %: of Instruments' trace of the display, six cycles, 1.6.0's 99.0 in the same session.
+127. 1.7.0 · Its refreshes with a frame, %: of Instruments' trace of the display; 1.6.2's 99.8 in the same session.
+128. 1.4.0 · Its app's CPU, %: by rows 4.8.
+129. 1.4.0 · The same at 120 Hz, the app's frames a second: of the built-in display, 3 % more than its refreshes, as at 60 Hz the frames are paced a quarter of a millisecond quicker than the refresh; by rows 34.3, as 1.3.0's 34.0, [ab-F5a-78](ab-F5a-78.md#at-120-hz).
+130. 1.4.0 · Its app's CPU at 120 Hz, %: by rows 6.8.
 
 <!-- The end of the table that tools/bench/releases.py writes. -->
 
@@ -244,6 +268,7 @@ The window's motion was first measured of 0.5.0, in [a motion session of 6 Novem
 - **1.6.0**, Shortcuts and AppleScript, the search's filter and the releases by the CI: an AppleScript dictionary of windows, tabs and terminals, and Shortcuts' actions of windows, tabs, panes, sessions, layouts, text, keys and the mouse, of a consent to control Lokyr; the find bar's filter of the matching rows, and Find in All Tabs; each release built, signed, notarized and published by the CI at the merge of its release's branch. Against 1.5.0 in [1.6.0's sessions](ab-F5b-67.md), of ttybench, every budget holds but the startup's gap, past it for both bundles not notarized, and no measure is worse beyond its runs' spread: **the automation wakes nothing at rest**; the latency, the output and the window's motion 1.5.0's; a hidden session takes some 9.6 MiB less. [Of the releases' notarized DMGs](startup-F5b-68.md), 1.6.0's window shows 8.2 ms sooner than 1.5.0's, its gap to the floor app's window 76.6 ms against 80.9, past the budget for both.
 - **1.6.1**, the backlog's first patch: the launch's last work after the first windows; the sessions' switcher off the main thread; an old lockfile's packages of themes and a value in a plugin's section's place, each refused alone; a nested shell's output kept through a resize; the scroll bar's own room where it shows always, and a click held on its track; a program's progress gone with it; the size label between splits; a new pane's folder of where its shell works; a password typed under broadcast kept to the panes at a password's prompt. Against 1.6.0 in [1.6.1's sessions](ab-F5b-128.md), of ttybench, every budget holds and no measure is worse beyond its runs' spread: **the window shows 13.1 ms sooner**, its gap to the floor app's window 29.2 ms against 40.7; the window at rest, the latency, the output, the scroll and the window's motion 1.6.0's. [Of the releases' notarized DMGs](startup-F5b-128.md), 1.6.1's window shows 13.8 ms sooner than 1.6.0's, its gap to the floor app's window 59.0 ms against 73.5, within the budget for 1.6.1 alone. The bundle 46.9 MB.
 - **1.6.2**, a patch of the pinned prompt rows: a block's prompt rows stay pinned at the top of the pane while its command still prints past them, such as a build, and go while it draws at the top of the screen, such as a pager. Against 1.6.1 in [1.6.2's sessions](ab-F5b-156.md), of ttybench, of the output and the latency, every budget holds and no change is beyond its interval's noise: the output within 1.3 % either way; the latency's p50 16.55 ms against 15.49, past the summary's tolerance of 1 ms by 0.06 ms, its interval holding 0. The other measures 1.6.1's, not measured again.
+- **1.7.0**, triggers and the panes as cards: triggers that highlight a pattern of the output, notify, mark the line or run a command; the panes of a split tab as cards of rounded corners and a header of the program's icon, its title and its folder, the card with the keyboard standing out, floating panes and popups alike; Blocks' pinned prompt rows while a command runs of a setting; the settings' larger text. Against 1.6.2 in [1.7.0's sessions](ab-F5b-125.md), of ttybench, every budget holds but the startup's gap, over it for both bundles, which are not notarized, and the startup, the window at rest, the latency, the scroll and the smooth scroll's frames are 1.6.2's. **Colored text is 2.0 % slower and the lines of numbers 1.5 % slower**, plain text and wide characters 1.6.2's; a trackpad's scroll by rows takes 0.11 ms more of a frame on the CPU. **Ten triggers cost nothing measurable**, `cat` at 306 MiB/s against 299 of none. **The cards cost nothing at rest** and 4.9 % more of a frame on the CPU than plain panes, and some 0.9 ms more of the GPU a frame of a scroll. The memory with the GPU's is 10.8 MiB larger, of the window's second drawable kept as the title names a script's program, both versions alike of a shell. The sessions found two costs that 1.7 fixed before them: the file watcher's new major version woke the app 3 times a second at rest, and a script's program was looked up at every frame, 0.7 ms of a frame on the CPU. [Of the releases' notarized DMGs](startup-F5b-125.md), 1.7.0 starts as 1.6.2, its window 2.8 ms later, within the noise, its gap to the floor app's window 94.7 ms against 87.9, past the budget for both; that session found the Mac holding 272 shells that panes closed as they started had left waiting, which 1.7.0 hangs up.
 
 ## Every report
 
@@ -251,6 +276,9 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 2 December 2026 | [1.7.0's startup of its notarized DMG](startup-F5b-125.md) |
+| 2 December 2026 | [1.7.0 against 1.6.2](ab-F5b-125.md) |
+| 1 December 2026 | [What triggers cost](triggers-F5b-115.md) |
 | 1 December 2026 | [Lokyr against the other terminals, of 1.6.1](compare-F5b-153.md) |
 | 30 November 2026 | [1.6.2 against 1.6.1](ab-F5b-156.md) |
 | 29 November 2026 | [1.6.1's startup of its notarized DMG](startup-F5b-128.md) |

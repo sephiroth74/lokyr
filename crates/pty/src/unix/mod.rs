@@ -14,7 +14,8 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
@@ -25,6 +26,7 @@ use crate::{Error, Exit, Options, Program, Size};
 ///
 /// Dropping it hangs the program up, as closing a terminal does, with
 /// SIGHUP to the program and to the terminal's foreground process group,
+/// the program's own too, and to the shell that `login` starts after it,
 /// and ends the reads and writes of its readers and writers, so that the
 /// terminal closes once they drop, even for a program that ignores SIGHUP;
 /// a thread then waits for the program to go, so that it leaves no zombie
@@ -40,7 +42,44 @@ pub struct Pty {
     /// it.
     child: Option<Child>,
     pid: u32,
+    /// Whether its first process starts the user's shell rather than being
+    /// the program itself: a login shell's, as `login` runs it on macOS;
+    /// elsewhere, the shell is the first process.
+    login: bool,
     tty: PathBuf,
+    /// The program that a look at the terminal's processes found last in
+    /// a login shell's group, which the next looks take again while it is
+    /// still in that group: for as long as it is a program, or for
+    /// [`FOUND_FOR`] while it is `login` or a shell.
+    found: Mutex<Option<Found>>,
+}
+
+/// How long `login` or a shell, found among a login shell's processes as
+/// no program runs below it yet, is taken again, while its group is in
+/// the foreground and it is still in it, rather than the terminal's
+/// processes looked at anew: a frame asks for it, some 60 times a second,
+/// and a look is some hundreds of microseconds. A program found stays the
+/// group's while it is in it, as the program of a command is the first
+/// below the shells.
+const FOUND_FOR: Duration = Duration::from_millis(250);
+
+/// A program found among a login shell's processes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Found {
+    /// The group in the foreground then.
+    group: u32,
+    /// The program's process.
+    process: u32,
+    /// When it was found.
+    at: Instant,
+}
+
+impl Found {
+    /// Whether it may be taken again for `group` at `now`, its process
+    /// still in the group, as `login` or a shell where `starts`.
+    fn again(&self, group: u32, starts: bool, now: Instant) -> bool {
+        self.group == group && (!starts || now < self.at + FOUND_FOR)
+    }
 }
 
 /// Opens a pseudo-terminal and starts the program of `options` in it.
@@ -129,7 +168,13 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         _closing: closing,
         pid: child.id(),
         child: Some(child),
+        login: cfg!(target_os = "macos")
+            && matches!(
+                options.program,
+                Program::LoginShell | Program::LoginCommand { .. }
+            ),
         tty,
+        found: Mutex::new(None),
     })
 }
 
@@ -250,11 +295,46 @@ impl Pty {
     }
 
     /// The name of the program in the terminal's foreground, as `vim`: the
-    /// file name of the executable of its process group's first process;
-    /// none without a group, or when that process has ended or cannot be
-    /// looked at, as another user's.
+    /// file name of the executable of [`Pty::foreground_process`]; none
+    /// without a group, or when that process has ended or cannot be looked
+    /// at, as another user's.
     pub fn foreground_program(&self) -> Option<String> {
-        program_name(self.foreground_process_group()?)
+        program_name(self.foreground_process()?)
+    }
+
+    /// The process of the program in the terminal's foreground: its process
+    /// group's first process; or, where that is the terminal's first
+    /// process of a login shell's, as `login` that runs a command of a
+    /// shell of no job control, as a popup's, whose processes stay in its
+    /// group, the first process down from it, through `login` and the
+    /// shells, that is none of them, the program that the command runs, not
+    /// one that it started; the last shell where none is. A look at the
+    /// terminal's processes in that case alone, some hundreds of
+    /// microseconds, whose program the next looks take again while it is
+    /// still in the group, of a look at its process alone: while it is a
+    /// program, and for [`FOUND_FOR`] while it is `login` or a shell.
+    fn foreground_process(&self) -> Option<u32> {
+        let group = self.foreground_process_group()?;
+        if group != self.pid || !self.login {
+            return Some(group);
+        }
+        let now = Instant::now();
+        let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = *found
+            && in_group(kept.process, group)
+        {
+            let starts = program_name(kept.process).is_none_or(|name| starts_programs(&name));
+            if kept.again(group, starts, now) {
+                return Some(kept.process);
+            }
+        }
+        let process = program_of_group(&terminal_processes(&self.tty), group);
+        *found = Some(Found {
+            group,
+            process,
+            at: now,
+        });
+        Some(process)
     }
 
     /// The names of the processes whose terminal this is, as the program's
@@ -277,10 +357,10 @@ impl Pty {
     }
 
     /// The working directory of the program in the terminal's foreground:
-    /// its process group's first process's, as a shell's at its prompt,
-    /// or a job's that it runs; none as [`Pty::foreground_program`] has none.
+    /// [`Pty::foreground_process`]'s, as a shell's at its prompt, or a
+    /// job's that it runs; none as [`Pty::foreground_program`] has none.
     pub fn foreground_directory(&self) -> Option<PathBuf> {
-        working_directory(self.foreground_process_group()?)
+        working_directory(self.foreground_process()?)
     }
 
     /// The working directory of the terminal's shell, as the system tells
@@ -509,6 +589,51 @@ struct Process {
     name: String,
 }
 
+/// The programs that run a program of a login shell's terminal of their
+/// own, by their names, a login shell's `-` left out: `login`, and the
+/// shells, which run the command of a popup.
+const STARTERS: [&str; 17] = [
+    "login", "bash", "sh", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "yash", "nu",
+    "pwsh", "elvish", "xonsh", "osh", "ysh",
+];
+
+/// Whether `name`, a process's, is `login`'s or a shell's, which start the
+/// program of a command, a login shell's `-` left out.
+fn starts_programs(name: &str) -> bool {
+    STARTERS.contains(&name.trim_start_matches('-'))
+}
+
+/// The process of the program that `processes` of the group `group` run,
+/// from its first process, `group` itself, down from parent to child within
+/// the group, past `login` and the shells, which start it, to the first
+/// that is none of them, of the oldest child of each: the program that a
+/// command of no job control runs, as `lazygit` of `zsh -c lazygit`, and
+/// not a child of its own, as its `git fetch`; the last of them where none
+/// is, as a shell that runs a command of its own.
+fn program_of_group(processes: &[Process], group: u32) -> u32 {
+    let mut at = group;
+    // A chain of the group's processes, each once, as ids come round.
+    for _ in 0..processes.len() {
+        let starts = processes
+            .iter()
+            .find(|process| process.id == at)
+            .is_none_or(|process| starts_programs(&process.name));
+        if !starts {
+            return at;
+        }
+        let Some(child) = processes
+            .iter()
+            .filter(|process| process.parent == at && process.group == group && process.id != at)
+            .map(|process| process.id)
+            .min()
+        else {
+            return at;
+        };
+        at = child;
+    }
+    at
+}
+
 /// The shell of a terminal's `processes`, under its first process, `first`:
 /// the first of the processes that lead their own groups, as a shell of
 /// job control does, but `first`, whose parent leads none, as a job's
@@ -585,6 +710,19 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
             })
         })
         .collect()
+}
+
+/// Whether the process `pid` is still in the process group `group`.
+#[cfg(target_os = "macos")]
+fn in_group(pid: u32, group: u32) -> bool {
+    bsd_info(pid).is_some_and(|info| info.pbi_pgid == group)
+}
+
+/// Whether the process `pid` is still in the process group `group`: never
+/// taken as so where no login shell's processes are looked at.
+#[cfg(not(target_os = "macos"))]
+fn in_group(_pid: u32, _group: u32) -> bool {
+    false
 }
 
 /// The BSD information of the process `pid`, as its group: none for
@@ -723,24 +861,87 @@ impl Drop for Pty {
         }
         // SAFETY: `getpgrp` only reads this process's group.
         let own = unsafe { libc::getpgrp() } as u32;
-        // A job in the foreground, not the program, nor this process's own
-        // group, which a mistaken id would hang up.
-        let group = self
+        let program = child.id();
+        // The terminal's foreground: a job's own group, or the program's,
+        // which also holds what the program runs without job control, such
+        // as `login`'s shell as it starts or a popup's command; never this
+        // process's own group, which a mistaken id would hang up.
+        let foreground = self
             .foreground_process_group()
-            .filter(|&group| group != child.id() && group != own);
+            .filter(|&group| group != own);
         // SAFETY: sending SIGHUP touches no memory. The program has not
-        // been waited for, so its id is still its own.
+        // been waited for, so its id, and its group's, are still its own.
         unsafe {
-            libc::kill(child.id() as libc::pid_t, libc::SIGHUP);
-            if let Some(group) = group {
-                libc::kill(-(group as libc::pid_t), libc::SIGHUP);
+            match foreground {
+                // The program's own group, the program in it: one signal
+                // each.
+                Some(group) if group == program => {
+                    libc::kill(-(group as libc::pid_t), libc::SIGHUP);
+                }
+                Some(job) => {
+                    libc::kill(program as libc::pid_t, libc::SIGHUP);
+                    libc::kill(-(job as libc::pid_t), libc::SIGHUP);
+                }
+                None => {
+                    libc::kill(program as libc::pid_t, libc::SIGHUP);
+                }
             }
         }
+        // `login`, which runs as root, takes the hang-up as it starts and
+        // goes on to start the shell, whose start would then wait to open
+        // the closed terminal until a signal comes.
+        let starting = (self.login && foreground == Some(program))
+            .then(|| self.tty.clone())
+            .filter(|tty| !past_login(tty, program));
         // Without a thread, the program stays a zombie until the app ends.
         let _ = std::thread::Builder::new()
             .name("pty-wait".into())
-            .spawn(move || child.wait());
+            .spawn(move || {
+                if let Some(tty) = starting {
+                    hang_up_its_shell(&mut child, &tty);
+                }
+                child.wait()
+            });
     }
+}
+
+/// How long a dropped terminal's `login` is looked at for the shell that
+/// it starts, at most.
+const HANG_UP_WITHIN: Duration = Duration::from_secs(5);
+
+/// How often `login` is looked at meanwhile.
+const HANG_UP_EVERY: Duration = Duration::from_millis(20);
+
+/// Hangs up, once, the shell that `login`, `child`, starts in its group
+/// after the terminal `tty` closed, as it comes, until `login` ends, for
+/// [`HANG_UP_WITHIN`] at most. Its process takes no hang-up before it runs
+/// the shell, while `login` keeps SIGHUP ignored; one signal after, as a
+/// terminal's close sends.
+fn hang_up_its_shell(child: &mut Child, tty: &Path) {
+    let program = child.id();
+    let start = Instant::now();
+    loop {
+        std::thread::sleep(HANG_UP_EVERY);
+        if start.elapsed() >= HANG_UP_WITHIN || !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        if past_login(tty, program) {
+            // SAFETY: sending SIGHUP touches no memory. `login`, which
+            // leads the group, has not been waited for, so the group's id
+            // is still its own.
+            unsafe { libc::kill(-(program as libc::pid_t), libc::SIGHUP) };
+            return;
+        }
+    }
+}
+
+/// Whether `login`, the process `program` of the terminal `tty`, runs its
+/// shell: a process of its group but itself that runs another program than
+/// `login`'s own.
+fn past_login(tty: &Path, program: u32) -> bool {
+    terminal_processes(tty)
+        .iter()
+        .any(|process| process.group == program && process.id != program && process.name != "login")
 }
 
 /// How a process that `status` describes ended.
@@ -1546,6 +1747,66 @@ mod tests {
             shell_of(&[process(100, 0, 0), process(101, 100, 100)], 100),
             None
         );
+    }
+
+    #[test]
+    fn a_command_of_no_job_control_is_its_program_past_login_and_the_shells() {
+        let process = |id, group, parent, name: &str| Process {
+            id,
+            group,
+            parent,
+            name: name.to_owned(),
+        };
+        // `login`'s group, as a popup's: `login`, another user's, of no
+        // group read; the wrapper that waits for the shell; the shell of no
+        // job control; its command; and a child of the command's.
+        let processes = [
+            process(100, 0, 0, "login"),
+            process(101, 100, 100, "bash"),
+            process(102, 100, 101, "zsh"),
+            process(103, 100, 102, "lazygit"),
+            process(104, 100, 103, "git"),
+        ];
+        assert_eq!(program_of_group(&processes, 100), 103);
+        // The shell that became its command; a command's id that came
+        // round, below its parent's.
+        let became = [
+            process(100, 0, 0, "login"),
+            process(101, 100, 100, "bash"),
+            process(102, 100, 101, "top"),
+        ];
+        assert_eq!(program_of_group(&became, 100), 102);
+        let round = [
+            process(100, 0, 0, "login"),
+            process(101, 100, 100, "bash"),
+            process(102, 100, 101, "-zsh"),
+            process(50, 100, 102, "fzf"),
+        ];
+        assert_eq!(program_of_group(&round, 100), 50);
+        // A shell of no command: the last shell.
+        let shells = [process(100, 0, 0, "login"), process(101, 100, 100, "bash")];
+        assert_eq!(program_of_group(&shells, 100), 101);
+    }
+
+    #[test]
+    fn a_found_program_is_taken_again_for_its_group_and_a_shell_for_a_while() {
+        let at = Instant::now();
+        let found = Found {
+            group: 100,
+            process: 103,
+            at,
+        };
+        // A program: as long as it is in its group.
+        assert!(found.again(100, false, at));
+        assert!(found.again(100, false, at + FOUND_FOR * 100));
+        // A shell, below which a program may start: for a while.
+        assert!(found.again(100, true, at + FOUND_FOR / 2));
+        assert!(!found.again(100, true, at + FOUND_FOR));
+        // Another group in the foreground: a new look.
+        assert!(!found.again(200, false, at));
+        assert!(!found.again(200, true, at));
+        assert!(starts_programs("-zsh") && starts_programs("login"));
+        assert!(!starts_programs("lazygit"));
     }
 
     #[test]

@@ -238,6 +238,8 @@ impl Terminal {
         let spaced = mark == Mark::Prompt && !kept_space && self.spaces_prompt();
         if spaced {
             self.moved();
+            // The blank row before the prompt is no line of text.
+            self.leave_line_text();
             if self.primary.cursor.x > 0 {
                 self.carriage_return();
                 self.index();
@@ -631,7 +633,8 @@ impl Terminal {
     }
 
     /// The indexes in the primary screen's list of the kept prompts' rows,
-    /// oldest first.
+    /// oldest first, then of the rows of the laid marks that the jumps stop
+    /// at, as a trigger's.
     pub(super) fn prompt_indexes(&self) -> Vec<usize> {
         let rows = &self.primary.rows;
         self.commands
@@ -641,6 +644,7 @@ impl Terminal {
                 let position = rows.pin_position(marked.prompt?)?;
                 rows.row_index(position.page, position.row)
             })
+            .chain(self.stop_indexes())
             .collect()
     }
 }
@@ -754,11 +758,7 @@ impl Terminal {
                     0 => "\x1b]133;A\x1b\\".to_owned(),
                     1 => "\x1b]133;B\x1b\\".to_owned(),
                     2 => {
-                        let mut bytes = marked
-                            .folder
-                            .as_deref()
-                            .map(told_folder)
-                            .unwrap_or_default();
+                        let mut bytes = marked.folder.as_deref().map_or_default(told_folder);
                         bytes.push_str("\x1b]133;C");
                         if let Some(line) = &marked.line {
                             bytes.push_str(";cmdline_url=");

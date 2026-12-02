@@ -851,7 +851,7 @@ impl Editor {
             .as_link()
             .tooltip(GUIDE_ADDRESS)
             .style(Style {
-                text_size: Some(TextSize::Small),
+                text_size: Some(TextSize::Callout),
                 ..Style::default()
             });
         let column = Node::container(vec![chooser, filter, list, guide])
@@ -1214,7 +1214,7 @@ fn value_editor(cx: &mut Cx<'_>, token: &ThemeToken, editing: Editing<'_>) -> No
             .key(format!("editor-refused:{}", token.name).as_str())
             .style(Style {
                 color: Some(Token::from("text.warning")),
-                text_size: Some(TextSize::Small),
+                text_size: Some(TextSize::Callout),
                 ..Style::default()
             })
             .layout(Layout {
@@ -1324,7 +1324,7 @@ fn token_row(
     };
     // Its value under its name, of the terminal's family, smaller.
     let small = Style {
-        font_size: Some(11.0),
+        font_size: Some(12.0),
         ..code()
     };
     let small = Style {

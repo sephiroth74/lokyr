@@ -94,8 +94,7 @@ impl<B: Backend> App<B> {
         let name = self
             .workspace
             .session(session)
-            .map(|shown| shown.name().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|shown| shown.name().to_owned());
         let alert = Alert {
             style: AlertStyle::Informational,
             message: self.texts.text("rename-session-message"),
@@ -189,14 +188,14 @@ impl<B: Backend> App<B> {
         }
         match ask {
             SessionAsk::Rename => {
-                let name = text.map(str::trim).unwrap_or_default();
+                let name = text.map_or_default(str::trim);
                 if self.workspace.rename_session(session, name) {
                     self.show_session_names(platform);
                 }
             }
             SessionAsk::Close => self.close_session(platform, session),
             SessionAsk::SaveLayout => {
-                let name = text.map(str::trim).unwrap_or_default().to_owned();
+                let name = text.map_or_default(str::trim).to_owned();
                 self.layout_named(platform, (session, window), name);
             }
             SessionAsk::ReplaceLayout(name) => self.save_layout(platform, session, &name),
@@ -213,8 +212,7 @@ impl<B: Backend> App<B> {
         let name = self
             .workspace
             .session(session)
-            .map(|shown| shown.name().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|shown| shown.name().to_owned());
         let alert = Alert {
             style: AlertStyle::Informational,
             message: self.texts.text("save-layout-message"),

@@ -32,5 +32,5 @@ RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rust
     && rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin
 
 # The versions of CI's install-action.
-RUN cargo install --locked just@1.58.0 cargo-deny@0.20.2 \
+RUN cargo install --locked just@1.59.0 cargo-deny@0.22.2 \
     && rm -rf "$CARGO_HOME/registry"

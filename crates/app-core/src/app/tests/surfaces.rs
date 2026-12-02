@@ -244,8 +244,7 @@ fn name_text(app: &App, window: WindowId) -> String {
     surface_of(app, window, "name")
         .fields
         .state(&"name".into())
-        .map(|state| state.text().to_owned())
-        .unwrap_or_default()
+        .map_or_default(|state| state.text().to_owned())
 }
 
 /// A point over the pane, below the titlebar's tab bar.

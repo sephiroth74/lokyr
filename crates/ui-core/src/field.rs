@@ -52,6 +52,8 @@ pub fn search_glyph(typeset: Typeset) -> f32 {
         TextSize::Small => 11.0,
         TextSize::Large => 18.0,
         TextSize::Mini => 9.0,
+        TextSize::Callout => 12.0,
+        TextSize::Title => 14.0,
     })
 }
 
@@ -746,8 +748,7 @@ impl Fields {
             .states
             .get_mut(key)
             .and_then(|state| state.composition.take())
-            .map(|(text, _)| text)
-            .unwrap_or_default();
+            .map_or_default(|(text, _)| text);
         Some(self.insert(tree, node, &composed).unwrap_or_default())
     }
 

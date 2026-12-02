@@ -1333,6 +1333,32 @@ fn tabs(world: &World) -> Scenario {
                 (Request::SetFocusFollowsMouse(true), Response::Done),
                 (Request::SetInactiveDim(0.0), Response::Done),
                 (Request::SetFocusFollowsMouse(false), Response::Done),
+                // The panes' look, plain, and back to cards.
+                (
+                    Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Plain),
+                    Response::Done,
+                ),
+                (
+                    Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Cards),
+                    Response::Done,
+                ),
+                // The plugin's own icons of programs, of the host's icons
+                // alone.
+                (
+                    Request::SetProgramIcons(BTreeMap::from([(
+                        "lazydocker".to_owned(),
+                        "docker".to_owned(),
+                    )])),
+                    Response::Done,
+                ),
+                (
+                    Request::SetProgramIcons(BTreeMap::from([(
+                        "lazydocker".to_owned(),
+                        "crab".to_owned(),
+                    )])),
+                    failed(Code::Failed, "`crab` is not one of the host's icons"),
+                ),
+                (Request::SetProgramIcons(BTreeMap::new()), Response::Done),
                 (
                     Request::SetBlockLooks(lokyr_plugin_sdk::host::BlockLooks {
                         bars: true,
@@ -1340,6 +1366,7 @@ fn tabs(world: &World) -> Scenario {
                         failed_tint: false,
                         prompt_rows: false,
                         spacing: false,
+                        header_while_running: lokyr_plugin_sdk::host::HeaderWhileRunning::Auto,
                     }),
                     Response::Done,
                 ),
@@ -4663,6 +4690,11 @@ fn workspace(world: &World) -> Scenario {
                     // its program's folder is the kernel's alone to know.
                     (
                         Request::PaneTitle(NO_PANE),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                    // And its label's, alike.
+                    (
+                        Request::PaneLabel(NO_PANE),
                         failed(Code::NotFound, "there is no pane 999999"),
                     ),
                     // Swapped, and back.

@@ -89,7 +89,7 @@ fn sidebar(cx: &mut Cx<'_>) -> Node {
             color: Some(Token::from("accent")),
             ..Style::default()
         }),
-        Node::text(""),
+        Node::text("").style(name_text()),
     ])
     .layout(Layout {
         direction: Direction::Row,
@@ -332,13 +332,9 @@ fn details(
     }
     let found = Found {
         name: name.to_owned(),
-        version: newest
-            .map(|version| version.version.clone())
-            .unwrap_or_default(),
+        version: newest.map_or_default(|version| version.version.clone()),
         description: String::new(),
-        capabilities: newest
-            .map(|version| version.capabilities.clone())
-            .unwrap_or_default(),
+        capabilities: newest.map_or_default(|version| version.capabilities.clone()),
         taken: newest.and_then(|version| version.taken),
         // No version that an install takes, of every one yanked.
         yanked: newest.is_none() && !info.versions.is_empty(),
@@ -566,7 +562,7 @@ fn actions_of_found(
                     .key(format!("installed:{name}").as_str())
                     .style(Style {
                         color: Some(Token::from("text.success")),
-                        text_size: Some(TextSize::Small),
+                        text_size: Some(TextSize::Callout),
                         ..Style::default()
                     }),
             ],
@@ -638,10 +634,7 @@ fn asks(cx: &mut Cx<'_>, capabilities: &[String]) -> String {
 
 /// The line of a plugin's name, of its version.
 fn name_line(name: &str, version: Option<&str>) -> Node {
-    let mut line = vec![Node::text(name.to_owned()).style(Style {
-        font_weight: Some(FontWeight::Semibold),
-        ..Style::default()
-    })];
+    let mut line = vec![Node::text(name.to_owned()).style(name_text())];
     if let Some(version) = version.filter(|version| !version.is_empty()) {
         line.push(Node::text(version.to_owned()).style(secondary()));
     }
@@ -761,7 +754,7 @@ fn heading(text: String, key: &str) -> Node {
         .style(Style {
             font_weight: Some(FontWeight::Semibold),
             color: Some(Token::from("text.secondary")),
-            text_size: Some(TextSize::Small),
+            text_size: Some(TextSize::Callout),
             ..Style::default()
         })
         .layout(Layout {
@@ -790,6 +783,16 @@ fn wrapped() -> Layout {
     }
 }
 
+/// The style of a plugin's name and of the sidebar's items: a little
+/// larger than the interface's text, of its regular weight, as the
+/// system's settings name theirs.
+fn name_text() -> Style {
+    Style {
+        text_size: Some(TextSize::Title),
+        ..Style::default()
+    }
+}
+
 /// The style of a secondary text.
 fn secondary() -> Style {
     Style {
@@ -798,19 +801,19 @@ fn secondary() -> Style {
     }
 }
 
-/// The style of a small secondary text.
+/// The style of a secondary text a little smaller than the names.
 fn small() -> Style {
     Style {
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Callout),
         ..secondary()
     }
 }
 
-/// The style of a small text of a warning.
+/// The style of a text of a warning, a little smaller than the names.
 fn warning() -> Style {
     Style {
         color: Some(Token::from("text.warning")),
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Callout),
         ..Style::default()
     }
 }

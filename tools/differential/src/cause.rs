@@ -315,7 +315,9 @@ impl Seen<'_> {
 /// the screens differ yet or not, as its effect can show later only, when
 /// the screens show of it at the step what it makes them show, if any:
 /// [`Cause::Unsupported`], a sequence that vte may ignore for its values,
-/// and DECCOLM, which can show anything; the British set and LNM, which
+/// and an APC, which vte ignores whole, kitty's graphics whose images move
+/// the VT core's cursor past them, of a transmission's last part too; and
+/// DECCOLM, which can show anything; the British set and LNM, which
 /// show nothing; SCORC with parameters, and a region that only
 /// `alacritty_terminal` sets, which move its cursor alone; DECALN, which
 /// moves the VT core's alone; and a restore of the cursor that changes the
@@ -333,6 +335,7 @@ pub(crate) fn ending(seen: &Seen<'_>) -> Option<Cause> {
     }
     let (lokyr, alacritty) = seen.cursors();
     match step {
+        Step::Apc => Some(Cause::Unsupported),
         Step::Csi { values, .. } if *values >= MAX_PARAMS => Some(Cause::Params),
         Step::Csi {
             params,
@@ -1922,6 +1925,22 @@ mod tests {
                 }
                 assert_eq!(explained(&parted, &screen), None, "{name}, {bug}");
             }
+        }
+    }
+
+    #[test]
+    fn an_apc_ends_the_comparison_as_vte_gives_alacritty_terminal_none() {
+        // Kitty's graphics of an image transmitted in two parts and shown,
+        // which moves the VT core's cursor past it at its last part, and of
+        // text after it, which that cursor would tell apart: the comparison
+        // ends at the first part's end, of no divergence.
+        let image: &[u8] =
+            b"\x1b_Ga=T,f=100,i=1,m=1;iVBORw0KGgoAAAAN\x1b\\\x1b_Gm=0;SUhEUgAAAAoAAAAKCAYAAAA=\x1b\\";
+        for input in [image.to_vec(), [image, b"text"].concat()] {
+            assert_eq!(
+                crate::explore(20, 6, &input).expect("no divergence"),
+                Some(Cause::Unsupported)
+            );
         }
     }
 

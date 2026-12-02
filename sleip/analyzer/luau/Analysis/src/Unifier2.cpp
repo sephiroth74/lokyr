@@ -2,6 +2,7 @@
 
 #include "Luau/Unifier2.h"
 
+#include "Luau/BuiltinTypeFunctions.h"
 #include "Luau/Instantiation.h"
 #include "Luau/Instantiation2.h"
 #include "Luau/Scope.h"
@@ -23,8 +24,7 @@ LUAU_FASTINT(LuauTypeInferRecursionLimit)
 
 LUAU_DYNAMIC_FASTINTVARIABLE(LuauUnifierRecursionLimit, 100)
 
-LUAU_FASTFLAGVARIABLE(LuauDoNotLeakGenericsInIndexer)
-LUAU_FASTFLAGVARIABLE(LuauInferReadOnlyIndexers)
+LUAU_FASTFLAGVARIABLE(LuauEarlyExitUnifierInstantiation)
 
 namespace Luau
 {
@@ -175,13 +175,6 @@ UnifyResult Unifier2::unify_(TypeId subTy, TypeId superTy)
     if (subTy == superTy)
         return UnifyResult::Ok;
 
-    // We have potentially done some unifications while dispatching either `SubtypeConstraint` or `PackSubtypeConstraint`,
-    // so rather than implementing backtracking or traversing the entire type graph multiple times, we could push
-    // additional constraints as we discover blocked types along with their proper bounds.
-    //
-    // But we exclude these two subtyping patterns, they are tautological:
-    //   - never <: *blocked*
-    //   - *blocked* <: unknown
     if ((isIrresolvable(subTy) || isIrresolvable(superTy)) && !get<NeverType>(subTy) && !get<UnknownType>(superTy))
     {
         if (uninhabitedTypeFunctions && (uninhabitedTypeFunctions->contains(subTy) || uninhabitedTypeFunctions->contains(superTy)))
@@ -214,13 +207,22 @@ UnifyResult Unifier2::unify_(TypeId subTy, TypeId superTy)
 
     auto subUnion = get<UnionType>(subTy);
     auto superUnion = get<UnionType>(superTy);
+
+    auto subIntersection = get<IntersectionType>(subTy);
+    auto superIntersection = get<IntersectionType>(superTy);
+
+    // As per MLStruct, we probably want to prioritize
+    //
+    //  (A | B | C) <: T
+    //  T <: (D & E & F)
+    //
+    // ... as these are the two cases for which decomposition is
+    // always correct without backtracking.
+
     if (subUnion)
         return unify_(subUnion, superTy);
     else if (superUnion)
         return unify_(subTy, superUnion);
-
-    auto subIntersection = get<IntersectionType>(subTy);
-    auto superIntersection = get<IntersectionType>(superTy);
 
     if (subIntersection && superIntersection)
         return unify_(subIntersection, superIntersection);
@@ -305,6 +307,12 @@ template TypePackId Unifier2::instantiateWithBoundTypes(TypePackId ty);
 template<typename TID>
 TID Unifier2::instantiateWithBoundTypes(TID ty)
 {
+    // If `genericSubstitutions` and `genericPackSubstitutions` are both empty,
+    // then we don't need to do any instantiation for `ty`, we can return it
+    // immediately.
+    if (FFlag::LuauEarlyExitUnifierInstantiation && genericSubstitutions.empty() && genericPackSubstitutions.empty())
+        return ty;
+
     Replacer r{arena, NotNull{&genericSubstitutions}, NotNull{&genericPackSubstitutions}};
     if (auto newTy = r.substitute(ty))
         return *newTy;
@@ -576,7 +584,7 @@ UnifyResult Unifier2::unify_(TableType* subTable, const TableType* superTable)
         result &= unify_(subTable->indexer->indexType, superTable->indexer->indexType);
         result &= unify_(subTable->indexer->indexResultType, superTable->indexer->indexResultType);
 
-        if (!FFlag::LuauInferReadOnlyIndexers || (!superTable->indexer->isReadOnly && !subTable->indexer->isReadOnly))
+        if (!superTable->indexer->isReadOnly && !subTable->indexer->isReadOnly)
         {
             // FIXME: We can probably do something more efficient here.
             result &= unify_(superTable->indexer->indexType, subTable->indexer->indexType);
@@ -597,28 +605,12 @@ UnifyResult Unifier2::unify_(TableType* subTable, const TableType* superTable)
          * same indexer.
          */
 
-        if (FFlag::LuauDoNotLeakGenericsInIndexer)
-        {
-            subTable->indexer = TableIndexer{
-                instantiateWithBoundTypes(superTable->indexer->indexType),
-                instantiateWithBoundTypes(superTable->indexer->indexResultType),
-            };
-        }
-        else
-        {
-            TypeId indexType = superTable->indexer->indexType;
-            if (TypeId* subst = genericSubstitutions.find(indexType))
-                indexType = *subst;
+        subTable->indexer = TableIndexer{
+            instantiateWithBoundTypes(superTable->indexer->indexType),
+            instantiateWithBoundTypes(superTable->indexer->indexResultType),
+        };
 
-            TypeId indexResultType = superTable->indexer->indexResultType;
-            if (TypeId* subst = genericSubstitutions.find(indexResultType))
-                indexResultType = *subst;
-
-            subTable->indexer = TableIndexer{indexType, indexResultType};
-        }
-
-        if (FFlag::LuauInferReadOnlyIndexers)
-            subTable->indexer->isReadOnly = superTable->indexer->isReadOnly;
+        subTable->indexer->isReadOnly = superTable->indexer->isReadOnly;
     }
 
     return result;

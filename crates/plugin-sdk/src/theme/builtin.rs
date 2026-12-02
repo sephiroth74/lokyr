@@ -25,6 +25,11 @@ pub const LIGHT_TOKENS: &[TokenColor] = &[
     ("separator", 0x000000, 0.1),
     ("pane.divider", 0x000000, 0.16),
     ("pane.drop", 0x0a64d8, 0.25),
+    ("pane.gap", 0xebebeb, 1.0),
+    ("pane.card.border", 0x000000, 0.12),
+    ("pane.card.focus", 0x000000, 0.24),
+    ("pane.card.outline", 0x000000, 0.06),
+    ("pane.card.bg.inactive", 0xf6f6f6, 1.0),
     ("broadcast.ring", 0xd63b3b, 1.0),
     ("shadow", 0x000000, 0.25),
     ("panel.bg", 0xf6f6f6, 1.0),
@@ -107,6 +112,8 @@ pub const LIGHT_TOKENS: &[TokenColor] = &[
     ("blocks.divider", 0x000000, 0.1),
     ("blocks.selected.bg", 0x0a64d8, 0.12),
     ("blocks.failed", 0xd63b3b, 0.08),
+    ("trigger.highlight", 0xffd60a, 0.45),
+    ("trigger.mark", 0xd9a400, 1.0),
 ];
 
 /// The interface's colors in the dark variant.
@@ -120,6 +127,11 @@ pub const DARK_TOKENS: &[TokenColor] = &[
     ("separator", 0xffffff, 0.1),
     ("pane.divider", 0xffffff, 0.16),
     ("pane.drop", 0x4c9bff, 0.3),
+    ("pane.gap", 0x0f0f10, 1.0),
+    ("pane.card.border", 0xffffff, 0.16),
+    ("pane.card.focus", 0xffffff, 0.34),
+    ("pane.card.outline", 0x000000, 0.5),
+    ("pane.card.bg.inactive", 0x18181a, 1.0),
     ("broadcast.ring", 0xff5f57, 1.0),
     ("shadow", 0x000000, 0.5),
     ("panel.bg", 0x2a2a2d, 1.0),
@@ -202,6 +214,8 @@ pub const DARK_TOKENS: &[TokenColor] = &[
     ("blocks.divider", 0xffffff, 0.1),
     ("blocks.selected.bg", 0x4c9bff, 0.2),
     ("blocks.failed", 0xff5f57, 0.12),
+    ("trigger.highlight", 0xffd60a, 0.35),
+    ("trigger.mark", 0xffd60a, 1.0),
 ];
 
 /// The sixteen colors of a variant, from black to bright white.

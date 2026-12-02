@@ -771,24 +771,20 @@ fn a_hover_fades_with_no_render_of_its_plugin() {
         alpha: 1.0,
     };
     let fills = |app: &App| -> Vec<lokyr_render_core::Color> {
-        app.windows[&window]
-            .shown
-            .as_ref()
-            .map(|shown| {
-                shown
-                    .items
-                    .iter()
-                    .flat_map(|item| match item {
-                        Item::Shapes(shapes) => shapes
-                            .iter()
-                            .filter(|shape| shape.rect == bar)
-                            .map(|shape| shape.fill)
-                            .collect(),
-                        _ => Vec::new(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        app.windows[&window].shown.as_ref().map_or_default(|shown| {
+            shown
+                .items
+                .iter()
+                .flat_map(|item| match item {
+                    Item::Shapes(shapes) => shapes
+                        .iter()
+                        .filter(|shape| shape.rect == bar)
+                        .map(|shape| shape.fill)
+                        .collect(),
+                    _ => Vec::new(),
+                })
+                .collect()
+        })
     };
     assert_eq!(fills(&app), [inactive]);
     // Over the box, the frames fade its background in, of no render.

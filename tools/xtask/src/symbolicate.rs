@@ -106,8 +106,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
             thread
                 .name
                 .as_deref()
-                .map(|name| format!(", {name}"))
-                .unwrap_or_default()
+                .map_or_default(|name| format!(", {name}"))
         );
         for (number, frame) in thread.frames.iter().enumerate() {
             let image = images
@@ -157,22 +156,19 @@ fn parse(text: &str) -> Result<(Vec<Image>, Vec<Thread>)> {
                 .as_str()
                 .or_else(|| thread["queue"].as_str())
                 .map(str::to_owned),
-            frames: thread["frames"]
-                .as_array()
-                .map(|frames| {
-                    frames
-                        .iter()
-                        .map(|frame| Frame {
-                            image: frame["imageIndex"]
-                                .as_u64()
-                                .and_then(|index| usize::try_from(index).ok())
-                                .unwrap_or(usize::MAX),
-                            offset: frame["imageOffset"].as_u64().unwrap_or_default(),
-                            symbol: frame["symbol"].as_str().map(str::to_owned),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
+            frames: thread["frames"].as_array().map_or_default(|frames| {
+                frames
+                    .iter()
+                    .map(|frame| Frame {
+                        image: frame["imageIndex"]
+                            .as_u64()
+                            .and_then(|index| usize::try_from(index).ok())
+                            .unwrap_or(usize::MAX),
+                        offset: frame["imageOffset"].as_u64().unwrap_or_default(),
+                        symbol: frame["symbol"].as_str().map(str::to_owned),
+                    })
+                    .collect()
+            }),
         })
         .collect();
     Ok((images, threads))

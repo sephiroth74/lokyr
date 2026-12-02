@@ -158,7 +158,7 @@ impl<B: Backend> App<B> {
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| fs::copy(&ask.source, &ask.target).map(|_| ()));
             if let Err(error) = copied {
-                let folder = ask.target.parent().map(shown_path).unwrap_or_default();
+                let folder = ask.target.parent().map_or_default(shown_path);
                 let why = self.texts.text_with(
                     "theme-install-not-copied",
                     &[

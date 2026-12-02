@@ -60,8 +60,7 @@ pub fn list(
     }
     let mut ids_of = |name: Option<&str>| -> Vec<FaceId> {
         name.and_then(|name| backend.family(name))
-            .map(|faces| faces.iter().map(|face| face.id).collect())
-            .unwrap_or_default()
+            .map_or_default(|faces| faces.iter().map(|face| face.id).collect())
     };
     let configured_ids = ids_of(configured);
     let wanted = ids_of(filter.family);

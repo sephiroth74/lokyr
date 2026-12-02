@@ -140,6 +140,23 @@ impl Cell {
         self.with_field(STYLE_SHIFT, 16, style.get() as u64)
     }
 
+    /// The byte of an ASCII character that the cell shows, narrow, of a
+    /// space for an empty cell: what a line's text takes of it in one
+    /// step; none of another cell, as a wide character's, a cluster's or a
+    /// color's of no character, which the cell's content tells.
+    pub const fn ascii(self) -> Option<u8> {
+        let raw = self.0;
+        if raw & 0b11 != TAG_CHAR || (raw >> WIDTH_SHIFT) & 0b11 != 0 {
+            return None;
+        }
+        match (raw >> CONTENT_SHIFT) & 0xff_ffff {
+            0 => Some(b' '),
+            // A codepoint below 0x80, of one byte.
+            codepoint if codepoint < 0x80 => Some(codepoint as u8),
+            _ => None,
+        }
+    }
+
     /// How many columns the cell's character takes, and which one this is.
     pub const fn width(self) -> Width {
         match self.field(WIDTH_SHIFT, 2) {

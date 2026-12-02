@@ -193,15 +193,13 @@ pub(crate) fn links_in(folder: &Path) -> Vec<String> {
 
 /// The path of `path` in `folder`, of `/` between its folders.
 fn name_in(folder: &Path, path: &Path) -> String {
-    path.strip_prefix(folder)
-        .map(|inner| {
-            inner
-                .iter()
-                .map(|part| part.to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join("/")
-        })
-        .unwrap_or_default()
+    path.strip_prefix(folder).map_or_default(|inner| {
+        inner
+            .iter()
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/")
+    })
 }
 
 /// The sources of Luau of the plugin in `folder`, `src/**/*.luau` and
@@ -227,16 +225,13 @@ pub(crate) fn luau_sources(folder: &std::path::Path) -> (Files<String>, Files<st
                     .extension()
                     .is_some_and(|extension| extension == "luau")
             {
-                let name = path
-                    .strip_prefix(folder)
-                    .map(|inner| {
-                        inner
-                            .iter()
-                            .map(|part| part.to_string_lossy().into_owned())
-                            .collect::<Vec<_>>()
-                            .join("/")
-                    })
-                    .unwrap_or_default();
+                let name = path.strip_prefix(folder).map_or_default(|inner| {
+                    inner
+                        .iter()
+                        .map(|part| part.to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join("/")
+                });
                 match std::fs::read_to_string(&path) {
                     Ok(text) => sources.push((name, text)),
                     Err(error) => unread.push((name, error)),

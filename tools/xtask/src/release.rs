@@ -514,8 +514,7 @@ impl Release {
             .map(|delta| {
                 let name = delta
                     .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                    .map_or_default(|name| name.to_string_lossy().into_owned());
                 (name, bundle::size_of(delta))
             })
             .collect();

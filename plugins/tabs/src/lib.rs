@@ -1072,8 +1072,7 @@ impl Tabs {
             .groups(window)?
             .into_iter()
             .find(|shown| shown.id == group)
-            .map(|shown| shown.name)
-            .unwrap_or_default();
+            .map_or_default(|shown| shown.name);
         self.ask_group_name(cx, window, group, &name);
         Ok(())
     }

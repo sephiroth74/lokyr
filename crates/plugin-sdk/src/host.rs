@@ -12,6 +12,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::command::{Args, Category, Param};
 use crate::message::{Call, Data, Response};
 
+mod programs;
+
+pub use programs::{
+    AGENT_ICON, LONGEST_PROGRAM_NAME, MOST_PROGRAM_ICONS, PROGRAM_ICONS, TERMINAL_ICON,
+    check_program_icons, own_program_icon, program_icon,
+};
+
 /// A window, by the host's id, which no other window, tab or pane of the
 /// process has had.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1124,6 +1131,67 @@ impl ShellCommand {
     }
 }
 
+/// How the panes of a tab of more than one show, as a plugin of panes asks
+/// the host while it runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PaneLook {
+    /// Each a card of rounded corners, the window's background between
+    /// them and round them.
+    #[default]
+    Cards,
+    /// Edge to edge, a line between two.
+    Plain,
+}
+
+/// A pane's title of its parts, each none where the host knows it not: the
+/// name of its program, the title that its program gave it, and its
+/// folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaneLabel {
+    /// The name of the program in its terminal's foreground, as `vim`.
+    #[serde(default)]
+    pub program: Option<String>,
+    /// The title that its program gave it, of OSC 0 or 2.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Its folder: the one that its shell told last, of OSC 7, of this
+    /// machine, or else the one that the system tells that its program
+    /// works in; its home's part as `~`.
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+/// `folder`, an absolute path, as a pane's label shows it: its part of
+/// `home`, the home directory, as `~`.
+pub fn folder_label(folder: &str, home: Option<&str>) -> String {
+    let home = home
+        .map(|home| home.trim_end_matches('/'))
+        .filter(|home| !home.is_empty());
+    match home.and_then(|home| folder.strip_prefix(home)) {
+        Some("") => "~".to_owned(),
+        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+        _ => folder.to_owned(),
+    }
+}
+
+/// `folder`, as a card's header shows it: the home, `~`, and a folder of
+/// one part under it or under the root as they are; a deeper one as its
+/// first part and its last, `~/…/lokyr`.
+pub fn short_folder(folder: &str) -> String {
+    let (start, rest) = match folder.strip_prefix('~') {
+        Some(rest) => ("~", rest),
+        None => ("", folder),
+    };
+    let parts: Vec<&str> = rest.split('/').filter(|part| !part.is_empty()).collect();
+    match parts.as_slice() {
+        [] if start.is_empty() => "/".to_owned(),
+        [] => start.to_owned(),
+        [only] => format!("{start}/{only}"),
+        [.., last] => format!("{start}/…/{last}"),
+    }
+}
+
 /// How the host draws the blocks of the commands that the shells mark, as
 /// a plugin of blocks asks, in every pane, while it runs: each of the
 /// commands' blocks of the view, from its prompt to its output's end.
@@ -1158,11 +1226,32 @@ pub struct BlockLooks {
     /// look goes.
     #[serde(default)]
     pub spacing: bool,
+    /// While a block's command runs and the view shows the screen, whether
+    /// its prompt rows stay pinned, of `prompt_rows`.
+    #[serde(default)]
+    pub header_while_running: HeaderWhileRunning,
+}
+
+/// Whether a running command's prompt rows stay pinned at the view's top
+/// while the view shows the screen, where its program draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeaderWhileRunning {
+    /// They stay as its output scrolls past its prompt, as a build's, and
+    /// go once its program draws at the screen's top, under them, as a
+    /// pager or a remote shell's `clear` does.
+    #[default]
+    Auto,
+    /// They stay, over what its program draws at the screen's top too.
+    Always,
+    /// They go while it runs.
+    Never,
 }
 
 impl BlockLooks {
     /// The looks of `self` and of `other` together, as several plugins ask
-    /// for them.
+    /// for them: of the header while a command runs, `other`'s where it is
+    /// not the default.
     #[must_use]
     pub fn with(self, other: Self) -> Self {
         Self {
@@ -1171,6 +1260,11 @@ impl BlockLooks {
             failed_tint: self.failed_tint || other.failed_tint,
             prompt_rows: self.prompt_rows || other.prompt_rows,
             spacing: self.spacing || other.spacing,
+            header_while_running: if other.header_while_running == HeaderWhileRunning::Auto {
+                self.header_while_running
+            } else {
+                other.header_while_running
+            },
         }
     }
 }
@@ -2435,6 +2529,28 @@ pub struct SettingKey {
     /// its section, which a browser opens; none of a key of no such page.
     #[serde(default)]
     pub docs: Option<String>,
+    /// The other key's value that it applies of alone, of its section,
+    /// whose page shows it dimmed while that key has another; none of a key
+    /// that always applies.
+    #[serde(default)]
+    pub applies_when: Option<AppliesWhen>,
+}
+
+/// The value of another key of its section that a key of the settings
+/// applies of alone, as a pill's colors apply while the header is a pill.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AppliesWhen {
+    /// The other key's name.
+    pub key: String,
+    /// The values of it that the key applies of, any of them.
+    pub values: Vec<Data>,
+}
+
+impl AppliesWhen {
+    /// Whether the key applies of `value`, the other key's value in force.
+    pub fn holds(&self, value: Option<&Data>) -> bool {
+        value.is_some_and(|value| self.values.contains(value))
+    }
 }
 
 /// The values that a key of the settings takes.
@@ -2506,6 +2622,9 @@ pub struct SettingField {
     /// Whether every entry has it.
     #[serde(default)]
     pub required: bool,
+    /// Its value where an entry leaves it out, if it has one.
+    #[serde(default)]
+    pub default: Option<Data>,
 }
 
 /// The most characters of the name of an entry of a [`SettingKind::Map`].
@@ -3203,6 +3322,22 @@ mod tests {
             assert!(!is_local_host(host, "mac.local"), "{host}");
         }
         assert!(!is_local_host("mac", ""));
+        // A folder's label, its home's part as `~`, a folder that only
+        // starts as the home's name as it is.
+        let home = Some("/Users/me");
+        assert_eq!(folder_label("/Users/me", home), "~");
+        assert_eq!(folder_label("/Users/me/src/lokyr", home), "~/src/lokyr");
+        assert_eq!(folder_label("/Users/mean", home), "/Users/mean");
+        assert_eq!(folder_label("/tmp", home), "/tmp");
+        assert_eq!(folder_label("/Users/me/x", Some("/Users/me/")), "~/x");
+        assert_eq!(folder_label("/Users/me", None), "/Users/me");
+        // As a card's header shortens it.
+        assert_eq!(short_folder("~/src/rust/lokyr"), "~/…/lokyr");
+        assert_eq!(short_folder("~/src"), "~/src");
+        assert_eq!(short_folder("~"), "~");
+        assert_eq!(short_folder("/tmp"), "/tmp");
+        assert_eq!(short_folder("/usr/local/bin"), "/…/bin");
+        assert_eq!(short_folder("/"), "/");
     }
 
     #[test]

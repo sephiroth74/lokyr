@@ -8,6 +8,31 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
+### Added
+
+- Triggers: a pattern of your programs' output and what to do when a line matches it, each a table of your config, `[triggers.<name>]`. A trigger highlights the text that matches; tells you the line in a notification, which bounces the Dock's icon and counts on its badge while Lokyr is behind; marks the line in the gutter, where ⌘↑ and ⌘↓ stop; or runs a command while its pane has the keyboard. The settings window's Triggers section edits them too. A trigger that is wrong is ignored alone, and a card tells you its line. A trigger whose command keeps matching its own output pauses until you save the config again. The screen of a full-screen program, such as vim or less, isn't matched.
+- Split panes show as cards: each pane of a split tab is a card with rounded corners, with a darker gap between the cards that you drag to resize them. The card with the keyboard stands out, with a brighter edge and a shadow, and the others fade toward the gap. A click anywhere in a card, its padding too, gives it the keyboard. A tab of one pane and a zoomed pane fill the window, as before.
+- Each card has a header with its program's icon, such as Rust's while `cargo` runs or Claude's while Claude Code does, its title and its folder. The card with the keyboard has buttons that split it right or down, zoom it and close it, and More for its other actions. `[plugins.splits] icons` gives programs icons of your own.
+- Floating panes and popups show as cards too, with the same header and a × that closes them.
+- `[plugins.splits] look = "plain"` shows the panes edge to edge, and floating panes in their box, as before. The theme's `pane.gap`, `pane.card.border`, `pane.card.focus`, `pane.card.outline` and `pane.card.bg.inactive` color the cards, and the Theme Editor's window preview shows a split as cards.
+- Blocks' `header-while-running` chooses when a running command's prompt rows stay pinned at the pane's top: `auto`, the default, keeps them as its output scrolls, but not over what the program draws at the top of the screen; `always` keeps them over a pager too; `never` hides them until the command ends.
+- Plugins: the plugin API 0.1.9 sets the panes' look and gives the headers' programs icons of a plugin's own, reads a pane's title of its parts, its program, its title and its folder, and chooses whether Blocks' prompt rows stay pinned while a command runs. A plugin that needs it asks for `api = "^0.1.9"`.
+
+### Changed
+
+- Plugins run on Luau 0.748, of its own fixes, and `sleip check` checks their types with the same Luau.
+- The settings window's text is larger, as in System Settings: the settings' names and the sidebars' items are a point larger than the interface's text, 14 points by default, in the regular weight; the controls are of the regular size, with their text and their menus' of the interface's size; and the descriptions, links and notes under each setting are a point smaller than the interface's text.
+- Blocks' settings start with the header's look, then the pill's settings. The Settings page dims the pill's settings while the header is the prompt rows, and `header-while-running` while the header is a pill, each with a note of the value that it applies with.
+
+### Fixed
+
+- A popup's title, and its window's, name the program that its command runs, such as `lazygit`, and its folder, rather than `login`.
+- The Dock's badge of the agents that wait shows: Lokyr asks for the permission to badge its icon along with the one to send notifications. Badge application icon, in System Settings › Notifications › Lokyr, turns it on or off.
+- Blocks no longer pins a running command's prompt rows over a pager that prints its page line by line, such as `less -X` or `git log`, at the bottom of the pane: they go as the pager reads your keys, as they do over a program that draws at the top of the screen.
+- A tab or a pane closed as its shell starts, such as a tab opened and closed at once, no longer leaves the shell running for good, waiting for its closed terminal.
+
 ## [1.6.2] - 2026-12-01
 
 ### Fixed
@@ -462,7 +487,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sephiroth74/lokyr/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/sephiroth74/lokyr/compare/v1.5.0...v1.6.0

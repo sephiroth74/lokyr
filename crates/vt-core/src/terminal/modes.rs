@@ -29,7 +29,12 @@ impl Terminal {
 
     fn set_private_mode(&mut self, mode: u16, on: bool) {
         match mode {
-            1 => self.input.cursor_keys_application = on,
+            1 => {
+                self.input.cursor_keys_application = on;
+                if on {
+                    self.note_taking_keys();
+                }
+            }
             5 => self.reverse_video = on,
             6 => self.set_origin_mode(on),
             3 => self.set_column_mode(on),
@@ -65,7 +70,12 @@ impl Terminal {
             }
             69 => self.set_left_right_margin_mode(on),
             // The numeric keypad mode (DECNKM), as DECKPAM and DECKPNM.
-            66 => self.input.keypad_application = on,
+            66 => {
+                self.input.keypad_application = on;
+                if on {
+                    self.note_taking_keys();
+                }
+            }
             67 => self.input.backspace_sends_bs = on,
             9 | 1000 | 1002 | 1003 => {
                 self.input.mouse_tracking = if on {
@@ -221,6 +231,7 @@ impl Terminal {
         // program left.
         if !alternate {
             self.drop_alternate_images();
+            self.drop_alternate_decorations();
         }
         self.set_alternate_screen(alternate);
         self.screen_mut().cursor = cursor;
@@ -231,6 +242,7 @@ impl Terminal {
     fn erase_screen(&mut self) {
         if self.alternate_active {
             self.drop_alternate_images();
+            self.drop_alternate_decorations();
         }
         for y in 0..self.rows {
             self.erase_in_row(y, 0..self.cols, false);

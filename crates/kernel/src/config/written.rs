@@ -480,6 +480,7 @@ impl Config {
                 let _ = writeln!(out, "{} = {value}", Key::new(keys));
             }
         }
+        self.triggers.write(&mut out);
         self.plugins.write(&mut out);
         out
     }

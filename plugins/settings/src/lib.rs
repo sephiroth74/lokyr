@@ -182,6 +182,10 @@ const PLUGIN_ON: &str = "plugin-on:";
 /// topic.
 const DOCS: &str = "docs:";
 
+/// The prefix of the key of a key's note of the other key's value that it
+/// applies of, which tells why its row is dimmed.
+const APPLIES: &str = "applies:";
+
 /// The prefix of the key of a list's value's button that takes it away,
 /// `remove:<key>:<index>`.
 const REMOVE: &str = "remove:";
@@ -1412,7 +1416,7 @@ impl SettingsPage {
                 continue;
             };
             let text = typed.text.as_str();
-            let now = setting.value.as_ref().map(plain).unwrap_or_default();
+            let now = setting.value.as_ref().map_or_default(plain);
             let Ok(Some(value)) = value_of(cx, &setting.kind, text) else {
                 continue;
             };
@@ -1497,7 +1501,7 @@ impl SettingsPage {
             };
             // Once of a value: none of the value in force.
             let text = typed.text.trim();
-            let now = setting.value.as_ref().map(plain).unwrap_or_default();
+            let now = setting.value.as_ref().map_or_default(plain);
             if text == now || (text.is_empty() && setting.value == setting.default) {
                 if self.refused.remove(&name).is_some() {
                     self.render_page(cx)?;
@@ -1560,6 +1564,22 @@ impl SettingsPage {
                 });
                 self.write(cx, section, setting, map_value(entries))
             }
+            // A choice of an entry's field, or its switch, written at once.
+            (ENTRY_FIELD, UiEventKind::Select { .. } | UiEventKind::Toggle { .. }) => {
+                let (Some(entry), Some(field)) = (entry, field) else {
+                    return Ok(());
+                };
+                let Some(value) = chosen(setting, &field, &event.kind, *item_of(&event.kind))
+                else {
+                    return Ok(());
+                };
+                let mut entries = entries_of(setting.value.as_ref());
+                let Some(fields) = entries.get_mut(&entry) else {
+                    return Ok(());
+                };
+                fields.insert(field, value);
+                self.write(cx, section, setting, map_value(entries))
+            }
             (ENTRY_NAME | ENTRY_FIELD, kind) => {
                 let Some(entry) = entry else {
                     return Ok(());
@@ -1594,6 +1614,22 @@ impl SettingsPage {
                     UiEventKind::Blur => self.write_typed(cx, Some(key)),
                     _ => Ok(()),
                 }
+            }
+            // A choice of the new entry's field, or its switch, kept until
+            // Add, as the text that its kind reads.
+            (NEW_ENTRY, UiEventKind::Select { .. } | UiEventKind::Toggle { .. }) => {
+                let Some(field) = entry else {
+                    return Ok(());
+                };
+                let Some(value) = chosen(setting, &field, &event.kind, *item_of(&event.kind))
+                else {
+                    return Ok(());
+                };
+                self.new_entries
+                    .entry(setting.name.clone())
+                    .or_default()
+                    .insert(field, plain(&value));
+                self.render_page(cx)
             }
             (NEW_ENTRY, UiEventKind::InputChanged { text, .. }) => {
                 self.new_entries
@@ -1682,10 +1718,22 @@ impl SettingsPage {
         self.told(cx, &setting.name, written)?;
         if fine {
             self.new_entries.remove(&setting.name);
-            for field in std::iter::once("").chain(fields.iter().map(|field| field.name.as_str())) {
+            // The text fields emptied; a choice's and a switch's show their
+            // defaults again as the page renders.
+            let texts = fields
+                .iter()
+                .filter(|field| {
+                    !matches!(
+                        field.kind,
+                        SettingKind::Choice { .. } | SettingKind::Boolean
+                    )
+                })
+                .map(|field| field.name.as_str());
+            for field in std::iter::once("").chain(texts) {
                 let key = format!("{NEW_ENTRY}{}{PART}{field}", setting.name);
                 cx.set_text(page(), key.as_str(), "", u64::MAX)?;
             }
+            self.render_page(cx)?;
         }
         Ok(())
     }
@@ -2121,7 +2169,7 @@ fn sidebar(cx: &mut Cx<'_>, settings: &Settings, shown: &[usize]) -> Node {
             color: Some(Token::from("accent")),
             ..Style::default()
         }),
-        Node::text(""),
+        Node::text("").style(name_text()),
     ])
     .layout(Layout {
         direction: Direction::Row,
@@ -2243,6 +2291,7 @@ fn icon_of(section: &SettingsSection) -> &'static str {
         "app" => "rocket",
         "updates" => "cloud-download",
         "debug" => "debug",
+        "triggers" => "regex",
         _ => "settings",
     }
 }
@@ -2325,7 +2374,11 @@ fn section_part(
                 (section, key),
                 (refused.get(&key.name), typed, new_entries),
             );
-            if off { dimmed(row) } else { row }
+            if off || !applies(section, key) {
+                dimmed(row)
+            } else {
+                row
+            }
         })
         .collect();
     // Of none that the search shows, no group, as the joined sections'
@@ -2396,7 +2449,11 @@ fn section_part(
                     (joined, key),
                     (refused.get(&key.name), typed, new_entries),
                 );
-                if off { dimmed(row) } else { row }
+                if off || !applies(joined, key) {
+                    dimmed(row)
+                } else {
+                    row
+                }
             })
             .collect();
         part.push(group(rows, &at("keys")));
@@ -2418,10 +2475,7 @@ fn key_row(
     let name = &key.name;
     let all_typed = typed;
     let typed = typed.get(name).map(|typed| typed.text.as_str());
-    let mut title = vec![Node::text(name.clone()).style(Style {
-        font_weight: Some(FontWeight::Semibold),
-        ..Style::default()
-    })];
+    let mut title = vec![Node::text(name.clone()).style(name_text())];
     // Its platforms where it does not apply on every one that Lokyr runs on.
     let everywhere = PLATFORMS
         .iter()
@@ -2446,11 +2500,26 @@ fn key_row(
                 .layout(wrapped()),
         );
     }
+    // The other key's value that it applies of, while that one has
+    // another, of its row dimmed.
+    if let Some(when) = key.applies_when.as_ref().filter(|_| !applies(section, key)) {
+        let values: Vec<String> = when.values.iter().map(value_text).collect();
+        about.push(
+            Node::text(message(
+                cx,
+                "setting-applies-when",
+                &[("key", when.key.clone()), ("values", values.join(", "))],
+            ))
+            .key(format!("{APPLIES}{name}").as_str())
+            .style(small())
+            .layout(wrapped()),
+        );
+    }
     // Its text in the guide, and the documentation's page of its topic,
     // which a browser opens.
     let link = |text: String, key: String| {
         Node::button(text).key(key.as_str()).as_link().style(Style {
-            text_size: Some(TextSize::Small),
+            text_size: Some(TextSize::Callout),
             ..Style::default()
         })
     };
@@ -2500,7 +2569,7 @@ fn key_row(
             .key(format!("{RESET}{name}").as_str())
             .as_link()
             .style(Style {
-                text_size: Some(TextSize::Small),
+                text_size: Some(TextSize::Callout),
                 ..Style::default()
             });
         marks.push(reset);
@@ -2551,10 +2620,7 @@ fn plugin_switch(
     let id = format!("{PLUGIN_ON}{}", section.name);
     let name = title(cx, section);
     let mut about = vec![
-        Node::text(message(cx, "settings-plugin-on", &[])).style(Style {
-            font_weight: Some(FontWeight::Semibold),
-            ..Style::default()
-        }),
+        Node::text(message(cx, "settings-plugin-on", &[])).style(name_text()),
         Node::text(message(
             cx,
             "settings-plugin-on-about",
@@ -2576,7 +2642,7 @@ fn plugin_switch(
     });
     let mut switch = Node::switch("", on).key(id.as_str()).label(name);
     if let Kind::Switch(own) = &mut switch.kind {
-        own.size = ControlSize::Small;
+        own.size = ControlSize::Regular;
     }
     let row = Node::container(vec![about, switch])
         .role(Role::Group)
@@ -2596,15 +2662,15 @@ fn plugin_switch(
     Some(group(vec![row], &format!("{id}:group")))
 }
 
-/// `row`, a key's row of a plugin that is off: its controls disabled, so
-/// that nothing changes its value, and its texts dimmed, its links to the
-/// guide and to the documentation kept.
+/// `row`, a key's row of a plugin that is off, or of a key that applies
+/// of another's value that it has not: its controls disabled, so that
+/// nothing changes its value, and its texts dimmed, its links to the guide
+/// and to the documentation and its note of why kept.
 fn dimmed(mut row: Node) -> Node {
     fn walk(node: &mut Node) {
-        let link = node
-            .key
-            .as_ref()
-            .is_some_and(|key| key.0.starts_with(GUIDE) || key.0.starts_with(DOCS));
+        let link = node.key.as_ref().is_some_and(|key| {
+            key.0.starts_with(GUIDE) || key.0.starts_with(DOCS) || key.0.starts_with(APPLIES)
+        });
         match &mut node.kind {
             _ if link => {}
             Kind::Button(button) => button.disabled = true,
@@ -2623,6 +2689,31 @@ fn dimmed(mut row: Node) -> Node {
     }
     walk(&mut row);
     row
+}
+
+/// Whether `key` of `section` applies: always, or of the value in force of
+/// the other key that its condition names; always too of a condition that
+/// names no key of its section, as a schema not of Lokyr's own may.
+fn applies(section: &SettingsSection, key: &SettingKey) -> bool {
+    key.applies_when.as_ref().is_none_or(|when| {
+        section
+            .keys
+            .iter()
+            .find(|other| other.name == when.key)
+            .is_none_or(|other| when.holds(other.value.as_ref()))
+    })
+}
+
+/// A value of the settings as the page writes it in a text: a text as it
+/// is, a number or a boolean as the config writes them.
+fn value_text(value: &Data) -> String {
+    match value {
+        Data::Text(text) => text.clone(),
+        Data::Boolean(on) => on.to_string(),
+        Data::Integer(number) => number.to_string(),
+        Data::Number(number) => number.to_string(),
+        other => format!("{other:?}"),
+    }
 }
 
 /// Whether the page writes a key of `kind`: a boolean, a value of its
@@ -2661,7 +2752,7 @@ fn list_editor(cx: &mut Cx<'_>, key: &SettingKey) -> Node {
                         .key(format!("{REMOVE}{name}:{at}").as_str())
                         .as_link()
                         .style(Style {
-                            text_size: Some(TextSize::Small),
+                            text_size: Some(TextSize::Callout),
                             ..Style::default()
                         }),
                 ],
@@ -2728,6 +2819,48 @@ fn map_value(entries: BTreeMap<String, BTreeMap<String, Data>>) -> Option<Data> 
                 .collect(),
         )
     })
+}
+
+/// The control of a field of a map's entry of `field`'s kind, of its
+/// value, `value`, or of its default: a pop-up button of its choices, the
+/// placeholder of none chosen, or a switch; none of a field of text, which
+/// a text field edits.
+fn entry_control(field: &SettingField, value: Option<&Data>, placeholder: &str) -> Option<Node> {
+    let value = value.or(field.default.as_ref());
+    match &field.kind {
+        SettingKind::Choice { choices } => {
+            let chosen = value.and_then(|value| choices.iter().position(|choice| choice == value));
+            let mut pop_up = Node::pop_up(choices.iter().map(plain).collect(), chosen);
+            if let Kind::PopUp(own) = &mut pop_up.kind {
+                own.placeholder = placeholder.to_owned();
+            }
+            Some(pop_up)
+        }
+        SettingKind::Boolean => Some(Node::switch("", value == Some(&Data::Boolean(true)))),
+        _ => None,
+    }
+}
+
+/// The item of a pop-up button's choice, `kind`'s, and none of another.
+fn item_of(kind: &UiEventKind) -> &usize {
+    match kind {
+        UiEventKind::Select { item } => item,
+        _ => &usize::MAX,
+    }
+}
+
+/// The value that `kind`, a choice of `item` or a switch's toggle, gives
+/// the field `field` of the map `setting`'s entries; none of another.
+fn chosen(setting: &SettingKey, field: &str, kind: &UiEventKind, item: usize) -> Option<Data> {
+    let SettingKind::Map { fields } = &setting.kind else {
+        return None;
+    };
+    let field = fields.iter().find(|own| own.name == field)?;
+    match (&field.kind, kind) {
+        (SettingKind::Choice { choices }, UiEventKind::Select { .. }) => choices.get(item).cloned(),
+        (SettingKind::Boolean, UiEventKind::Toggle { on }) => Some(Data::Boolean(*on)),
+        _ => None,
+    }
 }
 
 /// The value of a field of a map's entry of the kind `kind`, of `text`:
@@ -2916,7 +3049,7 @@ fn map_editor(
                         ))
                         .as_link()
                         .style(Style {
-                            text_size: Some(TextSize::Small),
+                            text_size: Some(TextSize::Callout),
                             ..Style::default()
                         }),
                 ],
@@ -2932,18 +3065,22 @@ fn map_editor(
         ];
         for (field, placeholder) in fields.iter().zip(&placeholders) {
             let node = format!("{ENTRY_FIELD}{name}{PART}{entry}{PART}{}", field.name);
-            let text = shown(&node)
-                .or_else(|| values.get(&field.name).map(plain))
-                .unwrap_or_default();
-            block.push(field_row(
-                field,
-                Node::field(placeholder.clone())
-                    .key(node.as_str())
-                    .label(format!("{entry} {}", field.name))
-                    .holding(text)
-                    .style(field_text())
-                    .layout(grown()),
-            ));
+            let label = format!("{entry} {}", field.name);
+            let control = match entry_control(field, values.get(&field.name), placeholder) {
+                Some(control) => control.key(node.as_str()).label(label),
+                None => {
+                    let text = shown(&node)
+                        .or_else(|| values.get(&field.name).map(plain))
+                        .unwrap_or_default();
+                    Node::field(placeholder.clone())
+                        .key(node.as_str())
+                        .label(label)
+                        .holding(text)
+                        .style(field_text())
+                        .layout(grown())
+                }
+            };
+            block.push(field_row(field, control));
         }
         rows.push(
             Node::container(block)
@@ -2990,19 +3127,26 @@ fn map_editor(
         }),
     ];
     for (field, placeholder) in fields.iter().zip(&placeholders) {
-        block.push(field_row(
-            field,
-            Node::field(placeholder.clone())
-                .key(format!("{NEW_ENTRY}{name}{PART}{}", field.name).as_str())
+        let node = format!("{NEW_ENTRY}{name}{PART}{}", field.name);
+        let label = message(
+            cx,
+            "setting-entry-new-field-label",
+            &[("field", field.name.clone())],
+        );
+        // A choice or a switch of the text that it took, or of none yet.
+        let typed = new_texts
+            .get(&field.name)
+            .and_then(|text| field_value(cx, &field.kind, text).ok().flatten());
+        let control = match entry_control(field, typed.as_ref(), placeholder) {
+            Some(control) => control.key(node.as_str()).label(label),
+            None => Node::field(placeholder.clone())
+                .key(node.as_str())
                 .holding(new_texts.get(&field.name).cloned().unwrap_or_default())
-                .label(message(
-                    cx,
-                    "setting-entry-new-field-label",
-                    &[("field", field.name.clone())],
-                ))
+                .label(label)
                 .style(field_text())
                 .layout(grown()),
-        ));
+        };
+        block.push(field_row(field, control));
     }
     rows.push(
         Node::container(block)
@@ -3049,7 +3193,7 @@ fn control(
                 .key(format!("{SET}{name}").as_str())
                 .label(name.clone());
             if let Kind::Switch(own) = &mut switch.kind {
-                own.size = ControlSize::Small;
+                own.size = ControlSize::Regular;
             }
             switch
         }
@@ -3084,10 +3228,8 @@ fn control(
             }
         }
         SettingKind::Number { .. } => {
-            let text = typed.map_or_else(
-                || key.value.as_ref().map(plain).unwrap_or_default(),
-                str::to_owned,
-            );
+            let text =
+                typed.map_or_else(|| key.value.as_ref().map_or_default(plain), str::to_owned);
             Node::field(message(cx, "setting-unset", &[]))
                 .key(format!("{FIELD}{name}").as_str())
                 .label(name.clone())
@@ -3100,10 +3242,8 @@ fn control(
                 })
         }
         SettingKind::Text { examples, .. } => {
-            let text = typed.map_or_else(
-                || key.value.as_ref().map(plain).unwrap_or_default(),
-                str::to_owned,
-            );
+            let text =
+                typed.map_or_else(|| key.value.as_ref().map_or_default(plain), str::to_owned);
             let placeholder = examples
                 .first()
                 .cloned()
@@ -3160,7 +3300,7 @@ fn menu_pop_up(cx: &mut Cx<'_>, section: &SettingsSection, key: &SettingKey) -> 
         .label(key.name.clone());
     if let Kind::PopUp(own) = &mut pop_up.kind {
         own.placeholder = placeholder;
-        own.size = ControlSize::Small;
+        own.size = ControlSize::Regular;
     }
     if menu_control(key) {
         pop_up = pop_up.layout(Layout {
@@ -3460,7 +3600,7 @@ fn binding_row(
                 .key(format!("{TAKEN}{at}").as_str())
                 .style(Style {
                     color: Some(Token::from("text.warning")),
-                    text_size: Some(TextSize::Small),
+                    text_size: Some(TextSize::Callout),
                     ..Style::default()
                 })
                 .layout(wrapped()),
@@ -3548,11 +3688,9 @@ fn adding_tree(
             ..Layout::default()
         })
     };
-    let shown = adding
-        .keys
-        .as_deref()
-        .map(|keys| lokyr_plugin_sdk::keys::macos_text(keys).unwrap_or_else(|| keys.to_owned()))
-        .unwrap_or_default();
+    let shown = adding.keys.as_deref().map_or_default(|keys| {
+        lokyr_plugin_sdk::keys::macos_text(keys).unwrap_or_else(|| keys.to_owned())
+    });
     let recorder = Node::field(message(cx, "binding-press", &[]))
         .key(RECORDER)
         .label(message(cx, "binding-keys", &[]))
@@ -3624,7 +3762,7 @@ fn adding_tree(
                 .key("taken")
                 .style(Style {
                     color: Some(Token::from("text.warning")),
-                    text_size: Some(TextSize::Small),
+                    text_size: Some(TextSize::Callout),
                     ..Style::default()
                 })
                 .layout(wrapped()),
@@ -4073,7 +4211,8 @@ fn platform(name: &str) -> &str {
     }
 }
 
-/// `value` as the config writes it: a text in quotes, a list in brackets.
+/// `value` as the config writes it: a text in quotes, a list in brackets,
+/// a table in braces, `{}` of none.
 fn shown(value: &Data) -> String {
     match value {
         Data::Nil => String::new(),
@@ -4091,6 +4230,7 @@ fn shown(value: &Data) -> String {
             let items: Vec<String> = items.iter().map(shown).collect();
             format!("[{}]", items.join(", "))
         }
+        Data::Map(map) if map.is_empty() => "{}".to_owned(),
         Data::Map(map) => {
             let entries: Vec<String> = map
                 .iter()
@@ -4143,11 +4283,21 @@ fn secondary() -> Style {
     }
 }
 
-/// The style of a field's text: the interface's, small, whatever the
-/// terminal's font's size.
+/// The style of a setting's name and of a sidebar's items: a little larger
+/// than the interface's text, of its regular weight, as the system's
+/// settings name theirs.
+fn name_text() -> Style {
+    Style {
+        text_size: Some(TextSize::Title),
+        ..Style::default()
+    }
+}
+
+/// The style of a field's text: the interface's, of its regular size, as
+/// the regular controls beside it, whatever the terminal's font's size.
 fn field_text() -> Style {
     Style {
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Regular),
         ..Style::default()
     }
 }
@@ -4157,15 +4307,16 @@ fn field_text() -> Style {
 fn code() -> Style {
     Style {
         font_family: Some(FontFamily::Terminal),
-        font_size: Some(12.0),
+        font_size: Some(13.0),
         ..Style::default()
     }
 }
 
-/// The style of a small secondary text.
+/// The style of a secondary text a little smaller than the names, as a
+/// key's description under it.
 fn small() -> Style {
     Style {
-        text_size: Some(TextSize::Small),
+        text_size: Some(TextSize::Callout),
         ..secondary()
     }
 }

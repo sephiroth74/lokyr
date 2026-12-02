@@ -23,7 +23,10 @@ impl Terminal {
             ([], b'6') => self.back_index(),
             ([], b'9') => self.forward_index(),
             // DECKPAM and DECKPNM.
-            ([], b'=') => self.input.keypad_application = true,
+            ([], b'=') => {
+                self.input.keypad_application = true;
+                self.note_taking_keys();
+            }
             ([], b'>') => self.input.keypad_application = false,
             ([], b'c') => self.full_reset(),
             // DECID, which DA took the place of, and answers as DA does.
@@ -32,12 +35,12 @@ impl Terminal {
             // IND: down a row, as LF.
             ([], b'D') => {
                 self.moved();
-                self.index();
+                self.index_ending_line();
             }
             // NEL: to the start of the next row, indexing first as xterm
             // does, which matters right of the right margin.
             ([], b'E') => {
-                self.index();
+                self.index_ending_line();
                 self.carriage_return();
             }
             ([], b'H') => self.set_tab_stop(),
@@ -205,8 +208,10 @@ impl Terminal {
         );
         let (window, display_size) = (self.window, self.display_size);
         let given_cols = self.given_cols;
-        let sticky_prompts = self.sticky_prompts;
+        let (sticky_prompts, sticky_while_running) =
+            (self.sticky_prompts, self.sticky_while_running);
         let block_spacing = self.block_spacing;
+        let noting_line_ends = self.noting_line_ends;
         let working_directory = self.working_directory.take();
         // The commands go, and the next one's id follows the last's.
         let last_command = self.forget_commands();
@@ -238,8 +243,9 @@ impl Terminal {
             (bells, replies, reply_bytes, cell_size);
         (self.window, self.display_size) = (window, display_size);
         self.given_cols = given_cols;
-        self.sticky_prompts = sticky_prompts;
+        (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         self.block_spacing = block_spacing;
+        self.noting_line_ends = noting_line_ends;
         self.synchronized_updates = updates;
         self.working_directory = working_directory;
         self.commands.last = last_command;

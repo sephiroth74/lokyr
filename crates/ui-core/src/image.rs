@@ -237,8 +237,7 @@ impl<'a> Styles<'a> {
             .get(usize::from(column))
             .copied()
             .flatten()
-            .map(|index| self.runs[index].style)
-            .unwrap_or_default()
+            .map_or_default(|index| self.runs[index].style)
     }
 
     /// The column past the last whose style shows something without a
@@ -539,12 +538,7 @@ mod tests {
     fn texts(rows: &[CellRow]) -> (u16, Vec<String>) {
         let terminal = made(rows);
         let texts = (0..i64::from(terminal.rows()))
-            .map(|row| {
-                terminal
-                    .line_text(row, 0)
-                    .map(|(text, _)| text)
-                    .unwrap_or_default()
-            })
+            .map(|row| terminal.line_text(row, 0).map_or_default(|(text, _)| text))
             .collect();
         (terminal.cols(), texts)
     }

@@ -1,0 +1,109 @@
+20:00:28 v162: 1.6.2 (202612010821), stapled, Gatekeeper accepted
+20:00:29 v170: 1.7.0 (202612021822), stapled, Gatekeeper accepted
+20:00:34 registrations: 13
+20:00:38 dry
+20:13:11 session
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+20:13  up 7 days, 11:31, 274 users, load averages: 6.18 2.91 2.53
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+21204  Google Chrome He 34.8
+629    netext           14.8
+40655  top              11.1
+0      kernel_task      6.2 
+49066  BambuStudio      2.4 
+21156  Google Chrome    2.3 
+429    WindowServer     2.1 
+21189  Google Chrome He 1.6 
+21187  Google Chrome He 0.7 
+21185  Google Chrome He 0.7 
+433    runningboardd    0.7 
+609    JamfDaemon       0.6 
+20:13:13 waiting for the load to settle: 6.18
+20:14:13 load 2.69
+20:22:28 load { 3.91 2.85 2.65 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+20:22  up 7 days, 11:40, 274 users, load averages: 3.91 2.85 2.65
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+629    netext           17.9
+43113  top              10.0
+0      kernel_task      5.5 
+75699  wdavdaemon_unpri 2.5 
+429    WindowServer     1.9 
+608    wdavdaemon       1.7 
+384    mds              1.4 
+88115  duetexpertd      1.3 
+535    backgroundtaskma 1.3 
+49066  BambuStudio      1.2 
+695    wdavdaemon_enter 1.2 
+21156  Google Chrome    1.1 
+20:22:30 session done
+20:34:31 session
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+20:34  up 7 days, 11:52, 2 users, load averages: 2.13 2.10 2.34
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+629    netext           20.7
+46757  top              6.9 
+0      kernel_task      6.1 
+429    WindowServer     3.1 
+49066  BambuStudio      2.8 
+21156  Google Chrome    2.0 
+433    runningboardd    1.9 
+52228  jetbrains-toolbo 1.9 
+21165  Google Chrome He 0.8 
+21187  Google Chrome He 0.6 
+49271  com.apple.WebKit 0.6 
+46691  mdworker_shared  0.6 
+20:34:33 load 2.12
+20:42:27 load { 2.93 2.59 2.46 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+20:42  up 7 days, 12 hrs, 2 users, load averages: 2.93 2.59 2.46
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+629    netext           15.1
+49195  top              6.5 
+0      kernel_task      5.7 
+75699  wdavdaemon_unpri 4.7 
+1      launchd          2.8 
+608    wdavdaemon       2.4 
+429    WindowServer     2.0 
+609    JamfDaemon       1.8 
+88115  duetexpertd      1.5 
+21156  Google Chrome    1.4 
+49066  BambuStudio      1.4 
+766    BiomeAgent       1.3 
+20:42:29 session done

@@ -123,6 +123,11 @@ mark = "#ffd60a"
 
 [pane]                              # the panes
 divider = "#ffffff29"
+gap = "#0f0f10"
+card.border = "#ffffff29"
+card.focus = "#ffffff57"
+card.outline = "#00000080"
+card.bg.inactive = "#18181a"
 drop = "accent / 30%"
 
 [broadcast]                         # the panes that take a window's broadcast of the typed input
@@ -168,6 +173,10 @@ label.fg = "contrasting(hints.label.bg)"
 running = "accent"
 succeeded = "#ffffff40"
 failed = "#ff5f57"
+
+[trigger]                           # the triggers' highlights and marks
+highlight = "#ffd60a59"             # under the text that a trigger highlights
+mark = "#ffd60a"                    # beside the line that a trigger marks
 
 # The commands' blocks, as Blocks shows them, and a plugin's tokens, of a
 # section of its own name: [blocks]'s "pill" is the token "blocks.pill",

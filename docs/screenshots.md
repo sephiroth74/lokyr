@@ -4,15 +4,15 @@ Lokyr on macOS, each window as it shows: floating panes and splits, tabs and a b
 
 ## Floating panes
 
-A floating pane floats over a tab's splits, in a box with its title at the top: here lazygit over Rust source and a system monitor. ⇧⌥⌘F opens one and ⌥⌘F shows or hides them; a popup runs one command in the middle of the tab and closes as it ends. [Floating panes and popups](floating-panes.md) tells more.
+A floating pane floats over a tab's splits as a card, with its program's icon, its title and its folder at the top: here lazygit in a popup over Rust source, a build and a system monitor. ⇧⌥⌘F opens one and ⌥⌘F shows or hides them; a popup runs one command in the middle of the tab and closes as it ends. [Floating panes and popups](floating-panes.md) tells more. · Since 1.7
 
-<img src="images/screens/floating-panes-1224.webp" srcset="images/screens/floating-panes-1224.webp 1224w, images/screens/floating-panes-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of two panes, Rust source shown by bat on the left and a system monitor on the right, and a floating pane of lazygit over both, with its title and a close button at its top.">
+<img src="images/screens/floating-panes-1224.webp" srcset="images/screens/floating-panes-1224.webp 1224w, images/screens/floating-panes-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of three panes as cards, Rust source in nvim, a cargo build and a system monitor, each card's header showing its program's icon, its title and its folder, and a popup of lazygit over them, a card too, with its icon, its title and a close button at its top.">
 
-## Splits and a column of tabs
+## Splits as cards
 
-Two panes side by side and the tabs down a column at the window's left. Each pane shows at its top the command whose output you are reading, once its line has scrolled away, and the pane without the keyboard fades.
+Three panes as cards, each with its program's icon, its title and its folder at the top: Rust source in nvim, a cargo build, whose command shows in a pill once its line has scrolled away, and a system monitor. The card with the keyboard has the buttons that split, zoom and close it, and the others fade toward the gap between them. · Since 1.7
 
-<img src="images/screens/splits-1224.webp" srcset="images/screens/splits-1224.webp 1224w, images/screens/splits-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A Lokyr window with its tabs in a column on the left and two panes: a file listing on the left, faded, and a config file on the right, each with the command that produced it in a pill at the top.">
+<img src="images/screens/splits-1224.webp" srcset="images/screens/splits-1224.webp 1224w, images/screens/splits-2448.webp 2448w" sizes="(max-width: 748px) calc(100vw - 48px), 700px" width="1224" height="770" loading="lazy" decoding="async" alt="A dark Lokyr window of three panes as cards: Rust source in nvim on the left, a cargo build at the top right and a system monitor below it, each card's header showing its program's icon, its title and its folder, the left one's with the buttons that split, zoom and close it.">
 
 ## Tabs and a build's progress
 

@@ -152,6 +152,8 @@ export type Cx = {
     set_status_bar_side: (side: StatusBarSide) -> (true?, string?, number?),
     set_tab_bar_place: (place: BarPlace) -> (true?, string?, number?),
     set_inactive_dim: (dim: number) -> (true?, string?, number?),
+    set_pane_look: (look: PaneLook) -> (true?, string?, number?),
+    set_program_icons: (icons: { [string]: string }) -> (true?, string?, number?),
     set_focus_follows_mouse: (on: boolean) -> (true?, string?, number?),
     set_block_looks: (value: BlockLooks) -> (true?, string?, number?),
     select_block: (pane: PaneId, command: number?) -> (true?, string?, number?),
@@ -174,6 +176,7 @@ export type Cx = {
     equalize: (tab: TabId) -> (true?, string?, number?),
     pane_grid: (pane: PaneId) -> ({ columns: number, rows: number }?, string?, number?),
     pane_title: (pane: PaneId) -> (string?, string?, number?),
+    pane_label: (pane: PaneId) -> (PaneLabel?, string?, number?),
     swap_panes: (pane: PaneId, with: PaneId) -> (true?, string?, number?),
     zoom: (tab: TabId, pane: PaneId?) -> (true?, string?, number?),
     request_render: (view: ViewId) -> (true?, string?, number?),
@@ -471,6 +474,11 @@ export type Anchor =
     | { view_window: { view: ViewId, corner: Corner } }
     | { view_pointer: { view: ViewId } }
 
+export type AppliesWhen = {
+    key: string,
+    values: { Data },
+}
+
 export type AutomationAnswer =
     | "done"
     | { opened: { window: WindowId, tab: TabId, pane: PaneId } }
@@ -568,6 +576,7 @@ export type BlockLooks = {
     failed_tint: boolean?,
     prompt_rows: boolean?,
     spacing: boolean?,
+    header_while_running: HeaderWhileRunning?,
 }
 
 export type Border = {
@@ -756,6 +765,11 @@ export type GroupInfo = {
     tabs: { TabId },
 }
 
+export type HeaderWhileRunning =
+    | "auto"
+    | "always"
+    | "never"
+
 export type Hover = {
     background: Token?,
     color: Token?,
@@ -933,6 +947,16 @@ export type Packages =
     | { remove: { plugin: string } }
 
 export type PaneId = number
+
+export type PaneLabel = {
+    program: string?,
+    title: string?,
+    folder: string?,
+}
+
+export type PaneLook =
+    | "cards"
+    | "plain"
 
 export type PanelId = string
 
@@ -1112,6 +1136,7 @@ export type SettingField = {
     description: string?,
     kind: SettingKind,
     required: boolean?,
+    default: Data?,
 }
 
 export type SettingKey = {
@@ -1124,6 +1149,7 @@ export type SettingKey = {
     value: Data?,
     guide: string?,
     docs: string?,
+    applies_when: AppliesWhen?,
 }
 
 export type SettingKind =
@@ -1261,6 +1287,8 @@ export type TextSize =
     | "small"
     | "large"
     | "mini"
+    | "callout"
+    | "title"
 
 export type TextStyle = {
     foreground: Color?,

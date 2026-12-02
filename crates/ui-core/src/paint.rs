@@ -1528,8 +1528,7 @@ impl<'a, B: FontBackend> Painter<'a, B> {
         let on_line = (top, line.round());
         let selection = showing
             .as_ref()
-            .map(|showing| showing.selection.clone())
-            .unwrap_or_default();
+            .map_or_default(|showing| showing.selection.clone());
         if focused
             && !selection.is_empty()
             && let Some(selected) = self.tokens.get("field.selection")

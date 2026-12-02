@@ -40,8 +40,10 @@ pub enum Step {
         /// Its final byte.
         final_byte: u8,
     },
-    /// The end of a control string.
+    /// The end of a control string: an OSC's or a DCS's.
     String,
+    /// The end of an APC, of which vte gives `alacritty_terminal` none.
+    Apc,
 }
 
 /// The VT core's state before a step, which a cause can depend on.
@@ -447,7 +449,7 @@ impl Handler for Probe<'_> {
     }
 
     fn apc_end(&mut self, end: StringEnd) {
-        self.step = Step::String;
+        self.step = Step::Apc;
         self.terminal.apc_end(end);
     }
 }

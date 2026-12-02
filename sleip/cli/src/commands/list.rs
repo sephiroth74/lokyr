@@ -13,9 +13,7 @@ use crate::paths::Paths;
 /// Lists the installed plugins of `paths`, as `out` tells them.
 pub fn list(paths: &Paths, out: Out) -> Result<(), String> {
     let lock = Lock::read(&paths.lock()).map_err(|error| error.to_string())?;
-    let (packages, skipped) = lock
-        .map(|lock| (lock.packages, lock.skipped))
-        .unwrap_or_default();
+    let (packages, skipped) = lock.map_or_default(|lock| (lock.packages, lock.skipped));
     if packages.is_empty() && !out.json() {
         crate::output::print("No plugin is installed.");
     }
@@ -62,8 +60,7 @@ pub fn list(paths: &Paths, out: Out) -> Result<(), String> {
         };
         let replaced = replaced_by
             .as_ref()
-            .map(|other| format!(", replaced by {other}"))
-            .unwrap_or_default();
+            .map_or_default(|other| format!(", replaced by {other}"));
         out.tell(
             "plugin",
             json!({

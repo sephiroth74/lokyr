@@ -557,24 +557,37 @@ impl<B: Backend> App<B> {
 
     /// The half of a pane of another tab than the one dragged, at `at` on
     /// the screens, of a window of the app, the drag's own too, as it lays
-    /// its panes out: the half of the pane's edge nearest the pointer.
+    /// its panes out: the half of the pane's edge nearest the pointer, of its
+    /// card's whole room where it shows as one.
     fn pane_half_under(&self, platform: &dyn Platform, at: ScreenPoint) -> Option<Lit> {
         let drag = self.tab_drag.as_ref()?;
         let dest = platform.window_at(at)?;
         let size = platform.window_size(dest)?;
         let position = local_of(platform, dest, at)?;
         let (x, y) = (position.x * size.scale, position.y * size.scale);
-        let view = self.windows.get(&dest)?.views.iter().find(|view| {
-            let rect = view.rect;
+        let within = |rect: Rect| {
             x >= f64::from(rect.x)
                 && y >= f64::from(rect.y)
                 && x < f64::from(rect.x) + f64::from(rect.width)
                 && y < f64::from(rect.y) + f64::from(rect.height)
-        })?;
-        if self.workspace.tab_of(view.pane) == Some(drag.tab) {
+        };
+        // A pane's card whole, its padding and its header too, or its grid.
+        let state = self.windows.get(&dest)?;
+        let (pane, rect) = state
+            .cards
+            .iter()
+            .copied()
+            .find(|&(_, room)| within(room))
+            .or_else(|| {
+                state
+                    .views
+                    .iter()
+                    .find(|view| within(view.rect))
+                    .map(|view| (view.pane, view.rect))
+            })?;
+        if self.workspace.tab_of(pane) == Some(drag.tab) {
             return None;
         }
-        let rect = view.rect;
         let across = (x - f64::from(rect.x)) / f64::from(rect.width.max(1));
         let down = (y - f64::from(rect.y)) / f64::from(rect.height.max(1));
         let edge = [
@@ -609,7 +622,7 @@ impl<B: Backend> App<B> {
         };
         Some(Lit {
             window: dest,
-            pane: view.pane,
+            pane,
             edge,
             half,
         })

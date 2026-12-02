@@ -60,7 +60,7 @@ fn typed(combo: Combo) -> Option<Typed> {
         Press::Named(named) => (named_key(named), None),
         Press::Wheel(_) | Press::Click => return None,
     };
-    let unmodified = unmodified.map(String::from).unwrap_or_default();
+    let unmodified = unmodified.map_or_default(String::from);
     Some(Typed {
         key,
         mods,

@@ -120,6 +120,7 @@ fn title_of(diagnostic: &Diagnostic) -> &'static str {
         (About::Term, _) => "notice-term",
         (About::Theme, _) => "notice-theme",
         (About::Keys, _) => "notice-keys",
+        (About::Triggers, _) => "notice-triggers",
         (About::PluginConfig(_), _) => "notice-plugin-config",
         (About::KeptWindows, _) => "notice-kept-windows",
         (About::Permissions, _) => "notice-permissions",

@@ -43,6 +43,7 @@ use agent::{HOOKED, Told};
 pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
+pub use lokyr_session::TriggerMatch;
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, Restored, Settings,
     TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
@@ -540,6 +541,14 @@ pub enum Event {
     /// be of a theme or an appearance gone: the app looks at them, and
     /// gives them the colors of now.
     Reopened(Vec<PaneId>),
+    /// The config's triggers matched lines of a pane's program's output,
+    /// as they completed, in their order.
+    Triggered {
+        /// The pane.
+        pane: PaneId,
+        /// The matches.
+        matches: Vec<TriggerMatch>,
+    },
 }
 
 /// The windows, their tabs and panes, and the events that wait.
@@ -1257,6 +1266,12 @@ impl Workspace {
             if happened.bell {
                 self.events.push(Event::Bell(id));
             }
+            if !happened.triggered.is_empty() {
+                self.events.push(Event::Triggered {
+                    pane: id,
+                    matches: happened.triggered,
+                });
+            }
             if happened.ended {
                 self.events.push(Event::Ended(id));
             }
@@ -1320,20 +1335,22 @@ impl Workspace {
 
     /// Looks at the titles that the headers of `panes` show, their
     /// programs' or their folders and programs, as [`Pane::header_title`]
-    /// gives them, and tells `pane-changed` of each that changed since the
-    /// last look: as a title changes, and as the app finds the panes'
-    /// places after their output, a look at a pane's foreground of some
-    /// microseconds.
+    /// gives them, and at their labels, of [`Pane::label`], and tells
+    /// `pane-changed` of each that changed since the last look: as a title
+    /// changes, and as the app finds the panes' places after their output,
+    /// a look at a pane's foreground of some microseconds.
     pub fn look_at_headers(&mut self, panes: &[PaneId]) {
         for &id in panes {
             let Some(pane) = self.panes.get_mut(&id) else {
                 continue;
             };
             let header = pane.header_title(true);
-            if header == pane.header {
+            let label = pane.label();
+            if header == pane.header && label == pane.label {
                 continue;
             }
             pane.header = header;
+            pane.label = label;
             if let Some(owner) = self.tab_of.get(&id).copied() {
                 self.changed(WorkspaceEvent::PaneChanged {
                     pane: id.into(),
@@ -1730,7 +1747,7 @@ impl Workspace {
                 if let Some(before) = gone.agent().and_then(Agent::state) {
                     self.events.push(Event::Agent {
                         pane,
-                        name: gone.agent().map(Agent::name).unwrap_or_default().to_owned(),
+                        name: gone.agent().map_or_default(Agent::name).to_owned(),
                         before: Some(before),
                         now: None,
                         told: false,
@@ -2001,7 +2018,7 @@ impl Workspace {
             self.used(tab);
         }
         self.unfold_group_of(tab);
-        let panes = self.tabs.get(&tab).map(Tab::panes).unwrap_or_default();
+        let panes = self.tabs.get(&tab).map_or_default(Tab::panes);
         for pane in panes {
             self.change_agent(pane, false, Agent::seen);
         }

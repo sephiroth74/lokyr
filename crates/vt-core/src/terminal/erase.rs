@@ -50,6 +50,7 @@ impl Terminal {
                 // erase takes them in place.
                 if self.alternate_active {
                     self.drop_alternate_images();
+                    self.drop_alternate_decorations();
                 } else if !into_scrollback {
                     self.drop_screen_images();
                 }

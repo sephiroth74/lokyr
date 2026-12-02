@@ -385,8 +385,7 @@ impl<K: Hash + Eq + Clone> Page<K> {
         let mut best: Option<(usize, usize, (u64, u32))> = None;
         for start in 0..self.shelves.len() {
             let (mut rows, mut used) = (0, 0);
-            for end in start..self.shelves.len() {
-                let shelf = &self.shelves[end];
+            for (end, shelf) in self.shelves.iter().enumerate().skip(start) {
                 if !free(shelf) {
                     break;
                 }

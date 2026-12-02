@@ -123,8 +123,7 @@ impl<B: Backend> App<B> {
             .workspace
             .tab_of(pane)
             .and_then(|tab| self.workspace.tab(tab))
-            .map(|tab| unspun(tab.title()).to_owned())
-            .unwrap_or_default();
+            .map_or_default(|tab| unspun(tab.title()).to_owned());
         let agent = self.workspace.pane(pane).and_then(workspace::Pane::agent);
         let body = agent_notice(
             &self.texts,
@@ -206,14 +205,16 @@ impl<B: Backend> App<B> {
         platform.focus_window(window);
     }
 
-    /// Shows the count of the agents that wait on the Dock's icon, as
-    /// `[agents] dock-badge` says, or none, once it changed.
+    /// Shows on the Dock's icon the count of the agents that wait, as
+    /// `[agents] dock-badge` says, and of the triggers' notifications that
+    /// came while Lokyr was behind, or none, once it changed.
     pub(super) fn show_badge(&mut self, platform: &mut dyn Platform) {
-        let count = if self.config.agents.dock_badge {
+        let agents = if self.config.agents.dock_badge {
             self.workspace.agents_waiting()
         } else {
             0
         };
+        let count = agents + self.triggered.unseen();
         if count == self.badge {
             return;
         }

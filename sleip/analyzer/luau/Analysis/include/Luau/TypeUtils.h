@@ -395,7 +395,6 @@ bool containsGeneric(TypePackId ty, NotNull<DenseHashSet<const void*>> generics)
  */
 bool isBlocked(TypeId ty);
 
-
 /**
  * **YOU SHOULD PROBABLY NOT USE THIS FUNCTION.**
  *
@@ -406,5 +405,7 @@ bool isBlocked(TypeId ty);
  *         union of functions.
  */
 std::optional<TypePackId> getApproximateReturnTypeForFunctionCall(TypeId ty);
+
+std::optional<Name> propInInheritanceChain(const ExternType* cls, const std::string& prop);
 
 } // namespace Luau

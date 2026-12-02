@@ -729,6 +729,8 @@ impl Terminal {
         let start_number = self.cursor_cell().1;
         let mut scrolls: i64 = 0;
         if placing.move_cursor {
+            // The image's rows are no line of text.
+            self.leave_line_text();
             for _ in 1..rows {
                 if self.cursor().y == margins.bottom && self.index_moves_on() {
                     scrolls += 1;

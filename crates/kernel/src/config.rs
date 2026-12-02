@@ -106,9 +106,11 @@ use toml_edit::{Document, DocumentMut, Item, TableLike};
 
 mod plugins;
 pub mod schema;
+mod triggers;
 mod written;
 
 pub use plugins::{PluginSection, PluginsConfig};
+pub use triggers::{HIGHLIGHT, Trigger, TriggerAction, TriggerCase, TriggersConfig};
 
 /// The version of the file's format that the app reads.
 pub const VERSION: i64 = 1;
@@ -172,6 +174,10 @@ pub struct Config {
     pub debug: DebugConfig,
     /// The `[keys]` section.
     pub keys: KeysConfig,
+    /// The `[triggers]` section, a table of each trigger, which
+    /// [`TriggersConfig::read`] reads with its places.
+    #[serde(skip_serializing)]
+    pub triggers: TriggersConfig,
     /// The plugins' sections, `[plugins.<namespace>]`, which their schemas
     /// check once the plugins are there.
     #[serde(skip_serializing)]
@@ -186,6 +192,10 @@ pub struct Config {
     /// holds.
     #[serde(skip)]
     pub told: Vec<Error>,
+    /// What refused each trigger of `[triggers]` that is wrong, at its
+    /// place: the others hold.
+    #[serde(skip)]
+    pub triggers_told: Vec<Error>,
 }
 
 /// A section that the file's reading ignores, whatever it holds.
@@ -1729,6 +1739,7 @@ impl Config {
             .map_err(|(span, message)| error(span, &message))?;
         let plugins = PluginsConfig::read(document.as_table(), text, path)
             .map_err(|(span, message)| error(span, &message))?;
+        let (triggers, triggers_told) = TriggersConfig::read(document.as_table(), text, path);
         let moved: Vec<(String, Error)> = MOVED
             .iter()
             .filter_map(|&(section, namespace)| {
@@ -1742,6 +1753,8 @@ impl Config {
         let mut config = Self::deserialize(toml_edit::de::Deserializer::from(document))
             .map_err(|e| error(e.span(), e.message()))?;
         config.plugins = plugins;
+        config.triggers = triggers;
+        config.triggers_told = triggers_told;
         config.moved = moved;
         // Of two entries of the same keys, the later of the file holds.
         for (span, message, earlier) in twice {
@@ -1934,8 +1947,9 @@ pub fn set_plugin_enabled(
 
 /// Sets the key `key` of the section at `section` of the config file at
 /// `path`, `["font"]` of the app's `[font]` or `["plugins", "tabs"]` of
-/// `[plugins.tabs]`, to `value`, keeping the rest of the file, its comments
-/// too, as [`set_string`] does: a value in place of the key's own keeps the
+/// `[plugins.tabs]`, or of the file's root of none, as the triggers' table
+/// is, to `value`, keeping the rest of the file, its comments too, as
+/// [`set_string`] does: a value in place of the key's own keeps the
 /// comment after it; a section that the file lacks goes at its end, after
 /// its last comments, or after the last of its siblings where they come
 /// earlier, the comments staying at the end. Of no value, the key goes, its
@@ -1956,10 +1970,11 @@ pub fn set_value(
         position: None,
         message,
     };
-    let (Some((leaf, parents)), Some(first)) = (section.split_last(), section.first()) else {
-        return Err(failed(path, "no section to write into".to_owned()));
-    };
     let target = link_target(path);
+    let Some((leaf, parents)) = section.split_last() else {
+        return set_root_value(&target, key, value);
+    };
+    let first = &section[0];
     let text = match fs::read_to_string(&target) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -2092,7 +2107,7 @@ pub fn set_value(
         // A table of entries written inline stays inline, merged as a
         // table of tables is.
         (Some(toml_edit::Item::Value(toml_edit::Value::InlineTable(old))), Some(entries)) => {
-            merge_entries(old, entries, EntryForm::Inline);
+            merge_entries(old, entries, EntryForm::Inline, &[]);
         }
         (Some(toml_edit::Item::Value(old)), _) => {
             let decor = old.decor().clone();
@@ -2103,12 +2118,12 @@ pub fn set_value(
         // patterns: each entry a table of its own, of its header, as a
         // file writes them, those there changed in place.
         (Some(toml_edit::Item::Table(old)), Some(entries)) => {
-            merge_entries(old, entries, EntryForm::Header);
+            merge_entries(old, entries, EntryForm::Header, &[]);
         }
         (None, Some(entries)) if !entries.is_empty() => {
             let mut new = toml_edit::Table::new();
             new.set_implicit(true);
-            merge_entries(&mut new, entries, EntryForm::Header);
+            merge_entries(&mut new, entries, EntryForm::Header, &[]);
             table.insert(key, toml_edit::Item::Table(new));
         }
         _ => {
@@ -2122,6 +2137,105 @@ pub fn set_value(
     Config::parse(&written, &target)?;
     write_whole(&target, &written)
         .map_err(|error| failed(&target, format!("it cannot be written: {error}")))
+}
+
+/// Sets the key `key` of the root of the config file at `target`, the file
+/// that a link points to, to `value`, a table of entries written as a table
+/// of each, its header of its name, as `[triggers.errors]`, those there
+/// changed in place, their comments kept; of none, the key goes, and its
+/// tables.
+fn set_root_value(target: &Path, key: &str, value: Option<toml_edit::Value>) -> Result<(), Error> {
+    let failed = |message: String| Error {
+        path: target.to_owned(),
+        position: None,
+        message,
+    };
+    let text = match fs::read_to_string(target) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            format!("config_version = {VERSION}\n")
+        }
+        Err(error) => return Err(failed(format!("it cannot be read: {error}"))),
+    };
+    let read = Config::parse(&text, target)?;
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|error: toml_edit::TomlError| failed(error.message().to_owned()))?;
+    // The triggers that the file holds and the config refused, as a typo
+    // or a pattern that does not read, which the settings never showed:
+    // a write keeps them as they are, of their comments.
+    let refused: Vec<String> = match (
+        key,
+        document.get(key).and_then(toml_edit::Item::as_table_like),
+    ) {
+        (schema::TRIGGERS, Some(table)) => table
+            .iter()
+            .map(|(name, _)| name.to_owned())
+            .filter(|name| read.triggers.iter().all(|(known, _)| known != name))
+            .collect(),
+        _ => Vec::new(),
+    };
+    // A field at its default, which the file's entry lacks, stays out of
+    // it, as the settings give every field of each entry.
+    let value = value.map(|value| match (value, document.get(key)) {
+        (toml_edit::Value::InlineTable(mut entries), Some(own)) => {
+            for (name, fields) in entries.iter_mut() {
+                let own = own.get(name.get()).and_then(toml_edit::Item::as_table_like);
+                if let Some(fields) = fields.as_inline_table_mut() {
+                    fields.retain(|field, value| {
+                        own.is_some_and(|own| own.contains_key(field))
+                            || !schema::is_entry_default(key, field, value)
+                    });
+                }
+            }
+            toml_edit::Value::InlineTable(entries)
+        }
+        (toml_edit::Value::InlineTable(mut entries), None) => {
+            for (_, fields) in entries.iter_mut() {
+                if let Some(fields) = fields.as_inline_table_mut() {
+                    fields.retain(|field, value| !schema::is_entry_default(key, field, value));
+                }
+            }
+            toml_edit::Value::InlineTable(entries)
+        }
+        (value, _) => value,
+    });
+    // None of the triggers that the settings show, the refused ones kept.
+    let value = match value {
+        None if !refused.is_empty() => {
+            Some(toml_edit::Value::InlineTable(toml_edit::InlineTable::new()))
+        }
+        value => value,
+    };
+    match value.as_ref().and_then(entries_of) {
+        None if value.is_none() => {
+            if document.remove(key).is_none() {
+                return Ok(());
+            }
+        }
+        None => {
+            document.insert(
+                key,
+                toml_edit::Item::Value(value.unwrap_or_else(|| false.into())),
+            );
+        }
+        Some(entries) => match document.get_mut(key) {
+            Some(toml_edit::Item::Table(old)) => {
+                merge_entries(old, entries, EntryForm::Header, &refused);
+            }
+            _ => {
+                let mut new = toml_edit::Table::new();
+                new.set_implicit(true);
+                merge_entries(&mut new, entries, EntryForm::Header, &[]);
+                // The comments and the blank lines after the last section
+                // stay the document's, after the new tables.
+                document.insert(key, toml_edit::Item::Table(new));
+            }
+        },
+    }
+    let written = document.to_string();
+    Config::parse(&written, target)?;
+    write_whole(target, &written).map_err(|error| failed(format!("it cannot be written: {error}")))
 }
 
 /// The entries of `value`, a table whose every value is a table, as the
@@ -2144,15 +2258,17 @@ enum EntryForm {
 }
 
 /// Makes `table`'s entries `entries`, each a table of its fields: an entry
-/// that `entries` lacks goes, with its comments; one there keeps its place,
-/// its comments and those of its fields, inline or not, its fields made
-/// `entries`' own; a new one goes after the others, in the form of the last
-/// of them, or `form` of none; a single one gone and a single one new, a
-/// rename, the entry renamed at its place, of its comments.
+/// that `entries` lacks goes, with its comments, but those of `kept`,
+/// which stay as they are; one there keeps its place, its comments and
+/// those of its fields, inline or not, its fields made `entries`' own; a
+/// new one goes after the others, in the form of the last of them, or
+/// `form` of none; a single one gone and a single one new, a rename, the
+/// entry renamed at its place, of its comments.
 fn merge_entries(
     table: &mut dyn toml_edit::TableLike,
     entries: &toml_edit::InlineTable,
     form: EntryForm,
+    kept: &[String],
 ) {
     let form = table.iter().last().map_or(form, |(_, item)| match item {
         toml_edit::Item::Table(own) if own.is_dotted() => EntryForm::Dotted,
@@ -2162,7 +2278,7 @@ fn merge_entries(
     let gone: Vec<String> = table
         .iter()
         .map(|(name, _)| name.to_owned())
-        .filter(|name| !entries.contains_key(name))
+        .filter(|name| !entries.contains_key(name) && !kept.contains(name))
         .collect();
     let new: Vec<&str> = entries
         .iter()
@@ -2755,8 +2871,7 @@ pub(crate) fn nearest(name: &str, known: &[&str], open: &str, close: &str) -> St
         .map(|candidate| (distance(name, candidate), candidate))
         .filter(|&(distance, _)| distance <= limit)
         .min_by_key(|&(distance, _)| distance)
-        .map(|(_, candidate)| format!("; did you mean `{open}{candidate}{close}`?"))
-        .unwrap_or_default()
+        .map_or_default(|(_, candidate)| format!("; did you mean `{open}{candidate}{close}`?"))
 }
 
 /// The edit distance of `a` and `b`, in characters: Levenshtein's.
@@ -3823,6 +3938,7 @@ long-command = 0
                 "updates",
                 "debug",
                 "keys",
+                "triggers",
                 "plugins"
             ]
         );
@@ -4413,6 +4529,156 @@ long-command = 0
         assert!(set_value(&file, &["font"], "size", Some(toml_edit::Value::from(1000))).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), before);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_triggers_table_is_written_at_the_file_s_root_of_a_table_each() {
+        let root = std::env::temp_dir().join(format!("lokyr-set-triggers-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("config.toml");
+        fs::write(
+            &file,
+            concat!(
+                "[font]\n",
+                "size = 14\n",
+                "\n",
+                "# A build's errors.\n",
+                "[triggers.errors]\n",
+                "pattern = 'error:'   # the compiler's\n",
+                "action = \"highlight\"\n",
+                "\n",
+                "[triggers.answer]\n",
+                "pattern = 'Continue\\?'\n",
+                "action = \"command\"\n",
+                "command = \"pane.send-text\"\n",
+                "args = { text = \"n\" }\n",
+                "\n",
+                "# the end\n",
+            ),
+        )
+        .unwrap();
+        let fields = |pairs: &[(&str, toml_edit::Value)]| {
+            let mut fields = toml_edit::InlineTable::new();
+            for (name, value) in pairs {
+                fields.insert(*name, value.clone());
+            }
+            toml_edit::Value::InlineTable(fields)
+        };
+        let write = |entries: &[(&str, toml_edit::Value)]| {
+            let value = (!entries.is_empty()).then(|| fields(entries));
+            set_value(&file, &[], "triggers", value).unwrap();
+            fs::read_to_string(&file).unwrap()
+        };
+        let mut args = toml_edit::InlineTable::new();
+        args.insert("text", "n".into());
+        let answer = fields(&[
+            ("pattern", "Continue\\?".into()),
+            ("action", "command".into()),
+            ("command", "pane.send-text".into()),
+            ("args", toml_edit::Value::InlineTable(args)),
+        ]);
+        // A field changed in place, its comment and the entry's kept, the
+        // other's arguments kept; a new trigger, a table of its own.
+        let text = write(&[
+            (
+                "errors",
+                fields(&[("pattern", "error:".into()), ("action", "mark".into())]),
+            ),
+            ("answer", answer.clone()),
+            (
+                "done",
+                fields(&[("pattern", "^Done".into()), ("action", "notify".into())]),
+            ),
+        ]);
+        assert!(text.contains("# A build's errors.\n[triggers.errors]\npattern = 'error:'   # the compiler's\naction = \"mark\"\n"), "{text}");
+        assert!(text.contains("args = { text = \"n\" }"), "{text}");
+        assert!(
+            text.contains("\n[triggers.done]\npattern = \"^Done\"\naction = \"notify\"\n"),
+            "{text}"
+        );
+        assert!(text.starts_with("[font]\nsize = 14\n"), "{text}");
+        let config = Config::parse(&text, &file).unwrap();
+        let names: Vec<&str> = config.triggers.iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["answer", "done", "errors"]);
+        // A trigger removed, then one renamed in place, as the page does
+        // one at a time.
+        let errors = fields(&[("pattern", "error:".into()), ("action", "mark".into())]);
+        let text = write(&[("errors", errors.clone()), ("answer", answer.clone())]);
+        assert!(!text.contains("[triggers.done]"), "{text}");
+        let text = write(&[("failures", errors), ("answer", answer.clone())]);
+        assert!(
+            text.contains("# A build's errors.\n[triggers.failures]\n"),
+            "{text}"
+        );
+        // None: the triggers go, the rest stays.
+        let text = write(&[]);
+        assert!(!text.contains("[triggers"), "{text}");
+        assert!(text.starts_with("[font]\nsize = 14\n"), "{text}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_write_of_the_triggers_keeps_the_refused_ones_and_adds_no_default() {
+        let root = std::env::temp_dir().join(format!("lokyr-set-refused-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("config.toml");
+        // A trigger whose pattern does not read, refused, of its comment;
+        // and one that holds.
+        let refused = "# Half typed.\n[triggers.bad]\npattern = '('\naction = \"highlight\"\n";
+        fs::write(
+            &file,
+            format!("{refused}\n[triggers.ok]\npattern = 'error:'\naction = \"highlight\"\n"),
+        )
+        .unwrap();
+        let config = Config::parse(&fs::read_to_string(&file).unwrap(), &file).unwrap();
+        let names: Vec<&str> = config.triggers.iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["ok"]);
+        let fields = |pairs: &[(&str, toml_edit::Value)]| {
+            let mut fields = toml_edit::InlineTable::new();
+            for (name, value) in pairs {
+                fields.insert(*name, value.clone());
+            }
+            toml_edit::Value::InlineTable(fields)
+        };
+        let write = |entries: &[(&str, toml_edit::Value)]| {
+            let value = (!entries.is_empty()).then(|| fields(entries));
+            set_value(&file, &[], "triggers", value).unwrap();
+            fs::read_to_string(&file).unwrap()
+        };
+        // As the settings give it: every field, the defaults too.
+        let ok = |enabled: bool| {
+            fields(&[
+                ("pattern", "error:".into()),
+                ("action", "highlight".into()),
+                ("case", "smart".into()),
+                ("enabled", enabled.into()),
+                ("color", "trigger.highlight".into()),
+            ])
+        };
+        // A toggle of the other: the refused one kept, of its comment; the
+        // defaults that the entry lacked left out, the changed one written.
+        let text = write(&[("ok", ok(false))]);
+        assert!(text.starts_with(refused), "{text}");
+        assert!(
+            text.ends_with(
+                "[triggers.ok]\npattern = 'error:'\naction = \"highlight\"\nenabled = false\n"
+            ),
+            "{text}"
+        );
+        // The default again, which the entry holds now, in place.
+        let text = write(&[("ok", ok(true))]);
+        assert!(text.contains("enabled = true\n"), "{text}");
+        // A new one beside a single refused: no rename in place of it.
+        let new = fields(&[("pattern", "^Done".into()), ("action", "notify".into())]);
+        let text = write(&[("ok", ok(true)), ("done", new)]);
+        assert!(text.starts_with(refused), "{text}");
+        assert!(text.contains("[triggers.done]\n"), "{text}");
+        // None that the settings show: the refused one stays alone.
+        let text = write(&[]);
+        assert_eq!(text, refused);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

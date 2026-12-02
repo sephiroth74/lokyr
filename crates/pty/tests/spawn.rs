@@ -260,6 +260,83 @@ fn the_login_shell_is_a_login_shell() {
 }
 
 #[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn a_login_shell_closed_as_it_starts_leaves_nothing_behind() {
+    // Closed as it starts, as a tab opened and closed at once, at times
+    // across its start: the shell, which runs in `login`'s group then, may
+    // wait to open the closed terminal, until a signal comes.
+    let logins: Vec<u32> = (0..30)
+        .map(|step| {
+            let pty = spawn(&Options::new(Program::LoginShell, "xterm-256color")).unwrap();
+            std::thread::sleep(Duration::from_millis(step * 5));
+            pty.process_id()
+        })
+        .collect();
+    // `login` runs as root: signal 0 tells it there by a refusal.
+    let there = |pid: u32| {
+        // SAFETY: signal 0 only checks that the process exists.
+        let checked = unsafe { libc::kill(pid as libc::pid_t, 0) };
+        checked == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    };
+    let start = std::time::Instant::now();
+    loop {
+        let left: Vec<u32> = logins.iter().copied().filter(|&pid| there(pid)).collect();
+        if left.is_empty() {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{left:?} are still there"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn a_login_command_s_program_is_its_command_s_and_not_login_s() {
+    // A command of the login shell of no job control, in `login`'s own
+    // group, as a popup's: the command's, and its folder.
+    let command = Program::LoginCommand {
+        command: "cd /tmp && sleep 30; true".into(),
+    };
+    let pty = spawn(&Options::new(command, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    while pty.foreground_program().as_deref() != Some("sleep") {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pty.foreground_program()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let folder = pty
+        .foreground_directory()
+        .and_then(|folder| folder.canonicalize().ok());
+    assert_eq!(folder, std::path::Path::new("/tmp").canonicalize().ok());
+    // A command that starts a child of its own: the command's, not the
+    // child's.
+    let command = Program::LoginCommand {
+        command: "perl -e 'system(\"sleep 30\")'; true".into(),
+    };
+    let pty = spawn(&Options::new(command, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    while pty.foreground_program().as_deref() != Some("perl") {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pty.foreground_program()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The child there for a while, still the command's.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(pty.foreground_program().as_deref(), Some("perl"));
+}
+
+#[test]
 fn a_resize_reaches_the_program() {
     let script = r#"trap 'echo "winch $(stty size)"' WINCH; echo "ready $(stty size)"; while :; do sleep 0.05; done"#;
     let pty = spawn(&Options::new(sh(script), "xterm-256color")).unwrap();
@@ -383,6 +460,34 @@ fn dropping_the_terminal_hangs_up_the_job_in_its_foreground() {
         assert!(
             start.elapsed() < Duration::from_secs(10),
             "the job is still there"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(idle);
+}
+
+#[test]
+fn dropping_the_terminal_hangs_up_what_the_program_runs_in_its_own_group() {
+    // Without job control, bash runs `sleep` in its own group, which is
+    // the terminal's foreground. bash catches SIGHUP, as a program that a
+    // hang-up does not end or that the app's signal does not reach, such
+    // as `login`, which runs as root; and a reader that reads nothing keeps
+    // the terminal open, so only the hang-up of the program's group ends
+    // `sleep`.
+    let script = "trap : HUP; sleep 30; echo after";
+    let bash = Program::command("/bin/bash", ["-c", script]);
+    let pty = spawn(&Options::new(bash, "xterm-256color")).unwrap();
+    let idle = pty.reader().unwrap();
+    let pid = pty.process_id();
+    programs_until(&pty, |programs| programs.iter().any(|name| name == "sleep"));
+    drop(pty);
+    // SAFETY: signal 0 only checks that the group has a process.
+    let group_alive = || unsafe { libc::kill(-(pid as libc::pid_t), 0) } == 0;
+    let start = std::time::Instant::now();
+    while group_alive() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the program's group is still there"
         );
         std::thread::sleep(Duration::from_millis(20));
     }

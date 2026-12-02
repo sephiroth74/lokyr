@@ -803,8 +803,7 @@ impl<B: Backend> App<B> {
             Closing::Tab(tab) => self
                 .workspace
                 .tab(tab)
-                .map(lokyr_kernel::workspace::Tab::panes)
-                .unwrap_or_default(),
+                .map_or_default(lokyr_kernel::workspace::Tab::panes),
             Closing::Pane(pane) => vec![pane],
         }
     }
@@ -883,8 +882,7 @@ impl<B: Backend> App<B> {
                         let panes = self
                             .workspace
                             .tab(tab)
-                            .map(lokyr_kernel::workspace::Tab::panes)
-                            .unwrap_or_default();
+                            .map_or_default(lokyr_kernel::workspace::Tab::panes);
                         self.forget_panes(&panes);
                         self.workspace.close_tab(tab);
                     }

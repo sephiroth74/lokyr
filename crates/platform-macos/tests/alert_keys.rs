@@ -178,8 +178,7 @@ mod probe {
         let string = unsafe { NSPasteboardTypeString };
         pasteboard()
             .stringForType(string)
-            .map(|text| text.to_string())
-            .unwrap_or_default()
+            .map_or_default(|text| text.to_string())
     }
 
     fn set_clipboard(text: &str) {

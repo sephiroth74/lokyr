@@ -928,6 +928,7 @@ fn the_blocks_looks_are_each_that_an_active_plugin_asks_for() {
                         failed_tint: false,
                         prompt_rows: false,
                         spacing: false,
+                        header_while_running: host::HeaderWhileRunning::Auto,
                     })
                 },
                 |_, _, _| Ok(()),
@@ -957,6 +958,7 @@ fn the_blocks_looks_are_each_that_an_active_plugin_asks_for() {
         failed_tint: false,
         prompt_rows: false,
         spacing: false,
+        header_while_running: host::HeaderWhileRunning::Auto,
     };
     assert_eq!(plugins.block_looks(), dividing);
     // A call that fails gives up its writes, and its plugin goes with its
@@ -2148,6 +2150,79 @@ fn the_workspace_s_writes_the_views_the_decorations_and_the_pointer_take_their_c
     assert_eq!(refused, [true, false, true, true]);
 }
 
+/// What a plugin of the manifest's `capabilities` met of a pane's label,
+/// and of its ask that the panes show plain: the label, or the error's
+/// code, and the panes' look after its call.
+fn label_and_look_of(
+    capabilities: &str,
+) -> (
+    Result<host::PaneLabel, Code>,
+    host::PaneLook,
+    BTreeMap<String, String>,
+) {
+    let mut app = App::default();
+    window(&mut app, "sleep 10");
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new(None));
+    let seen = Rc::clone(&log);
+    let manifest = Manifest::parse(&format!(
+        "[plugin]\nname = \"acme/looks\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+    ))
+    .unwrap();
+    plugins
+        .add_declared(
+            manifest,
+            scripted(
+                |cx| cx.register_command(command("looks.go")),
+                move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    *seen.borrow_mut() = Some(cx.pane_label(pane).map_err(|error| error.code));
+                    let _ = cx.set_pane_look(host::PaneLook::Plain);
+                    // Icons of programs, the host's alone.
+                    let icons =
+                        |icon: &str| BTreeMap::from([("mytool".to_owned(), icon.to_owned())]);
+                    let _ = cx.set_program_icons(icons("docker"));
+                    assert!(cx.set_program_icons(icons("crab")).is_err());
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    assert_eq!(plugins.pane_look(), host::PaneLook::Cards);
+    plugins
+        .run("looks.go", Args::new(), &mut app.context())
+        .unwrap();
+    let label = log.borrow_mut().take().unwrap();
+    // Of the plugin's own, over the built-in ones, of no copy of them.
+    let icons = plugins.program_icons();
+    assert_eq!(
+        plugins.program_icon(Some("mytool"), None),
+        icons.get("mytool").map_or("terminal", String::as_str)
+    );
+    assert_eq!(plugins.program_icon(Some("cargo"), None), "rust");
+    assert_eq!(plugins.program_icon(Some("node"), Some("claude")), "claude");
+    (label, plugins.pane_look(), icons)
+}
+
+#[test]
+fn a_pane_s_label_takes_process_read_and_the_panes_look_pane_view() {
+    // Of neither: refused, the panes as cards, of no icons of programs.
+    let (label, look, icons) = label_and_look_of("");
+    assert_eq!(label, Err(Code::MissingCapability));
+    assert_eq!(look, host::PaneLook::Cards);
+    assert!(icons.is_empty());
+    // Of both: the label, of the program's folder that the system tells,
+    // the panes plain, and the plugin's icon of a program.
+    let (label, look, icons) = label_and_look_of("process-read = true\npane-view = true\n");
+    assert!(label.is_ok(), "{label:?}");
+    assert_eq!(look, host::PaneLook::Plain);
+    assert_eq!(
+        icons,
+        BTreeMap::from([("mytool".to_owned(), "docker".to_owned())])
+    );
+}
+
 #[test]
 fn the_packages_capability_is_lokyr_s_own_plugins_alone() {
     let mut app = App::default();
@@ -2302,6 +2377,8 @@ fn a_call_is_its_own_plugin_s() {
             status_bar_side: None,
             window_places: BTreeMap::new(),
             dim: 0.0,
+            look: host::PaneLook::default(),
+            program_icons: BTreeMap::new(),
             follows: false,
             block_looks: host::BlockLooks::default(),
             selected_blocks: BTreeMap::new(),
@@ -4608,12 +4685,7 @@ fn held_row_text(app: &App, pane: PaneId, row: i64) -> Option<String> {
     let terminal = reader.lock();
     terminal.row_index(row)?;
     let rows = terminal.read_rows(row, 1);
-    Some(
-        rows.into_iter()
-            .next()
-            .map(|row| row.text)
-            .unwrap_or_default(),
-    )
+    Some(rows.into_iter().next().map_or_default(|row| row.text))
 }
 
 /// A script that prints the rows `1` to `first`, a match on every tenth,

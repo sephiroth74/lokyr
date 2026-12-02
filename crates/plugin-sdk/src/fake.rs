@@ -94,6 +94,9 @@ pub struct FakePane {
     pub selected_cells: Option<Vec<crate::image::CellRow>>,
     /// The working directory of its program in the foreground.
     pub directory: Option<String>,
+    /// The name of its program in the foreground, as a read of its label
+    /// gives it.
+    pub program: Option<String>,
     /// The numbers of the rows that it holds, of its scrollback and its
     /// screen, which a decoration's cells and a read of rows are of: a
     /// screen of 24 rows without a scrollback by default.
@@ -264,8 +267,7 @@ impl FakePane {
                     text: self
                         .rows
                         .get(&row)
-                        .map(|(text, _)| text.trim_end_matches(' ').to_owned())
-                        .unwrap_or_default(),
+                        .map_or_default(|(text, _)| text.trim_end_matches(' ').to_owned()),
                     runs: self.styles.get(&row).cloned().unwrap_or_default(),
                 })
                 .collect(),
@@ -281,8 +283,7 @@ impl FakePane {
             text: self
                 .rows
                 .get(&row)
-                .map(|(text, _)| text.trim_end_matches(' ').to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|(text, _)| text.trim_end_matches(' ').to_owned()),
             runs: self.styles.get(&row).cloned().unwrap_or_default(),
         };
         let mut shown = Vec::with_capacity(usize::from(view.rows));
@@ -320,6 +321,7 @@ impl Default for FakePane {
             styles: BTreeMap::new(),
             selection: None,
             directory: None,
+            program: None,
             title: None,
             commands: Vec::new(),
             command_lines: BTreeMap::new(),
@@ -688,6 +690,10 @@ pub struct FakeHost {
     /// keyboard follows the pointer, as the plugin asked.
     inactive_dim: f32,
     focus_follows_mouse: bool,
+    /// How the panes of a tab of more than one show, as the plugin asked.
+    pane_look: host::PaneLook,
+    /// The plugin's own icons of programs that it gave.
+    program_icons: BTreeMap<String, String>,
     /// The looks of the commands' blocks that the plugin asked for.
     block_looks: host::BlockLooks,
     /// The blocks that the plugin selected, by their panes, of their
@@ -868,6 +874,8 @@ impl FakeHost {
             window_bar_places: BTreeMap::new(),
             inactive_dim: 0.0,
             focus_follows_mouse: false,
+            pane_look: host::PaneLook::default(),
+            program_icons: BTreeMap::new(),
             block_looks: host::BlockLooks::default(),
             selected_blocks: BTreeMap::new(),
             focused: None,
@@ -1484,8 +1492,7 @@ impl FakeHost {
         let tabs = self
             .windows
             .get(&window)
-            .map(|shown| shown.tabs.clone())
-            .unwrap_or_default();
+            .map_or_default(|shown| shown.tabs.clone());
         for tab in tabs {
             self.drop_tab(tab);
         }
@@ -1532,6 +1539,18 @@ impl FakeHost {
     /// asked for, and whether the keyboard follows the pointer.
     pub fn pane_looks(&self) -> (f32, bool) {
         (self.inactive_dim, self.focus_follows_mouse)
+    }
+
+    /// How the panes of a tab of more than one show, as the plugin asked:
+    /// as cards unless it asked for them plain.
+    pub fn pane_look(&self) -> host::PaneLook {
+        self.pane_look
+    }
+
+    /// The plugin's own icons of programs that it gave last, by their
+    /// programs' names.
+    pub fn program_icons(&self) -> &BTreeMap<String, String> {
+        &self.program_icons
     }
 
     /// The looks of the commands' blocks that the plugin asked for.
@@ -2503,6 +2522,8 @@ impl FakeHost {
             Request::SetTabBarPlace(place) => self.bar_place = *place,
             Request::SetStatusBarSide(side) => self.status_bar_side = *side,
             Request::SetInactiveDim(dim) => self.inactive_dim = *dim,
+            Request::SetPaneLook(look) => self.pane_look = *look,
+            Request::SetProgramIcons(icons) => self.program_icons.clone_from(icons),
             Request::SetFocusFollowsMouse(on) => self.focus_follows_mouse = *on,
             Request::SetBlockLooks(looks) => self.block_looks = *looks,
             Request::SelectBlock { pane, command } => match command {
@@ -4193,8 +4214,7 @@ impl FakeHost {
                     self.titles.get(&id).cloned().unwrap_or_default()
                 } else {
                     self.tab_info(window.active, false)
-                        .map(|tab| tab.title)
-                        .unwrap_or_default()
+                        .map_or_default(|tab| tab.title)
                 };
                 WindowInfo {
                     id,
@@ -4720,6 +4740,18 @@ impl Calling<'_> {
             Request::ClipboardText => Response::Text(host.clipboard.clone()),
             Request::FocusedWindow => Response::Window(host.focused_window()),
             Request::FocusedPane => Response::Pane(host.focused_pane()),
+            Request::PaneLabel(pane) => {
+                let held = host.held(*pane)?;
+                let home = host.session_folders.home.as_deref();
+                Response::PaneLabel(host::PaneLabel {
+                    program: held.program.clone(),
+                    title: held.title.clone().filter(|title| !title.is_empty()),
+                    folder: held
+                        .directory
+                        .as_deref()
+                        .map(|folder| host::folder_label(folder, home)),
+                })
+            }
             Request::SelectionText(pane) => Response::Text(host.held(*pane)?.selection.clone()),
             Request::LineText { pane, row, reach } => {
                 let held = host.held(*pane)?;
@@ -5339,7 +5371,14 @@ impl Calling<'_> {
                 }
                 Response::Done
             }
-            Request::SetFocusFollowsMouse(_) | Request::SetBlockLooks(_) => Response::Done,
+            Request::SetFocusFollowsMouse(_)
+            | Request::SetPaneLook(_)
+            | Request::SetBlockLooks(_) => Response::Done,
+            Request::SetProgramIcons(icons) => {
+                host::check_program_icons(icons)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
             Request::ShowMatches {
                 search, current, ..
             } => {

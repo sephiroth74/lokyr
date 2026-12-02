@@ -34,6 +34,7 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 
 ## Move, resize and close a floating pane
 
+- **What it shows**: a card of rounded corners, as the splits' panes are, with its program's icon, its title in bold and its folder at the top, such as `~/…/lokyr`, and the × at the right. A popup shows its command's program, such as `lazygit`. `[plugins.splits] look = "plain"` gives floating panes the box of before, with a plain title. · Since 1.7
 - **Move it**: drag its title bar. It stays within the tab.
 - **Resize it**: drag its edges or its corners. The pointer shows the way it resizes.
 - **Close it**: click the × at the right of its title, press ⌘W, choose Shell › Pane › Close Pane, or exit its shell. Lokyr asks first while a program other than a shell runs there.

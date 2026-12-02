@@ -1,0 +1,17 @@
+# startup-F5b-125's part of ttybench: both copies beside the floor app.
+terminals = ["v162", "v170"]
+terminals-file = "terminals.toml"
+ab = { a = "v162", b = "v170" }
+pause = 2
+cycles = 4
+season = 30
+folder = "target/bench/startup-F5b-125/ttybench-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 8
+args = ["--floor"]
+
+[[budget]]
+metric = "window_gap_ms"
+at-most = 70

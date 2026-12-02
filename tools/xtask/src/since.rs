@@ -73,7 +73,8 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
             changed += marks;
         }
     }
-    crate::config_guide::run(std::iter::empty()).context("making the config guide anew")?;
+    // Of no `--check`, its code is a success: a failure is its error.
+    let _ = crate::config_guide::run(std::iter::empty()).context("making the config guide anew")?;
     // The commands' reference, made of the app, marks what the released
     // commands' file lacks: the file of the app's commands and keys now,
     // and the reference of none marked.

@@ -35,7 +35,8 @@ use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
 };
 use lokyr_plugin_sdk::host::{
-    BlockLooks, LocalTime, MenuItem, MenuPlace, NoticeLevel, PaneId, Scroll, ShellCommand,
+    BlockLooks, HeaderWhileRunning, LocalTime, MenuItem, MenuPlace, NoticeLevel, PaneId, Scroll,
+    ShellCommand,
 };
 use lokyr_plugin_sdk::message::{CLICK, Data, Event, PROMPT_ROWS_MENU};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
@@ -855,8 +856,9 @@ fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Er
 /// How the host draws the blocks, as `config` says: the gutter's bars along
 /// them, their dividers, `dividers`, a failed block's tint, `failed-tint`,
 /// the block's prompt rows pinned at the view's top, unless `header` asks
-/// for the pill, and a blank row before each prompt, `spacing`, of the
-/// schema's defaults where it says nothing.
+/// for the pill, and while a command runs, `header-while-running`, and a
+/// blank row before each prompt, `spacing`, of the schema's defaults where
+/// it says nothing.
 fn looks_of(config: &Data) -> BlockLooks {
     let switch = |key: &str, default: bool| match config {
         Data::Map(config) => match config.get(key) {
@@ -874,6 +876,14 @@ fn looks_of(config: &Data) -> BlockLooks {
             Data::Map(config) if matches!(config.get("header"), Some(Data::Text(header)) if header == "pill")
         ),
         spacing: switch("spacing", false),
+        header_while_running: match config {
+            Data::Map(config) => match config.get("header-while-running") {
+                Some(Data::Text(mode)) if mode == "always" => HeaderWhileRunning::Always,
+                Some(Data::Text(mode)) if mode == "never" => HeaderWhileRunning::Never,
+                _ => HeaderWhileRunning::Auto,
+            },
+            _ => HeaderWhileRunning::Auto,
+        },
     }
 }
 

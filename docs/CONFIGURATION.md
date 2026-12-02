@@ -189,6 +189,33 @@ performance-corner = "bottom-right"  # top-right | top-left | bottom-right | bot
 "alt+backspace" = { command = "pane.send-text", args = { text = "\u0017" } }   # sends Control-W
 "global:ctrl+`" = "window.toggle-quick-terminal"   # from every app: the quick terminal
 
+# A compiler's errors, highlighted:
+[triggers.errors]
+pattern = 'error(\[E\d+\])?:'         # a regex: each line that completes is matched against it
+action = "highlight"                 # highlight | notify | mark | command
+case = "smart"                       # smart | sensitive | insensitive
+enabled = true                       # true | false
+color = "trigger.highlight"          # of highlight: a theme's token, or "#rrggbb"
+
+# A build's end, told in a notification:
+[triggers.built]
+pattern = '^\s*Finished .* in (\S+)'
+action = "notify"
+title = "Built in $1"                # of notify: its title, $1 the match's first group
+
+# A test that failed, marked in the gutter:
+[triggers.failures]
+pattern = '^test .* FAILED$'
+action = "mark"
+
+# A command of the palette's, run at each match:
+[triggers.agent]
+pattern = 'Do you want to proceed\?'
+action = "command"
+command = "window.next-agent"        # of command: the command that it runs
+args = {}                            # of command: its arguments
+enabled = false
+
 # A plugin's own keys, in a section of its namespace, as its schema has them;
 # `enabled` turns any plugin off:
 # [plugins.<namespace>]
@@ -206,6 +233,8 @@ control-tab = "recent"               # recent | order: what Control-Tab steps th
 reopen-seconds = 10                  # 0 to 86400: seconds a closed tab stays ready to reopen
 
 [plugins.splits]
+look = "cards"                       # cards | plain: each pane a card, or edge to edge
+icons = { lazydocker = "kubernetes" }   # a program's name, and its icon in the cards' headers
 dim-inactive = 0.15                  # 0 to 1: how much the panes without the keyboard fade
 pane-titles = false                  # true | false: each pane's title across its top
 focus-follows-mouse = false          # true | false: the keyboard goes to the pane under the pointer
@@ -238,6 +267,11 @@ align = "left"                       # left | center | right: where its pill sit
 max-length = 80                      # characters, 1 to 1000, of the line, cut of … beyond them
 
 [plugins.blocks]
+header = "pill"                      # rows | pill: the prompt's rows pinned, or a pill of the command line
+header-while-running = "always"      # auto | always | never: the prompt rows while a command runs
+dividers = true                      # true | false
+failed-tint = true                   # true | false
+spacing = true                       # true | false
 background = "panel.bg"              # the theme's token of the pill's background, by its name
 text = "text"                        # the theme's token of its text
 border = "panel.border"              # the theme's token of its border, as "accent"
@@ -249,10 +283,6 @@ padding-x = 8                        # points, 0 to 40, left and right of the te
 padding-y = 1                        # points, 0 to 20, above and below it
 align = "left"                       # left | center | right: where its pill sits along the line
 max-length = 80                      # characters, 1 to 1000, of the line, cut of … beyond them
-dividers = true                      # true | false
-failed-tint = true                   # true | false
-header = "pill"                      # rows | pill: the prompt's rows pinned, or a pill of the command line
-spacing = true                       # true | false
 
 [plugins.quick-tips]
 every = 7                            # days, 0 to 365, between two tips as Lokyr starts; 0 for every start
@@ -1404,6 +1434,7 @@ Whether the Dock's icon counts the agents that wait for you, in every window, in
 | `true`, `false` | `true` |
 
 - The badge goes once none waits.
+- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · Since 1.7.
 - It applies as you save the file.
 
 ## `[sessions]`
@@ -1821,6 +1852,129 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `ctrl+cmd+left`, `ctrl+cmd+right`, `ctrl+cmd+up`, `ctrl+cmd+down` | `splits.resize` | Moves a divider of the pane a cell, `cells` of 1, towards `direction`: the one on its right, or its bottom, where it has one, the other otherwise |
 | `cmd+shift+enter` | `splits.zoom-toggle` | Has the pane take the tab's whole room, or gives the others theirs back |
 
+## `[triggers.<name>]`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Patterns of the programs' output that Lokyr looks for in each line as it completes, each a table of a name of your choice, `[triggers.<name>]`, of a regex, `pattern`, and of what a match does, `action`.
+
+```toml
+# A compiler's errors, highlighted.
+[triggers.errors]
+pattern = 'error(\[E\d+\])?:'
+action = "highlight"
+```
+
+- **A line** is matched as a line feed ends it: a line that wraps is one line, of its first 4096 characters. A line that a program ends again in place of other text is matched again, of the same text not, as a status that it draws again; a line that has not ended yet is not matched, as a prompt that waits for you. Lines that come in a burst are matched as the burst leaves them, and those that a program's scroll region drops within the burst not at all.
+- **Each trigger** matches on its own: two triggers can match the same text, and each does what it says; of two highlights, the one whose name comes first draws over the other.
+- **The screen of a full-screen program**, such as less, vim or htop, isn't matched: a trigger looks at the output that scrolls in the terminal, as a build's, a log's tail or a command's.
+- **A wrong trigger**, of a pattern that does not compile, a key that it lacks or has wrong, is ignored alone, the others hold; the notice's card tells it at its line.
+- **None costs nothing**: without a trigger that matches, nothing looks at the output.
+- **Reloading**: as you save the file, the triggers apply to the lines that complete from then.
+- **The settings window**: its Settings page's Triggers section adds, renames, edits and removes them, its choices of pop-up buttons and `enabled` of a switch, writing each as a table of its own and keeping the file's comments; a command's `args` you write in the file, which the page keeps.
+
+### `pattern`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+The regex that each line of the programs' output is matched against, as it completes.
+
+| Values | Default |
+|---|---|
+| a regex, of 1 to 256 characters | none: every trigger has one |
+
+- The regex is the find bar's, of Rust's `regex` syntax: `\d` a digit, `\b` a word's edge, `(...)` a group, `^` and `$` the line's start and end, `(?i)` case that does not count.
+- Between single quotes, TOML keeps its backslashes as they are: `'error\[E\d+\]'`; between double quotes, each is doubled.
+- A line that wraps is matched whole, across its rows, of its first 4096 characters; the spaces that end it go.
+- A pattern that does not compile refuses its trigger alone, as the notice at its line tells.
+
+### `action`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+What a match does.
+
+| Values | Default |
+|---|---|
+| `highlight`, `notify`, `mark`, `command` | none: every trigger has one |
+
+- `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.
+- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most; while Lokyr is behind another app, the Dock's icon bounces once, and its badge counts the notifications until you come back.
+- `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.
+- `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most.
+
+### `case`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Whether case counts in the pattern.
+
+| Values | Default |
+|---|---|
+| `smart`, `sensitive`, `insensitive` | `smart` |
+
+- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone.
+
+### `enabled`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Whether the trigger matches.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `false` keeps the trigger in the file, matching nothing.
+
+### `color`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Of `action = "highlight"`: the color that the match's text shows under.
+
+| Values | Default |
+|---|---|
+| a theme's token, as `"accent"` or `"search.match"`, or `"#rrggbb"` | `"trigger.highlight"` |
+
+- A token follows the light and the dark appearance, as the theme has it; `trigger.highlight` is the theme's, a translucent yellow by default.
+
+### `title`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Of `action = "notify"`: the notification's title, its text the matched line.
+
+| Values | Default |
+|---|---|
+| a text, of 256 characters at most, `$1` to `$9` the match's groups, `$$` a `$` | the trigger's name |
+
+- A trigger notifies once a second at most; the matches within the second tell nothing.
+
+### `command`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Of `action = "command"`: the command that a match runs, as a key bound to it would, of its `args`.
+
+| Values | Default |
+|---|---|
+| a command's name, `namespace.action`, as the palette lists them | none: a trigger of `command` has one |
+
+- It runs while the pane that matched has the keyboard in the window in front alone, so that output in a pane behind never acts on another; a match elsewhere runs nothing, as the log tells.
+- It runs once a second at most, a match within the second running nothing: a command that writes a line that its trigger matches again at once, as `pane.send-text` of a text that the shell echoes, runs once. A trigger that runs its command 10 times within 10 seconds pauses until you save the config again, as the notice's card tells.
+- The match's groups do not go into the arguments, so that output never chooses what runs.
+
+### `args`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+Of `action = "command"`: the command's arguments, as a key's binding has them.
+
+| Values | Default |
+|---|---|
+| a table of texts, numbers and booleans, as `{ text = "y\r" }` | none |
+
 ## `[plugins.<namespace>]`
 
 <sub>Platforms: macOS</sub>
@@ -1989,6 +2143,47 @@ How many seconds a tab that you close stays ready to come back with Shell › Re
 
 The panes of the built-in plugin `lokyr/splits`: how the panes of a tab of more than one show, and where the keyboard goes. Its commands split a pane, move between panes, resize, zoom and swap them, as [the keys of the defaults](#keys) tell.
 
+### `look`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+How the panes of a tab of more than one show.
+
+| Values | Default |
+|---|---|
+| `cards`, `plain` | `cards` |
+
+- `cards` shows each pane as a card of rounded corners, the window's background between the cards and round them, the card of the pane that has the keyboard standing out; the gap between two cards is the divider that a drag moves.
+- `plain` shows the panes edge to edge, a line between two, which a drag moves, and their titles where `pane-titles` asks for them.
+- A floating pane and a popup float as cards too, of the same header as a card's, its program's icon, its title and its folder, and its ×; `plain` gives them the box of before, of a plain title.
+- A tab of one pane, and a zoomed pane, fill the window either way.
+- It applies at once, as you save the file.
+
+### `icons`
+
+<sub>Platforms: macOS · Since 1.7</sub>
+
+<sub>Applies when `look` is `"cards"`</sub>
+
+The icons of programs of your own in the cards' headers, over Lokyr's: each entry a program's name, as it runs, and one of Lokyr's icons.
+
+| Values | Default |
+|---|---|
+| a table of programs' names and icons | none |
+
+```toml
+[plugins.splits.icons]
+lazydocker = "kubernetes"
+just = "zap"
+```
+
+- A card's header, and a floating pane's, shows the icon of the program in its pane's foreground: yours, of this table, or Lokyr's own, as `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker` of `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, and `book` of `less` and `man`; an AI agent of [`[agents] programs`](#agents), whatever program runs it, its mark, `claude` of `claude`, `openai` of `codex`, `copilot` of `copilot`, `google` of `gemini` and `cursor` of `cursor-agent`, or else `sparkle`; and `terminal` of a shell and of any other program.
+- A program's name is in any case, and a version after it is left out: `python3.12` takes `python`'s icon.
+- An AI agent takes the icon of its own name, as `claude = "hubot"`, before the one of the program that runs it.
+- Lokyr's icons are `add`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `yarn`, `zap`, `zig`.
+- An entry of an icon that isn't Lokyr's, or of a name longer than 64 characters, is left out, its program keeping its own icon, and a notice reports it; the others hold.
+- It applies at once, as you save the file.
+
 ### `dim-inactive`
 
 <sub>Platforms: macOS</sub>
@@ -2007,7 +2202,9 @@ How much the panes that have not the keyboard fade into their background, in a t
 
 <sub>Platforms: macOS</sub>
 
-Whether each pane of a tab of more than one shows its title across its top.
+<sub>Applies when `look` is `"plain"`</sub>
+
+Whether each pane of a tab of more than one shows its title across its top, while `look` is `plain`.
 
 | Values | Default |
 |---|---|
@@ -2280,85 +2477,36 @@ The commands' blocks of the built-in plugin `lokyr/blocks`, off by default: `ena
 
 `lokyr/blocks` replaces `lokyr/command-header`, the plain header, of the same keys, which comes back while `lokyr/blocks` is off: keys of `[plugins.command-header]` apply then, and the settings window notes it above them while `lokyr/blocks` runs.
 
-### `background`, `text`, `border`, `line`, `hover`
+### `header`
 
 <sub>Platforms: macOS</sub>
 
-The theme's tokens of the header's colors, by their names: the pill's background, its text, its border, the line across the pane, and the color over the pill's background under the pointer.
+How the header of the block whose output the pane's top shows looks.
 
 | Values | Default |
 |---|---|
-| a token's name, as `"accent"`, `"panel.bg"`, `"field.bg"` or `"text.secondary"` | `"panel.bg"`, `"text"`, `"panel.border"`, `"panel.border"`, `"button.hover.bg"` |
+| `rows`, `pill` | `rows` |
 
-- The tokens are those of the theme in force, as a theme's `[interface]` names them, and each follows the light and the dark appearance; a name that the theme lacks takes the color of its name without its last part, as `panel` for `panel.foo`, then none.
-- `border = "accent"` draws the pill's border in the theme's accent.
-- They apply at once, as you save the file, to a header that shows too.
+- `rows` pins the block's own prompt rows at the pane's top as soon as the prompt's first row scrolls above it, its prompt and its command line as your shell drew them, three rows at most, over the rows that scroll under them, with a line under them; a click on them scrolls to the prompt.
+- `pill` shows the command line in a pill on a line across the pane, of the keys below, with an arrow to the block's end.
+- It applies at once, as you save the file.
 
-### `font-size`
+### `header-while-running`
 
-<sub>Platforms: macOS</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
-The size of the header's text, which takes the terminal's font, as [`[font]`](#font) names it.
+<sub>Applies when `header` is `"rows"`</sub>
 
-| Values | Default |
-|---|---|
-| points, from `0` to `200`; `0` for the terminal's own size | `0` |
-
-- Of the terminal's own size, the pill is about a row of the terminal high, its padding past it; a smaller size keeps it within the row.
-- It applies at once, as you save the file, to a header that shows too.
-
-### `font-weight`
-
-<sub>Platforms: macOS</sub>
-
-The weight of the header's text, of the terminal's font's faces, the nearest that it has.
+While a block's command runs and the pane shows its newest output, whether the block's prompt rows stay pinned at the pane's top.
 
 | Values | Default |
 |---|---|
-| `light`, `regular`, `medium`, `semibold`, `bold`, `heavy` | `regular` |
+| `auto`, `always`, `never` | `auto` |
 
-- `regular` is the terminal's own face, as [`style`](#style) names it; the others the family's faces nearest to their weights, which a family of a single weight does not have.
-- It applies at once, as you save the file, to a header that shows too.
-
-### `padding-x`, `padding-y`
-
-<sub>Platforms: macOS</sub>
-
-The room in the pill around its text, in points: left and right, and above and below.
-
-| Values | Default |
-|---|---|
-| `padding-x` from `0` to `40`; `padding-y` from `0` to `20` | `8`, `1` |
-
-- The pill's ends stay round, of half its height.
-- They apply at once, as you save the file, to a header that shows too.
-
-### `align`
-
-<sub>Platforms: macOS</sub>
-
-Where the header's pill sits along the line across the pane.
-
-| Values | Default |
-|---|---|
-| `left`, `center`, `right` | `left` |
-
-- `left` and `right` keep it a little in from the pane's edge; `center` in the pane's middle.
-- It applies at once, as you save the file, to a header that shows too.
-
-### `max-length`
-
-<sub>Platforms: macOS</sub>
-
-The most characters of the command's line that the header shows.
-
-| Values | Default |
-|---|---|
-| characters, from `1` to `1000` | `80` |
-
-- A longer line is cut at its end of an ellipsis, `…`; its tooltip, and what VoiceOver reads, keep it whole.
-- Whatever its length, the pill stays within the pane, its line cut of an ellipsis where the pane is narrower.
-- It applies at once, as you save the file, to a header that shows too.
+- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.
+- `always` keeps them over what the program draws at the top of the screen too.
+- `never` hides them while the command runs, until it ends or you scroll back into its output.
+- It applies at once, as you save the file.
 
 ### `dividers`
 
@@ -2389,20 +2537,6 @@ Whether the rows of a block whose command failed are tinted, across the pane.
 - By default a failed block shows the gutter's red bar alone; `true` tints its rows too, of the theme's `blocks.failed`, a faint red by default.
 - It applies at once, as you save the file.
 
-### `header`
-
-<sub>Platforms: macOS</sub>
-
-How the header of the block whose output the pane's top shows looks.
-
-| Values | Default |
-|---|---|
-| `rows`, `pill` | `rows` |
-
-- `rows` pins the block's own prompt rows at the pane's top as soon as the prompt's first row scrolls above it, its prompt and its command line as your shell drew them, three rows at most, over the rows that scroll under them, with a line under them; a click on them scrolls to the prompt.
-- `pill` shows the command line in a pill on a line across the pane, of the keys above, with an arrow to the block's end.
-- It applies at once, as you save the file.
-
 ### `spacing`
 
 <sub>Platforms: macOS</sub>
@@ -2417,6 +2551,98 @@ Whether a blank row comes before each prompt that follows a command, as room bet
 - The divider between the blocks runs through the middle of the blank row, and a selected block's tint reaches it.
 - No blank row comes before the first prompt, after an empty line, or at the top of a cleared screen.
 - It applies at once, from the next prompt, as you save the file; the blank rows already there stay when you turn it off.
+
+### `background`, `text`, `border`, `line`, `hover`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The theme's tokens of the header's colors, by their names: the pill's background, its text, its border, the line across the pane, and the color over the pill's background under the pointer.
+
+| Values | Default |
+|---|---|
+| a token's name, as `"accent"`, `"panel.bg"`, `"field.bg"` or `"text.secondary"` | `"panel.bg"`, `"text"`, `"panel.border"`, `"panel.border"`, `"button.hover.bg"` |
+
+- The tokens are those of the theme in force, as a theme's `[interface]` names them, and each follows the light and the dark appearance; a name that the theme lacks takes the color of its name without its last part, as `panel` for `panel.foo`, then none.
+- `border = "accent"` draws the pill's border in the theme's accent.
+- They apply at once, as you save the file, to a header that shows too.
+
+### `font-size`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The size of the header's text, which takes the terminal's font, as [`[font]`](#font) names it.
+
+| Values | Default |
+|---|---|
+| points, from `0` to `200`; `0` for the terminal's own size | `0` |
+
+- Of the terminal's own size, the pill is about a row of the terminal high, its padding past it; a smaller size keeps it within the row.
+- It applies at once, as you save the file, to a header that shows too.
+
+### `font-weight`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The weight of the header's text, of the terminal's font's faces, the nearest that it has.
+
+| Values | Default |
+|---|---|
+| `light`, `regular`, `medium`, `semibold`, `bold`, `heavy` | `regular` |
+
+- `regular` is the terminal's own face, as [`style`](#style) names it; the others the family's faces nearest to their weights, which a family of a single weight does not have.
+- It applies at once, as you save the file, to a header that shows too.
+
+### `padding-x`, `padding-y`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The room in the pill around its text, in points: left and right, and above and below.
+
+| Values | Default |
+|---|---|
+| `padding-x` from `0` to `40`; `padding-y` from `0` to `20` | `8`, `1` |
+
+- The pill's ends stay round, of half its height.
+- They apply at once, as you save the file, to a header that shows too.
+
+### `align`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+Where the header's pill sits along the line across the pane.
+
+| Values | Default |
+|---|---|
+| `left`, `center`, `right` | `left` |
+
+- `left` and `right` keep it a little in from the pane's edge; `center` in the pane's middle.
+- It applies at once, as you save the file, to a header that shows too.
+
+### `max-length`
+
+<sub>Platforms: macOS</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+The most characters of the command's line that the header shows.
+
+| Values | Default |
+|---|---|
+| characters, from `1` to `1000` | `80` |
+
+- A longer line is cut at its end of an ellipsis, `…`; its tooltip, and what VoiceOver reads, keep it whole.
+- Whatever its length, the pill stays within the pane, its line cut of an ellipsis where the pane is narrower.
+- It applies at once, as you save the file, to a header that shows too.
 
 ## `[plugins.quick-tips]`
 

@@ -1006,7 +1006,7 @@
           "default": true,
           "description": "Whether the Dock's icon counts the agents that wait for you, in every window, in a badge.",
           "x-platforms": ["macos"],
-          "x-guide": "Whether the Dock's icon counts the agents that wait for you, in every window, in a badge.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- The badge goes once none waits.\n- It applies as you save the file.",
+          "x-guide": "Whether the Dock's icon counts the agents that wait for you, in every window, in a badge.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- The badge goes once none waits.\n- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · Since 1.7.\n- It applies as you save the file.",
           "x-example": "true",
           "x-example-comment": "true | false: the Dock's icon counts the agents that wait for you"
         }
@@ -1204,6 +1204,119 @@
         "type": ["string", "boolean", "object"]
       },
       "x-control": "keys"
+    },
+    "triggers": {
+      "type": "object",
+      "description": "Patterns of the programs' output that Lokyr looks for in each line as it completes, each a table of a name of your choice, of a regex and of what a match does: highlight it, notify, mark the line, or run a command.",
+      "x-platforms": ["macos"],
+      "x-since": "1.7",
+      "x-docs": "triggers.md",
+      "x-guide": "<sub>Platforms: macOS · Since 1.7</sub>\n\nPatterns of the programs' output that Lokyr looks for in each line as it completes, each a table of a name of your choice, `[triggers.<name>]`, of a regex, `pattern`, and of what a match does, `action`.\n\n```toml\n# A compiler's errors, highlighted.\n[triggers.errors]\npattern = 'error(\\[E\\d+\\])?:'\naction = \"highlight\"\n```\n\n- **A line** is matched as a line feed ends it: a line that wraps is one line, of its first 4096 characters. A line that a program ends again in place of other text is matched again, of the same text not, as a status that it draws again; a line that has not ended yet is not matched, as a prompt that waits for you. Lines that come in a burst are matched as the burst leaves them, and those that a program's scroll region drops within the burst not at all.\n- **Each trigger** matches on its own: two triggers can match the same text, and each does what it says; of two highlights, the one whose name comes first draws over the other.\n- **The screen of a full-screen program**, such as less, vim or htop, isn't matched: a trigger looks at the output that scrolls in the terminal, as a build's, a log's tail or a command's.\n- **A wrong trigger**, of a pattern that does not compile, a key that it lacks or has wrong, is ignored alone, the others hold; the notice's card tells it at its line.\n- **None costs nothing**: without a trigger that matches, nothing looks at the output.\n- **Reloading**: as you save the file, the triggers apply to the lines that complete from then.\n- **The settings window**: its Settings page's Triggers section adds, renames, edits and removes them, its choices of pop-up buttons and `enabled` of a switch, writing each as a table of its own and keeping the file's comments; a command's `args` you write in the file, which the page keeps.",
+      "x-example-lines": [
+        "# A compiler's errors, highlighted:",
+        "[triggers.errors]",
+        "pattern = 'error(\\[E\\d+\\])?:'         # a regex: each line that completes is matched against it",
+        "action = \"highlight\"                 # highlight | notify | mark | command",
+        "case = \"smart\"                       # smart | sensitive | insensitive",
+        "enabled = true                       # true | false",
+        "color = \"trigger.highlight\"          # of highlight: a theme's token, or \"#rrggbb\"",
+        "",
+        "# A build's end, told in a notification:",
+        "[triggers.built]",
+        "pattern = '^\\s*Finished .* in (\\S+)'",
+        "action = \"notify\"",
+        "title = \"Built in $1\"                # of notify: its title, $1 the match's first group",
+        "",
+        "# A test that failed, marked in the gutter:",
+        "[triggers.failures]",
+        "pattern = '^test .* FAILED$'",
+        "action = \"mark\"",
+        "",
+        "# A command of the palette's, run at each match:",
+        "[triggers.agent]",
+        "pattern = 'Do you want to proceed\\?'",
+        "action = \"command\"",
+        "command = \"window.next-agent\"        # of command: the command that it runs",
+        "args = {}                            # of command: its arguments",
+        "enabled = false"
+      ],
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "description": "The regex that a line matches, from its start, to its first 4096 characters.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "The regex that each line of the programs' output is matched against, as it completes.\n\n| Values | Default |\n|---|---|\n| a regex, of 1 to 256 characters | none: every trigger has one |\n\n- The regex is the find bar's, of Rust's `regex` syntax: `\\d` a digit, `\\b` a word's edge, `(...)` a group, `^` and `$` the line's start and end, `(?i)` case that does not count.\n- Between single quotes, TOML keeps its backslashes as they are: `'error\\[E\\d+\\]'`; between double quotes, each is doubled.\n- A line that wraps is matched whole, across its rows, of its first 4096 characters; the spaces that end it go.\n- A pattern that does not compile refuses its trigger alone, as the notice at its line tells."
+          },
+          "action": {
+            "description": "What a match does: highlight its text, notify, mark its line, or run a command.",
+            "type": "string",
+            "enum": ["highlight", "notify", "mark", "command"],
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "What a match does.\n\n| Values | Default |\n|---|---|\n| `highlight`, `notify`, `mark`, `command` | none: every trigger has one |\n\n- `highlight` draws the match's text under the color of `color`, which stays as the rows scroll, and goes with them.\n- `notify` tells the matched line in a notification while the pane's window is not in front, or in Lokyr's card while it is, of `title`, once a second at most; while Lokyr is behind another app, the Dock's icon bounces once, and its badge counts the notifications until you come back.\n- `mark` marks the line in the gutter, of the theme's `trigger.mark`, and ⌘↑ and ⌘↓ stop at it as at a prompt, while Blocks is off.\n- `command` runs the command of `command`, of its `args`, as a key bound to it would, while the pane has the keyboard in the window in front alone, once a second at most."
+          },
+          "case": {
+            "description": "Whether case counts in the pattern: only where it has a capital letter, always, or never.",
+            "type": "string",
+            "enum": ["smart", "sensitive", "insensitive"],
+            "default": "smart",
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "Whether case counts in the pattern.\n\n| Values | Default |\n|---|---|\n| `smart`, `sensitive`, `insensitive` | `smart` |\n\n- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone."
+          },
+          "enabled": {
+            "description": "Whether the trigger matches at all.",
+            "type": "boolean",
+            "default": true,
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "Whether the trigger matches.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- `false` keeps the trigger in the file, matching nothing."
+          },
+          "color": {
+            "description": "Of `highlight`: the color of the match's text, a theme's token by its name, or `#rrggbb`.",
+            "type": "string",
+            "maxLength": 256,
+            "default": "trigger.highlight",
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "Of `action = \"highlight\"`: the color that the match's text shows under.\n\n| Values | Default |\n|---|---|\n| a theme's token, as `\"accent\"` or `\"search.match\"`, or `\"#rrggbb\"` | `\"trigger.highlight\"` |\n\n- A token follows the light and the dark appearance, as the theme has it; `trigger.highlight` is the theme's, a translucent yellow by default."
+          },
+          "title": {
+            "description": "Of `notify`: the notification's title, of the match's groups as `$1`; the trigger's name by default.",
+            "type": "string",
+            "maxLength": 256,
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "Of `action = \"notify\"`: the notification's title, its text the matched line.\n\n| Values | Default |\n|---|---|\n| a text, of 256 characters at most, `$1` to `$9` the match's groups, `$$` a `$` | the trigger's name |\n\n- A trigger notifies once a second at most; the matches within the second tell nothing."
+          },
+          "command": {
+            "description": "Of `command`: the command that a match runs, by its name, as `pane.send-text`.",
+            "type": "string",
+            "maxLength": 256,
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "Of `action = \"command\"`: the command that a match runs, as a key bound to it would, of its `args`.\n\n| Values | Default |\n|---|---|\n| a command's name, `namespace.action`, as the palette lists them | none: a trigger of `command` has one |\n\n- It runs while the pane that matched has the keyboard in the window in front alone, so that output in a pane behind never acts on another; a match elsewhere runs nothing, as the log tells.\n- It runs once a second at most, a match within the second running nothing: a command that writes a line that its trigger matches again at once, as `pane.send-text` of a text that the shell echoes, runs once. A trigger that runs its command 10 times within 10 seconds pauses until you save the config again, as the notice's card tells.\n- The match's groups do not go into the arguments, so that output never chooses what runs."
+          },
+          "args": {
+            "description": "Of `command`: the command's arguments, a table of texts, numbers and booleans.",
+            "type": "object",
+            "additionalProperties": {
+              "type": ["string", "number", "boolean"]
+            },
+            "x-platforms": ["macos"],
+          "x-since": "1.7",
+            "x-guide": "Of `action = \"command\"`: the command's arguments, as a key's binding has them.\n\n| Values | Default |\n|---|---|\n| a table of texts, numbers and booleans, as `{ text = \"y\\r\" }` | none |"
+          }
+        },
+        "required": ["pattern", "action"],
+        "additionalProperties": false
+      },
+      "default": {}
     },
     "plugins": {
       "type": "object",

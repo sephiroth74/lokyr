@@ -1,13 +1,20 @@
 //! A floating pane's room over its tab's split panes, and its frame: a
 //! rounded box of the terminal's background, of a border and a shadow,
 //! under a thin header of the pane's title and of a button that closes the
-//! pane, its grid within the box below the header.
+//! pane, its grid within the box below the header; or, as the panes show as
+//! cards, a card that floats, of a card's corners, rim and line round it,
+//! under a header of its program's icon, its title and its folder, as a
+//! card's of the splits.
 
 use lokyr_render_core::{Color, Item, PlacedGlyph, Rect, Shadow, Shape};
-use lokyr_text_core::CellMetrics;
+use lokyr_text_core::{CellMetrics, FontBackend};
 use lokyr_vt_core::page::Style;
 
+use crate::cards;
+use crate::font::Font;
 use crate::pane::{AtlasGlyph, CellText};
+use crate::tree::Typeset;
+use lokyr_plugin_sdk::view::FontWeight;
 
 /// The radius of the box's corners, in points.
 const RADIUS: f64 = 8.0;
@@ -21,6 +28,24 @@ const HEADER_MARGIN: f64 = 3.0;
 
 /// The radius of the corners of the close button's hover, in points.
 const CLOSE_RADIUS: f64 = 4.0;
+
+/// A card's header, in points: the room above its row, its row's height,
+/// and the side of its close button, as a card's of the splits.
+const CARD_TOP: f64 = 4.0;
+const CARD_ROW: f64 = 26.0;
+const CARD_BUTTON: f64 = 22.0;
+
+/// The room between a card's header's icon, its title and its folder, in
+/// points.
+const CARD_GAP: f64 = 6.0;
+
+/// The least room of a card's header's folder, in points, under which it
+/// shows none.
+const LEAST_FOLDER: f64 = 24.0;
+
+/// The most characters of a card's header's title and folder that it
+/// shapes, far more than a header's room shows.
+const MOST_TITLE: usize = 256;
 
 /// A floating pane's room in its window, in pixels from the content's top
 /// left corner: its box, its header across the box's top, and its grid.
@@ -54,10 +79,15 @@ pub struct Shares {
 /// The room of a floating pane of the frame `frame` over `content`, the
 /// tab's room, of cells of `cell` pixels, on a display of `scale`: its box
 /// at its shares of the room, of a cell at least each way past its header
-/// and insets, within the room where it fits.
-pub fn room(frame: Shares, content: Rect, cell: (u32, u32), scale: f64) -> Room {
+/// and insets, within the room where it fits; of a card's header where it
+/// shows as a card, `card`.
+pub fn room(frame: Shares, content: Rect, cell: (u32, u32), scale: f64, card: bool) -> Room {
     let inset = (INSET * scale).round() as u32;
-    let header_height = cell.1 + 2 * (HEADER_MARGIN * scale).round() as u32;
+    let header_height = if card {
+        ((CARD_TOP + CARD_ROW) * scale).round() as u32
+    } else {
+        cell.1 + 2 * (HEADER_MARGIN * scale).round() as u32
+    };
     let (room_width, room_height) = (f64::from(content.width), f64::from(content.height));
     // Of a cell's room at least past its frame, within the tab's room.
     let width = ((frame.width * room_width).round() as u32)
@@ -87,12 +117,21 @@ pub fn room(frame: Shares, content: Rect, cell: (u32, u32), scale: f64) -> Room 
         width: width.saturating_sub(2 * inset),
         height: height.saturating_sub(header.height + inset),
     };
-    // A cell's height each way, in the header's middle.
-    let size = cell.1.min(header.height);
+    // A cell's height each way, in the header's middle; a card's button,
+    // in its row's middle.
+    let (size, top) = if card {
+        let size = ((CARD_BUTTON * scale).round() as u32).min(header.height);
+        let row = ((CARD_ROW * scale).round() as u32).min(header.height);
+        let top = header.height.saturating_sub(row) + row.saturating_sub(size) / 2;
+        (size, top)
+    } else {
+        let size = cell.1.min(header.height);
+        (size, (header.height - size) / 2)
+    };
     let close = Rect {
         x: (grid.x + i32::try_from(grid.width).unwrap_or(0) - i32::try_from(size).unwrap_or(0))
             .max(grid.x),
-        y: header.y + i32::try_from((header.height - size) / 2).unwrap_or(0),
+        y: header.y + i32::try_from(top).unwrap_or(0),
         width: size,
         height: size,
     };
@@ -235,6 +274,188 @@ pub fn frame(
     ]
 }
 
+/// What a floating card's header shows of its pane: its program's icon,
+/// one of the host's, its title, its program's own or else its program's
+/// name, and its folder, shortened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Header<'a> {
+    /// Its program's icon.
+    pub icon: &'a str,
+    /// Its title, none of an empty one.
+    pub title: &'a str,
+    /// Its folder.
+    pub folder: Option<&'a str>,
+}
+
+/// The colors of a floating card: its box's background, the cards' rims
+/// and lines, its shadow, and its header's texts and button.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardLook {
+    /// The box's background, the terminal's.
+    pub fill: Color,
+    /// The cards' rims, lines and the halo of the one that has the
+    /// keyboard.
+    pub cards: cards::Look,
+    /// Its shadow's, as it floats.
+    pub shadow: Option<Color>,
+    /// Its title's, and its icon's.
+    pub title: Color,
+    /// Its folder's, and its close button's cross.
+    pub secondary: Color,
+    /// Its close button's background under the pointer.
+    pub close_hover: Color,
+}
+
+/// The drawings of `room`'s frame as a card, under its grid's cells: its
+/// box of a card's corners, its shadow as it floats, a card's halo where it
+/// has the keyboard, `focused`, its line round it and its rim; its
+/// `header`'s icon, title, bold, and folder, in the interface's face of
+/// `font`, of thin strokes as the dark appearance has them where `dark`,
+/// the title first cut of an ellipsis as the room ends, the folder after it
+/// where room is left; and its close button's cross, on its hover's
+/// background where the pointer `hovers` it, on a display of `scale`.
+pub fn card_frame<B: FontBackend>(
+    room: &Room,
+    header: Header<'_>,
+    look: CardLook,
+    font: &mut Font<B>,
+    (scale, focused): (f64, bool),
+    (hovers, dark): (bool, bool),
+) -> Vec<Item> {
+    let radius = cards::radius(scale);
+    let mut shapes = vec![Shape {
+        radius,
+        shadow: look.shadow.map(|color| Shadow {
+            x: 0.0,
+            y: (4.0 * scale) as f32,
+            blur: (16.0 * scale) as f32,
+            color,
+        }),
+        ..Shape::filled(room.outer, look.fill)
+    }];
+    let card = cards::Card {
+        room: room.outer,
+        fill: look.fill,
+        focused,
+    };
+    shapes.extend(cards::around(&[card], look.cards, scale));
+    if hovers {
+        shapes.push(Shape {
+            radius: (CLOSE_RADIUS * scale) as f32,
+            ..Shape::filled(room.close, look.close_hover)
+        });
+    }
+    let scale = scale as f32;
+    let face = font.interface();
+    let (line, ascent) = (face.line() * scale, face.ascent() * scale);
+    // The header's row, under its room above, from the grid's left edge to
+    // its close button, of a gap before it.
+    let row_height = (CARD_ROW as f32 * scale).round();
+    let row_top = room.outer.y as f32 + (CARD_TOP as f32 * scale).round();
+    let middle = row_top + row_height / 2.0;
+    let gap = CARD_GAP as f32 * scale;
+    let left = room.grid.x as f32;
+    let right = room.close.x as f32 - gap;
+    let baseline = (middle - line / 2.0 + ascent).round();
+    let mut glyphs = Vec::new();
+    // The icon, a square of a line's height.
+    let side = line.round();
+    if side < right - left
+        && let Some(glyph) = font.interface_icon(
+            header.icon,
+            (left, (middle - side / 2.0).round()),
+            side,
+            look.title,
+            dark,
+        )
+    {
+        glyphs.push(glyph);
+    }
+    let mut pen = left + side + gap;
+    // The title, bold, cut where it would pass the room, of its first
+    // characters alone, as a program's title may be of 64 KiB.
+    let title: String = header.title.chars().take(MOST_TITLE).collect();
+    let header = Header {
+        title: &title,
+        ..header
+    };
+    if !header.title.is_empty() && pen < right {
+        font.set_typeset(Typeset {
+            weight: FontWeight::Semibold,
+            ..Typeset::default()
+        });
+        pen = text(
+            font,
+            header.title,
+            (pen, baseline),
+            right,
+            (look.title, dark),
+            &mut glyphs,
+        );
+        font.set_typeset(Typeset::default());
+        pen += gap;
+    }
+    // The folder, after a dot where a title is before it, where room is
+    // left.
+    if let Some(folder) = header.folder
+        && right - pen >= LEAST_FOLDER as f32 * scale
+    {
+        let folder: String = folder.chars().take(MOST_TITLE).collect();
+        let shown = if header.title.is_empty() {
+            folder
+        } else {
+            format!("· {folder}")
+        };
+        text(
+            font,
+            &shown,
+            (pen, baseline),
+            right,
+            (look.secondary, dark),
+            &mut glyphs,
+        );
+    }
+    // The close button's cross, in its square's middle.
+    let close = room.close;
+    let corner = (
+        close.x as f32 + (close.width as f32 - side) / 2.0,
+        close.y as f32 + (close.height as f32 - side) / 2.0,
+    );
+    if let Some(glyph) = font.interface_icon(
+        "close",
+        (corner.0.round(), corner.1.round()),
+        side,
+        look.secondary,
+        dark,
+    ) {
+        glyphs.push(glyph);
+    }
+    vec![Item::Shapes(shapes), Item::Glyphs(glyphs)]
+}
+
+/// Adds the glyphs of `shown` from the pen at `x` on `baseline`, in pixels,
+/// in `color`, of thin strokes where `dark`, to `glyphs`, cut of an
+/// ellipsis where it would pass `right`; and gives where its ink ends.
+fn text<B: FontBackend>(
+    font: &mut Font<B>,
+    shown: &str,
+    (x, baseline): (f32, f32),
+    right: f32,
+    (color, dark): (Color, bool),
+    glyphs: &mut Vec<PlacedGlyph>,
+) -> f32 {
+    let (placed, end) = font.interface_text(shown, (x, baseline), color, dark);
+    if end <= right {
+        glyphs.extend(placed);
+        return end;
+    }
+    let scale = font.scale();
+    let shortened = font.interface_shortened(shown, (right - x) / scale);
+    let (placed, end) = font.interface_text(&shortened, (x, baseline), color, dark);
+    glyphs.extend(placed);
+    end
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,7 +479,7 @@ mod tests {
         };
         // Half and half, in the middle, at a scale of 2, of cells of 16 by
         // 32: an inset of 12 and a header of a cell and two margins of 6.
-        let room = room(shares(0.25, 0.25, 0.5, 0.5), content, (16, 32), 2.0);
+        let room = room(shares(0.25, 0.25, 0.5, 0.5), content, (16, 32), 2.0, false);
         assert_eq!(
             room.outer,
             Rect {
@@ -291,10 +512,42 @@ mod tests {
         );
         // The least frame: a cell past its header and insets, within the
         // room.
-        let least = super::room(shares(0.95, 0.95, 0.05, 0.05), content, (16, 32), 2.0);
+        let least = super::room(
+            shares(0.95, 0.95, 0.05, 0.05),
+            content,
+            (16, 32),
+            2.0,
+            false,
+        );
         assert!(least.grid.width >= 16, "{least:?}");
         assert_eq!(least.grid.height, 32);
         assert!(least.outer.x + least.outer.width as i32 <= 1010);
         assert!(least.outer.y + least.outer.height as i32 <= 620);
+    }
+
+    #[test]
+    fn a_floating_card_s_header_holds_its_row_under_its_room_and_its_close_button() {
+        let content = Rect {
+            x: 10,
+            y: 20,
+            width: 1000,
+            height: 600,
+        };
+        // At a scale of 2: a header of 4 and 26 points, 60 pixels; the
+        // close button, 22 points square, in its row's middle, at the
+        // grid's right edge.
+        let room = room(shares(0.25, 0.25, 0.5, 0.5), content, (16, 32), 2.0, true);
+        assert_eq!(room.header.height, 60);
+        assert_eq!(room.grid.y, room.outer.y + 60);
+        assert_eq!(
+            room.close,
+            Rect {
+                x: 748 - 44,
+                y: 170 + 8 + 4,
+                width: 44,
+                height: 44
+            }
+        );
+        assert_eq!(room.grid.height, 300 - 60 - 12);
     }
 }
