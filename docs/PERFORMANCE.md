@@ -29,11 +29,11 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 ## Where Lokyr stands
 
-Lokyr 1.7.0, of 2 December 2026, against its budgets, of [its A/B against 1.6.2](bench/ab-F5b-125.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
+Lokyr 1.7.0, of 2 December 2026, against its budgets, of [its A/B against 1.6.2](bench/ab-F5b-125.md) and [its notarized DMG's startup](bench/startup-F5b-125.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
 
 | Measure | 1.7.0 | Budget | Against the other terminals |
 |---|---|---|---|
-| Startup, its window after the window of ttybench's floor app, launched alike | 87.6 ms of bundles not notarized in the A/B, 1.6.2's 78.3 in the same session, past the budget for both | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
+| Startup, its window after the window of ttybench's floor app, launched alike | 94.7 ms of [the release's notarized DMG](bench/startup-F5b-125.md), 1.6.2's 87.9 in the same session, past the budget for both; 87.6 against 78.3 of bundles in the A/B | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
 | A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 12.3 and 29.9 ms, 1.6.2's alike in the same session | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
 | Memory at rest, without the GPU's | 31.1 MiB of its processes and the measure's payload, of ttybench | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
 | Interrupt wakeups at rest | 0.33 a second, and no package idle wakeup | ≤ 0.5 a second | 0.37 a second, the second of six, 0.02 more than the least; no package idle wakeup, as none of the six |
