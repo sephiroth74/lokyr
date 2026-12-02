@@ -1092,11 +1092,7 @@ fn blog_feed(documents: &[PathBuf], texts: &[String]) -> String {
     );
     for (date, document, rendered) in &posts {
         let address = canonical(&page_path(document));
-        let summary = rendered
-            .description
-            .as_deref()
-            .map(shortened)
-            .unwrap_or_default();
+        let summary = rendered.description.as_deref().map_or_default(shortened);
         let _ = write!(
             feed,
             "<entry>\n\
