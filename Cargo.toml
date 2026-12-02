@@ -78,8 +78,11 @@ serde_json = "1.0.154"
 thiserror = "2.0.21"
 taffy = { version = "0.16.1", default-features = false, features = ["std", "flexbox", "taffy_tree"] }
 toml = "1.1.8"
-# The config's watcher, on FSEvents on macOS and inotify on Linux.
-notify = { version = "9.0.0", default-features = false, features = ["macos_fsevent"] }
+# The config's watcher, on FSEvents on macOS and inotify on Linux. Of 8.x:
+# 9.0.0's FSEvents watcher runs its run loop half a second at a time, so
+# that each watch wakes twice a second at rest, where 8.x's sleeps until
+# an event.
+notify = { version = "8.2.1", default-features = false, features = ["macos_fsevent"] }
 # The config's reader, which keeps the place of each key and value.
 toml_edit = { version = "0.25.17", default-features = false, features = ["parse", "serde"] }
 # The terminal's width, of Sleip's tables, without code of its own of the
