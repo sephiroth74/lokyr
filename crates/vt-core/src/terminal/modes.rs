@@ -231,6 +231,7 @@ impl Terminal {
         // program left.
         if !alternate {
             self.drop_alternate_images();
+            self.drop_alternate_decorations();
         }
         self.set_alternate_screen(alternate);
         self.screen_mut().cursor = cursor;
@@ -241,6 +242,7 @@ impl Terminal {
     fn erase_screen(&mut self) {
         if self.alternate_active {
             self.drop_alternate_images();
+            self.drop_alternate_decorations();
         }
         for y in 0..self.rows {
             self.erase_in_row(y, 0..self.cols, false);

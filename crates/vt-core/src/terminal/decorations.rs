@@ -111,6 +111,21 @@ impl Terminal {
         true
     }
 
+    /// Lets the decorations of the alternate screen go, as it is erased or
+    /// left: they draw over cells, not over text, and its next text is
+    /// another's, as the next page of a pager or another program.
+    pub(super) fn drop_alternate_decorations(&mut self) {
+        let (gone, kept): (Vec<Decoration>, Vec<Decoration>) =
+            std::mem::take(&mut self.decorations)
+                .into_iter()
+                .partition(|decoration| decoration.start.is_alternate());
+        self.decorations = kept;
+        for decoration in gone {
+            self.unpin_cell(&decoration.start);
+            self.unpin_cell(&decoration.end);
+        }
+    }
+
     /// Takes the decoration `id` away, if the terminal keeps it.
     pub fn undecorate(&mut self, id: u64) {
         if let Some(at) = self
@@ -270,6 +285,28 @@ mod tests {
             assert!(lines < 100_000, "the scrollback keeps every row");
         }
         assert_eq!(shown(&mut terminal), []);
+    }
+
+    #[test]
+    fn the_alternate_screen_s_decorations_go_as_it_is_erased_or_left() {
+        let mut terminal = Terminal::new(10, 3, Options::default());
+        feed(&mut terminal, "main");
+        assert!(terminal.decorate(1, (0, 0), (3, 0), UNDERLINED));
+        // A pager's page, decorated; its next page erases the screen: the
+        // decoration goes with it, the primary screen's stays.
+        feed(&mut terminal, "\x1b[?1049hpage one");
+        assert!(terminal.decorate(2, (0, 0), (3, 0), UNDERLINED));
+        assert_eq!(shown(&mut terminal), [(0, 0, 3)]);
+        let pins = terminal.screen_rows().pins();
+        feed(&mut terminal, "\x1b[2J\x1b[Hpage two");
+        assert_eq!(terminal.decorations(), [1]);
+        assert_eq!(terminal.screen_rows().pins(), pins - 2);
+        assert_eq!(shown(&mut terminal), []);
+        // Decorated again, then left: it goes too, the primary's showing.
+        assert!(terminal.decorate(3, (0, 0), (3, 0), UNDERLINED));
+        feed(&mut terminal, "\x1b[?1049l");
+        assert_eq!(terminal.decorations(), [1]);
+        assert_eq!(shown(&mut terminal), [(0, 0, 3)]);
     }
 
     #[test]
