@@ -47,16 +47,19 @@ pub struct Pty {
     login: bool,
     tty: PathBuf,
     /// The program that a look at the terminal's processes found last in
-    /// a login shell's group, which the looks of the next [`FOUND_FOR`]
-    /// take again while it is still in that group.
+    /// a login shell's group, which the next looks take again while it is
+    /// still in that group: for as long as it is a program, or for
+    /// [`FOUND_FOR`] while it is `login` or a shell.
     found: Mutex<Option<Found>>,
 }
 
-/// How long a program found among a login shell's processes is taken
-/// again, while its group is in the foreground and it is still in it,
-/// rather than the terminal's processes looked at anew: a frame asks for
-/// it, some 60 times a second, and a look is some hundreds of
-/// microseconds.
+/// How long `login` or a shell, found among a login shell's processes as
+/// no program runs below it yet, is taken again, while its group is in
+/// the foreground and it is still in it, rather than the terminal's
+/// processes looked at anew: a frame asks for it, some 60 times a second,
+/// and a look is some hundreds of microseconds. A program found stays the
+/// group's while it is in it, as the program of a command is the first
+/// below the shells.
 const FOUND_FOR: Duration = Duration::from_millis(250);
 
 /// A program found among a login shell's processes.
@@ -71,9 +74,10 @@ struct Found {
 }
 
 impl Found {
-    /// Its process, while it may be taken again for `group` at `now`.
-    fn again(&self, group: u32, now: Instant) -> Option<u32> {
-        (self.group == group && now < self.at + FOUND_FOR).then_some(self.process)
+    /// Whether it may be taken again for `group` at `now`, its process
+    /// still in the group, as `login` or a shell where `starts`.
+    fn again(&self, group: u32, starts: bool, now: Instant) -> bool {
+        self.group == group && (!starts || now < self.at + FOUND_FOR)
     }
 }
 
@@ -305,8 +309,9 @@ impl Pty {
     /// shells, that is none of them, the program that the command runs, not
     /// one that it started; the last shell where none is. A look at the
     /// terminal's processes in that case alone, some hundreds of
-    /// microseconds, whose program the looks of the next [`FOUND_FOR`]
-    /// take again while it is still in the group.
+    /// microseconds, whose program the next looks take again while it is
+    /// still in the group, of a look at its process alone: while it is a
+    /// program, and for [`FOUND_FOR`] while it is `login` or a shell.
     fn foreground_process(&self) -> Option<u32> {
         let group = self.foreground_process_group()?;
         if group != self.pid || !self.login {
@@ -314,10 +319,13 @@ impl Pty {
         }
         let now = Instant::now();
         let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(process) = found.and_then(|found| found.again(group, now))
-            && in_group(process, group)
+        if let Some(kept) = *found
+            && in_group(kept.process, group)
         {
-            return Some(process);
+            let starts = program_name(kept.process).is_none_or(|name| starts_programs(&name));
+            if kept.again(group, starts, now) {
+                return Some(kept.process);
+            }
         }
         let process = program_of_group(&terminal_processes(&self.tty), group);
         *found = Some(Found {
@@ -588,6 +596,12 @@ const STARTERS: [&str; 17] = [
     "pwsh", "elvish", "xonsh", "osh", "ysh",
 ];
 
+/// Whether `name`, a process's, is `login`'s or a shell's, which start the
+/// program of a command, a login shell's `-` left out.
+fn starts_programs(name: &str) -> bool {
+    STARTERS.contains(&name.trim_start_matches('-'))
+}
+
 /// The process of the program that `processes` of the group `group` run,
 /// from its first process, `group` itself, down from parent to child within
 /// the group, past `login` and the shells, which start it, to the first
@@ -602,7 +616,7 @@ fn program_of_group(processes: &[Process], group: u32) -> u32 {
         let starts = processes
             .iter()
             .find(|process| process.id == at)
-            .is_none_or(|process| STARTERS.contains(&process.name.trim_start_matches('-')));
+            .is_none_or(|process| starts_programs(&process.name));
         if !starts {
             return at;
         }
@@ -1711,18 +1725,24 @@ mod tests {
     }
 
     #[test]
-    fn a_found_program_is_taken_again_for_its_group_alone_for_a_while() {
+    fn a_found_program_is_taken_again_for_its_group_and_a_shell_for_a_while() {
         let at = Instant::now();
         let found = Found {
             group: 100,
             process: 103,
             at,
         };
-        assert_eq!(found.again(100, at), Some(103));
-        assert_eq!(found.again(100, at + FOUND_FOR / 2), Some(103));
-        // Another group in the foreground, or a while later: a new look.
-        assert_eq!(found.again(200, at), None);
-        assert_eq!(found.again(100, at + FOUND_FOR), None);
+        // A program: as long as it is in its group.
+        assert!(found.again(100, false, at));
+        assert!(found.again(100, false, at + FOUND_FOR * 100));
+        // A shell, below which a program may start: for a while.
+        assert!(found.again(100, true, at + FOUND_FOR / 2));
+        assert!(!found.again(100, true, at + FOUND_FOR));
+        // Another group in the foreground: a new look.
+        assert!(!found.again(200, false, at));
+        assert!(!found.again(200, true, at));
+        assert!(starts_programs("-zsh") && starts_programs("login"));
+        assert!(!starts_programs("lazygit"));
     }
 
     #[test]
