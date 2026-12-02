@@ -207,11 +207,13 @@ impl Terminal {
     /// Lets go of the cursor's line's text, as something other than the
     /// printing of ASCII moved the cursor or changed the cells: its end is
     /// noted of its last row, to read.
+    #[inline]
     pub(super) fn leave_line_text(&mut self) {
         self.line_text.holds = false;
     }
 
     /// Whether the terminal holds the cursor's line's text whole.
+    #[inline]
     pub(super) fn holds_line_text(&self) -> bool {
         self.line_text.holds
     }
@@ -237,10 +239,17 @@ impl Terminal {
     /// the cursor's row, into the line's text, if the terminal holds it, of
     /// its first [`MOST_LINE_TEXT`] cells; one of margins left or right
     /// lets it go.
+    #[inline]
     pub(super) fn write_line_text(&mut self, x: u16, text: &[u8]) {
-        if !self.line_text.holds {
-            return;
+        if self.line_text.holds {
+            self.write_held_line_text(x, text);
         }
+    }
+
+    /// [`Terminal::write_line_text`] while the terminal holds the line's
+    /// text, which it holds while it notes the lines' ends alone.
+    #[inline(never)]
+    fn write_held_line_text(&mut self, x: u16, text: &[u8]) {
         if self.margins.left != 0 || self.margins.right != self.cols - 1 {
             self.line_text.holds = false;
             return;

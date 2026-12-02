@@ -60,34 +60,59 @@ impl Terminal {
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {
         self.moved();
-        self.note_line_end();
-        let fresh = self.index();
-        self.begin_line_text(fresh);
+        self.index_ending_line();
         if self.input.newline {
             self.carriage_return();
         }
     }
 
+    /// One row down as a line's end, of LF, IND and NEL, as
+    /// [`Terminal::index`] goes: while the terminal notes the lines' ends,
+    /// the line's end noted and the next line's text begun, apart, so that
+    /// a terminal that notes none, of no trigger, takes one test of it.
+    #[inline]
+    pub(super) fn index_ending_line(&mut self) {
+        if self.noting_line_ends {
+            self.index_noting_line();
+        } else {
+            self.index();
+        }
+    }
+
+    /// [`Terminal::index_ending_line`] while the terminal notes the lines'
+    /// ends.
+    #[inline(never)]
+    fn index_noting_line(&mut self) {
+        self.note_line_end();
+        let fresh = self.index_fresh();
+        self.begin_line_text(fresh);
+    }
+
+    /// [`Terminal::index`], and whether the cursor came to a row that the
+    /// scroll of the whole screen left blank, whose rows' numbers the
+    /// scroll moves with them, as a region's of part of it does not: a line
+    /// feed's and a wrap's line text goes on there, as the caller carries
+    /// it, and none other's. While the terminal notes the lines' ends.
+    pub(super) fn index_fresh(&mut self) -> bool {
+        self.leave_line_text();
+        let scrolls = self.index_moves_on() && self.cursor().y == self.margins.bottom;
+        self.index();
+        scrolls && self.margins == Margins::screen(self.cols, self.rows)
+    }
+
     /// One row down, scrolling the scroll region up at its bottom margin,
     /// without ending the cluster being printed, as wrapping needs. At the
     /// bottom margin but outside the left and right ones, the cursor stays;
-    /// below the region, the last row stops it. Whether the cursor came to
-    /// a row that the scroll of the whole screen left blank, whose rows'
-    /// numbers the scroll moves with them, as a region's of part of it
-    /// does not: a line feed's and a wrap's line text goes on there, as the
-    /// caller carries it, and none other's.
-    pub(super) fn index(&mut self) -> bool {
+    /// below the region, the last row stops it.
+    pub(super) fn index(&mut self) {
         self.screen_mut().cursor.pending_wrap = false;
-        self.leave_line_text();
         if !self.index_moves_on() {
-            return false;
+            return;
         }
         if self.cursor().y == self.margins.bottom {
             self.scroll_region_up(1);
-            self.margins == Margins::screen(self.cols, self.rows)
         } else {
             self.screen_mut().cursor.y += 1;
-            false
         }
     }
 

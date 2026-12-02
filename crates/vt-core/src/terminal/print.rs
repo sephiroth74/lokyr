@@ -923,10 +923,16 @@ impl Terminal {
         if joins_rows {
             self.row_flag(y, RowFlag::SoftWrapped);
         }
-        let held = self.holds_line_text();
-        let fresh = self.index();
-        if held && joins_rows && fresh {
-            self.go_on_line_text();
+        // The line's text, while the terminal notes the lines' ends, goes on
+        // in the row that the wrap takes it to, a blank one.
+        if self.noting_line_ends {
+            let held = self.holds_line_text();
+            let fresh = self.index_fresh();
+            if held && joins_rows && fresh {
+                self.go_on_line_text();
+            }
+        } else {
+            self.index();
         }
         self.screen_mut().cursor.x = self.margins.left;
         if joins_rows {
