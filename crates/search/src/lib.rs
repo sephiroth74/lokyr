@@ -10,7 +10,7 @@ mod query;
 mod triggers;
 
 pub use query::{Case, PatternError, Query};
-pub use triggers::{MOST_CHARS, MOST_GROUP_CHARS, MOST_GROUPS, TriggerMatch, Triggers};
+pub use triggers::{MOST_CHARS, MOST_GROUP_CHARS, MOST_GROUPS, SET_NFA, TriggerMatch, Triggers};
 
 use std::fmt;
 use std::ops::Range;

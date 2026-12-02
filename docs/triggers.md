@@ -117,6 +117,7 @@ Printing 1 GiB of text with `cat`, of no trigger, of one and of ten, the pattern
 - A program that scrolls only part of the screen, such as one that keeps a status line at the bottom, can push lines out of that part faster than Lokyr looks: in a large burst, those lines are not matched.
 - A trigger looks at the first 4096 characters of a line. A very long line, of more than some 250,000 characters wrapped over the window, isn't matched when it holds other characters than plain text, such as colors or accented letters, or when the program moved the cursor while it wrote it.
 - A command runs only from the pane that has the keyboard: a trigger can't act on a pane behind another.
+- Lokyr takes 128 triggers at most. Their patterns are matched together, in one pass over each line: patterns that are each fine but too large together, such as several of `\w{64}`, can't all be taken, and the first one past the limit is ignored, as a card tells.
 
 ## Troubleshooting
 

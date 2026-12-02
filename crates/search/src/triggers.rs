@@ -17,6 +17,11 @@ use crate::{Case, PatternError};
 /// output's thread for as long as its matching takes.
 pub const MOST_CHARS: usize = 4096;
 
+/// The most memory of the triggers' set's compiled patterns, in bytes,
+/// past each pattern's own, the regex crate's 10 MiB: patterns that read
+/// alone, as of Unicode's `\w`, may need more of it together.
+pub const SET_NFA: usize = 64 << 20;
+
 /// The most groups of a match that it keeps, `$1` to `$9`.
 pub const MOST_GROUPS: usize = 9;
 
@@ -57,6 +62,15 @@ impl Triggers {
     /// order; the index of the first that does not compile, and why,
     /// otherwise.
     pub fn new(patterns: &[(&str, Case)]) -> Result<Self, (usize, PatternError)> {
+        Self::within(patterns, SET_NFA)
+    }
+
+    /// The triggers of `patterns`, as [`Triggers::new`] makes them, their
+    /// set of `set_nfa` bytes at most.
+    pub fn within(
+        patterns: &[(&str, Case)],
+        set_nfa: usize,
+    ) -> Result<Self, (usize, PatternError)> {
         let each = patterns
             .iter()
             .enumerate()
@@ -78,7 +92,11 @@ impl Triggers {
             })
             .collect();
         let set = Regex::builder()
-            .configure(meta::Config::new().match_kind(MatchKind::All))
+            .configure(
+                meta::Config::new()
+                    .match_kind(MatchKind::All)
+                    .nfa_size_limit(Some(set_nfa)),
+            )
             .build_many(&cased)
             .map_err(|error| (0, PatternError(Box::new(error))))?;
         Ok(Self { set, each })
