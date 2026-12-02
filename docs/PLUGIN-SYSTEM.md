@@ -27,7 +27,7 @@ Everything you see in Lokyr is a plugin: the tab bar, splits, the find bar, the 
 | Storage | A file of the plugin's state, of plain values as JSON, 1 MiB at most, in the app's state directory, read as a request and written as the call returns | search history | F3 |
 | System | Clipboard, notifications, opening URLs and files, global hotkeys and quick windows in F3; processes and the network, through the app to Sleip's helper, after 1.0.0, in F6 (with capabilities) | notify when a command finishes | F3; processes and the network F6 |
 | Protocols | Handlers for rare OSC/DCS/APC sequences | iTerm2's OSC 1337 | F5 |
-| Triggers | Regexes over completed lines, with batched callbacks | highlight `ERROR` in red | F5b |
+| Triggers | Regexes over completed lines, with batched callbacks; the config's own triggers, of no plugin, come first, in 1.7 ([Triggers](triggers.md)) | highlight `ERROR` in red | Later |
 
 ### UI slots
 
@@ -1568,7 +1568,7 @@ installed ──▶ resolved ──▶ consent ──▶ loaded ──▶ active
 | `progress` | The programs' progress (OSC 9;4), in the `window-strip` slot; the tab shows it with `tabs` | F3 |
 | `command-header` | The command whose output the view shows, at the pane's top, a pill of its line on a hairline across the pane, in an overlay of the pane's top, over OSC 133's marks, as iTerm2's | F3 |
 | `copy-mode` | The keyboard's selection over the screen and the scrollback, as tmux's and vim's | F3 |
-| `tmux-cc`, `triggers`, `profiles`, `broadcast` | iTerm2 power features | F5b |
+| `tmux-cc`, `profiles` | iTerm2 power features; the broadcast, since 1.5, and the triggers, of 1.7, are Lokyr's own, of no plugin | F5b |
 | `images` | Inline images | F5c |
 
 **Rules** (details in [ARCHITECTURE.md](ARCHITECTURE.md#dependency-rules)):

@@ -71,8 +71,8 @@ Lokyr is built in phases, each with exit criteria that are measured, not assumed
 | F4 | Third-party plugins in Luau, Sleip and its registry | ✔ |
 | F3b | The settings window, then themes made in the app and the Keys page | ✔ |
 | F5a | As 1.3 and 1.4: the programs' and agents' status of OSC 7501, a click at the prompt, the tabs' groups, hints; blocks of commands, smooth scrolling | ✔ |
-| F5b | As 1.5 to 1.7: the scrollback restored, named sessions and layouts, broadcast, floating panes and popups; Shortcuts, AppleScript and the search's filter; tmux -CC, triggers and profiles | 1.5, 1.6 ✔ |
-| F5c | As 1.8: all of kitty's graphics and sixel, the cursor's trail, drag and drop | |
+| F5b | As 1.5 to 1.8: the scrollback restored, named sessions and layouts, broadcast, floating panes and popups; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; tmux -CC and profiles | 1.5, 1.6 ✔ |
+| F5c | As 1.9: all of kitty's graphics and sixel, the cursor's trail, drag and drop | |
 | F6 | Plugin API 1.0 and hardening | |
 | F7 | After 1.0: Linux, a mux daemon, Windows | |
 

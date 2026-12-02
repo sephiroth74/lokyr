@@ -216,13 +216,15 @@ Of no version, planned for 1.4 before: `ssh` in your shell installing Lokyr's te
 - **Releases**: each made by the CI as its branch merges into `main`, which tags it there, of a release's pull request that drafts it, of the maintainer's approvals ([Releasing](releasing.md)).
 
 **1.7, triggers and the panes as cards**:
-- **Triggers**: patterns of the output that highlight, notify, mark or run a command, off unless configured, and a trigger made of the selection from the context menu ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)).
-- **The panes as cards**: each pane of a tab of more than one a card of rounded corners and a thin border, the window's background between them; its header of the program's icon, the pane's title and its folder, and the pane's actions as buttons on the pane that has the keyboard, which stands out; floating panes alike; the look of before kept as an option.
+- **Triggers**: patterns of the programs' output, each a regular expression and an action, that highlight the text, tell the line in a notification, mark it in the gutter or run a command; matched as each line ends, on a thread of the session's own, of no cost until one is configured; written in the config's `[triggers]` or in the settings window's Triggers section; a full-screen program's screen not matched ([Triggers](triggers.md)).
+- **The panes as cards**: each pane of a tab of more than one a card of rounded corners and a thin border, a gap of the window's background between them, which a drag moves to resize them; its header of the program's icon, of programs, languages and AI agents, the pane's title and its folder, and the pane's actions as buttons on the card that has the keyboard, which stands out; floating panes and popups alike; the look of before kept as `[plugins.splits] look = "plain"` ([Windows and tabs](windows-and-tabs.md#split-a-tab-into-cards)).
+- **Blocks and the settings**: whether a running command's prompt rows stay pinned over what it draws, Blocks' `header-while-running`; a setting dimmed while another's value leaves it of no effect, with a note of the value that it applies with; the settings window's text a step larger.
+- **The plugin API 0.1.9**: the panes' look, a pane's title of its parts, the programs' icons of the headers, and whether a running command's prompt rows stay pinned.
 
 **1.8, tmux and iTerm2's power features**:
 - **tmux -CC**: tmux windows and panes become native tabs and splits, of tmux 3.2 or later, local or over ssh. Lokyr's actions on tabs and splits act on tmux, and tmux's own show in Lokyr; detached as the window closes or Lokyr quits, and a local session attached again at the next start.
-- **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, and a tab's or a pane's colors.
-- **The context menu**: locked panes, annotations and snippets ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)), the broadcast's items having come in 1.5 and a trigger of the selection in 1.7.
+- **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.
+- **The context menu**: a read-only pane, annotations and snippets ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)), the broadcast's items having come in 1.5; a trigger is written in the settings window since 1.7, rather than made of the selection.
 - **A password typed**: a lock shown at the cursor while the input is protected, as a password is typed at a prompt.
 - **Encodings**: the encodings other than UTF-8, per profile, as a conversion in the session ([VT-CORE](VT-CORE.md#session-session)).
 
