@@ -16,7 +16,7 @@ mod programs;
 
 pub use programs::{
     AGENT_ICON, LONGEST_PROGRAM_NAME, MOST_PROGRAM_ICONS, PROGRAM_ICONS, TERMINAL_ICON,
-    check_program_icons, program_icon,
+    check_program_icons, own_program_icon, program_icon,
 };
 
 /// A window, by the host's id, which no other window, tab or pane of the

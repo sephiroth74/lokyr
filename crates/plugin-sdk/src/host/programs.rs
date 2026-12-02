@@ -157,8 +157,7 @@ pub fn program_icon<'a>(
     program: Option<&str>,
     agent: Option<&str>,
 ) -> &'a str {
-    let own = |name: &str| names(name).find_map(|name| own.get(&name).map(String::as_str));
-    if let Some(icon) = agent.and_then(own).or_else(|| program.and_then(own)) {
+    if let Some(icon) = own_program_icon(own, program, agent) {
         return icon;
     }
     let built_in = |name: &str| names(name).find_map(|name| built_in(&name));
@@ -166,6 +165,19 @@ pub fn program_icon<'a>(
         return built_in(agent).unwrap_or(AGENT_ICON);
     }
     program.and_then(built_in).unwrap_or(TERMINAL_ICON)
+}
+
+/// The icon of `own`, the icons of programs by their names in lowercase,
+/// of a pane whose program is `program`, where an AI agent of its name,
+/// `agent`, runs or not: of the agent's name, or else of the program's;
+/// none where `own` names neither, as [`program_icon`] finds it first.
+pub fn own_program_icon<'a>(
+    own: &'a BTreeMap<String, String>,
+    program: Option<&str>,
+    agent: Option<&str>,
+) -> Option<&'a str> {
+    let own = |name: &str| names(name).find_map(|name| own.get(&name).map(String::as_str));
+    agent.and_then(own).or_else(|| program.and_then(own))
 }
 
 /// Whether `icons`, a plugin's icons of programs, the host takes:

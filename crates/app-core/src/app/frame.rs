@@ -1598,12 +1598,10 @@ impl<B: Backend> App<B> {
         // Where the floating panes start, under which the views of the
         // panes of the splits go.
         let floating_at = items.len();
-        // The plugins' own icons of programs, over the built-in ones, of
-        // the floating cards' headers, where they show as cards.
-        let program_icons = (self.plugins.pane_look()
-            == lokyr_kernel::plugins::host::PaneLook::Cards
-            && !state.floating_rooms.is_empty())
-        .then(|| self.plugins.program_icons());
+        // The floating panes show as cards, of the plugins' own icons of
+        // programs over the built-in ones.
+        let floating_as_cards =
+            self.plugins.pane_look() == lokyr_kernel::plugins::host::PaneLook::Cards;
         for &(floating, room) in &state.floating_rooms {
             let Some(at) = floating_drawn
                 .iter()
@@ -1618,17 +1616,15 @@ impl<B: Backend> App<B> {
             };
             let fill = shown.snapshot().colors().background;
             let hovers = state.floating_close_hover == Some(floating);
-            if let Some(program_icons) = program_icons.as_ref() {
+            if floating_as_cards {
                 // A card that floats, of a card's header of its program's
-                // icon, its title and its folder.
-                let label = shown.label();
-                let agent = shown.agent().map(|agent| agent.name().to_owned());
-                let icon = lokyr_kernel::plugins::host::program_icon(
-                    program_icons,
+                // icon, its title and its folder, of the label that the
+                // workspace kept, of no look at the processes a frame.
+                let label = shown.kept_label();
+                let icon = self.plugins.program_icon(
                     label.program.as_deref(),
-                    agent.as_deref(),
-                )
-                .to_owned();
+                    shown.agent().map(lokyr_kernel::workspace::Agent::name),
+                );
                 let title = label
                     .title
                     .clone()

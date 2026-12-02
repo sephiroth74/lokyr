@@ -1450,6 +1450,13 @@ impl Pane {
         }
     }
 
+    /// Its title of its parts as [`Workspace::look_at_headers`] looked at it
+    /// last, as [`Pane::label`] gives it: none of its parts before the
+    /// first look, a look of the processes of no frame's.
+    pub fn kept_label(&self) -> &lokyr_plugin_sdk::host::PaneLabel {
+        &self.label
+    }
+
     /// Whether its shell marks its commands' starts, of OSC 133, as a shell
     /// of its integration does, once it marked one.
     pub fn tells_commands(&self) -> bool {
