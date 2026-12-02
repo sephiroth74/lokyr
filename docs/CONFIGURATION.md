@@ -1434,7 +1434,7 @@ Whether the Dock's icon counts the agents that wait for you, in every window, in
 | `true`, `false` | `true` |
 
 - The badge goes once none waits.
-- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · not released yet.
+- The triggers' notifications that came while Lokyr was behind count there too, whatever this key, until you come back to Lokyr · Since 1.7.
 - It applies as you save the file.
 
 ## `[sessions]`
@@ -1854,7 +1854,7 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 
 ## `[triggers.<name>]`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Patterns of the programs' output that Lokyr looks for in each line as it completes, each a table of a name of your choice, `[triggers.<name>]`, of a regex, `pattern`, and of what a match does, `action`.
 
@@ -1875,7 +1875,7 @@ action = "highlight"
 
 ### `pattern`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 The regex that each line of the programs' output is matched against, as it completes.
 
@@ -1890,7 +1890,7 @@ The regex that each line of the programs' output is matched against, as it compl
 
 ### `action`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 What a match does.
 
@@ -1905,7 +1905,7 @@ What a match does.
 
 ### `case`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Whether case counts in the pattern.
 
@@ -1917,7 +1917,7 @@ Whether case counts in the pattern.
 
 ### `enabled`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Whether the trigger matches.
 
@@ -1929,7 +1929,7 @@ Whether the trigger matches.
 
 ### `color`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Of `action = "highlight"`: the color that the match's text shows under.
 
@@ -1941,7 +1941,7 @@ Of `action = "highlight"`: the color that the match's text shows under.
 
 ### `title`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Of `action = "notify"`: the notification's title, its text the matched line.
 
@@ -1953,7 +1953,7 @@ Of `action = "notify"`: the notification's title, its text the matched line.
 
 ### `command`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Of `action = "command"`: the command that a match runs, as a key bound to it would, of its `args`.
 
@@ -1967,7 +1967,7 @@ Of `action = "command"`: the command that a match runs, as a key bound to it wou
 
 ### `args`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 Of `action = "command"`: the command's arguments, as a key's binding has them.
 
@@ -2145,7 +2145,7 @@ The panes of the built-in plugin `lokyr/splits`: how the panes of a tab of more 
 
 ### `look`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 How the panes of a tab of more than one show.
 
@@ -2161,7 +2161,7 @@ How the panes of a tab of more than one show.
 
 ### `icons`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 <sub>Applies when `look` is `"cards"`</sub>
 
@@ -2493,7 +2493,7 @@ How the header of the block whose output the pane's top shows looks.
 
 ### `header-while-running`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.7</sub>
 
 <sub>Applies when `header` is `"rows"`</sub>
 

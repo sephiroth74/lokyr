@@ -20,7 +20,7 @@ Press ⌘T: the tab bar shows two tabs, the new one in front. Press ⌘1 to show
 - **Your windows**, opened again as Lokyr starts, with their tabs and splits, when you turn it on.
 - **Sessions**, groups of windows that you switch between, the others hidden with their programs running. · Since 1.5
 - **Input broadcast** to every pane of a tab or a window, such as the same command on several servers. · Since 1.5
-- **[Panes as cards](plugins/splits.md#the-panes)**: each pane of a split tab a card of rounded corners, with its program's icon, its title and its folder at the top, and the buttons of the pane with the keyboard. · not released yet
+- **[Panes as cards](plugins/splits.md#the-panes)**: each pane of a split tab a card of rounded corners, with its program's icon, its title and its folder at the top, and the buttons of the pane with the keyboard. · Since 1.7
 - **[Floating panes](floating-panes.md)** over a tab's splits, such as a scratch shell you show and hide with a key. · Since 1.5
 - **[Popups](floating-panes.md#run-a-command-in-a-popup)**: a key of your own runs a command, such as `lazygit` or `fzf`, in a floating pane that closes as the command ends. · Since 1.5
 - **A window that floats** above other apps, or one that you see through.
@@ -218,9 +218,9 @@ style = "seamless"
 
 ## Split a tab into cards
 
-Press ⌘D, or choose Shell › Split › Split Right, to split the pane in two: each pane of the tab shows as a card of rounded corners, and the gap between two cards is the divider that you drag. A card's header shows its program's icon, such as Rust's while `cargo` runs or Claude's while Claude Code does, its title and its folder, such as `~/…/lokyr`. The card with the keyboard stands out, with buttons that split it right or down, zoom it, list its other actions and close it. A click on another card's header gives it the keyboard. · not released yet
+Press ⌘D, or choose Shell › Split › Split Right, to split the pane in two: each pane of the tab shows as a card of rounded corners, and the gap between two cards is the divider that you drag. A card's header shows its program's icon, such as Rust's while `cargo` runs or Claude's while Claude Code does, its title and its folder, such as `~/…/lokyr`. The card with the keyboard stands out, with buttons that split it right or down, zoom it, list its other actions and close it. A click on another card's header gives it the keyboard. · Since 1.7
 
-[`[plugins.splits] look = "plain"`](CONFIGURATION.md#look) shows the panes edge to edge, as before, and [`icons`](CONFIGURATION.md#icons) gives programs icons of your own. [The `splits` plugin](plugins/splits.md) covers both. · not released yet
+[`[plugins.splits] look = "plain"`](CONFIGURATION.md#look) shows the panes edge to edge, as before, and [`icons`](CONFIGURATION.md#icons) gives programs icons of your own. [The `splits` plugin](plugins/splits.md) covers both. · Since 1.7
 
 **Try it**: press ⌘D and run `top` in the new pane: its card's header shows a monitor's pulse and the program's title. Click the other card's header to give it the keyboard.
 
@@ -228,7 +228,7 @@ Press ⌘D, or choose Shell › Split › Split Right, to split the pane in two:
 
 Choose Shell › New Floating Pane, or press ⇧⌥⌘F, to open a pane that floats over the tab's splits, in a box with its title at the top; drag its title to move it and its edges to resize it. Shell › Show or Hide Floating Panes, ⌥⌘F, hides the tab's floating panes together and shows them again. A popup is a floating pane in the middle of the tab that runs a command of your keys, such as `lazygit`, and closes when it ends. [Floating panes and popups](floating-panes.md) covers them. · Since 1.5
 
-A floating pane shows as a card too, with the same header as a split pane's card and a × that closes it. · not released yet
+A floating pane shows as a card too, with the same header as a split pane's card and a × that closes it. · Since 1.7
 
 **Try it**: press ⇧⌥⌘F and run `top`. Press ⌥⌘F to hide it and ⌥⌘F again to see it still running.
 

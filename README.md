@@ -34,7 +34,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.6.2 is out**, of 1.6.0's Shortcuts and AppleScript, the find bar's filter and a search of every tab, and of fixes: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.7.0 is out**, of triggers that act on your programs' output and a split tab's panes as cards: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">
@@ -71,7 +71,7 @@ Lokyr is built in phases, each with exit criteria that are measured, not assumed
 | F4 | Third-party plugins in Luau, Sleip and its registry | ✔ |
 | F3b | The settings window, then themes made in the app and the Keys page | ✔ |
 | F5a | As 1.3 and 1.4: the programs' and agents' status of OSC 7501, a click at the prompt, the tabs' groups, hints; blocks of commands, smooth scrolling | ✔ |
-| F5b | As 1.5 to 1.8: the scrollback restored, named sessions and layouts, broadcast, floating panes and popups; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; tmux -CC and profiles | 1.5, 1.6 ✔ |
+| F5b | As 1.5 to 1.8: the scrollback restored, named sessions and layouts, broadcast, floating panes and popups; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; tmux -CC and profiles | 1.5, 1.6, 1.7 ✔ |
 | F5c | As 1.9: all of kitty's graphics and sixel, the cursor's trail, drag and drop | |
 | F6 | Plugin API 1.0 and hardening | |
 | F7 | After 1.0: Linux, a mux daemon, Windows | |
