@@ -11,6 +11,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Added
 
 - Triggers: a table of your config's `[triggers]` section, `[triggers.<name>]`, of a regular expression and an action, matched against each line of the programs' output as it completes, highlights the text that matches, tells the line in a notification, which bounces the Dock's icon and counts on its badge while Lokyr is behind, marks it in the gutter, where ⌘↑ and ⌘↓ stop, or runs a command while its pane has the keyboard; the settings window's Triggers section edits them too. A trigger that is wrong is ignored alone, of a notice at its line; one whose command keeps matching its own output pauses until you save the config again.
+- Split panes show as cards: each pane of a split tab is a card with rounded corners, with a darker gap between the cards that you drag to resize them. The card with the keyboard stands out, with a brighter edge and a shadow, and the others fade toward the gap. A click anywhere in a card, its padding too, gives it the keyboard. A tab of one pane and a zoomed pane fill the window, as before.
+- Each card has a header with its program's icon, such as Rust's while `cargo` runs or Claude's while Claude Code does, its title and its folder. The card with the keyboard has buttons that split it right or down, zoom it and close it, and More for its other actions. `[plugins.splits] icons` gives programs icons of your own.
+- Floating panes and popups show as cards too, with the same header and a × that closes them.
+- `[plugins.splits] look = "plain"` shows the panes edge to edge, and floating panes in their box, as before. The theme's `pane.gap`, `pane.card.border`, `pane.card.focus`, `pane.card.outline` and `pane.card.bg.inactive` color the cards, and the Theme Editor's window preview shows a split as cards.
 - Blocks' `header-while-running` chooses whether a block's prompt rows stay pinned at the pane's top while its command runs: as its output scrolls but not over what it draws at the top of the screen, the default; always, over what a pager draws too; or never, until the command ends.
 
 ### Changed
@@ -21,6 +25,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- A popup's title, and its window's, name the program that its command runs, such as `lazygit`, and its folder, rather than `login`.
 - The Dock's badge, of the agents that wait, shows: Lokyr asks for the permission of the Dock's badges with that of its notifications, which System Settings › Notifications › Lokyr turns on or off as Badge application icon.
 - Blocks no longer pins a running command's prompt rows over a pager that prints its page line by line, such as `less -X` or `git log`, at the bottom of the pane: they go as the pager reads your keys, as they do over a program that draws at the top of the screen.
 

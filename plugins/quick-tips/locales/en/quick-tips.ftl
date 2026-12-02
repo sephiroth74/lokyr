@@ -16,7 +16,9 @@ tip-search = Press { $keys } to find text in the pane, its scrollback with it.
 tip-find-all = Press { $keys } to search every tab's panes at once, and go to the match that you choose.
 tip-search-filter = In the find bar, the filter toggle shows only the lines that match, new output's too as it comes.
 tip-triggers = Add a [triggers.<name>] table to your config, with a pattern and an action, to highlight, notify or mark each line of output that matches it, such as a build's errors.
-tip-split = Press { $keys } to split the pane; drag the divider to resize it, double-click it to even the halves.
+tip-split = Press { $keys } to split the pane; drag the gap between the two cards to resize them, double-click it to even the halves.
+tip-pane-cards = Each pane of a split tab is a card whose header shows its program's icon, its title and its folder; give a program an icon of your own with [plugins.splits.icons], such as lazydocker = "docker".
+tip-card-buttons = The card with the keyboard has buttons in its header: split it right or down, zoom it, close it, or open More for its other actions, such as Float Pane.
 tip-prompts = Press { $keys } to jump back to the previous command's prompt.
 tip-copy-mode = Press { $keys } for copy mode: vi's keys move and select, without the mouse.
 tip-zoom = Press { $keys } to zoom the pane to the whole tab, and again to put it back.

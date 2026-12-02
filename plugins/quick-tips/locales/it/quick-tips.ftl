@@ -12,7 +12,9 @@ tip-search = Premi { $keys } per cercare un testo nel pannello, anche nello scro
 tip-find-all = Premi { $keys } per cercare in tutte le schede insieme, e andare al risultato che scegli.
 tip-search-filter = Nella barra di ricerca, il filtro mostra solo le righe trovate, anche quelle del nuovo output mentre arriva.
 tip-triggers = Aggiungi al config una tabella [triggers.<nome>], con un pattern e un'azione, per evidenziare, notificare o segnare ogni riga di output che vi corrisponde, come gli errori di una build.
-tip-split = Premi { $keys } per dividere il pannello; trascina il divisore per ridimensionarlo, fai doppio clic per pareggiare le metà.
+tip-split = Premi { $keys } per dividere il pannello; trascina lo spazio tra le due card per ridimensionarle, fai doppio clic per pareggiare le metà.
+tip-pane-cards = Ogni pannello di un tab diviso è una card, e la sua intestazione mostra l'icona del programma, il titolo e la cartella; dai a un programma un'icona tua con [plugins.splits.icons], come lazydocker = "docker".
+tip-card-buttons = La card che ha la tastiera ha dei pulsanti nell'intestazione: dividila a destra o in basso, ingrandiscila, chiudila, o apri Altro per le altre azioni, come Rendi flottante il pannello.
 tip-switch-tab = Premi { $keys } per tornare al tab che hai usato prima. Tieni premuto Control e premi di nuovo Tab per andare più indietro.
 tip-reopen-tab = Hai chiuso un tab per sbaglio? Premi subito { $keys } per riaverlo com'era, scrollback compreso.
 tip-next-agent = Premi { $keys } per andare al prossimo agente AI che ti aspetta, in qualsiasi finestra.

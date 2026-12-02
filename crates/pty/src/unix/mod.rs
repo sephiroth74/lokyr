@@ -40,6 +40,9 @@ pub struct Pty {
     /// it.
     child: Option<Child>,
     pid: u32,
+    /// Whether its first process starts the user's shell rather than being
+    /// the program itself: a login shell's, as `login` runs it on macOS.
+    login: bool,
     tty: PathBuf,
 }
 
@@ -129,6 +132,10 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         _closing: closing,
         pid: child.id(),
         child: Some(child),
+        login: matches!(
+            options.program,
+            Program::LoginShell | Program::LoginCommand { .. }
+        ),
         tty,
     })
 }
@@ -250,11 +257,27 @@ impl Pty {
     }
 
     /// The name of the program in the terminal's foreground, as `vim`: the
-    /// file name of the executable of its process group's first process;
-    /// none without a group, or when that process has ended or cannot be
-    /// looked at, as another user's.
+    /// file name of the executable of [`Pty::foreground_process`]; none
+    /// without a group, or when that process has ended or cannot be looked
+    /// at, as another user's.
     pub fn foreground_program(&self) -> Option<String> {
-        program_name(self.foreground_process_group()?)
+        program_name(self.foreground_process()?)
+    }
+
+    /// The process of the program in the terminal's foreground: its process
+    /// group's first process; or, where that is the terminal's first
+    /// process of a login shell's, as `login` that runs a command of a
+    /// shell of no job control, as a popup's, whose processes stay in its
+    /// group, the newest of the group's other processes that starts none of
+    /// them, the group's first where it has none, as a shell at its prompt.
+    /// A look at the terminal's processes in that case alone, some
+    /// microseconds.
+    fn foreground_process(&self) -> Option<u32> {
+        let group = self.foreground_process_group()?;
+        if group != self.pid || !self.login {
+            return Some(group);
+        }
+        Some(last_of_group(&terminal_processes(&self.tty), group).unwrap_or(group))
     }
 
     /// The names of the processes whose terminal this is, as the program's
@@ -277,10 +300,10 @@ impl Pty {
     }
 
     /// The working directory of the program in the terminal's foreground:
-    /// its process group's first process's, as a shell's at its prompt,
-    /// or a job's that it runs; none as [`Pty::foreground_program`] has none.
+    /// [`Pty::foreground_process`]'s, as a shell's at its prompt, or a
+    /// job's that it runs; none as [`Pty::foreground_program`] has none.
     pub fn foreground_directory(&self) -> Option<PathBuf> {
-        working_directory(self.foreground_process_group()?)
+        working_directory(self.foreground_process()?)
     }
 
     /// The working directory of the terminal's shell, as the system tells
@@ -507,6 +530,22 @@ struct Process {
     /// Its parent's id; 0 where it cannot be read, as another user's.
     parent: u32,
     name: String,
+}
+
+/// The newest of `processes` of the group `group` but its first process,
+/// `group` itself, that starts none of them: the program that a command of
+/// no job control runs last, as `lazygit` of `zsh -c lazygit`; none of a
+/// group of its first process alone.
+fn last_of_group(processes: &[Process], group: u32) -> Option<u32> {
+    let members: Vec<&Process> = processes
+        .iter()
+        .filter(|process| process.group == group && process.id != group)
+        .collect();
+    members
+        .iter()
+        .filter(|process| !members.iter().any(|other| other.parent == process.id))
+        .map(|process| process.id)
+        .max()
 }
 
 /// The shell of a terminal's `processes`, under its first process, `first`:
@@ -1546,6 +1585,30 @@ mod tests {
             shell_of(&[process(100, 0, 0), process(101, 100, 100)], 100),
             None
         );
+    }
+
+    #[test]
+    fn a_command_of_no_job_control_is_the_newest_of_its_group_that_starts_none() {
+        let process = |id, group, parent| Process {
+            id,
+            group,
+            parent,
+            name: String::new(),
+        };
+        // `login`'s group, as a popup's: its wrapper, the shell of no job
+        // control, and its command.
+        let processes = [
+            process(100, 0, 0),
+            process(101, 100, 100),
+            process(102, 100, 101),
+            process(103, 100, 102),
+        ];
+        assert_eq!(last_of_group(&processes, 100), Some(103));
+        // The shell that became its command.
+        assert_eq!(last_of_group(&processes[..3], 100), Some(102));
+        // A shell at its prompt, its jobs of groups of their own: none.
+        let processes = [process(100, 100, 1), process(101, 101, 100)];
+        assert_eq!(last_of_group(&processes, 100), None);
     }
 
     #[test]

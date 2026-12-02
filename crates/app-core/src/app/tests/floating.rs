@@ -525,8 +525,49 @@ fn a_floating_pane_s_gutter_marks_draw_over_its_box() {
 }
 
 #[test]
+fn a_floating_card_s_header_moves_it_and_its_close_button_closes_it() {
+    let (mut fake, mut app, window) = started_running(idle());
+    command(&mut fake, &mut app, NEW_FLOATING);
+    let floating = app.focused(window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let scale = fake.window(window).unwrap().size.scale;
+    let points = |pixels: i32| f64::from(pixels) / scale;
+    let (_, room) = app.windows[&window].floating_rooms[0];
+    // A card's header, of 4 and 26 points over its grid, its close button
+    // of 22 in its row's middle.
+    assert_eq!(room.header.height, (30.0 * scale).round() as u32);
+    assert_eq!(room.grid.y, room.outer.y + room.header.height as i32);
+    assert_eq!(room.close.height, (22.0 * scale).round() as u32);
+    // A press on its title moves it.
+    let title = Point {
+        x: points(room.grid.x) + 40.0,
+        y: points(room.outer.y) + 17.0,
+    };
+    fake.send(&mut app, window, click(true, title, Modifiers::NONE, 1));
+    assert!(matches!(
+        app.windows[&window].floating_drag,
+        Some(crate::window::FloatingDrag {
+            grab: crate::window::FloatingGrab::Move,
+            ..
+        })
+    ));
+    fake.send(&mut app, window, click(false, title, Modifiers::NONE, 1));
+    // A click on its close button's middle closes it.
+    let close = Point {
+        x: points(room.close.x) + f64::from(room.close.width) / scale / 2.0,
+        y: points(room.close.y) + f64::from(room.close.height) / scale / 2.0,
+    };
+    fake.send(&mut app, window, click(true, close, Modifiers::NONE, 1));
+    assert!(app.windows[&window].floating_drag.is_none());
+    fake.send(&mut app, window, click(false, close, Modifiers::NONE, 1));
+    assert!(app.workspace.pane(floating).is_none());
+}
+
+#[test]
 fn a_floating_pane_s_close_button_takes_its_top_from_the_edge_and_the_edge_the_rest() {
     let (mut fake, mut app, window) = started_running(idle());
+    // Of a plain box, whose button's top lies in its top edge's band.
+    super::panes::look_plain(&mut fake, &mut app, window, true);
     command(&mut fake, &mut app, NEW_FLOATING);
     let floating = app.focused(window).unwrap();
     fake.send(&mut app, window, WindowEvent::Frame);

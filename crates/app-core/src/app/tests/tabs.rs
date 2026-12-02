@@ -1076,6 +1076,88 @@ fn a_tab_of_splits_dropped_on_its_own_window_s_pane_goes_in_whole() {
 }
 
 #[test]
+fn a_tab_dragged_over_a_card_lights_the_half_of_its_whole_room_within_its_corners() {
+    let none = Modifiers::NONE;
+    let (mut fake, mut app, window) = three_tabs("unified", "top");
+    let ids = order(&app, window);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let goto = |fake: &mut Fake, app: &mut App, index: i64| {
+        let mut args = Args::new();
+        args.insert(
+            "index".to_owned(),
+            lokyr_kernel::commands::Value::Integer(index),
+        );
+        app.run(fake, "tabs.goto", args);
+    };
+    // The second tab split, side by side, then the first shown.
+    goto(&mut fake, &mut app, 2);
+    let mut right = Args::new();
+    right.insert(
+        "direction".to_owned(),
+        lokyr_kernel::commands::Value::String("right".to_owned()),
+    );
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.windows[&window].cards.len() == 2
+    });
+    goto(&mut fake, &mut app, 1);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.windows[&window].cards.is_empty()
+    });
+    // Out of its bar, the window shows the second tab, of two cards.
+    let first = middle_of(&fake, &app, window, &tab_key(ids[0]));
+    fake.send(&mut app, window, click(true, first, none, 1));
+    fake.send(&mut app, window, moved(Point { y: 300.0, ..first }, none));
+    settle(&mut fake, &mut app);
+    assert_eq!(active(&app, window), ids[1]);
+    let scale = fake.window(window).unwrap().size.scale;
+    let (pane, card) = app.windows[&window].cards[0];
+    // A point of the first card's padding at its left, past its grid: the
+    // left half of its whole room lights up.
+    let point = Point {
+        x: (f64::from(card.x) + scale) / scale,
+        y: (f64::from(card.y) + f64::from(card.height) / 2.0) / scale,
+    };
+    assert_eq!(app.pane_at(&fake, window, point), None);
+    assert_eq!(app.card_at(&fake, window, point), Some(pane));
+    fake.send(&mut app, window, moved(point, none));
+    let half = Rect {
+        width: card.width / 2,
+        ..card
+    };
+    assert_eq!(app.lit_half(window), Some(half));
+    // Drawn under the cards' corners, which cut it.
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let state = &app.windows[&window];
+    let surface = state.surface.as_ref().unwrap();
+    let last = surface.last.lock().unwrap();
+    let items = &last.as_ref().expect("a frame").items;
+    let lit = items
+        .iter()
+        .position(|item| matches!(item, Item::Rect { rect, .. } if *rect == half))
+        .expect("the lit half");
+    let corners = items
+        .iter()
+        .position(|item| {
+            matches!(item, Item::Shapes(shapes)
+                if shapes.iter().any(|shape| shape.mark == Some(lokyr_render_core::Mark::Corners)))
+        })
+        .expect("the cards' corners");
+    assert!(lit < corners, "{lit} {corners}");
+    drop(last);
+    // Escape puts the tab back.
+    for down in [true, false] {
+        fake.send(
+            &mut app,
+            window,
+            key_event(KeyCode::Escape, "\u{1b}", none, down),
+        );
+    }
+    fake.send(&mut app, window, click(false, point, none, 1));
+    assert_eq!(app.lit_half(window), None);
+}
+
+#[test]
 fn the_window_s_keys_show_at_its_titlebar_s_right_of_the_frame_s_own_titlebar() {
     use lokyr_platform_core::Titlebar;
     let (mut fake, mut app, window) = tabs_of("unified", "top", 1);

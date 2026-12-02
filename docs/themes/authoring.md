@@ -162,6 +162,11 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `separator` | The lines between groups | `text / 10%` |
 | `pane.divider` | The lines between split panes | `text / 16%` |
 | `pane.drop` | The half of a pane that a dragged tab lights | light `accent / 25%`, dark `accent / 30%` |
+| `pane.gap` | The window's background between the panes' cards and around them, in a tab of more than one pane · not released yet | light `mix(background, foreground, 7%)`, dark `mix(background, #000000, 50%)` |
+| `pane.card.border` | The rim along the inside of each pane's card, brighter along its top and bottom edges in the dark appearance · not released yet | light `text / 12%`, dark `text / 16%` |
+| `pane.card.focus` | The rim of the card of the pane that has the keyboard · not released yet | light `text / 24%`, dark `text / 34%` |
+| `pane.card.outline` | The line round each pane's card, outside it · not released yet | light `#000000 / 6%`, dark `#000000 / 50%` |
+| `pane.card.bg.inactive` | The background of the cards of the panes that have not the keyboard, toward the gap · not released yet | light `mix(background, pane.gap, 30%)`, dark `mix(background, pane.gap, 40%)` |
 | `broadcast.ring` | The ring round each pane that takes its window's broadcast of the typed input · Since 1.5 | `red` |
 | `shadow` | The shadows under panels | light `#000000 / 25%`, dark `#000000 / 50%` |
 | `panel.bg` | The panels' background: the find bar, the palette, the menus | light `mix(background, foreground, 4%)`, dark `mix(background, foreground, 6%)` |

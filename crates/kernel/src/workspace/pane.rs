@@ -254,8 +254,10 @@ pub struct Pane {
     /// before it told its end, as a build's Ctrl-C, leaves its last.
     program_gone: bool,
     /// The title that its header showed as the workspace last looked, of
-    /// [`Pane::header_title`], whose change tells `pane-changed`.
+    /// [`Pane::header_title`], and its label, of [`Pane::label`], whose
+    /// change tells `pane-changed`.
     pub(super) header: Option<String>,
+    pub(super) label: lokyr_plugin_sdk::host::PaneLabel,
     /// How many slices of output the session had parsed when the
     /// workspace last looked.
     slices: u64,
@@ -442,6 +444,7 @@ impl Pane {
             program_left: false,
             program_gone: false,
             header: None,
+            label: lokyr_plugin_sdk::host::PaneLabel::default(),
             selection_touched: AtomicBool::new(false),
             title: String::new(),
             tab_color: None,
@@ -1375,6 +1378,33 @@ impl Pane {
             &name,
             &self.foreground_program().unwrap_or_default(),
         ))
+    }
+
+    /// Its title of its parts, as a plugin that reads the processes reads
+    /// it: the name of the program in its foreground, the title that its
+    /// program gave it, and its folder, the one that its shell told last of
+    /// this machine, of OSC 7, the path that it named of no look at the
+    /// disk, or else the one that the system tells its program works in;
+    /// its home as `~`.
+    pub fn label(&self) -> lokyr_plugin_sdk::host::PaneLabel {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none());
+        let told = session.and_then(|session| {
+            let told = session.lock().working_directory().cloned()?;
+            lokyr_plugin_sdk::host::is_local_host(&told.host, &lokyr_pty::host_name())
+                .then_some(told.path)
+                .filter(|path| path.starts_with('/'))
+        });
+        let folder = told.or_else(|| {
+            self.working_directory()
+                .map(|path| path.to_string_lossy().into_owned())
+        });
+        let home = std::env::home_dir();
+        let home = home.as_deref().and_then(std::path::Path::to_str);
+        lokyr_plugin_sdk::host::PaneLabel {
+            program: self.foreground_program(),
+            title: (!self.title.is_empty()).then(|| self.title.clone()),
+            folder: folder.map(|folder| lokyr_plugin_sdk::host::folder_label(&folder, home)),
+        }
     }
 
     /// Whether its shell marks its commands' starts, of OSC 133, as a shell

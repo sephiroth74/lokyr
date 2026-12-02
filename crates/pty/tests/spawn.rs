@@ -260,6 +260,31 @@ fn the_login_shell_is_a_login_shell() {
 }
 
 #[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn a_login_command_s_program_is_its_command_s_and_not_login_s() {
+    // A command of the login shell of no job control, in `login`'s own
+    // group, as a popup's: the command's, and its folder.
+    let command = Program::LoginCommand {
+        command: "cd /tmp && sleep 30; true".into(),
+    };
+    let pty = spawn(&Options::new(command, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    while pty.foreground_program().as_deref() != Some("sleep") {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pty.foreground_program()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let folder = pty
+        .foreground_directory()
+        .and_then(|folder| folder.canonicalize().ok());
+    assert_eq!(folder, std::path::Path::new("/tmp").canonicalize().ok());
+}
+
+#[test]
 fn a_resize_reaches_the_program() {
     let script = r#"trap 'echo "winch $(stty size)"' WINCH; echo "ready $(stty size)"; while :; do sleep 0.05; done"#;
     let pty = spawn(&Options::new(sh(script), "xterm-256color")).unwrap();

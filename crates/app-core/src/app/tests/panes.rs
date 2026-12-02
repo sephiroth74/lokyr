@@ -549,35 +549,354 @@ fn top_share(app: &App, window: WindowId) -> f64 {
 }
 
 #[test]
-fn a_divider_draws_between_two_panes_and_its_grab_area_is_wider_than_its_line() {
-    let (fake, app, window, a, b) = two_panes(echoing("a"), &echoing("b"));
-    let state = &app.windows[&window];
-    let [divider] = &state.dividers[..] else {
-        panic!("one divider: {:?}", state.dividers);
-    };
-    assert_eq!(divider.direction, Direction::Horizontal);
-    assert!(divider.path.is_empty());
-    // Between the two panes' rooms, a point wide.
+fn a_divider_lies_in_the_cards_gap_or_between_plain_panes_and_its_grab_area_is_wider() {
+    let (mut fake, mut app, window, a, b) = two_panes(echoing("a"), &echoing("b"));
     let scale = fake.window(window).unwrap().size.scale;
-    let room = |pane| {
-        state
-            .views
-            .iter()
-            .find(|view| view.pane == pane)
-            .unwrap()
-            .rect
+    // The window's one divider between the two panes' rooms, of no padding,
+    // `points` wide, and its grab area, six points across at least, of a
+    // column's resize.
+    let check = |app: &App, points: f64| {
+        let state = &app.windows[&window];
+        let [divider] = &state.dividers[..] else {
+            panic!("one divider: {:?}", state.dividers);
+        };
+        assert_eq!(divider.direction, Direction::Horizontal);
+        assert!(divider.path.is_empty());
+        let room = |pane| {
+            state
+                .views
+                .iter()
+                .find(|view| view.pane == pane)
+                .unwrap()
+                .rect
+        };
+        let (left, right) = (room(a), room(b));
+        assert_eq!(divider.line.x, left.x + left.width as i32);
+        assert_eq!(divider.line.x + divider.line.width as i32, right.x);
+        assert_eq!(f64::from(divider.line.width), points * scale);
+        let area = crate::app::dividers::grab_area(divider, scale);
+        assert_eq!(area.shape, lokyr_platform_core::PointerShape::ResizeColumn);
+        assert_eq!(area.size.width, points.max(6.0));
+        assert_eq!(area.size.height, f64::from(divider.line.height) / scale);
+        let middle = (f64::from(divider.line.x) + f64::from(divider.line.width) / 2.0) / scale;
+        assert_eq!(area.origin.x + area.size.width / 2.0, middle);
     };
-    let (left, right) = (room(a), room(b));
-    assert_eq!(divider.line.x, left.x + left.width as i32);
-    assert_eq!(divider.line.x + divider.line.width as i32, right.x);
-    assert_eq!(f64::from(divider.line.width), scale);
-    // Its grab area, six points across, of a column's resize.
-    let area = crate::app::dividers::grab_area(divider, scale);
-    assert_eq!(area.shape, lokyr_platform_core::PointerShape::ResizeColumn);
-    assert_eq!(area.size.width, 6.0);
-    assert_eq!(area.size.height, f64::from(divider.line.height) / scale);
-    let middle = (f64::from(divider.line.x) + f64::from(divider.line.width) / 2.0) / scale;
-    assert_eq!(area.origin.x + area.size.width / 2.0, middle);
+    // Cards: the gap between them, six points.
+    check(&app, 6.0);
+    // Plain: a line of a point.
+    look_plain(&mut fake, &mut app, window, true);
+    check(&app, 1.0);
+}
+
+/// Has `app`'s panes show plain, as `[plugins.splits] look` asks, or as
+/// cards, and draws `window` again.
+pub(super) fn look_plain(fake: &mut Fake, app: &mut App, window: WindowId, plain: bool) {
+    use lokyr_kernel::plugins::host::PaneLook;
+    let look = if plain { "plain" } else { "cards" };
+    let mut config = app.config.clone();
+    config.plugins = Config::parse(
+        &format!("[plugins.splits]\nlook = \"{look}\"\n"),
+        std::path::Path::new("config.toml"),
+    )
+    .unwrap()
+    .plugins;
+    app.apply(fake, config);
+    let wanted = if plain {
+        PaneLook::Plain
+    } else {
+        PaneLook::Cards
+    };
+    run_until(fake, app, |_, app| app.plugins.pane_look() == wanted);
+    fake.send(app, window, WindowEvent::Frame);
+    assert_eq!(app.shows_cards(window), !plain);
+}
+
+/// Asserts that `window`'s panes show as cards, as many as its views: each
+/// round its pane's grid, of `padding` in pixels, the window's background
+/// of the theme's `pane.gap` round them, a gap of six points between two
+/// and between them and the edges of the room under the titlebar, and
+/// their boxes drawn first, of rounded corners, the one of the pane with
+/// the keyboard last, of its background and of the brighter rim, the
+/// others of the theme's inactive background.
+fn check_cards(fake: &Fake, app: &App, window: WindowId, padding: (u32, u32)) {
+    let size = fake.window(window).unwrap().size;
+    let gap = lokyr_ui_core::cards::gap(size.scale);
+    let state = &app.windows[&window];
+    let cards = &state.cards;
+    assert_eq!(cards.len(), state.views.len(), "{cards:?}");
+    // Each round its grid and its padding, its header between the card's
+    // top and its grid, of the header's height where it shows one.
+    let header = (26.0 * size.scale).round() as i32;
+    for (view, &(pane, room)) in state.views.iter().zip(cards) {
+        assert_eq!(view.pane, pane);
+        let grid = lokyr_ui_core::cards::room_of(view.rect, padding, 0);
+        let above = grid.y - room.y;
+        assert!(above == 0 || above == header, "{room:?} {grid:?}");
+        assert_eq!(
+            (room.x, room.width, room.y + room.height as i32),
+            (grid.x, grid.width, grid.y + grid.height as i32)
+        );
+    }
+    let at = |pixels: u32| i32::try_from(pixels).unwrap();
+    let (width, height, top) = (
+        at(size.pixels.width),
+        at(size.pixels.height),
+        at(size.bar_pixels()),
+    );
+    let right = |room: Rect| room.x + at(room.width);
+    let bottom = |room: Rect| room.y + at(room.height);
+    let rooms: Vec<Rect> = cards.iter().map(|&(_, room)| room).collect();
+    // The gap round them all.
+    assert_eq!(rooms.iter().map(|room| room.x).min(), Some(at(gap)));
+    assert_eq!(rooms.iter().map(|room| room.y).min(), Some(top + at(gap)));
+    assert_eq!(
+        rooms.iter().map(|&room| right(room)).max(),
+        Some(width - at(gap))
+    );
+    assert_eq!(
+        rooms.iter().map(|&room| bottom(room)).max(),
+        Some(height - at(gap))
+    );
+    // Each card's right edge at the room's, or a gap before another's left
+    // edge beside it, and its bottom edge alike; none over another.
+    let beside = |a: Rect, b: Rect| a.y < bottom(b) && b.y < bottom(a);
+    let below = |a: Rect, b: Rect| a.x < right(b) && b.x < right(a);
+    for &room in &rooms {
+        assert!(
+            right(room) == width - at(gap)
+                || rooms
+                    .iter()
+                    .any(|&other| beside(room, other) && other.x == right(room) + at(gap)),
+            "{room:?} of {rooms:?}"
+        );
+        assert!(
+            bottom(room) == height - at(gap)
+                || rooms
+                    .iter()
+                    .any(|&other| below(room, other) && other.y == bottom(room) + at(gap)),
+            "{room:?} of {rooms:?}"
+        );
+        for &other in rooms.iter().filter(|&&other| other != room) {
+            assert!(
+                !(beside(room, other) && below(room, other)),
+                "{room:?} {other:?}"
+            );
+        }
+    }
+    // Drawn: the gap's color under them, their boxes first.
+    let gap_color = state
+        .chrome_tokens
+        .as_ref()
+        .and_then(|(_, tokens)| tokens.get("pane.gap"))
+        .expect("the gap's color");
+    let surface = state.surface.as_ref().expect("a surface");
+    let last = surface.last.lock().unwrap();
+    let list = last.as_ref().expect("a frame");
+    assert_eq!(list.background, gap_color);
+    let Some(Item::Shapes(boxes)) = list.items.first() else {
+        panic!("the cards' boxes first: {:?}", list.items.first());
+    };
+    let radius = lokyr_ui_core::cards::radius(size.scale);
+    let focused = app.focused(window).unwrap();
+    let raised = cards
+        .iter()
+        .find(|&&(pane, _)| pane == focused)
+        .map(|&(_, room)| room)
+        .unwrap();
+    let mut order: Vec<Rect> = rooms
+        .iter()
+        .copied()
+        .filter(|&room| room != raised)
+        .collect();
+    order.push(raised);
+    assert_eq!(
+        boxes.iter().map(|shape| shape.rect).collect::<Vec<_>>(),
+        order
+    );
+    assert!(
+        boxes
+            .iter()
+            .all(|shape| (shape.radius - radius).abs() < f32::EPSILON)
+    );
+    let token = |name: &str| {
+        state
+            .chrome_tokens
+            .as_ref()
+            .and_then(|(_, tokens)| tokens.get(name))
+            .unwrap()
+    };
+    // The others' of the theme's inactive background where they show the
+    // theme's own, as a program may give its pane another.
+    let theme = app.variant(fake, window).colors.background;
+    let theme = lokyr_render_core::Color::from_rgb8(theme.r, theme.g, theme.b);
+    for &(pane, room) in cards {
+        let own = lokyr_ui_core::pane::background(app.workspace.pane(pane).unwrap().snapshot());
+        let fill = if room == raised || own != theme {
+            own
+        } else {
+            token("pane.card.bg.inactive")
+        };
+        let shape = boxes.iter().find(|shape| shape.rect == room).unwrap();
+        assert_eq!(shape.fill, fill, "{shape:?}");
+    }
+    let rims: Vec<&lokyr_render_core::Shape> = list
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Shapes(shapes) => Some(shapes),
+            _ => None,
+        })
+        .flatten()
+        .filter(|shape| matches!(shape.mark, Some(lokyr_render_core::Mark::Rim { .. })))
+        .collect();
+    assert_eq!(rims.len(), cards.len());
+    for rim in rims {
+        let color = if rim.rect == raised {
+            token("pane.card.focus")
+        } else {
+            token("pane.card.border")
+        };
+        assert_eq!(rim.border_color, color, "{rim:?}");
+    }
+}
+
+#[test]
+fn a_tab_of_two_three_and_four_panes_shows_them_as_cards_and_of_one_or_zoomed_edge_to_edge() {
+    let mut config = unpadded();
+    config.window.padding_x = 5.0.try_into().unwrap();
+    config.window.padding_y = 3.0.try_into().unwrap();
+    let (mut fake, mut app, window, a, b) =
+        two_panes_of(config.clone(), echoing("a"), &echoing("b"), true);
+    let scale = fake.window(window).unwrap().size.scale;
+    // A cast from a float saturates.
+    let padding = ((5.0 * scale).round() as u32, (3.0 * scale).round() as u32);
+    check_cards(&fake, &app, window, padding);
+    // A third below the second, then a fourth below the first: two over
+    // two.
+    let split = |fake: &mut Fake, app: &mut App, of: PaneId| {
+        let grid = app.pane(window).grid();
+        let pane = app.spawn_pane(
+            fake,
+            &echoing("c"),
+            &Environment::default(),
+            grid,
+            &lokyr_vt_core::terminal::Colors::default(),
+        );
+        app.workspace
+            .split(of, Direction::Vertical, pane, Side::Second)
+            .unwrap();
+        fake.send(app, window, WindowEvent::Frame);
+        settle(fake, app, window);
+    };
+    split(&mut fake, &mut app, b);
+    assert_eq!(app.windows[&window].cards.len(), 3);
+    check_cards(&fake, &app, window, padding);
+    split(&mut fake, &mut app, a);
+    assert_eq!(app.windows[&window].cards.len(), 4);
+    check_cards(&fake, &app, window, padding);
+    // The keyboard to the second pane, then to the first: each time its
+    // card raised, the other's sunk.
+    for to in [b, a] {
+        app.workspace.focus_pane(to);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(app.focused(window), Some(to));
+        check_cards(&fake, &app, window, padding);
+    }
+    // The first pane, of the theme's colors, without the keyboard: its card
+    // of the theme's inactive background.
+    app.workspace.focus_pane(b);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let state = &app.windows[&window];
+    let inactive = state
+        .chrome_tokens
+        .as_ref()
+        .and_then(|(_, tokens)| tokens.get("pane.card.bg.inactive"))
+        .unwrap();
+    let room = state.cards.iter().find(|&&(pane, _)| pane == a).unwrap().1;
+    let surface = state.surface.as_ref().unwrap();
+    let last = surface.last.lock().unwrap();
+    let Some(Item::Shapes(boxes)) = last.as_ref().unwrap().items.first() else {
+        panic!("the cards' boxes first");
+    };
+    let first = boxes.iter().find(|shape| shape.rect == room).unwrap();
+    assert_eq!(first.fill, inactive);
+    drop(last);
+    // A zoomed pane: edge to edge, of no card, the window's background its
+    // own.
+    let shown = app.windows[&window].window;
+    let tab = app.workspace.window(shown).unwrap().active_tab();
+    assert!(app.workspace.zoom(tab, Some(a)));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    // Of no header, as the plugin renders none of a zoomed pane.
+    let top = i32::try_from(fake.window(window).unwrap().size.bar_pixels() + padding.1).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !(app.windows[&window].views.len() == 1 && app.windows[&window].views[0].rect.y == top) {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            app.windows[&window].views
+        );
+        settle(&mut fake, &mut app, window);
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    let edge_to_edge = |fake: &Fake, app: &App| {
+        let state = &app.windows[&window];
+        assert!(state.cards.is_empty());
+        let [view] = &state.views[..] else {
+            panic!("one view: {:?}", state.views);
+        };
+        let size = fake.window(window).unwrap().size;
+        let at = |pixels: u32| i32::try_from(pixels).unwrap();
+        assert_eq!(view.rect.x, at(padding.0));
+        assert_eq!(view.rect.y, at(size.bar_pixels() + padding.1));
+        let background =
+            lokyr_ui_core::pane::background(app.workspace.pane(view.pane).unwrap().snapshot());
+        let surface = state.surface.as_ref().expect("a surface");
+        let last = surface.last.lock().unwrap();
+        assert_eq!(last.as_ref().expect("a frame").background, background);
+    };
+    edge_to_edge(&fake, &app);
+    assert!(app.workspace.zoom(tab, None));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    check_cards(&fake, &app, window, padding);
+    // A pane alone: edge to edge.
+    let mut fake = Fake::default();
+    let drawing = Drawing::new(lokyr_text_core::FontConfig::default()).unwrap();
+    let mut app = App::new(Some(drawing), config, None).with_program(echoing("a"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(crate::fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Frame);
+    edge_to_edge(&fake, &app);
+}
+
+#[test]
+fn a_press_in_a_card_s_padding_gives_its_pane_the_keyboard() {
+    let mut config = unpadded();
+    config.window.padding_x = 6.0.try_into().unwrap();
+    config.window.padding_y = 6.0.try_into().unwrap();
+    let (mut fake, mut app, window, a, b) = two_panes_of(config, echoing("a"), &echoing("b"), true);
+    let none = Modifiers::NONE;
+    let scale = fake.window(window).unwrap().size.scale;
+    let state = &app.windows[&window];
+    let card = state.cards.iter().find(|&&(pane, _)| pane == b).unwrap().1;
+    // In the second card's padding at its left, past its grid.
+    let point = Point {
+        x: (f64::from(card.x) + 2.0 * scale) / scale,
+        y: (f64::from(card.y) + f64::from(card.height) / 2.0) / scale,
+    };
+    assert_eq!(app.focused(window), Some(a));
+    assert_eq!(app.pane_at(&fake, window, point), None);
+    assert_eq!(app.card_at(&fake, window, point), Some(b));
+    fake.send(&mut app, window, click(true, point, none, 1));
+    fake.send(&mut app, window, click(false, point, none, 1));
+    assert_eq!(app.focused(window), Some(b));
+    // In the gap: none.
+    let gap = Point {
+        x: (f64::from(card.x) - scale) / scale,
+        ..point
+    };
+    assert_eq!(app.card_at(&fake, window, gap), None);
 }
 
 #[test]
@@ -589,11 +908,14 @@ fn a_divider_s_drag_moves_its_split_and_a_double_click_shares_it_in_half() {
     let start = divider_middle(&fake, &app, window);
     let before = top_share(&app, window);
     let held = |fake: &Fake| fake.window(window).unwrap().held_pointer;
-    // A point beside the line, within its grab area.
+    // A point beside the line's middle, within its grab area: in the gap
+    // between the two cards, of neither.
     let grabbed = Point {
         x: start.x + 2.0,
         ..start
     };
+    assert_eq!(app.pane_at(&fake, window, grabbed), None);
+    assert_eq!(app.card_at(&fake, window, grabbed), None);
     fake.send(&mut app, window, click(true, grabbed, none, 1));
     assert_eq!(held(&fake), Some(PointerShape::ResizeColumn));
     let further = Point {
@@ -841,30 +1163,28 @@ fn a_pane_whose_agent_waits_is_ringed_in_a_tab_of_several() {
         app.collect(&mut fake, &[b]);
         std::thread::sleep(Duration::from_millis(10));
     }
-    // Whether a pane's room has a thin side at its top.
-    let ringed = |app: &App, pane: PaneId| {
-        let state = &app.windows[&window];
-        let room = state
-            .views
-            .iter()
-            .find(|view| view.pane == pane)
-            .map(|view| view.rect)
-            .unwrap();
-        state
-            .shown
-            .as_ref()
-            .expect("a frame")
-            .items
-            .iter()
-            .any(|item| {
-                matches!(item, Item::Rect { rect, .. }
-                if (rect.x, rect.y, rect.width) == (room.x, room.y, room.width)
-                    && (1..=8).contains(&rect.height))
-            })
-    };
+    // Whether a pane's card has a ring along its edges, of its color.
+    let ringed =
+        |app: &App, pane: PaneId| ringed_cards(app, window, "progress.paused").contains(&pane);
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(ringed(&app, b));
     assert!(!ringed(&app, a));
+    // Plain: a ring of four sides round its room.
+    look_plain(&mut fake, &mut app, window, true);
+    let room = app.windows[&window]
+        .views
+        .iter()
+        .find(|view| view.pane == b)
+        .unwrap()
+        .rect;
+    let rings = rects_of(&app, window, "progress.paused");
+    assert_eq!(rings.len(), 4, "{rings:?}");
+    assert!(
+        rings
+            .iter()
+            .any(|rect| (rect.x, rect.y, rect.width) == (room.x, room.y, room.width))
+    );
+    look_plain(&mut fake, &mut app, window, false);
     // Answered: the ring goes.
     app.workspace.focus_pane(b);
     fake.send(&mut app, window, key());
@@ -1231,11 +1551,63 @@ fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::
         .collect()
 }
 
+/// The panes of `window`'s last frame whose cards have a ring along their
+/// edges, of the theme's `token`, wider than a card's border.
+fn ringed_cards(app: &App, window: WindowId, token: &str) -> Vec<PaneId> {
+    let state = &app.windows[&window];
+    let color = state
+        .chrome_tokens
+        .as_ref()
+        .and_then(|(_, tokens)| tokens.get(token))
+        .expect("the token's color");
+    let surface = state.surface.as_ref().expect("a surface");
+    let last = surface.last.lock().unwrap();
+    let shapes: Vec<lokyr_render_core::Shape> = last
+        .as_ref()
+        .expect("a frame")
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Shapes(shapes) => Some(shapes.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    state
+        .cards
+        .iter()
+        .filter(|(_, room)| {
+            shapes.iter().any(|shape| {
+                shape.rect == *room
+                    && shape.radius > 0.0
+                    && shape.border > 1.0
+                    && shape.border_color == color
+            })
+        })
+        .map(|&(pane, _)| pane)
+        .collect()
+}
+
 #[test]
 fn each_pane_that_takes_the_broadcast_shows_a_ring_of_its_color() {
     let (mut fake, mut app, window, a, b) =
         two_panes_of(unpadded(), echoing("a"), &echoing("b"), true);
     let shown = app.windows[&window].window;
+    // Cards: a ring along each card's rounded edges.
+    let frame = |fake: &mut Fake, app: &mut App| {
+        fake.send(app, window, WindowEvent::Frame);
+        ringed_cards(app, window, "broadcast.ring")
+    };
+    assert!(frame(&mut fake, &mut app).is_empty());
+    assert!(app.workspace.set_broadcast(shown, BroadcastTo::Tab));
+    assert_eq!(frame(&mut fake, &mut app), [a, b]);
+    assert!(app.workspace.set_pane_broadcast(b, true));
+    assert_eq!(frame(&mut fake, &mut app), [a]);
+    assert!(app.workspace.set_pane_broadcast(b, false));
+    assert!(app.workspace.set_broadcast(shown, BroadcastTo::Off));
+    assert!(frame(&mut fake, &mut app).is_empty());
+    // Plain: four sides round each pane's room.
+    look_plain(&mut fake, &mut app, window, true);
     let frame = |fake: &mut Fake, app: &mut App| {
         fake.send(app, window, WindowEvent::Frame);
         rects_of(app, window, "broadcast.ring")

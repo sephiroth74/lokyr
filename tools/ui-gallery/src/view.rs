@@ -1659,6 +1659,9 @@ mod tests {
                 .count()
         };
         assert_eq!(strip(&view), 0);
+        // From the page's top, which the find bar's scroll left above the
+        // view, so that the page's progresses show.
+        to_top(&mut view);
         let spin = middle(&mut view, "spin");
         click(&mut view, spin);
         assert_eq!(strip(&view), 1);
@@ -1666,6 +1669,14 @@ mod tests {
         let sweeps = view.sweeps(&tokens, Instant::now());
         assert!(sweeps.len() > 1);
         assert!(sweeps.iter().all(|sweep| sweep.rect.y >= 40), "{sweeps:?}");
+    }
+
+    /// Scrolls the page back to its top.
+    fn to_top(view: &mut View) {
+        let page = view.main.tree.by_key(&"page".into()).unwrap();
+        let scrolled = view.main.layout.scrolled(page);
+        view.main.layout.scroll_by(&view.main.tree, page, -scrolled);
+        view.lay_out(&mut Fixed, (ROOM.0, Some(ROOM.1)));
     }
 
     fn click(view: &mut View, at: (f32, f32)) {
@@ -2091,6 +2102,8 @@ mod tests {
         // The indeterminate bar's sweep shows, its section scrolled into
         // view; a menu over it leaves it out.
         let tokens = &Theme::builtin().light.tokens;
+        // From the page's top, which the note's scroll left above the view.
+        to_top(&mut view);
         middle(&mut view, "less");
         let before = view.sweeps(tokens, Instant::now());
         let sweep = *before

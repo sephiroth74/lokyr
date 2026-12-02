@@ -647,10 +647,41 @@ impl<B: Backend> App<B> {
             .map(|view| view.pane)
     }
 
+    /// The pane of `window` whose card is at `position`, in points from its
+    /// content's top left corner, past its grid, in its padding or its
+    /// header: none under a floating pane's box, nor in the gap.
+    pub(super) fn card_at(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> Option<PaneId> {
+        let scale = platform.window_size(window)?.scale;
+        let (x, y) = (position.x * scale, position.y * scale);
+        let state = self.windows.get(&window)?;
+        let within = |rect: &lokyr_render_core::Rect| {
+            let (left, top) = (f64::from(rect.x), f64::from(rect.y));
+            (left..left + f64::from(rect.width)).contains(&x)
+                && (top..top + f64::from(rect.height)).contains(&y)
+        };
+        if state
+            .floating_rooms
+            .iter()
+            .any(|(_, room)| within(&room.outer))
+        {
+            return None;
+        }
+        state
+            .cards
+            .iter()
+            .find(|(_, room)| within(room))
+            .map(|&(pane, _)| pane)
+    }
+
     /// The pane that the pointer's moves and the wheel at `position` go
     /// to: the one under it, or the one whose scroll bar is, in its room
-    /// past the pane's grid where the bars show always; over none, the one
-    /// with the keyboard.
+    /// past the pane's grid where the bars show always, or the one whose
+    /// card it is in; over none, the one with the keyboard.
     fn pane_under(
         &self,
         platform: &dyn Platform,
@@ -659,13 +690,17 @@ impl<B: Backend> App<B> {
     ) -> Option<PaneId> {
         self.pane_at(platform, window, position)
             .or_else(|| self.bar_pane_at(platform, window, position))
+            .or_else(|| self.card_at(platform, window, position))
             .or_else(|| self.focused(window))
     }
 
     /// Gives the keyboard to the pane of `window` at `position`, if another
     /// has it.
     fn follow_pointer(&mut self, platform: &mut dyn Platform, window: WindowId, position: Point) {
-        let Some(under) = self.pane_at(platform, window, position) else {
+        let Some(under) = self
+            .pane_at(platform, window, position)
+            .or_else(|| self.card_at(platform, window, position))
+        else {
             return;
         };
         let shown = self.windows.get(&window).map(|state| state.window);
@@ -745,7 +780,8 @@ impl<B: Backend> App<B> {
         if pressed && !holds && self.bar_button(platform, window, bar, (position, mods)) {
             return;
         }
-        // A press gives the pane under it the keyboard, then acts there;
+        // A press gives the pane under it the keyboard, or the pane of the
+        // card under it, in its padding or its header, then acts there;
         // while a program holds a button, its pane takes the others' presses
         // and releases, wherever they are.
         let holder = self
@@ -754,7 +790,9 @@ impl<B: Backend> App<B> {
             .and_then(|state| state.mouse.holder());
         if pressed
             && holder.is_none()
-            && let Some(under) = self.pane_at(platform, window, position)
+            && let Some(under) = self
+                .pane_at(platform, window, position)
+                .or_else(|| self.card_at(platform, window, position))
             && self.focused(window) != Some(under)
         {
             self.focus_pane(platform, window, under);

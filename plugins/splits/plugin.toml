@@ -9,6 +9,14 @@ description = "The panes' commands: split, focus by direction, next and previous
 process-read = true
 workspace-write = true
 pane-view = true
+# A card's More menu leaves its window's broadcast of the typed input, or
+# joins it again, of the app's commands, which take it.
+pty-write = true
+
+# The app's commands of a card's More menu: the pane floats, leaves its
+# window's broadcast or joins it again.
+[uses]
+commands = ["pane.float", "pane.leave-broadcast", "pane.join-broadcast"]
 
 [contributes]
 slots = ["pane-header"]

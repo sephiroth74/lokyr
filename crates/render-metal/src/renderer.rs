@@ -91,7 +91,9 @@ struct ShapeInstance {
     /// An arc's start and span, in turns, its thickness, and 1; or a check
     /// mark's thickness and 2; or the size of a pair of chevrons and 3, of a
     /// magnifying glass and 4, or of a search field's clear button and 5;
-    /// or 0 for a shape of none.
+    /// or 6 of a box's corners; or a rim's glow's reach, its share along
+    /// the sides, its width and 7; or 8 of a halo; or 0 for a shape of
+    /// none.
     arc: [f32; 4],
 }
 
@@ -1271,13 +1273,39 @@ fn shape_instances(shape: &Shape) -> impl Iterator<Item = (Blend, ShapeInstance)
             (None, Some(Mark::Chevrons(size))) => [0.0, 0.0, size.max(0.0), 3.0],
             (None, Some(Mark::Magnifier(size))) => [0.0, 0.0, size.max(0.0), 4.0],
             (None, Some(Mark::Clear(size))) => [0.0, 0.0, size.max(0.0), 5.0],
+            (None, Some(Mark::Corners)) => [0.0, 0.0, 0.0, 6.0],
+            (
+                None,
+                Some(Mark::Rim {
+                    width,
+                    sides,
+                    reach,
+                }),
+            ) => [reach.max(0.0), sides.clamp(0.0, 1.0), width.max(0.0), 7.0],
+            (None, Some(Mark::Halo(_))) => [0.0, 0.0, 0.0, 8.0],
             (None, None) => [0.0; 4],
         },
     };
-    // An arc and a mark cast no shadow.
+    // A halo past the outline, as far as its blur reaches.
+    let own = match (shape.arc, shape.mark) {
+        (None, Some(Mark::Halo(blur))) => {
+            let sigma = blur.max(0.0) / 2.0;
+            let reach = (3.0 * sigma).ceil() + 1.0;
+            ShapeInstance {
+                position: [rect.x as f32 - reach, rect.y as f32 - reach],
+                size: [size[0] + 2.0 * reach, size[1] + 2.0 * reach],
+                sigma,
+                ..own
+            }
+        }
+        _ => own,
+    };
+    // An arc and a mark cast no shadow; the corners alone of the marks take
+    // the place of what is under them.
+    let corners = shape.arc.is_none() && shape.mark == Some(Mark::Corners);
     let line = shape.arc.is_some() || shape.mark.is_some();
     let shadow = shadow.filter(|_| !line);
-    let knockout = shape.knockout && !line;
+    let knockout = shape.knockout && (!line || corners);
     let own: Vec<(Blend, ShapeInstance)> = if knockout {
         let fill = ShapeInstance {
             border: 0.0,
@@ -2200,6 +2228,105 @@ mod tests {
         assert!(near(pixel(43, 6)[3], 128));
         // Past it, the background.
         assert!(near(pixel(19, 10)[3], 128));
+    }
+
+    #[test]
+    fn a_box_s_corners_cover_what_drew_there_and_leave_its_inside() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        // A red square under the corners of a box of its size, of white
+        // over it and, beside it, of a translucent white in their place.
+        let red = Color::from_rgb8(255, 0, 0);
+        let white = Color::from_rgb8(255, 255, 255);
+        let corners = |x, fill, knockout| Shape {
+            radius: 4.0,
+            mark: Some(Mark::Corners),
+            knockout,
+            ..Shape::filled(rect(x, 2, 16, 16), fill)
+        };
+        let list = DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 255),
+            items: vec![
+                Item::Shapes(vec![
+                    Shape::filled(rect(2, 2, 16, 16), red),
+                    Shape::filled(rect(20, 2, 16, 16), red),
+                ]),
+                Item::Shapes(vec![
+                    corners(2, white, false),
+                    corners(20, white.with_alpha(0.5), true),
+                ]),
+            ],
+        };
+        let rows = drawn(&mut renderer, &list, 40, 20);
+        let pixel = |x: usize, y: usize| rows[y][x * 4..][..4].to_vec();
+        let near = |got: u8, wanted: u8| got.abs_diff(wanted) <= 2;
+        // Its corners' pixels white, its middle and its edges' middles the
+        // square's red, its outline's pixels between.
+        assert_eq!(pixel(2, 2)[..3], [255, 255, 255]);
+        assert_eq!(pixel(17, 17)[..3], [255, 255, 255]);
+        assert_eq!(pixel(10, 10)[..3], [255, 0, 0]);
+        assert_eq!(pixel(2, 10)[..3], [255, 0, 0]);
+        assert_eq!(pixel(10, 2)[..3], [255, 0, 0]);
+        let edge = pixel(3, 3);
+        assert!(edge[1] > 0 && edge[1] < 255, "{edge:?}");
+        // In their place: the corner half opaque of the white, the middle
+        // red still.
+        let corner = pixel(20, 2);
+        assert!(near(corner[3], 128) && near(corner[0], 128), "{corner:?}");
+        assert_eq!(pixel(28, 10), [255, 0, 0, 255]);
+        // Past the box, what was there.
+        assert_eq!(pixel(19, 10)[..3], [0, 0, 255]);
+    }
+
+    #[test]
+    fn a_rim_is_whole_along_the_top_and_bottom_and_a_halo_lies_outside_alone() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        let white = Color::from_rgb8(255, 255, 255);
+        // A rim of two pixels, a quarter of it along the sides, of no glow,
+        // over black; a halo of black round a box, over white beside it.
+        let rim = Shape {
+            radius: 4.0,
+            border_color: white,
+            mark: Some(Mark::Rim {
+                width: 2.0,
+                sides: 0.25,
+                reach: 0.0,
+            }),
+            ..Shape::filled(rect(2, 2, 36, 20), Color::CLEAR)
+        };
+        let halo = Shape {
+            mark: Some(Mark::Halo(4.0)),
+            ..Shape::filled(rect(60, 6, 16, 12), Color::BLACK)
+        };
+        let list = DisplayList {
+            frame: 1,
+            background: Color::BLACK,
+            items: vec![
+                Item::Shapes(vec![Shape::filled(rect(44, 0, 46, 24), white)]),
+                Item::Shapes(vec![rim, halo]),
+            ],
+        };
+        let rows = drawn(&mut renderer, &list, 90, 24);
+        let pixel = |x: usize, y: usize| rows[y][x * 4..][..4].to_vec();
+        let near = |got: u8, wanted: u8| got.abs_diff(wanted) <= 3;
+        // Along the top and bottom edges, whole; along the sides, a quarter;
+        // inside, nothing.
+        assert!(near(pixel(20, 2)[0], 255), "{:?}", pixel(20, 2));
+        assert!(near(pixel(20, 21)[0], 255), "{:?}", pixel(20, 21));
+        assert!(near(pixel(2, 12)[0], 64), "{:?}", pixel(2, 12));
+        assert!(near(pixel(37, 12)[0], 64), "{:?}", pixel(37, 12));
+        assert_eq!(pixel(20, 12)[..3], [0, 0, 0]);
+        // The halo: the box's inside as it was, darker right outside it,
+        // fading to nothing further.
+        assert_eq!(pixel(68, 12)[..3], [255, 255, 255]);
+        let close = pixel(59, 12)[0];
+        let further = pixel(55, 12)[0];
+        assert!(close < 200 && further > close, "{close} {further}");
+        assert!(near(pixel(46, 12)[0], 255), "{:?}", pixel(46, 12));
     }
 
     #[test]

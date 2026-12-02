@@ -80,7 +80,16 @@ pub(super) const PARTS: [(&str, &str, &[&str]); 14] = [
     (
         "panes",
         "part-panes",
-        &["pane.divider", "pane.drop", "broadcast.ring"],
+        &[
+            "pane.divider",
+            "pane.gap",
+            "pane.card.border",
+            "pane.card.focus",
+            "pane.card.outline",
+            "pane.card.bg.inactive",
+            "pane.drop",
+            "broadcast.ring",
+        ],
     ),
     (
         "panel",
@@ -531,19 +540,24 @@ fn scroll_bar() -> Node {
     })
 }
 
-/// The second pane of the window's preview, under the divider: its left
-/// half lit as a tab dragged over it would light it.
+/// The style of a pane's card in the window's preview: its room of
+/// rounded corners of `background`, of a border of `border`.
+fn card(background: &str, border: &str) -> Style {
+    Style {
+        background: Some(Token::from(background)),
+        border: Some(Border {
+            color: Token::from(border),
+            width: 1.0,
+        }),
+        radius: 10.0,
+        ..Style::default()
+    }
+}
+
+/// The second pane of the window's preview, a card of the inactive
+/// background under the first one: its left half lit as a tab dragged over
+/// it would light it.
 fn second_pane() -> Node {
-    let divider = Node::container(Vec::new())
-        .layout(Layout {
-            width: Length::Fraction(1.0),
-            height: Length::Points(1.0),
-            ..Layout::default()
-        })
-        .style(Style {
-            background: Some(Token::from("pane.divider")),
-            ..Style::default()
-        });
     let half = |background: &str| {
         Node::container(vec![small("$", "terminal.fg")])
             .layout(Layout {
@@ -555,25 +569,24 @@ fn second_pane() -> Node {
             })
             .style(Style {
                 background: Some(Token::from(background)),
+                radius: 6.0,
                 ..Style::default()
             })
     };
-    column(
-        vec![
-            divider,
-            Node::container(vec![half("pane.drop"), half("transparent")]).layout(Layout {
-                direction: Direction::Row,
-                width: Length::Fraction(1.0),
-                ..Layout::default()
-            }),
-        ],
-        0.0,
-    )
+    Node::container(vec![half("pane.drop"), half("transparent")])
+        .layout(Layout {
+            direction: Direction::Row,
+            width: Length::Fraction(1.0),
+            padding: Edges::all(4.0),
+            ..Layout::default()
+        })
+        .style(card("pane.card.bg.inactive", "pane.card.border"))
 }
 
-/// The window's preview, in a part of the theme `theme`: the tab bar, the
-/// terminal's specimen beside the scroll bar, and a second pane under the
-/// divider, of the terminal's background.
+/// The window's preview, in a part of the theme `theme`: the tab bar over
+/// two panes as cards, the gap's color round them, the first of the
+/// keyboard, the terminal's specimen beside the scroll bar, the second
+/// under it.
 fn window(theme: &str, built: &Built<'_>) -> Node {
     let terminal = built.part(
         "terminal",
@@ -582,8 +595,8 @@ fn window(theme: &str, built: &Built<'_>) -> Node {
             .key("editor-terminal")
             .label(built.word("part-terminal")),
     );
-    // The scroll bar at the window's right edge, whatever its width.
-    let panes = Node::container(vec![
+    // The scroll bar at the card's right edge, whatever its width.
+    let focused = Node::container(vec![
         terminal,
         room(),
         built.part("scrollbar", scroll_bar()),
@@ -592,32 +605,39 @@ fn window(theme: &str, built: &Built<'_>) -> Node {
         direction: Direction::Row,
         gap: 2.0,
         width: Length::Fraction(1.0),
+        padding: Edges::all(4.0),
+        ..Layout::default()
+    })
+    .style(card("terminal.bg", "pane.card.focus"));
+    let panes = Node::container(vec![focused, built.part("panes", second_pane())]).layout(Layout {
+        direction: Direction::Column,
+        gap: 6.0,
+        width: Length::Fraction(1.0),
+        padding: Edges {
+            top: 0.0,
+            right: 6.0,
+            bottom: 6.0,
+            left: 6.0,
+        },
         ..Layout::default()
     });
-    Node::themed(
-        theme,
-        vec![
-            built.part("tabs", tab_bar()),
-            panes,
-            built.part("panes", second_pane()),
-        ],
-    )
-    .key(WINDOW)
-    .layout(Layout {
-        direction: Direction::Column,
-        width: Length::Fraction(1.0),
-        ..Layout::default()
-    })
-    .style(Style {
-        background: Some(Token::from("terminal.bg")),
-        border: Some(Border {
-            color: Token::from("panel.border"),
-            width: 1.0,
-        }),
-        radius: 10.0,
-        clip: true,
-        ..Style::default()
-    })
+    Node::themed(theme, vec![built.part("tabs", tab_bar()), panes])
+        .key(WINDOW)
+        .layout(Layout {
+            direction: Direction::Column,
+            width: Length::Fraction(1.0),
+            ..Layout::default()
+        })
+        .style(Style {
+            background: Some(Token::from("pane.gap")),
+            border: Some(Border {
+                color: Token::from("panel.border"),
+                width: 1.0,
+            }),
+            radius: 10.0,
+            clip: true,
+            ..Style::default()
+        })
 }
 
 /// A field as the keyboard's focus and a selection show it, which no

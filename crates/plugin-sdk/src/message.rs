@@ -1098,6 +1098,16 @@ pub enum Request {
     /// backgrounds, while the plugin runs; the most that the plugins ask
     /// for.
     SetInactiveDim(f32),
+    /// Shows the panes of a tab of more than one as `look` says, while the
+    /// plugin runs: as cards unless a plugin asks for them plain.
+    SetPaneLook(crate::host::PaneLook),
+    /// Gives the host the plugin's own icons of programs, `program` to
+    /// `icon`, by the programs' names in lowercase, over the built-in ones,
+    /// [`PROGRAM_ICONS`](crate::host::PROGRAM_ICONS), for the headers of the
+    /// panes that it draws, a floating pane's, while the plugin runs: each
+    /// one of the host's icons, [`MOST_PROGRAM_ICONS`](crate::host::MOST_PROGRAM_ICONS)
+    /// at most; the last that it gives.
+    SetProgramIcons(BTreeMap<String, String>),
     /// Gives the keyboard to the pane of a tab that the pointer comes over,
     /// while the plugin runs, as any plugin asks it.
     SetFocusFollowsMouse(bool),
@@ -1284,6 +1294,10 @@ pub enum Request {
     /// a plugin of `process-read`, its folder and its program; none without
     /// either, as [`Response::Text`].
     PaneTitle(PaneId),
+    /// The title of a pane of its parts, as [`Response::PaneLabel`]: its
+    /// program's name, its program's own title and its folder, each none
+    /// where the host knows it not.
+    PaneLabel(PaneId),
     /// Swaps two panes of a tab's layout, each taking the other's room,
     /// their programs running on, the tab's keyboard staying with its pane.
     SwapPanes {
@@ -1523,6 +1537,7 @@ impl Request {
             Self::WorkingDirectory(_)
             | Self::Agents
             | Self::SessionFolders
+            | Self::PaneLabel(_)
             | Self::GitBranch { .. } => Some(Capability::ProcessRead),
             // The commands that the shell ran, as their marks tell them.
             Self::ShellCommands { .. }
@@ -1599,6 +1614,8 @@ impl Request {
             | Self::SetTabBarPlace(_)
             | Self::SetWindowTabBarPlace { .. }
             | Self::SetInactiveDim(_)
+            | Self::SetPaneLook(_)
+            | Self::SetProgramIcons(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
@@ -1711,6 +1728,7 @@ impl Request {
             | Self::Layout(_)
             | Self::PaneGrid(_)
             | Self::PaneTitle(_)
+            | Self::PaneLabel(_)
             | Self::Config
             | Self::State
             | Self::TabBarPlace
@@ -1785,6 +1803,8 @@ impl Request {
             | Self::SetTabBarPlace(_)
             | Self::SetWindowTabBarPlace { .. }
             | Self::SetInactiveDim(_)
+            | Self::SetPaneLook(_)
+            | Self::SetProgramIcons(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
@@ -1898,6 +1918,8 @@ pub enum Response {
     Agents(Vec<crate::host::AgentInfo>),
     /// The folders that the sessions' switcher lists.
     SessionFolders(crate::host::SessionFolders),
+    /// A pane's title of its parts.
+    PaneLabel(crate::host::PaneLabel),
     /// The plugins, built in and installed.
     Plugins(Vec<crate::host::PluginInfo>),
     /// The settings, of their sections and keys.
@@ -2504,6 +2526,8 @@ impl Request {
             | Self::SetStatusBarSide { .. }
             | Self::SetTabBarPlace { .. }
             | Self::SetInactiveDim { .. }
+            | Self::SetPaneLook { .. }
+            | Self::SetProgramIcons { .. }
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetBlockLooks { .. }
             | Self::SelectBlock { .. }
@@ -2539,6 +2563,7 @@ impl Request {
             Self::Now { .. } => "now",
             Self::Agents { .. } => "agents",
             Self::SessionFolders => "session-folders",
+            Self::PaneLabel { .. } => "pane-label",
             Self::Plugins { .. } => "plugins",
             Self::Settings { .. } => "settings",
             Self::ClipboardText { .. }
@@ -3010,6 +3035,31 @@ mod tests {
         // The reads of the workspace and the plugin's own UI take none.
         assert!(Request::Windows.capabilities().is_empty());
         assert!(Request::PaneTitle(pane).capabilities().is_empty());
+        // A pane's label of its parts, of `process-read`; the panes' look,
+        // of `pane-view`.
+        assert_eq!(
+            Request::PaneLabel(pane).capabilities(),
+            [Capability::ProcessRead]
+        );
+        let look = Request::SetPaneLook(crate::host::PaneLook::Plain);
+        assert_eq!(look.capabilities(), [Capability::PaneView]);
+        assert_eq!((look.effect(), look.answer()), (Effect::Write, "done"));
+        assert_eq!(Request::PaneLabel(pane).answer(), "pane-label");
+        assert_eq!(
+            serde_json::to_string(&look).unwrap(),
+            r#"{"set-pane-look":"plain"}"#
+        );
+        // The programs' icons of a plugin's own, of `pane-view`.
+        let icons = Request::SetProgramIcons(BTreeMap::from([(
+            "lazydocker".to_owned(),
+            "docker".to_owned(),
+        )]));
+        assert_eq!(icons.capabilities(), [Capability::PaneView]);
+        assert_eq!((icons.effect(), icons.answer()), (Effect::Write, "done"));
+        assert_eq!(
+            serde_json::to_string(&icons).unwrap(),
+            r#"{"set-program-icons":{"lazydocker":"docker"}}"#
+        );
         assert!(Request::Config.capabilities().is_empty());
         // The cells of a pane, of `terminal-read`; an image on the
         // clipboard, of `clipboard-write`; a save of none, as the user

@@ -1714,6 +1714,63 @@ fn a_pane_s_header_is_told_as_its_title_or_its_place_changes_and_not_of_the_same
 }
 
 #[test]
+fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_changes() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        r#"printf '\033]2;Build\007\033]7;file://localhost/tmp/one\007'; read line; "#,
+        r#"printf '\033]7;file://far.example/srv\007'; cd /; exec sleep 30"#,
+    )));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    let told = Change::PaneChanged {
+        pane: id.into(),
+        tab: tab.into(),
+    };
+    let label = |workspace: &Workspace| workspace.pane(id).unwrap().label();
+    // Its program's title, and the folder that its shell told, of this
+    // machine, as the path that it named.
+    let start = Instant::now();
+    loop {
+        let now = label(&workspace);
+        if now.title.as_deref() == Some("Build") && now.folder.as_deref() == Some("/tmp/one") {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{now:?}");
+        workspace.collect(&workspace.pane_ids(), Instant::now());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    workspace.look_at_headers(&[id]);
+    changes(&mut workspace);
+    // A folder of another host's: the one that the system tells, and the
+    // program in the foreground, told as they change though its header's
+    // title, its program's, stays.
+    workspace.pane(id).unwrap().text("\n");
+    let start = Instant::now();
+    let mut seen = Vec::new();
+    loop {
+        let now = label(&workspace);
+        if now.folder.as_deref() == Some("/") && now.program.as_deref() == Some("sleep") {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{now:?}");
+        workspace.collect(&workspace.pane_ids(), Instant::now());
+        workspace.look_at_headers(&[id]);
+        seen.extend(changes(&mut workspace));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    workspace.look_at_headers(&[id]);
+    seen.extend(changes(&mut workspace));
+    assert_eq!(
+        workspace.pane(id).unwrap().header_title(true).as_deref(),
+        Some("Build")
+    );
+    assert!(seen.contains(&told), "{seen:?}");
+    // Looked at again, the same, it tells nothing.
+    workspace.look_at_headers(&[id]);
+    assert!(!changes(&mut workspace).contains(&told));
+}
+
+#[test]
 fn a_program_s_progress_goes_as_it_leaves_the_foreground_however_it_ended() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane(
