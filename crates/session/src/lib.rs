@@ -36,6 +36,10 @@ const SLICE: usize = 64 * 1024;
 /// unmatched, as a flood of them would hold the lock.
 const ROWS_MATCHING: Duration = Duration::from_millis(4);
 
+/// The most batches of completed lines that wait for the triggers' thread,
+/// each a slice's lines at most: past them, a batch goes unmatched.
+const MATCHER_QUEUE: usize = 16;
+
 /// The most bytes that the writer writes at a time.
 const PASTE_CHUNK: usize = 4 * 1024;
 
@@ -215,6 +219,13 @@ struct Shared {
     /// The triggers' matches that wait for the main thread, as their lines
     /// completed, [`MOST_TRIGGER_MATCHES`] at most.
     matched: Mutex<Vec<TriggerMatch>>,
+    /// How many batches of lines the matcher's thread had no room for, as
+    /// it matched slower than the output came, left unmatched.
+    unmatched: AtomicU64,
+    /// Whether the matcher's thread waits before each batch, as a slow one
+    /// would, which the tests set.
+    #[cfg(test)]
+    matcher_held: AtomicBool,
     /// The lines that matched last, of the I/O thread's reads and of the
     /// matcher's texts, [`MOST_RECENT_LINES`] at most.
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
@@ -353,6 +364,9 @@ impl Session {
             triggers: Mutex::new(options.triggers.clone()),
             triggers_changed: AtomicU64::new(0),
             matched: Mutex::new(Vec::new()),
+            unmatched: AtomicU64::new(0),
+            #[cfg(test)]
+            matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
         });
         let sync_timeout = options.sync_timeout;
@@ -445,6 +459,12 @@ impl Session {
     /// something told waits for it already.
     pub fn take_trigger_matches(&self) -> Vec<TriggerMatch> {
         std::mem::take(&mut *lock(&self.shared.matched))
+    }
+
+    /// How many batches of completed lines went unmatched, as the
+    /// triggers' thread matched slower than the output came.
+    pub fn unmatched_batches(&self) -> u64 {
+        self.shared.unmatched.load(Ordering::Relaxed)
     }
 
     /// When the program last printed of its own: the last slice of output
@@ -988,7 +1008,7 @@ struct Matching {
     shared: Arc<Shared>,
     triggers: Option<Arc<Triggers>>,
     generation: u64,
-    matcher: Option<mpsc::Sender<Batch>>,
+    matcher: Option<mpsc::SyncSender<Batch>>,
 }
 
 impl Matching {
@@ -1091,20 +1111,26 @@ impl Matching {
     /// the batch unmatched, as the log tells.
     fn hand_on(&mut self, batch: Batch) {
         let batch = match &self.matcher {
-            Some(matcher) => match matcher.send(batch) {
+            Some(matcher) => match matcher.try_send(batch) {
                 Ok(()) => return,
-                Err(mpsc::SendError(batch)) => batch,
+                // A flood that the matcher does not keep up with: the
+                // batch goes unmatched, as the queue's memory stays bounded.
+                Err(mpsc::TrySendError::Full(_)) => {
+                    self.shared.unmatched.fetch_add(1, Ordering::Relaxed);
+                    return;
+                }
+                Err(mpsc::TrySendError::Disconnected(batch)) => batch,
             },
             None => batch,
         };
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = mpsc::sync_channel(MATCHER_QUEUE);
         let shared = Arc::clone(&self.shared);
         let started = thread::Builder::new()
             .name("session-triggers".into())
             .spawn(move || match_texts(&shared, &receiver));
         match started {
             Ok(_) => {
-                let _ = sender.send(batch);
+                let _ = sender.try_send(batch);
                 self.matcher = Some(sender);
             }
             Err(error) => eprintln!("lokyr: the triggers' thread does not start: {error}"),
@@ -1118,6 +1144,10 @@ impl Matching {
 /// thread does, which holds the batches' sender.
 fn match_texts(shared: &Shared, batches: &mpsc::Receiver<Batch>) {
     while let Ok(batch) = batches.recv() {
+        #[cfg(test)]
+        while shared.matcher_held.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(5));
+        }
         if shared.triggers_changed.load(Ordering::Acquire) != batch.generation {
             continue;
         }

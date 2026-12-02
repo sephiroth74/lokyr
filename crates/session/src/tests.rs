@@ -1163,6 +1163,22 @@ fn line_feeds_through_a_line_wrapped_over_the_scrollback_hold_the_terminal_no_lo
 }
 
 #[test]
+fn the_triggers_queue_of_a_matcher_that_lags_stays_bounded() {
+    // The matcher's thread held, as a slow one, under a flood of lines in
+    // many slices: past the queue's batches, the others go unmatched and
+    // counted, the session going on; let go, it matches what it holds.
+    let script = r"read go; i=0; while [ $i -lt 400 ]; do printf 'error: %04d\n' $i; sleep 0.002; i=$((i+1)); done; printf 'end\n'; sleep 5";
+    let session = triggered(script, 80, triggers(&["error"]));
+    session.shared.matcher_held.store(true, Ordering::Release);
+    session.write(b"\r".to_vec());
+    wait_for(&session, "end", |terminal| shows(terminal, "end"));
+    assert!(session.unmatched_batches() > 0);
+    session.shared.matcher_held.store(false, Ordering::Release);
+    let found = matched_by(&session, "end");
+    assert!(!found.is_empty() && found.len() < 400, "{}", found.len());
+}
+
+#[test]
 fn lines_of_no_match_and_a_session_of_no_trigger_match_nothing() {
     let script = r"printf 'nothing\nhere\n'; printf 'end\n'; sleep 5";
     let session = triggered(script, 80, triggers(&["error"]));
