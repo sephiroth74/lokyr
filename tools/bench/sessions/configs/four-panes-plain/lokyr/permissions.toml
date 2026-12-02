@@ -1,0 +1,6 @@
+# The scenario's plugin's capabilities, granted beforehand, so that Lokyr
+# asks nothing as it starts.
+
+[plugins."lokyr-sessions/four-panes"]
+granted = ["workspace-write"]
+refused = []
