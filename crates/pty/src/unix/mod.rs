@@ -14,7 +14,8 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
@@ -45,6 +46,35 @@ pub struct Pty {
     /// elsewhere, the shell is the first process.
     login: bool,
     tty: PathBuf,
+    /// The program that a look at the terminal's processes found last in
+    /// a login shell's group, which the looks of the next [`FOUND_FOR`]
+    /// take again while it is still in that group.
+    found: Mutex<Option<Found>>,
+}
+
+/// How long a program found among a login shell's processes is taken
+/// again, while its group is in the foreground and it is still in it,
+/// rather than the terminal's processes looked at anew: a frame asks for
+/// it, some 60 times a second, and a look is some hundreds of
+/// microseconds.
+const FOUND_FOR: Duration = Duration::from_millis(250);
+
+/// A program found among a login shell's processes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Found {
+    /// The group in the foreground then.
+    group: u32,
+    /// The program's process.
+    process: u32,
+    /// When it was found.
+    at: Instant,
+}
+
+impl Found {
+    /// Its process, while it may be taken again for `group` at `now`.
+    fn again(&self, group: u32, now: Instant) -> Option<u32> {
+        (self.group == group && now < self.at + FOUND_FOR).then_some(self.process)
+    }
 }
 
 /// Opens a pseudo-terminal and starts the program of `options` in it.
@@ -139,6 +169,7 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
                 Program::LoginShell | Program::LoginCommand { .. }
             ),
         tty,
+        found: Mutex::new(None),
     })
 }
 
@@ -273,13 +304,28 @@ impl Pty {
     /// group, the first process down from it, through `login` and the
     /// shells, that is none of them, the program that the command runs, not
     /// one that it started; the last shell where none is. A look at the
-    /// terminal's processes in that case alone, some microseconds.
+    /// terminal's processes in that case alone, some hundreds of
+    /// microseconds, whose program the looks of the next [`FOUND_FOR`]
+    /// take again while it is still in the group.
     fn foreground_process(&self) -> Option<u32> {
         let group = self.foreground_process_group()?;
         if group != self.pid || !self.login {
             return Some(group);
         }
-        Some(program_of_group(&terminal_processes(&self.tty), group))
+        let now = Instant::now();
+        let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(process) = found.and_then(|found| found.again(group, now))
+            && in_group(process, group)
+        {
+            return Some(process);
+        }
+        let process = program_of_group(&terminal_processes(&self.tty), group);
+        *found = Some(Found {
+            group,
+            process,
+            at: now,
+        });
+        Some(process)
     }
 
     /// The names of the processes whose terminal this is, as the program's
@@ -649,6 +695,19 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
             })
         })
         .collect()
+}
+
+/// Whether the process `pid` is still in the process group `group`.
+#[cfg(target_os = "macos")]
+fn in_group(pid: u32, group: u32) -> bool {
+    bsd_info(pid).is_some_and(|info| info.pbi_pgid == group)
+}
+
+/// Whether the process `pid` is still in the process group `group`: never
+/// taken as so where no login shell's processes are looked at.
+#[cfg(not(target_os = "macos"))]
+fn in_group(_pid: u32, _group: u32) -> bool {
+    false
 }
 
 /// The BSD information of the process `pid`, as its group: none for
@@ -1649,6 +1708,21 @@ mod tests {
         // A shell of no command: the last shell.
         let shells = [process(100, 0, 0, "login"), process(101, 100, 100, "bash")];
         assert_eq!(program_of_group(&shells, 100), 101);
+    }
+
+    #[test]
+    fn a_found_program_is_taken_again_for_its_group_alone_for_a_while() {
+        let at = Instant::now();
+        let found = Found {
+            group: 100,
+            process: 103,
+            at,
+        };
+        assert_eq!(found.again(100, at), Some(103));
+        assert_eq!(found.again(100, at + FOUND_FOR / 2), Some(103));
+        // Another group in the foreground, or a while later: a new look.
+        assert_eq!(found.again(200, at), None);
+        assert_eq!(found.again(100, at + FOUND_FOR), None);
     }
 
     #[test]
