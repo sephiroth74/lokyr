@@ -1485,7 +1485,9 @@ fn a_new_window_starts_where_new_directory_says_and_the_last_is_kept() {
 fn a_window_whose_program_ended_keeps_the_directory_that_its_title_saw() {
     let base = real_directory("ended-directory");
     let state = base.join("state");
-    let script = format!("cd {:?}; echo here; sleep 0.5; exit 1", base.display());
+    // The program ends at a key, once its directory was seen, as a slow
+    // runner may look at it later than a time would let it live.
+    let script = format!("cd {:?}; echo here; read go; exit 1", base.display());
     let mut fake = Fake::default();
     let mut app = app(Config::default(), shell(&script)).with_state(Some(state.clone()));
     fake.start(&mut app);
@@ -1493,6 +1495,7 @@ fn a_window_whose_program_ended_keeps_the_directory_that_its_title_saw() {
     run_until(&mut fake, &mut app, |_, app| {
         app.windows[&window].directory.as_deref() == Some(base.as_path())
     });
+    app.pane(window).send_text("\r");
     run_until(&mut fake, &mut app, |_, app| app.pane(window).is_kept());
     assert_eq!(app.pane(window).working_directory(), None);
     app.close(&mut fake, window);
