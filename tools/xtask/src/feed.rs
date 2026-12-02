@@ -250,6 +250,44 @@ const FIRST_OF_ITS_APPCAST: [u64; 3] = [1, 6, 0];
 /// appcast, so that no feed of an old release is served, or built on, of a
 /// failure that tells nothing.
 pub(crate) fn latest_release_appcast() -> Result<Option<String>> {
+    let mut last = String::new();
+    for attempt in 1..=TRIES {
+        let (told, text) = fetch_latest_appcast()?;
+        match latest_of(&told, &text)? {
+            Fetched::Appcast(appcast) => return Ok(Some(appcast)),
+            Fetched::None => return Ok(None),
+            Fetched::Again => {
+                println!(
+                    "feed: GitHub answered {told} of the latest release's appcast, try {attempt} of {TRIES}"
+                );
+                last = told;
+                if attempt < TRIES {
+                    std::thread::sleep(PAUSE);
+                }
+            }
+        }
+    }
+    bail!("GitHub answered {last} of the latest release's appcast, past {TRIES} tries")
+}
+
+/// How many times a download of the release's steps is tried, and the
+/// pause between two, as GitHub's assets now and then answer a status that
+/// passes, as 1.6.2's draft met a 618 of theirs.
+const TRIES: u32 = 5;
+const PAUSE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// What an answer of the latest release's appcast tells: the appcast, no
+/// release that holds one, or one to try again.
+#[derive(Debug, PartialEq, Eq)]
+enum Fetched {
+    Appcast(String),
+    None,
+    Again,
+}
+
+/// curl's answer of the latest release's appcast: its status and its last
+/// address, and its body; a failure of the network past curl's own tries.
+fn fetch_latest_appcast() -> Result<(String, String)> {
     let body =
         std::env::temp_dir().join(format!("lokyr-latest-appcast-{}.xml", std::process::id()));
     let output = Command::new("curl")
@@ -268,13 +306,17 @@ pub(crate) fn latest_release_appcast() -> Result<Option<String>> {
         "the latest release's appcast could not be fetched: {}",
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    latest_of(&String::from_utf8_lossy(&output.stdout), &text)
+    Ok((
+        String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        text,
+    ))
 }
 
 /// The latest release's appcast of curl's `told`, its answer's status and
 /// its last address, and of `text`, its answer's body, as
-/// [`latest_release_appcast`] tells it.
-fn latest_of(told: &str, text: &str) -> Result<Option<String>> {
+/// [`latest_release_appcast`] tells it: any status but 200 and 404 one to
+/// try again, as GitHub's assets answer now and then of one that passes.
+fn latest_of(told: &str, text: &str) -> Result<Fetched> {
     let told = told.trim();
     let (status, address) = told.split_once(' ').unwrap_or((told, ""));
     match status {
@@ -283,7 +325,7 @@ fn latest_of(told: &str, text: &str) -> Result<Option<String>> {
                 text.contains("<rss"),
                 "the latest release's appcast, of {address}, is no appcast"
             );
-            Ok(Some(text.to_owned()))
+            Ok(Fetched::Appcast(text.to_owned()))
         }
         // No asset of that name: of the release that the redirect names.
         "404" => {
@@ -306,9 +348,9 @@ fn latest_of(told: &str, text: &str) -> Result<Option<String>> {
                 numbers.as_slice() < FIRST_OF_ITS_APPCAST.as_slice(),
                 "the latest release, v{version}, holds no appcast.xml: upload its appcast, `target/releases/{version}/appcast.xml`, to it"
             );
-            Ok(None)
+            Ok(Fetched::None)
         }
-        other => bail!("GitHub answered {other} of the latest release's appcast, of {address}"),
+        _ => Ok(Fetched::Again),
     }
 }
 
@@ -442,13 +484,16 @@ fn fetch_released(directory: &Path, version: &str) -> Result<()> {
             continue;
         }
         println!("feed: downloading {name} of v{released}, for the deltas");
-        status(
-            Command::new("gh")
-                .args(["release", "download", &format!("v{released}")])
-                .args(["--repo", REPOSITORY, "--pattern", &name, "--dir"])
-                .arg(directory),
-            &format!("downloading {name}"),
-        )?;
+        tried(|| {
+            status(
+                Command::new("gh")
+                    .args(["release", "download", &format!("v{released}")])
+                    .args(["--repo", REPOSITORY, "--pattern", &name, "--dir"])
+                    .arg(directory)
+                    .arg("--clobber"),
+                &format!("downloading {name}"),
+            )
+        })?;
     }
     Ok(())
 }
@@ -574,6 +619,28 @@ fn copy_unless_same(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Runs `command`, which `what` describes, and fails if it fails.
+/// `attempt`'s answer, tried [`TRIES`] times, [`PAUSE`] apart, while it
+/// fails: the last failure past them.
+fn tried<T>(attempt: impl FnMut() -> Result<T>) -> Result<T> {
+    tried_with(PAUSE, attempt)
+}
+
+/// [`tried`], `pause` apart.
+fn tried_with<T>(pause: std::time::Duration, mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+    let mut left = TRIES;
+    loop {
+        match attempt() {
+            Ok(done) => return Ok(done),
+            Err(error) if left > 1 => {
+                left -= 1;
+                println!("feed: {error:#}, tried again in {} s", pause.as_secs());
+                std::thread::sleep(pause);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 fn status(command: &mut Command, what: &str) -> Result<()> {
     let status = command.status().with_context(|| what.to_owned())?;
     if !status.success() {
@@ -592,13 +659,13 @@ mod tests {
         let at = "https://objects.githubusercontent.com/appcast.xml";
         // The release's asset.
         assert_eq!(
-            latest_of(&format!("200 {at}"), feed).unwrap().as_deref(),
-            Some(feed)
+            latest_of(&format!("200 {at}"), feed).unwrap(),
+            Fetched::Appcast(feed.to_owned())
         );
         // A release before the releases held it: the site's feed.
         let before =
             "404 https://github.com/sephiroth74/lokyr/releases/download/v1.5.0/appcast.xml";
-        assert_eq!(latest_of(before, "Not Found").unwrap(), None);
+        assert_eq!(latest_of(before, "Not Found").unwrap(), Fetched::None);
         // A release from 1.6.0 of none: a fault, never the old feed.
         let missing = latest_of(
             "404 https://github.com/sephiroth74/lokyr/releases/download/v1.6.0/appcast.xml",
@@ -617,9 +684,17 @@ mod tests {
             )
             .is_err()
         );
-        // GitHub's failure, a page that is no appcast, and a 404 of no
-        // release's address.
-        assert!(latest_of(&format!("503 {at}"), "").is_err());
+        // GitHub's failure of a status that passes, as its assets' 618
+        // that 1.6.2's draft met, its 5xx and curl's 000 of no answer: to
+        // try again.
+        for status in ["503", "618", "000", "429"] {
+            assert_eq!(
+                latest_of(&format!("{status} {at}"), "").unwrap(),
+                Fetched::Again,
+                "{status}"
+            );
+        }
+        // A page that is no appcast, and a 404 of no release's address.
         assert!(latest_of(&format!("200 {at}"), "<html>").is_err());
         assert!(
             latest_of(
@@ -627,6 +702,35 @@ mod tests {
                 ""
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn a_download_is_tried_again_while_it_fails_and_its_last_failure_told() {
+        let none = std::time::Duration::ZERO;
+        // Done at its third try.
+        let mut tries = 0;
+        let done = tried_with(none, || {
+            tries += 1;
+            if tries < 3 {
+                bail!("answered 618")
+            } else {
+                Ok(tries)
+            }
+        });
+        assert_eq!(done.unwrap(), 3);
+        // Failing every time: its last failure, past every try.
+        let mut tries = 0;
+        let failed = tried_with(none, || -> Result<()> {
+            tries += 1;
+            bail!("answered 618 at {tries}")
+        });
+        assert_eq!(tries, TRIES);
+        assert!(
+            failed
+                .unwrap_err()
+                .to_string()
+                .ends_with(&format!("at {TRIES}"))
         );
     }
 
