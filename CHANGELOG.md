@@ -25,6 +25,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- A popup's title, and its window's, name the program that its command runs, such as `lazygit`, and its folder, rather than `login`.
 - The Dock's badge, of the agents that wait, shows: Lokyr asks for the permission of the Dock's badges with that of its notifications, which System Settings › Notifications › Lokyr turns on or off as Badge application icon.
 - Blocks no longer pins a running command's prompt rows over a pager that prints its page line by line, such as `less -X` or `git log`, at the bottom of the pane: they go as the pager reads your keys, as they do over a program that draws at the top of the screen.
 
