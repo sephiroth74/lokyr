@@ -4,7 +4,7 @@ The releases' A/B and the comparison of the terminals, as sessions of [ttybench]
 
 - [`terminals.toml`](terminals.toml): the terminals, `lokyr-a` and `lokyr-b` the two copies of an A/B, `lokyr` the installed app, and the terminals that the comparison measures beside it.
 - [`configs/base`](configs/base): each terminal's config, alike: Menlo at 13 points, 120 × 40 cells, no ligatures, a cursor that doesn't blink, an opaque window. Lokyr's is the releases' config of the least work, smooth scrolling off. [`configs/smooth-scroll`](configs/smooth-scroll) turns Lokyr's smooth scrolling on, the feature `smooth-scroll`, and [`configs/blur`](configs/blur) makes its window translucent of a blur, the feature `blur`, which the sessions measure of Lokyr alone and tell skipped of the others.
-- [`ab/`](ab): a release's A/B in six steps of a few minutes each, and the first frame's step of Instruments' traces, `1-first-frame`, each of its own balanced orders, AB BA BA AB, so that the Mac is free between them, and [`ab/dry.toml`](ab/dry.toml), every step's tools of the least rounds, to check everything end to end first.
+- [`ab/`](ab): a release's quick check, [`ab/check.toml`](ab/check.toml), and its A/B in six steps of a few minutes each, and the first frame's step of Instruments' traces, `1-first-frame`, each of its own balanced orders, AB BA BA AB, so that the Mac is free between them, and [`ab/dry.toml`](ab/dry.toml), every step's tools of the least rounds, to check everything end to end first.
 - [`compare/`](compare): the terminals compared, in fourteen steps of a tool each, and its two dry runs.
 
 ## A release's A/B
@@ -17,9 +17,10 @@ The releases' A/B and the comparison of the terminals, as sessions of [ttybench]
    just bench-prepare ~/Downloads/Lokyr-1.4.0.dmg target/Lokyr.app
    ```
 
-4. Run the dry session, then each step, the Mac left alone while it runs:
+4. Run the quick check first, about 7 minutes, a round of each of the measures that a change of the app's work most often moves, the wakeups at rest, the memory, the latency, a frame's time on the CPU and the output: fix what it finds before the steps, which take an hour and more. Then the dry session, then each step, the Mac left alone while it runs. Put the tools' temporary files where the Mac's antivirus does not scan them, as it scans each trace of Instruments that they write: `export TMPDIR=/tmp/lokyr/ttybench-tmp/` of a folder that it excludes.
 
    ```sh
+   just bench-session ab/check
    just bench-session ab/dry
    just bench-session ab/1-start
    just bench-session ab/1-first-frame
