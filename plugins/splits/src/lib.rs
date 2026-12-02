@@ -581,10 +581,10 @@ impl Splits {
         cx.set_focus_follows_mouse(self.settings.follows)
     }
 
-    /// The header of `pane`, while its tab shows more than one pane and
-    /// none zoomed: of a card, its program's icon, its title and its
-    /// folder, and the buttons of its actions on the card that has the
-    /// keyboard; of a plain pane, where the config shows the titles, its
+    /// The header of `pane`, a split pane, while its tab shows more than
+    /// one split pane and none zoomed: of a card, its program's icon, its
+    /// title and its folder, and the buttons of its actions on the card
+    /// that has the keyboard; of a plain pane, where the config shows the titles, its
     /// title, in its middle, of the text's color in the pane that has the
     /// keyboard, of the secondary text's in the others, over the bar's
     /// background.
@@ -594,7 +594,18 @@ impl Splits {
             return None;
         }
         let tab = tab_of(cx, pane)?;
-        if tab.panes.len() < 2 || tab.zoomed.is_some() {
+        // The tab's floating panes, whose boxes the host draws of headers
+        // of its own: none of them takes one, nor counts among the split
+        // panes.
+        let floating: Vec<PaneId> = cx
+            .floating_panes(tab.id)
+            .map_or_default(|floating| floating.panes.into_iter().map(|held| held.pane).collect());
+        let split = tab
+            .panes
+            .iter()
+            .filter(|held| !floating.contains(held))
+            .count();
+        if floating.contains(&pane) || split < 2 || tab.zoomed.is_some() {
             return None;
         }
         let focused = tab.focused == pane;

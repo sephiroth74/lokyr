@@ -718,6 +718,43 @@ fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
 }
 
 #[test]
+fn a_floating_pane_takes_no_card_s_header_nor_counts_among_the_split_panes() {
+    use lokyr_plugin_sdk::host::{FloatingPane, FloatingPanes};
+    use lokyr_plugin_sdk::ui::ViewId;
+    // A tab of one split pane and a floating pane over it, which the tab's
+    // panes list too, as the host's do: neither of a header.
+    let (mut host, mut plugin) = host();
+    let over = PaneId(9);
+    host.pane(over).tab = TAB;
+    let floating = |pane| FloatingPanes {
+        shown: true,
+        panes: vec![FloatingPane {
+            pane,
+            x: 0.25,
+            y: 0.25,
+            width: 0.5,
+            height: 0.5,
+        }],
+    };
+    host.set_floating_panes(TAB, floating(over));
+    for pane in [PaneId(1), over] {
+        assert_eq!(host.render(&mut plugin, &ViewId::PaneHeader(pane)), None);
+    }
+    // Of two split panes and the floating one: the split panes' headers
+    // alone.
+    let (mut host, mut plugin, [first, second, third]) = three();
+    host.pane(over).tab = TAB;
+    host.set_floating_panes(TAB, floating(over));
+    for pane in [first, second, third] {
+        assert!(
+            host.render(&mut plugin, &ViewId::PaneHeader(pane))
+                .is_some()
+        );
+    }
+    assert_eq!(host.render(&mut plugin, &ViewId::PaneHeader(over)), None);
+}
+
+#[test]
 fn each_card_shows_its_program_s_icon_the_config_s_own_first_and_tells_one_not_lokyr_s() {
     use lokyr_plugin_sdk::host::NoticeLevel;
     use lokyr_plugin_sdk::ui::ViewId;
