@@ -227,7 +227,10 @@ impl<B: Backend> App<B> {
             None => (Vec::new(), Vec::new()),
         };
         // The tab's floating panes over its layout that show, from the back
-        // to the front, each in its frame of shares of the room.
+        // to the front, each in its frame of shares of the room, of a
+        // card's header where the panes show as cards.
+        let floating_cards =
+            self.plugins.pane_look() == lokyr_kernel::plugins::host::PaneLook::Cards;
         let floating: Vec<(PaneId, lokyr_ui_core::floating::Room)> = match tab {
             Some(tab) => tab
                 .shown_floating()
@@ -239,8 +242,13 @@ impl<B: Backend> App<B> {
                         width: frame.width(),
                         height: frame.height(),
                     };
-                    let room =
-                        lokyr_ui_core::floating::room(shares, content, (width, height), size.scale);
+                    let room = lokyr_ui_core::floating::room(
+                        shares,
+                        content,
+                        (width, height),
+                        size.scale,
+                        floating_cards,
+                    );
                     (floating.pane, room)
                 })
                 .collect(),
@@ -1590,6 +1598,12 @@ impl<B: Backend> App<B> {
         // Where the floating panes start, under which the views of the
         // panes of the splits go.
         let floating_at = items.len();
+        // The plugins' own icons of programs, over the built-in ones, of
+        // the floating cards' headers, where they show as cards.
+        let program_icons = (self.plugins.pane_look()
+            == lokyr_kernel::plugins::host::PaneLook::Cards
+            && !state.floating_rooms.is_empty())
+        .then(|| self.plugins.program_icons());
         for &(floating, room) in &state.floating_rooms {
             let Some(at) = floating_drawn
                 .iter()
@@ -1603,6 +1617,75 @@ impl<B: Backend> App<B> {
                 continue;
             };
             let fill = shown.snapshot().colors().background;
+            let hovers = state.floating_close_hover == Some(floating);
+            if let Some(program_icons) = program_icons.as_ref() {
+                // A card that floats, of a card's header of its program's
+                // icon, its title and its folder.
+                let label = shown.label();
+                let agent = shown.agent().map(|agent| agent.name().to_owned());
+                let icon = lokyr_kernel::plugins::host::program_icon(
+                    program_icons,
+                    label.program.as_deref(),
+                    agent.as_deref(),
+                )
+                .to_owned();
+                let title = label
+                    .title
+                    .clone()
+                    .filter(|title| !title.trim().is_empty())
+                    .or_else(|| label.program.clone())
+                    .unwrap_or_default();
+                let folder = label
+                    .folder
+                    .as_deref()
+                    .map(lokyr_kernel::plugins::host::short_folder);
+                let header = lokyr_ui_core::floating::Header {
+                    icon: &icon,
+                    title: &title,
+                    folder: folder.as_deref(),
+                };
+                let secondary = tokens.get("text.secondary").unwrap_or(Color::CLEAR);
+                let look = lokyr_ui_core::floating::CardLook {
+                    fill: Color::from_rgb8(fill.r, fill.g, fill.b),
+                    cards: card_look,
+                    shadow: tokens.get("shadow"),
+                    title: if floating == active {
+                        tokens.get("text").unwrap_or(Color::CLEAR)
+                    } else {
+                        secondary
+                    },
+                    secondary,
+                    close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
+                };
+                items.extend(lokyr_ui_core::floating::card_frame(
+                    &room,
+                    header,
+                    look,
+                    font,
+                    (size.scale, floating == active),
+                    (hovers, chrome_dark),
+                ));
+                items.extend(drawn);
+                items.extend(extras);
+                items.extend(over);
+                // Its rings along its rounded edges, as a card's.
+                for (rooms, token) in [
+                    (&broadcasting, "broadcast.ring"),
+                    (&waiting, "progress.paused"),
+                ] {
+                    if let Some(color) = tokens.get(token)
+                        && rooms.iter().any(|&(pane, _)| pane == floating)
+                    {
+                        items.push(Item::Shapes(vec![lokyr_ui_core::cards::border(
+                            room.outer,
+                            width as f32,
+                            color,
+                            size.scale,
+                        )]));
+                    }
+                }
+                continue;
+            }
             let look = lokyr_ui_core::floating::Look {
                 fill: Color::from_rgb8(fill.r, fill.g, fill.b),
                 border: tokens.get("panel.border").unwrap_or(Color::CLEAR),
@@ -1618,7 +1701,6 @@ impl<B: Backend> App<B> {
                 close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
                 close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
             };
-            let hovers = state.floating_close_hover == Some(floating);
             let title = shown.header_title(true).unwrap_or_default();
             let glyph = |text: &cells::CellText<'_>| weighed(font, text);
             items.extend(lokyr_ui_core::floating::frame(

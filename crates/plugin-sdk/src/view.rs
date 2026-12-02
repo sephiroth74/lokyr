@@ -47,12 +47,12 @@ pub fn dismantle(node: Node) {
 }
 
 /// The names of the host's icons, in their order, which a node's icon
-/// names: the codicons of Symbols Nerd Font, the marks of programs and
-/// languages of its devicons and a few of its other sets, as `rust`,
-/// `python`, `git`, `docker` or `vim`, and two that the host draws as
+/// names: the codicons of Symbols Nerd Font, the marks of programs,
+/// languages and AI agents of its devicons, codicons and a few of its other
+/// sets, as `rust`, `python`, `git`, `docker`, `vim` or `claude`, and two that the host draws as
 /// macOS 27's search field draws them, `magnifying-glass` and
 /// `clear-circle`, its button's cross knocked out of a disc.
-pub const ICONS: [&str; 113] = [
+pub const ICONS: [&str; 118] = [
     "add",
     "arrow-down",
     "arrow-up",
@@ -70,14 +70,17 @@ pub const ICONS: [&str; 113] = [
     "chevron-up",
     "circle",
     "circle-filled",
+    "claude",
     "clear-circle",
     "clippy",
     "clojure",
     "close",
     "cloud-download",
     "coffee",
+    "copilot",
     "copy",
     "cplusplus",
+    "cursor",
     "dart",
     "database",
     "debug",
@@ -99,6 +102,7 @@ pub const ICONS: [&str; 113] = [
     "github",
     "gitlab",
     "go",
+    "google",
     "gradle",
     "haskell",
     "history",
@@ -127,6 +131,7 @@ pub const ICONS: [&str; 113] = [
     "nodejs",
     "npm",
     "ocaml",
+    "openai",
     "perl",
     "php",
     "pin",

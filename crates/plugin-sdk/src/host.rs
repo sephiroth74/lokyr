@@ -12,6 +12,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::command::{Args, Category, Param};
 use crate::message::{Call, Data, Response};
 
+mod programs;
+
+pub use programs::{
+    AGENT_ICON, LONGEST_PROGRAM_NAME, MOST_PROGRAM_ICONS, PROGRAM_ICONS, TERMINAL_ICON,
+    check_program_icons, program_icon,
+};
+
 /// A window, by the host's id, which no other window, tab or pane of the
 /// process has had.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1165,6 +1172,23 @@ pub fn folder_label(folder: &str, home: Option<&str>) -> String {
         Some("") => "~".to_owned(),
         Some(rest) if rest.starts_with('/') => format!("~{rest}"),
         _ => folder.to_owned(),
+    }
+}
+
+/// `folder`, as a card's header shows it: the home, `~`, and a folder of
+/// one part under it or under the root as they are; a deeper one as its
+/// first part and its last, `~/…/lokyr`.
+pub fn short_folder(folder: &str) -> String {
+    let (start, rest) = match folder.strip_prefix('~') {
+        Some(rest) => ("~", rest),
+        None => ("", folder),
+    };
+    let parts: Vec<&str> = rest.split('/').filter(|part| !part.is_empty()).collect();
+    match parts.as_slice() {
+        [] if start.is_empty() => "/".to_owned(),
+        [] => start.to_owned(),
+        [only] => format!("{start}/{only}"),
+        [.., last] => format!("{start}/…/{last}"),
     }
 }
 
@@ -3307,6 +3331,13 @@ mod tests {
         assert_eq!(folder_label("/tmp", home), "/tmp");
         assert_eq!(folder_label("/Users/me/x", Some("/Users/me/")), "~/x");
         assert_eq!(folder_label("/Users/me", None), "/Users/me");
+        // As a card's header shortens it.
+        assert_eq!(short_folder("~/src/rust/lokyr"), "~/…/lokyr");
+        assert_eq!(short_folder("~/src"), "~/src");
+        assert_eq!(short_folder("~"), "~");
+        assert_eq!(short_folder("/tmp"), "/tmp");
+        assert_eq!(short_folder("/usr/local/bin"), "/…/bin");
+        assert_eq!(short_folder("/"), "/");
     }
 
     #[test]

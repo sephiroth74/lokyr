@@ -590,7 +590,7 @@ fn a_divider_lies_in_the_cards_gap_or_between_plain_panes_and_its_grab_area_is_w
 
 /// Has `app`'s panes show plain, as `[plugins.splits] look` asks, or as
 /// cards, and draws `window` again.
-fn look_plain(fake: &mut Fake, app: &mut App, window: WindowId, plain: bool) {
+pub(super) fn look_plain(fake: &mut Fake, app: &mut App, window: WindowId, plain: bool) {
     use lokyr_kernel::plugins::host::PaneLook;
     let look = if plain { "plain" } else { "cards" };
     let mut config = app.config.clone();

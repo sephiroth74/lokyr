@@ -34,7 +34,7 @@ const RENAMES: [(&str, &str, &str); 6] = [
 
 /// The names of the parameters of the requests of a value, or of values,
 /// which have no fields' names, where their types' do not tell them.
-const PARAMS: [(&str, &[&str]); 21] = [
+const PARAMS: [(&str, &[&str]); 22] = [
     ("subscribe", &["names"]),
     ("show_page", &["page"]),
     ("keep_awake", &["awake"]),
@@ -55,6 +55,7 @@ const PARAMS: [(&str, &[&str]); 21] = [
     ("set_status_bar_side", &["side"]),
     ("set_inactive_dim", &["dim"]),
     ("set_pane_look", &["look"]),
+    ("set_program_icons", &["icons"]),
     ("set_state", &["state"]),
 ];
 

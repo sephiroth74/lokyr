@@ -1730,6 +1730,17 @@ impl<'a> Cx<'a> {
         self.done(Request::SetPaneLook(look))
     }
 
+    /// Gives the host the plugin's own icons of programs, by the programs'
+    /// names in lowercase, over the built-in ones, for the headers of the
+    /// panes that the host draws, a floating pane's, while the plugin runs,
+    /// as this call returns: each one of the host's icons, 256 at most.
+    pub fn set_program_icons(
+        &mut self,
+        icons: std::collections::BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        self.done(Request::SetProgramIcons(icons))
+    }
+
     /// Gives the keyboard to the pane that the pointer comes over, or no
     /// more, while the plugin runs, as this call returns.
     pub fn set_focus_follows_mouse(&mut self, on: bool) -> Result<(), Error> {

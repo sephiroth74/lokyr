@@ -1101,6 +1101,13 @@ pub enum Request {
     /// Shows the panes of a tab of more than one as `look` says, while the
     /// plugin runs: as cards unless a plugin asks for them plain.
     SetPaneLook(crate::host::PaneLook),
+    /// Gives the host the plugin's own icons of programs, `program` to
+    /// `icon`, by the programs' names in lowercase, over the built-in ones,
+    /// [`PROGRAM_ICONS`](crate::host::PROGRAM_ICONS), for the headers of the
+    /// panes that it draws, a floating pane's, while the plugin runs: each
+    /// one of the host's icons, [`MOST_PROGRAM_ICONS`](crate::host::MOST_PROGRAM_ICONS)
+    /// at most; the last that it gives.
+    SetProgramIcons(BTreeMap<String, String>),
     /// Gives the keyboard to the pane of a tab that the pointer comes over,
     /// while the plugin runs, as any plugin asks it.
     SetFocusFollowsMouse(bool),
@@ -1608,6 +1615,7 @@ impl Request {
             | Self::SetWindowTabBarPlace { .. }
             | Self::SetInactiveDim(_)
             | Self::SetPaneLook(_)
+            | Self::SetProgramIcons(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
@@ -1796,6 +1804,7 @@ impl Request {
             | Self::SetWindowTabBarPlace { .. }
             | Self::SetInactiveDim(_)
             | Self::SetPaneLook(_)
+            | Self::SetProgramIcons(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
@@ -2518,6 +2527,7 @@ impl Request {
             | Self::SetTabBarPlace { .. }
             | Self::SetInactiveDim { .. }
             | Self::SetPaneLook { .. }
+            | Self::SetProgramIcons { .. }
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetBlockLooks { .. }
             | Self::SelectBlock { .. }
@@ -3038,6 +3048,17 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&look).unwrap(),
             r#"{"set-pane-look":"plain"}"#
+        );
+        // The programs' icons of a plugin's own, of `pane-view`.
+        let icons = Request::SetProgramIcons(BTreeMap::from([(
+            "lazydocker".to_owned(),
+            "docker".to_owned(),
+        )]));
+        assert_eq!(icons.capabilities(), [Capability::PaneView]);
+        assert_eq!((icons.effect(), icons.answer()), (Effect::Write, "done"));
+        assert_eq!(
+            serde_json::to_string(&icons).unwrap(),
+            r#"{"set-program-icons":{"lazydocker":"docker"}}"#
         );
         assert!(Request::Config.capabilities().is_empty());
         // The cells of a pane, of `terminal-read`; an image on the

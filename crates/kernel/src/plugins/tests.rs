@@ -2153,7 +2153,13 @@ fn the_workspace_s_writes_the_views_the_decorations_and_the_pointer_take_their_c
 /// What a plugin of the manifest's `capabilities` met of a pane's label,
 /// and of its ask that the panes show plain: the label, or the error's
 /// code, and the panes' look after its call.
-fn label_and_look_of(capabilities: &str) -> (Result<host::PaneLabel, Code>, host::PaneLook) {
+fn label_and_look_of(
+    capabilities: &str,
+) -> (
+    Result<host::PaneLabel, Code>,
+    host::PaneLook,
+    BTreeMap<String, String>,
+) {
     let mut app = App::default();
     window(&mut app, "sleep 10");
     let mut plugins = Plugins::new();
@@ -2172,6 +2178,11 @@ fn label_and_look_of(capabilities: &str) -> (Result<host::PaneLabel, Code>, host
                     let pane = cx.focused_pane().unwrap();
                     *seen.borrow_mut() = Some(cx.pane_label(pane).map_err(|error| error.code));
                     let _ = cx.set_pane_look(host::PaneLook::Plain);
+                    // Icons of programs, the host's alone.
+                    let icons =
+                        |icon: &str| BTreeMap::from([("lazydocker".to_owned(), icon.to_owned())]);
+                    let _ = cx.set_program_icons(icons("docker"));
+                    assert!(cx.set_program_icons(icons("crab")).is_err());
                     Ok(())
                 },
             ),
@@ -2183,20 +2194,25 @@ fn label_and_look_of(capabilities: &str) -> (Result<host::PaneLabel, Code>, host
         .run("looks.go", Args::new(), &mut app.context())
         .unwrap();
     let label = log.borrow_mut().take().unwrap();
-    (label, plugins.pane_look())
+    (label, plugins.pane_look(), plugins.program_icons())
 }
 
 #[test]
 fn a_pane_s_label_takes_process_read_and_the_panes_look_pane_view() {
-    // Of neither: refused, the panes as cards.
-    let (label, look) = label_and_look_of("");
+    // Of neither: refused, the panes as cards, of no icons of programs.
+    let (label, look, icons) = label_and_look_of("");
     assert_eq!(label, Err(Code::MissingCapability));
     assert_eq!(look, host::PaneLook::Cards);
+    assert!(icons.is_empty());
     // Of both: the label, of the program's folder that the system tells,
-    // and the panes plain.
-    let (label, look) = label_and_look_of("process-read = true\npane-view = true\n");
+    // the panes plain, and the plugin's icon of a program.
+    let (label, look, icons) = label_and_look_of("process-read = true\npane-view = true\n");
     assert!(label.is_ok(), "{label:?}");
     assert_eq!(look, host::PaneLook::Plain);
+    assert_eq!(
+        icons,
+        BTreeMap::from([("lazydocker".to_owned(), "docker".to_owned())])
+    );
 }
 
 #[test]
@@ -2354,6 +2370,7 @@ fn a_call_is_its_own_plugin_s() {
             window_places: BTreeMap::new(),
             dim: 0.0,
             look: host::PaneLook::default(),
+            program_icons: BTreeMap::new(),
             follows: false,
             block_looks: host::BlockLooks::default(),
             selected_blocks: BTreeMap::new(),

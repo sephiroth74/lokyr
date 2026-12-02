@@ -1269,11 +1269,12 @@ fn kind(request: &Request) -> usize {
         Request::FilterMatches { .. } => 168,
         Request::PaneLabel(_) => 169,
         Request::SetPaneLook(_) => 170,
+        Request::SetProgramIcons(_) => 171,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 171;
+const KINDS: usize = 172;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

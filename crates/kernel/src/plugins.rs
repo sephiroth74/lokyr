@@ -782,6 +782,8 @@ struct State {
     follows: bool,
     /// How it asked that the panes of a tab of more than one show.
     look: host::PaneLook,
+    /// Its own icons of programs, by their names in lowercase.
+    program_icons: BTreeMap<String, String>,
     /// The looks of the commands' blocks that it asked for.
     block_looks: host::BlockLooks,
     /// The blocks that it selected, by their panes, of their commands' ids.
@@ -1934,6 +1936,7 @@ impl Plugins {
                 dim: 0.0,
                 follows: false,
                 look: host::PaneLook::default(),
+                program_icons: BTreeMap::new(),
                 block_looks: host::BlockLooks::default(),
                 selected_blocks: BTreeMap::new(),
                 told_tabs: BTreeMap::new(),
@@ -2733,6 +2736,22 @@ impl Plugins {
             .filter(|entry| entry.state.status == Status::Active)
             .map(|entry| entry.state.dim)
             .fold(0.0, f32::max)
+    }
+
+    /// The icons of programs of the active plugins' own, by their names in
+    /// lowercase, over the built-in ones: of two plugins that give a
+    /// program one, the one whose namespace comes last.
+    pub fn program_icons(&self) -> BTreeMap<String, String> {
+        let mut active: Vec<&Entry> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .collect();
+        active.sort_by(|a, b| a.state.namespace.cmp(&b.state.namespace));
+        active
+            .into_iter()
+            .flat_map(|entry| entry.state.program_icons.clone())
+            .collect()
     }
 
     /// How the panes of a tab of more than one show: plain where an active
@@ -5433,6 +5452,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::SetStatusBarSide(side) => state.status_bar_side = Some(side),
             Asked::SetInactiveDim(dim) => state.dim = dim,
             Asked::SetPaneLook(look) => state.look = look,
+            Asked::SetProgramIcons(icons) => state.program_icons = icons,
             Asked::SetFocusFollowsMouse(on) => state.follows = on,
             Asked::SetBlockLooks(looks) => state.block_looks = looks,
             Asked::SelectBlock { pane, command } => match command {
@@ -7275,6 +7295,10 @@ impl Host<'_, '_> {
                         lokyr_plugin_sdk::message::DIM_RANGE,
                     ));
                 }
+            }
+            Asked::SetProgramIcons(icons) => {
+                host::check_program_icons(icons)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
             }
             Asked::SetClipboardImage(png) => png.check_png()?,
             Asked::SetWindowTabBarPlace { window, place } => {

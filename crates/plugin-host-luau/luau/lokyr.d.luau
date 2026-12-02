@@ -153,6 +153,7 @@ export type Cx = {
     set_tab_bar_place: (place: BarPlace) -> (true?, string?, number?),
     set_inactive_dim: (dim: number) -> (true?, string?, number?),
     set_pane_look: (look: PaneLook) -> (true?, string?, number?),
+    set_program_icons: (icons: { [string]: string }) -> (true?, string?, number?),
     set_focus_follows_mouse: (on: boolean) -> (true?, string?, number?),
     set_block_looks: (value: BlockLooks) -> (true?, string?, number?),
     select_block: (pane: PaneId, command: number?) -> (true?, string?, number?),

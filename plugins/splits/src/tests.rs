@@ -661,7 +661,7 @@ fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
         header(&mut host, &mut plugin, first),
         Some(card_header(
             &CardTitle {
-                icon: "sparkle".to_owned(),
+                icon: "claude".to_owned(),
                 title: "Review the charts".to_owned(),
                 folder: Some("~/…/lokyr".to_owned()),
             },
@@ -747,6 +747,11 @@ fn each_card_shows_its_program_s_icon_the_config_s_own_first_and_tells_one_not_l
     host.deliver(&mut plugin).unwrap();
     assert_eq!(icon(&mut host, &mut plugin, first), "zap");
     assert_eq!(icon(&mut host, &mut plugin, third), "terminal");
+    // The host's own headers, a floating pane's, take them too.
+    assert_eq!(
+        host.program_icons(),
+        &std::collections::BTreeMap::from([("cargo".to_owned(), "zap".to_owned())])
+    );
     let notices = host.notices().to_vec();
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].level, NoticeLevel::Warning);
@@ -770,7 +775,7 @@ fn each_card_shows_its_program_s_icon_the_config_s_own_first_and_tells_one_not_l
     )]));
     host.deliver(&mut plugin).unwrap();
     assert_eq!(icon(&mut host, &mut plugin, second), "hubot");
-    assert_eq!(icon(&mut host, &mut plugin, third), "sparkle");
+    assert_eq!(icon(&mut host, &mut plugin, third), "openai");
 }
 
 #[test]

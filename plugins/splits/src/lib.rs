@@ -36,6 +36,7 @@ use lokyr_plugin_sdk::view::{
 
 use crate::geometry::{Towards, rects};
 pub use crate::icons::Icons;
+pub use lokyr_plugin_sdk::host::short_folder;
 
 lokyr_plugin_sdk::export_plugin!(Splits);
 
@@ -572,8 +573,9 @@ impl Splits {
             _ => None,
         };
         let (icons, refused) = Icons::of(icons);
-        self.icons = icons;
         self.tell_refused(cx, &refused);
+        cx.set_program_icons(icons.own().clone())?;
+        self.icons = icons;
         cx.set_pane_look(self.settings.look)?;
         cx.set_inactive_dim(self.settings.dim)?;
         cx.set_focus_follows_mouse(self.settings.follows)
@@ -858,23 +860,6 @@ impl CardTitle {
             title,
             folder: label.folder.as_deref().map(short_folder),
         }
-    }
-}
-
-/// `folder`, as a card's header shows it: the home, `~`, and a folder of
-/// one part under it or under the root as they are; a deeper one as its
-/// first part and its last, `~/…/lokyr`.
-pub fn short_folder(folder: &str) -> String {
-    let (start, rest) = match folder.strip_prefix('~') {
-        Some(rest) => ("~", rest),
-        None => ("", folder),
-    };
-    let parts: Vec<&str> = rest.split('/').filter(|part| !part.is_empty()).collect();
-    match parts.as_slice() {
-        [] if start.is_empty() => "/".to_owned(),
-        [] => start.to_owned(),
-        [only] => format!("{start}/{only}"),
-        [.., last] => format!("{start}/…/{last}"),
     }
 }
 

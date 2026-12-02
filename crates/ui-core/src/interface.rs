@@ -169,7 +169,8 @@ impl InterfaceFace {
 
 /// The icons of the host, by their names, which a view tree's icon names:
 /// of Symbols Nerd Font, which the terminal's text takes too, the codicons,
-/// and the marks of programs and languages, as `rust`, `python` or `git`,
+/// and the marks of programs, languages and AI agents, as `rust`, `python`,
+/// `git` or `claude`,
 /// of its devicons and a few of its other sets, each drawn in the text's
 /// color.
 const ICONS: &[(&str, char)] = &[
@@ -190,13 +191,16 @@ const ICONS: &[(&str, char)] = &[
     ("chevron-up", '\u{eab7}'),
     ("circle", '\u{eabc}'),
     ("circle-filled", '\u{ea71}'),
+    ("claude", '\u{ec82}'),
     ("clippy", '\u{eac0}'),
     ("clojure", '\u{e768}'),
     ("close", '\u{ea76}'),
     ("cloud-download", '\u{eac2}'),
     ("coffee", '\u{ec15}'),
+    ("copilot", '\u{ec1e}'),
     ("copy", '\u{ebcc}'),
     ("cplusplus", '\u{e7a3}'),
+    ("cursor", '\u{ec5c}'),
     ("dart", '\u{e798}'),
     ("database", '\u{eace}'),
     ("debug", '\u{ead8}'),
@@ -218,6 +222,7 @@ const ICONS: &[(&str, char)] = &[
     ("github", '\u{ea84}'),
     ("gitlab", '\u{e7eb}'),
     ("go", '\u{e627}'),
+    ("google", '\u{e7f0}'),
     ("gradle", '\u{e7f2}'),
     ("haskell", '\u{e777}'),
     ("history", '\u{ea82}'),
@@ -245,6 +250,7 @@ const ICONS: &[(&str, char)] = &[
     ("nodejs", '\u{ed0d}'),
     ("npm", '\u{e71e}'),
     ("ocaml", '\u{e84e}'),
+    ("openai", '\u{ec81}'),
     ("perl", '\u{e769}'),
     ("php", '\u{e73d}'),
     ("pin", '\u{eb2b}'),

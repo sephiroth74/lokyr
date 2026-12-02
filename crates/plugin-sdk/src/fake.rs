@@ -692,6 +692,8 @@ pub struct FakeHost {
     focus_follows_mouse: bool,
     /// How the panes of a tab of more than one show, as the plugin asked.
     pane_look: host::PaneLook,
+    /// The plugin's own icons of programs that it gave.
+    program_icons: BTreeMap<String, String>,
     /// The looks of the commands' blocks that the plugin asked for.
     block_looks: host::BlockLooks,
     /// The blocks that the plugin selected, by their panes, of their
@@ -873,6 +875,7 @@ impl FakeHost {
             inactive_dim: 0.0,
             focus_follows_mouse: false,
             pane_look: host::PaneLook::default(),
+            program_icons: BTreeMap::new(),
             block_looks: host::BlockLooks::default(),
             selected_blocks: BTreeMap::new(),
             focused: None,
@@ -1542,6 +1545,12 @@ impl FakeHost {
     /// as cards unless it asked for them plain.
     pub fn pane_look(&self) -> host::PaneLook {
         self.pane_look
+    }
+
+    /// The plugin's own icons of programs that it gave last, by their
+    /// programs' names.
+    pub fn program_icons(&self) -> &BTreeMap<String, String> {
+        &self.program_icons
     }
 
     /// The looks of the commands' blocks that the plugin asked for.
@@ -2514,6 +2523,7 @@ impl FakeHost {
             Request::SetStatusBarSide(side) => self.status_bar_side = *side,
             Request::SetInactiveDim(dim) => self.inactive_dim = *dim,
             Request::SetPaneLook(look) => self.pane_look = *look,
+            Request::SetProgramIcons(icons) => self.program_icons.clone_from(icons),
             Request::SetFocusFollowsMouse(on) => self.focus_follows_mouse = *on,
             Request::SetBlockLooks(looks) => self.block_looks = *looks,
             Request::SelectBlock { pane, command } => match command {
@@ -5364,6 +5374,11 @@ impl Calling<'_> {
             Request::SetFocusFollowsMouse(_)
             | Request::SetPaneLook(_)
             | Request::SetBlockLooks(_) => Response::Done,
+            Request::SetProgramIcons(icons) => {
+                host::check_program_icons(icons)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
             Request::ShowMatches {
                 search, current, ..
             } => {

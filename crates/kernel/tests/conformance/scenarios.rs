@@ -1342,6 +1342,23 @@ fn tabs(world: &World) -> Scenario {
                     Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Cards),
                     Response::Done,
                 ),
+                // The plugin's own icons of programs, of the host's icons
+                // alone.
+                (
+                    Request::SetProgramIcons(BTreeMap::from([(
+                        "lazydocker".to_owned(),
+                        "docker".to_owned(),
+                    )])),
+                    Response::Done,
+                ),
+                (
+                    Request::SetProgramIcons(BTreeMap::from([(
+                        "lazydocker".to_owned(),
+                        "crab".to_owned(),
+                    )])),
+                    failed(Code::Failed, "`crab` is not one of the host's icons"),
+                ),
+                (Request::SetProgramIcons(BTreeMap::new()), Response::Done),
                 (
                     Request::SetBlockLooks(lokyr_plugin_sdk::host::BlockLooks {
                         bars: true,

@@ -8,7 +8,7 @@ A tab of several panes, side by side and one above another: the commands that sp
 
 - **Each pane is a card** of rounded corners in a tab of more than one, the window's background between the cards; `look = "plain"` shows them edge to edge, a line between two, as before. A tab of one pane, and a zoomed pane, fill the window either way. · not released yet
 - **A card's header** shows its program's icon, its title in bold, the program's own title or else its name, and its folder after it, such as `~/…/lokyr`. The card that has the keyboard has buttons at the header's right: Split Right, Split Down, Zoom, More and Close. More lists the pane's other actions: Split Left and Split Up, Move Pane to New Tab and to New Window, Float Pane, and Leave or Join Broadcast while the window broadcasts. A click on another card's header gives it the keyboard. · not released yet
-- **The program's icon** is its mark: `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, `book` of `less` and `man`, and some fifty more; a sparkle of an AI agent, whatever program runs it; a terminal of a shell and of any other program. Your own go in `icons`, over Lokyr's: `[plugins.splits.icons] lazydocker = "kubernetes"`. · not released yet
+- **The program's icon** is its mark: `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, `book` of `less` and `man`, and some fifty more; an AI agent's mark, whatever program runs it: Claude Code's, `codex`'s of OpenAI, GitHub Copilot's, Google's of `gemini` and a pointer of `cursor-agent`, a sparkle of the others; a terminal of a shell and of any other program. Your own go in `icons`, over Lokyr's: `[plugins.splits.icons] lazydocker = "kubernetes"`. [Floating panes](../floating-panes.md) show the same icons. · not released yet
 - **The dividers** between panes move with a drag, the gap between two cards or the line between two plain panes; a double click shares the room half and half again.
 - **The pane that has the keyboard** stands out: the others fade a little toward their background, as `dim-inactive` says.
 - **A new pane** starts its shell in the folder of the pane that it splits, as the shell tells it.
@@ -50,7 +50,7 @@ Its keys go in [`[plugins.splits]`](../CONFIGURATION.md#pluginssplits), each app
 
 | Key | Values | Default | What it does |
 |---|---|---|---|
-| `look` | `cards`, `plain` | `cards` | How the panes of a tab of more than one show: as cards, or edge to edge with a line between two · not released yet |
+| `look` | `cards`, `plain` | `cards` | How the panes of a tab of more than one show, and the floating panes: as cards, or edge to edge with a line between two · not released yet |
 | `icons` | a table of programs' names and icons | none | The icons of programs of your own in the cards' headers, over Lokyr's, each one of [Lokyr's icons](../CONFIGURATION.md#icons) · not released yet |
 | `dim-inactive` | from `0` to `1` | `0.15` | How much the panes that have not the keyboard fade into their background; `0` leaves them as they are |
 | `pane-titles` | `true`, `false` | `false` | Whether each pane shows its title across its top, while `look` is `plain` |

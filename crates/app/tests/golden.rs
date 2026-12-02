@@ -3329,6 +3329,7 @@ fn check_floating(dark: bool, scale: u32) {
         content,
         (cell_width, cell_height),
         f64::from(scale),
+        false,
     );
     let columns = u16::try_from(room.grid.width / cell_width).unwrap();
     let inner = Scene {
@@ -3529,6 +3530,197 @@ fn check_cards(dark: bool, scale: u32) {
         (width, height, &pixels),
         most,
     );
+}
+
+/// Two cards side by side and, over them, a floating pane that has the
+/// keyboard and a popup, each a card of a header of its program's icon,
+/// its title and its folder, the popup's close button under the pointer, in
+/// the dark theme or the light one.
+fn check_floating_cards(dark: bool, scale: u32) {
+    use lokyr_ui_core::cards::{self, Card};
+    use lokyr_ui_core::floating::{self, CardLook, Header, Shares};
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let scene = |name, columns, rows, text: &str| Scene {
+        name,
+        columns,
+        rows,
+        text: text.to_owned(),
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let lines = |prefix: &str| -> String {
+        (1..=12)
+            .map(|n| format!("{prefix} line {n} of the output"))
+            .collect::<Vec<_>>()
+            .join("\r\n")
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let scale_of = f64::from(scale);
+    let gap = cards::gap(scale_of);
+    let padding = 4 * scale;
+    let cell = *drawing.font.cell();
+    let (cell_width, cell_height) = (cell.width, cell.height);
+    let at = |pixels: u32| i32::try_from(pixels).unwrap();
+    let left_grid = Rect {
+        x: at(gap + padding),
+        y: at(gap + padding),
+        width: 32 * cell_width,
+        height: 12 * cell_height,
+    };
+    let left_room = cards::room_of(left_grid, (padding, padding), 0);
+    let right_grid = Rect {
+        x: left_room.x + at(left_room.width + gap + padding),
+        ..left_grid
+    };
+    let right_room = cards::room_of(right_grid, (padding, padding), 0);
+    let (left_batch, background) = drawing.batch(
+        &scene("left", 32, 12, &lines("left")),
+        (left_grid.x, left_grid.y),
+    );
+    let (right_batch, _) = drawing.batch(
+        &scene("right", 32, 12, &lines("right")),
+        (right_grid.x, right_grid.y),
+    );
+    let look = cards::Look {
+        gap: tokens.get("pane.gap").unwrap(),
+        border: tokens.get("pane.card.border").unwrap(),
+        focused_border: tokens.get("pane.card.focus").unwrap(),
+        outline: tokens.get("pane.card.outline").unwrap(),
+        shadow: tokens.get("shadow").unwrap(),
+        sides: if dark { cards::SIDES } else { 1.0 },
+        knockout: false,
+    };
+    let inactive = tokens.get("pane.card.bg.inactive").unwrap();
+    let shown = [
+        Card {
+            room: left_room,
+            fill: inactive,
+            focused: false,
+        },
+        Card {
+            room: right_room,
+            fill: inactive,
+            focused: false,
+        },
+    ];
+    let mut items = vec![
+        cards::boxes(&shown, look, scale_of),
+        Item::Cells(left_batch),
+        Item::Cells(right_batch),
+        cards::edges(&shown, look, scale_of),
+    ];
+    let width = left_room.width + right_room.width + 3 * gap;
+    let height = left_room.height + 2 * gap;
+    let content = Rect {
+        x: at(gap),
+        y: at(gap),
+        width: width - 2 * gap,
+        height: height - 2 * gap,
+    };
+    let secondary = tokens.get("text.secondary").unwrap();
+    // The floating pane, of the keyboard, at the left; the popup, at the
+    // right, lower, its close button under the pointer.
+    let panes = [
+        (
+            Shares {
+                x: 0.08,
+                y: 0.1,
+                width: 0.5,
+                height: 0.6,
+            },
+            Header {
+                icon: "neovim",
+                title: "nvim",
+                folder: Some("~/…/lokyr"),
+            },
+            "~ src/main.rs\r\nfn main() {}",
+            true,
+        ),
+        (
+            Shares {
+                x: 0.5,
+                y: 0.38,
+                width: 0.44,
+                height: 0.55,
+            },
+            Header {
+                icon: "git",
+                title: "lazygit",
+                folder: Some("~/src"),
+            },
+            "Status  Files  Branches\r\n> main",
+            false,
+        ),
+    ];
+    for (shares, header, text, focused) in panes {
+        let room = floating::room(shares, content, (cell_width, cell_height), scale_of, true);
+        let inner = scene(
+            "floating",
+            u16::try_from(room.grid.width / cell_width).unwrap(),
+            u16::try_from(room.grid.height / cell_height).unwrap(),
+            text,
+        );
+        let (batch, fill) = drawing.batch(&inner, (room.grid.x, room.grid.y));
+        let card = CardLook {
+            fill,
+            cards: look,
+            shadow: tokens.get("shadow"),
+            title: if focused {
+                tokens.get("text").unwrap()
+            } else {
+                secondary
+            },
+            secondary,
+            close_hover: tokens.get("button.hover.bg").unwrap(),
+        };
+        items.extend(floating::card_frame(
+            &room,
+            header,
+            card,
+            &mut drawing.font,
+            (scale_of, focused),
+            (!focused, dark),
+        ));
+        items.push(Item::Cells(batch));
+    }
+    let list = DisplayList {
+        background: look.gap,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let _ = background;
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("floating-cards-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
+#[test]
+fn floating_cards_draw_over_the_cards_as_their_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_floating_cards(dark, scale);
+        }
+    }
 }
 
 #[test]

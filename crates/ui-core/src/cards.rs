@@ -122,6 +122,15 @@ pub fn edges(cards: &[Card], look: Look, scale: f64) -> Item {
         knockout: look.knockout,
         ..Shape::filled(card.room, look.gap)
     });
+    Item::Shapes(corners.chain(around(cards, look, scale)).collect())
+}
+
+/// The lines round `cards` and along their edges, on a display of `scale`,
+/// as [`edges`] draws them past their corners: the shadow round the card
+/// that has the keyboard, each card's line round it, and its rim and glow;
+/// a floating pane's, whose corners show what is under them.
+pub fn around(cards: &[Card], look: Look, scale: f64) -> Vec<Shape> {
+    let radius = radius(scale);
     let halo = cards.iter().filter(|card| card.focused).map(|card| Shape {
         radius,
         mark: Some(Mark::Halo((HALO * scale) as f32)),
@@ -158,7 +167,7 @@ pub fn edges(cards: &[Card], look: Look, scale: f64) -> Item {
             ..Shape::filled(card.room, color.with_alpha(color.alpha * GLOW_SHARE))
         }
     });
-    Item::Shapes(corners.chain(halo).chain(outlines).chain(rims).collect())
+    halo.chain(outlines).chain(rims).collect()
 }
 
 /// A line of `width` pixels along the inside of a card's `room`, of its
