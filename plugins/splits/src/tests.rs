@@ -718,6 +718,19 @@ fn each_card_shows_its_header_and_the_keyboard_s_its_buttons() {
 }
 
 #[test]
+fn a_card_s_title_and_folder_hold_no_hidden_character_and_a_header_s_room() {
+    let label = PaneLabel {
+        program: Some("vim".to_owned()),
+        title: Some(format!("a\u{202E}b\u{200B}c{}", "x".repeat(1000))),
+        folder: Some("~/src/ev\u{202E}il".to_owned()),
+    };
+    let shown = CardTitle::of(&label, "vim");
+    assert!(shown.title.starts_with("abcx"), "{}", shown.title);
+    assert_eq!(shown.title.chars().count(), 256);
+    assert_eq!(shown.folder.as_deref(), Some("~/…/evil"));
+}
+
+#[test]
 fn a_floating_pane_takes_no_card_s_header_nor_counts_among_the_split_panes() {
     use lokyr_plugin_sdk::host::{FloatingPane, FloatingPanes};
     use lokyr_plugin_sdk::ui::ViewId;

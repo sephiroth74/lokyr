@@ -1625,16 +1625,19 @@ impl<B: Backend> App<B> {
                     label.program.as_deref(),
                     shown.agent().map(lokyr_kernel::workspace::Agent::name),
                 );
+                // Of what the program told, of no character that hides or
+                // moves the text around it.
+                let cleaned = |text: &str| lokyr_kernel::plugins::text::cleaned(text, 256, false);
                 let title = label
                     .title
-                    .clone()
+                    .as_deref()
                     .filter(|title| !title.trim().is_empty())
-                    .or_else(|| label.program.clone())
-                    .unwrap_or_default();
+                    .or(label.program.as_deref())
+                    .map_or_default(cleaned);
                 let folder = label
                     .folder
                     .as_deref()
-                    .map(lokyr_kernel::plugins::host::short_folder);
+                    .map(|folder| cleaned(&lokyr_kernel::plugins::host::short_folder(folder)));
                 let header = lokyr_ui_core::floating::Header {
                     icon: &icon,
                     title: &title,

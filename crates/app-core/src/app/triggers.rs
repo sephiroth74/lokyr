@@ -289,6 +289,8 @@ impl<B: Backend> App<B> {
         let Some(window) = self.window_of(pane) else {
             return;
         };
+        let (title, line) = notice_texts(title, line);
+        let (title, line) = (title.as_str(), line.as_str());
         if self.windows.get(&window).is_some_and(|state| state.focused) {
             let notice = Notice {
                 level: NoticeLevel::Info,
@@ -359,6 +361,19 @@ impl<B: Backend> App<B> {
 
 /// `title` of `$1` to `$9` the texts of `groups`, a group that took no part
 /// none, and `$$` a `$`.
+/// The title and the text of a match's notice, of `title` and of its
+/// line, `line`, of what the program printed, as a plugin's notice is: no
+/// control character, none that hides or moves the text around it, within
+/// a notice's bounds.
+fn notice_texts(title: &str, line: &str) -> (String, String) {
+    use lokyr_kernel::plugins::host::{LONGEST_NOTICE, LONGEST_NOTICE_TITLE};
+    use lokyr_kernel::plugins::text::cleaned;
+    (
+        cleaned(title, LONGEST_NOTICE_TITLE, false),
+        cleaned(line, LONGEST_NOTICE, false),
+    )
+}
+
 fn expand(title: &str, groups: &[Option<String>]) -> String {
     let mut out = String::with_capacity(title.len());
     let mut chars = title.chars().peekable();
@@ -394,6 +409,20 @@ mod tests {
         let groups = [Some("3.2s".to_owned()), None];
         assert_eq!(expand("Built in $1", &groups), "Built in 3.2s");
         assert_eq!(expand("[$2] $3 $$1 $x $", &groups), "[]  $1 $x $");
+    }
+
+    #[test]
+    fn a_match_s_notice_holds_no_hidden_character_within_a_notice_s_bounds() {
+        use lokyr_kernel::plugins::host::{LONGEST_NOTICE, LONGEST_NOTICE_TITLE};
+        // A line of a change of direction, which would show its text
+        // reversed, of a mark of no width and of a bell; a title of a
+        // group that repeats past the bound.
+        let title = expand("Told $1 $1 $1", &[Some("x".repeat(300))]);
+        let (title, text) = notice_texts(&title, "tell zz\u{202E}moc.evil\u{200B}\u{0007}");
+        assert_eq!(text, "tell zzmoc.evil");
+        assert_eq!(title.chars().count(), LONGEST_NOTICE_TITLE);
+        let (_, text) = notice_texts("t", &"y".repeat(LONGEST_NOTICE + 10));
+        assert_eq!(text.chars().count(), LONGEST_NOTICE);
     }
 
     #[test]
