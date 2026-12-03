@@ -1014,7 +1014,9 @@ pub struct SearchQuery {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SearchCase {
-    /// Case counts of a text of a capital letter, and not otherwise.
+    /// Case counts of a text of a capital letter, and not otherwise: of a
+    /// regex, a capital letter of its own, a class's too, not an escape's,
+    /// as `\S` or `\P{Greek}`.
     #[default]
     Smart,
     /// `a` finds `a` alone.

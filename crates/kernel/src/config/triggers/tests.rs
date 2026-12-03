@@ -245,6 +245,22 @@ fn a_section_that_is_no_table_and_a_long_pattern_are_told() {
 fn a_smart_case_counts_only_of_a_capital_letter() {
     assert_eq!(TriggerCase::Smart.of("error"), Case::Insensitive);
     assert_eq!(TriggerCase::Smart.of("Error"), Case::Sensitive);
+    // An escape's capital letter is none of its own: `\S`, `\D`, `\W`, a
+    // class's name.
+    for pattern in [
+        r"error:\s+\S+",
+        r"\d+\D",
+        r"\w\W",
+        r"\P{Greek}x",
+        r"\p{Lu}x",
+    ] {
+        assert_eq!(
+            TriggerCase::Smart.of(pattern),
+            Case::Insensitive,
+            "{pattern}"
+        );
+    }
+    assert_eq!(TriggerCase::Smart.of(r"[A-Z]\S"), Case::Sensitive);
     assert_eq!(TriggerCase::Sensitive.of("error"), Case::Sensitive);
     assert_eq!(TriggerCase::Insensitive.of("Error"), Case::Insensitive);
 }

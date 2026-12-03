@@ -99,13 +99,13 @@ pub enum TriggerAction {
 
 impl TriggerCase {
     /// The case of `pattern`: smart, sensitive only where it has a capital
-    /// letter.
+    /// letter of its own, not an escape's, as `\S` or `\P{Greek}`, as
+    /// [`Case::smart`] tells it.
     pub fn of(self, pattern: &str) -> Case {
         match self {
             Self::Sensitive => Case::Sensitive,
             Self::Insensitive => Case::Insensitive,
-            Self::Smart if pattern.chars().any(char::is_uppercase) => Case::Sensitive,
-            Self::Smart => Case::Insensitive,
+            Self::Smart => Case::smart(pattern, true),
         }
     }
 }

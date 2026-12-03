@@ -1913,7 +1913,7 @@ Whether case counts in the pattern.
 |---|---|
 | `smart`, `sensitive`, `insensitive` | `smart` |
 
-- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone.
+- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone. The letter of an escape, such as `\S`, `\D`, `\W` or `\p{Lu}`, is none: `error:\s+\S+` matches `Error: lost` too.
 
 ### `enabled`
 
@@ -2351,7 +2351,7 @@ Whether case counts while the case toggle is off, of the find bar and of Find in
 |---|---|
 | `smart`, `insensitive` | `smart` |
 
-- `smart` counts case of a text of a capital letter, and not otherwise: `error` finds `Error`, and `Error` does not find `error`; `insensitive` never counts it.
+- `smart` counts case of a text of a capital letter, and not otherwise: `error` finds `Error`, and `Error` does not find `error`; `insensitive` never counts it. In a regular expression, the letter of an escape, such as `\S`, `\D`, `\W` or `\p{Lu}`, is none.
 - The toggles, of case, whole words and regular expressions, of the syntax of Rust's `regex`, keep their states from one search to the next, as Lokyr keeps them, Find in All Tabs' too; a text that is no valid regular expression tells so in the bar, and finds nothing.
 - It applies at the next search, as you save the file.
 

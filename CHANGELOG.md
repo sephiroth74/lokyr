@@ -14,6 +14,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - With Blocks on, the prompt rows pinned at the top of the pane start at the prompt's first line of text, past the empty line that some prompts print first, so that a long command line is no longer cut; and the gutter's bar, its marks and a failed block's tint now show beside them too.
 - With Blocks on, the prompt rows pinned at the top of the pane stay while you type in a shell started inside a command, such as after `ssh` to a host of no shell integration, `nix develop` or `docker exec`, where they went at its first prompt; a pager that it starts still hides them while its page reaches the top.
 - The cursor no longer shows over a panel that covers it, such as the command palette, Find in All Tabs, the find bar or a menu.
+- A trigger's pattern, or a regular expression in the find bar, of an escape such as `\S`, `\D` or `\W` matches either case again: the escape's letter no longer counts as a capital letter for the smart case.
 
 ## [1.7.0] - 2026-12-02
 

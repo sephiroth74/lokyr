@@ -525,7 +525,7 @@ type ListItem = { texts: { string }, divider: boolean? } -- `divider`: a line ab
 type Line = { row: number, text: string, wrapped: boolean }
 
 -- What a search of a pane's terminal looks for: the text, as it is, or a regex, of the syntax of Rust's `regex`;
--- case "smart" counts of a text of a capital letter alone; whole words alone, as `whole_word` asks.
+-- case "smart" counts of a text of a capital letter alone, of a regex its own, not an escape's, as `\S`; whole words alone, as `whole_word` asks.
 type SearchQuery = { text: string, regex: boolean?, case: ("smart" | "sensitive" | "insensitive")?, whole_word: boolean? }
 
 -- What a selection takes of its cells: the cells in reading order, the words or the logical lines that its ends are in,

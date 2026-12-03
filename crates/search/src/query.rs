@@ -23,6 +23,67 @@ pub enum Case {
     Insensitive,
 }
 
+impl Case {
+    /// The smart case of `pattern`, a regex where `regex` says so, else
+    /// text: sensitive where it holds an uppercase letter of its own, a
+    /// literal's of a regex, a character class's too, as `[A-Z]`, but not
+    /// an escape's, as `\S`, `\D`, `\W` or `\P{Greek}`, which are
+    /// classes; any of text's. A regex that does not parse, of its letters,
+    /// as it finds nothing.
+    pub fn smart(pattern: &str, regex: bool) -> Self {
+        let capital = if regex {
+            regex_syntax::ast::parse::Parser::new()
+                .parse(pattern)
+                .map_or_else(
+                    |_| pattern.chars().any(char::is_uppercase),
+                    |ast| regex_syntax::ast::visit(&ast, Capitals).unwrap_or(true),
+                )
+        } else {
+            pattern.chars().any(char::is_uppercase)
+        };
+        if capital {
+            Self::Sensitive
+        } else {
+            Self::Insensitive
+        }
+    }
+}
+
+/// A walk of a regex's syntax tree that stops at its first uppercase
+/// literal, whether a class's or not: `Err` of one, `Ok(false)` of none.
+struct Capitals;
+
+impl regex_syntax::ast::Visitor for Capitals {
+    type Output = bool;
+    type Err = ();
+
+    fn finish(self) -> Result<bool, ()> {
+        Ok(false)
+    }
+
+    fn visit_pre(&mut self, ast: &regex_syntax::ast::Ast) -> Result<(), ()> {
+        match ast {
+            regex_syntax::ast::Ast::Literal(literal) if literal.c.is_uppercase() => Err(()),
+            _ => Ok(()),
+        }
+    }
+
+    fn visit_class_set_item_pre(
+        &mut self,
+        item: &regex_syntax::ast::ClassSetItem,
+    ) -> Result<(), ()> {
+        use regex_syntax::ast::ClassSetItem;
+        let capital = match item {
+            ClassSetItem::Literal(literal) => literal.c.is_uppercase(),
+            ClassSetItem::Range(range) => {
+                range.start.c.is_uppercase() || range.end.c.is_uppercase()
+            }
+            _ => false,
+        };
+        if capital { Err(()) } else { Ok(()) }
+    }
+}
+
 /// What to find, and how.
 #[derive(Clone, Debug)]
 pub struct Query {
@@ -139,6 +200,11 @@ impl Query {
     pub fn whole_word(mut self, on: bool) -> Self {
         self.whole_word = on;
         self
+    }
+
+    /// Whether case counts.
+    pub fn case(&self) -> Case {
+        self.case
     }
 
     /// Whether the text is searched in lower case, as an insensitive

@@ -1267,7 +1267,7 @@
             "default": "smart",
             "x-platforms": ["macos"],
           "x-since": "1.7",
-            "x-guide": "Whether case counts in the pattern.\n\n| Values | Default |\n|---|---|\n| `smart`, `sensitive`, `insensitive` | `smart` |\n\n- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone."
+            "x-guide": "Whether case counts in the pattern.\n\n| Values | Default |\n|---|---|\n| `smart`, `sensitive`, `insensitive` | `smart` |\n\n- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone. The letter of an escape, such as `\\S`, `\\D`, `\\W` or `\\p{Lu}`, is none: `error:\\s+\\S+` matches `Error: lost` too."
           },
           "enabled": {
             "description": "Whether the trigger matches at all.",
