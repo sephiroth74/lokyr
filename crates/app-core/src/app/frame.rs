@@ -1115,13 +1115,24 @@ impl<B: Backend> App<B> {
                 )
             })
             .collect();
+        // Nor the cursor under a panel, as the palette, a find bar, a menu
+        // or a card, which the frame draws under the cursor's layer.
         let cursor = cursor.filter(|_| {
-            if floating_ids.contains(&active) {
-                return true;
-            }
             let at = snapshot.cursor().position;
             let cell_x = x + i32::from(at.x) * cell.width as i32;
             let cell_y = y + i32::from(at.y) * cell.height as i32;
+            let shown = Rect {
+                x: cell_x,
+                y: cell_y,
+                width: cell.width,
+                height: cell.height,
+            };
+            if state.panels.covers(shown, None) {
+                return false;
+            }
+            if floating_ids.contains(&active) {
+                return true;
+            }
             !state.floating_rooms.iter().any(|(_, room)| {
                 let outer = room.outer;
                 cell_x + cell.width as i32 > outer.x
