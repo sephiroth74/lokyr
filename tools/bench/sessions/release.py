@@ -97,8 +97,10 @@ def findings(report):
     lines = []
     for judgement in report.get("judgements", []):
         if judgement.get("held") is False:
+            value = judgement.get("value")
+            value = f"{value:.3g}" if isinstance(value, (int, float)) else value
             lines.append(f"budget past: {judgement['metric']}, {judgement.get('terminal') or 'B against A'}, "
-                         f"{judgement.get('value')} of {judgement['limit']}")
+                         f"{value} of {judgement['limit']}")
     for group in report.get("groups", []):
         change = group.get("change") or {}
         if change.get("verdict") == "worse":

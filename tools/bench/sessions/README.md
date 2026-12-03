@@ -36,7 +36,7 @@ The areas of the app's changes and the steps that measure them:
 
 A change of the dependencies, which each minor starts with, measures the idle of each major one before and after, in a session of its own, as a major dependency can wake more at rest; its release then runs `2-idle` too. A step of budgets stops once its budgets are decided, from its second cycle, as ttybench 0.4.0 does, `3-latency` from its fourth: its report tells the cycles that ran.
 
-1. Install ttybench 0.4.0 or later, `cargo install ttybench --locked`, whose binaries go on the `PATH`, or name another dispatcher in `TTYBENCH`.
+1. Install ttybench 0.4.1 or later, `cargo install ttybench --locked`, whose binaries go on the `PATH`, or name another dispatcher in `TTYBENCH`.
 2. Give the Mac's app that runs ttybench the Accessibility and the Screen Recording permissions, as ttybench's README tells.
 3. Put the two copies and the configs in `/tmp/lokyr/ttybench`: the release before of its DMG, the one measured of its DMG or its bundle. Sign both alike: a copy that is not notarized starts slower than one that is.
 
