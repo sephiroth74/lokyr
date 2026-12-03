@@ -118,12 +118,17 @@ impl Binding {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Keymap {
     bindings: Vec<Binding>,
+    /// How many of the bindings, from the first, are the defaults.
+    defaults: usize,
 }
 
 impl Keymap {
     /// A keymap of `defaults`.
     pub fn new(defaults: Vec<Binding>) -> Self {
-        Self { bindings: defaults }
+        Self {
+            defaults: defaults.len(),
+            bindings: defaults,
+        }
     }
 
     /// The keymap of `defaults`, with the bindings of the config's `[keys]`
@@ -169,8 +174,16 @@ impl Keymap {
     /// Takes away the bindings of `keys`, in every context, however they
     /// write them, as `cmd+}` those of `cmd+shift+]`.
     pub fn unbind(&mut self, keys: &[Combo]) {
-        self.bindings
-            .retain(|binding| !same_keys(&binding.keys, keys));
+        let (mut at, mut defaults) = (0, 0);
+        self.bindings.retain(|binding| {
+            let kept = !same_keys(&binding.keys, keys);
+            if kept && at < self.defaults {
+                defaults += 1;
+            }
+            at += 1;
+            kept
+        });
+        self.defaults = defaults;
     }
 
     /// Adds `binding`, which wins over those before it where both hold.
@@ -184,9 +197,10 @@ impl Keymap {
     }
 
     /// The keys that a menu's item shows for `command`, run without
-    /// arguments: of its bindings of one key, in every context, the first
-    /// whose key no later binding takes, alone or as the first of a
-    /// sequence, as a menu takes its item's key before the bindings see it.
+    /// arguments: of its bindings of one key, in every context, whose key
+    /// no later binding takes, alone or as the first of a sequence, as a
+    /// menu takes its item's key before the bindings see it, the user's
+    /// last, or else the defaults' first.
     pub fn shortcut(&self, command: &str) -> Option<Combo> {
         self.shortcut_with(command, &Args::new())
     }
@@ -194,7 +208,8 @@ impl Keymap {
     /// The keys that run `command` with `args`, as [`Keymap::shortcut`]
     /// finds them for a command without arguments.
     pub fn shortcut_with(&self, command: &str, args: &Args) -> Option<Combo> {
-        self.bindings.iter().enumerate().find_map(|(at, binding)| {
+        let shown = |at: usize| {
+            let binding = &self.bindings[at];
             let [combo] = binding.keys[..] else {
                 return None;
             };
@@ -209,7 +224,11 @@ impl Keymap {
                     .is_some_and(|first| first.canonical() == combo.canonical())
             });
             (ours && !taken).then_some(combo)
-        })
+        };
+        (self.defaults..self.bindings.len())
+            .rev()
+            .find_map(shown)
+            .or_else(|| (0..self.defaults).find_map(shown))
     }
 
     /// The binding of `keys` that holds in `context`, the last of them.
