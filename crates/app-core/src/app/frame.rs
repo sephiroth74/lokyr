@@ -1474,8 +1474,10 @@ impl<B: Backend> App<B> {
         }
         // The prompt rows of the block at each view's top, pinned over its
         // first rows, their tints and their bars: a background that takes
-        // the window's place under them, of its opacity, their cells, the
-        // selected block's tint, and a line under them.
+        // the window's place under them, of its opacity, their cells, their
+        // block's tint, selected or failed, the gutter's marks of their rows
+        // and their block's bar, as the rows under them showed, and a line
+        // under them.
         for (pane, snapshot, at, width, dim) in shown() {
             let Some(sticky) = snapshot.sticky() else {
                 continue;
@@ -1520,15 +1522,37 @@ impl<B: Backend> App<B> {
             let mut batch = cells::cells_with(sticky, &cell, at, None, None, look, font);
             cells::fade(&mut batch, background, dim);
             pinned.push(Item::Cells(batch));
-            let mut over = Vec::new();
             let selected = self
                 .plugins
                 .selected_block(lokyr_kernel::plugins::host::PaneId(pane.get()));
-            if let (Some(tint), Some((command, _))) =
-                (tokens.get("blocks.selected.bg"), snapshot.sticky_prompt())
-                && selected == Some(command)
-            {
-                over.push(faded(dim)(band(at.1, height, tint, false)));
+            let tints = lokyr_kernel::plugins::host::BlockLooks {
+                dividers: false,
+                ..looks
+            };
+            let mut over: Vec<Shape> = cells::block_shapes(
+                sticky,
+                at.1,
+                cell.height,
+                across,
+                size.scale,
+                tokens,
+                (tints, selected),
+            )
+            .into_iter()
+            .map(faded(dim))
+            .collect();
+            if let Some(padding) = gutter {
+                over.extend(
+                    cells::gutter_marks(
+                        sticky,
+                        at,
+                        (padding, cell.height),
+                        size.scale,
+                        tokens,
+                        looks.bars,
+                    )
+                    .map(faded(dim)),
+                );
             }
             if let Some(line) = tokens.get("blocks.divider") {
                 // Casts from floats saturate.

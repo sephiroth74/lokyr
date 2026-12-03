@@ -146,6 +146,25 @@ impl Terminal {
             .collect()
     }
 
+    /// The rows' numbers and the colors of the laid marks of the primary
+    /// screen, but those whose rows left, of one walk of its list's pages.
+    pub(super) fn laid_rows(&self) -> Vec<(i64, Rgb)> {
+        if self.gutter.is_empty() {
+            return Vec::new();
+        }
+        let rows = &self.primary.rows;
+        let first = rows.scrolled() as i64 - rows.scrollback_rows() as i64;
+        let index = rows.row_indexes();
+        self.gutter
+            .iter()
+            .filter_map(|laid| {
+                let position = rows.pin_position(laid.pin.primary_pin()?)?;
+                let at = index(position.page, position.row)?;
+                Some((first.saturating_add(at as i64), laid.color))
+            })
+            .collect()
+    }
+
     /// The marks of the gutter that the view `map` shows, by their rows: the
     /// prompts of the primary screen's commands that ran, and the laid ones
     /// of the active screen, those whose rows left going, after a prompt's

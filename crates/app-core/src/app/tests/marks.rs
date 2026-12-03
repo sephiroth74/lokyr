@@ -1310,6 +1310,78 @@ fn shown_always_the_pinned_rows_band_spans_the_pane_s_paddings_and_its_bar_s_roo
 }
 
 #[test]
+fn the_failed_tint_and_the_gutter_s_bar_show_beside_the_pinned_rows_too() {
+    let program = shell(concat!(
+        "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",
+        "m A; printf 'user ~/dir\\r\\n$ '; m B; echo 'seq 80'; m C; seq 80; m 'D;1'; ",
+        "m A; printf '$ '; m B; sleep 30\n",
+    ));
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut config = all_plugins("failed-tint = true\n");
+    config.window.padding_x = 4.0.try_into().unwrap();
+    config.window.gutter = true;
+    let mut app = App::new(Some(drawing), config, None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    let pane = app.windows[&window].views[0].pane;
+    let dark = fake.appearance() == lokyr_platform_core::Appearance::Dark;
+    let tokens = app.theme.variant(dark).tokens.clone();
+    let token = |name: &str| tokens.get(name).unwrap();
+    let shapes = |app: &App| -> Vec<lokyr_render_core::Shape> {
+        app.windows[&window]
+            .shown
+            .as_ref()
+            .map_or_else(Vec::new, |frame| {
+                frame
+                    .items
+                    .iter()
+                    .flat_map(|item| match item {
+                        Item::Shapes(shapes) => shapes.clone(),
+                        _ => Vec::new(),
+                    })
+                    .collect()
+            })
+    };
+    // The failed command's prompt rows pinned, its tint and its bar drawn.
+    framed_until(&mut fake, &mut app, window, |app| {
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .snapshot()
+            .sticky()
+            .is_some_and(|sticky| sticky.rows() == 2)
+            && shapes(app)
+                .iter()
+                .any(|shape| shape.fill == token("gutter.failed"))
+    });
+    let grid = app.windows[&window].views[0].rect;
+    let shapes = shapes(&app);
+    let at = shapes
+        .iter()
+        .position(|shape| shape.knockout)
+        .expect("the pinned rows' band");
+    let band = shapes[at].rect;
+    let over = &shapes[at + 1..];
+    // Over the band: the failed block's tint across it, and the gutter's
+    // bar beside the pinned rows, from the band's top to its bottom, as the
+    // block goes on past them.
+    assert!(
+        over.iter()
+            .any(|shape| shape.fill == token("blocks.failed") && shape.rect == band),
+        "{band:?} {over:?}"
+    );
+    let bar = over
+        .iter()
+        .find(|shape| shape.fill == token("gutter.failed"))
+        .expect("the gutter's bar over the band")
+        .rect;
+    assert!(bar.x < grid.x && bar.x >= band.x, "{bar:?} {grid:?}");
+    assert_eq!((bar.y, bar.height), (band.y, band.height));
+}
+
+#[test]
 fn a_floating_pane_s_pinned_rows_band_stays_within_its_box() {
     let program = shell(concat!(
         "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",

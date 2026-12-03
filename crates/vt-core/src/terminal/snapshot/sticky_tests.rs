@@ -130,6 +130,100 @@ fn a_long_prompt_pins_its_first_three_rows_and_a_short_view_fewer() {
 }
 
 #[test]
+fn a_prompt_s_empty_first_line_pins_from_its_first_row_of_text() {
+    let mut terminal = Terminal::new(40, 10, Options::default());
+    // A theme's empty line before its prompt, of two rows of text, the
+    // command's line wrapped on two rows: its three rows of text pinned,
+    // the command's line whole, as the empty line's row is not.
+    let line = format!("echo {}", "x".repeat(40));
+    let mut text = String::from("\x1b]133;A\x07\r\nuser ~/dir\r\n$ \x1b]133;B\x07");
+    text.push_str(&format!("{line}\r\n\x1b]133;C\x07"));
+    for n in 1..=30 {
+        text.push_str(&format!("out {n}\r\n"));
+    }
+    text.push_str("\x1b]133;D;0\x07");
+    feed(&mut terminal, &text);
+    feed(&mut terminal, "\x1b]133;A\x07\r\n$ \x1b]133;B\x07");
+    terminal.set_sticky_prompts(true);
+    let mut snapshot = Snapshot::default();
+    let echo = terminal.commands()[0].clone();
+    let start = echo.prompt.unwrap().1;
+    assert_eq!(
+        pinned(&mut terminal, &mut snapshot),
+        ["user ~/dir", &format!("$ {}", &line[..38]), &line[38..]]
+    );
+    // A click on them scrolls to the block's first row, its empty one.
+    assert_eq!(snapshot.sticky_prompt(), Some((echo.id, start)));
+    // The empty row alone gone above the view, the prompt's text at its
+    // top: nothing pinned, as the prompt shows whole.
+    terminal.scroll_viewport(Scroll::Row(start + 1));
+    assert!(pinned(&mut terminal, &mut snapshot).is_empty());
+    terminal.scroll_viewport(Scroll::Row(start + 2));
+    assert_eq!(pinned(&mut terminal, &mut snapshot).len(), 3);
+}
+
+#[test]
+fn the_pinned_rows_carry_their_gutter_s_marks_and_their_block() {
+    use crate::page::Rgb;
+    use crate::terminal::GutterKind;
+    let mut terminal = Terminal::new(40, 10, Options::default());
+    feed(&mut terminal, &command(2, "make", 30));
+    // A failed command, its prompt of two rows, then the prompt where the
+    // user types.
+    let failed = command(2, "false", 30).replace("133;D;0", "133;D;1");
+    feed(&mut terminal, &failed);
+    feed(&mut terminal, "\x1b]133;A\x07$ \x1b]133;B\x07");
+    terminal.set_sticky_prompts(true);
+    let commands = terminal.commands();
+    let (make, fails) = (&commands[0], &commands[1]);
+    let red = Rgb { r: 255, g: 0, b: 0 };
+    // A laid mark on the failed command's line, its prompt's second row,
+    // and one on its output's tenth row.
+    let output = fails.output.unwrap().1;
+    assert!(terminal.mark_gutter(1, output - 1, red));
+    assert!(terminal.mark_gutter(2, output + 9, red));
+    let mut snapshot = Snapshot::default();
+    terminal.scroll_viewport(Scroll::Row(output + 5));
+    assert_eq!(
+        pinned(&mut terminal, &mut snapshot),
+        ["user 1 ~/dir", "$ false"]
+    );
+    let sticky = snapshot.sticky().unwrap();
+    // The command's mark at its prompt's row, the laid one at the line's;
+    // not the one of the output's row under them.
+    let marks: Vec<_> = sticky
+        .gutter()
+        .iter()
+        .map(|mark| (mark.row, mark.kind))
+        .collect();
+    assert_eq!(marks, [(0, GutterKind::Failed), (1, GutterKind::Laid(red))]);
+    // Its block, of the view's rows, from above the view to past it, as
+    // the view shows it.
+    let block = snapshot
+        .blocks()
+        .iter()
+        .find(|block| block.id == fails.id)
+        .copied()
+        .unwrap();
+    assert!(block.first < 0);
+    assert_eq!(sticky.blocks(), [block]);
+    assert_eq!(block.kind, Some(GutterKind::Failed));
+    // The block of `make`, which succeeded, pushed up by its end: its own
+    // block, of its last row at the pinned rows' last.
+    let output = make.output.unwrap().1;
+    terminal.scroll_viewport(Scroll::Row(output + 29));
+    pinned(&mut terminal, &mut snapshot);
+    let sticky = snapshot.sticky().unwrap();
+    assert!(snapshot.sticky_pushed());
+    assert_eq!(sticky.blocks().len(), 1);
+    assert_eq!(sticky.blocks()[0].id, make.id);
+    assert_eq!(sticky.blocks()[0].last, i32::from(sticky.rows()) - 1);
+    // Its prompt's first row, of its mark, not pinned.
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ make"]);
+    assert!(snapshot.sticky().unwrap().gutter().is_empty());
+}
+
+#[test]
 fn the_block_s_end_pushes_its_pinned_rows_up_off_the_next_block() {
     let mut terminal = terminal();
     feed(&mut terminal, "seq\r\n\x1b]133;C\x07");
