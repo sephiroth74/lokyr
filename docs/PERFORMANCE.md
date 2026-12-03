@@ -48,6 +48,15 @@ The figures of one session compare within it alone: a session's load and display
 
 Every measure of a release, and every comparison with other terminals, is of [ttybench](https://github.com/sephiroth74/ttybench), the toolkit that measures terminal emulators on macOS, alike for any terminal. Install it with `cargo install ttybench --locked`. Lokyr's sessions, the releases' A/B and the comparison, are in [`tools/bench/sessions`](../tools/bench/sessions), whose README tells how to run them. Each of ttybench's tools launches the terminal running its payload, a small program that prints, reads keys or rests, measures it, and quits it.
 
+A release measures what its changes can move, in tiers:
+
+- **Every release**: a quick check of some 7 minutes first, the release against the one before, of the measures that a change most often moves: the wakeups at rest, the memory, a key's latency, a frame's time on the CPU and the output. A budget that it breaks, or a measure that it finds worse beyond the noise, is fixed before anything else runs. Then the candidate's startup at rest, of its notarized disk image.
+- **A minor release**, more: the steps of the areas that its changes touch, such as the output's for a change of the VT core, and its new features' own costs. Its measures take an hour at most.
+- **A patch release**, more: the steps of the areas that its fixes touch alone, within half an hour.
+- **A step stops early** once more rounds would not change any of its budgets' verdicts, from its second cycle.
+
+A measure that a release did not take stays empty in [the releases' table](bench/RELEASES.md), which tells the last release that took it.
+
 macOS asks for two permissions of the app that runs ttybench, such as a terminal or an editor, not of ttybench itself: Accessibility, for the keys, scrolls and drags that it sends, and Screen & System Audio Recording, for its captures of the window. The tools that record Instruments' traces take Xcode, not only its Command Line Tools.
 
 | Measure | ttybench's tool and metric | What it counts | It takes |
@@ -60,7 +69,7 @@ macOS asks for two permissions of the app that runs ttybench, such as a terminal
 | Throughput | `throughput`, `quiet_mib_s` | A file printed on screen, 1 GiB of plain text, of a color before each character or of wide characters, or the lines of `seq 1 10000000` (`--text numbers`), to the quiet: once the terminal's processes stay below 5 % of a core for 60 ms, having drawn what they took. | — |
 | A frame on the CPU | `scroll --by lines`, `frame_cpu_ms` | The CPU time of the terminal's processes, of every thread, over a wheel's scroll of plain or of wide text, divided by the frames that showed the text moved: a mean of each round, not a frame's own time. | Accessibility, Screen Recording |
 | Scrolling | `scroll`, `frames_per_s`; `frames`, `refreshes_with_frame` | The frames that show the text moved while a trackpad's swipe or a wheel scrolls it, and, of Instruments' trace, the share of the display's refreshes that showed a new frame. | Accessibility, Screen Recording; Xcode for `frames` |
-| The window's motion | `motion`, `frames_per_s`, `missed_frames`, `compositor_delay_ms` | The window dragged by its titlebar or resized by its corner along a sine, of Instruments' Animation Hitches: the frames shown, those missed, and the compositor's delay. The feature `blur` measures a translucent window. | Accessibility, Xcode |
+| The window's motion | `motion`, `frames_per_s`, `missed_frames`, `compositor_delay_ms` | The window dragged by its titlebar or resized by its corner along a sine, of the display's own record in Instruments' Display instrument: the frames shown, those missed, and the compositor's delay. The feature `blur` measures a translucent window. | Accessibility, Xcode |
 | The GPU | `gpu`, `terminal_gpu_ms_per_s` | The GPU time of the terminal's processes and of WindowServer, of IOKit's GPU clients, at rest or while it scrolls; `--system` adds the system's GPU power, of `powermetrics`. | `sudo` for `--system` |
 
 **Cold**: ttybench measures warm launches. A cold one, after `sudo purge`, was last measured in [the startup's measures of 31 October 2026](bench/startup-F2-53.md).
@@ -89,7 +98,7 @@ macOS asks for two permissions of the app that runs ttybench, such as a terminal
 |---|---|---|---|
 | Micro: parser per scenario, cell writes, style dedup, reflow, search over 100k and 1M lines, shaping cache | `criterion` | locally and on the dedicated Mac | report |
 | Instruction counts of vtebench's scenarios and of text as `cat` prints it, against those of the commit that a push or a pull request starts from | `gungraun` (callgrind), `just instructions` | Linux CI (valgrind does not run on Apple Silicon) | +3% blocks |
-| End-to-end: startup, the first frame, latency, idle, memory, output, frames on the CPU, scrolling, the window's motion | ttybench, of the sessions in [`tools/bench/sessions`](../tools/bench/sessions) | each release's A/B on a Mac, against the release before, in sessions of balanced orders | a budget missed, or a cost past the session's spread, is fixed or decided before the release |
+| End-to-end: startup, the first frame, latency, idle, memory, output, frames on the CPU, scrolling, the window's motion | ttybench, of the sessions in [`tools/bench/sessions`](../tools/bench/sessions) | each release's quick check and the steps of the areas that it touches, on a Mac, against the release before, in sessions of balanced orders | a budget missed, or a cost past the session's spread, is fixed or decided before the release |
 | Memory: opening and closing tabs, full scrollback | integration tests | macOS and Linux CI | the budgets above |
 | The bundle's and the disk image's sizes | the release's build | each release | told in its notes |
 

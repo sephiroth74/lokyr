@@ -51,7 +51,7 @@ Publishing the release deletes the drafts of its candidates that are left.
 
 ### Do these by hand
 
-- **Measure the draft's DMG** before you merge: its startup at rest, and the A/B against the last release, as [the measurements](bench/RELEASES.md) describe.
+- **Measure the release** before you merge, as [the sessions' README](../tools/bench/sessions/README.md) tells: the quick check and the steps of the areas that the release touches, `just bench-release <minor|patch> <steps>`, a minor's within an hour and a patch's within half an hour; then the candidate's startup at rest, of its notarized DMG against the last release's, `tools/bench/sessions/candidate/run.sh`. Give [the releases' table](bench/RELEASES.md) their values with `just bench-import`.
 - **Check the update through Sparkle**, from the last release, once the release is published.
 - **Fetch the tag**: `git fetch --tags`.
 

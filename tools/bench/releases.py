@@ -122,6 +122,10 @@ def summary(data):
         lines.append(f"| {name} | {value_text(before, measure)} | {value_text(after, measure)} | "
                      f"{change_text(measure, before, after)} | {budget_text(measure, after)} | {best} | "
                      f"{verdict(measure, before, after)} |")
+    untaken = not_taken(data, last)
+    if untaken:
+        lines += ["", f"Left out of {last['title']}'s measures, each of the last release that took it: "
+                  + "; ".join(untaken) + "."]
     lines += ["", "The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, "
               "are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the fastest of "
               "the other terminals less 10 %, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md): Ghostty's 316.4 MiB/s.",
@@ -138,6 +142,22 @@ def summary(data):
         lines.append(f"![{chart['title']}: {subtitle}]({chart['file']})")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def not_taken(data, last):
+    """The measures of ttybench's records that the release `last` did not
+    take, of a value of an earlier release shown, each of the last release
+    that took it, as `A drag of the window (1.6.2)`."""
+    shown = [r for r in data["releases"] if not r.get("build")]
+    before = shown[:shown.index(last)]
+    untaken = []
+    for measure in data["measures"]:
+        if "ttybench" not in measure or last["id"] in measure.get("values", {}):
+            continue
+        took = next((r for r in reversed(before) if r["id"] in measure.get("values", {})), None)
+        if took:
+            untaken.append(f"{measure['name']} ({took['title']})")
+    return untaken
 
 
 def reference_of(measure):

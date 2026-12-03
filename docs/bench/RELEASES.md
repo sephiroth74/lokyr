@@ -40,6 +40,8 @@ Measures of different sessions compare within a few percent alone: a session's l
 | A frame on the CPU, a wheel's scroll of plain lines, of ttybench | 2.39 ms | 2.44 ms | +0.05 ms, +2 % | — | kitty 2.66, Lokyr 2.54 then | ✔ As before |
 | A frame on the CPU, a wheel's scroll of wide characters, of ttybench | 2.36 ms | 2.44 ms | +0.08 ms, +3 % | — | kitty 2.77, Lokyr 2.5 then | ✔ As before |
 
+Left out of 1.7.0's measures, each of the last release that took it: A drag of the window, opaque, frames a second (1.6.1); A drag of the window, translucent with a blur, frames a second (1.4.0); A live resize, opaque, frames a second (1.6.1); A live resize, translucent with a blur, frames a second (1.4.0); A live resize, opaque, refreshes missed of 600 (1.6.1); A live resize, translucent with a blur, refreshes missed of 600 (1.4.0); A live resize, opaque, the compositor's delay, p95 (1.6.1); A live resize, translucent with a blur, the compositor's delay, p95 (1.4.0).
+
 The latency's budgets, 2 refreshes at the p50 and 4.5 at the p99, set of a display at 120 Hz, are of these sessions' 60 Hz here: 33.3 and 75 ms. The throughput's of `cat` is the fastest of the other terminals less 10 %, of [the comparison of 30 November and 1 December 2026](compare-F5b-153.md): Ghostty's 316.4 MiB/s.
 
 ## Over the releases
