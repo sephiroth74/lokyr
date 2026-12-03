@@ -842,7 +842,7 @@ impl Terminal {
                 // `Never`, nothing pinned while it runs; of `Always`, its
                 // prompt rows over what it draws too.
                 let hidden = match self.sticky_while_running {
-                    StickyWhileRunning::Auto => self.drew_at_top,
+                    StickyWhileRunning::Auto => self.drew_at_top || self.keys_taken_at_top(),
                     StickyWhileRunning::Always => false,
                     StickyWhileRunning::Never => true,
                 };

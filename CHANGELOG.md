@@ -12,6 +12,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - A floating pane or a popup that has the keyboard no longer changes the window's title and its tab's, such as a clock's every second: they stay those of the split pane under it, and the floating pane's own title shows in its header alone.
 - With Blocks on, the prompt rows pinned at the top of the pane start at the prompt's first line of text, past the empty line that some prompts print first, so that a long command line is no longer cut; and the gutter's bar, its marks and a failed block's tint now show beside them too.
+- With Blocks on, the prompt rows pinned at the top of the pane stay while you type in a shell started inside a command, such as after `ssh` to a host of no shell integration, `nix develop` or `docker exec`, where they went at its first prompt; a pager that it starts still hides them while its page reaches the top.
 
 ## [1.7.0] - 2026-12-02
 

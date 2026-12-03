@@ -493,6 +493,59 @@ fn while_a_command_runs_its_rows_pin_as_the_mode_says() {
 }
 
 #[test]
+fn a_nested_shell_s_line_editor_keeps_the_rows_pinned_and_its_pager_hides_them() {
+    let options = Options {
+        scrollback: Scrollback {
+            limit: 1 << 30,
+            budget: None,
+        },
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(40, 10, options);
+    terminal.set_sticky_prompts(true);
+    terminal.set_sticky_while_running(StickyWhileRunning::Auto);
+    feed(
+        &mut terminal,
+        "\x1b]133;A\x07$ \x1b]133;B\x07ssh host\r\n\x1b]133;C\x07",
+    );
+    // The remote shell, of no marks: its line editor has the keys send it
+    // the application's sequences at each prompt, as `smkx`, and gives them
+    // back as its command runs, as `rmkx`.
+    let prompt = "\x1b[?1h\x1b=remote$ ";
+    for _ in 0..3 {
+        feed(&mut terminal, &format!("{prompt}seq 12\x1b[?1l\x1b>\r\n"));
+        for line in 1..=12 {
+            feed(&mut terminal, &format!("{line}\r\n"));
+        }
+    }
+    feed(&mut terminal, prompt);
+    let mut snapshot = Snapshot::default();
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ ssh host"]);
+    // A page of `less -X` of the remote shell's, printed line after line
+    // once it has the keys: what it prints stays in sight.
+    feed(&mut terminal, "less -X\x1b[?1l\x1b>\r\n\x1b[?1h\x1b=\r");
+    for n in 1..=9 {
+        feed(&mut terminal, &format!("line {n}\r\n"));
+    }
+    feed(&mut terminal, "\x1b[7mlong.txt\x1b[27m\x1b[K");
+    assert!(pinned(&mut terminal, &mut snapshot).is_empty());
+    // As it quits, it gives the keys back; at the shell's next prompt, the
+    // rows pin again.
+    feed(&mut terminal, "\r\x1b[K\x1b[?1l\x1b>");
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ ssh host"]);
+    feed(&mut terminal, prompt);
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ ssh host"]);
+    // A soft reset gives them back too.
+    feed(&mut terminal, "less -X\x1b[?1l\x1b>\r\n\x1b[?1h\x1b=\r");
+    for n in 1..=9 {
+        feed(&mut terminal, &format!("line {n}\r\n"));
+    }
+    assert!(pinned(&mut terminal, &mut snapshot).is_empty());
+    feed(&mut terminal, "\x1b[!p");
+    assert_eq!(pinned(&mut terminal, &mut snapshot), ["$ ssh host"]);
+}
+
+#[test]
 fn a_running_command_s_clear_over_an_earlier_block_at_the_screen_s_top_unpins_its_rows() {
     let options = Options {
         scrollback: Scrollback {

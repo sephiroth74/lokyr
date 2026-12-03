@@ -27,7 +27,10 @@ impl Terminal {
                 self.input.keypad_application = true;
                 self.note_taking_keys();
             }
-            ([], b'>') => self.input.keypad_application = false,
+            ([], b'>') => {
+                self.input.keypad_application = false;
+                self.note_keys_given_back();
+            }
             ([], b'c') => self.full_reset(),
             // DECID, which DA took the place of, and answers as DA does.
             ([], b'Z') => self.reply(super::DA1),
@@ -130,6 +133,7 @@ impl Terminal {
         self.cursor_blink = false;
         self.input.cursor_keys_application = false;
         self.input.keypad_application = false;
+        self.note_keys_given_back();
         self.input.modify_other_keys = 0;
         // The palette and the special colors, which xterm's soft reset
         // resets as OSC 104 does.
