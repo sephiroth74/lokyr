@@ -3,8 +3,8 @@
 
 use super::folds::{FoldMark, ShownRow, ViewMap};
 use super::{
-    BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterMark, Highlighted, InputModes,
-    KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal, ViewRow,
+    BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterKind, GutterMark, Highlighted,
+    InputModes, KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal, ViewRow,
 };
 use crate::page::{Cell, Content, ListRow, Page, RowFlag, Style, StyleId};
 
@@ -226,8 +226,10 @@ impl Snapshot {
     /// The prompt rows of the block whose rows the view's top shows, as
     /// the last update found them, while the embedder asks for them: a
     /// snapshot of those rows alone, of the view's colors, which a renderer
-    /// draws over the view's first rows; none while the prompt's first row
-    /// shows whole, on the alternate screen, or of no command.
+    /// draws over the view's first rows, of the gutter's marks of those
+    /// rows and of their block as the view's rows place it, which it draws
+    /// beside them and over them; none while the prompt's first row of
+    /// text shows whole, on the alternate screen, or of no command.
     pub fn sticky(&self) -> Option<&Snapshot> {
         self.sticky.as_deref()
     }
@@ -495,6 +497,24 @@ impl Line {
 /// top, as [`Terminal::set_sticky_prompts`] asks.
 pub const MOST_STICKY_ROWS: u16 = 3;
 
+/// The prompt rows that a snapshot pins, as [`Terminal::sticky_rows`]
+/// finds them.
+struct Pinned {
+    /// Their command.
+    command: u64,
+    /// The number of their prompt's row, its block's first, to which a
+    /// click on them scrolls.
+    start: i64,
+    /// The number of their prompt's first row of text.
+    text: i64,
+    /// The number of the first row pinned.
+    first: i64,
+    /// How many rows are pinned.
+    rows: u16,
+    /// Whether they end at their block's last row, which pushes them up.
+    pushed: bool,
+}
+
 impl Terminal {
     /// Whether each snapshot pins, over the view's first rows, the prompt
     /// rows of the block whose rows the view's top shows, the prompt's and
@@ -691,7 +711,15 @@ impl Terminal {
         let found = (self.sticky_prompts && !self.alternate_active)
             .then(|| self.sticky_rows(map, snapshot.fraction > 0.0))
             .flatten();
-        let Some((command, prompt, first, rows, pushed)) = found else {
+        let Some(Pinned {
+            command,
+            start: prompt,
+            text,
+            first,
+            rows,
+            pushed,
+        }) = found
+        else {
             snapshot.sticky = None;
             snapshot.sticky_of = None;
             snapshot.sticky_pushed = false;
@@ -724,14 +752,44 @@ impl Terminal {
             pinned.colors.clone_from(&snapshot.colors);
         }
         pinned.reverse_video = snapshot.reverse_video;
+        // The gutter's marks of the pinned rows, by their rows: their
+        // command's at its prompt's first row of text, and the laid ones;
+        // and their block, of the view's rows, as the pinned rows take the
+        // view's first rows' place over the block's, so that an embedder
+        // draws its bar and its tint beside them and under them too.
+        let pinned_row = |row: i64| {
+            let at = row.checked_sub(first)?;
+            u16::try_from(at).ok().filter(|&at| at < rows)
+        };
+        let block = snapshot
+            .blocks
+            .iter()
+            .find(|block| block.id == command)
+            .copied();
+        pinned.gutter.clear();
+        if let (Some(kind), Some(row)) = (block.and_then(|block| block.kind), pinned_row(text)) {
+            pinned.gutter.push(GutterMark { row, kind });
+        }
+        for (row, color) in self.laid_rows() {
+            if let Some(row) = pinned_row(row) {
+                pinned.gutter.push(GutterMark {
+                    row,
+                    kind: GutterKind::Laid(color),
+                });
+            }
+        }
+        pinned.gutter.sort_by_key(|mark| mark.row);
+        pinned.blocks.clear();
+        pinned.blocks.extend(block);
         snapshot.sticky = Some(pinned);
     }
 
     /// The command whose block holds the view `map`'s first row, the
     /// number of its prompt's row, and the number of the first row that
     /// [`Terminal::sticky_view`] pins with their count: the block's prompt
-    /// rows, from the prompt's row to the last of the command's line, the
-    /// row before its output's mark, or the mark's own past its first
+    /// rows, from the prompt's first row of text, past the empty line that a
+    /// theme's prompt may print first, to the last of the command's line,
+    /// the row before its output's mark, or the mark's own past its first
     /// column, three at most and fewer than the view's rows, as a sticky
     /// header that stays at the view's top once the prompt's first row
     /// leaves it, over the rows that scroll under it; and, as the block's
@@ -745,11 +803,12 @@ impl Terminal {
     /// view scrolled a share of a row past its first row, the prompt's
     /// first row at the view's top is partly above it, and its rows pinned
     /// already, so that they stay still as a scroll by pixels starts.
-    fn sticky_rows(&self, map: &ViewMap, shared: bool) -> Option<(u64, i64, i64, u16, bool)> {
+    fn sticky_rows(&self, map: &ViewMap, shared: bool) -> Option<Pinned> {
         let top = map.top();
         let command = self.command_at(top)?;
-        let (_, prompt) = command.prompt?;
+        let (_, start) = command.prompt?;
         let (column, output) = command.output?;
+        let prompt = self.prompt_text_row(start, command.input.map(|(_, row)| row));
         if prompt > top || (prompt == top && !shared) {
             return None;
         }
@@ -796,8 +855,14 @@ impl Terminal {
         let room = last.saturating_sub(top).saturating_add(1);
         let shown = rows.min(room);
         let shown = u16::try_from(shown).ok().filter(|&shown| shown > 0)?;
-        let first = prompt + rows - i64::from(shown);
-        Some((command.id, prompt, first, shown, room <= rows))
+        Some(Pinned {
+            command: command.id,
+            start,
+            text: prompt,
+            first: prompt + rows - i64::from(shown),
+            rows: shown,
+            pushed: room <= rows,
+        })
     }
 
     /// Brings `snapshot` up to date with `view`, a view of folds of the
