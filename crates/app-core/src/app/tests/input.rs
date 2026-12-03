@@ -532,6 +532,49 @@ fn the_wheel_sends_the_cursor_keys_on_the_alternate_screen() {
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "^[[B^[[B"));
 }
 
+#[test]
+fn a_trackpad_s_swipe_keeps_to_its_axis_and_its_momentum_too() {
+    use lokyr_platform_core::ScrollPhase::{Ended, Moved, Started};
+    let (mut fake, mut app, window) = started_with(reader("\\033[?1000h\\033[?1006h"));
+    let gesture = |x, y, phase, momentum| WindowEvent::Scroll {
+        delta: ScrollDelta::Points { x, y },
+        phase: Some(phase),
+        momentum,
+        position: cell(0, 0),
+        mods: Modifiers::NONE,
+    };
+    // Rows of 8 points. A swipe up that drifts right, 4 rows up and more
+    // than 2 across, then its momentum, a row up and most of one across:
+    // steps up alone.
+    fake.send(&mut app, window, gesture(0.0, 0.0, Started, false));
+    fake.send(&mut app, window, gesture(3.0, 12.0, Moved, false));
+    for _ in 0..3 {
+        fake.send(&mut app, window, gesture(6.0, 8.0, Moved, false));
+    }
+    fake.send(&mut app, window, gesture(0.0, 0.0, Ended, false));
+    fake.send(&mut app, window, gesture(6.0, 8.0, Started, true));
+    fake.send(&mut app, window, gesture(0.0, 0.0, Ended, true));
+    // A swipe left that drifts up, then its momentum: steps across alone.
+    fake.send(&mut app, window, gesture(12.0, 3.0, Started, false));
+    for _ in 0..3 {
+        fake.send(&mut app, window, gesture(8.0, 6.0, Moved, false));
+    }
+    fake.send(&mut app, window, gesture(0.0, 0.0, Ended, false));
+    fake.send(&mut app, window, gesture(8.0, 6.0, Started, true));
+    fake.send(&mut app, window, gesture(0.0, 0.0, Ended, true));
+    let reports = |app: &App, button: &str| {
+        screen(app, window)
+            .concat()
+            .matches(&format!("^[[<{button};"))
+            .count()
+    };
+    run_until(&mut fake, &mut app, |_, app| reports(app, "66") == 5);
+    let pause = Instant::now() + Duration::from_millis(300);
+    run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+    let all = ["64", "65", "66", "67"].map(|button| reports(&app, button));
+    assert_eq!(all, [5, 0, 5, 0], "{:?}", screen(&app, window));
+}
+
 /// The app without padding, scrolling by pixels, its window running
 /// `program`, once it shows `ready`: rows of 8 points, of 16 pixels.
 fn smooth(program: Program) -> (Fake, App, WindowId) {

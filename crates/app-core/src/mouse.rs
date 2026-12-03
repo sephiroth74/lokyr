@@ -485,16 +485,29 @@ impl Ease {
     }
 }
 
+/// The axis of a trackpad's gesture, which its scrolls keep to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Axis {
+    /// Left and right.
+    Across,
+    /// Up and down.
+    Up,
+}
+
 /// A window's mouse: the buttons pressed that a pane's program learned of,
 /// and that pane, which takes the moves and the releases until the last
 /// goes up; where each pane's program last learned the pointer was; the
-/// scroll that adds up to the wheel's next steps; and the wheel's glide and
-/// the trackpad's ease of a view, scrolling by pixels.
+/// axis of the trackpad's gesture; the scroll that adds up to the wheel's
+/// next steps; and the wheel's glide and the trackpad's ease of a view,
+/// scrolling by pixels.
 #[derive(Debug, Default)]
 pub(crate) struct Mouse {
     held: Vec<MouseButton>,
     holder: Option<PaneId>,
     last: BTreeMap<PaneId, Pointer>,
+    /// The axis of the trackpad's gesture under way, and of its momentum,
+    /// once its first move tells it.
+    axis: Option<Axis>,
     /// The scroll that makes no whole step yet, across and up, in rows.
     rest: (f64, f64),
     /// The wheel's glide of a pane's view under way.
@@ -564,6 +577,44 @@ impl Mouse {
             Some(last) if pixels => last != pointer,
             Some(last) => (last.col, last.row) != (pointer.col, pointer.row),
             None => true,
+        }
+    }
+
+    /// `delta`, a scroll in `phase`, along its gesture's axis alone: the
+    /// axis that a trackpad's gesture moves along the most at its first
+    /// move, up and down where both are alike, which the momentum after it
+    /// keeps, so that fingers that drift scroll no program's view the other
+    /// way. A wheel's step, of no phase, scrolls as it comes.
+    pub(crate) fn along_axis(
+        &mut self,
+        delta: ScrollDelta,
+        phase: Option<ScrollPhase>,
+        momentum: bool,
+    ) -> ScrollDelta {
+        let Some(phase) = phase else {
+            return delta;
+        };
+        // The fingers touch down: a new gesture, whose axis its first move
+        // tells. The momentum's start goes on along its gesture's.
+        if phase == ScrollPhase::Started && !momentum {
+            self.axis = None;
+        }
+        let (ScrollDelta::Lines { x, y } | ScrollDelta::Points { x, y }) = delta;
+        if self.axis.is_none() && (x != 0.0 || y != 0.0) {
+            self.axis = Some(if x.abs() > y.abs() {
+                Axis::Across
+            } else {
+                Axis::Up
+            });
+        }
+        let (x, y) = match self.axis {
+            Some(Axis::Across) => (x, 0.0),
+            Some(Axis::Up) => (0.0, y),
+            None => (x, y),
+        };
+        match delta {
+            ScrollDelta::Lines { .. } => ScrollDelta::Lines { x, y },
+            ScrollDelta::Points { .. } => ScrollDelta::Points { x, y },
         }
     }
 
@@ -879,6 +930,36 @@ mod tests {
         mouse.scroll(points(8.0), None, 16.0, false);
         mouse.settle_up();
         assert_eq!(mouse.scroll(points(8.0), None, 16.0, false), (0, 0));
+    }
+
+    #[test]
+    fn a_trackpad_s_gesture_keeps_to_the_axis_of_its_first_move() {
+        use ScrollPhase::{Ended, Moved, Started};
+        let mut mouse = Mouse::default();
+        let points = |x, y| ScrollDelta::Points { x, y };
+        let mut along = |x, y, phase, momentum| mouse.along_axis(points(x, y), phase, momentum);
+        // The fingers touch down of no move yet, then move up the most: the
+        // drift across goes.
+        assert_eq!(along(0.0, 0.0, Some(Started), false), points(0.0, 0.0));
+        assert_eq!(along(3.0, 12.0, Some(Moved), false), points(0.0, 12.0));
+        assert_eq!(along(9.0, 4.0, Some(Moved), false), points(0.0, 4.0));
+        assert_eq!(along(2.0, 0.0, Some(Ended), false), points(0.0, 0.0));
+        // The momentum goes on along the gesture's axis.
+        assert_eq!(along(6.0, 8.0, Some(Started), true), points(0.0, 8.0));
+        assert_eq!(along(6.0, 2.0, Some(Moved), true), points(0.0, 2.0));
+        // A new gesture, across the most, then drifting up.
+        assert_eq!(along(-12.0, 3.0, Some(Started), false), points(-12.0, 0.0));
+        assert_eq!(along(-4.0, 9.0, Some(Moved), false), points(-4.0, 0.0));
+        assert_eq!(along(-4.0, 9.0, Some(Moved), true), points(-4.0, 0.0));
+        // As much across as up: up and down, as a terminal scrolls most.
+        assert_eq!(along(5.0, -5.0, Some(Started), false), points(0.0, -5.0));
+        // A wheel's step, of no phase, as it comes, keeping the gesture's.
+        let lines = ScrollDelta::Lines { x: 1.0, y: 2.0 };
+        assert_eq!(mouse.along_axis(lines, None, false), lines);
+        assert_eq!(
+            mouse.along_axis(points(7.0, 1.0), Some(Moved), false),
+            points(0.0, 1.0)
+        );
     }
 
     #[test]
