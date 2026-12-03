@@ -2756,6 +2756,7 @@ impl<B: Backend> App<B> {
         let mut state = Window::new(surfaces, shown, focused, Instant::now());
         state.page = page;
         state.keyboard = self.workspace.focused(shown).map(Pane::id);
+        state.split = self.workspace.split_pane(shown).map(Pane::id);
         // The lowest number that no other open window of its session has;
         // the quick terminal's has none, nor the settings' of their own.
         let quick =
@@ -3345,13 +3346,21 @@ impl<B: Backend> App<B> {
     /// no other pane, and so does a selection being made; the cursor starts
     /// blinking, on; the window looks at its new place, its program and its
     /// directory, and draws again; the protected input and its lock follow
-    /// the keyboard.
+    /// the keyboard. A new split pane under the floating pane that keeps the
+    /// keyboard has the window look at its place alone.
     fn keyboard_moved(&mut self, platform: &mut dyn Platform, window: WindowId) {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
         let now = self.workspace.focused(state.window).map(Pane::id);
+        // The split pane under a floating pane with the keyboard can change
+        // of its own, as it closes: the window's title takes the next.
+        let split = self.workspace.split_pane(state.window).map(Pane::id);
+        let split_moved = std::mem::replace(&mut state.split, split) != split;
         if now == state.keyboard {
+            if split_moved {
+                self.look_at_place(window);
+            }
             return;
         }
         if state.focused && state.pane_has_focus() {
@@ -5088,14 +5097,15 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// The title of `window`, as [`App::base_title`] gives it, then the
-    /// grid's size, as `— 100×33`, unless the config leaves it out.
+    /// The title of `window`, as [`App::base_title`] gives it, then its
+    /// split pane's grid's size, as `— 100×33`, unless the config leaves it
+    /// out: a floating pane's own shows in its header alone.
     fn title_of(&self, window: WindowId) -> String {
         let title = self.base_title(window);
         let grid = self
             .windows
             .get(&window)
-            .and_then(|state| self.workspace.focused(state.window))
+            .and_then(|state| self.workspace.split_pane(state.window))
             .map(Pane::grid);
         match grid {
             Some(grid) if self.config.window.title_size => {
@@ -5195,14 +5205,15 @@ impl<B: Backend> App<B> {
         self.title_timer = Some((platform.start_timer(due), due));
     }
 
-    /// Whether `window`'s focused pane's shell marks its commands' starts,
-    /// of its integration, which the config loads.
+    /// Whether the shell of `window`'s split pane, whose program its title
+    /// takes, marks its commands' starts, of its integration, which the
+    /// config loads.
     fn tells_commands(&self, window: WindowId) -> bool {
         self.config.terminal.shell_integration
             && self
                 .windows
                 .get(&window)
-                .and_then(|state| self.workspace.focused(state.window))
+                .and_then(|state| self.workspace.split_pane(state.window))
                 .is_some_and(Pane::tells_commands)
     }
 
@@ -5218,13 +5229,25 @@ impl<B: Backend> App<B> {
         self.arm_title_look(platform, now + COMMAND_LOOKS[0]);
     }
 
-    /// Looks at the directory and the program in `window`'s foreground,
-    /// while its program runs: whether it did.
+    /// Looks at the directory and the program in the foreground of
+    /// `window`'s split pane, which its title and its tab take, while its
+    /// program runs, and at the program of a floating pane that has the
+    /// keyboard over it, which its header takes: whether it did.
     fn look_at_place(&mut self, window: WindowId) -> bool {
         let Some(state) = self.windows.get_mut(&window) else {
             return false;
         };
-        let Some(pane) = self.workspace.focused(state.window) else {
+        // A floating pane's place is its header's alone.
+        let floating = self
+            .workspace
+            .focused(state.window)
+            .map(Pane::id)
+            .filter(|&focused| {
+                self.workspace
+                    .split_pane(state.window)
+                    .is_some_and(|split| split.id() != focused)
+            });
+        let Some(pane) = self.workspace.split_pane(state.window) else {
             return false;
         };
         if pane.is_kept() {
@@ -5243,20 +5266,18 @@ impl<B: Backend> App<B> {
         let program = state.place.1.clone();
         self.workspace.set_pane_running(id, running, alternate);
         self.look_at_agent(id, &program);
-        if let Some(tab) = self.workspace.tab_of(id)
-            && self
-                .workspace
-                .tab(tab)
-                .is_some_and(|tab| tab.active_pane() == id)
-        {
+        if let Some(tab) = self.workspace.tab_of(id) {
             self.workspace.set_tab_place(tab, Some(place));
+        }
+        if let Some(floating) = floating {
+            self.look_at_tab_place(floating);
         }
         true
     }
 
     /// Looks at `pane`'s program in the foreground, whether it is one other
     /// than a shell, which its tab's marks take, and gives its tab, while
-    /// the pane has its keyboard, its folder and that program, which the
+    /// the pane is its split pane, its folder and that program, which the
     /// tab's label takes without a title: a look at the terminal's
     /// foreground group and its first process's path and directory, some
     /// microseconds, as the pane's output comes.
@@ -5276,7 +5297,7 @@ impl<B: Backend> App<B> {
         if self
             .workspace
             .tab(tab)
-            .is_none_or(|tab| tab.active_pane() != pane)
+            .is_none_or(|tab| tab.split_active() != pane)
         {
             return;
         }
@@ -5349,11 +5370,15 @@ impl<B: Backend> App<B> {
         for pane in commands {
             self.look_at_tab_place(pane);
             self.workspace.look_at_headers(&[pane]);
-            // Its title too, of the window whose keyboard it has.
+            // Its title too, of the window whose split pane it is.
             let window = self
                 .windows
                 .iter()
-                .find(|(_, state)| self.workspace.active_pane(state.window) == Some(pane))
+                .find(|(_, state)| {
+                    self.workspace
+                        .split_pane(state.window)
+                        .is_some_and(|split| split.id() == pane)
+                })
                 .map(|(&window, _)| window);
             if let Some(window) = window
                 && !due.contains(&window)

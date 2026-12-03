@@ -31,6 +31,7 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 - **Shell › New Floating Pane**, ⇧⌥⌘F, opens a floating pane over the tab. Its shell starts in the folder of the pane you were in, as [`new-directory`](CONFIGURATION.md#new-directory) says by default. Each new one opens a little down and to the right of the one before.
 - **Shell › Show or Hide Floating Panes**, ⌥⌘F, hides the tab's floating panes together, their programs running, and shows them again. On a tab with none, it opens one.
 - **Click a pane** to give it the keyboard, whether it floats or not. The floating pane that you click comes in front of the others.
+- **The window's title and the tab's** stay those of the split pane under the floating panes, its title, folder, program and size, while a floating pane or a popup has the keyboard. A floating pane's own title shows in its header alone, such as a clock's that changes every second. · not released yet
 
 ## Move, resize and close a floating pane
 

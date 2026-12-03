@@ -262,8 +262,8 @@ type TabInfo = {
     id: TabId,
     window: WindowId,
     kind: "terminal" | "settings", -- the settings' tab, one at most, alone in a window of its own, holds no pane: its `panes` are none, its `focused` no pane's, its title and color the host's; no tab goes into its window
-    title: string, -- its own, as `set_tab_title` gave it, or its active pane's program's, or, of `process-read`, its pane's folder and program, as "src — vim"
-    color: Color?, -- its own, as `set_tab_color` gave it, or its active pane's program's, an RGB one
+    title: string, -- its own, as `set_tab_title` gave it, or its split pane's program's, or, of `process-read`, its split pane's folder and program, as "src — vim"; its split pane is the pane of its layout that had the keyboard last, under the floating panes, so a floating pane with the keyboard leaves the title, the color and the marks as they were
+    color: Color?, -- its own, as `set_tab_color` gave it, or its split pane's program's, an RGB one
     active: boolean, -- whether its window shows it
     panes: { PaneId }, -- in its layout's order
     focused: PaneId, -- the pane that has its keyboard
@@ -273,7 +273,7 @@ type TabInfo = {
     progress: { state: "normal" | "error" | "paused" | "indeterminate", value: number? }?, -- OSC 9;4's, of its active pane or another, the value from 0 to 1 if told
     printing: boolean, -- of `process-read`: the program of `running` prints of its own, output within the last 3 seconds apart from the echo of the input typed and the redraw of a new size, as a build, rather than ssh, a REPL or an agent waiting for input
     running: boolean, -- of `process-read`: a program other than a shell runs in the foreground of one of its panes, whichever has the keyboard
-    alternate: boolean, -- of `process-read`: its active pane's program shows the alternate screen, as vim's or htop's
+    alternate: boolean, -- of `process-read`: its split pane's program shows the alternate screen, as vim's or htop's
     secure: boolean, -- the keyboard's protected input is on for it, as its window has the focus and shows it
     agent: ("working" | "waiting" | "done" | "error")?, -- of `process-read`: the state of an AI agent that runs in one of its panes, the most urgent of theirs: working while it prints, tells a progress or turns its title's spinner; waiting once it asks for attention, by a notification or its bell, until something is typed into its pane; done once quiet after a request; of an agent whose hooks tell its state, as Claude Code's of Lokyr › Install Claude Code Integration…, as they tell it, and error as an error ends its answer
     agent_message: string?, -- of `process-read`: the message of the notification by which an agent of its panes that waits asked for attention, as "Claude needs your permission to use Bash", 200 characters at most; none of a bell alone
@@ -611,7 +611,7 @@ type Event =
     | { kind: "pane-focused", pane: PaneId, tab: TabId }
     | { kind: "pane-moved", pane: PaneId, from: TabId, tab: TabId }
     | { kind: "layout-changed", tab: TabId }
-    -- A tab's title or color changed, its own, its program's, or its active pane's folder and program as output comes;
+    -- A tab's title or color changed, its own, its program's, or its split pane's folder and program as output comes;
     -- to a plugin without `process-read`, which reads no folder nor program, as its title or color changes alone.
     | { kind: "tab-changed", tab: TabId }
     -- A pane's header changed: its program's title, or, of none, its folder and program as output comes; to a plugin
