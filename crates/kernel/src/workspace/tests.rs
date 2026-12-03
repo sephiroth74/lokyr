@@ -3420,6 +3420,92 @@ fn a_popup_stays_over_its_tab_and_closes_with_its_last_split_pane() {
 }
 
 #[test]
+fn a_floating_pane_or_a_popup_with_the_keyboard_leaves_the_tab_its_split_panes_look() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(
+        "printf '\\033]2;split\\007\\033]6;1;bg;red;brightness;255\\007'; sleep 30",
+    ));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let split = workspace.active_pane(window).unwrap();
+    let titled = |events: &[Event], id| events.contains(&Event::TitleChanged(id));
+    collect_until(&mut workspace, |events| titled(events, split));
+    assert!(workspace.set_tab_place(tab, Some("src — zsh".to_owned())));
+    let look = |workspace: &Workspace| {
+        let shown = workspace.tab(tab).unwrap();
+        (
+            shown.title().to_owned(),
+            shown.color(),
+            shown.place.clone(),
+            shown.marks().alternate,
+        )
+    };
+    let red = Some(Rgb::new(255, 0, 0));
+    let of_split = ("split".to_owned(), red, Some("src — zsh".to_owned()), false);
+    assert_eq!(look(&workspace), of_split);
+    // A floating pane takes the keyboard, its program setting its title
+    // and its tab's color, and showing the alternate screen, as a clock's
+    // would: the tab keeps its split pane's look and place.
+    let floating = workspace
+        .float_pane(
+            tab,
+            pane("printf '\\033]2;clock\\007\\033]6;1;bg;blue;brightness;255\\007'; sleep 30"),
+            FloatingFrame::centered(0.5, 0.5),
+        )
+        .unwrap();
+    collect_until(&mut workspace, |events| titled(events, floating));
+    assert!(workspace.set_pane_running(floating, true, true));
+    assert_eq!(workspace.active_pane(window), Some(floating));
+    assert_eq!(workspace.split_pane(window).map(Pane::id), Some(split));
+    assert_eq!(look(&workspace), of_split);
+    // A popup too.
+    let popup = workspace
+        .open_popup(
+            tab,
+            pane("printf '\\033]2;popup\\007'; sleep 30"),
+            FloatingFrame::centered(0.8, 0.7),
+        )
+        .unwrap();
+    collect_until(&mut workspace, |events| titled(events, popup));
+    assert_eq!(workspace.active_pane(window), Some(popup));
+    assert_eq!(look(&workspace), of_split);
+    assert!(workspace.close_pane(popup));
+    // A pane of the layout that takes the keyboard gives the tab its look,
+    // which a floating pane that takes it from it leaves.
+    let second = workspace
+        .split(
+            split,
+            Direction::Horizontal,
+            pane("printf '\\033]2;second\\007'; sleep 30"),
+            Side::Second,
+        )
+        .unwrap();
+    collect_until(&mut workspace, |events| titled(events, second));
+    assert_eq!(look(&workspace), of_split);
+    assert!(workspace.focus_pane(second));
+    let of_second = ("second".to_owned(), None, None, false);
+    assert_eq!(look(&workspace), of_second);
+    assert!(workspace.focus_pane(floating));
+    assert_eq!(look(&workspace), of_second);
+    // The split pane floated: the tab takes the one that gets its room.
+    assert!(workspace.focus_pane(second));
+    assert!(workspace.float_split_pane(second, FloatingFrame::centered(0.4, 0.4)));
+    assert_eq!(workspace.active_pane(window), Some(second));
+    assert_eq!(workspace.split_pane(window).map(Pane::id), Some(split));
+    assert_eq!(look(&workspace).0, "split");
+    // Moved back into the splits, with the keyboard.
+    assert!(workspace.dock_floating(second));
+    assert_eq!(look(&workspace).0, "second");
+    // The split pane closed under the floating pane with the keyboard: the
+    // tab takes the one that gets its room.
+    assert!(workspace.focus_pane(floating));
+    assert!(workspace.close_pane(second));
+    assert_eq!(workspace.active_pane(window), Some(floating));
+    assert_eq!(workspace.split_pane(window).map(Pane::id), Some(split));
+    assert_eq!(look(&workspace).0, "split");
+    assert_eq!(look(&workspace).1, red);
+}
+
+#[test]
 fn floating_panes_float_take_the_keyboard_hide_together_and_close() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane("sleep 30"));

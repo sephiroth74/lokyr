@@ -92,9 +92,9 @@ pub enum WorkspaceEvent {
         tab: TabId,
     },
     /// A tab's title or color changed, as a read of its window's tabs gives
-    /// them: its own, its program's, or its active pane's folder and
-    /// program, as its pane's output changes them, or as another pane takes
-    /// its keyboard.
+    /// them: its own, its program's, or its split pane's folder and
+    /// program, as its pane's output changes them, or as another pane of
+    /// its layout takes its keyboard.
     TabChanged {
         /// The tab.
         tab: TabId,

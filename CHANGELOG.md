@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- A floating pane or a popup that has the keyboard no longer changes the window's title and its tab's, such as a clock's every second: they stay those of the split pane under it, and the floating pane's own title shows in its header alone.
+
 ## [1.7.0] - 2026-12-02
 
 ### Added

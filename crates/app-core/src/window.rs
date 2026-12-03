@@ -341,6 +341,9 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) focus: Focus<u32>,
     /// The pane that had its keyboard, as the app looked last.
     pub(crate) keyboard: Option<PaneId>,
+    /// Its active tab's split pane, under the floating panes, whose title,
+    /// folder and program it takes, as the app looked last.
+    pub(crate) split: Option<PaneId>,
     /// The id that its next slot's view takes.
     pub(crate) next_view: u32,
     /// The slot's view that the pointer's button went down over, which
@@ -524,6 +527,7 @@ impl<B: Backend> Window<B> {
             fills: Vec::new(),
             focus: Focus::new(),
             keyboard: None,
+            split: None,
             next_view: 0,
             captured: None,
             captured_by: None,

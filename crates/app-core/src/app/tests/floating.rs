@@ -191,6 +191,86 @@ fn pane_rows(app: &App, pane: PaneId) -> Vec<String> {
         .collect()
 }
 
+/// Runs `app` for `time`, its wakes, timers and frames.
+fn run_for(fake: &mut Fake, app: &mut App, time: Duration) {
+    let until = Instant::now() + time;
+    run_until(fake, app, |_, _| Instant::now() >= until);
+}
+
+#[test]
+fn a_floating_pane_or_a_popup_with_the_keyboard_leaves_the_window_its_split_panes_title() {
+    // The split pane titled, of `cat` in /usr.
+    let mut fake = Fake::default();
+    let mut app = app(
+        unpadded(),
+        shell(
+            "cd /usr; stty raw -echo; printf '\\033]2;split\\007'; echo ready; sleep 0.1; exec cat",
+        ),
+    );
+    app.title_look = Some(TITLE_LOOK);
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let title = |fake: &Fake| fake.window(window).unwrap().title.clone();
+    let of_split = "split — cat — 200×62";
+    run_until(&mut fake, &mut app, |fake, _| title(fake) == of_split);
+    let shown = app.windows[&window].window;
+    let tab = app.workspace.window(shown).unwrap().active_tab();
+    let label = |app: &App| app.workspace.tab(tab).unwrap().label().to_owned();
+    assert_eq!(label(&app), "split");
+    let split = app.focused(window).unwrap();
+    // A floating pane with the keyboard, whose program titles it, as a
+    // clock's: its header's, the window and the tab keeping the split
+    // pane's title, folder, program and size.
+    command(&mut fake, &mut app, NEW_FLOATING);
+    let floating = app.focused(window).unwrap();
+    assert_ne!(floating, split);
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating)
+            .iter()
+            .any(|row| row.contains("ready"))
+    });
+    app.pane(window).text("\u{1b}]2;clock\u{7}clock-ready");
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating)
+            .iter()
+            .any(|row| row.contains("clock-ready"))
+    });
+    run_for(&mut fake, &mut app, Duration::from_millis(300));
+    assert_eq!(title(&fake), of_split);
+    assert_eq!(label(&app), "split");
+    // A popup too, of a program that prints every 0.1 s.
+    app.run(
+        &mut fake,
+        POPUP,
+        popup_of(
+            r"printf '\033]2;popup\007'; echo popup-ready; while sleep 0.1; do date +%T; done",
+            &[],
+        ),
+    );
+    let popup = app.focused(window).unwrap();
+    assert!(app.workspace.is_popup(popup));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, popup)
+            .iter()
+            .any(|row| row.contains("popup-ready"))
+    });
+    run_for(&mut fake, &mut app, Duration::from_millis(500));
+    assert_eq!(title(&fake), of_split);
+    assert_eq!(label(&app), "split");
+    // The split pane's own title, under them, the window's.
+    app.workspace
+        .pane(split)
+        .unwrap()
+        .text("\u{1b}]2;renamed\u{7}");
+    run_until(&mut fake, &mut app, |fake, _| {
+        title(fake) == "renamed — cat — 200×62"
+    });
+    assert_eq!(label(&app), "renamed");
+    assert_eq!(app.focused(window), Some(popup));
+}
+
 #[test]
 fn a_popup_closes_as_its_command_ends_or_is_interrupted_and_a_failed_one_waits_for_a_key() {
     let (mut fake, mut app, window) = started_running(idle());

@@ -199,7 +199,8 @@ impl Workspace {
         let Some(nearest) = shown.layout.remove(pane) else {
             return false;
         };
-        if shown.split_active == pane {
+        let split = shown.split_active == pane;
+        if split {
             shown.split_active = nearest;
         }
         if shown.zoomed == Some(pane) {
@@ -211,6 +212,11 @@ impl Workspace {
             popup: false,
         });
         shown.floating_shown = true;
+        // The tab's look is its new split pane's, the floating pane's no
+        // more.
+        if split {
+            self.take_split_look(tab);
+        }
         self.changed(WorkspaceEvent::LayoutChanged { tab: tab.into() });
         self.focus_pane(pane);
         true

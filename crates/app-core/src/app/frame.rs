@@ -728,6 +728,13 @@ impl<B: Backend> App<B> {
         };
         // The pane with the keyboard, or the one zoomed over it.
         let focused = self.workspace.active_pane(state.window);
+        // The split pane under a floating one with the keyboard, whose
+        // output the window's title looks at.
+        let split = self
+            .workspace
+            .split_pane(state.window)
+            .map(Pane::id)
+            .filter(|&split| Some(split) != focused);
         let Some(&PaneView {
             pane: active,
             rect,
@@ -745,6 +752,7 @@ impl<B: Backend> App<B> {
         // the resizes' pace, and the others' output shows in this frame too.
         let mut due = None;
         let mut others = false;
+        let mut split_output = false;
         // Where the panes' cursors show, for the tree of a client that
         // asked for one.
         let asked = platform.accessibility_asked(window);
@@ -785,6 +793,7 @@ impl<B: Backend> App<B> {
                 let updated = pane.update();
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
                 others |= updated;
+                split_output |= updated && Some(view.pane) == split;
                 self.pointer_text_changed |=
                     updated && text_changed_under(self.pointer_told, view.pane, pane);
                 self.pointer_shifted |= shifted_under(self.pointer_told, view.pane, pane, share);
@@ -969,7 +978,7 @@ impl<B: Backend> App<B> {
             platform.set_window_appearance(window, own);
             state.own_appearance = Some(own);
         }
-        self.refresh_title(platform, window, output);
+        self.refresh_title(platform, window, output || split_output);
         if resized {
             self.label_at(platform, now + size_label::HOLD);
         }

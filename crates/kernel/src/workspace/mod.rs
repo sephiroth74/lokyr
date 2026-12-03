@@ -4,7 +4,7 @@
 //! ```text
 //! Workspace (its sessions, and the active one, whose windows show)
 //! └── Window (its session, its tabs, in their order, and the one that it shows)
-//!     └── Tab (title, color, active pane, zoomed pane)
+//!     └── Tab (title, color, active pane, split pane, zoomed pane)
 //!         └── Layout: Split { direction, ratio, first, second } | Leaf
 //!             └── Pane ──▶ Session
 //! ```
@@ -260,7 +260,7 @@ pub struct Tab {
     /// program's.
     own_title: Option<String>,
     own_color: Option<Rgb>,
-    /// Its active pane's folder and program in the foreground, as the app
+    /// Its split pane's folder and program in the foreground, as the app
     /// writes them, as `src — vim`, which its label takes without a title.
     place: Option<String>,
     layout: Layout,
@@ -271,8 +271,10 @@ pub struct Tab {
     floating: Vec<Floating>,
     /// Whether its floating panes show, which show or hide together.
     floating_shown: bool,
-    /// The pane of its layout that had the keyboard last, which takes it
-    /// back as the floating panes hide.
+    /// Its split pane: the pane of its layout that had the keyboard last,
+    /// which takes it back as the floating panes hide, and whose title,
+    /// color, folder and program the tab and its window take, whichever
+    /// floating pane has the keyboard.
     split_active: PaneId,
     /// What a tab bar marks it of.
     marks: Marks,
@@ -297,14 +299,14 @@ pub struct Marks {
     /// The progress that a program of its panes tells, OSC 9;4's: its
     /// active pane's, or another's.
     pub progress: Option<terminal::Progress>,
-    /// Its active pane's program, other than a shell, prints of its own:
+    /// Its split pane's program, other than a shell, prints of its own:
     /// output that no input asked for came within the last few seconds,
     /// [`PRINTING`].
     pub printing: bool,
     /// A program other than a shell runs in the foreground of one of its
     /// panes, as the app finds it, whichever has the keyboard.
     pub running: bool,
-    /// Its active pane's program shows the alternate screen, as the app
+    /// Its split pane's program shows the alternate screen, as the app
     /// finds it with `running`.
     pub alternate: bool,
     /// The keyboard's protected input is on for it, as the app has it.
@@ -333,13 +335,13 @@ impl Tab {
         self.window
     }
 
-    /// Its title: its own, as a plugin gave it, or its active pane's
+    /// Its title: its own, as a plugin gave it, or its split pane's
     /// program's, as the program sets it.
     pub fn title(&self) -> &str {
         self.own_title.as_deref().unwrap_or(&self.title)
     }
 
-    /// Its color: its own, as a plugin gave it, or its active pane's
+    /// Its color: its own, as a plugin gave it, or its split pane's
     /// program's, if either is set.
     pub fn color(&self) -> Option<Rgb> {
         self.own_color.or(self.color)
@@ -358,7 +360,7 @@ impl Tab {
     }
 
     /// Its label, as a tab bar shows it: its title, as [`Tab::title`] gives
-    /// it, or, without one, its active pane's folder and program, as the
+    /// it, or, without one, its split pane's folder and program, as the
     /// app gave them; empty for none.
     pub fn label(&self) -> &str {
         let title = self.title();
@@ -429,7 +431,9 @@ impl Tab {
         &self.floating
     }
 
-    /// The layout's pane that had the keyboard last.
+    /// Its split pane: the layout's pane that had the keyboard last, which
+    /// its floating panes float over, and whose title, color, folder and
+    /// program it takes.
     pub fn split_active(&self) -> PaneId {
         self.split_active
     }
@@ -953,6 +957,15 @@ impl Workspace {
         self.panes.get(&self.active_pane(window)?)
     }
 
+    /// The split pane of `window`'s active tab, whose title, folder and
+    /// program the window and the tab take: the pane of its layout that
+    /// had the keyboard last, which its floating panes float over, the one
+    /// with the keyboard where no floating pane has it.
+    pub fn split_pane(&self, window: WindowId) -> Option<&Pane> {
+        let window = self.windows.get(&window)?;
+        self.panes.get(&self.tabs.get(&window.active)?.split_active)
+    }
+
     /// The pane that has the keyboard in `window`, to change.
     pub fn focused_mut(&mut self, window: WindowId) -> Option<&mut Pane> {
         let pane = self.active_pane(window)?;
@@ -974,11 +987,11 @@ impl Workspace {
 
     /// Gathers what the sessions of `panes` tell, on the main thread, once
     /// they woke it, at `now`, and of the panes that waited for their
-    /// turn: the titles, which the tabs of their active panes take, the
+    /// turn: the titles, which the tabs of their split panes take, the
     /// bells, the writes to the clipboards, the ends of the output, and the
     /// terminals' other events, as [`Event`]s. A pane looked at within
     /// [`TOLD_PACE`] waits for its turn, as its session wakes the main
-    /// thread for nothing it tells meanwhile. A tab's active pane's program
+    /// thread for nothing it tells meanwhile. A tab's split pane's program
     /// other than a shell that prints of its own marks it while it prints,
     /// until [`PRINTING`] after its last output of its own. This returns
     /// when the first pane that waits has its turn, or the first that
@@ -1124,13 +1137,13 @@ impl Workspace {
                     _ => {}
                 }
             }
-            // The tab that takes the pane's title and color, as its active
-            // pane.
-            let active = self
-                .tab_of
-                .get(&id)
-                .copied()
-                .filter(|tab| self.tabs.get(tab).is_some_and(|shown| shown.active == id));
+            // The tab that takes the pane's title and color, as its split
+            // pane, whichever floating pane has the keyboard.
+            let active = self.tab_of.get(&id).copied().filter(|tab| {
+                self.tabs
+                    .get(tab)
+                    .is_some_and(|shown| shown.split_active == id)
+            });
             let before = active.and_then(|tab| self.tabs.get(&tab)).map(Tab::look);
             let mut tab = active.and_then(|tab| self.tabs.get_mut(&tab));
             let mut retitled = false;
@@ -1488,19 +1501,20 @@ impl Workspace {
                 group: None,
             },
         );
-        self.take_active_look(tab);
+        self.take_split_look(tab);
         tab
     }
 
-    /// Gives `tab` the title and the color that the program of its active
-    /// pane set, and whether it prints, as that pane takes the tab's
-    /// keyboard.
-    fn take_active_look(&mut self, tab: TabId) {
+    /// Gives `tab` the title and the color that the program of its split
+    /// pane set, and whether it prints, as another pane of its layout
+    /// becomes that pane: a floating pane that takes the keyboard leaves
+    /// them as they were.
+    fn take_split_look(&mut self, tab: TabId) {
         let Some(shown) = self.tabs.get_mut(&tab) else {
             return;
         };
         let before = shown.look();
-        if let Some(pane) = self.panes.get(&shown.active) {
+        if let Some(pane) = self.panes.get(&shown.split_active) {
             shown.title.clone_from(&pane.title);
             shown.color = pane.tab_color;
         }
@@ -1662,7 +1676,7 @@ impl Workspace {
 
     /// Gives `tab` a title of its own, in place of its program's, or with
     /// `None` gives its program's back, which its window takes as of its
-    /// active pane's title; whether it is open.
+    /// split pane's title; whether it is open.
     pub fn set_tab_title(&mut self, tab: TabId, title: Option<String>) -> bool {
         let Some(shown) = self.tabs.get_mut(&tab) else {
             return false;
@@ -1670,14 +1684,14 @@ impl Workspace {
         if shown.own_title != title {
             let before = shown.look();
             shown.own_title = title;
-            // Its window takes it, as of its active pane's title.
-            self.events.push(Event::TitleChanged(shown.active));
+            // Its window takes it, as of its split pane's title.
+            self.events.push(Event::TitleChanged(shown.split_active));
             self.tab_looked(tab, &before);
         }
         true
     }
 
-    /// Gives `tab` its active pane's folder and program, as the app writes
+    /// Gives `tab` its split pane's folder and program, as the app writes
     /// them, which its label takes without a title; whether it is open.
     pub fn set_tab_place(&mut self, tab: TabId, place: Option<String>) -> bool {
         let Some(shown) = self.tabs.get_mut(&tab) else {
@@ -1964,7 +1978,7 @@ impl Workspace {
         of(tab.active).or_else(|| tab.panes().into_iter().find_map(of))
     }
 
-    /// Whether the program of `tab`'s active pane prints of its own, while
+    /// Whether the program of `tab`'s split pane prints of its own, while
     /// it is marked of one that runs, other than a shell: a shell's prompt
     /// tells nothing.
     fn tab_printing(&self, tab: TabId) -> bool {
@@ -1972,7 +1986,7 @@ impl Workspace {
     }
 
     /// The marks of `tab`'s programs: whether one of its panes runs a
-    /// program other than a shell, whether its active pane's shows the
+    /// program other than a shell, whether its split pane's shows the
     /// alternate screen, and whether it prints of its own.
     fn programs_of(&self, tab: TabId) -> (bool, bool, bool) {
         let Some(tab) = self.tabs.get(&tab) else {
@@ -1983,9 +1997,9 @@ impl Workspace {
             .panes()
             .into_iter()
             .any(|pane| self.panes.get(&pane).is_some_and(Pane::runs_program));
-        let active = self.panes.get(&tab.active);
-        let (runs, alternate) = active.map_or((false, false), |pane| pane.program);
-        let printing = runs && active.is_some_and(Pane::printing);
+        let split = self.panes.get(&tab.split_active);
+        let (runs, alternate) = split.map_or((false, false), |pane| pane.program);
+        let printing = runs && split.is_some_and(Pane::printing);
         (running, runs && alternate, printing)
     }
 
@@ -2234,7 +2248,7 @@ impl Workspace {
     /// Marks `pane` of a program other than a shell running in its
     /// foreground, or of none, and of whether it shows the alternate
     /// screen, as the app finds them: its tab runs one while any of its
-    /// panes does, and takes the alternate screen of its active pane's; a
+    /// panes does, and takes the alternate screen of its split pane's; a
     /// program that leaves takes its session's status and its progress
     /// away; whether the pane is open.
     pub fn set_pane_running(&mut self, pane: PaneId, running: bool, alternate: bool) -> bool {
@@ -2388,6 +2402,7 @@ impl Workspace {
     fn detach_pane(&mut self, pane: PaneId) -> Option<(TabId, Option<Left>)> {
         let tab_id = self.tab_of.remove(&pane)?;
         let tab = self.tabs.get_mut(&tab_id)?;
+        let split = tab.split_active;
         let nearest = if let Some(at) = tab.floating.iter().position(|of| of.pane == pane) {
             // A floating pane: the keyboard to the one in front of those
             // left, or to the layout's pane that had it last.
@@ -2435,10 +2450,10 @@ impl Workspace {
         if tab.zoomed == Some(pane) {
             tab.zoomed = None;
         }
-        if refocused {
-            self.take_active_look(tab_id);
-        } else {
+        if tab.split_active == split {
             self.look_at_programs(tab_id);
+        } else {
+            self.take_split_look(tab_id);
         }
         self.changed(WorkspaceEvent::LayoutChanged { tab: tab_id.into() });
         if refocused {
@@ -2492,6 +2507,7 @@ impl Workspace {
         // zoomed pane too; a pane of the layout is the one that takes the
         // keyboard back as they hide.
         let floating = tab.is_floating(pane);
+        let split = tab.split_active;
         let mut moved = false;
         if floating {
             if tab.floating.last().is_some_and(|front| front.pane != pane)
@@ -2513,9 +2529,13 @@ impl Workspace {
         if unzoomed {
             tab.zoomed = None;
         }
-        if tab.active != pane {
-            tab.active = pane;
-            self.take_active_look(tab_id);
+        let refocused = tab.active != pane;
+        tab.active = pane;
+        // The tab's look is its split pane's, which a floating pane leaves.
+        if tab.split_active != split {
+            self.take_split_look(tab_id);
+        }
+        if refocused {
             self.changed(WorkspaceEvent::PaneFocused {
                 pane: pane.into(),
                 tab: tab_id.into(),
@@ -2628,11 +2648,10 @@ impl Workspace {
         target.layout = grafted;
         target.zoomed = None;
         target.active = moved.active;
-        // Its floating panes float over the tab that takes it.
+        // Its floating panes float over the tab that takes it, its split
+        // pane the tab's.
         target.floating.extend(moved.floating);
-        if moved.layout.contains(moved.active) {
-            target.split_active = moved.active;
-        }
+        target.split_active = moved.split_active;
         for &moved_pane in &panes {
             self.tab_of.insert(moved_pane, into);
         }
@@ -2648,7 +2667,7 @@ impl Workspace {
             window: moved.window.into(),
         });
         self.lost_from_group(moved.group);
-        self.take_active_look(into);
+        self.take_split_look(into);
         self.changed(WorkspaceEvent::LayoutChanged { tab: into.into() });
         self.changed(WorkspaceEvent::PaneFocused {
             pane: moved.active.into(),
