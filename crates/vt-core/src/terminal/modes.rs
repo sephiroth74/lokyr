@@ -33,6 +33,8 @@ impl Terminal {
                 self.input.cursor_keys_application = on;
                 if on {
                     self.note_taking_keys();
+                } else {
+                    self.note_keys_given_back();
                 }
             }
             5 => self.reverse_video = on,
@@ -74,6 +76,8 @@ impl Terminal {
                 self.input.keypad_application = on;
                 if on {
                     self.note_taking_keys();
+                } else {
+                    self.note_keys_given_back();
                 }
             }
             67 => self.input.backspace_sends_bs = on,

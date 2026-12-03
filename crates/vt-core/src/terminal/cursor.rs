@@ -122,17 +122,36 @@ impl Terminal {
         )
     }
 
-    /// Notes that the command that runs takes the screen as its program
-    /// has the keys send it the application's sequences, the cursor keys'
-    /// (DECCKM) or the keypad's (DECKPAM, DECNKM), as a program that reads
-    /// its keys one by one does, a pager, an editor or a screen of its own:
-    /// `less -X` prints its page line after line, as a build prints its
-    /// lines, and its first lines are what a header would cover. A build
-    /// takes no keys.
+    /// Notes the cursor's row as the command that runs has the keys send
+    /// it the application's sequences, the cursor keys' (DECCKM) or the
+    /// keypad's (DECKPAM, DECNKM), as a program that reads its keys one by
+    /// one does, a pager, an editor or a shell's line editor: what it
+    /// prints since starts there, until it gives them back.
     pub(super) fn note_taking_keys(&mut self) {
-        if self.command_running && !self.alternate_active {
-            self.drew_at_top = true;
+        if self.command_running && !self.alternate_active && self.keys_taken_at.is_none() {
+            self.keys_taken_at = Some(self.screen_top() + i64::from(self.screen().cursor.y));
         }
+    }
+
+    /// Notes that the program gave the keys back, as both the cursor keys'
+    /// and the keypad's modes are the normal ones again.
+    pub(super) fn note_keys_given_back(&mut self) {
+        if !self.input.cursor_keys_application && !self.input.keypad_application {
+            self.keys_taken_at = None;
+        }
+    }
+
+    /// Whether the program that runs has the keys send it the application's
+    /// sequences since a row that is now among the screen's rows that a
+    /// sticky header of its block's prompt covers, or above them: `less -X`
+    /// prints its page line after line, as a build prints its lines, and
+    /// its first lines are what a header would cover; a shell's line editor
+    /// takes them at its prompt's row, as a nested shell's after `ssh`,
+    /// and gives them back as its command runs, its prompt short of the
+    /// screen's top. A build takes no keys.
+    pub(super) fn keys_taken_at_top(&self) -> bool {
+        self.keys_taken_at
+            .is_some_and(|row| row < self.screen_top() + i64::from(MOST_STICKY_ROWS))
     }
 
     /// Notes that the command that runs drew at the screen's top, as its

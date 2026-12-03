@@ -155,7 +155,7 @@ While a command runs and you are at the bottom of the pane, its prompt rows stay
 header-while-running = "always"    # auto | always | never
 ```
 
-- `auto`, the default, keeps them as the output scrolls and hides them over what the program draws at the top, or once it reads your keys one by one, as `less` does.
+- `auto`, the default, keeps them as the output scrolls and hides them over what the program draws at the top, or while a program that reads your keys one by one, as `less` does, prints its page under them. A shell that you start inside the command, such as after `ssh`, reads your keys too, and keeps them while you type at its prompt · not released yet.
 - `always` keeps them over what the program draws at the top too. Its top rows then sit under the header.
 - `never` hides them while the command runs, until it ends or you scroll back into its output.
 
