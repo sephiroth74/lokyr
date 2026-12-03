@@ -111,6 +111,21 @@ class Table(unittest.TestCase):
         self.assertNotIn("3. ", text)
 
 
+class NotTaken(unittest.TestCase):
+    def test_a_measure_that_the_release_did_not_take_tells_the_last_that_did(self):
+        releases_ = [{"id": v, "title": v} for v in ("1.6.2", "1.7.0", "1.7.1")]
+        data = {"releases": releases_, "measures": [
+            {"name": "Motion", "ttybench": {}, "values": {"1.6.2": 59.0, "1.7.0": 58.0}},
+            {"name": "Latency", "ttybench": {}, "values": {"1.6.2": 25.0, "1.7.0": 24.0, "1.7.1": 24.5}},
+            {"name": "Old gap", "values": {"1.6.2": 30.0}},
+            {"name": "Never", "ttybench": {}, "values": {}},
+        ]}
+        self.assertEqual(releases.not_taken(data, releases_[2]), ["Motion (1.7.0)"])
+        # A measure of no value at all, and one of the tools before
+        # ttybench, are told nowhere.
+        self.assertEqual(releases.not_taken(data, releases_[1]), [])
+
+
 class Files(unittest.TestCase):
     def test_the_summary_and_the_charts_are_those_of_the_data(self):
         # `python3 tools/bench/releases.py` writes them again.
