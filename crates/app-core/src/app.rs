@@ -6119,10 +6119,10 @@ impl<B: Backend> App<B> {
             WindowEvent::Scroll {
                 delta,
                 phase,
+                momentum,
                 position,
                 mods,
-                ..
-            } => self.scroll(platform, window, (delta, phase), position, mods),
+            } => self.scroll(platform, window, (delta, phase, momentum), position, mods),
             WindowEvent::CloseRequested => self.ask_close(platform, window),
             // An accessibility client asked for the window's tree, or for
             // an action on one of its nodes.
