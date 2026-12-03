@@ -416,7 +416,7 @@ bench-session name *args:
     fi
     ${TTYBENCH:-ttybench} run tools/bench/sessions/{{name}}.toml {{args}}
 
-# A release's measures in tiers, as `just bench-release patch 4-output 3-latency`: the quick check first, which stops at a budget that it breaks or a measure that it finds worse, then the A/B's steps and the scenarios named, as tools/bench/sessions/README.md's table of the areas tells, into one folder; `--dry-run` tells the steps and their lengths alone. The candidate's startup at rest is tools/bench/sessions/candidate/run.sh's.
+# A release's measures in tiers, as `just bench-release patch 4-output 3-latency`: the quick check first, which stops at a budget that it breaks or a measure that it finds worse, then the A/B's steps and the scenarios named, as tools/bench/sessions/README.md's table of the areas tells, into one folder; `--dry-run` tells the steps and their lengths alone, `--trial` runs them of a cycle and a round of each tool. The candidate's startup at rest is tools/bench/sessions/candidate/run.sh's.
 bench-release tier *steps:
     python3 tools/bench/sessions/release.py {{tier}} {{steps}}
 

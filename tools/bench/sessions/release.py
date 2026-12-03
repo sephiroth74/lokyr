@@ -14,6 +14,11 @@ that ran, their cycles and their lengths, against the tier's aim.
     release.py minor 1-start 2-idle 5-scroll scenarios/triggers
     release.py patch --dry-run            the steps and their lengths alone
     release.py patch 4-output --go-on     past the check's findings
+    release.py patch 4-output --trial     every step of a cycle and a round
+
+`--trial` runs the tier end to end of a cycle and a round of each tool, as
+`ab/dry` does, to check the copies, the steps and the summary before the
+measures; its figures tell nothing, and the check's findings stop nothing.
 
 The candidate's startup at rest is a session of its own, run from a
 terminal of the Mac at rest: `candidate/run.sh`.
@@ -102,9 +107,10 @@ def findings(report):
     return lines
 
 
-def cycles_of(name, folder):
-    """The cycles that a step ran, of how many, and why it stopped, if."""
-    text = (SESSIONS / f"{name}.toml").read_text()
+def cycles_of(session, folder):
+    """The cycles that a step of the file `session` ran, of how many, and
+    why it stopped, if."""
+    text = session.read_text()
     cycles = 1
     for line in text.splitlines():
         if line.startswith("cycles"):
@@ -126,35 +132,64 @@ def budgets_of(report):
     return f"{held} held, {past} past"
 
 
-def run_step(ttybench, name, folder, log):
-    """Runs the session `name` into `folder`, its minutes and its status
-    added to `log`."""
-    print(f"\n== {name}: {area_of(name)}, {length_of(name)} minutes at most", flush=True)
+def trial_of(name, folder):
+    """The session `name` of a cycle and a round of each tool, written in
+    `folder`, its terminals' file named by its whole path."""
+    source = SESSIONS / f"{name}.toml"
+    lines = []
+    for line in source.read_text().splitlines():
+        key = line.split("=", 1)[0].strip()
+        if key == "cycles":
+            line = "cycles = 1"
+        elif key == "rounds":
+            line = "rounds = 1"
+        elif key == "season":
+            line = "season = 2"
+        elif key == "terminals-file":
+            given = line.split("=", 1)[1].strip().strip('"')
+            line = f'terminals-file = "{(source.parent / given).resolve()}"'
+        lines.append(line)
+    folder.mkdir(parents=True, exist_ok=True)
+    trial = folder / f"{name.replace('/', '-')}.toml"
+    trial.write_text("\n".join(lines) + "\n")
+    return trial
+
+
+def run_step(ttybench, name, session, folder, log, trial):
+    """Runs the session `name` of its file `session` into `folder`, its
+    minutes and its status added to `log`."""
+    length = "a cycle, a round of each tool" if trial else f"{length_of(name)} minutes at most"
+    print(f"\n== {name}: {area_of(name)}, {length}", flush=True)
     start = time.monotonic()
-    status = subprocess.call([ttybench, "run", str(SESSIONS / f"{name}.toml"), "--folder", str(folder)])
-    log.append((name, folder, (time.monotonic() - start) / 60, status))
+    status = subprocess.call([ttybench, "run", str(session), "--folder", str(folder)])
+    log.append((name, session, folder, (time.monotonic() - start) / 60, status))
 
 
-def summary(tier, release_folder, log, started, ended, stopped_by=None):
+def summary(tier, release_folder, log, started, ended, trial, found=None, stopped=False):
     aim = AIMS[tier]
-    total = sum(minutes for name, _, minutes, _ in log)
+    total = sum(minutes for _, _, _, minutes, _ in log)
+    span = (f"From {time.strftime('%Y-%m-%d %H:%M', time.localtime(started))} to "
+            f"{time.strftime('%H:%M', time.localtime(ended))}: {total:.0f} minutes of steps")
+    if trial:
+        span += ", a trial of a cycle and a round of each tool, whose figures tell nothing."
+    else:
+        span += f", {'within' if total <= aim else 'past'} a {tier}'s aim of {aim}."
     lines = [
-        f"# A {tier}'s measures",
+        f"# A {tier}'s {'trial' if trial else 'measures'}",
         "",
-        f"From {time.strftime('%Y-%m-%d %H:%M', time.localtime(started))} to "
-        f"{time.strftime('%H:%M', time.localtime(ended))}: {total:.0f} minutes of steps, "
-        f"{'within' if total <= aim else 'past'} a {tier}'s aim of {aim}.",
+        span,
         "",
         "| Step | Its area | Cycles | Minutes | Budgets | Runs |",
         "|---|---|---|---:|---|---|",
     ]
-    for name, folder, minutes, status in log:
+    for name, session, folder, minutes, status in log:
         report = read_json(folder / "report.json")
         runs = "all ended well" if status == 0 else f"some failed: `ttybench run --resume {folder}`"
-        lines.append(f"| {name} | {area_of(name)} | {cycles_of(name, folder)} | {minutes:.1f} | "
+        lines.append(f"| {name} | {area_of(name)} | {cycles_of(session, folder)} | {minutes:.1f} | "
                      f"{budgets_of(report)} | {runs} |")
-    if stopped_by:
-        lines += ["", "The quick check stopped the session:", ""] + [f"- {line}" for line in stopped_by]
+    if found:
+        told = "The quick check stopped the session:" if stopped else "The quick check found these, and the steps ran on:"
+        lines += ["", told, ""] + [f"- {line}" for line in found]
     text = "\n".join(lines) + "\n"
     (release_folder / "release.md").write_text(text)
     return text
@@ -163,7 +198,7 @@ def summary(tier, release_folder, log, started, ended, stopped_by=None):
 def main(argv):
     args = [arg for arg in argv if not arg.startswith("--")]
     flags = {arg for arg in argv if arg.startswith("--")}
-    unknown = flags - {"--dry-run", "--go-on"}
+    unknown = flags - {"--dry-run", "--go-on", "--trial"}
     if not args or args[0] not in AIMS or unknown:
         print(__doc__.strip().split("\n\n")[2], file=sys.stderr)
         return 2
@@ -175,12 +210,16 @@ def main(argv):
         if name in (CHECK, DRY):
             print(f"release.py: {name} is the session's own, not a step to name", file=sys.stderr)
             return 2
+    trial = "--trial" in flags
     planned = [CHECK] + steps
     most = sum(length_of(name) for name in planned)
-    print(f"a {tier}'s measures, A against B: {', '.join(planned)}")
-    print(f"{most} minutes at most, a {tier}'s aim {AIMS[tier]}; leave the Mac alone while they run")
-    if most > AIMS[tier]:
-        print("release.py: the steps may take past the aim: name fewer, or let their budgets stop them sooner")
+    print(f"a {tier}'s {'trial' if trial else 'measures'}, A against B: {', '.join(planned)}")
+    if trial:
+        print("a cycle and a round of each tool, some minutes a step; leave the Mac alone while they run")
+    else:
+        print(f"{most} minutes at most, a {tier}'s aim {AIMS[tier]}; leave the Mac alone while they run")
+        if most > AIMS[tier]:
+            print("release.py: the steps may take past the aim: name fewer, or let their budgets stop them sooner")
     if "--dry-run" in flags:
         return 0
     for copy in ("a", "b"):
@@ -192,32 +231,43 @@ def main(argv):
     TEMPORARY.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("TMPDIR", f"{TEMPORARY}/")
     started = time.time()
-    release_folder = PLACE / "sessions" / f"{tier}-{time.strftime('%Y-%m-%d-%H%M')}"
+    kind = f"{tier}-trial" if trial else tier
+    release_folder = PLACE / "sessions" / f"{kind}-{time.strftime('%Y-%m-%d-%H%M')}"
     release_folder.mkdir(parents=True)
+
+    def session_of(name):
+        if trial:
+            return trial_of(name, release_folder / "trial")
+        return SESSIONS / f"{name}.toml"
+
     # The display kept on while the steps run, until this ends.
     awake = subprocess.Popen(["caffeinate", "-d", "-w", str(os.getpid())])
     log = []
     try:
-        run_step(ttybench, CHECK, release_folder / "check", log)
+        run_step(ttybench, CHECK, session_of(CHECK), release_folder / "check", log, trial)
         report = read_json(release_folder / "check" / "report.json")
         if report is None:
             print("release.py: the quick check wrote no report", file=sys.stderr)
             return 1
         found = findings(report)
-        if found and "--go-on" not in flags:
-            text = summary(tier, release_folder, log, started, time.time(), found)
+        if found and not trial and "--go-on" not in flags:
+            text = summary(tier, release_folder, log, started, time.time(), trial, found, stopped=True)
             print("\n" + text)
             print("release.py: the quick check found these: fix them, then measure again; "
                   "`--go-on` runs the steps past them")
             return 1
         for name in steps:
-            run_step(ttybench, name, release_folder / name.replace("/", "-"), log)
+            run_step(ttybench, name, session_of(name), release_folder / name.replace("/", "-"), log, trial)
     finally:
         awake.terminate()
-    print("\n" + summary(tier, release_folder, log, started, time.time()))
-    print(f"each step's report in {release_folder}; `just bench-import <release> <before> <report> "
-          f"{release_folder}/ab-*` gives releases.json its values")
-    return 0
+    print("\n" + summary(tier, release_folder, log, started, time.time(), trial, found))
+    if trial:
+        print(f"each step's report in {release_folder}; a trial's figures go into no table")
+    else:
+        print(f"each step's report in {release_folder}; `just bench-import <release> <before> <report> "
+              f"{release_folder}/ab-*` gives releases.json its values")
+    failed = [name for name, _, _, _, status in log if status != 0]
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

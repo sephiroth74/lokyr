@@ -44,11 +44,12 @@ A change of the dependencies, which each minor starts with, measures the idle of
    just bench-prepare ~/Downloads/Lokyr-1.7.0.dmg target/Lokyr.app
    ```
 
-4. Run the dry session once, about 6 minutes, which checks the copies, the configs and ttybench end to end; then the release's tier and its steps, the Mac left alone while they run. `--dry-run` tells the steps and their lengths at most first.
+4. Run the dry session once, about 6 minutes, which checks the copies, the configs and ttybench end to end; then the release's tier and its steps, the Mac left alone while they run. `--dry-run` tells the steps and their lengths at most first; `--trial` runs the tier's check and steps of a cycle and a round of each tool, some minutes a step, whose figures tell nothing, to check them end to end where the steps are new.
 
    ```sh
    just bench-session ab/dry
    just bench-release patch 4-output 3-latency --dry-run
+   just bench-release patch 4-output 3-latency --trial
    just bench-release patch 4-output 3-latency
    just bench-release minor 1-start 2-idle 5-scroll scenarios/triggers
    ```
