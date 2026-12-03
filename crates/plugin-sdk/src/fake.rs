@@ -334,6 +334,33 @@ impl Default for FakePane {
     }
 }
 
+/// Whether `pattern` holds an uppercase letter of its own, of a smart
+/// case: any of text's; of a regex, as the app's host tells it of the
+/// regex's syntax, none of an escape, as `\S`, `\D` or `\W`, nor of a
+/// class's name, as `\pL` or `\P{Greek}`.
+fn has_capital(pattern: &str, regex: bool) -> bool {
+    if !regex {
+        return pattern.chars().any(char::is_uppercase);
+    }
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            if c.is_uppercase() {
+                return true;
+            }
+            continue;
+        }
+        // An escape's letter, and a class's name after `\p` or `\P`, of
+        // one letter or in braces.
+        if let Some('p' | 'P') = chars.next()
+            && chars.next() == Some('{')
+        {
+            chars.by_ref().find(|&c| c == '}');
+        }
+    }
+    false
+}
+
 /// The matches of `query` in the rows that `pane` holds, as the fake host
 /// finds them: literal text alone, in each row apart, of a cell a
 /// character, the leftmost of each row first, none overlapping another;
@@ -349,7 +376,7 @@ fn found_in(pane: &FakePane, query: &host::SearchQuery) -> Result<Vec<host::Sear
     let insensitive = match query.case {
         host::SearchCase::Sensitive => false,
         host::SearchCase::Insensitive => true,
-        host::SearchCase::Smart => !query.text.chars().any(char::is_uppercase),
+        host::SearchCase::Smart => !has_capital(&query.text, query.regex),
     };
     let fold = |text: &str| -> Vec<char> {
         if insensitive {

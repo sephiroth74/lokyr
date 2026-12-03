@@ -657,3 +657,46 @@ fn a_cancelled_search_stops_either_way() {
         );
     }
 }
+
+#[test]
+fn a_smart_case_counts_a_regex_s_capital_letters_alone_not_its_escapes() {
+    // Escapes of classes, of a capital letter, and a class's name: either
+    // case matches.
+    for pattern in [
+        r"error:\s+\S+",
+        r"\d+\D",
+        r"\w+\W\w+",
+        r"\P{Greek}rror",
+        r"\p{Lu}rror",
+        r"(?:e|x)rror\b",
+    ] {
+        assert_eq!(Case::smart(pattern, true), Case::Insensitive, "{pattern}");
+    }
+    let case = Case::smart(r"error:\s+\S+", true);
+    for text in ["error: lost", "Error: lost", "ERROR: lost"] {
+        let mut terminal = printed(20, 2, text);
+        let query = Query::regex(r"error:\s+\S+", case).unwrap();
+        assert_eq!(
+            search(&mut terminal, &query, (0, 0), Direction::Forward),
+            Some(((0, 0), (0, 10))),
+            "{text}"
+        );
+    }
+    // A capital letter of its own, a class's too, or written as an escape
+    // of its code: only that case matches.
+    for pattern in ["Error", r"[A-Z]rror", r"\x45rror", r"(?:E|x)rror"] {
+        assert_eq!(Case::smart(pattern, true), Case::Sensitive, "{pattern}");
+    }
+    let mut terminal = printed(20, 2, "error: lost");
+    let query = Query::regex("Error", Case::smart("Error", true)).unwrap();
+    assert_eq!(
+        search(&mut terminal, &query, (0, 0), Direction::Forward),
+        None
+    );
+    // Text, of no escapes: any capital letter.
+    assert_eq!(Case::smart(r"\S", false), Case::Sensitive);
+    assert_eq!(Case::smart("error", false), Case::Insensitive);
+    // A regex that does not parse, of its letters.
+    assert_eq!(Case::smart("E(", true), Case::Sensitive);
+    assert_eq!(Case::smart("e(", true), Case::Insensitive);
+}

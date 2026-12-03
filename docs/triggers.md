@@ -93,6 +93,7 @@ A pattern is a regular expression of Rust's `regex` syntax, the find bar's.
 - `(...)` is a group, which `$1` names in a notification's title.
 - Write patterns between single quotes, as TOML keeps their backslashes as they are: `'error\[E\d+\]'`. Between double quotes, each backslash is doubled.
 - Case counts only where the pattern has a capital letter, as in the find bar: `error` matches `Error` and `ERROR`. `case = "sensitive"` or `case = "insensitive"` chooses otherwise.
+- The letter of an escape, such as `\S`, `\D`, `\W` or `\p{Lu}`, is no capital letter of the pattern: `error:\s+\S+` matches `Error: lost` too · not released yet.
 
 ## Settings
 

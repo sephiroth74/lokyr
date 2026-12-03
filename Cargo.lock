@@ -1315,6 +1315,7 @@ dependencies = [
  "memchr",
  "proptest",
  "regex-automata",
+ "regex-syntax",
 ]
 
 [[package]]

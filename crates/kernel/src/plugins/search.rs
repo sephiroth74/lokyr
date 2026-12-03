@@ -27,8 +27,7 @@ pub(super) fn query(asked: &host::SearchQuery) -> Result<Query, String> {
     let case = match asked.case {
         host::SearchCase::Sensitive => Case::Sensitive,
         host::SearchCase::Insensitive => Case::Insensitive,
-        host::SearchCase::Smart if asked.text.chars().any(char::is_uppercase) => Case::Sensitive,
-        host::SearchCase::Smart => Case::Insensitive,
+        host::SearchCase::Smart => Case::smart(&asked.text, asked.regex),
     };
     let none = || "a search of no text finds nothing".to_owned();
     let query = if asked.regex {
@@ -688,6 +687,21 @@ mod tests {
         };
         assert!(query(&asked("abc", false)).is_ok());
         assert!(query(&asked("a(b", true)).is_err());
+        // Of a smart case, a regex's escapes of capital letters fold its
+        // case, its own capital letters keep it, as a text's do.
+        let smart = |text: &str, regex: bool| host::SearchQuery {
+            case: host::SearchCase::Smart,
+            ..asked(text, regex)
+        };
+        assert_eq!(
+            query(&smart(r"error:\s+\S+", true)).unwrap().case(),
+            Case::Insensitive
+        );
+        assert_eq!(
+            query(&smart(r"Error\S", true)).unwrap().case(),
+            Case::Sensitive
+        );
+        assert_eq!(query(&smart(r"\S", false)).unwrap().case(), Case::Sensitive);
         assert!(query(&asked("", false)).is_err());
         assert!(query(&asked("", true)).is_err());
     }
