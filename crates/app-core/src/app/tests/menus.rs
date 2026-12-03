@@ -184,8 +184,9 @@ fn the_menus_follow_the_keys_of_the_config() {
     );
     let (fake, _, _) = bound(keys, reader(""));
     // A binding's key, the one that a key bound later takes away, whose
-    // command's next key shows, and one that holds in a context alone,
-    // which no item shows.
+    // command's next key shows, one that holds in a context alone, which
+    // no item shows, and the user's binding of a command, over its
+    // default's, which runs it still.
     assert_eq!(
         menu_items(&fake, 1),
         [
@@ -228,7 +229,7 @@ fn the_menus_follow_the_keys_of_the_config() {
             "Paste cmd+v",
             "Copy Command Output alt+shift+cmd+c",
             "-",
-            "Select All cmd+a",
+            "Select All cmd+w",
             "Clear cmd+k",
             "Select Command Output shift+cmd+a",
             "-",
@@ -254,8 +255,8 @@ fn the_menus_follow_a_plugin_s_binding_and_a_reloaded_config() {
     assert!(menu_items(&fake, 3).contains(&"test.size cmd+n".to_owned()));
     // Command-W is the tab's, the window's next key its own; a config that
     // binds Command-W to the window, as it reloads, takes it from the tab,
-    // the window's item showing its first key that no later binding takes;
-    // and then takes the window's away.
+    // the window's item showing the user's key; and then takes the window's
+    // away.
     let (mut fake, mut app, path) = with_file("menu-keys", "");
     let close = |fake: &Fake| {
         (
@@ -270,7 +271,7 @@ fn the_menus_follow_a_plugin_s_binding_and_a_reloaded_config() {
     );
     std::fs::write(&path, "[keys]\n\"cmd+w\" = \"window.close\"\n").unwrap();
     change(&mut fake, &mut app);
-    assert_eq!(close(&fake), shown("Close Window shift+cmd+w", "Close Tab"));
+    assert_eq!(close(&fake), shown("Close Window cmd+w", "Close Tab"));
     std::fs::write(
         &path,
         "[keys]\n\"cmd+w\" = false\n\"cmd+shift+w\" = false\n",

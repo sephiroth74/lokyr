@@ -524,6 +524,69 @@ fn a_menu_shows_a_command_s_first_key_that_no_later_binding_takes() {
 }
 
 #[test]
+fn a_menu_shows_the_user_s_binding_of_a_command_over_its_defaults() {
+    let binding = |keys: &str, command: &str| Binding {
+        keys: parse_keys(keys).unwrap(),
+        invocation: Invocation {
+            command: command.to_owned(),
+            args: Args::new(),
+        },
+        when: None,
+    };
+    let defaults = || {
+        vec![
+            binding("cmd+n", "window.new"),
+            binding("cmd+shift+]", "tabs.next"),
+            binding("ctrl+tab", "tabs.next"),
+            binding("cmd+k", "pane.clear"),
+        ]
+    };
+    let keymap = |entries: &[(&str, KeyValue)]| {
+        let config = KeysConfig {
+            bindings: entries
+                .iter()
+                .map(|(keys, value)| ((*keys).to_owned(), value.clone()))
+                .collect(),
+        };
+        Keymap::with_config(defaults(), &config)
+    };
+    let to = |command: &str| KeyValue::Command(command.to_owned());
+    // The defaults' first, of no binding of the user's.
+    let shown = keymap(&[]).shortcut("tabs.next");
+    assert_eq!(shown, Some(combo("cmd+shift+]")));
+    // The user's binding of another key, whose default runs it still.
+    let user = keymap(&[("alt+cmd+right", to("tabs.next"))]);
+    assert_eq!(user.shortcut("tabs.next"), Some(combo("alt+cmd+right")));
+    assert_eq!(user.shortcut("pane.clear"), Some(combo("cmd+k")));
+    // The user's key that a later binding of the user's takes, as the first
+    // of a sequence: the defaults' first again.
+    let taken = keymap(&[("cmd+e", to("tabs.next")), ("cmd+e>x", to("pane.clear"))]);
+    assert_eq!(taken.shortcut("tabs.next"), Some(combo("cmd+shift+]")));
+    // A default's key that the user's binding of another command takes.
+    let over = keymap(&[("cmd+n", to("tabs.next"))]);
+    assert_eq!(over.shortcut("tabs.next"), Some(combo("cmd+n")));
+    assert_eq!(over.shortcut("window.new"), None);
+    // A default taken away: the defaults' next, and the user's over it.
+    let away = keymap(&[("cmd+shift+]", KeyValue::Unbound(false))]);
+    assert_eq!(away.shortcut("tabs.next"), Some(combo("ctrl+tab")));
+    let away = keymap(&[
+        ("cmd+shift+]", KeyValue::Unbound(false)),
+        ("ctrl+l", to("tabs.next")),
+    ]);
+    assert_eq!(away.shortcut("tabs.next"), Some(combo("ctrl+l")));
+    // The user's binding of a context alone shows on no item.
+    let context = keymap(&[(
+        "ctrl+l",
+        KeyValue::Binding(KeyBinding {
+            command: "tabs.next".to_owned(),
+            args: std::collections::BTreeMap::new(),
+            when: Some("selection".to_owned()),
+        }),
+    )]);
+    assert_eq!(context.shortcut("tabs.next"), Some(combo("cmd+shift+]")));
+}
+
+#[test]
 fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
     assert_eq!(parse_global("ctrl+`"), Ok(combo("ctrl+`")));
     assert_eq!(parse_global("f12"), Ok(combo("f12")));
