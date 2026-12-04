@@ -17,6 +17,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A trigger's pattern, or a regular expression in the find bar, of an escape such as `\S`, `\D` or `\W` matches either case again: the escape's letter no longer counts as a capital letter for the smart case.
 - A swipe on the trackpad keeps to the direction that it starts in, its glide after the fingers lift too, so that a swipe up or down that drifts no longer sends a program that takes the mouse, such as vim or `less --mouse`, steps left or right.
 - A command that you bind to other keys in `[keys]` shows your keys in the menus, the command palette and the quick tips, rather than its default keys, which still run it.
+- A bell in a tab in the background no longer marks the tab you're on as well, with the tab bar in the titlebar or in a sidebar: only the tab that rang shows the bell, the tab you're on too when it rings while its window is in the background.
 
 ## [1.7.0] - 2026-12-02
 

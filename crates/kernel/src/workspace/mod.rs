@@ -182,6 +182,9 @@ pub struct Window {
     number: Option<u32>,
     keys: Option<String>,
     bell: bool,
+    /// Whether it has the keyboard's focus, as the app tells it: a bell of
+    /// its shown tab marks that tab while it has not.
+    focused: bool,
     title: String,
     quick: bool,
     hidden: bool,
@@ -293,8 +296,8 @@ pub struct Marks {
     /// Output came in it since its window last showed it, while it did not
     /// show.
     pub activity: bool,
-    /// Its bell rang since its window last showed it, while it did not
-    /// show.
+    /// Its bell rang while it did not show, or while its window had not
+    /// the focus, since it last showed or its window last took the focus.
     pub bell: bool,
     /// The progress that a program of its panes tells, OSC 9;4's: its
     /// active pane's, or another's.
@@ -1263,10 +1266,11 @@ impl Workspace {
                 by_status(agent);
             });
             // Its tab's marks: its progress and status, whether its program
-            // prints,
-            // and the output and the bell that came while it did not show.
+            // prints, the output that came while it did not show, and the
+            // bell too while it showed in a window of no focus.
             if let Some(owner) = self.tab_of.get(&id).copied() {
                 let shown = self.is_shown(owner);
+                let seen = shown && self.window_of_tab_focused(owner);
                 let progress = self.tab_progress(owner);
                 let status = self.tab_status(owner);
                 let printing = self.tab_printing(owner);
@@ -1276,6 +1280,8 @@ impl Workspace {
                     marks.printing = printing;
                     if !shown {
                         marks.activity |= happened.output;
+                    }
+                    if !seen {
                         marks.bell |= happened.bell;
                     }
                 });
@@ -1562,6 +1568,7 @@ impl Workspace {
                 number: None,
                 keys: None,
                 bell: false,
+                focused: true,
                 title: String::new(),
                 quick: false,
                 hidden: false,
@@ -1661,6 +1668,22 @@ impl Workspace {
             return false;
         };
         shown.bell = bell;
+        true
+    }
+
+    /// Tells whether `window` has the keyboard's focus: a bell of its shown
+    /// tab marks that tab while it has not, as one of a tab that does not
+    /// show always does; as it takes it, its shown tab's bell is seen, the
+    /// others' staying until they show. Whether it is open.
+    pub fn set_window_focused(&mut self, window: WindowId, focused: bool) -> bool {
+        let Some(shown) = self.windows.get_mut(&window) else {
+            return false;
+        };
+        shown.focused = focused;
+        let tab = shown.active;
+        if focused {
+            self.mark(tab, |marks| marks.bell = false);
+        }
         true
     }
 
@@ -1964,6 +1987,14 @@ impl Workspace {
             .get(&tab)
             .and_then(|shown| self.windows.get(&shown.window))
             .is_some_and(|window| window.active == tab)
+    }
+
+    /// Whether `tab`'s window has the keyboard's focus, as the app told.
+    fn window_of_tab_focused(&self, tab: TabId) -> bool {
+        self.tabs
+            .get(&tab)
+            .and_then(|shown| self.windows.get(&shown.window))
+            .is_some_and(|window| window.focused)
     }
 
     /// The progress that `tab`'s panes tell: its active pane's, or the

@@ -631,6 +631,9 @@ pub struct FakeHost {
     /// The windows' titles, as the app gives them to the system's
     /// titlebar.
     titles: BTreeMap<WindowId, String>,
+    /// The windows whose bell rang while they had not the focus, as the app
+    /// marks their titles.
+    rang: BTreeSet<WindowId>,
     /// The quick windows that the plugin opened, each whether it is hidden.
     quick: BTreeMap<WindowId, bool>,
     /// The sessions, in the order they were made.
@@ -838,6 +841,7 @@ impl FakeHost {
             tabs: BTreeMap::new(),
             numbers: BTreeMap::new(),
             titles: BTreeMap::new(),
+            rang: BTreeSet::new(),
             quick: BTreeMap::new(),
             sessions: vec![FakeSession {
                 id: FIRST_SESSION,
@@ -1494,6 +1498,17 @@ impl FakeHost {
     /// system's, which a read of the windows tells.
     pub fn title_window(&mut self, window: WindowId, title: &str) -> &mut Self {
         self.titles.insert(window, title.to_owned());
+        self
+    }
+
+    /// Marks `window` of a bell that rang while it had not the focus, or of
+    /// none, as the app marks its title, which a read of the windows tells.
+    pub fn ring_window(&mut self, window: WindowId, bell: bool) -> &mut Self {
+        if bell {
+            self.rang.insert(window);
+        } else {
+            self.rang.remove(&window);
+        }
         self
     }
 
@@ -4249,7 +4264,7 @@ impl FakeHost {
                     active: window.active,
                     number,
                     keys,
-                    bell: false,
+                    bell: self.rang.contains(&id),
                     title,
                     quick: self.quick.contains_key(&id),
                     hidden: self.quick.get(&id) == Some(&true),

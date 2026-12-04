@@ -1609,6 +1609,56 @@ fn a_hidden_tab_s_output_and_bell_mark_it_until_it_shows() {
 }
 
 #[test]
+fn a_shown_tab_s_bell_marks_it_while_its_window_has_not_the_focus() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(
+        "read line; printf '\\a'; read line; printf '\\a'; read line",
+    ));
+    let shown = workspace.window(window).unwrap().active_tab();
+    let shown_pane = workspace.tab(shown).unwrap().active_pane();
+    let hidden = workspace
+        .open_tab(window, pane("read line; printf '\\a'; read line"), 1)
+        .unwrap();
+    let hidden_pane = workspace.tab(hidden).unwrap().active_pane();
+    assert!(workspace.activate_tab(shown));
+    // The rings of a pane, of the events until its bell.
+    let rang = |workspace: &mut Workspace, pane: PaneId| {
+        workspace.pane(pane).unwrap().text("\n");
+        let start = Instant::now();
+        let mut events = Vec::new();
+        while !events.contains(&Event::Bell(pane)) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{events:?}");
+            std::thread::sleep(Duration::from_millis(10));
+            let ids = workspace.pane_ids();
+            workspace.collect(&ids, Instant::now());
+            events.extend(workspace.take_events());
+        }
+        events
+    };
+    // Its window has the focus: the shown tab's bell is seen.
+    rang(&mut workspace, shown_pane);
+    assert!(!workspace.tab(shown).unwrap().marks().bell);
+    // Behind, its bell marks it, which `tab-changed` tells, as the tab
+    // behind's does.
+    assert!(workspace.set_window_focused(window, false));
+    let events = rang(&mut workspace, shown_pane);
+    assert!(workspace.tab(shown).unwrap().marks().bell);
+    assert!(
+        events.contains(&Event::Changed(Change::TabChanged { tab: shown.into() })),
+        "{events:?}"
+    );
+    rang(&mut workspace, hidden_pane);
+    assert!(workspace.tab(hidden).unwrap().marks().bell);
+    // The window takes the focus: its shown tab's bell is seen, the tab
+    // behind's stays until it shows.
+    assert!(workspace.set_window_focused(window, true));
+    assert!(!workspace.tab(shown).unwrap().marks().bell);
+    assert!(workspace.tab(hidden).unwrap().marks().bell);
+    assert!(workspace.activate_tab(hidden));
+    assert!(!workspace.tab(hidden).unwrap().marks().bell);
+}
+
+#[test]
 fn a_shown_tab_s_output_marks_nothing_and_its_progress_marks_it() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane(

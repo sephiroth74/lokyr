@@ -269,7 +269,7 @@ type TabInfo = {
     focused: PaneId, -- the pane that has its keyboard
     zoomed: PaneId?,
     activity: boolean, -- output came while it did not show, until its window shows it
-    bell: boolean, -- its bell rang while it did not show, until its window shows it
+    bell: boolean, -- its bell rang while it did not show, or while its window had not the focus, until it shows again or its window takes the focus
     progress: { state: "normal" | "error" | "paused" | "indeterminate", value: number? }?, -- OSC 9;4's, of its active pane or another, the value from 0 to 1 if told
     printing: boolean, -- of `process-read`: the program of `running` prints of its own, output within the last 3 seconds apart from the echo of the input typed and the redraw of a new size, as a build, rather than ssh, a REPL or an agent waiting for input
     running: boolean, -- of `process-read`: a program other than a shell runs in the foreground of one of its panes, whichever has the keyboard

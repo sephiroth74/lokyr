@@ -761,7 +761,7 @@ fn a_single_tab_s_title_shows_its_window_s_bell_until_the_window_takes_the_focus
 }
 
 #[test]
-fn a_bar_in_the_titlebar_shows_its_window_s_bell_on_the_shown_tab() {
+fn a_bar_in_the_titlebar_shows_the_shown_tab_s_bell_while_the_window_has_not_the_focus() {
     let ringing = shell("echo ready; read line; printf '\\a'; read line");
     let (mut fake, mut app, window) = tabs_running("unified", "top", 2, ringing, "");
     let shown = app.workspace.window(app.windows[&window].window).unwrap();
@@ -774,6 +774,42 @@ fn a_bar_in_the_titlebar_shows_its_window_s_bell_on_the_shown_tab() {
     run_until(&mut fake, &mut app, |_, app| rang(app));
     fake.send(&mut app, window, WindowEvent::Focused(true));
     run_until(&mut fake, &mut app, |_, app| !rang(app));
+}
+
+#[test]
+fn a_bell_behind_marks_its_own_tab_alone_on_a_bar_in_the_titlebar_or_down_a_sidebar() {
+    for position in ["top", "left"] {
+        let ringing = shell("echo ready; read line; printf '\\a'; read line");
+        let (mut fake, mut app, window) = tabs_running("unified", position, 2, ringing, "");
+        let shown = app.workspace.window(app.windows[&window].window).unwrap();
+        let (behind, active_tab) = (shown.tabs()[0], shown.active_tab());
+        assert_ne!(behind, active_tab);
+        let rang = |app: &App, tab: lokyr_kernel::workspace::TabId| {
+            labels_of(app, window, tab.get()).contains(&"Bell".to_owned())
+        };
+        // The tab behind rings while the window has not the focus.
+        fake.send(&mut app, window, WindowEvent::Focused(false));
+        let pane = app.workspace.tab(behind).unwrap().active_pane();
+        app.workspace.pane(pane).unwrap().text("\n");
+        run_until(&mut fake, &mut app, |_, app| rang(app, behind));
+        assert!(
+            app.workspace
+                .window(app.windows[&window].window)
+                .unwrap()
+                .bell()
+        );
+        assert!(!rang(&app, active_tab), "{position}");
+        // The focus back: the tab behind keeps its mark until it shows.
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        run_until(&mut fake, &mut app, |_, app| {
+            !app.workspace
+                .window(app.windows[&window].window)
+                .unwrap()
+                .bell()
+        });
+        assert!(rang(&app, behind), "{position}");
+        assert!(!rang(&app, active_tab), "{position}");
+    }
 }
 
 #[test]
