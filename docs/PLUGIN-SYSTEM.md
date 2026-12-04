@@ -1039,7 +1039,7 @@ type Cx = {
     -- A tab activated, a pane focused. The keyboard that the user types into, or whose pane hides its input, as at
     -- a password's prompt, stays there: a plugin's tab, pane focused, new tab, pane or tab moved, window, quick window
     -- and session switched to or made, its first window with it, wait for the user's pause, or the user's click, and
-    -- so do those of the commands that it runs; Lokyr's own plugins move it at once · not released yet.
+    -- so do those of the commands that it runs; Lokyr's own plugins move it at once · Since 1.7.1.
     activate_tab: (tab: TabId) -> (boolean, Error?),
     focus_pane: (pane: PaneId) -> (boolean, Error?),
     move_tab: (tab: TabId, window: WindowId, index: number) -> (boolean, Error?),
@@ -1477,7 +1477,7 @@ type Plugin = {
 | `input-read` | Seeing the keys typed before they reach the program | Very high: a keylogger's power |
 | `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses, as `shell_commands`, `shell_command`, `command_at`, `command-started` and `command-ended` | High: a password typed by mistake ends up there |
 | `process-read` | Seeing the panes' processes: their command lines and working directories, a command's folder among them, the git branch of a folder, `git_branch`, and what their programs tell of their state, as an agent's and a session's status; hearing as a command that the shell marked starts and ends, `command-started` and `command-ended`, of no exit status · Since 1.4 | Medium: command lines can hold passwords |
-| `workspace-write` | Opening, closing and moving windows, tabs and panes, a closed tab kept and given back, tabs pinned and grouped, sessions made and switched, the typed input broadcast to a tab or a window, with `pty-write`, the keyboard's focus between them, which waits for the user's pause while the user types or the input hides · not released yet, a split's ratio, the panes equalized and swapped, the zoom, and the app's quit | High: it can end every program, start shells, or move the keys typed to another pane |
+| `workspace-write` | Opening, closing and moving windows, tabs and panes, a closed tab kept and given back, tabs pinned and grouped, sessions made and switched, the typed input broadcast to a tab or a window, with `pty-write`, the keyboard's focus between them, which waits for the user's pause while the user types or the input hides · Since 1.7.1, a split's ratio, the panes equalized and swapped, the zoom, and the app's quit | High: it can end every program, start shells, or move the keys typed to another pane |
 | `pane-view` | The panes' scroll and selection, the screen and the scrollback cleared, the font's size, the tabs' titles and colors, the tab bar's place, the inactive panes' fade and the focus that follows the mouse | Medium: a cleared scrollback is lost text, and a selection is what a copy takes |
 | `decorate` | Drawing over a pane: decorations and their labels, the gutter's marks, a search's matches and a held cursor | Medium: a drawing over the text can show what the terminal does not hold |
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held; the `click` event, a plain click on a pane's cell, and the `prompt-rows-menu` event, a context click on a block's pinned prompt rows · Since 1.4 | Low |

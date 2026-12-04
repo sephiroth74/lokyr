@@ -111,7 +111,7 @@ smooth-scroll = true   # the trackpad and the wheel scroll by pixels
 
 A program can ask for the mouse, such as vim with `set mouse=a`, htop or tmux. It then gets your clicks, the right button's too, and the wheel, and the pointer becomes an arrow over its window. Hold ⇧ to select, open the menu or scroll the scrollback anyway.
 
-A swipe on the trackpad keeps to the direction that it starts in, up and down or left and right, and so does the glide after you lift your fingers. A swipe up that drifts sideways sends such a program no steps left or right · not released yet.
+A swipe on the trackpad keeps to the direction that it starts in, up and down or left and right, and so does the glide after you lift your fingers. A swipe up that drifts sideways sends such a program no steps left or right · Since 1.7.1.
 
 **Try it**: run `less --mouse /etc/services` and drag across the text: nothing is selected, as `less` takes the mouse. Hold ⇧ and drag: the text is selected. Press `q` to quit.
 

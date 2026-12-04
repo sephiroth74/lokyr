@@ -2,6 +2,7 @@
 
 What each release of Lokyr brought, the newest first. The [changelog](../../CHANGELOG.md) lists every change of each release.
 
+- [1.7.1](1.7.1.md), 4 December 2026: fixes of 1.7.0, of plugins that wait for a pause in your typing, Blocks' pinned prompt rows, triggers of a long scrollback and a plugin's notices.
 - [1.7.0](1.7.0.md), 2 December 2026: triggers, and a split tab's panes as cards with a header of their program's icon, title and folder.
 - [1.6.2](1.6.2.md), 1 December 2026: fixes of 1.6.1, of Blocks' pinned prompt rows while a command prints, and a large image sent whole.
 - [1.6.1](1.6.1.md), 29 November 2026: fixes of 1.6.0, of the scroll bars' own room, a nested shell's output, a sooner first window and new panes where your shell works.

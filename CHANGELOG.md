@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-04
+
 ### Fixed
 
 - A floating pane or a popup that has the keyboard no longer changes the window's title and its tab's, such as a clock's every second: they stay those of the split pane under it, and the floating pane's own title shows in its header alone.
@@ -25,6 +27,13 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A floating pane's header no longer shows the characters of its program's title that hide or turn the text around them, and cuts a title past 256 characters.
 - A tab or a pane closed at the very moment its shell starts no longer leaves that shell running now and then, waiting for its closed terminal.
 - A plugin that doesn't load, runs without a capability it asks for, or stops shows a notice titled with its name, rather than "A command failed" or "A plugin stopped". The same failure coming again shows once, with how many times it came, rather than one notice after another, and stays in place while the pointer rests on it; a burst of different failures leaves the latest eight.
+
+### Security
+
+- A plugin's popup now names the plugin in its header, and no longer takes the keyboard while you type, compose or paste, or while you type a password, even when the plugin asks for it: it takes it once you pause, or when you click it. A popup that you open with a key or a menu item takes it at once.
+- A third-party plugin no longer takes your keys while you type, or while a pane hides what you type, such as at a password prompt: a tab, a pane, a window or a session that it opens or switches to waits, and comes to the front once you pause, or when you click it.
+- A command line run by Run Command Again, a script's `execute` or a shortcut's Run Command Line now goes to the shell alone, never to a program in front of it that prints a prompt of its own.
+- A plugin's notice now names a plugin that isn't Lokyr's own by its whole name, such as `acme/triggers`, so that it can't read as one of Lokyr's own, and a program's notifications no longer keep characters that hide or turn the text around them.
 
 ## [1.7.0] - 2026-12-02
 
@@ -505,7 +514,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sephiroth74/lokyr/compare/v1.6.0...v1.6.1
