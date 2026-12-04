@@ -756,8 +756,9 @@ pub enum Request {
     /// cells show it, if it edits one: after its input's mark and before
     /// its output's (OSC 133), on the primary screen, of no right prompt,
     /// its lines apart, without the spaces that end it; empty of nothing
-    /// typed. None while a command runs, a program's own screen shows, or
-    /// the shell marks no prompt.
+    /// typed. None while a command runs, a program's own screen shows, the
+    /// shell marks no prompt, or a program other than a shell is in the
+    /// pane's foreground, whose output may hold a prompt's marks of its own.
     EditedLine(PaneId),
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited

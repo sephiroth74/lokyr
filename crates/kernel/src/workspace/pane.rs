@@ -1116,11 +1116,16 @@ impl Pane {
     }
 
     /// The command line that the shell edits at its prompt, as
-    /// [`Terminal::edited_command_line`] gives it; none for a pane whose
+    /// [`Terminal::edited_command_line`] gives it, while a shell is in the
+    /// terminal's foreground, as [`Pane::shell_in_front`] tells it: none of
+    /// a program that it runs, whose output may hold a prompt's marks of
+    /// its own, so that no line runs in it; none either for a pane whose
     /// program did not start or ended.
     pub fn edited_command_line(&self) -> Option<String> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
-        session.lock().edited_command_line()
+        // The terminal's marks first, as the processes' look costs more.
+        let edited = session.lock().edited_command_line()?;
+        self.shell_in_front().then_some(edited)
     }
 
     /// The command line of the command of the id `command`, as

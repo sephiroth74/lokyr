@@ -1047,6 +1047,37 @@ fn a_pane_tells_the_jobs_behind_the_shell() {
 }
 
 #[test]
+fn the_edited_command_line_is_a_shell_s_in_front_alone() {
+    use lokyr_plugin_sdk::host::{PaneId, check_run_line};
+    // A prompt's marks, A and B, then a line read.
+    let prompt = r"printf '\033]133;A\007$ \033]133;B\007'";
+    let until = |pane: &Pane, done: &dyn Fn(&Pane) -> bool| {
+        let start = Instant::now();
+        while !done(pane) {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    // The shell in front, at its prompt of nothing typed: its line, which
+    // a line run takes.
+    let shell = pane(&format!("{prompt}; read line"));
+    until(&shell, &|pane| pane.edited_command_line().is_some());
+    assert_eq!(shell.edited_command_line().as_deref(), Some(""));
+    let runs = |pane: &Pane| check_run_line(PaneId(1), pane.edited_command_line().as_deref(), "ls");
+    assert_eq!(runs(&shell), Ok(()));
+    // A program in front of the same marks, which reads its input: none,
+    // and a line run refused.
+    let program = pane(&format!("{prompt}; exec cat"));
+    running_until(&program, Some("cat"));
+    until(&program, &|pane| {
+        pane.select_all();
+        pane.selection_text().is_some_and(|text| text.contains('$'))
+    });
+    assert_eq!(program.edited_command_line(), None);
+    assert!(runs(&program).is_err());
+}
+
+#[test]
 fn a_pane_tells_its_contexts() {
     // As its frames show them, but for the app's own changes.
     let mut pane = pane("printf 'ready'; sleep 10");
