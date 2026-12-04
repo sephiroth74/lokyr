@@ -35,5 +35,9 @@ harness = false
 name = "folds"
 harness = false
 
+[[bench]]
+name = "line_ends"
+harness = false
+
 [lints]
 workspace = true
