@@ -17,7 +17,7 @@ Prepare the release in one commit on its branch:
 2. Turn the marks of what no release has yet into the release's: `cargo xtask since X.Y.Z`. It changes the marks of the features that no release has, in the pages, in the config's schema and in code blocks, into the release's version.
 3. Move `CHANGELOG.md`'s Unreleased entries under `## [X.Y.Z] - YYYY-MM-DD`, and add the release's link at the end.
 4. Write the release's notes, `docs/releases/X.Y.Z.md`, and list them at the top of `docs/releases/README.md`. Sparkle's window shows them with the update.
-5. Update the home page, `site/public/index.html`: the structured data's `softwareVersion` and `releaseNotes`, the release's pill, the roadmap's line and the measurements' footnote. Update the README's note of the release too.
+5. Update the home page, `site/public/index.html`: the structured data's `softwareVersion` and `releaseNotes`, the release's pill, the roadmap's line (the last seven releases and the next: the oldest goes as the release joins, `--steps` stays 8) and the measurements' footnote. Update the README's note of the release too.
 
 `cargo xtask release check` runs the release's checks on the Mac, without any secret. A test of the site fails when the home page names another version than the workspace's.
 
