@@ -3411,6 +3411,109 @@ fn a_broadcast_reaches_the_panes_that_show_but_popups_and_a_zoom_s_hidden_ones()
 }
 
 #[test]
+fn a_plugin_s_popup_takes_the_keyboard_once_the_user_pauses() {
+    let frame = FloatingFrame::centered(0.8, 0.7);
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let active = |workspace: &Workspace| workspace.tab(tab).unwrap().active_pane();
+    // At rest, it takes the keyboard at once, and nothing waits.
+    let now = Instant::now();
+    let at_rest = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, now)
+        .unwrap();
+    assert_eq!(active(&workspace), at_rest);
+    assert_eq!(workspace.popups_due(now), None);
+    assert!(workspace.close_pane(at_rest));
+    assert!(workspace.focus_pane(a));
+    // Right after a key, it shows in front of no keyboard, which it takes
+    // at the pause after the key.
+    workspace.typed(a);
+    let typed = Instant::now();
+    let popup = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, typed)
+        .unwrap();
+    assert_eq!(active(&workspace), a);
+    assert_eq!(
+        workspace
+            .tab(tab)
+            .unwrap()
+            .shown_floating()
+            .last()
+            .map(|front| front.pane),
+        Some(popup)
+    );
+    let due = workspace.popups_due(typed).unwrap();
+    assert!(
+        due > typed && due <= typed + POPUP_PAUSE,
+        "{:?}",
+        due - typed
+    );
+    assert_eq!(workspace.popups_ready(typed), []);
+    assert_eq!(workspace.popups_ready(due), [popup]);
+    assert_eq!(workspace.popups_due(due), None);
+    // A click on it gives it the keyboard before the pause.
+    assert!(workspace.close_pane(popup));
+    workspace.typed(a);
+    let clicked = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, Instant::now())
+        .unwrap();
+    assert!(workspace.focus_pane(clicked));
+    assert_eq!(active(&workspace), clicked);
+    assert_eq!(workspace.popups_due(Instant::now()), None);
+    // A popup that closed as it waited waits no more.
+    assert!(workspace.focus_pane(a));
+    workspace.typed(a);
+    let gone = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, Instant::now())
+        .unwrap();
+    assert!(workspace.close_pane(gone));
+    assert_eq!(workspace.popups_ready(Instant::now() + POPUP_PAUSE), []);
+    assert_eq!(workspace.popups_due(Instant::now()), None);
+    // The user's own popup takes the keyboard at once, whatever was typed.
+    workspace.typed(a);
+    let own = workspace.open_popup(tab, pane("sleep 30"), frame).unwrap();
+    assert_eq!(active(&workspace), own);
+}
+
+#[test]
+fn a_plugin_s_popup_waits_for_the_keyboard_while_the_input_hides() {
+    let frame = FloatingFrame::centered(0.8, 0.7);
+    let mut workspace = Workspace::new();
+    // A password's prompt: no echo, a line read.
+    let window = workspace.open_window(pane("stty -echo; read line; stty echo; sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let start = Instant::now();
+    while !workspace.pane(a).unwrap().hides_input() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Long after any key, it waits, looking again a while later.
+    let now = Instant::now();
+    let popup = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, now)
+        .unwrap();
+    assert_eq!(workspace.tab(tab).unwrap().active_pane(), a);
+    let later = now + POPUP_PAUSE * 10;
+    assert!(
+        workspace
+            .popups_due(now)
+            .is_some_and(|due| due > now && due < now + POPUP_PAUSE)
+    );
+    assert_eq!(workspace.popups_ready(later), []);
+    // The line read, the input shows again: it takes the keyboard.
+    workspace.pane(a).unwrap().send_text("secret\r");
+    let start = Instant::now();
+    while workspace.pane(a).unwrap().hides_input() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(workspace.popups_ready(later), [popup]);
+}
+
+#[test]
 fn a_popup_stays_over_its_tab_and_closes_with_its_last_split_pane() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane("sleep 30"));

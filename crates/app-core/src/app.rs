@@ -754,6 +754,9 @@ pub struct App<B: Backend> {
     /// The timer of the first closed tab that the workspace keeps to close
     /// for good, and its time.
     closed_timer: Option<(TimerId, Instant)>,
+    /// The timer at which the plugins' popups that wait for the keyboard
+    /// look again.
+    popup_timer: Option<TimerId>,
     /// The seconds that a tab whose close the user is asked about is kept
     /// to give back, once closed, by the tab.
     kept_closes: BTreeMap<workspace::TabId, u32>,
@@ -1187,6 +1190,7 @@ impl<B: Backend> App<B> {
             automations: automation::Automations::default(),
             restart_timer: None,
             closed_timer: None,
+            popup_timer: None,
             kept_closes: BTreeMap::new(),
             installed: None,
             reloads: installed::Reloads::default(),
@@ -4569,6 +4573,7 @@ impl<B: Backend> App<B> {
         }
         self.arm_plugin_timer(platform);
         self.arm_closed_timer(platform);
+        self.arm_popup_timer(platform);
         for (plugin, fault) in self.plugins.take_disabled() {
             let text = self.texts.text_with(
                 "plugin-stopped",
@@ -4613,6 +4618,35 @@ impl<B: Backend> App<B> {
             }
             Some(_) => {}
         }
+    }
+
+    /// Arms the platform's timer at which the plugins' popups that wait for
+    /// the keyboard look again, once; none while none waits.
+    fn arm_popup_timer(&mut self, platform: &mut dyn Platform) {
+        match self.workspace.popups_due(Instant::now()) {
+            Some(at) if self.popup_timer.is_none() => {
+                self.popup_timer = Some(platform.start_timer(at));
+            }
+            None => {
+                if let Some(timer) = self.popup_timer.take() {
+                    platform.cancel_timer(timer);
+                }
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// Gives the keyboard to the plugins' popups that waited for it, as the
+    /// user paused and the pane that has it hides no input, each in its
+    /// window; the others wait on.
+    fn give_popups_keyboard(&mut self, platform: &mut dyn Platform) {
+        for pane in self.workspace.popups_ready(Instant::now()) {
+            if let Some(window) = self.window_of(pane) {
+                self.focus_pane(platform, window, pane);
+                platform.request_frame(window);
+            }
+        }
+        self.arm_popup_timer(platform);
     }
 
     /// Arms the platform's timer at the time of the next of the plugins'
@@ -5690,6 +5724,12 @@ impl<B: Backend> App<B> {
             AppEvent::Timer(timer) if self.bench_deadline == Some(timer) => {
                 self.bench_deadline = None;
                 self.give_up_benches(platform);
+            }
+            // The plugins' popups that waited for the keyboard take it, as
+            // the user paused.
+            AppEvent::Timer(timer) if self.popup_timer == Some(timer) => {
+                self.popup_timer = None;
+                self.give_popups_keyboard(platform);
             }
             // The closed tabs kept whose time came close for good, their
             // programs hung up.

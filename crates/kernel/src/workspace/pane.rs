@@ -287,6 +287,8 @@ pub struct Pane {
     /// Whether it is left out of its window's broadcast of the typed input,
     /// taking its own alone.
     pub(super) broadcast_left: bool,
+    /// The plugin that opened it, a popup, by its name.
+    opener: Option<String>,
 }
 
 impl std::fmt::Debug for Pane {
@@ -459,6 +461,7 @@ impl Pane {
             agent: None,
             session_status: None,
             broadcast_left: false,
+            opener: None,
         };
         let mut options = Options::new(pty);
         // The wheel scrolls programs of the alternate screen, as `less`, by
@@ -1409,6 +1412,17 @@ impl Pane {
     pub fn working_directory(&self) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         session.foreground_directory()
+    }
+
+    /// Notes that `plugin`, by its name, opened it, a popup.
+    pub fn set_opener(&mut self, plugin: &str) {
+        self.opener = Some(plugin.to_owned());
+    }
+
+    /// The plugin that opened it, a popup, by its name, as its header names
+    /// it first, so that no title of its program passes for Lokyr's own.
+    pub fn opener(&self) -> Option<&str> {
+        self.opener.as_deref()
     }
 
     /// Its title as its header shows it: its program's; or, of `places`,

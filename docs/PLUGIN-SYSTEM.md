@@ -992,7 +992,8 @@ type Cx = {
     -- running `command`, in `folder`, a path absolute or from `~` of a folder that is there, the focused pane's for
     -- none, never in a window that is hidden: its pane's id. It
     -- shows whether the tab's floating panes do, closes as the command exits with 0 or is interrupted, as with
-    -- Control-C, and keeps its screen otherwise until a key; "popup-closed" tells the plugin its close. It takes
+    -- Control-C, and keeps its screen otherwise until a key; "popup-closed" tells the plugin its close. Its header
+    -- names the plugin first; while the user types, it takes the keyboard once the user pauses or clicks it. It takes
     -- `workspace-write` and `pty-write` · Since 1.5.
     open_popup: (window: WindowId?, command: string, folder: string?, width: number?, height: number?)
         -> (PaneId?, Error?),

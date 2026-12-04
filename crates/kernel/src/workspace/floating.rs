@@ -6,11 +6,23 @@
 //! of the layout's last pane as it closes, so that the tab stays. A popup
 //! is a floating pane that runs a command, which closes as it ends, which
 //! shows of its own, whether the others show or not, and which no quit
-//! keeps.
+//! keeps. A plugin's popup takes no keys that the user types elsewhere: it
+//! waits for the keyboard while the pane that has it hides its input, or
+//! within a pause of the user's last key.
+
+use std::time::{Duration, Instant};
 
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 
 use super::{Pane, PaneId, TabId, Workspace};
+
+/// How long after the user's last key a plugin's popup waits to take the
+/// keyboard.
+pub const POPUP_PAUSE: Duration = Duration::from_secs(1);
+
+/// How often the popups that wait for the keyboard look again while the
+/// pane that has it hides its input, as at a password's prompt.
+const POPUP_LOOK: Duration = Duration::from_millis(250);
 
 /// The least share of the tab's room that a floating pane takes across and
 /// down.
@@ -105,13 +117,84 @@ impl Workspace {
     /// floating panes, which show: it takes the tab's keyboard. Its id, or
     /// none of a tab that is not there or the settings'.
     pub fn float_pane(&mut self, tab: TabId, new: Pane, frame: FloatingFrame) -> Option<PaneId> {
-        self.float(tab, new, frame, false)
+        self.float(tab, new, frame, false, true)
     }
 
     /// Floats `new`, a popup of its command, over `tab`'s layout, as
     /// [`Workspace::float_pane`] floats a pane.
     pub fn open_popup(&mut self, tab: TabId, new: Pane, frame: FloatingFrame) -> Option<PaneId> {
-        self.float(tab, new, frame, true)
+        self.float(tab, new, frame, true, true)
+    }
+
+    /// Floats `new`, a plugin's popup, over `tab`'s layout, as
+    /// [`Workspace::open_popup`] floats one, but for the keyboard: while the
+    /// pane with the tab's keyboard hides its input, or within
+    /// [`POPUP_PAUSE`] of the user's last key at `now`, the popup shows of
+    /// no keyboard, which it takes as the user clicks it, or at the next
+    /// pause, as [`Workspace::popups_ready`] finds it.
+    pub fn open_plugin_popup(
+        &mut self,
+        tab: TabId,
+        new: Pane,
+        frame: FloatingFrame,
+        now: Instant,
+    ) -> Option<PaneId> {
+        let busy = self.keyboard_busy(tab, now);
+        let id = self.float(tab, new, frame, true, !busy)?;
+        if busy {
+            self.waiting_popups.push(id);
+        }
+        Some(id)
+    }
+
+    /// Whether the keyboard of `tab` takes the user's keys at `now`: its
+    /// pane hides its input, or the user typed within [`POPUP_PAUSE`].
+    fn keyboard_busy(&self, tab: TabId, now: Instant) -> bool {
+        let hides = self
+            .tabs
+            .get(&tab)
+            .and_then(|tab| self.panes.get(&tab.active))
+            .is_some_and(Pane::hides_input);
+        hides
+            || self
+                .typed_at
+                .is_some_and(|at| now.saturating_duration_since(at) < POPUP_PAUSE)
+    }
+
+    /// When the plugins' popups that wait for the keyboard look again, as
+    /// of `now`: at the pause after the user's last key, or a while after
+    /// `now`, as the input hides; none while none waits.
+    pub fn popups_due(&self, now: Instant) -> Option<Instant> {
+        if self.waiting_popups.is_empty() {
+            return None;
+        }
+        let pause = self
+            .typed_at
+            .map(|at| at + POPUP_PAUSE)
+            .filter(|&at| at > now);
+        Some(pause.unwrap_or(now + POPUP_LOOK))
+    }
+
+    /// The plugins' popups that waited for the keyboard and may take it at
+    /// `now`, for the app to give it to, which wait no more; those that
+    /// closed wait no more either, nor do those that took it as the user
+    /// clicked them.
+    pub fn popups_ready(&mut self, now: Instant) -> Vec<PaneId> {
+        let mut ready = Vec::new();
+        for pane in std::mem::take(&mut self.waiting_popups) {
+            let Some(&tab) = self.tab_of.get(&pane) else {
+                continue;
+            };
+            if !self.is_popup(pane) {
+                continue;
+            }
+            if self.keyboard_busy(tab, now) {
+                self.waiting_popups.push(pane);
+            } else {
+                ready.push(pane);
+            }
+        }
+        ready
     }
 
     /// Whether `pane` is a popup.
@@ -122,13 +205,15 @@ impl Workspace {
             .is_some_and(|tab| tab.is_popup(pane))
     }
 
-    /// Floats `new` over `tab`'s layout, in `frame`, a popup or not.
+    /// Floats `new` over `tab`'s layout, in `frame`, a popup or not, which
+    /// takes the tab's keyboard with `keyboard`.
     fn float(
         &mut self,
         tab: TabId,
         new: Pane,
         frame: FloatingFrame,
         popup: bool,
+        keyboard: bool,
     ) -> Option<PaneId> {
         let shown = self.tabs.get_mut(&tab)?;
         let id = new.id();
@@ -146,7 +231,9 @@ impl Workspace {
             tab: tab.into(),
         });
         self.changed(WorkspaceEvent::LayoutChanged { tab: tab.into() });
-        self.focus_pane(id);
+        if keyboard {
+            self.focus_pane(id);
+        }
         Some(id)
     }
 
