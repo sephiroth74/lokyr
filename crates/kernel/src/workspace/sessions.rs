@@ -144,6 +144,29 @@ impl Workspace {
         Some(id)
     }
 
+    /// Makes the session `id` of `name`, of no window until one opens in
+    /// it, as [`Workspace::new_session_as`] does, but the active one
+    /// staying: it waits for its first window, which a switch to another
+    /// keeps it for, as a plugin made it while the user typed. Its id; none,
+    /// and nothing done, of an id that a session has.
+    pub fn new_waiting_session_as(&mut self, id: SessionId, name: &str) -> Option<SessionId> {
+        if self.sessions.list.contains_key(&id) {
+            return None;
+        }
+        self.sessions.list.insert(
+            id,
+            Session {
+                id,
+                name: name.to_owned(),
+                folder: None,
+                used: 0,
+                waiting: true,
+            },
+        );
+        self.session_changed(id);
+        Some(id)
+    }
+
     /// Adds a session of `name`, of no window until one opens in it, after
     /// the others in the order of their use, the active one staying, as the
     /// sessions kept open again: its id.

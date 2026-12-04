@@ -521,6 +521,14 @@ fn variant<'a>(variants: &[String], wanted: &'a str) -> &'a str {
     }
 }
 
+/// The window in front and its pane with the keyboard, which a plugin's
+/// command found the user typing into, and the windows that showed then.
+struct HeldKeyboard {
+    front: WindowId,
+    pane: PaneId,
+    windows: BTreeSet<WindowId>,
+}
+
 /// What a pane's session wakes the main thread for: that it changed, which
 /// the main thread takes, and how many times it woke it.
 #[derive(Debug, Default)]
@@ -760,6 +768,10 @@ pub struct App<B: Backend> {
     /// The plugin whose run of a command runs now, by its name, as a
     /// popup that it opens names it.
     asked_by: Option<String>,
+    /// Whether a plugin other than Lokyr's own runs a command now while the
+    /// user types, so that the sessions that it makes or switches to wait
+    /// for the pause.
+    held_run: bool,
     /// The seconds that a tab whose close the user is asked about is kept
     /// to give back, once closed, by the tab.
     kept_closes: BTreeMap<workspace::TabId, u32>,
@@ -1195,6 +1207,7 @@ impl<B: Backend> App<B> {
             closed_timer: None,
             popup_timer: None,
             asked_by: None,
+            held_run: false,
             kept_closes: BTreeMap::new(),
             installed: None,
             reloads: installed::Reloads::default(),
@@ -1625,6 +1638,20 @@ impl<B: Backend> App<B> {
     fn with_sleip(mut self, sleip: Option<PathBuf>) -> Self {
         self.packages.sleip = sleip;
         self.packages.env.clear();
+        self
+    }
+
+    /// The app, with `plugin` of `manifest`, as a third party's, of what
+    /// its manifest declares, after the others.
+    #[cfg(test)]
+    fn with_declared(mut self, manifest: &str, plugin: Box<dyn plugins::Plugin>) -> Self {
+        let declared = match lokyr_pkg_model::manifest::Manifest::parse(manifest) {
+            Ok(declared) => declared,
+            Err(error) => panic!("{error}"),
+        };
+        if let Err(error) = self.plugins.add_declared(declared, plugin) {
+            eprintln!("lokyr: {error}");
+        }
         self
     }
 
@@ -4151,23 +4178,40 @@ impl<B: Backend> App<B> {
                             ..chain
                         };
                         self.chains.1.push(chain.id);
+                        // A plugin other than Lokyr's own moves not the
+                        // keyboard that the user types into by a command
+                        // either.
+                        let held = self.held_keyboard(platform, &plugin);
+                        let holding = std::mem::replace(&mut self.held_run, held.is_some());
                         let asked = self.asked_by.replace(plugin);
                         self.run_deep(platform, &invocation.command, invocation.args, deeper);
                         self.asked_by = asked;
+                        self.held_run = holding;
+                        if let Some(held) = held {
+                            self.give_keyboard_back(platform, held);
+                        }
                         self.chains.1.pop();
                     }
                 }
                 Request::OpenWindow {
                     directory: None,
                     environment,
-                } if environment.is_empty() => self.open_window(platform),
+                    held,
+                } if environment.is_empty() => {
+                    let holding = self.holding(platform, held);
+                    self.open_window(platform);
+                    self.leave_focus(platform, holding);
+                }
                 Request::OpenQuickWindow {
                     window,
                     place,
                     directory,
+                    held,
                 } => {
+                    let holding = self.holding(platform, held);
                     let folder = directory.as_deref().and_then(spawn::folder_of);
                     self.open_quick(platform, window, quick::host_place(&place), folder);
+                    self.leave_focus(platform, holding);
                 }
                 Request::ShowQuickWindow { window, place } => {
                     let shown = self
@@ -4196,11 +4240,14 @@ impl<B: Backend> App<B> {
                 Request::OpenWindow {
                     directory,
                     environment,
+                    held,
                 } => {
+                    let holding = self.holding(platform, held);
                     let program = self.program.clone();
                     let folder = directory.as_deref().and_then(spawn::folder_of);
                     let variables = environment.into_iter().collect();
                     self.open_window_running_with(platform, &program, None, folder, variables);
+                    self.leave_focus(platform, holding);
                 }
                 Request::CloseWindow(window) => {
                     let shown = self
@@ -4650,28 +4697,136 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Gives the keyboard to the plugins' popups that waited for it, as the
-    /// user paused and the pane that has it hides no input, each in its
-    /// window; the others wait on, and so do those of a window whose
-    /// keyboard a panel, a sheet, a selection that the mouse holds or a
-    /// composition under way holds.
+    /// Gives the keyboard to the panes that waited for it, the plugins'
+    /// popups and the panes that a plugin moved it to, as the user paused
+    /// and the pane that has it hides no input, each in its window, which
+    /// takes the focus, and its tab; the others wait on, and so do those
+    /// of a window whose keyboard a panel, a sheet, a selection that the
+    /// mouse holds or a composition under way holds, or of the window in
+    /// front so held. A session that a plugin switched to or made as the
+    /// user typed shows then, its first window opening.
     fn give_popups_keyboard(&mut self, platform: &mut dyn Platform) {
         for pane in self.workspace.popups_ready(Instant::now()) {
             let Some(window) = self.window_of(pane) else {
                 continue;
             };
-            let held = self.windows.get(&window).is_some_and(|state| {
-                !state.pane_has_focus()
-                    || state.selecting.is_some_and(|selecting| selecting.held)
-                    || state.preedit.is_some()
-            });
-            if held || self.asks_on(window) {
+            let front = platform.focused_window();
+            let held = [Some(window), front]
+                .into_iter()
+                .flatten()
+                .any(|window| self.keyboard_taken(window));
+            if held {
                 self.workspace.wait_for_keyboard(pane);
                 continue;
+            }
+            if front != Some(window) {
+                platform.focus_window(window);
+            }
+            if let Some(tab) = self.workspace.tab_of(pane) {
+                self.workspace.activate_tab(tab);
             }
             self.focus_pane(platform, window, pane);
             platform.request_frame(window);
         }
+        let taken = platform
+            .focused_window()
+            .is_some_and(|front| self.keyboard_taken(front));
+        if !taken && let Some(waiting) = self.workspace.session_ready(Instant::now()) {
+            self.show_waiting_session(platform, &waiting);
+        }
+        self.events(platform);
+        self.arm_popup_timer(platform);
+    }
+
+    /// Whether the keyboard of `window` is taken from its pane, by a panel,
+    /// a sheet, a selection that the mouse holds or a composition under
+    /// way, so that what waits for the keyboard waits on.
+    fn keyboard_taken(&self, window: WindowId) -> bool {
+        let held = self.windows.get(&window).is_some_and(|state| {
+            !state.pane_has_focus()
+                || state.selecting.is_some_and(|selecting| selecting.held)
+                || state.preedit.is_some()
+        });
+        held || self.asks_on(window)
+    }
+
+    /// The window in front and its pane with the keyboard, and the windows
+    /// that show, while a command that `plugin` runs may move the keyboard
+    /// that the user types into, as the plugin is not one of Lokyr's own;
+    /// none otherwise.
+    fn held_keyboard(&self, platform: &dyn Platform, plugin: &str) -> Option<HeldKeyboard> {
+        if !self.plugins.is_third_party(plugin) {
+            return None;
+        }
+        let front = platform.focused_window()?;
+        let shown = self.windows.get(&front)?.window;
+        let pane = self.workspace.active_pane(shown)?;
+        self.workspace
+            .keyboard_held(shown, Instant::now())
+            .then(|| HeldKeyboard {
+                front,
+                pane,
+                windows: self.windows.keys().copied().collect(),
+            })
+    }
+
+    /// Gives the keyboard of the window in front back to the user's pane,
+    /// as [`App::held_keyboard`] found it, if a plugin's command moved it,
+    /// the pane that it moved it to waiting for the pause; the windows that
+    /// the command opened leave the focus to it.
+    fn give_keyboard_back(&mut self, platform: &mut dyn Platform, held: HeldKeyboard) {
+        let shown = self.windows.get(&held.front).map(|state| state.window);
+        if let Some(shown) = shown
+            && self.workspace.give_keyboard_back(shown, held.pane)
+        {
+            self.keyboard_moved(platform, held.front);
+            self.show_title(platform, held.front);
+        }
+        self.leave_focus(platform, Some((held.front, held.windows)));
+    }
+
+    /// The window in front and the windows that show, before a window that
+    /// leaves the focus to it opens, as `held` says; none otherwise.
+    fn holding(
+        &self,
+        platform: &dyn Platform,
+        held: bool,
+    ) -> Option<(WindowId, BTreeSet<WindowId>)> {
+        let front = platform.focused_window().filter(|_| held)?;
+        Some((front, self.windows.keys().copied().collect()))
+    }
+
+    /// Gives the focus back to the window in front, of `holding`, if
+    /// windows opened since that are none of its windows, each of whose
+    /// pane with the keyboard waits for the pause, as a plugin opened them
+    /// while the user typed.
+    fn leave_focus(
+        &mut self,
+        platform: &mut dyn Platform,
+        holding: Option<(WindowId, BTreeSet<WindowId>)>,
+    ) {
+        let Some((front, windows)) = holding else {
+            return;
+        };
+        let opened: Vec<WindowId> = self
+            .windows
+            .keys()
+            .copied()
+            .filter(|window| !windows.contains(window))
+            .collect();
+        if opened.is_empty() || !self.windows.contains_key(&front) {
+            return;
+        }
+        for window in opened {
+            let pane = self
+                .windows
+                .get(&window)
+                .and_then(|state| self.workspace.active_pane(state.window));
+            if let Some(pane) = pane {
+                self.workspace.begin_waiting_for_keyboard(pane);
+            }
+        }
+        platform.focus_window(front);
         self.arm_popup_timer(platform);
     }
 
@@ -4934,10 +5089,15 @@ impl<B: Backend> App<B> {
                 .and_then(|tab| showing(app, tab.window()))
         };
         let changed = match *change {
+            // A window that a plugin opened as the user typed leaves the
+            // focus to the user's.
             WorkspaceEvent::WindowOpened { window } => {
                 let shown = workspace::WindowId::of(window.0);
                 if showing(self, shown).is_none() {
+                    let held = self.workspace.takes_held_window(shown);
+                    let holding = self.holding(platform, held);
                     self.show_window(platform, shown);
+                    self.leave_focus(platform, holding);
                 }
                 return;
             }

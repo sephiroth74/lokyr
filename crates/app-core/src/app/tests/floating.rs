@@ -180,7 +180,7 @@ fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
 }
 
 /// The text of the rows of `pane`'s screen that show some.
-fn pane_rows(app: &App, pane: PaneId) -> Vec<String> {
+pub(super) fn pane_rows(app: &App, pane: PaneId) -> Vec<String> {
     let pane = app.workspace.pane(pane).unwrap();
     (0..8)
         .filter_map(|row| {

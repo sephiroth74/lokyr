@@ -30,6 +30,7 @@ mod copy;
 mod floating;
 mod folders;
 mod frame;
+mod held;
 mod images;
 mod input;
 mod installed;
