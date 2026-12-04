@@ -485,6 +485,14 @@ impl Ease {
     }
 }
 
+/// The points that a trackpad's gesture moves along one axis, added up,
+/// that tell its axis: a third of a row of the usual font, past the point
+/// or two of any way of a gesture's first moves.
+const AXIS_TOLD_POINTS: f64 = 6.0;
+
+/// [`AXIS_TOLD_POINTS`] of a gesture that tells its moves in lines.
+const AXIS_TOLD_LINES: f64 = 0.5;
+
 /// The axis of a trackpad's gesture, which its scrolls keep to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Axis {
@@ -506,8 +514,14 @@ pub(crate) struct Mouse {
     holder: Option<PaneId>,
     last: BTreeMap<PaneId, Pointer>,
     /// The axis of the trackpad's gesture under way, and of its momentum,
-    /// once its first move tells it.
+    /// once its moves tell it.
     axis: Option<Axis>,
+    /// The moves of the gesture under way, across and up, added up while
+    /// they tell no axis yet.
+    told: (f64, f64),
+    /// Whether the last gesture's fingers lifted, of no momentum's start
+    /// after them yet, which goes on along its axis.
+    lifted: bool,
     /// The scroll that makes no whole step yet, across and up, in rows.
     rest: (f64, f64),
     /// The wheel's glide of a pane's view under way.
@@ -581,10 +595,14 @@ impl Mouse {
     }
 
     /// `delta`, a scroll in `phase`, along its gesture's axis alone: the
-    /// axis that a trackpad's gesture moves along the most at its first
-    /// move, up and down where both are alike, which the momentum after it
-    /// keeps, so that fingers that drift scroll no program's view the other
-    /// way. A wheel's step, of no phase, scrolls as it comes.
+    /// axis that a trackpad's gesture moves along the most once its moves
+    /// add up to [`AXIS_TOLD_POINTS`] along one, up and down where both
+    /// are alike, the moves before it as they come, as a gesture's first
+    /// moves are a point or two of any way. The momentum that the gesture
+    /// lifts into keeps its axis, so that fingers that drift scroll no
+    /// program's view the other way; a momentum that starts of no gesture
+    /// lifted before it, as a device of momentum alone sends, tells its
+    /// own. A wheel's step, of no phase, scrolls as it comes.
     pub(crate) fn along_axis(
         &mut self,
         delta: ScrollDelta,
@@ -594,18 +612,29 @@ impl Mouse {
         let Some(phase) = phase else {
             return delta;
         };
-        // The fingers touch down: a new gesture, whose axis its first move
-        // tells. The momentum's start goes on along its gesture's.
-        if phase == ScrollPhase::Started && !momentum {
+        // The fingers touch down: a new gesture, whose moves tell its axis.
+        // The momentum's start goes on along the gesture that lifted.
+        let starts = if momentum {
+            phase == ScrollPhase::Started && !std::mem::take(&mut self.lifted)
+        } else {
+            self.lifted = phase == ScrollPhase::Ended;
+            phase == ScrollPhase::Started
+        };
+        if starts {
             self.axis = None;
+            self.told = (0.0, 0.0);
         }
-        let (ScrollDelta::Lines { x, y } | ScrollDelta::Points { x, y }) = delta;
-        if self.axis.is_none() && (x != 0.0 || y != 0.0) {
-            self.axis = Some(if x.abs() > y.abs() {
-                Axis::Across
-            } else {
-                Axis::Up
-            });
+        let (told, x, y) = match delta {
+            ScrollDelta::Lines { x, y } => (AXIS_TOLD_LINES, x, y),
+            ScrollDelta::Points { x, y } => (AXIS_TOLD_POINTS, x, y),
+        };
+        if self.axis.is_none() {
+            self.told.0 += x;
+            self.told.1 += y;
+            let (across, up) = (self.told.0.abs(), self.told.1.abs());
+            if across.max(up) >= told {
+                self.axis = Some(if across > up { Axis::Across } else { Axis::Up });
+            }
         }
         let (x, y) = match self.axis {
             Some(Axis::Across) => (x, 0.0),
@@ -952,7 +981,7 @@ mod tests {
         assert_eq!(along(-4.0, 9.0, Some(Moved), false), points(-4.0, 0.0));
         assert_eq!(along(-4.0, 9.0, Some(Moved), true), points(-4.0, 0.0));
         // As much across as up: up and down, as a terminal scrolls most.
-        assert_eq!(along(5.0, -5.0, Some(Started), false), points(0.0, -5.0));
+        assert_eq!(along(8.0, -8.0, Some(Started), false), points(0.0, -8.0));
         // A wheel's step, of no phase, as it comes, keeping the gesture's.
         let lines = ScrollDelta::Lines { x: 1.0, y: 2.0 };
         assert_eq!(mouse.along_axis(lines, None, false), lines);
@@ -960,6 +989,32 @@ mod tests {
             mouse.along_axis(points(7.0, 1.0), Some(Moved), false),
             points(0.0, 1.0)
         );
+    }
+
+    #[test]
+    fn a_gesture_s_first_moves_of_any_way_tell_no_axis_yet() {
+        use ScrollPhase::{Ended, Moved, Started};
+        let mut mouse = Mouse::default();
+        let points = |x, y| ScrollDelta::Points { x, y };
+        let mut along = |x, y, phase, momentum| mouse.along_axis(points(x, y), phase, momentum);
+        // A swipe up whose first move is a point across: it scrolls up.
+        assert_eq!(along(1.0, 0.0, Some(Started), false), points(1.0, 0.0));
+        assert_eq!(along(0.0, -12.0, Some(Moved), false), points(0.0, -12.0));
+        assert_eq!(along(1.0, -30.0, Some(Moved), false), points(0.0, -30.0));
+        assert_eq!(along(0.0, 0.0, Some(Ended), false), points(0.0, 0.0));
+        // A diagonal start, across the most once its moves add up.
+        assert_eq!(along(2.0, 1.0, Some(Started), false), points(2.0, 1.0));
+        assert_eq!(along(3.0, 2.0, Some(Moved), false), points(3.0, 2.0));
+        assert_eq!(along(4.0, 1.0, Some(Moved), false), points(4.0, 0.0));
+        assert_eq!(along(1.0, 5.0, Some(Moved), false), points(1.0, 0.0));
+        // Its momentum goes on across, as the fingers lifted before it.
+        assert_eq!(along(0.0, 0.0, Some(Ended), false), points(0.0, 0.0));
+        assert_eq!(along(9.0, 3.0, Some(Started), true), points(9.0, 0.0));
+        assert_eq!(along(4.0, 4.0, Some(Ended), true), points(4.0, 0.0));
+        // A device of momentum alone: each start of its own, up now.
+        assert_eq!(along(0.0, -10.0, Some(Started), true), points(0.0, -10.0));
+        assert_eq!(along(2.0, -4.0, Some(Moved), true), points(0.0, -4.0));
+        assert_eq!(along(-12.0, 1.0, Some(Started), true), points(-12.0, 0.0));
     }
 
     #[test]
