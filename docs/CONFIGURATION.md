@@ -1346,7 +1346,7 @@ Whether the Dock's icon bounces once when the bell of a window without the focus
 
 <sub>Platforms: macOS</sub>
 
-Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where the tab bar is in the titlebar, or a single tab's title takes its place, the shown tab shows the bell's mark instead.
+Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where a single tab's title takes its place, that title shows the bell's mark instead. A tab bar's tabs show their own bells whatever this key says: the tab that rang alone, the shown tab too while the window has not the focus · not released yet.
 
 | Values | Default |
 |---|---|

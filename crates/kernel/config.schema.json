@@ -920,9 +920,9 @@
         "mark-title": {
           "type": "boolean",
           "default": true,
-          "description": "Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where the tab bar is in the titlebar, or a single tab's title takes its place, the shown tab shows the bell's mark instead.",
+          "description": "Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where a single tab's title takes its place, that title shows the bell's mark instead. A tab bar's tabs show their own bells whatever this key says: the tab that rang alone, the shown tab too while the window has not the focus.",
           "x-platforms": ["macos"],
-          "x-guide": "Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where the tab bar is in the titlebar, or a single tab's title takes its place, the shown tab shows the bell's mark instead.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |",
+          "x-guide": "Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where a single tab's title takes its place, that title shows the bell's mark instead. A tab bar's tabs show their own bells whatever this key says: the tab that rang alone, the shown tab too while the window has not the focus · not released yet.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |",
           "x-example": "false",
           "x-example-comment": "true | false: 🔔 in its title until it takes the focus"
         }

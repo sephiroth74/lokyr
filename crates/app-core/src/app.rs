@@ -2758,6 +2758,7 @@ impl<B: Backend> App<B> {
             .window_size(window)
             .unwrap_or_else(|| WindowSize::new(WINDOW_SIZE, 1.0));
         let mut state = Window::new(surfaces, shown, focused, Instant::now());
+        self.workspace.set_window_focused(shown, focused);
         state.page = page;
         state.keyboard = self.workspace.focused(shown).map(Pane::id);
         state.split = self.workspace.split_pane(shown).map(Pane::id);
@@ -6101,7 +6102,10 @@ impl<B: Backend> App<B> {
                     }
                     platform.request_frame(window);
                     // Its title takes the lock, or leaves it, and its bell's
-                    // mark goes with the focus.
+                    // mark goes with the focus, its shown tab's too, which
+                    // the workspace marks of a bell while it has not.
+                    let shown = state.window;
+                    self.workspace.set_window_focused(shown, focused);
                     if focused {
                         self.mark_bell(platform, window, false);
                     }

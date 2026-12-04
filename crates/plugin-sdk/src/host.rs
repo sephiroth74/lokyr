@@ -691,8 +691,9 @@ pub struct TabInfo {
     /// did not show.
     #[serde(default)]
     pub activity: bool,
-    /// Whether its bell rang since its window last showed it, while it did
-    /// not show.
+    /// Whether its bell rang while it did not show, or while its window had
+    /// not the focus, since it last showed or its window last took the
+    /// focus.
     #[serde(default)]
     pub bell: bool,
     /// The progress that a program of its panes tells, OSC 9;4's: its
