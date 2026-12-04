@@ -2,6 +2,8 @@
 
 Every feature that you see in Lokyr beyond the terminal itself comes from a plugin: some from other authors, installed from the registry at [pkg.lokyr.dev](https://pkg.lokyr.dev), and the bundled ones, which come with the app. Both kinds run on the same plugin API.
 
+<p class="link-card"><a href="https://pkg.lokyr.dev">pkg.lokyr.dev</a></p>
+
 ## Third-party plugins
 
 A third-party plugin is a script in [Luau](https://luau.org) that runs in a sandbox of its own, with a memory limit and a deadline for each call. It reaches only what its manifest declares, its [capabilities](reference.md#capabilities): Lokyr asks you for them the first time the plugin starts, refusing unless you allow them, and keeps your answers in `permissions.toml`, beside your config, where you can take one back at any time, which stops the plugin at once.

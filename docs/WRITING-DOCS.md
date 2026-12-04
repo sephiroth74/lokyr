@@ -186,6 +186,14 @@ GitHub's alerts show as callouts, on GitHub and on lokyr.dev:
 
 Use `[!NOTE]` for something worth knowing, `[!TIP]` for a better way to do something, `[!IMPORTANT]` for something you need to know to succeed, `[!WARNING]` for a risk, and `[!CAUTION]` for something that loses data or can't be undone. Use them sparingly: a page with a callout in every section has none that stands out.
 
+A page's one link that must not be missed, such as the plugins page's link to the registry, can stand alone in a card, after the page's first paragraph:
+
+```html
+<p class="link-card"><a href="https://pkg.lokyr.dev">pkg.lokyr.dev</a></p>
+```
+
+lokyr.dev shows it as a card of the brand's colors; GitHub shows the link alone. One card a page at most.
+
 ## Screenshots
 
 - **Add a screenshot only where the eye needs it**: a feature that is visual, such as the tab bar's styles, not a dialog that the text already describes.
