@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="https://youtu.be/32dYmMj-4LY">Video tour</a> ·
   <a href="#why-lokyr">Why Lokyr</a> ·
   <a href="#status">Status</a> ·
   <a href="#performance">Performance</a> ·
@@ -38,6 +39,12 @@
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/32dYmMj-4LY"><img src="https://img.youtube.com/vi/32dYmMj-4LY/maxresdefault.jpg" alt="The video tour of Lokyr on YouTube: every feature is a plugin" width="560"></a>
+  <br>
+  <a href="https://youtu.be/32dYmMj-4LY"><b>Watch the 4-minute tour on YouTube</b></a>: the install, splits, floating panes, Find in All Tabs, images, themes, the quick terminal and Sleip's plugins.
 </p>
 
 ## Install
