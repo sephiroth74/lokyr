@@ -168,7 +168,8 @@
         "1.5.0": 70.4,
         "1.6.0": 76.57,
         "1.6.1": 58.98,
-        "1.7.0": 94.665
+        "1.7.0": 94.665,
+        "1.7.1": 54.128
       },
       "sessions": {
         "1.5.0": {
@@ -186,12 +187,17 @@
         "1.7.0": {
           "title": "the startup of the releases' notarized DMGs",
           "report": "startup-F5b-125.md"
+        },
+        "1.7.1": {
+          "title": "the startup of the releases' notarized DMGs",
+          "report": "startup-F5b-192.md"
         }
       },
       "baseline": {
         "1.6.0": 80.93,
         "1.6.1": 73.5,
-        "1.7.0": 87.948
+        "1.7.0": 87.948,
+        "1.7.1": 50.87
       },
       "reference": {
         "name": "Terminal.app",
@@ -1465,6 +1471,10 @@
               "1.7.0": [
                 "94.7",
                 "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.2's 87.9 in the same session, within the noise, past the budget for both, [startup-F5b-125](startup-F5b-125.md#results); 87.6 against 78.3 of bundles not notarized in the A/B, [ab-F5b-125](ab-F5b-125.md#results)"
+              ],
+              "1.7.1": [
+                "54.1",
+                "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.7.0's 50.9 in the same session, within the noise, within the budget for both, [startup-F5b-192](startup-F5b-192.md#results); the A/B of bundles left it out, as 1.7.1 changes no code of the launch's work"
               ]
             }
           },
@@ -1499,6 +1509,10 @@
               "1.7.0": [
                 "340.2",
                 "the median of 32 rounds of the notarized DMGs, 1.6.2's 337.5 in the same session, [startup-F5b-125](startup-F5b-125.md#results); 358.1 against 356.2 of bundles not notarized in the A/B"
+              ],
+              "1.7.1": [
+                "308.4",
+                "the median of 32 rounds of the notarized DMGs, 1.7.0's 309.5 in the same session, within the noise, [startup-F5b-192](startup-F5b-192.md#results)"
               ]
             }
           }
