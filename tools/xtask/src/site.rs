@@ -182,6 +182,8 @@ pub(crate) struct Social {
     pub(crate) bluesky: String,
     #[serde(default)]
     pub(crate) x: String,
+    #[serde(default)]
+    pub(crate) youtube: String,
 }
 
 pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
@@ -1771,6 +1773,7 @@ fn template(
     for (name, address) in [
         ("Bluesky", &settings.social.bluesky),
         ("X", &settings.social.x),
+        ("YouTube", &settings.social.youtube),
     ] {
         if !address.is_empty() {
             let _ = write!(social, r#"<a href="{}">{name}</a>"#, escaped(address));
@@ -3434,6 +3437,7 @@ mod tests {
             social: Social {
                 bluesky: "https://bsky.app/profile/lokyr.dev".to_owned(),
                 x: String::new(),
+                youtube: "https://www.youtube.com/@lokyr.dev".to_owned(),
             },
         };
         let shown = page(
@@ -3445,6 +3449,7 @@ mod tests {
         );
         assert!(shown.contains(r#"<a href="https://bsky.app/profile/lokyr.dev">Bluesky</a>"#));
         assert!(!shown.contains(">X</a>"));
+        assert!(shown.contains(r#"<a href="https://www.youtube.com/@lokyr.dev">YouTube</a>"#));
         let _ = fs::remove_dir_all(out);
     }
 }
