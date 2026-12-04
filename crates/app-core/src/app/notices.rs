@@ -143,8 +143,9 @@ impl<B: Backend> App<B> {
     /// empty, of the title that the user gave its window, or its window's
     /// name, and `body`, as the system's, while its window has no focus:
     /// one within [`NOTIFICATION_PAUSE`] of the last of the window shows
-    /// nothing, and a long title or text shows its start. A click on it
-    /// brings `pane` forward.
+    /// nothing, a long title or text shows its start, and neither keeps a
+    /// control character, but the text's line breaks, nor one that hides
+    /// or turns the text around it. A click on it brings `pane` forward.
     pub(super) fn notify(
         &mut self,
         platform: &mut dyn Platform,
@@ -175,8 +176,10 @@ impl<B: Backend> App<B> {
             return;
         }
         state.notified_at = Some(now);
-        let title: String = title.chars().take(NOTIFICATION_TITLE).collect();
-        let body: String = body.chars().take(NOTIFICATION_BODY).collect();
+        // A program's texts, which show under Lokyr's name, of no
+        // character that hides or turns the text around it.
+        let title = lokyr_kernel::plugins::text::cleaned(&title, NOTIFICATION_TITLE, false);
+        let body = lokyr_kernel::plugins::text::cleaned(body, NOTIFICATION_BODY, true);
         self.notified_last += 1;
         platform.notify(window, self.notified_last, &title, &body);
         if self.notified.len() >= MOST_NOTIFIED {
