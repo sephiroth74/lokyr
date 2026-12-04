@@ -1,0 +1,56 @@
+20:26:22 a: 1.7.0 (202612021959), stapled, Gatekeeper accepted
+20:26:22 b: 1.7.1 (202612041736), stapled, Gatekeeper accepted
+20:26:28 registrations: 16
+20:30:04 dry
+20:34:26 session: 1.7.1 against 1.7.0
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+20:34  up 9 days, 11:52, 3 users, load averages: 2.48 2.93 2.67
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+88115  duetexpertd      96.5
+429    WindowServer     13.0
+66842  top              10.2
+629    netext           7.5 
+0      kernel_task      4.7 
+90570  talagentd        4.4 
+84010  Google Chrome    2.5 
+64132  Terminal         1.6 
+66742  Google Chrome He 1.2 
+52975  Vorssaint        1.1 
+422    bluetoothd       1.0 
+42340  Google Chrome He 0.9 
+20:34:27 load 2.48
+20:42:19 load { 3.25 3.33 3.00 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+20:42  up 9 days, 12 hrs, 3 users, load averages: 3.25 3.33 3.00
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+429    WindowServer     15.0
+69312  top              10.1
+629    netext           9.3 
+0      kernel_task      5.5 
+96974  wdavdaemon_unpri 4.2 
+1      launchd          2.5 
+608    wdavdaemon       2.0 
+384    mds              1.8 
+88115  duetexpertd      1.8 
+609    JamfDaemon       1.6 
+84010  Google Chrome    1.5 
+695    wdavdaemon_enter 1.4 
+20:42:21 session done
