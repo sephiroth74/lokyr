@@ -597,9 +597,14 @@ fn a_live_resize_gives_its_grids_with_their_signals_at_the_pace() {
     // The first step gives the terminal its grid and the program its
     // signal, together.
     fake.send(&mut app, window, WindowEvent::LiveResize(true));
+    let told = Instant::now();
     fake.send(&mut app, window, WindowEvent::Resized(points(400.0, 300.0)));
     let first = laid_out(&app);
     assert_eq!(shown(&app), (first, first));
+    // Whether the steps below came within the pace of that signal, as the
+    // app reads the clock: a runner that stalls past it gives the grid at
+    // once, as it should.
+    let within = || told.elapsed() < RESIZE_PACE;
     // A step within the pace leaves the terminal as it was, whose prompt
     // the program has not drawn again yet.
     let earlier = Instant::now() - Duration::from_millis(50);
@@ -607,12 +612,16 @@ fn a_live_resize_gives_its_grids_with_their_signals_at_the_pace() {
     fake.send(&mut app, window, WindowEvent::Resized(points(500.0, 360.0)));
     let second = laid_out(&app);
     assert_ne!(second, first);
-    assert_eq!(shown(&app), (first, first));
+    if within() {
+        assert_eq!(shown(&app), (first, first));
+    }
     // Its end gives the terminal the last with the program's signal,
     // within the pace, the terminal as it was until then, so that its
     // prompt clears as the program learns of it.
     fake.send(&mut app, window, WindowEvent::LiveResize(false));
-    assert_eq!(shown(&app), (first, first));
+    if within() {
+        assert_eq!(shown(&app), (first, first));
+    }
     fake.fire_timers(&mut app, Instant::now() + RESIZE_PACE);
     assert_eq!(shown(&app), (second, second));
 }
