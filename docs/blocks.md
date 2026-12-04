@@ -71,6 +71,7 @@ Right-click a block and choose **Block › Run Command Again**. Lokyr types the 
 It runs only while your shell waits at its prompt with an empty command line. Otherwise Lokyr sends nothing, and a notice tells you why:
 
 - a command is still running, or a program such as vim shows its own screen;
+- a program other than your shell is in front, such as `ssh` or a REPL · not released yet;
 - the command line holds text that you typed, which the command would be added to: clear it first;
 - the block has no command line.
 

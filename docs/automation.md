@@ -165,7 +165,7 @@ enabled = false   # every script and shortcut fails, with a message that says wh
 - **A new window, tab or split answers once it opens**, with its object, so that the script's next command can use it.
 - **The window in front** is the one with the focus, or, while Lokyr is behind the app that runs the script or the shortcut, the window that you used last. A command of no terminal, a new tab and a question go to it.
 - **A command line** that you give a new terminal is typed into its shell as it starts, followed by Return.
-- **A command line that you run** in a terminal, with `execute` or Run Command Line, is pasted at the shell's prompt and followed by Return, while the shell waits at an empty prompt, as [shell integration](shell-integration.md) reports it. Lokyr refuses it otherwise, such as while a program runs or when the command line holds text, so that it never types into another program.
+- **A command line that you run** in a terminal, with `execute` or Run Command Line, is pasted at the shell's prompt and followed by Return, while the shell waits at an empty prompt, as [shell integration](shell-integration.md) reports it. Lokyr refuses it otherwise, such as while a program runs or when the command line holds text, so that it never types into another program, such as a remote shell over `ssh` · not released yet.
 - **A key** goes as you press it in Lokyr. The terminal takes the focus first. A key of one of Lokyr's shortcuts runs its command, as ⌘A selects all and ⌘T opens a tab. Any other key goes to the program as the keyboard sends it, following the modes that the program asked for: ↑ moves the cursor in an editor that takes the cursor keys in their application mode, and a program of the keyboard protocol gets the key as that protocol encodes it. A key is a character, or a name: `enter`, `tab`, `backspace`, `escape`, `space`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, or `f1` to `f35`. ⌥ acts as Meta, so `alt+f` sends Escape and `f`. A ⌘ key of no shortcut reaches a program that uses the keyboard protocol, and no other.
 - **A mouse event** goes to the program as the mouse sends it, in the reports and the encoding that the program asked for. A program that doesn't use the mouse gets nothing, but the wheel: its steps scroll the terminal's view a row each, or, on a full-screen program's screen that asks for it, send the arrow keys. A cell off the screen is refused.
 - **Environment variables** that you give a new terminal come over Lokyr's own, such as `TERM`. [Shell integration](shell-integration.md) keeps the variables that it needs, and takes your `ZDOTDIR` as zsh's own folder. A terminal takes 64 variables at most.
@@ -208,7 +208,7 @@ rm ~/Library/Application\ Support/lokyr/state/plugins/automation.json
 
 ### "the shell of the pane … is not at its prompt"
 
-**Why**: `execute` and Run Command Line run a line at the shell's prompt alone, and the shell was running a program, or [shell integration](shell-integration.md) is off, so that Lokyr can't see its prompt.
+**Why**: `execute` and Run Command Line run a line at the shell's prompt alone, and the shell was running a program, such as `ssh` or a REPL, or [shell integration](shell-integration.md) is off, so that Lokyr can't see its prompt.
 
 **Fix**: wait for the program to end, or turn shell integration on. To type into a program, use `input text` or Send Text, with a return character at the end.
 
