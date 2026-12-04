@@ -1,9 +1,15 @@
 """Tests of the releases' summary and charts: `python3 -m unittest
 discover -s tools/bench`, as `just test-bench-tools` runs them."""
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import charts
 import releases
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "sessions"))
+import release  # noqa: E402
 
 LOWER = {"better": "lower", "budget": 35, "tolerance": 5, "digits": 1, "unit": "ms"}
 HIGHER = {"better": "higher", "tolerance_pct": 4, "digits": 1, "unit": "MiB/s"}
@@ -132,9 +138,6 @@ class Files(unittest.TestCase):
         self.assertEqual(releases.main(["--check"]), 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class FromSessions(unittest.TestCase):
     def report(self, name, groups, ab=("old", "new")):
@@ -192,3 +195,128 @@ class FromSessions(unittest.TestCase):
                    for name in ("one", "two")]
         with self.assertRaises(ValueError):
             releases.from_sessions(self.data(), reports, "1.5.0", "1.4.0", "ab.md")
+
+
+class QuickCheck(unittest.TestCase):
+    LATENCY = {"id": "latency-p50", "better": "lower", "tolerance": 1, "unit": "ms",
+               "ttybench": {"tool": "latency", "metric": "latency_ms", "stat": "median",
+                            "conditions": {"beside": "rest"}}}
+    OUTPUT = {"id": "throughput-cat", "better": "higher", "tolerance_pct": 5, "unit": "MiB/s",
+              "ttybench": {"tool": "throughput", "metric": "quiet_mib_s", "stat": "median",
+                           "conditions": {"text": "plain"}}}
+
+    def group(self, tool, metric, unit, values, conditions=None, verdict="within-noise"):
+        rows = [{"terminal": terminal, "summary": {"median": value}} for terminal, value in values.items()]
+        change = None
+        if "a" in values and "b" in values:
+            change = {"stat": "median", "a": values["a"], "b": values["b"],
+                      "change": values["b"] - values["a"], "interval": [0.0, 1.0], "verdict": verdict}
+        return {"tool": tool, "metric": metric, "unit": unit, "feature": None,
+                "conditions": conditions or {}, "rows": rows, "skipped": [], "change": change}
+
+    def judgement(self, place, metric, group, terminal, value, held, limit="≤ 33.3 ms", **more):
+        return {"budget": place, "metric": metric, "stat": "median", "group": group,
+                "terminal": terminal, "limit": limit, "value": value, "percent": more.get("percent"),
+                "interval": None, "held": held, "note": more.get("note")}
+
+    def report(self, groups, judgements=(), unmeasured=(), budgets=None):
+        return {"ab": {"a": "a", "b": "b"}, "groups": list(groups), "judgements": list(judgements),
+                "unmeasured": list(unmeasured),
+                "budgets": budgets or [{"metric": "latency_ms", "at-most": 33.3}]}
+
+    def latency(self, values, **more):
+        return self.group("latency", "latency_ms", "ms", values, {"beside": "rest", "rounds": 1}, **more)
+
+    def test_a_run_of_b_that_failed_stops_the_session_of_its_reason_once(self):
+        report = self.report(
+            [self.latency({"a": 15.7}), self.group("latency", "missed_keys", "", {"a": 0})],
+            [self.judgement(1, "latency_ms", 0, "a", 15.7, True)],
+            [{"id": "c1-r3-latency-b", "tool": "latency", "terminal": "b", "cycle": 1, "status": "failed",
+              "why": "it exited of 1:\nttybench-latency: b's typed line changed: turn its blinking off"}])
+        self.assertEqual(release.findings(report), [
+            "not measured: latency of b, cycle 1, failed: ttybench-latency: b's typed line changed: "
+            "turn its blinking off"])
+        # A's budget held tells nothing of B's, which none judged.
+        self.assertEqual(release.budgets_of(report), "none, 1 run not measured")
+
+    def test_a_record_that_b_lacks_of_no_failed_run_is_a_finding_too(self):
+        report = self.report([self.latency({"a": 15.7})])
+        self.assertEqual(release.findings(report), ["no record: latency of b"])
+
+    def test_a_budget_that_none_could_judge_is_a_finding(self):
+        report = self.report([self.latency({"a": 15, "b": 15.5})], [
+            self.judgement(1, "latency_ms", None, None, None, None, note="no record of it")])
+        self.assertEqual(release.findings(report),
+                         ["budget not judged: latency_ms median, b against a: no record of it"])
+        self.assertEqual(release.budgets_of(report), "0 held, 0 past, 1 not judged")
+
+    def test_a_s_own_budget_past_is_told_and_stops_nothing(self):
+        report = self.report([self.group("idle", "interrupt_wakeups_per_s", "/s", {"a": 0.597, "b": 0.498})], [
+            self.judgement(1, "interrupt_wakeups_per_s", 0, "a", 0.597, False, "≤ 0.5 /s"),
+            self.judgement(1, "interrupt_wakeups_per_s", 0, "b", 0.498, True, "≤ 0.5 /s"),
+        ], budgets=[{"metric": "interrupt_wakeups_per_s", "at-most": 0.5}])
+        self.assertEqual(release.findings(report), [])
+        self.assertEqual(release.notes(report), [
+            "A's own budget past: interrupt_wakeups_per_s median, a, 0.597 /s of ≤ 0.5 /s"])
+        self.assertEqual(release.budgets_of(report), "1 held, 0 past")
+
+    def test_a_value_just_past_its_limit_never_reads_as_the_limit(self):
+        report = self.report([self.latency({"a": 15, "b": 33.31})],
+                             [self.judgement(1, "latency_ms", 0, "b", 33.31, False)])
+        self.assertEqual(release.findings(report),
+                         ["budget past: latency_ms median, b, 33.31 ms of ≤ 33.3 ms"])
+        self.assertEqual(release.number(33.30001, [33.3]), "33.30001")
+        self.assertEqual(release.number(15.6841875, [33.3]), "15.7")
+
+    def test_a_change_s_budget_past_reads_in_the_group_s_unit_and_its_share(self):
+        report = self.report(
+            [self.latency({"a": 20, "b": 21.002})],
+            [self.judgement(1, "latency_ms", 0, None, 1.002, False, "≤ 5%", percent=5.01)],
+            budgets=[{"metric": "latency_ms", "change-at-most": "5%"}])
+        self.assertEqual(release.findings(report),
+                         ["budget past: latency_ms median, b against a, +1 ms, +5.01 % of ≤ 5%"])
+
+    def test_a_change_of_too_few_runs_stops_a_session_and_not_a_trial(self):
+        report = self.report([self.latency({"a": 15, "b": 15.2}, verdict="too-few"),
+                              self.group("latency", "missed_keys", "", {"a": 0, "b": 0}, verdict="too-few")])
+        self.assertEqual(release.findings(report),
+                         ["too few runs to tell A from B: latency's latency_ms, missed_keys"])
+        self.assertEqual(release.findings(report, trial=True), [])
+
+    def test_a_release_measure_stops_the_session_past_its_tolerance_alone(self):
+        measures = [self.LATENCY, self.OUTPUT]
+        within = self.report([
+            self.latency({"a": 15, "b": 15.9}, verdict="worse"),
+            self.group("throughput", "quiet_mib_s", "MiB/s", {"a": 300, "b": 290}, {"text": "plain"},
+                       verdict="worse"),
+            self.group("memory", "footprint_mib", "MiB", {"a": 40, "b": 49}, verdict="worse"),
+        ])
+        # ttybench's "worse" of an interval of no zero, whatever its size,
+        # is told, and stops nothing.
+        self.assertEqual(release.findings(within, measures), [])
+        self.assertEqual(release.notes(within, measures), [
+            "worse beyond the noise (within its release measure's tolerance): latency latency_ms, "
+            "15 ms then 15.9 ms",
+            "worse beyond the noise (within its release measure's tolerance): throughput quiet_mib_s, "
+            "300 MiB/s then 290 MiB/s",
+            "worse beyond the noise: memory footprint_mib, 40 MiB then 49 MiB",
+        ])
+        past = self.report([
+            self.latency({"a": 15, "b": 16.2}),
+            self.group("throughput", "quiet_mib_s", "MiB/s", {"a": 300, "b": 280}, {"text": "plain"}),
+        ])
+        self.assertEqual(release.findings(past, measures), [
+            "worse: latency-p50, 15 ms then 16.2 ms, +1.2 ms, past its tolerance of 1 ms",
+            "worse: throughput-cat, 300 MiB/s then 280 MiB/s, -6.67 %, past its tolerance of 5 %",
+        ])
+
+    def test_two_sessions_of_one_minute_take_two_folders(self):
+        with tempfile.TemporaryDirectory() as place:
+            first = release.fresh_folder(Path(place) / "sessions", "patch-2026-12-04-1000")
+            second = release.fresh_folder(Path(place) / "sessions", "patch-2026-12-04-1000")
+            self.assertEqual(first.name, "patch-2026-12-04-1000")
+            self.assertEqual(second.name, "patch-2026-12-04-1000-2")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -50,7 +50,7 @@ Every measure of a release, and every comparison with other terminals, is of [tt
 
 A release measures what its changes can move, in tiers:
 
-- **Every release**: a quick check of some 7 minutes first, the release against the one before, of the measures that a change most often moves: the wakeups at rest, the memory, a key's latency, a frame's time on the CPU and the output. A budget that it breaks, or a measure that it finds worse beyond the noise, is fixed before anything else runs. Then the candidate's startup at rest, of its notarized disk image.
+- **Every release**: a quick check of some 7 minutes first, the release against the one before, of the measures that a change most often moves: the wakeups at rest, the memory, a key's latency, a frame's time on the CPU and the output. A run that fails, a budget that the release or its change breaks, a change of too few runs to tell, or a release measure worse past its tolerance is fixed before anything else runs; the release before's own budgets tell how the Mac was, and stop nothing. Then the candidate's startup at rest, of its notarized disk image.
 - **A minor release**, more: the steps of the areas that its changes touch, such as the output's for a change of the VT core, and its new features' own costs. Its measures take an hour at most.
 - **A patch release**, more: the steps of the areas that its fixes touch alone, within half an hour.
 - **A step stops early** once more rounds would not change any of its budgets' verdicts, from its second cycle.
