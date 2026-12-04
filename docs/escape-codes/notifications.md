@@ -39,7 +39,9 @@ OSC 9 ; body ST
 |---|---|---|
 | `body` | Text | The notification's text |
 
-**What Lokyr does**: it shows a notification of `body`, titled with the window's title. `OSC 9 ; 4` is a [progress](progress-and-status.md#osc-94-progress), not a notification. Any other text after `9 ;` is the body, other terminals' commands that start with a number among them.
+**What Lokyr does**: it shows a notification of `body`, titled with the window's title. `OSC 9 ; 4` is a [progress](progress-and-status.md#osc-94-progress), not a notification. Any other text after `9 ;` is the body.
+
+A body of a number from 1 to 12, alone or followed by `;`, is a command of [another terminal's](https://conemu.github.io/en/AnsiEscapeCodes.html#ConEmu_specific_OSC), not a notification: `OSC 9 ; 9 ; path` gives the shell's folder, quoted or not, which new tabs and splits start in, as OSC 7 does, and the others show nothing. A text that starts with a number, such as `3 files changed`, is still a notification. · not released yet
 
 **Try it**: run this command, then switch to another app within three seconds:
 

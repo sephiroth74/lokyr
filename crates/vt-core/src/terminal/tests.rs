@@ -2976,6 +2976,58 @@ fn osc_9_4_reports_progress() {
 }
 
 #[test]
+fn osc_9_s_numbered_commands_are_no_notifications_and_9_9_gives_the_folder() {
+    let mut term = Term::new(10, 1);
+    // ConEmu's commands of no feature here, of their arguments or none.
+    for command in 1..=12 {
+        if command == 4 || command == 9 {
+            continue;
+        }
+        term.feed(format!("\x1b]9;{command};some;thing\x07"));
+        term.feed(format!("\x1b]9;{command}\x07"));
+        assert_eq!(term.terminal.take_events(), [], "9;{command}");
+    }
+    // 9;9's folder, quoted or not, as OSC 7's of the local host; a path
+    // that is not absolute, as Windows', or none, gives nothing.
+    term.feed("\x1b]9;9;\"/Users/me/My Files\"\x07");
+    let expected = WorkingDirectory {
+        host: String::new(),
+        path: "/Users/me/My Files".to_owned(),
+    };
+    assert_eq!(term.terminal.working_directory(), Some(&expected));
+    assert_eq!(
+        term.terminal.take_events(),
+        [Event::WorkingDirectory(expected)]
+    );
+    term.feed("\x1b]9;9;/tmp/100%20\x07");
+    assert_eq!(
+        term.terminal.working_directory().unwrap().path,
+        "/tmp/100%20",
+        "a path, not a URL"
+    );
+    term.terminal.take_events();
+    term.feed("\x1b]9;9;\"C:\\Users\\me\"\x07\x1b]9;9\x07\x1b]9;9;\x07");
+    assert_eq!(term.terminal.take_events(), []);
+    assert_eq!(
+        term.terminal.working_directory().unwrap().path,
+        "/tmp/100%20"
+    );
+    // A text that starts with a number, or of a number past 12, stays a
+    // notification.
+    term.feed("\x1b]9;3 files changed\x07\x1b]9;13;x\x07\x1b]9;0\x07");
+    let bodies: Vec<String> = term
+        .terminal
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Notification { body, .. } => Some(body),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bodies, ["3 files changed", "13;x", "0"]);
+}
+
+#[test]
 fn osc_6_1_sets_the_tab_color_a_component_at_a_time() {
     let mut term = Term::new(10, 1);
     term.feed("\x1b]6;1;bg;red;brightness;255\x07");
