@@ -906,3 +906,115 @@ fn a_plugin_s_popup_waits_on_while_a_composition_or_a_selection_is_under_way() {
         app.focused(window) == Some(popup)
     });
 }
+
+#[test]
+fn a_floating_pane_s_cursor_hides_under_a_popup_that_waits_in_front_of_it() {
+    // Every pane's input hidden, as at a password's prompt, of `cat`
+    // printing each part of a line that it reads: a plugin's popup waits
+    // in front of the floating pane that keeps the keyboard.
+    let drawing = Drawing::new(lokyr_text_core::FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(Some(drawing), unpadded(), None)
+        .with_program(shell("stty -echo; echo ready; exec cat"))
+        .with_builtin(
+            POPPER,
+            Box::new(Popper {
+                command: Rc::new(RefCell::new("echo popup-ready; read line".to_owned())),
+                heard: Rc::default(),
+            }),
+        );
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let state = app.windows.get_mut(&window).unwrap();
+    state.surface = Some(crate::fakes::Surface::default());
+    state.cursor_layer.surface = Some(crate::fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    command(&mut fake, &mut app, NEW_FLOATING);
+    let floating = app.focused(window).unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating)
+            .iter()
+            .any(|row| row.contains("ready"))
+    });
+    let start = Instant::now();
+    while !app.workspace.pane(floating).unwrap().hides_input() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    super::panels::frames(&mut fake, &mut app, window);
+    let cursor = |fake: &Fake| {
+        fake.window(window)
+            .unwrap()
+            .layers
+            .get(&lokyr_platform_core::Layer::Cursor)
+            .copied()
+    };
+    assert!(cursor(&fake).is_some());
+    command(&mut fake, &mut app, "popper.open");
+    let popup = front_popup(&app, window).unwrap();
+    super::panels::frames(&mut fake, &mut app, window);
+    assert_eq!(app.focused(window), Some(floating), "it waits");
+    // The floating pane's cursor moved to the cell under the popup's
+    // middle: its layer shows nothing over the popup.
+    let rooms = &app.windows[&window].floating_rooms;
+    let room_of = |pane| rooms.iter().find(|(id, _)| *id == pane).unwrap().1;
+    let (box_, grid) = (room_of(popup).outer, room_of(floating).grid);
+    let view = &app.windows[&window].views[0];
+    let (width, height) = (
+        i32::from(view.grid.cell_width),
+        i32::from(view.grid.cell_height),
+    );
+    let column = (box_.x + box_.width as i32 / 2 - grid.x) / width;
+    let row = (box_.y + box_.height as i32 / 2 - grid.y) / height;
+    assert!(column >= 0 && row >= 0, "the popup lies over its grid");
+    // Its part of a line, of no line's end, that Control-D gives `cat`.
+    app.workspace.pane(floating).unwrap().text(&format!(
+        "under\u{1b}[{};{}H\u{4}",
+        row + 1,
+        column + 1
+    ));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating)
+            .iter()
+            .any(|row| row.contains("under"))
+    });
+    super::panels::frames(&mut fake, &mut app, window);
+    assert_eq!(app.focused(window), Some(floating));
+    assert_eq!(cursor(&fake), None);
+}
+
+#[test]
+fn a_floating_pane_s_plain_header_shows_its_kept_title_cleaned_and_bounded() {
+    let mut fake = Fake::default();
+    let mut app = app(unpadded(), shell("stty raw -echo; echo ready; exec cat"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    command(&mut fake, &mut app, NEW_FLOATING);
+    let floating = app.focused(window).unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating)
+            .iter()
+            .any(|row| row.contains("ready"))
+    });
+    let header =
+        |app: &App| super::super::frame::plain_header_title(app.workspace.pane(floating).unwrap());
+    // A title of a character that turns the text after it around, and of
+    // 300 characters: of the kept look, cleaned, its first 256.
+    let long = "x".repeat(300);
+    app.workspace
+        .pane(floating)
+        .unwrap()
+        .text(&format!("\u{1b}]2;\u{202E}{long}\u{7}"));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(floating)
+            .unwrap()
+            .kept_header()
+            .is_some_and(|kept| kept.contains('x'))
+    });
+    assert_eq!(header(&app), "x".repeat(256));
+}
