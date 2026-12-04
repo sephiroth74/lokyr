@@ -43,23 +43,33 @@ def value_text(value, measure):
     return f"{text} {unit}".strip() if unit and not unit.startswith("/") else f"{text}{unit}"
 
 
+def tolerance_of(measure, before):
+    """The change of `measure` from `before` that is none: its tolerance,
+    or its share of `before`."""
+    if "tolerance_pct" in measure:
+        return abs(before) * measure["tolerance_pct"] / 100
+    return measure.get("tolerance", 0)
+
+
+def worse(measure, before, after):
+    """Whether `after` is worse than `before` of `measure`, past its
+    tolerance."""
+    change, tolerance = after - before, tolerance_of(measure, before)
+    return change > tolerance if measure["better"] == "lower" else change < -tolerance
+
+
 def verdict(measure, before, after):
     """The change from `before` to `after` of `measure`, its share of its
     budget, and its verdict: over its budget, worse, better, or as before,
     a change within its tolerance being none."""
     lower = measure["better"] == "lower"
-    change = after - before
-    if "tolerance_pct" in measure:
-        tolerance = abs(before) * measure["tolerance_pct"] / 100
-    else:
-        tolerance = measure.get("tolerance", 0)
     budget = measure.get("budget")
     over = budget is not None and (after > budget if lower else after < budget)
-    worse = (change > tolerance) if lower else (change < -tolerance)
+    change, tolerance = after - before, tolerance_of(measure, before)
     better = (change < -tolerance) if lower else (change > tolerance)
     if over:
         return "❌ Over its budget"
-    if worse:
+    if worse(measure, before, after):
         return "⚠️ Worse, within its budget" if budget is not None else "⚠️ Worse"
     if better:
         return "✔ Better"

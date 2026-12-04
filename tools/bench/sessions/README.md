@@ -18,7 +18,7 @@ Every release measures what its changes can move, not every step: a minor within
 | A minor | ✔ | of the areas that its changes touch | of its new features | ✔ |
 | A patch | ✔ | of the areas that its fixes touch | | ✔ |
 
-The quick check, `ab/check`, about 7 minutes, runs a round of each of the measures that a change of the app's work most often moves: the wakeups at rest, the memory, a key's latency, a frame's time on the CPU and the output. A budget that it breaks, or a measure that it finds worse beyond its noise, stops the session there, to be fixed and measured again before anything else runs.
+The quick check, `ab/check`, about 7 minutes, runs a round of each of the measures that a change of the app's work most often moves: the wakeups at rest, the memory, a key's latency, a frame's time on the CPU and the output. It stops the session there, to be fixed and measured again before anything else runs, of a run that failed or a record missing, a budget that B or its change breaks or that could not be judged, a change of too few runs to tell, or a measure of [`releases.json`](../../../docs/bench/releases.json) that B makes worse past its tolerance there. A's own budgets, which a Mac not at rest breaks, and a change beyond the noise within a release's tolerance are told in `release.md`, and stop nothing.
 
 The areas of the app's changes and the steps that measure them:
 
