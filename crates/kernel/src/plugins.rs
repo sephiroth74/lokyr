@@ -97,6 +97,8 @@ pub enum Request {
         /// commands: none for a call of no command's, an event's or a
         /// render's.
         chain: Chain,
+        /// The plugin that asked it, by its name.
+        plugin: String,
     },
     /// Press the key of `combo` in `pane` as the user presses it: the pane
     /// takes its window's keyboard, and the keymap runs the key's command,
@@ -5362,6 +5364,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                             if let Some(found) = context.workspace.pane(target) {
                                 found.paste(text);
                             }
+                            context.workspace.typed(target);
                         }
                     }
                     None => requests.push(Request::ConfirmPaste { panes, text }),
@@ -5400,6 +5403,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     if let Some(found) = context.workspace.pane_mut(target) {
                         found.send_text(&text);
                     }
+                    context.workspace.typed(target);
                 }
             }
             // The line, as a paste, bracketed as the program asks, then
@@ -5552,8 +5556,13 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::ActivateTab(tab) => {
                 context.workspace.activate_tab(TabId::of(tab.0));
             }
+            // A plugin's popup that waits for the keyboard takes it as the
+            // user pauses or clicks it, not as a plugin asks.
             Asked::FocusPane(pane) => {
-                context.workspace.focus_pane(PaneId::of(pane.0));
+                let pane = PaneId::of(pane.0);
+                if !context.workspace.waits_for_keyboard(pane) {
+                    context.workspace.focus_pane(pane);
+                }
             }
             Asked::MoveTab { tab, window, index } => {
                 context
@@ -7625,6 +7634,7 @@ impl Host<'_, '_> {
                         args,
                     },
                     chain: Chain::default(),
+                    plugin: self.state.name.clone(),
                 }
             }
             Asked::Open(target) => Request::Open(

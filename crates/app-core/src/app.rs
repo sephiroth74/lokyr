@@ -757,6 +757,9 @@ pub struct App<B: Backend> {
     /// The timer at which the plugins' popups that wait for the keyboard
     /// look again.
     popup_timer: Option<TimerId>,
+    /// The plugin whose run of a command runs now, by its name, as a
+    /// popup that it opens names it.
+    asked_by: Option<String>,
     /// The seconds that a tab whose close the user is asked about is kept
     /// to give back, once closed, by the tab.
     kept_closes: BTreeMap<workspace::TabId, u32>,
@@ -1191,6 +1194,7 @@ impl<B: Backend> App<B> {
             restart_timer: None,
             closed_timer: None,
             popup_timer: None,
+            asked_by: None,
             kept_closes: BTreeMap::new(),
             installed: None,
             reloads: installed::Reloads::default(),
@@ -4130,7 +4134,11 @@ impl<B: Backend> App<B> {
         }
         for request in self.plugins.take_requests() {
             match request {
-                Request::Run { invocation, chain } => {
+                Request::Run {
+                    invocation,
+                    chain,
+                    plugin,
+                } => {
                     // A call of no command's starts a chain, which the
                     // kernel gives its runs.
                     let chain = match chain.id {
@@ -4143,7 +4151,9 @@ impl<B: Backend> App<B> {
                             ..chain
                         };
                         self.chains.1.push(chain.id);
+                        let asked = self.asked_by.replace(plugin);
                         self.run_deep(platform, &invocation.command, invocation.args, deeper);
+                        self.asked_by = asked;
                         self.chains.1.pop();
                     }
                 }
@@ -4626,7 +4636,7 @@ impl<B: Backend> App<B> {
 
     /// Arms the platform's timer at which the plugins' popups that wait for
     /// the keyboard look again, once; none while none waits.
-    fn arm_popup_timer(&mut self, platform: &mut dyn Platform) {
+    pub(super) fn arm_popup_timer(&mut self, platform: &mut dyn Platform) {
         match self.workspace.popups_due(Instant::now()) {
             Some(at) if self.popup_timer.is_none() => {
                 self.popup_timer = Some(platform.start_timer(at));
@@ -4642,13 +4652,25 @@ impl<B: Backend> App<B> {
 
     /// Gives the keyboard to the plugins' popups that waited for it, as the
     /// user paused and the pane that has it hides no input, each in its
-    /// window; the others wait on.
+    /// window; the others wait on, and so do those of a window whose
+    /// keyboard a panel, a sheet, a selection that the mouse holds or a
+    /// composition under way holds.
     fn give_popups_keyboard(&mut self, platform: &mut dyn Platform) {
         for pane in self.workspace.popups_ready(Instant::now()) {
-            if let Some(window) = self.window_of(pane) {
-                self.focus_pane(platform, window, pane);
-                platform.request_frame(window);
+            let Some(window) = self.window_of(pane) else {
+                continue;
+            };
+            let held = self.windows.get(&window).is_some_and(|state| {
+                !state.pane_has_focus()
+                    || state.selecting.is_some_and(|selecting| selecting.held)
+                    || state.preedit.is_some()
+            });
+            if held || self.asks_on(window) {
+                self.workspace.wait_for_keyboard(pane);
+                continue;
             }
+            self.focus_pane(platform, window, pane);
+            platform.request_frame(window);
         }
         self.arm_popup_timer(platform);
     }
@@ -4780,6 +4802,9 @@ impl<B: Backend> App<B> {
                     self.overflow_event(platform, event);
                 }
                 continue;
+            }
+            if is_act(&event.kind) {
+                self.workspace.commanded();
             }
             let given = self.with_plugins(platform, |plugins, context| {
                 plugins.ui_event(plugin, event, context)
@@ -5630,12 +5655,16 @@ impl<B: Backend> App<B> {
 
     fn take_app_event(&mut self, platform: &mut dyn Platform, event: AppEvent) {
         match event {
-            AppEvent::Command(command) => match self.menu_item(&command) {
-                Some(invocation) => self.run(platform, &invocation.command, invocation.args),
-                None => self.run(platform, &command, Args::new()),
-            },
+            AppEvent::Command(command) => {
+                self.workspace.commanded();
+                match self.menu_item(&command) {
+                    Some(invocation) => self.run(platform, &invocation.command, invocation.args),
+                    None => self.run(platform, &command, Args::new()),
+                }
+            }
             AppEvent::GlobalKey(index) => {
                 if let Some((_, invocation)) = self.global_keys.get(index).cloned() {
+                    self.workspace.commanded();
                     self.run(platform, &invocation.command, invocation.args);
                 }
             }
@@ -6519,6 +6548,34 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         }
     }
     registry
+}
+
+/// Whether a plugin's view's event of `kind` is the user's act, a click,
+/// a choice or a key that submits, rather than a hover, a move or the
+/// typing of a field.
+fn is_act(kind: &lokyr_kernel::plugins::view::UiEventKind) -> bool {
+    use lokyr_kernel::plugins::view::UiEventKind::{
+        Activate, Click, ContextMenu, DoubleClick, DragEnd, DropOnBar, DropOnPane, DropOutside,
+        MiddleClick, Reorder, Select, SetValue, Step, Submit, Toggle,
+    };
+    matches!(
+        kind,
+        Click
+            | DoubleClick
+            | MiddleClick
+            | ContextMenu
+            | Submit { .. }
+            | Toggle { .. }
+            | Step { .. }
+            | Select { .. }
+            | Activate { .. }
+            | SetValue { .. }
+            | Reorder { .. }
+            | DragEnd { .. }
+            | DropOnBar { .. }
+            | DropOnPane { .. }
+            | DropOutside { .. }
+    )
 }
 
 /// The capabilities that the app's command `name` takes of a plugin that

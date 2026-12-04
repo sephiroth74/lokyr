@@ -494,6 +494,7 @@ impl<B: Backend> App<B> {
         };
         if let Some(invocation) = invocation {
             self.acting = Some(window);
+            self.workspace.commanded();
             self.run(platform, &invocation.command, invocation.args);
             self.acting = None;
         }

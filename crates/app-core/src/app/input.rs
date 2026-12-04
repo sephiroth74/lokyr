@@ -114,6 +114,7 @@ impl<B: Backend> App<B> {
         }
         match self.resolve_key(window, key) {
             Taken::Run(invocation) => {
+                self.workspace.commanded();
                 self.run(platform, &invocation.command, invocation.args);
             }
             Taken::Held => {}
@@ -406,10 +407,18 @@ impl<B: Backend> App<B> {
                     pane.scroll(Scroll::Bottom);
                     state.blink.restart(Instant::now());
                 }
+                // A composition is typing, which a plugin's popup waits for
+                // the end of.
+                let composing = !text.is_empty();
                 state.preedit = (!text.is_empty()).then_some(Preedit {
                     text,
                     cursor: selection.start,
                 });
+                if composing {
+                    for pane in panes.iter().map(|pane| pane.id()).collect::<Vec<_>>() {
+                        self.workspace.typed(pane);
+                    }
+                }
             }
             Ime::Commit(text) => {
                 state.preedit = None;
@@ -982,6 +991,7 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        self.workspace.commanded();
         self.run(platform, &invocation.command, invocation.args);
         true
     }
@@ -1607,6 +1617,7 @@ impl<B: Backend> App<B> {
             self.glide(platform, window, target, rows);
         }
         for invocation in runs {
+            self.workspace.commanded();
             self.run(platform, &invocation.command, invocation.args);
         }
     }
