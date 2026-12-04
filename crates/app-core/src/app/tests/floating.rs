@@ -675,3 +675,117 @@ fn a_floating_pane_s_close_button_takes_its_top_from_the_edge_and_the_edge_the_r
     fake.send(&mut app, window, click(false, top, Modifiers::NONE, 1));
     assert!(app.workspace.pane(floating).is_none());
 }
+
+/// The app with the plugin `lokyr/popper`, whose popups tell
+/// `popup-ready` and read a line, its window running `program`, focused,
+/// once it shows `ready`.
+fn with_popper(program: Program) -> (Fake, App, WindowId) {
+    let mut fake = Fake::default();
+    let mut app = App::new(None, unpadded(), None)
+        .with_program(program)
+        .with_builtin(
+            POPPER,
+            Box::new(Popper {
+                command: Rc::new(RefCell::new("echo popup-ready; read line".to_owned())),
+                heard: Rc::default(),
+            }),
+        );
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    (fake, app, window)
+}
+
+/// The popup in front of the active tab of `window`.
+fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
+    let shown = app.windows[&window].window;
+    let tab = app.workspace.window(shown)?.active_tab();
+    let front = app.workspace.tab(tab)?.shown_floating().last()?.pane;
+    app.workspace.is_popup(front).then_some(front)
+}
+
+#[test]
+fn a_plugin_s_popup_names_its_plugin_and_takes_the_keyboard_once_the_user_pauses() {
+    let (mut fake, mut app, window) = with_popper(reader(""));
+    let split = app.focused(window).unwrap();
+    // At rest, it takes the keyboard at once, its header naming its plugin
+    // first.
+    command(&mut fake, &mut app, "popper.open");
+    let popup = front_popup(&app, window).unwrap();
+    assert_eq!(app.focused(window), Some(popup));
+    let held = app.workspace.pane(popup).unwrap();
+    assert_eq!(held.opener(), Some("lokyr/popper"));
+    let titled = super::super::frame::opened_by(held, "read".to_owned());
+    assert_eq!(titled, "lokyr/popper · read");
+    assert_eq!(
+        super::super::frame::opened_by(held, String::new()),
+        "lokyr/popper"
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, popup)
+            .iter()
+            .any(|row| row.contains("popup-ready"))
+    });
+    // Its line read, it closes, the split pane taking the keyboard back.
+    fake.send(&mut app, window, typed(KeyCode::KeyX, "x", false));
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(split)
+    });
+    // Right after a key, it shows in front of no keyboard: the keys typed
+    // meanwhile go on to the split pane, until the user pauses.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    command(&mut fake, &mut app, "popper.open");
+    let popup = front_popup(&app, window).unwrap();
+    assert_eq!(app.focused(window), Some(split));
+    fake.send(&mut app, window, typed(KeyCode::KeyB, "b", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, split).iter().any(|row| row.contains("ab"))
+    });
+    assert_eq!(app.focused(window), Some(split));
+    let typed_at = Instant::now();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+    assert!(typed_at.elapsed() > Duration::from_millis(500));
+    assert!(!pane_rows(&app, popup).iter().any(|row| row.contains('b')));
+}
+
+#[test]
+fn a_plugin_s_popup_waits_for_the_keyboard_while_a_password_is_typed() {
+    // A password's prompt: no echo, a line read, then `done` and its line
+    // shown again.
+    let (mut fake, mut app, window) = with_popper(shell(
+        "stty -echo; echo ready; read line; stty echo; echo \"done $line\"; exec cat",
+    ));
+    let split = app.focused(window).unwrap();
+    let start = Instant::now();
+    while !app.workspace.pane(split).unwrap().hides_input() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Long after any key, it shows in front of no keyboard, the password
+    // going on to the split pane.
+    command(&mut fake, &mut app, "popper.open");
+    let popup = front_popup(&app, window).unwrap();
+    run_for(&mut fake, &mut app, Duration::from_millis(1500));
+    assert_eq!(app.focused(window), Some(split));
+    for (code, text) in [
+        (KeyCode::KeyP, "p"),
+        (KeyCode::KeyW, "w"),
+        (KeyCode::Enter, "\r"),
+    ] {
+        fake.send(&mut app, window, typed(code, text, false));
+    }
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, split)
+            .iter()
+            .any(|row| row.contains("done pw"))
+    });
+    // Its input shown again, and the user's pause, it takes the keyboard.
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+}

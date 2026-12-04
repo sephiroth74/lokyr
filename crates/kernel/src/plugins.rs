@@ -5182,7 +5182,8 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 continue;
             }
             // The popup, over the active tab of its window, beside the
-            // pane with its keyboard; none of a window that closed.
+            // pane with its keyboard, of its plugin's name, which takes the
+            // keyboard once the user pauses; none of a window that closed.
             Write::OpenPopup {
                 window,
                 pane,
@@ -5204,11 +5205,17 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                         .tab(tab)
                         .map(crate::workspace::Tab::active_pane)
                         .and_then(|near| context.workspace.pane(near));
-                    let new = context
-                        .panes
-                        .spawn_popup(pane, near, folder.as_deref(), &command);
+                    let mut new =
+                        context
+                            .panes
+                            .spawn_popup(pane, near, folder.as_deref(), &command);
+                    new.set_opener(plugin);
                     let frame = crate::workspace::FloatingFrame::centered(width, height);
-                    if context.workspace.open_popup(tab, new, frame).is_some() {
+                    let opened =
+                        context
+                            .workspace
+                            .open_plugin_popup(tab, new, frame, Instant::now());
+                    if opened.is_some() {
                         state.popups.insert(host::PaneId(pane.get()), None);
                     }
                 }

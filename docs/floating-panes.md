@@ -69,6 +69,8 @@ You can move, resize and close a popup as any floating pane. A popup stays over 
 
 A plugin can open a popup too, such as a Git client in the folder you're in, and learn how its command ended. It needs two [capabilities](plugins/reference.md#capabilities): `workspace-write`, as it opens a pane, and `pty-write`, as it runs a command there. Lokyr asks you for both when the plugin first runs. [The plugin reference](PLUGIN-SYSTEM.md) covers `cx.open_popup` and the `popup-closed` event.
 
+A plugin's popup names the plugin first in its header, such as `acme/git · lazygit`. While you type in a pane, it opens in front without taking your keys: it takes them once you pause, or when you click it · not released yet.
+
 ## Settings
 
 ```toml

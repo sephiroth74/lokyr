@@ -40,7 +40,7 @@ use lokyr_vt_core::terminal::{self, ClipboardTarget, StatusState, Terminal};
 
 pub use agent::{Agent, AgentSettings, Hooked};
 use agent::{HOOKED, Told};
-pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
+pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE, POPUP_PAUSE};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::TriggerMatch;
@@ -592,6 +592,10 @@ pub struct Workspace {
     /// The folders that the panes' shells told last, by OSC 7, of this
     /// machine, the latest first, [`MOST_RECENT_FOLDERS`] at most.
     recent_folders: Vec<String>,
+    /// When the user last typed into a pane.
+    typed_at: Option<Instant>,
+    /// The plugins' popups that wait for the keyboard, as the user typed.
+    waiting_popups: Vec<PaneId>,
 }
 
 /// The most recent folders that the workspace keeps.
@@ -2223,6 +2227,7 @@ impl Workspace {
     /// waited for is answered, and what it did is seen.
     pub fn typed(&mut self, pane: PaneId) {
         let now = Instant::now();
+        self.typed_at = Some(now);
         self.change_agent(pane, false, |agent| agent.typed(now));
     }
 
@@ -2500,6 +2505,8 @@ impl Workspace {
         let Some(&tab_id) = self.tab_of.get(&pane) else {
             return false;
         };
+        // A popup that waited for the keyboard has it.
+        self.waiting_popups.retain(|&waiting| waiting != pane);
         let Some(tab) = self.tabs.get_mut(&tab_id) else {
             return false;
         };

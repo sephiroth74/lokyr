@@ -1030,8 +1030,10 @@ pub enum Request {
     /// its own, whether the tab's floating panes do, and closes as the
     /// command exits with 0 or an interrupt ends it, keeping its screen
     /// otherwise until a key; [`Event::PopupClosed`] tells its close to the
-    /// plugin alone. The popup's pane, of an id given at once, which the
-    /// call's later writes take.
+    /// plugin alone. Its header names the plugin first; while the user
+    /// types, or the pane with the keyboard hides its input, it takes the
+    /// keyboard once the user pauses, or clicks it. The popup's pane, of an
+    /// id given at once, which the call's later writes take.
     OpenPopup {
         /// The window, the one that has the focus for none.
         #[serde(default)]

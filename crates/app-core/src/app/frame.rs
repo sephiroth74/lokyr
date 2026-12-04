@@ -1678,6 +1678,7 @@ impl<B: Backend> App<B> {
                     .filter(|title| !title.trim().is_empty())
                     .or(label.program.as_deref())
                     .map_or_default(cleaned);
+                let title = opened_by(shown, title);
                 let folder = label
                     .folder
                     .as_deref()
@@ -1744,7 +1745,7 @@ impl<B: Backend> App<B> {
                 close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
                 close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
             };
-            let title = shown.header_title(true).unwrap_or_default();
+            let title = opened_by(shown, shown.header_title(true).unwrap_or_default());
             let glyph = |text: &cells::CellText<'_>| weighed(font, text);
             items.extend(lokyr_ui_core::floating::frame(
                 &room, &title, look, &cell, size.scale, hovers, glyph,
@@ -3177,4 +3178,14 @@ fn text_changed_under(told: Option<PointerTold>, id: PaneId, pane: &Pane) -> boo
         return true;
     }
     snapshot.view_y(row).is_some_and(|y| snapshot.changed(y))
+}
+
+/// `title`, of a floating pane's header, of the plugin that opened it, a
+/// popup, first, so that no title of its program passes for Lokyr's own.
+pub(super) fn opened_by(pane: &Pane, title: String) -> String {
+    match pane.opener() {
+        Some(plugin) if title.is_empty() => plugin.to_owned(),
+        Some(plugin) => format!("{plugin} · {title}"),
+        None => title,
+    }
 }
