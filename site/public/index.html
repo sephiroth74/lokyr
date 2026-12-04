@@ -373,6 +373,18 @@
   }
   .brew code { font: inherit; -webkit-user-select: all; user-select: all; }
   .brew code::before { content: "$ "; color: var(--violet); }
+  /* The video tour, under the install's command: a link to it, of nothing
+     loaded from elsewhere. */
+  .tour { margin: 20px 0 0; font-size: var(--t-s); }
+  .tour a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .tour a:hover { color: var(--fg); }
+  .tour svg { width: 12px; height: 12px; fill: var(--violet); }
   /* A copy button, which the script shows where the clipboard can be
      written; a check mark for a moment once it is. */
   .copy {
@@ -835,6 +847,7 @@
       <li>MIT, open source</li>
     </ul>
     <div class="brew"><code>brew install --cask sephiroth74/tap/lokyr</code><button class="copy" type="button" aria-label="Copy the command" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg></button></div>
+    <p class="tour"><a href="https://youtu.be/32dYmMj-4LY"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9L10.5 6z"/></svg>Watch the 4-minute tour on YouTube</a></p>
   </div>
 
   <div class="wrap">
@@ -1001,6 +1014,9 @@
       <a href="releases.xml">Releases feed</a>
       <a href="docs/blog/">Blog</a>
       <a href="blog.xml">Blog feed</a>
+      <a href="https://bsky.app/profile/lokyr-dev.bsky.social">Bluesky</a>
+      <a href="https://x.com/lokyrdev">X</a>
+      <a href="https://www.youtube.com/@lokyr-dev">YouTube</a>
     </nav>
     <p>© 2026 Alessandro Crugnola · Lokyr and Sleip are under the MIT License.</p>
     <p>This page sets no cookies and loads nothing from elsewhere.</p>
