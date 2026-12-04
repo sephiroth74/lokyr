@@ -212,10 +212,19 @@ fn installed_plugins_load_from_the_store_and_activate_each_at_its_trigger_alone(
             .map(|command| command.title.as_str()),
         Some("Go Late")
     );
-    // Refused, as the notices tell.
+    // Refused, as the notices tell, of their plugins' names, which their
+    // cards' titles are.
     assert_eq!(status(&app, "old"), None);
     assert_eq!(status(&app, "changed"), None);
-    let told = notices(&mut app);
+    let mut of_plugins = Vec::new();
+    let mut told = Vec::new();
+    while let Some(shown) = app.diagnostics.shown_diagnostic() {
+        of_plugins.extend(shown.plugin.clone());
+        told.push(shown.text.clone());
+        app.diagnostics.dismiss();
+    }
+    of_plugins.sort();
+    assert_eq!(of_plugins, ["acme/changed", "acme/old"], "{told:?}");
     assert!(
         told.iter().any(|text| text.contains("acme/old")
             && text.contains("^9.0")

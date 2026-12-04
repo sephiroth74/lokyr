@@ -557,7 +557,7 @@ impl<B: Backend> App<B> {
             };
             self.report(
                 platform,
-                Diagnostic::new(Code::Unavailable, text, About::Other),
+                Diagnostic::new(Code::Unavailable, text, About::Other).of_plugin(name.as_str()),
             );
         }
         self.reloads.refused = now;

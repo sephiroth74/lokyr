@@ -327,6 +327,46 @@ fn a_failure_s_card_goes_by_itself_unless_the_pointer_rests_on_it() {
 }
 
 #[test]
+fn a_plugin_s_failure_names_the_plugin_and_the_same_failures_show_once_of_their_count() {
+    let (mut fake, mut app, window) = drawn();
+    let title = |fake: &mut Fake, app: &mut App| {
+        fake.send(app, window, WindowEvent::Frame);
+        card_texts(app, window).first().cloned().unwrap_or_default()
+    };
+    // A plugin that does not load, or runs without a capability, and one
+    // that stopped: of the plugin's name.
+    let of = |code, text: &str| Diagnostic::new(code, text, About::Other).of_plugin("acme/broken");
+    app.report(
+        &mut fake,
+        of(Code::Unavailable, "The plugin acme/broken does not load"),
+    );
+    assert_eq!(title(&mut fake, &mut app), "acme/broken");
+    app.report(&mut fake, of(Code::Fault, "The plugin acme/broken stopped"));
+    assert_eq!(title(&mut fake, &mut app), "acme/broken stopped");
+    // Ten of the same failure: one card of their count.
+    for _ in 0..10 {
+        app.report(
+            &mut fake,
+            Diagnostic::new(Code::Failed, "it failed", About::Other),
+        );
+    }
+    assert_eq!(title(&mut fake, &mut app), "A command failed · 10 times");
+    // A burst of failures of their own: the latest of them alone, a click
+    // each.
+    for at in 0..20 {
+        app.report(
+            &mut fake,
+            Diagnostic::new(Code::Failed, format!("failure {at}"), About::Other),
+        );
+    }
+    let mut cards = 0;
+    while app.diagnostics.dismiss() {
+        cards += 1;
+    }
+    assert_eq!(cards, lokyr_kernel::diagnostics::MOST_FAILURES);
+}
+
+#[test]
 fn a_bell_flashes_a_window_with_the_focus_and_marks_one_without() {
     let (mut fake, mut app, window) = configured("", ringer());
     fake.send(&mut app, window, WindowEvent::Focused(true));

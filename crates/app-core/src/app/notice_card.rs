@@ -257,11 +257,32 @@ impl<B: Backend> App<B> {
     }
 
     /// The title of `notice`'s card: of the catalogs, of what went wrong,
-    /// or a plugin's namespace, beside the title of its own where it gives
-    /// one, so that a card always names its plugin.
+    /// the plugin's name of a plugin's failure, and how many times it came
+    /// past one; or a plugin's namespace, beside the title of its own where
+    /// it gives one, so that a card always names its plugin.
     fn notice_title(&self, notice: &Notice) -> String {
         match notice {
-            Notice::Diagnostic(diagnostic) => self.texts.text(title_of(diagnostic)),
+            Notice::Diagnostic(diagnostic) => {
+                let title = match &diagnostic.plugin {
+                    Some(plugin) if diagnostic.category() == ErrorCategory::Fault => self
+                        .texts
+                        .text_with("notice-plugin-fault", &[("plugin", Arg::Text(plugin))]),
+                    Some(plugin) => self
+                        .texts
+                        .text_with("notice-plugin-failed", &[("plugin", Arg::Text(plugin))]),
+                    None => self.texts.text(title_of(diagnostic)),
+                };
+                if diagnostic.times < 2 {
+                    return title;
+                }
+                self.texts.text_with(
+                    "notice-repeated",
+                    &[
+                        ("title", Arg::Text(&title)),
+                        ("times", Arg::Number(i64::from(diagnostic.times))),
+                    ],
+                )
+            }
             Notice::Plugin { plugin, notice } => {
                 let namespace = plugin
                     .split_once('/')

@@ -269,6 +269,12 @@ notice-permissions = The plugins' permissions do not read
 notice-installed-plugins = The installed plugins do not load
 notice-failed = A command failed
 notice-fault = A plugin stopped
+# The title of the notice of a plugin that does not load or runs without a
+# capability: the plugin's name.
+notice-plugin-failed = { $plugin }
+notice-plugin-fault = { $plugin } stopped
+# The title of a notice that came several times, of how many.
+notice-repeated = { $title } · { $times } times
 notice-copy = Copy the details
 # The title of a plugin's notice of a title of its own, beside the plugin's name.
 notice-plugin-titled = { $title } — { $plugin }
