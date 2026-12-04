@@ -257,26 +257,65 @@ impl<B: Backend> App<B> {
     }
 
     /// The title of `notice`'s card: of the catalogs, of what went wrong,
-    /// or a plugin's namespace, beside the title of its own where it gives
-    /// one, so that a card always names its plugin.
+    /// the plugin's name of a plugin's failure, and how many times it came
+    /// past one; or a plugin's name, beside the title of its own where it
+    /// gives one, so that a card always names its plugin.
     fn notice_title(&self, notice: &Notice) -> String {
         match notice {
-            Notice::Diagnostic(diagnostic) => self.texts.text(title_of(diagnostic)),
+            Notice::Diagnostic(diagnostic) => {
+                let title = match &diagnostic.plugin {
+                    Some(plugin) if diagnostic.category() == ErrorCategory::Fault => self
+                        .texts
+                        .text_with("notice-plugin-fault", &[("plugin", Arg::Text(plugin))]),
+                    Some(plugin) => self
+                        .texts
+                        .text_with("notice-plugin-failed", &[("plugin", Arg::Text(plugin))]),
+                    None => self.texts.text(title_of(diagnostic)),
+                };
+                if diagnostic.times < 2 {
+                    return title;
+                }
+                self.texts.text_with(
+                    "notice-repeated",
+                    &[
+                        ("title", Arg::Text(&title)),
+                        ("times", Arg::Number(i64::from(diagnostic.times))),
+                    ],
+                )
+            }
             Notice::Plugin { plugin, notice } => {
+                // A notice of no title of its own has its plugin's
+                // namespace as its title.
                 let namespace = plugin
                     .split_once('/')
                     .map_or(plugin.as_str(), |(_, name)| name);
-                if notice.title == namespace {
-                    return notice.title.clone();
+                let named = self.notice_plugin_name(plugin);
+                if notice.title == namespace || notice.title == named {
+                    return named.to_owned();
                 }
                 self.texts.text_with(
                     "notice-plugin-titled",
                     &[
                         ("title", Arg::Text(&notice.title)),
-                        ("plugin", Arg::Text(namespace)),
+                        ("plugin", Arg::Text(named)),
                     ],
                 )
             }
+        }
+    }
+
+    /// The name that a card of `plugin`'s notice gives it: one of Lokyr's
+    /// own by its namespace, the part after `/`, and another by its whole
+    /// `owner/name`, so that no plugin's card reads as Lokyr's own or as
+    /// another's.
+    fn notice_plugin_name<'a>(&self, plugin: &'a str) -> &'a str {
+        let own = self
+            .plugins
+            .manifest(plugin)
+            .is_some_and(|manifest| manifest.kind == lokyr_pkg_model::manifest::Kind::Builtin);
+        match plugin.split_once('/') {
+            Some((_, name)) if own => name,
+            _ => plugin,
         }
     }
 
@@ -288,10 +327,20 @@ impl<B: Backend> App<B> {
     pub(super) fn settle_notice(&mut self, platform: &mut dyn Platform, window: WindowId) {
         let shown = self.diagnostics.shown().cloned();
         if shown != self.notice.shown {
+            // A repeat of the notice that shows, of a new count, stays in
+            // place under the pointer that rests on it, its title drawn
+            // anew: the card neither comes down again nor forgets the
+            // pointer, which enters it no more.
+            let repeat = matches!(
+                (&shown, &self.notice.shown),
+                (Some(shown), Some(before)) if shown.same(before)
+            );
             self.notice.shown = shown;
             self.notice.revision += 1;
-            self.notice.entering = self.notice.shown.is_some();
-            self.notice.hovered = false;
+            if !repeat {
+                self.notice.entering = self.notice.shown.is_some();
+                self.notice.hovered = false;
+            }
             self.time_notice(platform);
             // Its next frame slides it into place.
             for &other in self.windows.keys() {

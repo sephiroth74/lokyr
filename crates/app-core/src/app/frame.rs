@@ -54,6 +54,10 @@ const GUTTER_ROOM: f64 = 4.0;
 /// it.
 const TRANSLUCENT: [&str; 3] = ["tabs.bar.bg", "tabs.active.bg", "status-bar.bg"];
 
+/// The most characters of a floating pane's header's title and folder, of
+/// what its program told.
+const HEADER_TEXT: usize = 256;
+
 impl<B: Backend> App<B> {
     /// Asks every window for a frame.
     pub(super) fn request_frames(&self, platform: &mut dyn Platform) {
@@ -728,6 +732,13 @@ impl<B: Backend> App<B> {
         };
         // The pane with the keyboard, or the one zoomed over it.
         let focused = self.workspace.active_pane(state.window);
+        // The split pane under a floating one with the keyboard, whose
+        // output the window's title looks at.
+        let split = self
+            .workspace
+            .split_pane(state.window)
+            .map(Pane::id)
+            .filter(|&split| Some(split) != focused);
         let Some(&PaneView {
             pane: active,
             rect,
@@ -745,6 +756,7 @@ impl<B: Backend> App<B> {
         // the resizes' pace, and the others' output shows in this frame too.
         let mut due = None;
         let mut others = false;
+        let mut split_output = false;
         // Where the panes' cursors show, for the tree of a client that
         // asked for one.
         let asked = platform.accessibility_asked(window);
@@ -785,6 +797,7 @@ impl<B: Backend> App<B> {
                 let updated = pane.update();
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
                 others |= updated;
+                split_output |= updated && Some(view.pane) == split;
                 self.pointer_text_changed |=
                     updated && text_changed_under(self.pointer_told, view.pane, pane);
                 self.pointer_shifted |= shifted_under(self.pointer_told, view.pane, pane, share);
@@ -969,7 +982,7 @@ impl<B: Backend> App<B> {
             platform.set_window_appearance(window, own);
             state.own_appearance = Some(own);
         }
-        self.refresh_title(platform, window, output);
+        self.refresh_title(platform, window, output || split_output);
         if resized {
             self.label_at(platform, now + size_label::HOLD);
         }
@@ -1106,14 +1119,30 @@ impl<B: Backend> App<B> {
                 )
             })
             .collect();
+        // Nor the cursor under a panel, as the palette, a find bar, a menu
+        // or a card, which the frame draws under the cursor's layer.
         let cursor = cursor.filter(|_| {
-            if floating_ids.contains(&active) {
-                return true;
-            }
             let at = snapshot.cursor().position;
             let cell_x = x + i32::from(at.x) * cell.width as i32;
             let cell_y = y + i32::from(at.y) * cell.height as i32;
-            !state.floating_rooms.iter().any(|(_, room)| {
+            let shown = Rect {
+                x: cell_x,
+                y: cell_y,
+                width: cell.width,
+                height: cell.height,
+            };
+            if state.panels.covers(shown, None) {
+                return false;
+            }
+            // A floating pane's under the boxes in front of it alone, as a
+            // popup that waits for the keyboard comes in front of the one
+            // that keeps it; a split pane's under any.
+            let in_front = state
+                .floating_rooms
+                .iter()
+                .position(|&(pane, _)| pane == active)
+                .map_or(0, |at| at + 1);
+            !state.floating_rooms[in_front..].iter().any(|(_, room)| {
                 let outer = room.outer;
                 cell_x + cell.width as i32 > outer.x
                     && cell_x < outer.x + outer.width as i32
@@ -1465,8 +1494,10 @@ impl<B: Backend> App<B> {
         }
         // The prompt rows of the block at each view's top, pinned over its
         // first rows, their tints and their bars: a background that takes
-        // the window's place under them, of its opacity, their cells, the
-        // selected block's tint, and a line under them.
+        // the window's place under them, of its opacity, their cells, their
+        // block's tint, selected or failed, the gutter's marks of their rows
+        // and their block's bar, as the rows under them showed, and a line
+        // under them.
         for (pane, snapshot, at, width, dim) in shown() {
             let Some(sticky) = snapshot.sticky() else {
                 continue;
@@ -1511,15 +1542,37 @@ impl<B: Backend> App<B> {
             let mut batch = cells::cells_with(sticky, &cell, at, None, None, look, font);
             cells::fade(&mut batch, background, dim);
             pinned.push(Item::Cells(batch));
-            let mut over = Vec::new();
             let selected = self
                 .plugins
                 .selected_block(lokyr_kernel::plugins::host::PaneId(pane.get()));
-            if let (Some(tint), Some((command, _))) =
-                (tokens.get("blocks.selected.bg"), snapshot.sticky_prompt())
-                && selected == Some(command)
-            {
-                over.push(faded(dim)(band(at.1, height, tint, false)));
+            let tints = lokyr_kernel::plugins::host::BlockLooks {
+                dividers: false,
+                ..looks
+            };
+            let mut over: Vec<Shape> = cells::block_shapes(
+                sticky,
+                at.1,
+                cell.height,
+                across,
+                size.scale,
+                tokens,
+                (tints, selected),
+            )
+            .into_iter()
+            .map(faded(dim))
+            .collect();
+            if let Some(padding) = gutter {
+                over.extend(
+                    cells::gutter_marks(
+                        sticky,
+                        at,
+                        (padding, cell.height),
+                        size.scale,
+                        tokens,
+                        looks.bars,
+                    )
+                    .map(faded(dim)),
+                );
             }
             if let Some(line) = tokens.get("blocks.divider") {
                 // Casts from floats saturate.
@@ -1627,13 +1680,15 @@ impl<B: Backend> App<B> {
                 );
                 // Of what the program told, of no character that hides or
                 // moves the text around it.
-                let cleaned = |text: &str| lokyr_kernel::plugins::text::cleaned(text, 256, false);
+                let cleaned =
+                    |text: &str| lokyr_kernel::plugins::text::cleaned(text, HEADER_TEXT, false);
                 let title = label
                     .title
                     .as_deref()
                     .filter(|title| !title.trim().is_empty())
                     .or(label.program.as_deref())
                     .map_or_default(cleaned);
+                let title = opened_by(shown, title);
                 let folder = label
                     .folder
                     .as_deref()
@@ -1700,7 +1755,7 @@ impl<B: Backend> App<B> {
                 close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
                 close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
             };
-            let title = shown.header_title(true).unwrap_or_default();
+            let title = plain_header_title(shown);
             let glyph = |text: &cells::CellText<'_>| weighed(font, text);
             items.extend(lokyr_ui_core::floating::frame(
                 &room, &title, look, &cell, size.scale, hovers, glyph,
@@ -3133,4 +3188,25 @@ fn text_changed_under(told: Option<PointerTold>, id: PaneId, pane: &Pane) -> boo
         return true;
     }
     snapshot.view_y(row).is_some_and(|y| snapshot.changed(y))
+}
+
+/// The title of a floating pane's plain header: its header's title as the
+/// workspace kept it, of no look at the processes a frame, of no character
+/// that hides or moves the text around it and of [`HEADER_TEXT`] at most,
+/// as a card's, of the plugin that opened it first.
+pub(super) fn plain_header_title(shown: &Pane) -> String {
+    let title = shown
+        .kept_header()
+        .map_or_default(|title| lokyr_kernel::plugins::text::cleaned(title, HEADER_TEXT, false));
+    opened_by(shown, title)
+}
+
+/// `title`, of a floating pane's header, of the plugin that opened it, a
+/// popup, first, so that no title of its program passes for Lokyr's own.
+pub(super) fn opened_by(pane: &Pane, title: String) -> String {
+    match pane.opener() {
+        Some(plugin) if title.is_empty() => plugin.to_owned(),
+        Some(plugin) => format!("{plugin} · {title}"),
+        None => title,
+    }
 }

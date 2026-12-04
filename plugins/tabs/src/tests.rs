@@ -1239,6 +1239,77 @@ fn a_pinned_tab_tells_its_whole_title_and_its_agent_and_shows_its_most_urgent_ma
 }
 
 #[test]
+fn a_bell_marks_the_tab_that_rang_alone_and_a_single_tab_s_title_of_its_window() {
+    use lokyr_plugin_sdk::fake::TabMarks;
+
+    let bell = |node: &Node| labels(node).iter().any(|label| label == "Bell");
+    for position in ["top", "left", "bottom"] {
+        let (mut host, mut plugin) = host(&[1, 1], 1);
+        host.set_config(Data::Map(BTreeMap::from([(
+            "position".to_owned(),
+            Data::Text(position.to_owned()),
+        )])));
+        // The tab behind rang while the window had not the focus, which
+        // the window's bell tells too.
+        host.set_tab_marks(
+            TabId(2),
+            TabMarks {
+                bell: true,
+                ..TabMarks::default()
+            },
+        );
+        host.ring_window(WINDOW, true);
+        host.deliver(&mut plugin).unwrap();
+        let bar = host
+            .render(&mut plugin, &ViewId::TabBar(WINDOW))
+            .expect("a bar of two tabs");
+        assert!(bell(&tab_node(&bar, TabId(2))), "{position}");
+        assert!(!bell(&tab_node(&bar, TabId(1))), "{position}");
+        // The shown tab's own bell, as it rang while the window had not the
+        // focus, marks it.
+        host.set_tab_marks(
+            TabId(1),
+            TabMarks {
+                bell: true,
+                ..TabMarks::default()
+            },
+        );
+        host.deliver(&mut plugin).unwrap();
+        let bar = host
+            .render(&mut plugin, &ViewId::TabBar(WINDOW))
+            .expect("a bar of two tabs");
+        assert!(bell(&tab_node(&bar, TabId(1))), "{position}");
+    }
+    // A single tab's title, of the window's bell alone, as the app marks
+    // the system's title.
+    let (mut host, mut plugin) = host(&[1], 1);
+    host.deliver(&mut plugin).unwrap();
+    let title = host
+        .render(&mut plugin, &ViewId::TabBar(WINDOW))
+        .expect("a single tab's title");
+    assert!(!bell(&title));
+    host.ring_window(WINDOW, true);
+    host.deliver(&mut plugin).unwrap();
+    let title = host
+        .render(&mut plugin, &ViewId::TabBar(WINDOW))
+        .expect("a single tab's title");
+    assert!(bell(&title));
+    host.ring_window(WINDOW, false);
+    host.set_tab_marks(
+        TabId(1),
+        TabMarks {
+            bell: true,
+            ..TabMarks::default()
+        },
+    );
+    host.deliver(&mut plugin).unwrap();
+    let title = host
+        .render(&mut plugin, &ViewId::TabBar(WINDOW))
+        .expect("a single tab's title");
+    assert!(!bell(&title));
+}
+
+#[test]
 fn close_other_tabs_spares_the_pinned_tabs() {
     use lokyr_plugin_sdk::fake::TabMarks;
 

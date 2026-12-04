@@ -1,0 +1,18 @@
+# A candidate's startup, 1.7.1 against 1.7.0: both copies
+# beside the floor app.
+terminals = ["a", "b"]
+terminals-file = "terminals.toml"
+ab = { a = "a", b = "b" }
+pause = 2
+cycles = 4
+season = 30
+folder = "target/bench/candidate/ttybench-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 8
+args = ["--floor"]
+
+[[budget]]
+metric = "window_gap_ms"
+at-most = 70

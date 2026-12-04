@@ -1699,6 +1699,15 @@ impl TryFrom<i64> for Version {
 }
 
 impl Config {
+    /// The defaults, every plugin off, whatever its manifest says: the
+    /// app's own work alone, of none of the plugins' views nor frames.
+    pub fn without_plugins() -> Self {
+        Self {
+            plugins: PluginsConfig::all_off(),
+            ..Self::default()
+        }
+    }
+
     /// Reads the config file at `path`; the defaults when there is none.
     pub fn read(path: &Path) -> Result<Self, Error> {
         let bytes = match fs::read(path) {
@@ -2222,6 +2231,11 @@ fn set_root_value(target: &Path, key: &str, value: Option<toml_edit::Value>) -> 
         Some(entries) => match document.get_mut(key) {
             Some(toml_edit::Item::Table(old)) => {
                 merge_entries(old, entries, EntryForm::Header, &refused);
+            }
+            // A table that the file writes inline, `triggers = { … }`, of
+            // its form and its refused entries.
+            Some(toml_edit::Item::Value(toml_edit::Value::InlineTable(old))) => {
+                merge_entries(old, entries, EntryForm::Inline, &refused);
             }
             _ => {
                 let mut new = toml_edit::Table::new();
@@ -4615,6 +4629,44 @@ long-command = 0
         let text = write(&[]);
         assert!(!text.contains("[triggers"), "{text}");
         assert!(text.starts_with("[font]\nsize = 14\n"), "{text}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_write_of_the_triggers_of_an_inline_table_keeps_its_refused_ones() {
+        let root = std::env::temp_dir().join(format!("lokyr-set-inline-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("config.toml");
+        // A refused trigger, whose pattern does not read, and one that
+        // holds, in a table that the file writes inline.
+        fs::write(
+            &file,
+            "triggers = { bad = { pattern = '(', action = \"highlight\" }, ok = { pattern = 'error:', action = \"highlight\" } }\n",
+        )
+        .unwrap();
+        let config = Config::parse(&fs::read_to_string(&file).unwrap(), &file).unwrap();
+        let names: Vec<&str> = config.triggers.iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["ok"]);
+        let mut ok = toml_edit::InlineTable::new();
+        ok.insert("pattern", "error:".into());
+        ok.insert("action", "highlight".into());
+        ok.insert("enabled", false.into());
+        let mut entries = toml_edit::InlineTable::new();
+        entries.insert("ok", ok.into());
+        set_value(&file, &[], "triggers", Some(entries.into())).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        // The refused one kept as it was, the other changed, inline still.
+        assert!(
+            text.starts_with(
+                "triggers = { bad = { pattern = '(', action = \"highlight\" }, ok = {"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("enabled = false"), "{text}");
+        let config = Config::parse(&text, &file).unwrap();
+        assert!(!config.triggers.iter().any(|(_, trigger)| trigger.enabled));
+        assert_eq!(config.triggers_told.len(), 1, "{:?}", config.triggers_told);
         let _ = fs::remove_dir_all(&root);
     }
 

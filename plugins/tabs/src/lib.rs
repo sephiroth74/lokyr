@@ -789,19 +789,14 @@ impl Tabs {
         // The keys that bring the window forward, which a bar in the
         // titlebar shows after its buttons.
         let shortcut = shown.as_ref().and_then(|shown| shown.keys.clone());
-        // The window's bell, which its shown tab shows where the bar hides
-        // the system's title that would: a single tab's title, or a bar in
-        // the titlebar, at the top or down a sidebar.
-        let hides_title = bar::titled(tabs.len(), &self.settings)
-            || matches!(
-                self.settings.place(None),
-                BarPlace::Titlebar | BarPlace::Sidebar { .. }
-            );
-        if shown.as_ref().is_some_and(|shown| shown.bell)
-            && hides_title
+        // A single tab's title shows the window's bell in the system
+        // title's place, as the app marks that title; of a bar, each tab
+        // shows its own bell, the shown one's too while the window has not
+        // the focus.
+        if bar::titled(tabs.len(), &self.settings)
             && let Some(tab) = tabs.iter_mut().find(|tab| tab.active)
         {
-            tab.bell = true;
+            tab.bell = shown.as_ref().is_some_and(|shown| shown.bell);
         }
         let keys: Vec<Option<String>> = (1..=NUMBERED)
             .take(tabs.len())

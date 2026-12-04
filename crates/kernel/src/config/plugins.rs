@@ -17,6 +17,9 @@ use super::{Position, Span};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PluginsConfig {
     sections: BTreeMap<String, PluginSection>,
+    /// Whether every plugin is off, whatever its manifest says, as
+    /// [`PluginsConfig::all_off`] has it; a file's config never is.
+    all_off: bool,
 }
 
 /// A plugin's section: its values, as JSON's, and their places in the file,
@@ -52,6 +55,20 @@ impl<'de> Deserialize<'de> for PluginsConfig {
 }
 
 impl PluginsConfig {
+    /// The plugins' config of no section and every plugin off, whatever
+    /// its manifest says: the app's own work alone.
+    pub fn all_off() -> Self {
+        Self {
+            sections: BTreeMap::new(),
+            all_off: true,
+        }
+    }
+
+    /// Whether every plugin is off, whatever its manifest says.
+    pub fn is_all_off(&self) -> bool {
+        self.all_off
+    }
+
     /// The sections, by their namespaces, in their order.
     pub fn sections(&self) -> impl Iterator<Item = (&str, &PluginSection)> {
         self.sections
@@ -163,7 +180,10 @@ impl PluginsConfig {
                 },
             );
         }
-        Ok(Self { sections })
+        Ok(Self {
+            sections,
+            all_off: false,
+        })
     }
 
     /// Writes the sections, each `[plugins.<namespace>]`, of their keys and

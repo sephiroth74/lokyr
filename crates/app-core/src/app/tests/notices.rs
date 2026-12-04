@@ -327,6 +327,151 @@ fn a_failure_s_card_goes_by_itself_unless_the_pointer_rests_on_it() {
 }
 
 #[test]
+fn a_plugin_s_failure_names_the_plugin_and_the_same_failures_show_once_of_their_count() {
+    let (mut fake, mut app, window) = drawn();
+    let title = |fake: &mut Fake, app: &mut App| {
+        fake.send(app, window, WindowEvent::Frame);
+        card_texts(app, window).first().cloned().unwrap_or_default()
+    };
+    // A plugin that does not load, or runs without a capability, and one
+    // that stopped: of the plugin's name.
+    let of = |code, text: &str| Diagnostic::new(code, text, About::Other).of_plugin("acme/broken");
+    app.report(
+        &mut fake,
+        of(Code::Unavailable, "The plugin acme/broken does not load"),
+    );
+    assert_eq!(title(&mut fake, &mut app), "acme/broken");
+    app.report(&mut fake, of(Code::Fault, "The plugin acme/broken stopped"));
+    assert_eq!(title(&mut fake, &mut app), "acme/broken stopped");
+    // Ten of the same failure: one card of their count.
+    for _ in 0..10 {
+        app.report(
+            &mut fake,
+            Diagnostic::new(Code::Failed, "it failed", About::Other),
+        );
+    }
+    assert_eq!(title(&mut fake, &mut app), "A command failed · 10 times");
+    // A burst of failures of their own: the latest of them alone, a click
+    // each.
+    for at in 0..20 {
+        app.report(
+            &mut fake,
+            Diagnostic::new(Code::Failed, format!("failure {at}"), About::Other),
+        );
+    }
+    let mut cards = 0;
+    while app.diagnostics.dismiss() {
+        cards += 1;
+    }
+    assert_eq!(cards, lokyr_kernel::diagnostics::MOST_FAILURES);
+}
+
+/// The pointer's `kind` of event over the notice's card.
+fn card_hover(
+    kind: lokyr_kernel::plugins::view::UiEventKind,
+) -> lokyr_kernel::plugins::ui::UiEvent {
+    lokyr_kernel::plugins::ui::UiEvent {
+        view: super::super::notice_card::notice_view(),
+        key: lokyr_kernel::plugins::view::Key::from("card"),
+        kind,
+    }
+}
+
+/// The opacity of `window`'s card, which is none as it comes down.
+fn card_opacity(app: &App, window: WindowId) -> Option<f32> {
+    let view = app.windows[&window]
+        .chrome
+        .iter()
+        .find(|view| view.view == super::super::notice_card::notice_view())?;
+    let tree = &view.surface.tree;
+    let node = tree.by_key(&lokyr_kernel::plugins::view::Key::from("card"))?;
+    tree.style(node)?.opacity
+}
+
+#[test]
+fn a_repeat_of_the_card_under_the_pointer_stays_in_place_past_its_time() {
+    let (mut fake, mut app, window) = drawn();
+    let failed = || Diagnostic::new(Code::Failed, "it failed", About::Other);
+    app.report(&mut fake, failed());
+    for _ in 0..3 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    assert_eq!(card_opacity(&app, window), Some(1.0));
+    let (_, at) = app.notice.timer.expect("its going timed");
+    app.notice_event(
+        &mut fake,
+        &card_hover(lokyr_kernel::plugins::view::UiEventKind::HoverEnter),
+    );
+    // A held key of a command that fails: the same failure again and
+    // again, under the pointer, which enters it no more.
+    for _ in 0..3 {
+        app.report(&mut fake, failed());
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(
+            card_opacity(&app, window),
+            Some(1.0),
+            "it comes down no more"
+        );
+        assert_eq!(app.notice.timer, None, "the pointer rests on it still");
+    }
+    assert_eq!(card_texts(&app, window)[0], "A command failed · 4 times");
+    fake.fire_timers(&mut app, at + Duration::from_secs(9));
+    assert!(app.diagnostics.shown_diagnostic().is_some());
+    // It leaves: its time starts again.
+    app.notice_event(
+        &mut fake,
+        &card_hover(lokyr_kernel::plugins::view::UiEventKind::HoverLeave),
+    );
+    assert!(app.notice.timer.is_some());
+}
+
+#[test]
+fn a_config_saved_of_the_same_error_tells_it_of_no_count() {
+    let (mut fake, mut app, window) = drawn();
+    for _ in 0..3 {
+        app.report(
+            &mut fake,
+            Diagnostic::new(Code::InvalidConfig, "line 1", About::Config),
+        );
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    assert_eq!(
+        card_texts(&app, window)[0],
+        "The config file does not apply"
+    );
+}
+
+#[test]
+fn a_plugin_s_card_names_another_s_plugin_whole_and_lokyr_s_own_by_its_name() {
+    use lokyr_kernel::plugins::host::{Notice as Told, NoticeLevel};
+    let (mut fake, mut app, window) = drawn_telling();
+    let told = |title: &str| Told {
+        level: NoticeLevel::Warning,
+        title: title.to_owned(),
+        text: "3 lines matched".to_owned(),
+    };
+    let shown = |fake: &mut Fake, app: &mut App| {
+        for _ in 0..3 {
+            fake.send(app, window, WindowEvent::Frame);
+        }
+        card_texts(app, window)
+    };
+    // Of no title of its own, which is its namespace: its whole name, not
+    // Lokyr's own triggers'.
+    app.diagnostics.tell("acme/triggers", told("triggers"));
+    assert_eq!(
+        shown(&mut fake, &mut app),
+        ["acme/triggers", "3 lines matched"]
+    );
+    app.diagnostics.tell("acme/triggers", told("Build"));
+    assert_eq!(shown(&mut fake, &mut app)[0], "Build — acme/triggers");
+    // Lokyr's own, by its namespace.
+    app.diagnostics.dismiss();
+    run_and_draw(&mut fake, &mut app, window, "teller.success");
+    assert_eq!(card_texts(&app, window)[0], "teller");
+}
+
+#[test]
 fn a_bell_flashes_a_window_with_the_focus_and_marks_one_without() {
     let (mut fake, mut app, window) = configured("", ringer());
     fake.send(&mut app, window, WindowEvent::Focused(true));
@@ -521,6 +666,25 @@ fn a_notification_s_title_and_text_show_their_start() {
     assert_eq!(
         (shown.title.chars().count(), shown.body.chars().count()),
         (NOTIFICATION_TITLE, NOTIFICATION_BODY)
+    );
+}
+
+#[test]
+fn a_notification_s_title_and_text_keep_no_hidden_character() {
+    // U+202E, which turns the text after it around, and U+200B, which
+    // shows nothing.
+    let program = shell(
+        "stty raw -echo; echo ready; head -c 1 >/dev/null; printf '\\033]777;notify;Do\\342\\200\\256ne;all\\342\\200\\213 tests pass\\a'; sleep 10",
+    );
+    let (mut fake, mut app, window) = configured("", program);
+    fake.send(&mut app, window, key());
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.notifications().is_empty()
+    });
+    let shown = &fake.notifications()[0];
+    assert_eq!(
+        (shown.title.as_str(), shown.body.as_str()),
+        ("Done", "all tests pass")
     );
 }
 

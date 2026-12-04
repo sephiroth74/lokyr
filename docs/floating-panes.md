@@ -31,6 +31,7 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 - **Shell › New Floating Pane**, ⇧⌥⌘F, opens a floating pane over the tab. Its shell starts in the folder of the pane you were in, as [`new-directory`](CONFIGURATION.md#new-directory) says by default. Each new one opens a little down and to the right of the one before.
 - **Shell › Show or Hide Floating Panes**, ⌥⌘F, hides the tab's floating panes together, their programs running, and shows them again. On a tab with none, it opens one.
 - **Click a pane** to give it the keyboard, whether it floats or not. The floating pane that you click comes in front of the others.
+- **The window's title and the tab's** stay those of the split pane under the floating panes, its title, folder, program and size, while a floating pane or a popup has the keyboard. A floating pane's own title shows in its header alone, such as a clock's that changes every second. · Since 1.7.1
 
 ## Move, resize and close a floating pane
 
@@ -67,6 +68,8 @@ You can move, resize and close a popup as any floating pane. A popup stays over 
 ## Popups from plugins
 
 A plugin can open a popup too, such as a Git client in the folder you're in, and learn how its command ended. It needs two [capabilities](plugins/reference.md#capabilities): `workspace-write`, as it opens a pane, and `pty-write`, as it runs a command there. Lokyr asks you for both when the plugin first runs. [The plugin reference](PLUGIN-SYSTEM.md) covers `cx.open_popup` and the `popup-closed` event.
+
+A plugin's popup names the plugin first in its header, such as `acme/git · lazygit`, whether the plugin opens it itself or runs `pane.popup`. When a plugin opens one on its own while you type in a pane, compose text or paste, it opens in front without taking your keys: it takes them once you pause, or when you click it. A popup that you open with a key or a menu item takes your keys at once · Since 1.7.1.
 
 ## Settings
 

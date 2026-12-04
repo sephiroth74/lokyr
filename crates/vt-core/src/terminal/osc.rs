@@ -172,10 +172,7 @@ impl Terminal {
             b"111" => self.reset_dynamic_color(11),
             b"112" => self.reset_dynamic_color(12),
             b"133" => self.mark_prompt(rest),
-            b"9" => match rest.strip_prefix(b"4") {
-                Some([] | [b';', ..]) => self.report_progress(rest),
-                _ => self.notify(String::new(), text(rest)),
-            },
+            b"9" => self.osc_9(rest),
             b"1337" => self.osc_1337(rest),
             b"7501" => self.report_status(rest, end),
             b"21337" => self.set_session_status(rest),
@@ -326,9 +323,10 @@ impl Terminal {
             b"A" | b"D" => self.command_running = false,
             _ => {}
         }
-        // Each command's drawing its own, from its output's start.
+        // Each command's drawing and keys its own, from its output's start.
         if matches!(kind, b"A" | b"C" | b"D") {
             self.drew_at_top = false;
+            self.keys_taken_at = None;
         }
         self.zone = match kind {
             b"A" => {
@@ -399,10 +397,50 @@ impl Terminal {
         if path.is_empty() {
             return;
         }
-        let directory = WorkingDirectory {
+        self.take_working_directory(WorkingDirectory {
             host: text(&percent_decoded(host)),
             path: text(&percent_decoded(path)),
-        };
+        });
+    }
+
+    /// OSC 9: a notification of its text, as iTerm2 takes it, but for
+    /// ConEmu's numbered commands, a number from 1 to 12 followed by `;` or
+    /// the string's end
+    /// (<https://conemu.github.io/en/AnsiEscapeCodes.html#ConEmu_specific_OSC>):
+    /// 9;4, the progress of a task, and 9;9, the working directory, taken;
+    /// the others, as a message box or a tab's title, ignored. A text that
+    /// starts with a number, as `3 files changed`, stays a notification.
+    fn osc_9(&mut self, rest: &[u8]) {
+        let at = rest
+            .iter()
+            .position(|&byte| byte == b';')
+            .unwrap_or(rest.len());
+        match decimal(&rest[..at]) {
+            Some(4) => self.report_progress(rest),
+            Some(9) => self.set_conemu_directory(rest.get(at + 1..).unwrap_or_default()),
+            Some(1..=12) => {}
+            _ => self.notify(String::new(), text(rest)),
+        }
+    }
+
+    /// OSC 9;9: the working directory, as a path, quoted or not, which an
+    /// absolute one alone gives, of the local host.
+    fn set_conemu_directory(&mut self, path: &[u8]) {
+        let path = path
+            .strip_prefix(b"\"")
+            .and_then(|quoted| quoted.strip_suffix(b"\""))
+            .unwrap_or(path);
+        if !path.starts_with(b"/") {
+            return;
+        }
+        self.take_working_directory(WorkingDirectory {
+            host: String::new(),
+            path: text(path),
+        });
+    }
+
+    /// Takes `directory` as the working directory, which a program told.
+    fn take_working_directory(&mut self, directory: WorkingDirectory) {
         // A folder past the bounds, which no system's paths reach, is none,
         // as each command keeps the folder where it started.
         if directory.path.len() > MOST_FOLDER || directory.host.len() > MOST_HOST {

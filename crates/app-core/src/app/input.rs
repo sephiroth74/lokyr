@@ -114,6 +114,7 @@ impl<B: Backend> App<B> {
         }
         match self.resolve_key(window, key) {
             Taken::Run(invocation) => {
+                self.workspace.commanded();
                 self.run(platform, &invocation.command, invocation.args);
             }
             Taken::Held => {}
@@ -406,10 +407,18 @@ impl<B: Backend> App<B> {
                     pane.scroll(Scroll::Bottom);
                     state.blink.restart(Instant::now());
                 }
+                // A composition is typing, which a plugin's popup waits for
+                // the end of.
+                let composing = !text.is_empty();
                 state.preedit = (!text.is_empty()).then_some(Preedit {
                     text,
                     cursor: selection.start,
                 });
+                if composing {
+                    for pane in panes.iter().map(|pane| pane.id()).collect::<Vec<_>>() {
+                        self.workspace.typed(pane);
+                    }
+                }
             }
             Ime::Commit(text) => {
                 state.preedit = None;
@@ -982,6 +991,7 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        self.workspace.commanded();
         self.run(platform, &invocation.command, invocation.args);
         true
     }
@@ -1465,19 +1475,24 @@ impl<B: Backend> App<B> {
     }
 
     /// The wheel or the trackpad scrolled over `window`, by `scroll`'s delta
-    /// in its phase: each whole step goes to a program that takes the
-    /// wheel, as the cursor keys on the alternate screen; otherwise, and
-    /// with Shift, it moves the view through the scrollback, by pixels with
+    /// in its phase, of the momentum or not, a trackpad's gesture along its
+    /// axis alone: each whole step goes to a program that takes the wheel,
+    /// as the cursor keys on the alternate screen; otherwise, and with
+    /// Shift, it moves the view through the scrollback, by pixels with
     /// `smooth-scroll`: a trackpad's points as they come, its momentum's
     /// too, and a wheel's lines in a glide.
     pub(super) fn scroll(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
-        (delta, phase): (ScrollDelta, Option<ScrollPhase>),
+        (delta, phase, momentum): (ScrollDelta, Option<ScrollPhase>, bool),
         position: Point,
         mods: Modifiers,
     ) {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let delta = state.mouse.along_axis(delta, phase, momentum);
         // A slot's view under the pointer takes it.
         if self.surface_scrolled(platform, window, delta, position) {
             return;
@@ -1602,6 +1617,7 @@ impl<B: Backend> App<B> {
             self.glide(platform, window, target, rows);
         }
         for invocation in runs {
+            self.workspace.commanded();
             self.run(platform, &invocation.command, invocation.args);
         }
     }

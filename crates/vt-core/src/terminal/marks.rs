@@ -653,6 +653,30 @@ impl Terminal {
 /// first row of text.
 const MOST_PROMPT_ROWS: usize = 8;
 
+impl Terminal {
+    /// The number of the first row of text of the prompt whose start is
+    /// on the primary screen's row numbered `prompt`, as
+    /// [`Terminal::blocks_in`] finds it: from its start to its input's row
+    /// `input`, a few rows at most, as a theme's prompt may print an empty
+    /// line first; its start's where none holds text, or of no input.
+    pub(super) fn prompt_text_row(&self, prompt: i64, input: Option<i64>) -> i64 {
+        let rows = &self.primary.rows;
+        let first = rows.scrolled() as i64 - rows.scrollback_rows() as i64;
+        let (Some(input), Ok(start)) = (input, usize::try_from(prompt.saturating_sub(first)))
+        else {
+            return prompt;
+        };
+        let seen = usize::try_from(input.saturating_sub(prompt))
+            .unwrap_or(0)
+            .min(MOST_PROMPT_ROWS)
+            + 1;
+        rows.rows_from(start)
+            .take(seen)
+            .position(holds_text)
+            .map_or(prompt, |at| prompt.saturating_add(at as i64))
+    }
+}
+
 /// Whether `row` holds a character other than a space.
 fn holds_text(row: ListRow<'_>) -> bool {
     row.cells().any(|cell| match cell.content() {

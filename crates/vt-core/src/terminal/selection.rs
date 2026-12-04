@@ -11,7 +11,7 @@ use std::ops::Range;
 use super::Terminal;
 use super::folds::{ViewMap, ViewRow};
 use crate::page::{
-    Color, Content, ListRow, PageList, PinId, Position, RowFlag, Style, StyleId, Width,
+    Color, Content, ListRow, PageId, PageList, PinId, Position, RowFlag, Style, StyleId, Width,
 };
 
 /// The characters that end a word, besides spaces, by default: quotes,
@@ -840,12 +840,24 @@ impl Terminal {
     /// Where `pin`'s cell is, by its column and its row's number, while its
     /// text is in the list and its screen is the active one.
     pub fn pinned_cell(&self, pin: &CellPin) -> Option<(u16, i64)> {
+        let rows = &self.screen().rows;
+        self.pinned_cell_by(pin, |page, row| rows.row_index(page, row))
+    }
+
+    /// [`Terminal::pinned_cell`], of `index`, which gives a row's index in
+    /// the active screen's list by its page and its row in it, as
+    /// [`PageList::row_indexes`] gives
+    /// them of one walk for many pins.
+    pub(super) fn pinned_cell_by(
+        &self,
+        pin: &CellPin,
+        index: impl Fn(PageId, u16) -> Option<usize>,
+    ) -> Option<(u16, i64)> {
         if pin.alternate != self.alternate_active {
             return None;
         }
-        let rows = &self.screen().rows;
-        let position = rows.pin_position(pin.pin)?;
-        let index = rows.row_index(position.page, position.row)?;
+        let position = self.screen().rows.pin_position(pin.pin)?;
+        let index = index(position.page, position.row)?;
         Some((position.col, self.row_number(index)))
     }
 

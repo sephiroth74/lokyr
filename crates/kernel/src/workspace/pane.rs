@@ -287,6 +287,8 @@ pub struct Pane {
     /// Whether it is left out of its window's broadcast of the typed input,
     /// taking its own alone.
     pub(super) broadcast_left: bool,
+    /// The plugin that opened it, a popup, by its name.
+    opener: Option<String>,
 }
 
 impl std::fmt::Debug for Pane {
@@ -459,6 +461,7 @@ impl Pane {
             agent: None,
             session_status: None,
             broadcast_left: false,
+            opener: None,
         };
         let mut options = Options::new(pty);
         // The wheel scrolls programs of the alternate screen, as `less`, by
@@ -1116,11 +1119,16 @@ impl Pane {
     }
 
     /// The command line that the shell edits at its prompt, as
-    /// [`Terminal::edited_command_line`] gives it; none for a pane whose
+    /// [`Terminal::edited_command_line`] gives it, while a shell is in the
+    /// terminal's foreground, as [`Pane::shell_in_front`] tells it: none of
+    /// a program that it runs, whose output may hold a prompt's marks of
+    /// its own, so that no line runs in it; none either for a pane whose
     /// program did not start or ended.
     pub fn edited_command_line(&self) -> Option<String> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
-        session.lock().edited_command_line()
+        // The terminal's marks first, as the processes' look costs more.
+        let edited = session.lock().edited_command_line()?;
+        self.shell_in_front().then_some(edited)
     }
 
     /// The command line of the command of the id `command`, as
@@ -1373,15 +1381,29 @@ impl Pane {
     }
 
     /// Whether a shell is in the terminal's foreground, whose line editor
-    /// a click or a key over the command line's selection may move: not a
-    /// program that it runs, whose output may hold prompts' marks of its
-    /// own, as `cat` of a file or a remote shell over `ssh`; nor tmux or
-    /// screen, whose panes' prompts reach no terminal's marks.
+    /// a click or a key over the command line's selection may move and a
+    /// line run types to: every process of the foreground's group a shell,
+    /// or `login` that starts one, by one of its names, and a shell among
+    /// them. Not a program that a shell runs, whose output may hold
+    /// prompts' marks of its own, as `cat` of a file or a remote shell over
+    /// `ssh`, a script's too, whose shell stays in the group beside the
+    /// program that it forked; nor tmux or screen, whose panes' prompts
+    /// reach no terminal's marks; nor a process of no name that reads, nor
+    /// a group that cannot be read.
     pub fn shell_in_front(&self) -> bool {
-        self.foreground_names().iter().any(|name| {
-            let name = name.trim_start_matches('-');
-            is_shell(name) && !matches!(name, "login" | "tmux" | "screen")
-        })
+        let processes = self
+            .session
+            .as_ref()
+            .filter(|_| self.ended.is_none())
+            .map_or_default(Session::foreground_process_names);
+        let shell = |name: &str| is_shell(name) && !matches!(name, "login" | "tmux" | "screen");
+        let named = |names: &Vec<String>, what: &dyn Fn(&str) -> bool| {
+            names.iter().any(|name| what(name.trim_start_matches('-')))
+        };
+        processes.iter().any(|names| named(names, &shell))
+            && processes
+                .iter()
+                .all(|names| named(names, &|name| shell(name) || name == "login"))
     }
 
     /// Whether the terminal hides what is typed, as a password's prompt
@@ -1404,6 +1426,17 @@ impl Pane {
     pub fn working_directory(&self) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         session.foreground_directory()
+    }
+
+    /// Notes that `plugin`, by its name, opened it, a popup.
+    pub fn set_opener(&mut self, plugin: &str) {
+        self.opener = Some(plugin.to_owned());
+    }
+
+    /// The plugin that opened it, a popup, by its name, as its header names
+    /// it first, so that no title of its program passes for Lokyr's own.
+    pub fn opener(&self) -> Option<&str> {
+        self.opener.as_deref()
     }
 
     /// Its title as its header shows it: its program's; or, of `places`,
@@ -1456,6 +1489,13 @@ impl Pane {
     /// first look, a look of the processes of no frame's.
     pub fn kept_label(&self) -> &lokyr_plugin_sdk::host::PaneLabel {
         &self.label
+    }
+
+    /// Its header's title as [`Workspace::look_at_headers`] looked at it
+    /// last, as [`Pane::header_title`] gives it of its places: none before
+    /// the first look, a look of the processes of no frame's.
+    pub fn kept_header(&self) -> Option<&str> {
+        self.header.as_deref()
     }
 
     /// Whether its shell marks its commands' starts, of OSC 133, as a shell

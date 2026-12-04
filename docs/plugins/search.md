@@ -52,7 +52,7 @@ Its keys go in [`[plugins.search]`](../CONFIGURATION.md#pluginssearch):
 
 | Key | Values | Default | What it does |
 |---|---|---|---|
-| `case` | `"smart"`, `"insensitive"` | `"smart"` | Whether case counts while the case toggle is off: `smart` counts it for a text of a capital letter, as `Error` finds `Error` and not `error`; `insensitive` never does |
+| `case` | `"smart"`, `"insensitive"` | `"smart"` | Whether case counts while the case toggle is off: `smart` counts it for a text of a capital letter, as `Error` finds `Error` and not `error`, and in a regular expression the letter of an escape, such as `\S`, is none · Since 1.7.1; `insensitive` never does |
 | `highlight-all` | `true`, `false` | `true` | Whether every match that shows is highlighted, or the current one alone |
 | `wrap-around` | `true`, `false` | `true` | Whether a step past the last match goes on from the first, and past the first from the last |
 

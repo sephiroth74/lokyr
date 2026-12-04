@@ -334,6 +334,33 @@ impl Default for FakePane {
     }
 }
 
+/// Whether `pattern` holds an uppercase letter of its own, of a smart
+/// case: any of text's; of a regex, as the app's host tells it of the
+/// regex's syntax, none of an escape, as `\S`, `\D` or `\W`, nor of a
+/// class's name, as `\pL` or `\P{Greek}`.
+fn has_capital(pattern: &str, regex: bool) -> bool {
+    if !regex {
+        return pattern.chars().any(char::is_uppercase);
+    }
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            if c.is_uppercase() {
+                return true;
+            }
+            continue;
+        }
+        // An escape's letter, and a class's name after `\p` or `\P`, of
+        // one letter or in braces.
+        if let Some('p' | 'P') = chars.next()
+            && chars.next() == Some('{')
+        {
+            chars.by_ref().find(|&c| c == '}');
+        }
+    }
+    false
+}
+
 /// The matches of `query` in the rows that `pane` holds, as the fake host
 /// finds them: literal text alone, in each row apart, of a cell a
 /// character, the leftmost of each row first, none overlapping another;
@@ -349,7 +376,7 @@ fn found_in(pane: &FakePane, query: &host::SearchQuery) -> Result<Vec<host::Sear
     let insensitive = match query.case {
         host::SearchCase::Sensitive => false,
         host::SearchCase::Insensitive => true,
-        host::SearchCase::Smart => !query.text.chars().any(char::is_uppercase),
+        host::SearchCase::Smart => !has_capital(&query.text, query.regex),
     };
     let fold = |text: &str| -> Vec<char> {
         if insensitive {
@@ -604,6 +631,9 @@ pub struct FakeHost {
     /// The windows' titles, as the app gives them to the system's
     /// titlebar.
     titles: BTreeMap<WindowId, String>,
+    /// The windows whose bell rang while they had not the focus, as the app
+    /// marks their titles.
+    rang: BTreeSet<WindowId>,
     /// The quick windows that the plugin opened, each whether it is hidden.
     quick: BTreeMap<WindowId, bool>,
     /// The sessions, in the order they were made.
@@ -811,6 +841,7 @@ impl FakeHost {
             tabs: BTreeMap::new(),
             numbers: BTreeMap::new(),
             titles: BTreeMap::new(),
+            rang: BTreeSet::new(),
             quick: BTreeMap::new(),
             sessions: vec![FakeSession {
                 id: FIRST_SESSION,
@@ -1467,6 +1498,17 @@ impl FakeHost {
     /// system's, which a read of the windows tells.
     pub fn title_window(&mut self, window: WindowId, title: &str) -> &mut Self {
         self.titles.insert(window, title.to_owned());
+        self
+    }
+
+    /// Marks `window` of a bell that rang while it had not the focus, or of
+    /// none, as the app marks its title, which a read of the windows tells.
+    pub fn ring_window(&mut self, window: WindowId, bell: bool) -> &mut Self {
+        if bell {
+            self.rang.insert(window);
+        } else {
+            self.rang.remove(&window);
+        }
         self
     }
 
@@ -4222,7 +4264,7 @@ impl FakeHost {
                     active: window.active,
                     number,
                     keys,
-                    bell: false,
+                    bell: self.rang.contains(&id),
                     title,
                     quick: self.quick.contains_key(&id),
                     hidden: self.quick.get(&id) == Some(&true),

@@ -488,10 +488,14 @@ pub struct Terminal {
     /// Whether the command that runs drew at the screen's top since its
     /// output began: its program put the cursor into the rows that a
     /// sticky header of its block's prompt covers, as a pager, `watch` or
-    /// a remote shell's `clear` does, or took the keys one by one, as a
-    /// pager that prints its page line after line does, which the header
-    /// then leaves uncovered while the view shows the screen.
+    /// a remote shell's `clear` does, which the header then leaves
+    /// uncovered while the view shows the screen.
     drew_at_top: bool,
+    /// The number of the primary screen's row where the cursor was as the
+    /// command that runs had the keys send it the application's sequences,
+    /// until it gives them back: what it printed since starts there, as a
+    /// pager's page that it prints line after line.
+    keys_taken_at: Option<i64>,
     /// The status of the last command that ended, as OSC 133's `D` tells
     /// it.
     command_status: Option<i32>,
@@ -701,6 +705,7 @@ impl Terminal {
             prompts_told: false,
             command_running: false,
             drew_at_top: false,
+            keys_taken_at: None,
             command_status: None,
             commands: marks::Commands::default(),
             default_colors: Colors::default(),

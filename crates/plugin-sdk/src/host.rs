@@ -667,12 +667,14 @@ pub struct TabInfo {
     /// `panes` are none and whose `focused` is no pane's.
     #[serde(default)]
     pub kind: TabKind,
-    /// Its title: its own, as a plugin gave it, or its active pane's
-    /// program's, or, to a plugin of `process-read`, its active pane's
+    /// Its title: its own, as a plugin gave it, or its split pane's
+    /// program's, or, to a plugin of `process-read`, its split pane's
     /// folder and program in the foreground, as `src — vim`; empty for
-    /// none.
+    /// none. Its split pane is the pane of its layout that had the keyboard
+    /// last, which its floating panes float over: a floating pane that has
+    /// the keyboard leaves the tab's title, color and marks as they were.
     pub title: String,
-    /// Its color, its own as a plugin gave it, or its active pane's
+    /// Its color, its own as a plugin gave it, or its split pane's
     /// program's, an RGB one; `None` for none.
     #[serde(default)]
     pub color: Option<Color>,
@@ -689,15 +691,16 @@ pub struct TabInfo {
     /// did not show.
     #[serde(default)]
     pub activity: bool,
-    /// Whether its bell rang since its window last showed it, while it did
-    /// not show.
+    /// Whether its bell rang while it did not show, or while its window had
+    /// not the focus, since it last showed or its window last took the
+    /// focus.
     #[serde(default)]
     pub bell: bool,
     /// The progress that a program of its panes tells, OSC 9;4's: its
     /// active pane's, or another's.
     #[serde(default)]
     pub progress: Option<TabProgress>,
-    /// Whether the program of its active pane, other than a shell, as
+    /// Whether the program of its split pane, other than a shell, as
     /// `running` tells, prints of its own: output that came within the last
     /// few seconds, apart from the echo of the user's input and the redraw
     /// of a new size, as a build's or a download's, rather than ssh, a REPL
@@ -710,7 +713,7 @@ pub struct TabInfo {
     /// `process-read`; `false` to the others.
     #[serde(default)]
     pub running: bool,
-    /// Whether the program of its active pane shows the alternate screen,
+    /// Whether the program of its split pane shows the alternate screen,
     /// as a full-screen one, vim or htop, does, to a plugin of
     /// `process-read`; `false` to the others.
     #[serde(default)]
@@ -1012,7 +1015,9 @@ pub struct SearchQuery {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SearchCase {
-    /// Case counts of a text of a capital letter, and not otherwise.
+    /// Case counts of a text of a capital letter, and not otherwise: of a
+    /// regex, a capital letter of its own, a class's too, not an escape's,
+    /// as `\S` or `\P{Greek}`.
     #[default]
     Smart,
     /// `a` finds `a` alone.

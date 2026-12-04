@@ -201,11 +201,12 @@ impl Terminal {
         // The decorations of a text whose cells read otherwise now, which
         // go.
         let mut rewritten = Vec::new();
+        // Each pin's row of one walk of the pages for them all.
+        let indexes = self.screen().rows.row_indexes();
+        let pinned = |pin: &CellPin| self.pinned_cell_by(pin, &indexes);
         for decoration in &self.decorations {
-            let (Some(start), Some(end)) = (
-                self.pinned_cell(&decoration.start),
-                self.pinned_cell(&decoration.end),
-            ) else {
+            let (Some(start), Some(end)) = (pinned(&decoration.start), pinned(&decoration.end))
+            else {
                 continue;
             };
             // A move of the rows between its ends, as a scroll region's, can
@@ -231,6 +232,7 @@ impl Terminal {
                 });
             }
         }
+        drop(indexes);
         for id in rewritten {
             self.undecorate(id);
         }

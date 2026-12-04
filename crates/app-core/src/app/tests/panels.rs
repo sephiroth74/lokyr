@@ -1410,6 +1410,64 @@ fn the_sessions_switcher_opens_while_its_folders_list_and_fills_them_in_as_they_
 }
 
 #[test]
+fn a_panel_over_the_cursor_s_cell_hides_the_cursor_s_layer() {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let program = shell("stty raw -echo; echo ready; exec cat");
+    let mut app = App::new(Some(drawing), unpadded(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let state = app.windows.get_mut(&window).unwrap();
+    state.surface = Some(fakes::Surface::default());
+    state.cursor_layer.surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    let cursor = |fake: &Fake| {
+        fake.window(window)
+            .unwrap()
+            .layers
+            .get(&lokyr_platform_core::Layer::Cursor)
+            .copied()
+    };
+    assert!(cursor(&fake).is_some());
+    // The palette, at the middle of the window's top: the cursor at the
+    // window's left, beside it, shows, as unfocused.
+    let shifted = Modifiers { shift: true, ..CMD };
+    fake.send(
+        &mut app,
+        window,
+        key_event(KeyCode::KeyP, "P", shifted, true),
+    );
+    frames(&mut fake, &mut app, window);
+    let frame = panel_frame(&app, window, "command-palette").expect("the palette");
+    assert!(cursor(&fake).is_some());
+    // The program's cursor moved under the palette's middle: its layer
+    // shows nothing over the palette.
+    let view = &app.windows[&window].views[0];
+    let (width, height) = (
+        f32::from(view.grid.cell_width),
+        f32::from(view.grid.cell_height),
+    );
+    let column = ((frame.x + frame.width / 2.0 - view.rect.x as f32) / width) as u32;
+    let row = ((frame.y + frame.height / 2.0 - view.rect.y as f32) / height) as u32;
+    app.pane(window)
+        .text(&format!("\u{1b}[{};{}Hunder", row + 1, column + 1));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "under"));
+    frames(&mut fake, &mut app, window);
+    assert_eq!(cursor(&fake), None);
+    // The palette closed, the cursor shows again.
+    fake.send(
+        &mut app,
+        window,
+        key_event(KeyCode::Escape, "\u{1b}", Modifiers::NONE, true),
+    );
+    frames(&mut fake, &mut app, window);
+    assert!(panel_frame(&app, window, "command-palette").is_none());
+    assert!(cursor(&fake).is_some());
+}
+
+#[test]
 fn the_command_palette_opens_at_the_window_s_top_ranks_as_it_is_typed_and_runs_its_choice() {
     let none = Modifiers::NONE;
     let drawing = Drawing::new(FontConfig::default()).unwrap();

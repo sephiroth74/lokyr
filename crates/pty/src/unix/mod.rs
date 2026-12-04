@@ -374,15 +374,29 @@ impl Pty {
     }
 
     /// The names that the programs in the terminal's foreground go by, as
-    /// a program that runs under another's name is told apart: of each
-    /// process of the foreground's group, the group's first first, then by
-    /// their ids, its executable's file name, its first argument's, as a
-    /// link names it, and, of an interpreter, its script's or its module's,
-    /// as `node /opt/homebrew/bin/gemini` runs `gemini` and `python3 -m
-    /// aider` runs `aider`; each once, empty ones left out. It reads each
-    /// process's arguments, which takes some microseconds a process: a
-    /// look as the foreground's group changes, rather than at each output.
+    /// a program that runs under another's name is told apart: those of
+    /// [`Pty::foreground_process_names`], each once.
     pub fn foreground_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for name in self.foreground_process_names().into_iter().flatten() {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// The names that each process of the terminal's foreground's group
+    /// goes by, a list a process, the group's first first, then by their
+    /// ids: its executable's file name, its first argument's, as a link
+    /// names it, and, of an interpreter, its script's or its module's, as
+    /// `node /opt/homebrew/bin/gemini` runs `gemini` and `python3 -m aider`
+    /// runs `aider`; each once, empty ones left out, so that a process of
+    /// no name that reads has none. The processes past [`MOST_NAMED`] have
+    /// none either. It reads each process's arguments, which takes some
+    /// microseconds a process: a look as the foreground's group changes,
+    /// rather than at each output; none without a group.
+    pub fn foreground_process_names(&self) -> Vec<Vec<String>> {
         let Some(group) = self.foreground_process_group() else {
             return Vec::new();
         };
@@ -391,34 +405,39 @@ impl Pty {
             .filter(|process| process.group == group || process.id == group)
             .collect();
         processes.sort_by_key(|process| (process.id != group, process.id));
-        let mut names: Vec<String> = Vec::new();
-        for process in processes.into_iter().take(MOST_NAMED) {
-            let arguments = arguments(process.id);
-            // An interpreter by its executable's name, or its first
-            // argument's, as Python's framework runs `Python.app`'s `Python`.
-            let interpreter = is_interpreter(&process.name)
-                || arguments
-                    .first()
-                    .and_then(|first| file_name(first))
-                    .is_some_and(|first| is_interpreter(&first));
-            let script = interpreter.then(|| script_of(&arguments)).flatten();
-            let candidates = [
-                Some(process.name.as_str()),
-                arguments.first().map(String::as_str),
-                script,
-            ];
-            for name in candidates.into_iter().flatten().filter_map(file_name) {
-                if !names.contains(&name) {
-                    names.push(name);
+        let mut named = Vec::with_capacity(processes.len());
+        for (at, process) in processes.into_iter().enumerate() {
+            let mut names: Vec<String> = Vec::new();
+            if at < MOST_NAMED {
+                let arguments = arguments(process.id);
+                // An interpreter by its executable's name, or its first
+                // argument's, as Python's framework runs `Python.app`'s
+                // `Python`.
+                let interpreter = is_interpreter(&process.name)
+                    || arguments
+                        .first()
+                        .and_then(|first| file_name(first))
+                        .is_some_and(|first| is_interpreter(&first));
+                let script = interpreter.then(|| script_of(&arguments)).flatten();
+                let candidates = [
+                    Some(process.name.as_str()),
+                    arguments.first().map(String::as_str),
+                    script,
+                ];
+                for name in candidates.into_iter().flatten().filter_map(file_name) {
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
                 }
             }
+            named.push(names);
         }
-        names
+        named
     }
 }
 
 /// The most processes of the foreground's group whose names
-/// [`Pty::foreground_names`] reads.
+/// [`Pty::foreground_process_names`] reads.
 const MOST_NAMED: usize = 16;
 
 /// The most arguments of a process that [`arguments`] reads: the program's
@@ -869,30 +888,20 @@ impl Drop for Pty {
         let foreground = self
             .foreground_process_group()
             .filter(|&group| group != own);
-        // SAFETY: sending SIGHUP touches no memory. The program has not
-        // been waited for, so its id, and its group's, are still its own.
-        unsafe {
-            match foreground {
-                // The program's own group, the program in it: one signal
-                // each.
-                Some(group) if group == program => {
-                    libc::kill(-(group as libc::pid_t), libc::SIGHUP);
-                }
-                Some(job) => {
-                    libc::kill(program as libc::pid_t, libc::SIGHUP);
-                    libc::kill(-(job as libc::pid_t), libc::SIGHUP);
-                }
-                None => {
-                    libc::kill(program as libc::pid_t, libc::SIGHUP);
-                }
-            }
-        }
-        // `login`, which runs as root, takes the hang-up as it starts and
-        // goes on to start the shell, whose start would then wait to open
-        // the closed terminal until a signal comes.
-        let starting = (self.login && foreground == Some(program))
-            .then(|| self.tty.clone())
-            .filter(|tty| !past_login(tty, program));
+        let tty = self.tty.clone();
+        let starting = hang_up(
+            program,
+            foreground,
+            self.login,
+            || past_login(&tty, program),
+            |target| {
+                // SAFETY: sending SIGHUP touches no memory. The program
+                // has not been waited for, so its id, and its group's, are
+                // still its own.
+                unsafe { libc::kill(target, libc::SIGHUP) };
+            },
+        );
+        let starting = starting.then_some(tty);
         // Without a thread, the program stays a zombie until the app ends.
         let _ = std::thread::Builder::new()
             .name("pty-wait".into())
@@ -903,6 +912,33 @@ impl Drop for Pty {
                 child.wait()
             });
     }
+}
+
+/// Hangs up a dropped terminal's `program`, of `send`, which takes a
+/// process's id or a group's negated, and the job in its foreground,
+/// `foreground`. Whether `program`, `login` where `login` says so, still
+/// starts the shell in its own group, as `past` tells: a look before the
+/// signals, so that a shell that it starts between the look and the
+/// signals takes them, and one that it starts after, the thread that
+/// waits for it, while `login` keeps SIGHUP ignored as it starts.
+fn hang_up(
+    program: u32,
+    foreground: Option<u32>,
+    login: bool,
+    past: impl FnOnce() -> bool,
+    mut send: impl FnMut(libc::pid_t),
+) -> bool {
+    let starting = login && foreground == Some(program) && !past();
+    match foreground {
+        // The program's own group, the program in it: one signal each.
+        Some(group) if group == program => send(-(group as libc::pid_t)),
+        Some(job) => {
+            send(program as libc::pid_t);
+            send(-(job as libc::pid_t));
+        }
+        None => send(program as libc::pid_t),
+    }
+    starting
 }
 
 /// How long a dropped terminal's `login` is looked at for the shell that
@@ -922,7 +958,15 @@ fn hang_up_its_shell(child: &mut Child, tty: &Path) {
     let start = Instant::now();
     loop {
         std::thread::sleep(HANG_UP_EVERY);
-        if start.elapsed() >= HANG_UP_WITHIN || !matches!(child.try_wait(), Ok(None)) {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        if start.elapsed() >= HANG_UP_WITHIN {
+            eprintln!(
+                "lokyr: the login of a closed terminal, process {program}, started no shell \
+                 within {} s; a shell that it starts later waits to open the terminal",
+                HANG_UP_WITHIN.as_secs()
+            );
             return;
         }
         if past_login(tty, program) {
@@ -1746,6 +1790,54 @@ mod tests {
         assert_eq!(
             shell_of(&[process(100, 0, 0), process(101, 100, 100)], 100),
             None
+        );
+    }
+
+    #[test]
+    fn a_closed_login_is_looked_at_before_its_hang_up() {
+        let told = std::cell::RefCell::new(Vec::new());
+        let close = |foreground, login, past| {
+            told.borrow_mut().clear();
+            let starting = hang_up(
+                100,
+                foreground,
+                login,
+                || {
+                    told.borrow_mut().push("look".to_owned());
+                    past
+                },
+                |target| told.borrow_mut().push(format!("hang up {target}")),
+            );
+            (starting, told.borrow().clone())
+        };
+        // `login` in front as it starts: looked at before its group's
+        // hang-up, so that a shell that it starts after the look takes the
+        // signal, and the thread waits for one that comes later.
+        assert_eq!(
+            close(Some(100), true, false),
+            (true, vec!["look".to_owned(), "hang up -100".to_owned()])
+        );
+        // Its shell there already takes its group's hang-up: none waited
+        // for.
+        assert_eq!(
+            close(Some(100), true, true),
+            (false, vec!["look".to_owned(), "hang up -100".to_owned()])
+        );
+        // A job in front, or a program that is not `login`: no look.
+        assert_eq!(
+            close(Some(200), true, false),
+            (
+                false,
+                vec!["hang up 100".to_owned(), "hang up -200".to_owned()]
+            )
+        );
+        assert_eq!(
+            close(Some(100), false, false),
+            (false, vec!["hang up -100".to_owned()])
+        );
+        assert_eq!(
+            close(None, true, false),
+            (false, vec!["hang up 100".to_owned()])
         );
     }
 

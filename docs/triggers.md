@@ -93,6 +93,7 @@ A pattern is a regular expression of Rust's `regex` syntax, the find bar's.
 - `(...)` is a group, which `$1` names in a notification's title.
 - Write patterns between single quotes, as TOML keeps their backslashes as they are: `'error\[E\d+\]'`. Between double quotes, each backslash is doubled.
 - Case counts only where the pattern has a capital letter, as in the find bar: `error` matches `Error` and `ERROR`. `case = "sensitive"` or `case = "insensitive"` chooses otherwise.
+- The letter of an escape, such as `\S`, `\D`, `\W` or `\p{Lu}`, is no capital letter of the pattern: `error:\s+\S+` matches `Error: lost` too · Since 1.7.1.
 
 ## Settings
 
@@ -117,6 +118,7 @@ Printing 1 GiB of text with `cat`, of no trigger, of one and of ten, the pattern
 - A program that scrolls only part of the screen, such as one that keeps a status line at the bottom, can push lines out of that part faster than Lokyr looks: in a large burst, those lines are not matched.
 - The screen of a full-screen program, such as less, vim or htop, isn't matched: its lines are drawn as the program likes, a page at a time or by moving the cursor. To act on a log's lines, follow it, as with `tail -f`, rather than open it in a pager.
 - A trigger looks at the first 4096 characters of a line. A very long line, of more than some 250,000 characters wrapped over the window, isn't matched when it holds other characters than plain text, such as colors or accented letters, or when the program moved the cursor while it wrote it.
+- A line longer than your scrollback keeps, such as a minified file that `cat` prints, isn't matched once its start has scrolled out of the scrollback · Since 1.7.1.
 - A command runs only from the pane that has the keyboard: a trigger can't act on a pane behind another.
 - Lokyr takes 128 triggers at most. Their patterns are matched together, in one pass over each line: patterns that are each fine but too large together, such as several of `\w{64}`, can't all be taken, and the first one past the limit is ignored, as a card tells.
 

@@ -262,18 +262,18 @@ type TabInfo = {
     id: TabId,
     window: WindowId,
     kind: "terminal" | "settings", -- the settings' tab, one at most, alone in a window of its own, holds no pane: its `panes` are none, its `focused` no pane's, its title and color the host's; no tab goes into its window
-    title: string, -- its own, as `set_tab_title` gave it, or its active pane's program's, or, of `process-read`, its pane's folder and program, as "src — vim"
-    color: Color?, -- its own, as `set_tab_color` gave it, or its active pane's program's, an RGB one
+    title: string, -- its own, as `set_tab_title` gave it, or its split pane's program's, or, of `process-read`, its split pane's folder and program, as "src — vim"; its split pane is the pane of its layout that had the keyboard last, under the floating panes, so a floating pane with the keyboard leaves the title, the color and the marks as they were
+    color: Color?, -- its own, as `set_tab_color` gave it, or its split pane's program's, an RGB one
     active: boolean, -- whether its window shows it
     panes: { PaneId }, -- in its layout's order
     focused: PaneId, -- the pane that has its keyboard
     zoomed: PaneId?,
     activity: boolean, -- output came while it did not show, until its window shows it
-    bell: boolean, -- its bell rang while it did not show, until its window shows it
+    bell: boolean, -- its bell rang while it did not show, or while its window had not the focus, until it shows again or its window takes the focus
     progress: { state: "normal" | "error" | "paused" | "indeterminate", value: number? }?, -- OSC 9;4's, of its active pane or another, the value from 0 to 1 if told
     printing: boolean, -- of `process-read`: the program of `running` prints of its own, output within the last 3 seconds apart from the echo of the input typed and the redraw of a new size, as a build, rather than ssh, a REPL or an agent waiting for input
     running: boolean, -- of `process-read`: a program other than a shell runs in the foreground of one of its panes, whichever has the keyboard
-    alternate: boolean, -- of `process-read`: its active pane's program shows the alternate screen, as vim's or htop's
+    alternate: boolean, -- of `process-read`: its split pane's program shows the alternate screen, as vim's or htop's
     secure: boolean, -- the keyboard's protected input is on for it, as its window has the focus and shows it
     agent: ("working" | "waiting" | "done" | "error")?, -- of `process-read`: the state of an AI agent that runs in one of its panes, the most urgent of theirs: working while it prints, tells a progress or turns its title's spinner; waiting once it asks for attention, by a notification or its bell, until something is typed into its pane; done once quiet after a request; of an agent whose hooks tell its state, as Claude Code's of Lokyr › Install Claude Code Integration…, as they tell it, and error as an error ends its answer
     agent_message: string?, -- of `process-read`: the message of the notification by which an agent of its panes that waits asked for attention, as "Claude needs your permission to use Bash", 200 characters at most; none of a bell alone
@@ -525,7 +525,7 @@ type ListItem = { texts: { string }, divider: boolean? } -- `divider`: a line ab
 type Line = { row: number, text: string, wrapped: boolean }
 
 -- What a search of a pane's terminal looks for: the text, as it is, or a regex, of the syntax of Rust's `regex`;
--- case "smart" counts of a text of a capital letter alone; whole words alone, as `whole_word` asks.
+-- case "smart" counts of a text of a capital letter alone, of a regex its own, not an escape's, as `\S`; whole words alone, as `whole_word` asks.
 type SearchQuery = { text: string, regex: boolean?, case: ("smart" | "sensitive" | "insensitive")?, whole_word: boolean? }
 
 -- What a selection takes of its cells: the cells in reading order, the words or the logical lines that its ends are in,
@@ -611,7 +611,7 @@ type Event =
     | { kind: "pane-focused", pane: PaneId, tab: TabId }
     | { kind: "pane-moved", pane: PaneId, from: TabId, tab: TabId }
     | { kind: "layout-changed", tab: TabId }
-    -- A tab's title or color changed, its own, its program's, or its active pane's folder and program as output comes;
+    -- A tab's title or color changed, its own, its program's, or its split pane's folder and program as output comes;
     -- to a plugin without `process-read`, which reads no folder nor program, as its title or color changes alone.
     | { kind: "tab-changed", tab: TabId }
     -- A pane's header changed: its program's title, or, of none, its folder and program as output comes; to a plugin
@@ -992,7 +992,9 @@ type Cx = {
     -- running `command`, in `folder`, a path absolute or from `~` of a folder that is there, the focused pane's for
     -- none, never in a window that is hidden: its pane's id. It
     -- shows whether the tab's floating panes do, closes as the command exits with 0 or is interrupted, as with
-    -- Control-C, and keeps its screen otherwise until a key; "popup-closed" tells the plugin its close. It takes
+    -- Control-C, and keeps its screen otherwise until a key; "popup-closed" tells the plugin its close. Its header
+    -- names the plugin first, as does `pane.popup`'s that the plugin runs; opened while the user types, it takes the
+    -- keyboard once the user pauses or clicks it, and at once of the user's key or menu item. It takes
     -- `workspace-write` and `pty-write` · Since 1.5.
     open_popup: (window: WindowId?, command: string, folder: string?, width: number?, height: number?)
         -> (PaneId?, Error?),
@@ -1034,6 +1036,10 @@ type Cx = {
     -- pane left out, which takes its own input alone, or taken back in · Since 1.5.
     set_broadcast: (window: WindowId, to: BroadcastTo) -> (boolean, Error?),
     set_pane_broadcast: (pane: PaneId, left_out: boolean) -> (boolean, Error?),
+    -- A tab activated, a pane focused. The keyboard that the user types into, or whose pane hides its input, as at
+    -- a password's prompt, stays there: a plugin's tab, pane focused, new tab, pane or tab moved, window, quick window
+    -- and session switched to or made, its first window with it, wait for the user's pause, or the user's click, and
+    -- so do those of the commands that it runs; Lokyr's own plugins move it at once · Since 1.7.1.
     activate_tab: (tab: TabId) -> (boolean, Error?),
     focus_pane: (pane: PaneId) -> (boolean, Error?),
     move_tab: (tab: TabId, window: WindowId, index: number) -> (boolean, Error?),
@@ -1311,8 +1317,8 @@ type Cx = {
     send_text_broadcast: (pane: PaneId, text: string) -> (boolean, Error?),
     -- Requires `terminal-read`: the command line that the shell edits at its prompt, as its cells show it, after its
     -- input's mark and before its output's (OSC 133), of no right prompt, its lines apart, without the spaces that end
-    -- it; "" of nothing typed; nil while a command runs, a program's own screen shows, or the shell marks no prompt ·
-    -- Since 1.4.
+    -- it; "" of nothing typed; nil while a command runs, a program's own screen shows, the shell marks no prompt, or a
+    -- program other than a shell is in the pane's foreground · Since 1.4.
     edited_line: (pane: PaneId) -> (string?, Error?),
     -- Requires `pty-write`: a command line run at the shell's prompt, pasted, bracketed as the program asks, and
     -- Return, of no confirmation, while the shell edits an empty command line, as `edited_line` tells it; refused,
@@ -1471,7 +1477,7 @@ type Plugin = {
 | `input-read` | Seeing the keys typed before they reach the program | Very high: a keylogger's power |
 | `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses, as `shell_commands`, `shell_command`, `command_at`, `command-started` and `command-ended` | High: a password typed by mistake ends up there |
 | `process-read` | Seeing the panes' processes: their command lines and working directories, a command's folder among them, the git branch of a folder, `git_branch`, and what their programs tell of their state, as an agent's and a session's status; hearing as a command that the shell marked starts and ends, `command-started` and `command-ended`, of no exit status · Since 1.4 | Medium: command lines can hold passwords |
-| `workspace-write` | Opening, closing and moving windows, tabs and panes, a closed tab kept and given back, tabs pinned and grouped, sessions made and switched, the typed input broadcast to a tab or a window, with `pty-write`, the keyboard's focus between them, a split's ratio, the panes equalized and swapped, the zoom, and the app's quit | High: it can end every program, start shells, or move the keys typed to another pane |
+| `workspace-write` | Opening, closing and moving windows, tabs and panes, a closed tab kept and given back, tabs pinned and grouped, sessions made and switched, the typed input broadcast to a tab or a window, with `pty-write`, the keyboard's focus between them, which waits for the user's pause while the user types or the input hides · Since 1.7.1, a split's ratio, the panes equalized and swapped, the zoom, and the app's quit | High: it can end every program, start shells, or move the keys typed to another pane |
 | `pane-view` | The panes' scroll and selection, the screen and the scrollback cleared, the font's size, the tabs' titles and colors, the tab bar's place, the inactive panes' fade and the focus that follows the mouse | Medium: a cleared scrollback is lost text, and a selection is what a copy takes |
 | `decorate` | Drawing over a pane: decorations and their labels, the gutter's marks, a search's matches and a held cursor | Medium: a drawing over the text can show what the terminal does not hold |
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held; the `click` event, a plain click on a pane's cell, and the `prompt-rows-menu` event, a context click on a block's pinned prompt rows · Since 1.4 | Low |

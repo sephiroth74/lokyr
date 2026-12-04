@@ -1044,6 +1044,7 @@ fn what_changes_the_app_waits_for_the_call_to_return() {
             Request::OpenWindow {
                 directory: None,
                 environment: Default::default(),
+                held: false,
             },
             Request::Quit,
             Request::FontSize(Some(20.0)),
@@ -1055,6 +1056,7 @@ fn what_changes_the_app_waits_for_the_call_to_return() {
                     args: Args::from([("n".to_owned(), Value::Number(2.0))]),
                 },
                 chain: Chain::default(),
+                plugin: "app".to_owned(),
             },
         ]
     );
@@ -1357,6 +1359,49 @@ fn a_plugin_s_writes_apply_in_their_order_as_its_call_returns() {
     assert_eq!(app.clipboard.1, ["one", "two"]);
     // The program read `a`, then `b`.
     assert!(text_once(&app, pane, "\nab").contains("ready\nab"));
+}
+
+#[test]
+fn a_command_line_runs_as_its_write_applies_where_the_shell_is_at_its_prompt_still() {
+    // A prompt's marks, A and B, of a shell that reads a line; and of a
+    // shell that forked a program since, which reads what comes.
+    let prompt = r"printf '\033]133;A\007$ \033]133;B\007'";
+    let mut app = App::default();
+    let shell = window(
+        &mut app,
+        &format!("{prompt}; read line; echo \"got $line\"; sleep 10"),
+    );
+    let at_prompt = app.workspace.active_pane(shell).unwrap();
+    let program = window(&mut app, &format!("{prompt}; cat; true"));
+    let behind = app.workspace.active_pane(program).unwrap();
+    text_once(&app, at_prompt, "$");
+    text_once(&app, behind, "$");
+    let start = Instant::now();
+    while app.workspace.pane(behind).unwrap().running().as_deref() != Some("cat") {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut plugins = Plugins::new();
+    plugins.add("runner", Box::new(Still)).unwrap();
+    // The writes of lines whose asks passed, as they apply.
+    let run = |pane: PaneId| {
+        Write::Asked(Asked::RunLine {
+            pane: host::PaneId(pane.get()),
+            line: "echo hi".to_owned(),
+        })
+    };
+    let mut out = Outbox::default();
+    apply(
+        vec![run(behind), run(at_prompt)],
+        &mut app.context(),
+        &mut out,
+        &mut plugins.entries[0].state,
+    );
+    // The shell read it; the program none, which reads a key typed after.
+    assert!(text_once(&app, at_prompt, "got echo hi").contains("got echo hi"));
+    app.workspace.pane(behind).unwrap().send_text("after\r");
+    let text = text_once(&app, behind, "after");
+    assert!(!text.contains("echo hi"), "{text:?}");
 }
 
 #[test]
@@ -5937,6 +5982,28 @@ fn a_paste_as_the_user_s_reaches_the_panes_that_the_window_broadcasts_to_of_one_
         .run("paster.paste", Args::new(), &mut app.context())
         .unwrap();
     assert!(plugins.take_requests().is_empty());
+    // As the user's paste, it is typing, the pause after which a plugin's
+    // popup waits for.
+    let tab = app.workspace.tab_of(a).unwrap();
+    let popup = Pane::spawn(
+        &Program::command("/bin/sh", ["-c", "sleep 30"]),
+        &Environment::default(),
+        &Settings::default(),
+        GRID,
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        || {},
+    );
+    let popup = app
+        .workspace
+        .open_plugin_popup(
+            tab,
+            popup,
+            crate::workspace::FloatingFrame::centered(0.5, 0.5),
+            Instant::now(),
+        )
+        .unwrap();
+    assert!(app.workspace.waits_for_keyboard(popup));
 }
 
 #[test]
@@ -6102,6 +6169,338 @@ fn a_popup_s_plugin_hears_it_close_of_its_command_s_status_and_one_of_no_pty_wri
     assert_eq!(refused.code, Code::MissingCapability);
     assert!(refused.message.contains("pty-write"), "{refused:?}");
     assert!(app.workspace.tab(tab).unwrap().floating().is_empty());
+}
+
+#[test]
+fn a_plugin_s_popup_that_waits_for_the_keyboard_takes_it_not_as_its_plugin_focuses_it() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let first = app.workspace.focused(window).unwrap().id();
+    let mut plugins = Plugins::new();
+    let manifest = Manifest::parse(
+        "[plugin]\nname = \"acme/popper\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\nworkspace-write = true\npty-write = true\n",
+    )
+    .unwrap();
+    let opened: Rc<RefCell<Option<host::PaneId>>> = Rc::default();
+    let opens = Rc::clone(&opened);
+    plugins
+        .add_declared(
+            manifest,
+            Box::new(Scripted {
+                activate: Box::new(|cx| {
+                    cx.register_command(command("popper.open"))?;
+                    cx.register_command(command("popper.focus"))
+                }),
+                on_command: Box::new(move |cx, name, _| {
+                    if name == "popper.open" {
+                        let popup = cx.open_popup(None, "lazygit", None, None, None)?;
+                        *opens.borrow_mut() = Some(popup);
+                    }
+                    // Of the same call, and of a later one.
+                    let popup = opens.borrow().unwrap();
+                    cx.focus_pane(popup)
+                }),
+                on_event: None,
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // As the user types, the popup shows of no keyboard, whatever its
+    // plugin asks.
+    app.workspace.typed(first);
+    plugins
+        .run("popper.open", Args::new(), &mut app.context())
+        .unwrap();
+    let popup = PaneId::of(opened.borrow().unwrap().0);
+    assert!(app.workspace.is_popup(popup));
+    assert_eq!(app.workspace.focused(window).unwrap().id(), first);
+    plugins
+        .run("popper.focus", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(app.workspace.focused(window).unwrap().id(), first);
+    assert!(app.workspace.waits_for_keyboard(popup));
+    // At the pause, it is ready, for the app to give the keyboard to.
+    let pause = Instant::now() + crate::workspace::POPUP_PAUSE;
+    assert_eq!(app.workspace.popups_ready(pause), [popup]);
+    // Once it took it, its plugin focuses it as any pane, the user typing
+    // no more, as a command ran since.
+    assert!(app.workspace.focus_pane(first));
+    app.workspace.commanded();
+    plugins
+        .run("popper.focus", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(app.workspace.focused(window).unwrap().id(), popup);
+}
+
+/// What a test's plugin does at its command's next run.
+type Act = Box<dyn FnOnce(&mut Cx<'_>) -> Result<(), Error>>;
+
+/// A plugin of the command `<namespace>.act`, which does the next of
+/// `acts` at each run.
+fn acting(namespace: &str, acts: &Rc<RefCell<Vec<Act>>>) -> Scripted {
+    let name = format!("{namespace}.act");
+    let acts = Rc::clone(acts);
+    Scripted {
+        activate: Box::new(move |cx| cx.register_command(command(&name))),
+        on_command: Box::new(move |cx, _, _| {
+            let act = acts.borrow_mut().remove(0);
+            act(cx)
+        }),
+        on_event: None,
+    }
+}
+
+/// The manifest of a third party's plugin `acme/<name>`, which writes the
+/// workspace.
+fn third_party(name: &str) -> Manifest {
+    Manifest::parse(&format!(
+        "[plugin]\nname = \"acme/{name}\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\nworkspace-write = true\npty-write = true\nglobal-hotkey = true\n"
+    ))
+    .unwrap()
+}
+
+/// Runs `act` as the command of the plugin of `namespace`, which `acts`
+/// feeds.
+fn act_as(
+    plugins: &mut Plugins,
+    app: &mut App,
+    (namespace, acts): (&str, &Rc<RefCell<Vec<Act>>>),
+    act: impl FnOnce(&mut Cx<'_>) -> Result<(), Error> + 'static,
+) {
+    acts.borrow_mut().push(Box::new(act));
+    plugins
+        .run(&format!("{namespace}.act"), Args::new(), &mut app.context())
+        .unwrap();
+}
+
+#[test]
+fn a_third_party_s_moves_of_the_keyboard_wait_while_the_user_types() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let tab = app.workspace.window(window).unwrap().active_tab();
+    let user = app.workspace.focused(window).unwrap().id();
+    let mut plugins = Plugins::new();
+    let acts: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &acts)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let mover = ("mover", &acts);
+    // Another tab and a pane beside the user's, as the user types not.
+    let made: Rc<RefCell<Vec<host::PaneId>>> = Rc::default();
+    let makes = Rc::clone(&made);
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        let (_, other) = cx.new_tab(window.into(), None)?;
+        let beside = cx.split(user.into(), host::Direction::Vertical, host::Side::Second)?;
+        makes.borrow_mut().extend([other, beside]);
+        Ok(())
+    });
+    let (other, beside) = {
+        let made = made.borrow();
+        (PaneId::of(made[0].0), PaneId::of(made[1].0))
+    };
+    let other_tab = app.workspace.tab_of(other).unwrap();
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.activate_tab(other_tab.into())?;
+        cx.activate_tab(tab.into())?;
+        cx.focus_pane(beside.into())?;
+        cx.focus_pane(user.into())
+    });
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    // As the user types, each move gives the keyboard back to the user's
+    // pane, its tab active, and the pane that it moved to waits.
+    app.workspace.typed(user);
+    let given_back = |app: &App, moved: PaneId| {
+        assert_eq!(app.workspace.active_pane(window), Some(user));
+        assert_eq!(
+            app.workspace.window(window).unwrap().active_tab(),
+            app.workspace.tab_of(user).unwrap()
+        );
+        assert!(app.workspace.waits_for_keyboard(moved), "{moved:?}");
+    };
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.activate_tab(other_tab.into())
+    });
+    given_back(&app, other);
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.focus_pane(beside.into())
+    });
+    given_back(&app, beside);
+    let opened: Rc<RefCell<Option<host::PaneId>>> = Rc::default();
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        *opens.borrow_mut() = Some(pane);
+        cx.activate_tab(tab)
+    });
+    let new_tab = PaneId::of(opened.borrow().unwrap().0);
+    given_back(&app, new_tab);
+    // A split leaves the keyboard where it was, as ever.
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.split(user.into(), host::Direction::Horizontal, host::Side::Second)
+            .map(|_| ())
+    });
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.pane_to_new_tab(beside.into(), window.into(), 1)
+    });
+    given_back(&app, beside);
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.tab_into_pane(other_tab.into(), user.into(), host::Edge::Right)
+    });
+    given_back(&app, other);
+    // A plugin's focus of a pane that waits gives it nothing either.
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.focus_pane(other.into())
+    });
+    given_back(&app, other);
+    // At the pause, they are ready, for the app to give the keyboard to.
+    let pause = Instant::now() + crate::workspace::POPUP_PAUSE;
+    let ready = app.workspace.popups_ready(pause);
+    for moved in [other, beside, new_tab] {
+        assert!(ready.contains(&moved), "{moved:?} of {ready:?}");
+    }
+}
+
+#[test]
+fn a_third_party_s_windows_and_sessions_wait_while_the_user_types() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let user = app.workspace.focused(window).unwrap().id();
+    let mut plugins = Plugins::new();
+    let acts: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &acts)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let mover = ("mover", &acts);
+    let made: Rc<RefCell<Option<host::TabId>>> = Rc::default();
+    let makes = Rc::clone(&made);
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        let (tab, _) = cx.new_tab(window.into(), None)?;
+        *makes.borrow_mut() = Some(tab);
+        cx.focus_pane(user.into())
+    });
+    let other_tab = crate::workspace::TabId::of(made.borrow().unwrap().0);
+    let first = app.workspace.active_session();
+    let work = app.workspace.add_session("work");
+    app.workspace.take_events();
+    plugins.take_requests();
+    app.workspace.typed(user);
+    // A tab out to a window of its own: the window leaves the focus to the
+    // user's as it shows, its pane waiting.
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.tab_to_new_window(other_tab.into())
+    });
+    let moved = app.workspace.tab(other_tab).unwrap();
+    let (opened, pane) = (moved.window(), moved.active_pane());
+    assert_ne!(opened, window);
+    assert!(app.workspace.waits_for_keyboard(pane));
+    assert!(app.workspace.takes_held_window(opened));
+    assert!(!app.workspace.takes_held_window(opened));
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    // A window that the plugin asks the app for, and a quick window, the
+    // app opens of the same.
+    act_as(&mut plugins, &mut app, mover, |cx| {
+        cx.open_window()?;
+        cx.open_quick_window(host::QuickPlace::default(), None)
+            .map(|_| ())
+    });
+    let asked = plugins.take_requests();
+    assert!(
+        asked
+            .iter()
+            .any(|request| matches!(request, Request::OpenWindow { held: true, .. })),
+        "{asked:?}"
+    );
+    assert!(
+        asked
+            .iter()
+            .any(|request| matches!(request, Request::OpenQuickWindow { held: true, .. })),
+        "{asked:?}"
+    );
+    // A switch and a new session wait for the pause, the user's session
+    // staying, the new one of no window kept until then.
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        cx.switch_session(work.into())
+    });
+    assert_eq!(app.workspace.active_session(), first);
+    let pause = Instant::now() + crate::workspace::POPUP_PAUSE;
+    assert_eq!(
+        app.workspace.session_ready(Instant::now()),
+        None,
+        "while the user types"
+    );
+    let made: Rc<RefCell<Option<host::SessionId>>> = Rc::default();
+    let makes = Rc::clone(&made);
+    act_as(&mut plugins, &mut app, mover, move |cx| {
+        *makes.borrow_mut() = Some(cx.new_session("new", Some("~"))?);
+        Ok(())
+    });
+    let new = crate::workspace::SessionId::of(made.borrow().unwrap().0);
+    assert_eq!(app.workspace.active_session(), first);
+    assert!(app.workspace.session(new).is_some());
+    assert!(
+        !plugins
+            .take_requests()
+            .iter()
+            .any(|request| matches!(request, Request::OpenSessionWindow { .. }))
+    );
+    assert_eq!(
+        app.workspace.session_ready(pause),
+        Some(crate::workspace::WaitingSession {
+            session: new,
+            first_window: true,
+            directory: Some("~".to_owned()),
+        })
+    );
+    assert_eq!(app.workspace.session_ready(pause), None);
+}
+
+#[test]
+fn a_third_party_s_moves_wait_while_the_input_hides_and_lokyr_s_own_move_at_once() {
+    let mut app = App::default();
+    let window = window(&mut app, "stty -echo; read line; sleep 30");
+    let user = app.workspace.focused(window).unwrap().id();
+    let start = Instant::now();
+    while !app.workspace.pane(user).unwrap().hides_input() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut plugins = Plugins::new();
+    let theirs: Rc<RefCell<Vec<Act>>> = Rc::default();
+    let ours: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &theirs)))
+        .unwrap();
+    plugins
+        .add("tabs", Box::new(acting("tabs", &ours)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // At a password's prompt, though the user types not, a third party's
+    // new tab waits.
+    let opened: Rc<RefCell<Vec<host::PaneId>>> = Rc::default();
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        opens.borrow_mut().push(pane);
+        cx.activate_tab(tab)
+    });
+    let waiting = PaneId::of(opened.borrow()[0].0);
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    assert!(app.workspace.waits_for_keyboard(waiting));
+    let later = Instant::now() + crate::workspace::POPUP_PAUSE * 4;
+    assert_eq!(app.workspace.popups_ready(later), []);
+    // One of Lokyr's own, as a key's command, opens it in front.
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("tabs", &ours), move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        opens.borrow_mut().push(pane);
+        cx.activate_tab(tab)
+    });
+    let ours = PaneId::of(opened.borrow()[1].0);
+    assert_eq!(app.workspace.active_pane(window), Some(ours));
+    assert!(!app.workspace.waits_for_keyboard(ours));
 }
 
 #[test]

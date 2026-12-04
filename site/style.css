@@ -421,6 +421,37 @@ body {
 .doc .callout-important { --callout: var(--pink); }
 .doc .callout-warning { --callout: #f2c46d; }
 .doc .callout-caution { --callout: #ff7a7a; }
+/* A page's one link that stands out, as the plugins' page's to the
+   registry: a card of the brand's colours, of the link alone, the whole
+   card its target. */
+.doc .link-card { margin: 28px 0; }
+.doc .link-card a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 24px;
+  border: 1px solid color-mix(in srgb, var(--violet) 45%, transparent);
+  border-radius: 12px;
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--violet) 18%, transparent),
+    color-mix(in srgb, var(--pink) 14%, transparent));
+  color: var(--fg);
+  font: 600 var(--t-l)/1.3 var(--display);
+  text-decoration: none;
+}
+.doc .link-card a::after {
+  content: "→" / "";
+  color: var(--pink);
+  transition: transform 0.15s ease;
+}
+.doc .link-card a:hover {
+  border-color: var(--violet);
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--violet) 26%, transparent),
+    color-mix(in srgb, var(--pink) 20%, transparent));
+}
+.doc .link-card a:hover::after { transform: translateX(3px); }
 
 /* Code, as the home page's terminal. */
 .doc code {

@@ -9,7 +9,7 @@ members = ["crates/*", "sleip/*", "plugins/*", "tools/*"]
 exclude = ["fuzz", "spikes", "tools/linux", "tools/bench"]
 
 [workspace.package]
-version = "1.7.0"
+version = "1.7.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -48,6 +48,8 @@ png = "0.18.1"
 rustc-demangle = "0.1.28"
 regex = "1.13.1"
 regex-automata = "0.4.18"
+# A pattern's syntax tree, of its literals, for the smart case.
+regex-syntax = { version = "0.8.12", default-features = false, features = ["std"] }
 # objc2 crates move together, with block2: keep their versions aligned. Each
 # member enables the classes and functions that it uses.
 accesskit = "0.25.2"

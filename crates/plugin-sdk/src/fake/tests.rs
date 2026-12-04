@@ -2761,3 +2761,18 @@ fn a_popup_opens_over_the_focused_window_s_tab_and_its_close_is_owed_of_its_stat
     host.command(&mut blank, "probe.go", Args::new()).unwrap();
     assert_eq!(host.popups().len(), 1);
 }
+
+#[test]
+fn a_smart_case_counts_a_regex_s_capital_letters_alone_as_the_app_s_host() {
+    // A regex's escapes and a class's name are no capital letters of its
+    // own.
+    for pattern in [r"error:\s+\S+", r"\d+\D", r"\w\W", r"\P{Greek}x", r"\pLx"] {
+        assert!(!has_capital(pattern, true), "{pattern}");
+    }
+    for pattern in ["Error", r"\SE", r"\P{Greek}X"] {
+        assert!(has_capital(pattern, true), "{pattern}");
+    }
+    // Text's every capital letter.
+    assert!(has_capital(r"\S", false));
+    assert!(!has_capital("error", false));
+}

@@ -756,8 +756,9 @@ pub enum Request {
     /// cells show it, if it edits one: after its input's mark and before
     /// its output's (OSC 133), on the primary screen, of no right prompt,
     /// its lines apart, without the spaces that end it; empty of nothing
-    /// typed. None while a command runs, a program's own screen shows, or
-    /// the shell marks no prompt.
+    /// typed. None while a command runs, a program's own screen shows, the
+    /// shell marks no prompt, or a program other than a shell is in the
+    /// pane's foreground, whose output may hold a prompt's marks of its own.
     EditedLine(PaneId),
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited
@@ -1029,8 +1030,14 @@ pub enum Request {
     /// its own, whether the tab's floating panes do, and closes as the
     /// command exits with 0 or an interrupt ends it, keeping its screen
     /// otherwise until a key; [`Event::PopupClosed`] tells its close to the
-    /// plugin alone. The popup's pane, of an id given at once, which the
-    /// call's later writes take.
+    /// plugin alone. Its header names the plugin first, as does the one of
+    /// the app's `pane.popup` that the plugin runs; while the user types,
+    /// composes or pastes, or the pane with the keyboard hides its input,
+    /// it takes the keyboard once the user pauses, or clicks it, and at
+    /// once of a key or a menu item that the user chose, but while the
+    /// input hides; [`Request::FocusPane`] gives it none meanwhile. The
+    /// popup's pane, of an id given at once, which the call's later writes
+    /// take.
     OpenPopup {
         /// The window, the one that has the focus for none.
         #[serde(default)]
@@ -1209,9 +1216,13 @@ pub enum Request {
         /// default.
         buttons: Vec<String>,
     },
-    /// Has a tab's window show it.
+    /// Has a tab's window show it. Of a plugin other than Lokyr's own, as
+    /// the user types into the window with the focus, or its pane hides
+    /// its input, the user's pane keeps the keyboard, and the tab shows as
+    /// the user pauses.
     ActivateTab(TabId),
-    /// Gives a pane its tab's keyboard.
+    /// Gives a pane its tab's keyboard; of a plugin other than Lokyr's own,
+    /// at the user's pause, as [`Request::ActivateTab`] tells.
     FocusPane(PaneId),
     /// Moves a tab to `index` of a window's tabs, its own or another's, or
     /// to their end past them.

@@ -6,6 +6,8 @@
 //! floating pane of a command that a binding names, which closes as the
 //! command ends.
 
+use std::time::Instant;
+
 use lokyr_kernel::commands::{Args, Code, Error, Value};
 use lokyr_kernel::workspace::{FloatingFrame, Pane, PaneId};
 use lokyr_platform_core::{
@@ -196,7 +198,7 @@ impl<B: Backend> App<B> {
     /// focused one, in the room's middle, each one more down and right of
     /// the one before.
     pub(super) fn new_floating_pane(&mut self, platform: &mut dyn Platform) {
-        self.float_new(platform, None, None, false, |count| {
+        self.float_new(platform, None, None, None, |count| {
             let offset = CASCADE * (count % 5) as f64;
             let start = (1.0 - NEW_SHARE) / 2.0 + offset - CASCADE * 2.0;
             FloatingFrame::new(start, start, NEW_SHARE, NEW_SHARE)
@@ -206,7 +208,9 @@ impl<B: Backend> App<B> {
     /// Opens a popup over the active tab of the window that acts, or has
     /// the focus, as `args` say: its `command`, which the login shell runs,
     /// in its `folder`, the focused pane's of none, in the room's middle of
-    /// its `width` and `height`, shares of the room.
+    /// its `width` and `height`, shares of the room. Of a plugin's run, a
+    /// plugin's popup, of its name and the keyboard as the user pauses, as
+    /// one that it opens of its own.
     pub(super) fn open_popup(
         &mut self,
         platform: &mut dyn Platform,
@@ -250,22 +254,29 @@ impl<B: Backend> App<B> {
         })
         .map_err(|message| Error::new(Code::Failed, message))?;
         let program = spawn::popup_program(self.popup_shell.as_deref(), &command);
-        self.float_new(platform, Some(&program), folder.as_deref(), true, |_| {
-            FloatingFrame::centered(width, height)
-        });
+        let opener = self.asked_by.clone();
+        self.float_new(
+            platform,
+            Some(&program),
+            folder.as_deref(),
+            Some(opener),
+            |_| FloatingFrame::centered(width, height),
+        );
         Ok(())
     }
 
-    /// Floats a new pane, a popup or not, over the active tab of the window
-    /// that acts, or has the focus, of `program`, the app's for none, in
-    /// `folder`, the focused pane's for none, in the frame that `frame`
-    /// gives of how many floating panes the tab has; whether it opened.
+    /// Floats a new pane, a popup of `popup`'s or not, over the active tab
+    /// of the window that acts, or has the focus, of `program`, the app's
+    /// for none, in `folder`, the focused pane's for none, in the frame
+    /// that `frame` gives of how many floating panes the tab has; whether
+    /// it opened. A popup of a plugin, as `popup` names it, is that
+    /// plugin's, which takes the keyboard as the user pauses.
     fn float_new(
         &mut self,
         platform: &mut dyn Platform,
         program: Option<&Program>,
         folder: Option<&str>,
-        popup: bool,
+        popup: Option<Option<String>>,
         frame: impl FnOnce(usize) -> FloatingFrame,
     ) -> bool {
         let Some(window) = self.acting.or_else(|| platform.focused_window()) else {
@@ -297,20 +308,27 @@ impl<B: Backend> App<B> {
             waker: platform.waker(),
             wakes: &mut self.pane_wakes,
         };
-        let pane = lokyr_kernel::plugins::Panes::spawn(
+        let mut pane = lokyr_kernel::plugins::Panes::spawn(
             &mut panes,
             PaneId::new(),
             near.and_then(|near| self.workspace.pane(near)),
             folder,
         );
         let frame = frame(count);
-        let opened = if popup {
-            self.workspace.open_popup(tab, pane, frame)
-        } else {
-            self.workspace.float_pane(tab, pane, frame)
+        let opened = match popup {
+            Some(Some(plugin)) => {
+                pane.set_opener(&plugin);
+                self.workspace
+                    .open_plugin_popup(tab, pane, frame, Instant::now())
+            }
+            Some(None) => self.workspace.open_popup(tab, pane, frame),
+            None => self.workspace.float_pane(tab, pane, frame),
         };
-        if opened.is_some() {
-            self.keyboard_moved_in(platform, window);
+        if let Some(opened) = opened {
+            if self.workspace.focused(shown).map(Pane::id) == Some(opened) {
+                self.keyboard_moved_in(platform, window);
+            }
+            self.arm_popup_timer(platform);
             platform.request_frame(window);
         }
         opened.is_some()

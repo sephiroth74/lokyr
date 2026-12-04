@@ -1346,7 +1346,7 @@ Whether the Dock's icon bounces once when the bell of a window without the focus
 
 <sub>Platforms: macOS</sub>
 
-Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where the tab bar is in the titlebar, or a single tab's title takes its place, the shown tab shows the bell's mark instead.
+Whether a window without the focus whose bell rang shows 🔔 before its title, until it takes the focus. Where a single tab's title takes its place, that title shows the bell's mark instead. A tab bar's tabs show their own bells whatever this key says: the tab that rang alone, the shown tab too while the window has not the focus · Since 1.7.1.
 
 | Values | Default |
 |---|---|
@@ -1739,7 +1739,7 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
 - A click that a binding takes, a single one in the window that has the focus, runs its command before the selection, the menu of a Control click and the program; a command that takes the arguments `column` and `row` gets the cell under the pointer: its column, from `0` at the left, and the number of its row, which stays that row's as output scrolls it into the scrollback and the view scrolls, as the window showed it.
-- The menus show each command's keys: of its bindings of one key, without arguments and without `when`, the first whose key no later binding takes. A menu's item takes its key before the program; a dimmed item, as Copy without a selection, takes none, and the key goes on to the bindings. A command that needs an argument, as `pane.send-text`, has no item.
+- The menus show each command's keys: of its bindings of one key, without arguments and without `when`, whose key no later binding takes, your last, or else the defaults' first, so that a command that you bind to other keys shows yours, while its default runs it still · Since 1.7.1. A menu's item takes its key before the program; a dimmed item, as Copy without a selection, takes none, and the key goes on to the bindings. A command that needs an argument, as `pane.send-text`, has no item.
 - A binding of yours of a command that does not exist reads, takes its keys, and tells it in the log when you press them, as a plugin's commands come once the plugin starts.
 
 Commands without keys of their own, for your bindings:
@@ -1913,7 +1913,7 @@ Whether case counts in the pattern.
 |---|---|
 | `smart`, `sensitive`, `insensitive` | `smart` |
 
-- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone.
+- `smart` counts case only where the pattern has a capital letter, as the find bar does: `error` matches `Error` and `ERROR`, `Error` matches `Error` alone. The letter of an escape, such as `\S`, `\D`, `\W` or `\p{Lu}`, is none: `error:\s+\S+` matches `Error: lost` too.
 
 ### `enabled`
 
@@ -2351,7 +2351,7 @@ Whether case counts while the case toggle is off, of the find bar and of Find in
 |---|---|
 | `smart`, `insensitive` | `smart` |
 
-- `smart` counts case of a text of a capital letter, and not otherwise: `error` finds `Error`, and `Error` does not find `error`; `insensitive` never counts it.
+- `smart` counts case of a text of a capital letter, and not otherwise: `error` finds `Error`, and `Error` does not find `error`; `insensitive` never counts it. In a regular expression, the letter of an escape, such as `\S`, `\D`, `\W` or `\p{Lu}`, is none.
 - The toggles, of case, whole words and regular expressions, of the syntax of Rust's `regex`, keep their states from one search to the next, as Lokyr keeps them, Find in All Tabs' too; a text that is no valid regular expression tells so in the bar, and finds nothing.
 - It applies at the next search, as you save the file.
 
@@ -2503,7 +2503,7 @@ While a block's command runs and the pane shows its newest output, whether the b
 |---|---|
 | `auto`, `always`, `never` | `auto` |
 
-- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one, such as a pager, `less` or `git log`, so that what it shows there stays in sight.
+- `auto` keeps them as the command's output scrolls past its prompt, such as a build's, and hides them once the program draws at the top of the screen, such as `watch` or a remote shell after `clear`, or reads your keys one by one while its page reaches the top, such as a pager, `less` or `git log`, so that what it shows there stays in sight. A shell started inside the command, such as after `ssh`, keeps them while you type at its prompt.
 - `always` keeps them over what the program draws at the top of the screen too.
 - `never` hides them while the command runs, until it ends or you scroll back into its output.
 - It applies at once, as you save the file.
