@@ -4547,7 +4547,7 @@ impl<B: Backend> App<B> {
             );
             self.report(
                 platform,
-                Diagnostic::new(Code::Unavailable, text, About::Other),
+                Diagnostic::new(Code::Unavailable, text, About::Other).of_plugin(plugin),
             );
         }
         // The plugins that faulted start again after a while, which the
@@ -4580,7 +4580,10 @@ impl<B: Backend> App<B> {
                 "plugin-stopped",
                 &[("name", Arg::Text(&plugin)), ("fault", Arg::Text(&fault))],
             );
-            self.report(platform, Diagnostic::new(Code::Fault, text, About::Other));
+            self.report(
+                platform,
+                Diagnostic::new(Code::Fault, text, About::Other).of_plugin(plugin),
+            );
         }
         // A plugin that started following the panes' views, which heard
         // none of them, hears each at the windows' next frames.

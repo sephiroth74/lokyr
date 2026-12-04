@@ -285,7 +285,7 @@ cx.notify(cx.message("snap-copied") or "Snap copied to clipboard", "success")
 
 ## When something goes wrong
 
-- **The plugin does not load**: Lokyr tells why in a notice, as a manifest that does not read, an API that it lacks, or a capability that it refuses. `sleip check` tells the same of the folder.
+- **The plugin does not load**: Lokyr tells why in a notice, as a manifest that does not read, an API that it lacks, or a capability that it refuses. `sleip check` tells the same of the folder. The notice is titled with the plugin's name, and when the same notice comes again, it shows once with how many times it came. · not released yet
 - **A call fails**: its second answer is the message, its third the code, whose hundreds tell the kind: 1xx a wrong call, 2xx a failure, 3xx a capability missing, 4xx a fault.
 - **A callback errs**: Lokyr tells it in a notice, of the source's line, and the plugin goes on, its call's writes dropped.
 - **A plugin faults**, past its deadline or its memory: Lokyr stops it and starts it again after a while; three faults within a minute turn it off until Lokyr starts again or its section turns it on.

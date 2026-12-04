@@ -19,6 +19,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A command that you bind to other keys in `[keys]` shows your keys in the menus, the command palette and the quick tips, rather than its default keys, which still run it.
 - A bell in a tab in the background no longer marks the tab you're on as well, with the tab bar in the titlebar or in a sidebar: only the tab that rang shows the bell, the tab you're on too when it rings while its window is in the background.
 - A prompt or a program that sends another terminal's numbered command of OSC 9, such as the folder that some prompts send as `OSC 9;9`, no longer shows it as a notification: Lokyr takes that folder for new tabs and splits, as it takes OSC 7's, and ignores the other commands.
+- A plugin that doesn't load, runs without a capability it asks for, or stops shows a notice titled with its name, rather than "A command failed" or "A plugin stopped". The same notice coming again shows once, with how many times it came, rather than one notice after another, and a burst of different failures leaves the latest eight.
 
 ## [1.7.0] - 2026-12-02
 
