@@ -1075,6 +1075,17 @@ fn the_edited_command_line_is_a_shell_s_in_front_alone() {
     });
     assert_eq!(program.edited_command_line(), None);
     assert!(runs(&program).is_err());
+    // A program that the shell forked, as a script's `ssh` is, the shell
+    // waiting for it in the same group: none either.
+    let forked = pane(&format!("{prompt}; cat; true"));
+    running_until(&forked, Some("cat"));
+    until(&forked, &|pane| {
+        pane.select_all();
+        pane.selection_text().is_some_and(|text| text.contains('$'))
+    });
+    assert!(!forked.shell_in_front());
+    assert_eq!(forked.edited_command_line(), None);
+    assert!(runs(&forked).is_err());
 }
 
 #[test]

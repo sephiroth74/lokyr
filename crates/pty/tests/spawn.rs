@@ -575,6 +575,27 @@ fn the_programs_in_the_foreground_go_by_their_links_and_their_scripts_names() {
 }
 
 #[test]
+fn each_process_of_the_foreground_has_its_own_names() {
+    // A shell that waits for the program that it forked, both in the
+    // terminal's foreground's group: two processes, each of its names.
+    let sh = Program::command("/bin/sh", ["-c", "cat; true"]);
+    let pty = spawn(&Options::new(sh, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        let named = pty.foreground_process_names();
+        if named.len() == 2 {
+            assert!(named[0].iter().any(|name| name == "sh"), "{named:?}");
+            assert_eq!(named[1], ["cat"], "{named:?}");
+            assert!(pty.foreground_names().contains(&"cat".to_owned()));
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{named:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
 fn the_program_in_the_foreground_has_its_directory() {
     // The shell, and then, after a line, a job of its own group, in
     // another directory.

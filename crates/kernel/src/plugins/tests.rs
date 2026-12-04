@@ -1360,6 +1360,49 @@ fn a_plugin_s_writes_apply_in_their_order_as_its_call_returns() {
 }
 
 #[test]
+fn a_command_line_runs_as_its_write_applies_where_the_shell_is_at_its_prompt_still() {
+    // A prompt's marks, A and B, of a shell that reads a line; and of a
+    // shell that forked a program since, which reads what comes.
+    let prompt = r"printf '\033]133;A\007$ \033]133;B\007'";
+    let mut app = App::default();
+    let shell = window(
+        &mut app,
+        &format!("{prompt}; read line; echo \"got $line\"; sleep 10"),
+    );
+    let at_prompt = app.workspace.active_pane(shell).unwrap();
+    let program = window(&mut app, &format!("{prompt}; cat; true"));
+    let behind = app.workspace.active_pane(program).unwrap();
+    text_once(&app, at_prompt, "$");
+    text_once(&app, behind, "$");
+    let start = Instant::now();
+    while app.workspace.pane(behind).unwrap().running().as_deref() != Some("cat") {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut plugins = Plugins::new();
+    plugins.add("runner", Box::new(Still)).unwrap();
+    // The writes of lines whose asks passed, as they apply.
+    let run = |pane: PaneId| {
+        Write::Asked(Asked::RunLine {
+            pane: host::PaneId(pane.get()),
+            line: "echo hi".to_owned(),
+        })
+    };
+    let mut out = Outbox::default();
+    apply(
+        vec![run(behind), run(at_prompt)],
+        &mut app.context(),
+        &mut out,
+        &mut plugins.entries[0].state,
+    );
+    // The shell read it; the program none, which reads a key typed after.
+    assert!(text_once(&app, at_prompt, "got echo hi").contains("got echo hi"));
+    app.workspace.pane(behind).unwrap().send_text("after\r");
+    let text = text_once(&app, behind, "after");
+    assert!(!text.contains("echo hi"), "{text:?}");
+}
+
+#[test]
 fn a_call_that_writes_tells_it_and_one_that_reads_does_not() {
     let mut app = App::default();
     let window = window(&mut app, "sleep 10");

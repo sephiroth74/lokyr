@@ -531,6 +531,12 @@ impl Session {
         self.pty.foreground_names()
     }
 
+    /// The names that each process of the terminal's foreground's group
+    /// goes by, as [`Pty::foreground_process_names`] gives them.
+    pub fn foreground_process_names(&self) -> Vec<Vec<String>> {
+        self.pty.foreground_process_names()
+    }
+
     /// The working directory of the program in the terminal's foreground,
     /// as [`Pty::foreground_directory`] gives it.
     pub fn foreground_directory(&self) -> Option<std::path::PathBuf> {
