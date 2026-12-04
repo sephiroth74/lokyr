@@ -27,6 +27,7 @@ mod pane;
 mod sessions;
 #[cfg(test)]
 mod tests;
+mod waiting;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,7 +41,7 @@ use lokyr_vt_core::terminal::{self, ClipboardTarget, StatusState, Terminal};
 
 pub use agent::{Agent, AgentSettings, Hooked};
 use agent::{HOOKED, Told};
-pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE, POPUP_PAUSE};
+pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::TriggerMatch;
@@ -49,6 +50,7 @@ pub use pane::{
     TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
+pub use waiting::{POPUP_PAUSE, WaitingSession};
 
 /// The last id that the process gave, to a window, a tab or a pane.
 static LAST_ID: AtomicU64 = AtomicU64::new(0);
@@ -600,10 +602,18 @@ pub struct Workspace {
     /// Whether the user ran a command, of a key, a menu or a click, since
     /// the last key typed.
     commanded: bool,
-    /// The plugins' popups that wait for the keyboard, as the user typed.
-    waiting_popups: Vec<PaneId>,
-    /// How many times the popups that wait looked again, of no pause to
-    /// wait for, since the last opened, which spaces their looks out.
+    /// The panes that wait for the keyboard, the plugins' popups and the
+    /// panes that a plugin moved it to, as the user typed.
+    waiting_keyboard: Vec<PaneId>,
+    /// The session that a plugin switched to or made as the user typed,
+    /// which shows at the pause.
+    waiting_session: Option<WaitingSession>,
+    /// The windows that a plugin opened as the user typed, which leave the
+    /// focus to the window that has it as they show.
+    held_windows: Vec<WindowId>,
+    /// How many times what waits for the keyboard looked again, of no
+    /// pause to wait for, since the last began to wait, which spaces their
+    /// looks out.
     popups_looked: u32,
 }
 
@@ -2550,8 +2560,8 @@ impl Workspace {
         let Some(&tab_id) = self.tab_of.get(&pane) else {
             return false;
         };
-        // A popup that waited for the keyboard has it.
-        self.waiting_popups.retain(|&waiting| waiting != pane);
+        // A pane that waited for the keyboard has it.
+        self.waiting_keyboard.retain(|&waiting| waiting != pane);
         let Some(tab) = self.tabs.get_mut(&tab_id) else {
             return false;
         };

@@ -120,6 +120,10 @@ pub enum Request {
         directory: Option<String>,
         /// Its pane's environment variables.
         environment: host::Variables,
+        /// Whether it leaves the focus to the window that has it, its pane
+        /// waiting for the keyboard, as a plugin other than Lokyr's own
+        /// asked for it while the user typed.
+        held: bool,
     },
     /// Open the first window of the session `session`, which a plugin made,
     /// as [`Request::OpenWindow`] opens one, in that session, which shows:
@@ -139,6 +143,9 @@ pub enum Request {
         place: host::QuickPlace,
         /// The folder of its pane.
         directory: Option<String>,
+        /// Whether it leaves the focus to the window that has it, as a
+        /// [`Request::OpenWindow`]'s may.
+        held: bool,
     },
     /// Show the quick window `window` at `place`, or hide it, of `None`.
     ShowQuickWindow {
@@ -2942,6 +2949,16 @@ impl Plugins {
         self.entries.iter().map(|entry| entry.state.name.as_str())
     }
 
+    /// Whether the plugin `name` is there and is not one of Lokyr's own,
+    /// whose moves of the keyboard wait while the user types, as a call's
+    /// writes do.
+    pub fn is_third_party(&self, name: &str) -> bool {
+        self.entries
+            .iter()
+            .find(|entry| entry.state.name == name)
+            .is_some_and(|entry| !is_lokyrs_own(&entry.state))
+    }
+
     /// The manifest of the plugin `name`, if it was added with one.
     pub fn manifest(&self, name: &str) -> Option<&Manifest> {
         self.entries
@@ -5079,12 +5096,24 @@ fn settle_replaced(state: &mut State, workspace: &Workspace) {
 /// Applies a call's `writes`, of the plugin of `state`, to the kernel's
 /// state, in their order: the writes to a pane that closed since do
 /// nothing; a paste that asks the user first becomes a request of the
-/// app's; an event emitted waits for the next delivery.
+/// app's; an event emitted waits for the next delivery. A plugin other
+/// than Lokyr's own moves not the keyboard that the user types into, as
+/// [`held_keyboard`] tells: the user's pane keeps it, and the pane that
+/// the call moved it to, or the window that the call opened, waits for
+/// the pause; a session that it switched to or made shows at the pause.
 fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state: &mut State) {
     let plugin = state.name.as_str();
     out.written |= writes
         .iter()
         .any(|write| !matches!(write, Write::Render(_)));
+    let held = held_keyboard(context, state);
+    let windows: BTreeSet<WindowId> = held.map_or_else(BTreeSet::new, |_| {
+        context
+            .workspace
+            .windows()
+            .map(crate::workspace::Window::id)
+            .collect()
+    });
     let requests = &mut out.requests;
     for write in writes {
         let pane = |pane: host::PaneId| context.workspace.pane(PaneId::of(pane.0));
@@ -5126,6 +5155,30 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             }
             // The session, active as it is made, then its first window,
             // which the app opens in it.
+            // While the user types, the session waits for the pause, its
+            // first window with it.
+            Write::NewSession {
+                id,
+                name,
+                directory,
+            } if held.is_some() => {
+                if context
+                    .workspace
+                    .new_waiting_session_as(id, &name)
+                    .is_some()
+                {
+                    let folder = directory.as_deref().map(host::home_expanded);
+                    context.workspace.set_session_folder(id, folder);
+                    context
+                        .workspace
+                        .wait_for_session(crate::workspace::WaitingSession {
+                            session: id,
+                            first_window: true,
+                            directory,
+                        });
+                }
+                continue;
+            }
             Write::NewSession {
                 id,
                 name,
@@ -5551,7 +5604,20 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 context.workspace.ungroup(GroupId::of(group.0));
             }
             Asked::SwitchSession(session) => {
-                context.workspace.switch_session(SessionId::of(session.0));
+                let session = SessionId::of(session.0);
+                if held.is_none() {
+                    context.workspace.switch_session(session);
+                } else if context.workspace.session(session).is_some()
+                    && context.workspace.active_session() != session
+                {
+                    context
+                        .workspace
+                        .wait_for_session(crate::workspace::WaitingSession {
+                            session,
+                            first_window: false,
+                            directory: None,
+                        });
+                }
             }
             Asked::ActivateTab(tab) => {
                 context.workspace.activate_tab(TabId::of(tab.0));
@@ -5646,6 +5712,52 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             // The host queues writes alone.
             _ => {}
         }
+    }
+    if let Some((window, pane)) = held {
+        give_keyboard_back(context.workspace, (window, pane), &windows);
+    }
+}
+
+/// The window with the focus and its pane with the keyboard, while the
+/// user types into it, or it hides its input, as at a password's prompt,
+/// as [`Workspace::keyboard_held`] tells, of a call of a plugin other than
+/// Lokyr's own; none otherwise, as Lokyr's own act of the user's keys.
+fn held_keyboard(context: &Context<'_>, state: &State) -> Option<(WindowId, PaneId)> {
+    if is_lokyrs_own(state) {
+        return None;
+    }
+    let window = context.focused?;
+    let pane = context.workspace.active_pane(window)?;
+    context
+        .workspace
+        .keyboard_held(window, Instant::now())
+        .then_some((window, pane))
+}
+
+/// Gives the keyboard of `window` back to `pane`, the user's, which a
+/// call held, and holds the windows that the call opened, of none of
+/// `windows`, which leave the focus to the user's as they show, but one
+/// that took the user's pane.
+fn give_keyboard_back(
+    workspace: &mut Workspace,
+    (window, pane): (WindowId, PaneId),
+    windows: &BTreeSet<WindowId>,
+) {
+    workspace.give_keyboard_back(window, pane);
+    let user = workspace
+        .tab_of(pane)
+        .and_then(|tab| workspace.tab(tab))
+        .map(crate::workspace::Tab::window);
+    let opened: Vec<WindowId> = workspace
+        .windows()
+        .map(crate::workspace::Window::id)
+        .filter(|id| !windows.contains(id) && Some(*id) != user)
+        .collect();
+    for opened in opened {
+        if let Some(moved) = workspace.active_pane(opened) {
+            workspace.begin_waiting_for_keyboard(moved);
+        }
+        workspace.hold_window(opened);
     }
 }
 
@@ -7685,10 +7797,12 @@ impl Host<'_, '_> {
                     .quick_windows
                     .retain(|&kept| workspace.window(kept).is_some());
                 self.state.quick_windows.push(window);
+                let held = held_keyboard(self.context, self.state).is_some();
                 self.out.requests.push(Request::OpenQuickWindow {
                     window,
                     place,
                     directory,
+                    held,
                 });
                 return Ok(Response::Window(Some(window.into())));
             }
@@ -7730,6 +7844,7 @@ impl Host<'_, '_> {
                 Request::OpenWindow {
                     directory,
                     environment,
+                    held: held_keyboard(self.context, self.state).is_some(),
                 }
             }
             Asked::PreviewTheme(name) => {

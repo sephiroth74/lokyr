@@ -33,19 +33,74 @@ pub(super) enum SessionAsk {
 
 impl<B: Backend> App<B> {
     /// Makes a session of no name, switches to it, the windows of the one
-    /// before hidden, and opens its first window.
+    /// before hidden, and opens its first window; at the pause, of a
+    /// plugin's command as the user types.
     pub(super) fn new_session(&mut self, platform: &mut dyn Platform) {
+        if self.held_run {
+            let made = self.workspace.new_waiting_session_as(SessionId::new(), "");
+            if let Some(session) = made {
+                self.wait_for_session(platform, session, true);
+            }
+            return;
+        }
         if self.workspace.new_session("").is_none() {
             return;
         }
         self.open_window(platform);
     }
 
-    /// Switches to the session used before the active one, if there is one.
+    /// Switches to the session used before the active one, if there is one;
+    /// at the pause, of a plugin's command as the user types.
     pub(super) fn switch_to_last_session(&mut self, platform: &mut dyn Platform) {
+        if self.held_run {
+            if let Some(last) = self.workspace.last_session() {
+                self.wait_for_session(platform, last, false);
+            }
+            return;
+        }
         if self.workspace.switch_to_last_session() {
             self.settle_sessions(platform);
         }
+    }
+
+    /// Notes that `session` shows at the pause, as a plugin's command made
+    /// it, of its `first_window` to open then, or switched to it while the
+    /// user typed.
+    fn wait_for_session(
+        &mut self,
+        platform: &mut dyn Platform,
+        session: SessionId,
+        first_window: bool,
+    ) {
+        self.workspace.wait_for_session(workspace::WaitingSession {
+            session,
+            first_window,
+            directory: None,
+        });
+        self.arm_popup_timer(platform);
+    }
+
+    /// Shows `waiting`, a session that a plugin switched to or made as the
+    /// user typed, now that the user paused, its first window opening of
+    /// one that the plugin made.
+    pub(super) fn show_waiting_session(
+        &mut self,
+        platform: &mut dyn Platform,
+        waiting: &workspace::WaitingSession,
+    ) {
+        if !self.workspace.switch_session(waiting.session) {
+            return;
+        }
+        if waiting.first_window {
+            self.workspace.set_session_waiting(waiting.session, false);
+            let program = self.program.clone();
+            let folder = waiting
+                .directory
+                .as_deref()
+                .and_then(super::spawn::folder_of);
+            self.open_window_running(platform, &program, None, folder);
+        }
+        self.settle_sessions(platform);
     }
 
     /// Switches to the session of `args`' `name`, the one used last of
@@ -73,6 +128,12 @@ impl<B: Backend> App<B> {
                 format!("there is no session `{name}`"),
             ));
         };
+        if self.held_run {
+            if self.workspace.active_session() != session {
+                self.wait_for_session(platform, session, false);
+            }
+            return Ok(());
+        }
         self.workspace.switch_session(session);
         self.settle_sessions(platform);
         Ok(())

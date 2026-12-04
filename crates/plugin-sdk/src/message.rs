@@ -1216,9 +1216,13 @@ pub enum Request {
         /// default.
         buttons: Vec<String>,
     },
-    /// Has a tab's window show it.
+    /// Has a tab's window show it. Of a plugin other than Lokyr's own, as
+    /// the user types into the window with the focus, or its pane hides
+    /// its input, the user's pane keeps the keyboard, and the tab shows as
+    /// the user pauses.
     ActivateTab(TabId),
-    /// Gives a pane its tab's keyboard.
+    /// Gives a pane its tab's keyboard; of a plugin other than Lokyr's own,
+    /// at the user's pause, as [`Request::ActivateTab`] tells.
     FocusPane(PaneId),
     /// Moves a tab to `index` of a window's tabs, its own or another's, or
     /// to their end past them.
