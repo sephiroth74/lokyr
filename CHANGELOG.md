@@ -22,7 +22,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Triggers no longer slow your programs' output down with a long scrollback, such as `[scrollback] limit` at 1 GiB, nor each frame while many of their highlights show.
 - A trigger no longer highlights or marks a line longer than your scrollback keeps at a row in its middle, once the line's start has scrolled out: such a line isn't matched.
 - Saving the triggers from the settings window no longer drops the ones that Lokyr refused, such as one whose pattern doesn't compile, when your config writes them inline, as `triggers = { … }`.
-- A plugin that doesn't load, runs without a capability it asks for, or stops shows a notice titled with its name, rather than "A command failed" or "A plugin stopped". The same notice coming again shows once, with how many times it came, rather than one notice after another, and a burst of different failures leaves the latest eight.
+- A plugin that doesn't load, runs without a capability it asks for, or stops shows a notice titled with its name, rather than "A command failed" or "A plugin stopped". The same failure coming again shows once, with how many times it came, rather than one notice after another, and stays in place while the pointer rests on it; a burst of different failures leaves the latest eight.
 
 ## [1.7.0] - 2026-12-02
 

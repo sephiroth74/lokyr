@@ -161,6 +161,15 @@ impl Notice {
             Self::Plugin { notice, .. } => &notice.text,
         }
     }
+    /// Whether it tells what `other` tells: of a diagnostic the same
+    /// whichever times each came, so that a repeat is the notice that
+    /// shows, of a new count.
+    pub fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Diagnostic(one), Self::Diagnostic(other)) => one.same(other),
+            _ => self == other,
+        }
+    }
 }
 
 /// The sink of the diagnostics, which keeps those that the notices show,
@@ -175,9 +184,10 @@ pub struct Diagnostics {
 impl Diagnostics {
     /// Tells `diagnostic`: the log's line, and, where a notice shows it,
     /// the notice, in place of the one about the same, or of the same
-    /// diagnostic, which it counts one time more; of the failures of no
-    /// subject, the latest [`MOST_FAILURES`] alone. Whether the notices
-    /// changed.
+    /// diagnostic, which a failure of no subject counts one time more, as
+    /// a subject's is its state checked again, not something that happened
+    /// again; of the failures of no subject, the latest [`MOST_FAILURES`]
+    /// alone. Whether the notices changed.
     pub fn report(&mut self, mut diagnostic: Diagnostic) -> bool {
         eprintln!("{}", diagnostic.log_line());
         if !diagnostic.noticed() {
@@ -188,7 +198,9 @@ impl Diagnostics {
                 .diagnostic()
                 .is_some_and(|shown| shown.same(&diagnostic))
         });
-        if let Some(Notice::Diagnostic(same)) = same.map(|at| self.notices.remove(at)) {
+        if let Some(Notice::Diagnostic(same)) = same.map(|at| self.notices.remove(at))
+            && diagnostic.about == About::Other
+        {
             diagnostic.times = same.times.saturating_add(1);
         }
         if diagnostic.about != About::Other {
@@ -364,10 +376,20 @@ mod tests {
         assert!(sink.report(failed.clone().of_plugin("acme/two")));
         assert!(sink.report(Diagnostic::new(Code::Fault, "it failed", About::Other)));
         assert_eq!(sink.notices.len(), 5);
-        // The config's again, of its count too, taking its old one's place.
+        // The config's again, as a save of the same error checks it again,
+        // taking its old one's place of no count: nothing happened again.
+        assert!(sink.report(config.clone()));
         assert!(sink.report(config));
         assert_eq!(sink.notices.len(), 5);
-        assert_eq!(sink.shown_diagnostic().unwrap().times, 2);
+        assert_eq!(sink.shown_diagnostic().unwrap().times, 1);
+        // A repeat is the same notice, whichever times each came.
+        let once = Notice::Diagnostic(failed.clone());
+        let again = Notice::Diagnostic(Diagnostic {
+            times: 3,
+            ..failed.clone()
+        });
+        assert!(once.same(&again) && once != again);
+        assert!(!once.same(&Notice::Diagnostic(failed.clone().of_plugin("acme/one"))));
         // A burst of failures of their own: the latest eight, the config's
         // kept.
         for at in 0..20 {
