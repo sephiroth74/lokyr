@@ -575,6 +575,38 @@ fn a_plugin_that_starts_off_runs_only_as_its_section_turns_it_on() {
 }
 
 #[test]
+fn a_config_without_plugins_turns_every_plugin_off_whatever_its_manifest_says() {
+    let mut app = App::default();
+    let read = Rc::default();
+    let mut plugins = greeter(&read);
+    plugins
+        .add_registered(Registration {
+            manifest: TOGGLED,
+            make: make_starts_off,
+        })
+        .unwrap();
+    assert!(plugins.enabled_by_default("greeter"));
+    assert!(plugins.enabled_by_default("toggled"));
+    assert!(Config::without_plugins().plugins.is_all_off());
+    assert!(!config("").plugins.is_all_off());
+    // Off, both, of their manifests' defaults on.
+    let off = Config::without_plugins();
+    assert!(plugins.configure(&off.plugins).is_empty());
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    for name in ["acme/greeter", "acme/toggled"] {
+        assert_eq!(plugins.status(name), Some(Status::Off), "{name}");
+    }
+    assert!(app.registry.get("toggled.go").is_none());
+    // A file's config turns them on again, as their manifests have it.
+    assert!(plugins.configure(&config("").plugins).is_empty());
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    for name in ["acme/greeter", "acme/toggled"] {
+        assert_eq!(plugins.status(name), Some(Status::Active), "{name}");
+    }
+    assert!(app.registry.get("toggled.go").is_some());
+}
+
+#[test]
 fn enabled_is_true_or_false_the_host_s_key_of_every_section() {
     let mut app = App::default();
     let read = Rc::default();

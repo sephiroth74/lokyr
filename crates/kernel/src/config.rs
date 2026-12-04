@@ -1699,6 +1699,15 @@ impl TryFrom<i64> for Version {
 }
 
 impl Config {
+    /// The defaults, every plugin off, whatever its manifest says: the
+    /// app's own work alone, of none of the plugins' views nor frames.
+    pub fn without_plugins() -> Self {
+        Self {
+            plugins: PluginsConfig::all_off(),
+            ..Self::default()
+        }
+    }
+
     /// Reads the config file at `path`; the defaults when there is none.
     pub fn read(path: &Path) -> Result<Self, Error> {
         let bytes = match fs::read(path) {
