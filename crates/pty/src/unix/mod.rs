@@ -374,15 +374,29 @@ impl Pty {
     }
 
     /// The names that the programs in the terminal's foreground go by, as
-    /// a program that runs under another's name is told apart: of each
-    /// process of the foreground's group, the group's first first, then by
-    /// their ids, its executable's file name, its first argument's, as a
-    /// link names it, and, of an interpreter, its script's or its module's,
-    /// as `node /opt/homebrew/bin/gemini` runs `gemini` and `python3 -m
-    /// aider` runs `aider`; each once, empty ones left out. It reads each
-    /// process's arguments, which takes some microseconds a process: a
-    /// look as the foreground's group changes, rather than at each output.
+    /// a program that runs under another's name is told apart: those of
+    /// [`Pty::foreground_process_names`], each once.
     pub fn foreground_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for name in self.foreground_process_names().into_iter().flatten() {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// The names that each process of the terminal's foreground's group
+    /// goes by, a list a process, the group's first first, then by their
+    /// ids: its executable's file name, its first argument's, as a link
+    /// names it, and, of an interpreter, its script's or its module's, as
+    /// `node /opt/homebrew/bin/gemini` runs `gemini` and `python3 -m aider`
+    /// runs `aider`; each once, empty ones left out, so that a process of
+    /// no name that reads has none. The processes past [`MOST_NAMED`] have
+    /// none either. It reads each process's arguments, which takes some
+    /// microseconds a process: a look as the foreground's group changes,
+    /// rather than at each output; none without a group.
+    pub fn foreground_process_names(&self) -> Vec<Vec<String>> {
         let Some(group) = self.foreground_process_group() else {
             return Vec::new();
         };
@@ -391,34 +405,39 @@ impl Pty {
             .filter(|process| process.group == group || process.id == group)
             .collect();
         processes.sort_by_key(|process| (process.id != group, process.id));
-        let mut names: Vec<String> = Vec::new();
-        for process in processes.into_iter().take(MOST_NAMED) {
-            let arguments = arguments(process.id);
-            // An interpreter by its executable's name, or its first
-            // argument's, as Python's framework runs `Python.app`'s `Python`.
-            let interpreter = is_interpreter(&process.name)
-                || arguments
-                    .first()
-                    .and_then(|first| file_name(first))
-                    .is_some_and(|first| is_interpreter(&first));
-            let script = interpreter.then(|| script_of(&arguments)).flatten();
-            let candidates = [
-                Some(process.name.as_str()),
-                arguments.first().map(String::as_str),
-                script,
-            ];
-            for name in candidates.into_iter().flatten().filter_map(file_name) {
-                if !names.contains(&name) {
-                    names.push(name);
+        let mut named = Vec::with_capacity(processes.len());
+        for (at, process) in processes.into_iter().enumerate() {
+            let mut names: Vec<String> = Vec::new();
+            if at < MOST_NAMED {
+                let arguments = arguments(process.id);
+                // An interpreter by its executable's name, or its first
+                // argument's, as Python's framework runs `Python.app`'s
+                // `Python`.
+                let interpreter = is_interpreter(&process.name)
+                    || arguments
+                        .first()
+                        .and_then(|first| file_name(first))
+                        .is_some_and(|first| is_interpreter(&first));
+                let script = interpreter.then(|| script_of(&arguments)).flatten();
+                let candidates = [
+                    Some(process.name.as_str()),
+                    arguments.first().map(String::as_str),
+                    script,
+                ];
+                for name in candidates.into_iter().flatten().filter_map(file_name) {
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
                 }
             }
+            named.push(names);
         }
-        names
+        named
     }
 }
 
 /// The most processes of the foreground's group whose names
-/// [`Pty::foreground_names`] reads.
+/// [`Pty::foreground_process_names`] reads.
 const MOST_NAMED: usize = 16;
 
 /// The most arguments of a process that [`arguments`] reads: the program's

@@ -208,7 +208,7 @@ rm ~/Library/Application\ Support/lokyr/state/plugins/automation.json
 
 ### "the shell of the pane … is not at its prompt"
 
-**Why**: `execute` and Run Command Line run a line at the shell's prompt alone, and the shell was running a program, such as `ssh` or a REPL, or [shell integration](shell-integration.md) is off, so that Lokyr can't see its prompt.
+**Why**: `execute` and Run Command Line run a line at the shell's prompt alone, and the shell was running a program, such as `ssh` or a REPL, even one that a script started, or [shell integration](shell-integration.md) is off, so that Lokyr can't see its prompt.
 
 **Fix**: wait for the program to end, or turn shell integration on. To type into a program, use `input text` or Send Text, with a return character at the end.
 

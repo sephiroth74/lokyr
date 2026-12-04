@@ -5404,11 +5404,19 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             }
             // The line, as a paste, bracketed as the program asks, then
             // Return, as the user types it; of no question, as it runs.
+            // Checked again, as the ask was: a program that the shell
+            // started since, or a key typed, takes no line.
             Asked::RunLine { pane: id, line } => {
-                if let Some(pane) = pane(id) {
-                    pane.paste(&line);
-                    pane.send_text("\r");
+                let Some(pane) = pane(id) else {
+                    continue;
+                };
+                let edited = pane.edited_command_line();
+                if let Err(why) = host::check_run_line(id, edited.as_deref(), &line) {
+                    eprintln!("lokyr: {plugin}'s command line runs not: {why}");
+                    continue;
                 }
+                pane.paste(&line);
+                pane.send_text("\r");
             }
             Asked::Scroll { pane: id, scroll } => {
                 if let Some(pane) = pane(id) {
