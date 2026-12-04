@@ -17,7 +17,7 @@ Scroll up into the numbers. The prompt and `seq 1 500` stay at the top of the pa
 ## What it gives you
 
 - **The command you are reading**: as soon as the first row of a block's prompt scrolls above the view, the block's prompt rows stay pinned at the pane's top, over the rows that scroll under them: its prompt and its command line as your shell drew them, three rows at most, with a thin line under them. When the block's last rows reach the top, the next block pushes them up, so that they never cover its prompt. While a command still runs, its rows pin too as its output scrolls past its prompt, such as a build's. When the command draws at the top of the screen, as `watch` or a remote shell's `clear` does, or reads your keys one by one, as a pager such as `less` or `git log` does, nothing is pinned while you are at the bottom of the pane, so that what it draws stays in sight; its rows pin as you scroll up into its output · Since 1.4. You can keep them pinned over what it draws, or hide them while any command runs, with [`header-while-running`](#keep-the-header-while-a-command-runs) · Since 1.7.
-- **The prompt's own rows**: the pinned rows start at the prompt's first line of text, past the empty line that some prompts print first, so that a long command line keeps its place among the three rows. The gutter's bar, the marks of the pinned rows and a failed block's tint show beside them, as they do along the rest of the block · not released yet.
+- **The prompt's own rows**: the pinned rows start at the prompt's first line of text, past the empty line that some prompts print first, so that a long command line keeps its place among the three rows. The gutter's bar, the marks of the pinned rows and a failed block's tint show beside them, as they do along the rest of the block · Since 1.7.1.
 - **The block's start**: a click on the pinned rows scrolls the command's prompt to the top of the pane.
 - **A pill instead**: with `header = "pill"`, the command line shows in a pill on a thin line across the pane's top, as the [command header](plugins/command-header.md) shows it. A click on the pill goes to the prompt, and an arrow beside it goes to the end of the output, with its last row at the bottom of the pane, or, for a command that is still running, to the bottom of the screen, which the view then follows as the output grows.
 - **The command as you typed it**: zsh, and fish 4 or later, report the command line itself, so a right prompt on its row, such as zsh's `RPROMPT`, stays out of the pill.
@@ -71,7 +71,7 @@ Right-click a block and choose **Block › Run Command Again**. Lokyr types the 
 It runs only while your shell waits at its prompt with an empty command line. Otherwise Lokyr sends nothing, and a notice tells you why:
 
 - a command is still running, or a program such as vim shows its own screen;
-- a program other than your shell is in front, such as `ssh` or a REPL, even one that a script started · not released yet;
+- a program other than your shell is in front, such as `ssh` or a REPL, even one that a script started · Since 1.7.1;
 - the command line holds text that you typed, which the command would be added to: clear it first;
 - the block has no command line.
 
@@ -156,7 +156,7 @@ While a command runs and you are at the bottom of the pane, its prompt rows stay
 header-while-running = "always"    # auto | always | never
 ```
 
-- `auto`, the default, keeps them as the output scrolls and hides them over what the program draws at the top, or while a program that reads your keys one by one, as `less` does, prints its page under them. A shell that you start inside the command, such as after `ssh`, reads your keys too, and keeps them while you type at its prompt · not released yet.
+- `auto`, the default, keeps them as the output scrolls and hides them over what the program draws at the top, or while a program that reads your keys one by one, as `less` does, prints its page under them. A shell that you start inside the command, such as after `ssh`, reads your keys too, and keeps them while you type at its prompt · Since 1.7.1.
 - `always` keeps them over what the program draws at the top too. Its top rows then sit under the header.
 - `never` hides them while the command runs, until it ends or you scroll back into its output.
 

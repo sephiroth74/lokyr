@@ -263,7 +263,7 @@ A new version is a new `version` in the manifest, a new tag, and `sleip publish`
 | The Mac | `keep_awake` |
 | Themes and the font | `themes`, `preview_theme`, `set_theme`, `fonts`, `preview_font`, `set_font`, `font_size`, `set_font_size` |
 
-**Notices.** `cx.notify(text, level?, title?)` tells something in Lokyr's notice card, at the panes' top right, as Lokyr tells a config that does not read: of the icon and the color of its level, `"info"` by default, `"success"`, `"warning"` or `"error"`, and of its title beside the plugin's name, or of the name alone, so that the card always names the plugin: its whole name, `owner/name`, so that no plugin's card reads as one of Lokyr's own, which their namespace names · not released yet. It goes by itself after 4 seconds, 8 of a warning or an error, unless the pointer rests on it; a plugin's new notice takes the place of its last, one a second at most, and shows under Lokyr's own notices, as a config that does not read, until they are closed. `host.notices()` reads them in a test.
+**Notices.** `cx.notify(text, level?, title?)` tells something in Lokyr's notice card, at the panes' top right, as Lokyr tells a config that does not read: of the icon and the color of its level, `"info"` by default, `"success"`, `"warning"` or `"error"`, and of its title beside the plugin's name, or of the name alone, so that the card always names the plugin: its whole name, `owner/name`, so that no plugin's card reads as one of Lokyr's own, which their namespace names · Since 1.7.1. It goes by itself after 4 seconds, 8 of a warning or an error, unless the pointer rests on it; a plugin's new notice takes the place of its last, one a second at most, and shows under Lokyr's own notices, as a config that does not read, until they are closed. `host.notices()` reads them in a test.
 
 ```luau
 cx.notify(cx.message("snap-copied") or "Snap copied to clipboard", "success")
@@ -285,7 +285,7 @@ cx.notify(cx.message("snap-copied") or "Snap copied to clipboard", "success")
 
 ## When something goes wrong
 
-- **The plugin does not load**: Lokyr tells why in a notice, as a manifest that does not read, an API that it lacks, or a capability that it refuses. `sleip check` tells the same of the folder. The notice is titled with the plugin's name, and when the same notice comes again, it shows once with how many times it came. · not released yet
+- **The plugin does not load**: Lokyr tells why in a notice, as a manifest that does not read, an API that it lacks, or a capability that it refuses. `sleip check` tells the same of the folder. The notice is titled with the plugin's name, and when the same notice comes again, it shows once with how many times it came. · Since 1.7.1
 - **A call fails**: its second answer is the message, its third the code, whose hundreds tell the kind: 1xx a wrong call, 2xx a failure, 3xx a capability missing, 4xx a fault.
 - **A callback errs**: Lokyr tells it in a notice, of the source's line, and the plugin goes on, its call's writes dropped.
 - **A plugin faults**, past its deadline or its memory: Lokyr stops it and starts it again after a while; three faults within a minute turn it off until Lokyr starts again or its section turns it on.
