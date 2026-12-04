@@ -2071,7 +2071,10 @@ impl Plugins {
             written.remove(ENABLED);
             state.written = data(&Value::Object(written));
             match values.remove(ENABLED) {
-                None => state.wanted = enabled_by_default(state.manifest.as_ref()),
+                None => {
+                    state.wanted =
+                        !config.is_all_off() && enabled_by_default(state.manifest.as_ref());
+                }
                 Some(Value::Bool(enabled)) => state.wanted = enabled,
                 Some(other) => {
                     notices.push(ConfigNotice {

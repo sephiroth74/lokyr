@@ -467,7 +467,7 @@ fn a_translucent_background_makes_the_window_translucent() {
 
 #[test]
 fn a_resize_shows_the_grid_s_size_until_a_moment_after_it_ends() {
-    let (mut fake, mut app) = started();
+    let (mut fake, mut app) = started_without_plugins();
     let window = fake.windows().next().unwrap();
     fake.send(&mut app, window, WindowEvent::Frame);
     let label = |app: &App| app.windows[&window].size_label;
@@ -541,7 +541,7 @@ fn the_keyboard_moved_between_panes_of_other_sizes_shows_no_size() {
 
 #[test]
 fn a_live_resize_draws_once_a_refresh() {
-    let (mut fake, mut app) = started();
+    let (mut fake, mut app) = started_without_plugins();
     let window = fake.windows().next().unwrap();
     fake.send(&mut app, window, WindowEvent::LiveResize(true));
     // A frame drawn within this refresh: the display's frame, and a step

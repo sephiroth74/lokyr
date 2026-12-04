@@ -73,21 +73,36 @@ type Drawing = super::Drawing<fakes::Gpu>;
 /// a grid that a resize holds, as it came within the pace of the program's
 /// signals of the one before, the terminal takes as the app's timer comes,
 /// fired here at its time; then the screen shows past the wait for the
-/// program's drawing at that size, which the tests' programs never do.
+/// program's drawing at that size, which the tests' programs never do. A
+/// frame that gives a pane a grid anew, as the window's layout changed
+/// meanwhile, as of a plugin's view that came late, waits again.
 #[track_caller]
 fn settle(fake: &mut Fake, app: &mut App, window: WindowId) {
     let deadline = Instant::now() + Duration::from_secs(30);
-    while let Some((_, at)) = app.resize_timer {
-        assert!(Instant::now() < deadline, "the grids not taken in time");
-        // At its time, not before, so that the wait for the program's
-        // drawing starts now, which the sleep below then outlasts.
-        if let Some(early) = at.checked_duration_since(Instant::now()) {
-            std::thread::sleep(early);
+    loop {
+        while let Some((_, at)) = app.resize_timer {
+            assert!(Instant::now() < deadline, "the grids not taken in time");
+            // At its time, not before, so that the wait for the program's
+            // drawing starts now, which the sleep below then outlasts.
+            if let Some(early) = at.checked_duration_since(Instant::now()) {
+                std::thread::sleep(early);
+            }
+            fake.fire_timers(app, Instant::now());
         }
-        fake.fire_timers(app, Instant::now());
+        std::thread::sleep(lokyr_kernel::workspace::ANSWER_WAIT);
+        fake.send(app, window, WindowEvent::Frame);
+        let waits = app.windows.get(&window).is_some_and(|state| {
+            state.views.iter().any(|view| {
+                app.workspace
+                    .pane(view.pane)
+                    .is_some_and(|pane| pane.answer_due().is_some())
+            })
+        });
+        if app.resize_timer.is_none() && !waits {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the screens not shown in time");
     }
-    std::thread::sleep(lokyr_kernel::workspace::ANSWER_WAIT);
-    fake.send(app, window, WindowEvent::Frame);
 }
 
 /// A program that runs until its terminal hangs up, and writes nothing.
@@ -108,6 +123,23 @@ fn started() -> (Fake, App) {
     let mut fake = Fake::default();
     let mut app = app(Config::default(), quiet());
     fake.start(&mut app);
+    (fake, app)
+}
+
+/// [`started`], of every plugin off, for the tests of the app's own
+/// frames: a plugin's view, rendered anew as the window changes, asks for
+/// a frame of its own, sooner or later than the frames that a test sends
+/// as the machine is fast or slow.
+fn started_without_plugins() -> (Fake, App) {
+    let mut fake = Fake::default();
+    let mut app = app(Config::without_plugins(), quiet());
+    fake.start(&mut app);
+    assert!(
+        app.plugins
+            .names()
+            .all(|name| app.plugins.status(name) == Some(lokyr_kernel::plugins::Status::Off)),
+        "a plugin is on"
+    );
     (fake, app)
 }
 

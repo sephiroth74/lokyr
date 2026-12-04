@@ -131,6 +131,20 @@ fn a_worker_s_status_bar_shows_once_its_render_comes_and_its_failure_tells_the_u
     assert!(shown.text.contains("nothing to do"), "{shown:?}");
 }
 
+/// Turns the app until `done`, as soon as a plugin's thread wakes it, so
+/// that a chain of runs, each a call on the plugin's thread and a turn of
+/// the main thread, takes the time of those alone, rather than a pause
+/// each, which a busy machine stretches; fails after a minute.
+fn turn_as_woken_until(fake: &mut Fake, app: &mut App, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !done() {
+        assert!(Instant::now() < deadline, "not done in time");
+        if !fake.deliver_wake(app) {
+            std::thread::sleep(Duration::from_micros(100));
+        }
+    }
+}
+
 /// A plugin of a thread of its own whose command, `again.go`, runs itself,
 /// and `again.twice` itself twice, as `runs` counts.
 struct Again {
@@ -205,7 +219,7 @@ fn a_worker_s_command_that_runs_itself_stops_as_deep_as_a_main_thread_s() {
         app.commands.get("again.go").is_some()
     });
     fake.send_app(&mut app, AppEvent::Command("again.go".to_owned()));
-    run_until(&mut fake, &mut app, |_, _| {
+    turn_as_woken_until(&mut fake, &mut app, || {
         runs.load(Ordering::Relaxed) > COMMANDS_DEEP
     });
     // The turns that more runs would take, which none takes.
@@ -221,7 +235,7 @@ fn a_worker_s_command_that_runs_itself_twice_stops_as_its_chain_ran_its_most() {
         app.commands.get("again.twice").is_some()
     });
     fake.send_app(&mut app, AppEvent::Command("again.twice".to_owned()));
-    run_until(&mut fake, &mut app, |_, _| {
+    turn_as_woken_until(&mut fake, &mut app, || {
         runs.load(Ordering::Relaxed) > COMMANDS_WIDE
     });
     // The turns that more runs would take, which none takes.
