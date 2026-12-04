@@ -96,7 +96,7 @@ pub(super) enum Noted {
 #[derive(Debug, Default)]
 pub(super) struct LineText {
     bytes: Vec<u8>,
-    rows: u16,
+    rows: u32,
     holds: bool,
 }
 
@@ -139,6 +139,13 @@ impl Terminal {
             rows.epoch(),
         );
         if self.line_text.holds {
+            // A line longer than the list keeps, whose first row left it,
+            // is noted of none: of the row that the list starts at, its
+            // matches would land in its middle.
+            let back = (self.line_text.rows.max(1) - 1) as usize;
+            let Some(first) = index.checked_sub(back) else {
+                return;
+            };
             let bytes = &self.line_text.bytes;
             let len = bytes
                 .iter()
@@ -151,7 +158,6 @@ impl Terminal {
                 return;
             }
             self.line_ends_text.extend_from_slice(&bytes[..len]);
-            let first = index.saturating_sub(usize::from(self.line_text.rows.max(1) - 1));
             self.line_ends.push(Noted::Text {
                 text: start..start + len,
                 alternate: self.alternate_active,
@@ -255,7 +261,7 @@ impl Terminal {
             return;
         }
         let line = &mut self.line_text;
-        let at = usize::from(line.rows - 1) * usize::from(self.cols) + usize::from(x);
+        let at = (line.rows - 1) as usize * usize::from(self.cols) + usize::from(x);
         let end = (at + text.len()).min(MOST_LINE_TEXT);
         if at >= end {
             return;
@@ -462,6 +468,31 @@ mod tests {
         assert!(terminal.notes_line_ends());
         feed(&mut terminal, "again\r\n");
         assert_eq!(terminal.take_line_ends().ends.len(), 1);
+    }
+
+    #[test]
+    fn a_line_longer_than_the_scrollback_is_noted_of_none() {
+        // A scrollback of no bytes keeps the screen's pages alone, fewer
+        // rows than a streamed line of 2 000 rows of 200 columns.
+        let options = Options {
+            scrollback: crate::page::Scrollback {
+                limit: 0,
+                budget: None,
+            },
+            ..Options::default()
+        };
+        let mut terminal = Terminal::new(200, 3, options);
+        feed(&mut terminal, "1\r\n2\r\n3\r\n");
+        terminal.set_noting_line_ends(true);
+        feed(&mut terminal, "\r\n");
+        let _ = terminal.take_line_ends();
+        feed(&mut terminal, &format!("{}\r\n", "x".repeat(200 * 2000)));
+        let total = terminal.screen_rows().total_rows();
+        assert!(total < 2000, "{total}");
+        assert!(terminal.take_line_ends().ends.is_empty());
+        // The next line, noted of its text.
+        feed(&mut terminal, "after\r\n");
+        assert_eq!(ended(&mut terminal), [(true, "after".to_owned())]);
     }
 
     #[test]

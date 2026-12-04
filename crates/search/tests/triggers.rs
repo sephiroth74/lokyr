@@ -160,6 +160,31 @@ fn a_line_s_text_gives_the_matches_that_its_cells_give() {
 }
 
 #[test]
+fn a_line_whose_first_row_left_the_scrollback_has_no_start() {
+    // A scrollback of no bytes keeps the screen's pages alone, fewer rows
+    // than a line of 2 000 rows of 200 columns.
+    let options = Options {
+        scrollback: lokyr_vt_core::page::Scrollback {
+            limit: 0,
+            budget: None,
+        },
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(200, 10, options);
+    let long = "x".repeat(200 * 2000);
+    Parser::new().advance(&mut terminal, format!("{long}\r\nafter\r\n").as_bytes());
+    let rows = terminal.screen_rows();
+    let total = rows.total_rows();
+    assert!(total < 2000 && total > 20, "{total}");
+    // Its last row, above `after` and the cursor's, walked back to the
+    // list's first, a row of its middle.
+    let after = total - 2;
+    assert_eq!(lokyr_search::trigger_line_start(rows, after - 1), None);
+    // The next line's, found.
+    assert_eq!(lokyr_search::trigger_line_start(rows, after), Some(after));
+}
+
+#[test]
 fn a_line_past_the_matched_rows_is_walked_back_no_further_and_read_of_its_first_rows() {
     // A line of 300 000 characters over 7 500 rows of 40 columns, then one
     // of its own.

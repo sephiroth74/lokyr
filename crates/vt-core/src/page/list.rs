@@ -500,8 +500,27 @@ impl PageList {
     }
 
     /// The node that holds the row at `index` of the list, and the row in
-    /// its page.
+    /// its page: a row of the newer half, as the screen's and the latest
+    /// output's are, found from the tail, the others from the head, so that
+    /// a row near either end takes a few pages' walk, however long the
+    /// scrollback.
     fn node_at(&self, index: usize) -> Option<(u32, u16)> {
+        if index >= self.total_rows {
+            return None;
+        }
+        if index >= self.total_rows / 2 {
+            let mut node = self.tail;
+            let mut end = self.total_rows;
+            while node != NONE {
+                let start = end - usize::from(self.node_len(node));
+                if index >= start {
+                    return Some((node, (index - start) as u16));
+                }
+                end = start;
+                node = self.nodes[node as usize].prev;
+            }
+            return None;
+        }
         let mut node = self.head;
         let mut start = 0;
         while node != NONE {
@@ -540,19 +559,30 @@ impl PageList {
     }
 
     /// The index in the list, oldest first, of row `row` of the page with
-    /// `id`, if the page is in the list and has that row.
+    /// `id`, if the page is in the list and has that row: of a walk from
+    /// both ends at once, so that a row near either, as the screen's, takes
+    /// a few pages' walk, however long the scrollback.
     pub fn row_index(&self, id: PageId, row: u16) -> Option<usize> {
-        let node = self.node_of(id)?;
-        if row >= self.node_len(node) {
+        let target = self.node_of(id)?;
+        if row >= self.node_len(target) {
             return None;
         }
-        let mut node = self.head;
-        let mut start = 0;
-        while node != id.index {
-            start += usize::from(self.node_len(node));
-            node = self.nodes[node as usize].next;
+        let (mut front, mut start) = (self.head, 0);
+        let (mut back, mut end) = (self.tail, self.total_rows);
+        while front != NONE && back != NONE {
+            if front == target {
+                return Some(start + usize::from(row));
+            }
+            let back_start = end - usize::from(self.node_len(back));
+            if back == target {
+                return Some(back_start + usize::from(row));
+            }
+            start += usize::from(self.node_len(front));
+            front = self.nodes[front as usize].next;
+            end = back_start;
+            back = self.nodes[back as usize].prev;
         }
-        Some(start + usize::from(row))
+        None
     }
 
     /// The index in the list, oldest first, of a row by its page's id and
@@ -3861,5 +3891,31 @@ mod tests {
         assert_eq!(list.row_index(first, 0), None, "its page left");
         let (page, row) = list.row_at(0).unwrap();
         assert_eq!(list.row_index(page, row), Some(0));
+    }
+
+    #[test]
+    fn every_row_is_found_alike_from_either_end_of_the_list() {
+        // Some ten pages, a page's walk from either end each, and the middle
+        // where the halves meet.
+        let mut list = PageList::new(80, 24, pages(80, 10));
+        let page_rows = usize::from(Capacity::standard(80).rows);
+        scroll(&mut list, 0, (9 * page_rows + page_rows / 2) as u32);
+        let total = list.total_rows();
+        assert!(list.pages() >= 9, "{} pages", list.pages());
+        let indexes = list.row_indexes();
+        let mut read = list.rows_from(0);
+        for index in 0..total {
+            let (page, row) = list.row_at(index).unwrap();
+            let by_walk = read.next().unwrap();
+            assert_eq!((by_walk.page(), by_walk.row()), (page, row), "{index}");
+            assert_eq!(list.row_index(page, row), Some(index), "{index}");
+            assert_eq!(indexes(page, row), Some(index), "{index}");
+            let back = list.rows_before(index + 1).next().unwrap();
+            assert_eq!((back.page(), back.row()), (page, row), "{index}");
+            let on = list.rows_from(index).next().unwrap();
+            assert_eq!((on.page(), on.row()), (page, row), "{index}");
+        }
+        assert!(read.next().is_none());
+        assert_eq!(list.row_at(total), None);
     }
 }

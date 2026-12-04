@@ -222,7 +222,8 @@ const LONGEST_WALK: usize = 64;
 /// `index`, within [`LONGEST_WALK`] times the rows of the cells that the
 /// triggers read of it: none of a line that starts before them, as a line
 /// of megabytes wrapped across the scrollback, which they would walk back
-/// over at each of its ends.
+/// over at each of its ends, nor of one whose first row left the list,
+/// longer than the scrollback keeps.
 pub(crate) fn trigger_line_start(list: &PageList, index: usize) -> Option<usize> {
     let most = (MOST_CHARS / usize::from(list.cols().max(1)) + 1) * LONGEST_WALK;
     let mut rows = list.rows_before(index + 1);
@@ -238,7 +239,7 @@ pub(crate) fn trigger_line_start(list: &PageList, index: usize) -> Option<usize>
         start -= 1;
         row = before;
     }
-    Some(start)
+    (!row.metadata().has(RowFlag::Continuation)).then_some(start)
 }
 
 /// The index of the first row of the logical line that holds the row at
