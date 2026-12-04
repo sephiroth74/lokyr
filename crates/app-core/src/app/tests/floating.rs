@@ -439,7 +439,8 @@ fn a_floating_pane_s_close_button_shows_its_hover_and_closes_it() {
 }
 
 /// A plugin whose `popper.open` opens a popup of the command that the test
-/// gives, which records the events that it hears.
+/// gives, and whose `popper.run` runs the app's `pane.popup` of it, which
+/// records the events that it hears.
 struct Popper {
     command: Rc<RefCell<String>>,
     heard: Rc<RefCell<Vec<lokyr_kernel::plugins::Event>>>,
@@ -448,27 +449,34 @@ struct Popper {
 const POPPER: &str = concat!(
     "[plugin]\nname = \"lokyr/popper\"\nkind = \"builtin\"\nlicense = \"MIT\"\n",
     "[capabilities]\nworkspace-write = true\npty-write = true\n",
+    "[uses]\ncommands = [\"pane.popup\"]\n",
 );
 
 impl lokyr_kernel::plugins::Plugin for Popper {
     fn activate(&mut self, cx: &mut lokyr_kernel::plugins::Cx<'_>) -> Result<(), Error> {
-        cx.register_command(lokyr_kernel::commands::Command {
-            name: "popper.open".to_owned(),
-            title: "Open".to_owned(),
-            category: lokyr_kernel::commands::Category::View,
-            capabilities: Vec::new(),
-            params: Vec::new(),
-            when: None,
-        })
+        for (name, title) in [("popper.open", "Open"), ("popper.run", "Run")] {
+            cx.register_command(lokyr_kernel::commands::Command {
+                name: name.to_owned(),
+                title: title.to_owned(),
+                category: lokyr_kernel::commands::Category::View,
+                capabilities: Vec::new(),
+                params: Vec::new(),
+                when: None,
+            })?;
+        }
+        Ok(())
     }
 
     fn on_command(
         &mut self,
         cx: &mut lokyr_kernel::plugins::Cx<'_>,
-        _: &str,
+        name: &str,
         _: Args,
     ) -> Result<(), Error> {
         let command = self.command.borrow().clone();
+        if name == "popper.run" {
+            return cx.run_command("pane.popup", popup_of(&command, &[]));
+        }
         cx.open_popup(None, &command, None, None, None).map(|_| ())
     }
 
@@ -680,8 +688,19 @@ fn a_floating_pane_s_close_button_takes_its_top_from_the_edge_and_the_edge_the_r
 /// `popup-ready` and read a line, its window running `program`, focused,
 /// once it shows `ready`.
 fn with_popper(program: Program) -> (Fake, App, WindowId) {
+    with_popper_keys("", program)
+}
+
+/// [`with_popper`] of a config whose `[keys]` are `keys`.
+fn with_popper_keys(keys: &str, program: Program) -> (Fake, App, WindowId) {
+    let mut config = Config::parse(
+        &format!("[keys]\n{keys}"),
+        std::path::Path::new("config.toml"),
+    )
+    .unwrap();
+    config.window = unpadded().window;
     let mut fake = Fake::default();
-    let mut app = App::new(None, unpadded(), None)
+    let mut app = App::new(None, config, None)
         .with_program(program)
         .with_builtin(
             POPPER,
@@ -734,10 +753,11 @@ fn a_plugin_s_popup_names_its_plugin_and_takes_the_keyboard_once_the_user_pauses
     run_until(&mut fake, &mut app, |_, app| {
         app.focused(window) == Some(split)
     });
-    // Right after a key, it shows in front of no keyboard: the keys typed
-    // meanwhile go on to the split pane, until the user pauses.
+    // Right after a key, of no act of the user's, as a trigger runs it, it
+    // shows in front of no keyboard: the keys typed meanwhile go on to the
+    // split pane, until the user pauses.
     fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
-    command(&mut fake, &mut app, "popper.open");
+    app.run(&mut fake, "popper.open", Args::new());
     let popup = front_popup(&app, window).unwrap();
     assert_eq!(app.focused(window), Some(split));
     fake.send(&mut app, window, typed(KeyCode::KeyB, "b", false));
@@ -785,6 +805,103 @@ fn a_plugin_s_popup_waits_for_the_keyboard_while_a_password_is_typed() {
             .any(|row| row.contains("done pw"))
     });
     // Its input shown again, and the user's pause, it takes the keyboard.
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+}
+
+#[test]
+fn a_popup_of_the_user_s_binding_or_menu_takes_the_keyboard_though_a_key_was_just_typed() {
+    let (mut fake, mut app, window) = with_popper_keys("\"cmd+u\" = \"popper.open\"\n", reader(""));
+    let split = app.focused(window).unwrap();
+    // A binding right after a key.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    fake.send(&mut app, window, typed(KeyCode::KeyU, "u", true));
+    let popup = front_popup(&app, window).unwrap();
+    assert_eq!(app.focused(window), Some(popup));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, popup)
+            .iter()
+            .any(|row| row.contains("popup-ready"))
+    });
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(split)
+    });
+    // A menu's item right after a key.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    command(&mut fake, &mut app, "popper.open");
+    let popup = front_popup(&app, window).unwrap();
+    assert_eq!(app.focused(window), Some(popup));
+}
+
+#[test]
+fn a_popup_that_a_plugin_runs_the_app_s_command_of_names_it_and_waits_for_the_pause() {
+    let (mut fake, mut app, window) = with_popper(reader(""));
+    let split = app.focused(window).unwrap();
+    // Right after a key, as a trigger runs the plugin's command.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    app.run(&mut fake, "popper.run", Args::new());
+    let popup = front_popup(&app, window).unwrap();
+    assert_eq!(
+        app.workspace.pane(popup).unwrap().opener(),
+        Some("lokyr/popper")
+    );
+    assert_eq!(app.focused(window), Some(split));
+    let typed_at = Instant::now();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+    assert!(typed_at.elapsed() > Duration::from_millis(500));
+}
+
+#[test]
+fn a_plugin_s_popup_waits_on_while_a_composition_or_a_selection_is_under_way() {
+    let (mut fake, mut app, window) = with_popper(reader(""));
+    let split = app.focused(window).unwrap();
+    // A composition, its marked text left a while.
+    let composing = lokyr_platform_core::Ime::Preedit {
+        text: "に".to_owned(),
+        selection: 3..3,
+    };
+    fake.send(&mut app, window, WindowEvent::Ime(composing));
+    app.run(&mut fake, "popper.open", Args::new());
+    let popup = front_popup(&app, window).unwrap();
+    run_for(&mut fake, &mut app, Duration::from_millis(1500));
+    assert_eq!(app.focused(window), Some(split));
+    // Its text committed, it takes the keyboard at the pause after.
+    let committed = lokyr_platform_core::Ime::Commit("に".to_owned());
+    fake.send(&mut app, window, WindowEvent::Ime(committed));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+    // A selection that the mouse holds, the button down.
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, popup)
+            .iter()
+            .any(|row| row.contains("popup-ready"))
+    });
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(split)
+    });
+    fake.send(&mut app, window, WindowEvent::Frame);
+    fake.send(
+        &mut app,
+        window,
+        press(MouseButton::Left, true, cell(2, 0), Modifiers::NONE),
+    );
+    assert!(app.windows[&window].selecting.is_some());
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    app.run(&mut fake, "popper.open", Args::new());
+    let popup = front_popup(&app, window).unwrap();
+    run_for(&mut fake, &mut app, Duration::from_millis(1500));
+    assert_eq!(app.focused(window), Some(split));
+    fake.send(
+        &mut app,
+        window,
+        press(MouseButton::Left, false, cell(6, 0), Modifiers::NONE),
+    );
     run_until(&mut fake, &mut app, |_, app| {
         app.focused(window) == Some(popup)
     });

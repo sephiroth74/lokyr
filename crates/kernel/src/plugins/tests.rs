@@ -1055,6 +1055,7 @@ fn what_changes_the_app_waits_for_the_call_to_return() {
                     args: Args::from([("n".to_owned(), Value::Number(2.0))]),
                 },
                 chain: Chain::default(),
+                plugin: "app".to_owned(),
             },
         ]
     );
@@ -5980,6 +5981,28 @@ fn a_paste_as_the_user_s_reaches_the_panes_that_the_window_broadcasts_to_of_one_
         .run("paster.paste", Args::new(), &mut app.context())
         .unwrap();
     assert!(plugins.take_requests().is_empty());
+    // As the user's paste, it is typing, the pause after which a plugin's
+    // popup waits for.
+    let tab = app.workspace.tab_of(a).unwrap();
+    let popup = Pane::spawn(
+        &Program::command("/bin/sh", ["-c", "sleep 30"]),
+        &Environment::default(),
+        &Settings::default(),
+        GRID,
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        || {},
+    );
+    let popup = app
+        .workspace
+        .open_plugin_popup(
+            tab,
+            popup,
+            crate::workspace::FloatingFrame::centered(0.5, 0.5),
+            Instant::now(),
+        )
+        .unwrap();
+    assert!(app.workspace.waits_for_keyboard(popup));
 }
 
 #[test]
@@ -6145,6 +6168,65 @@ fn a_popup_s_plugin_hears_it_close_of_its_command_s_status_and_one_of_no_pty_wri
     assert_eq!(refused.code, Code::MissingCapability);
     assert!(refused.message.contains("pty-write"), "{refused:?}");
     assert!(app.workspace.tab(tab).unwrap().floating().is_empty());
+}
+
+#[test]
+fn a_plugin_s_popup_that_waits_for_the_keyboard_takes_it_not_as_its_plugin_focuses_it() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let first = app.workspace.focused(window).unwrap().id();
+    let mut plugins = Plugins::new();
+    let manifest = Manifest::parse(
+        "[plugin]\nname = \"acme/popper\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\nworkspace-write = true\npty-write = true\n",
+    )
+    .unwrap();
+    let opened: Rc<RefCell<Option<host::PaneId>>> = Rc::default();
+    let opens = Rc::clone(&opened);
+    plugins
+        .add_declared(
+            manifest,
+            Box::new(Scripted {
+                activate: Box::new(|cx| {
+                    cx.register_command(command("popper.open"))?;
+                    cx.register_command(command("popper.focus"))
+                }),
+                on_command: Box::new(move |cx, name, _| {
+                    if name == "popper.open" {
+                        let popup = cx.open_popup(None, "lazygit", None, None, None)?;
+                        *opens.borrow_mut() = Some(popup);
+                    }
+                    // Of the same call, and of a later one.
+                    let popup = opens.borrow().unwrap();
+                    cx.focus_pane(popup)
+                }),
+                on_event: None,
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // As the user types, the popup shows of no keyboard, whatever its
+    // plugin asks.
+    app.workspace.typed(first);
+    plugins
+        .run("popper.open", Args::new(), &mut app.context())
+        .unwrap();
+    let popup = PaneId::of(opened.borrow().unwrap().0);
+    assert!(app.workspace.is_popup(popup));
+    assert_eq!(app.workspace.focused(window).unwrap().id(), first);
+    plugins
+        .run("popper.focus", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(app.workspace.focused(window).unwrap().id(), first);
+    assert!(app.workspace.waits_for_keyboard(popup));
+    // At the pause, it is ready, for the app to give the keyboard to.
+    let pause = Instant::now() + crate::workspace::POPUP_PAUSE;
+    assert_eq!(app.workspace.popups_ready(pause), [popup]);
+    // Once it took it, its plugin focuses it as any pane.
+    assert!(app.workspace.focus_pane(first));
+    plugins
+        .run("popper.focus", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(app.workspace.focused(window).unwrap().id(), popup);
 }
 
 #[test]

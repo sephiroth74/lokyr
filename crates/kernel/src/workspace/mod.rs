@@ -597,8 +597,14 @@ pub struct Workspace {
     recent_folders: Vec<String>,
     /// When the user last typed into a pane.
     typed_at: Option<Instant>,
+    /// Whether the user ran a command, of a key, a menu or a click, since
+    /// the last key typed.
+    commanded: bool,
     /// The plugins' popups that wait for the keyboard, as the user typed.
     waiting_popups: Vec<PaneId>,
+    /// How many times the popups that wait looked again, of no pause to
+    /// wait for, since the last opened, which spaces their looks out.
+    popups_looked: u32,
 }
 
 /// The most recent folders that the workspace keeps.
@@ -2259,7 +2265,15 @@ impl Workspace {
     pub fn typed(&mut self, pane: PaneId) {
         let now = Instant::now();
         self.typed_at = Some(now);
+        self.commanded = false;
         self.change_agent(pane, false, |agent| agent.typed(now));
+    }
+
+    /// The user ran a command, of a key, a menu or a click on a plugin's
+    /// view, rather than typing: a plugin's popup that comes of it takes
+    /// the keyboard at once, as [`Workspace::open_plugin_popup`] tells.
+    pub fn commanded(&mut self) {
+        self.commanded = true;
     }
 
     /// How many agents wait for the user, of every pane.

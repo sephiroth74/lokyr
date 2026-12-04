@@ -3575,6 +3575,76 @@ fn a_plugin_s_popup_waits_for_the_keyboard_while_the_input_hides() {
 }
 
 #[test]
+fn a_command_that_the_user_runs_ends_the_typing_that_a_plugin_s_popup_waits_for() {
+    let frame = FloatingFrame::centered(0.8, 0.7);
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let active = |workspace: &Workspace| workspace.tab(tab).unwrap().active_pane();
+    // A binding run right after a key: its popup takes the keyboard at once.
+    workspace.typed(a);
+    workspace.commanded();
+    let now = Instant::now();
+    let bound = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, now)
+        .unwrap();
+    assert_eq!(active(&workspace), bound);
+    assert!(!workspace.waits_for_keyboard(bound));
+    assert_eq!(workspace.popups_due(now), None);
+    // A key typed after the command is typing again, a paste too.
+    assert!(workspace.close_pane(bound));
+    assert!(workspace.focus_pane(a));
+    workspace.commanded();
+    workspace.typed(a);
+    let waits = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, Instant::now())
+        .unwrap();
+    assert_eq!(active(&workspace), a);
+    assert!(workspace.waits_for_keyboard(waits));
+}
+
+#[test]
+fn the_popups_that_wait_as_the_input_hides_look_again_less_and_less_often() {
+    let frame = FloatingFrame::centered(0.8, 0.7);
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("stty -echo; read line; stty echo; sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let start = Instant::now();
+    while !workspace.pane(a).unwrap().hides_input() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let now = Instant::now();
+    let popup = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, now)
+        .unwrap();
+    let mut looks = Vec::new();
+    for _ in 0..6 {
+        let due = workspace.popups_due(now).unwrap();
+        looks.push((due - now).as_millis());
+        assert_eq!(workspace.popups_ready(due), []);
+    }
+    assert_eq!(looks, [250, 500, 1000, 2000, 2000, 2000]);
+    // Put back to wait, as a panel holds its window's keyboard, it looks
+    // on as seldom.
+    workspace.wait_for_keyboard(popup);
+    assert_eq!(
+        workspace.popups_due(now),
+        Some(now + Duration::from_secs(2))
+    );
+    // A new popup that waits looks soon.
+    workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, now)
+        .unwrap();
+    assert_eq!(
+        workspace.popups_due(now),
+        Some(now + Duration::from_millis(250))
+    );
+}
+
+#[test]
 fn a_popup_stays_over_its_tab_and_closes_with_its_last_split_pane() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane("sleep 30"));

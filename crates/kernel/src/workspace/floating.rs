@@ -20,9 +20,13 @@ use super::{Pane, PaneId, TabId, Workspace};
 /// keyboard.
 pub const POPUP_PAUSE: Duration = Duration::from_secs(1);
 
-/// How often the popups that wait for the keyboard look again while the
-/// pane that has it hides its input, as at a password's prompt.
+/// How soon the popups that wait for the keyboard look again while the
+/// pane that has it hides its input, as at a password's prompt, first:
+/// each look in vain twice as late as the last, up to [`POPUP_LATEST_LOOK`].
 const POPUP_LOOK: Duration = Duration::from_millis(250);
+
+/// How late the popups that wait look again at most, the input hidden.
+const POPUP_LATEST_LOOK: Duration = Duration::from_secs(2);
 
 /// The least share of the tab's room that a floating pane takes across and
 /// down.
@@ -129,9 +133,11 @@ impl Workspace {
     /// Floats `new`, a plugin's popup, over `tab`'s layout, as
     /// [`Workspace::open_popup`] floats one, but for the keyboard: while the
     /// pane with the tab's keyboard hides its input, or within
-    /// [`POPUP_PAUSE`] of the user's last key at `now`, the popup shows of
-    /// no keyboard, which it takes as the user clicks it, or at the next
-    /// pause, as [`Workspace::popups_ready`] finds it.
+    /// [`POPUP_PAUSE`] of the user's last key at `now`, typed since the
+    /// user last ran a command ([`Workspace::commanded`]), the popup shows
+    /// of no keyboard, which it takes as the user clicks it, or at the
+    /// next pause, as [`Workspace::popups_ready`] finds it; never as a
+    /// plugin asks for it.
     pub fn open_plugin_popup(
         &mut self,
         tab: TabId,
@@ -142,37 +148,59 @@ impl Workspace {
         let busy = self.keyboard_busy(tab, now);
         let id = self.float(tab, new, frame, true, !busy)?;
         if busy {
-            self.waiting_popups.push(id);
+            self.wait_for_keyboard(id);
+            self.popups_looked = 0;
         }
         Some(id)
     }
 
     /// Whether the keyboard of `tab` takes the user's keys at `now`: its
-    /// pane hides its input, or the user typed within [`POPUP_PAUSE`].
+    /// pane hides its input, or the user is typing, as [`Workspace::typing`]
+    /// tells.
     fn keyboard_busy(&self, tab: TabId, now: Instant) -> bool {
         let hides = self
             .tabs
             .get(&tab)
             .and_then(|tab| self.panes.get(&tab.active))
             .is_some_and(Pane::hides_input);
-        hides
-            || self
-                .typed_at
-                .is_some_and(|at| now.saturating_duration_since(at) < POPUP_PAUSE)
+        hides || self.typing(now).is_some()
+    }
+
+    /// The end of the pause after the user's last key, while the user is
+    /// typing at `now`: within [`POPUP_PAUSE`] of a key typed after the
+    /// last command that the user ran; none otherwise.
+    fn typing(&self, now: Instant) -> Option<Instant> {
+        let typed = self.typed_at.filter(|_| !self.commanded)?;
+        Some(typed + POPUP_PAUSE).filter(|&end| end > now)
+    }
+
+    /// Notes that `pane`, a popup, waits for the keyboard, as it opened
+    /// while the user typed, or as the app found the keyboard held by a
+    /// panel of its window: it takes it as [`Workspace::popups_ready`]
+    /// finds it ready.
+    pub fn wait_for_keyboard(&mut self, pane: PaneId) {
+        if !self.waiting_popups.contains(&pane) {
+            self.waiting_popups.push(pane);
+        }
+    }
+
+    /// Whether `pane`, a plugin's popup, waits for the keyboard.
+    pub fn waits_for_keyboard(&self, pane: PaneId) -> bool {
+        self.waiting_popups.contains(&pane)
     }
 
     /// When the plugins' popups that wait for the keyboard look again, as
-    /// of `now`: at the pause after the user's last key, or a while after
-    /// `now`, as the input hides; none while none waits.
+    /// of `now`: at the pause after the user's last key, or, as the input
+    /// hides, a while after `now`, each look in vain later than the last;
+    /// none while none waits.
     pub fn popups_due(&self, now: Instant) -> Option<Instant> {
         if self.waiting_popups.is_empty() {
             return None;
         }
-        let pause = self
-            .typed_at
-            .map(|at| at + POPUP_PAUSE)
-            .filter(|&at| at > now);
-        Some(pause.unwrap_or(now + POPUP_LOOK))
+        let look = POPUP_LOOK
+            .saturating_mul(1 << self.popups_looked.min(8))
+            .min(POPUP_LATEST_LOOK);
+        Some(self.typing(now).unwrap_or(now + look))
     }
 
     /// The plugins' popups that waited for the keyboard and may take it at
@@ -193,6 +221,9 @@ impl Workspace {
             } else {
                 ready.push(pane);
             }
+        }
+        if self.typing(now).is_none() {
+            self.popups_looked = self.popups_looked.saturating_add(1);
         }
         ready
     }

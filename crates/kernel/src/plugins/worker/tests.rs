@@ -742,6 +742,7 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
                 args: Args::new(),
             },
             chain: Chain { id: 7, depth: 3 },
+            plugin: "acme/busy".to_owned(),
         }]
     );
     // Those of an event's call, or of a command that the user ran, start
