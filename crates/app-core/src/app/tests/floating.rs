@@ -943,7 +943,6 @@ fn a_floating_pane_s_cursor_hides_under_a_popup_that_waits_in_front_of_it() {
         assert!(start.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(20));
     }
-    super::panels::frames(&mut fake, &mut app, window);
     let cursor = |fake: &Fake| {
         fake.window(window)
             .unwrap()
@@ -951,7 +950,10 @@ fn a_floating_pane_s_cursor_hides_under_a_popup_that_waits_in_front_of_it() {
             .get(&lokyr_platform_core::Layer::Cursor)
             .copied()
     };
-    assert!(cursor(&fake).is_some());
+    // Its screen shows once the wait for `cat`'s drawing at its box's
+    // size ends, as that drawing never comes: until then, the frames have
+    // no cell of it for a cursor.
+    run_until(&mut fake, &mut app, |fake, _| cursor(fake).is_some());
     command(&mut fake, &mut app, "popper.open");
     let popup = front_popup(&app, window).unwrap();
     super::panels::frames(&mut fake, &mut app, window);
