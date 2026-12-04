@@ -1491,6 +1491,13 @@ impl Pane {
         &self.label
     }
 
+    /// Its header's title as [`Workspace::look_at_headers`] looked at it
+    /// last, as [`Pane::header_title`] gives it of its places: none before
+    /// the first look, a look of the processes of no frame's.
+    pub fn kept_header(&self) -> Option<&str> {
+        self.header.as_deref()
+    }
+
     /// Whether its shell marks its commands' starts, of OSC 133, as a shell
     /// of its integration does, once it marked one.
     pub fn tells_commands(&self) -> bool {

@@ -54,6 +54,10 @@ const GUTTER_ROOM: f64 = 4.0;
 /// it.
 const TRANSLUCENT: [&str; 3] = ["tabs.bar.bg", "tabs.active.bg", "status-bar.bg"];
 
+/// The most characters of a floating pane's header's title and folder, of
+/// what its program told.
+const HEADER_TEXT: usize = 256;
+
 impl<B: Backend> App<B> {
     /// Asks every window for a frame.
     pub(super) fn request_frames(&self, platform: &mut dyn Platform) {
@@ -1130,10 +1134,15 @@ impl<B: Backend> App<B> {
             if state.panels.covers(shown, None) {
                 return false;
             }
-            if floating_ids.contains(&active) {
-                return true;
-            }
-            !state.floating_rooms.iter().any(|(_, room)| {
+            // A floating pane's under the boxes in front of it alone, as a
+            // popup that waits for the keyboard comes in front of the one
+            // that keeps it; a split pane's under any.
+            let in_front = state
+                .floating_rooms
+                .iter()
+                .position(|&(pane, _)| pane == active)
+                .map_or(0, |at| at + 1);
+            !state.floating_rooms[in_front..].iter().any(|(_, room)| {
                 let outer = room.outer;
                 cell_x + cell.width as i32 > outer.x
                     && cell_x < outer.x + outer.width as i32
@@ -1671,7 +1680,8 @@ impl<B: Backend> App<B> {
                 );
                 // Of what the program told, of no character that hides or
                 // moves the text around it.
-                let cleaned = |text: &str| lokyr_kernel::plugins::text::cleaned(text, 256, false);
+                let cleaned =
+                    |text: &str| lokyr_kernel::plugins::text::cleaned(text, HEADER_TEXT, false);
                 let title = label
                     .title
                     .as_deref()
@@ -1745,7 +1755,7 @@ impl<B: Backend> App<B> {
                 close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
                 close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
             };
-            let title = opened_by(shown, shown.header_title(true).unwrap_or_default());
+            let title = plain_header_title(shown);
             let glyph = |text: &cells::CellText<'_>| weighed(font, text);
             items.extend(lokyr_ui_core::floating::frame(
                 &room, &title, look, &cell, size.scale, hovers, glyph,
@@ -3178,6 +3188,17 @@ fn text_changed_under(told: Option<PointerTold>, id: PaneId, pane: &Pane) -> boo
         return true;
     }
     snapshot.view_y(row).is_some_and(|y| snapshot.changed(y))
+}
+
+/// The title of a floating pane's plain header: its header's title as the
+/// workspace kept it, of no look at the processes a frame, of no character
+/// that hides or moves the text around it and of [`HEADER_TEXT`] at most,
+/// as a card's, of the plugin that opened it first.
+pub(super) fn plain_header_title(shown: &Pane) -> String {
+    let title = shown
+        .kept_header()
+        .map_or_default(|title| lokyr_kernel::plugins::text::cleaned(title, HEADER_TEXT, false));
+    opened_by(shown, title)
 }
 
 /// `title`, of a floating pane's header, of the plugin that opened it, a
