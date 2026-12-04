@@ -18,6 +18,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A swipe on the trackpad keeps to the direction that it starts in, its glide after the fingers lift too, so that a swipe up or down that drifts no longer sends a program that takes the mouse, such as vim or `less --mouse`, steps left or right.
 - A command that you bind to other keys in `[keys]` shows your keys in the menus, the command palette and the quick tips, rather than its default keys, which still run it.
 - A bell in a tab in the background no longer marks the tab you're on as well, with the tab bar in the titlebar or in a sidebar: only the tab that rang shows the bell, the tab you're on too when it rings while its window is in the background.
+- A prompt or a program that sends another terminal's numbered command of OSC 9, such as the folder that some prompts send as `OSC 9;9`, no longer shows it as a notification: Lokyr takes that folder for new tabs and splits, as it takes OSC 7's, and ignores the other commands.
 
 ## [1.7.0] - 2026-12-02
 
