@@ -86,6 +86,30 @@ Thirteen measures, from the best to the worst: **faster in eleven**, from 1.2 to
 
 The tool is [`lokyr-throughput`](https://github.com/sephiroth74/lokyr/tree/main/tools/differential) of Lokyr's repository, and `just bench` runs it.
 
+## Beside other crates
+
+What each crate has, as its source tells at the version named, read on 5 December 2026. Each has something that the others lack: `alacritty_terminal` brings the PTY and its event loop, on Unix and Windows, a regex search and a vi mode; `vt100` is the smallest, and writes a screen back as escape sequences, with the difference of two screens. A correction is welcome, as [an issue](https://github.com/sephiroth74/lokyr/issues).
+
+| | `lokyr-vt-core` 0.1 | `alacritty_terminal` 0.26 | `vt100` 0.18 |
+|---|---|---|---|
+| What it is | a terminal's core, of no I/O | a terminal's core, its PTY and its event loop | a parser and a screen, of no I/O |
+| `unsafe` code | forbidden | used | none |
+| Direct dependencies | 3 | 11, and each system's own | 3 |
+| A program's queries answered | **yes** | **yes** | the embedder's, through callbacks |
+| Keys and the mouse encoded for the program | **yes** | no | no |
+| The kitty keyboard protocol | **yes** | its modes kept, the encoding the embedder's | no |
+| Hyperlinks (OSC 8) | **yes** | **yes** | no |
+| The shell's marks of prompts and commands (OSC 133) | **yes** | no | no |
+| Synchronized output (mode 2026) | **yes** | **yes** | no |
+| Inline images | **a part of the kitty graphics protocol, and iTerm2's** | no | no |
+| Left and right margins (DECSLRM) | **yes** | no | no |
+| Scrollback | **yes**, bounded in bytes | **yes**, bounded in lines | **yes**, bounded in lines |
+| Lines rewrapped on a resize | **yes** | **yes** | no |
+| Grapheme clusters | **yes**, as Unicode 18 segments them | zero-width characters joined to their cell | combining characters joined to their cell |
+| A selection | with `unstable` | **yes** | no |
+| A search of the screen | no | **yes**, by regex | no |
+| A screen written back as escape sequences | with `unstable` | no | **yes**, and the difference of two |
+
 ## The `unstable` feature
 
 What Lokyr builds on the grid comes with the feature `unstable`, and the grid's own storage with it: the search's matches, the folds, the decorations, the selection, the commands' marks, the page list. It is outside semver's promise, and changes as Lokyr does.
