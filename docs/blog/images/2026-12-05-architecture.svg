@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 636" width="760" height="636" role="img" aria-labelledby="t d">
+  <title id="t">How Lokyr is built, from the terminal core to the plugins</title>
+  <desc id="d">Lokyr.app holds, from the bottom up: the terminal core and the UI engine; the kernel; the plugin API; the built-in plugins in Rust and the third-party plugins in Luau. Sleip, a separate tool, fetches packages from pkg.lokyr.dev and installs them on disk. macOS gives the PTY, Metal, CoreText and AppKit.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#857f9d"/>
+    </marker>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a592ff"/>
+      <stop offset="1" stop-color="#f27ac4"/>
+    </linearGradient>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; fill: #a7a1bd; font-size: 12px; }
+    .h { fill: #f4f1ff; font-size: 14px; font-weight: 600; }
+    .s { font-size: 11px; }
+    .k { fill: #857f9d; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+    .m { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+    .box { fill: #1b1628; stroke: rgba(244,241,255,0.14); stroke-width: 1; }
+    .ln { stroke: #857f9d; stroke-width: 1.4; fill: none; }
+  </style>
+
+  <rect width="760" height="636" rx="14" fill="#13101d"/>
+
+  <!-- Legend -->
+  <rect x="32" y="36" width="12" height="12" rx="3" fill="none" stroke="#a592ff" stroke-width="1.5"/>
+  <text class="s" x="52" y="46">built into the app</text>
+  <rect x="172" y="36" width="12" height="12" rx="3" fill="none" stroke="#f27ac4" stroke-width="1.5"/>
+  <text class="s" x="192" y="46">from the registry, through Sleip</text>
+
+  <!-- Lokyr.app -->
+  <rect x="16" y="96" width="548" height="404" rx="12" fill="none" stroke="rgba(244,241,255,0.14)" stroke-dasharray="5 4"/>
+  <text class="k" x="32" y="116">LOKYR.APP</text>
+
+  <!-- Plugins -->
+  <rect class="box" x="32" y="124" width="240" height="80" rx="8" stroke="#a592ff"/>
+  <text class="h" x="46" y="148">Built-in plugins · Rust</text>
+  <text x="46" y="170">tabs · splits · search · palette</text>
+  <text x="46" y="188">quick terminal · and 11 more</text>
+
+  <rect class="box" x="312" y="124" width="236" height="80" rx="8" stroke="#f27ac4"/>
+  <text class="h" x="326" y="148">Third-party plugins · Luau</text>
+  <text x="326" y="170">a sandboxed VM each</text>
+  <text x="326" y="188">only the capabilities granted</text>
+
+  <!-- Plugin API -->
+  <rect class="box" x="32" y="230" width="516" height="52" rx="8" stroke="url(#g)" stroke-width="1.5"/>
+  <text class="h" x="46" y="252">The plugin API: one set of messages for both</text>
+  <text x="46" y="271">requests · events · views as data (172 kinds of requests, 32 of events)</text>
+
+  <!-- Kernel -->
+  <rect class="box" x="32" y="308" width="516" height="68" rx="8"/>
+  <text class="h" x="46" y="331">Kernel</text>
+  <text x="46" y="350">workspace: windows · tabs · split layouts · panes</text>
+  <text x="46" y="367">commands · keymap · event bus · config · search · triggers</text>
+
+  <!-- Terminal core, UI engine -->
+  <rect class="box" x="32" y="402" width="240" height="82" rx="8"/>
+  <text class="h" x="46" y="425">Terminal core · <tspan class="m" fill="#f4f1ff">vt-core</tspan></text>
+  <text x="46" y="446">per pane: read → parse → grid</text>
+  <text x="46" y="464">keys encoded, written to the PTY</text>
+
+  <rect class="box" x="312" y="402" width="236" height="82" rx="8"/>
+  <text class="h" x="326" y="425">UI engine · renderer</text>
+  <text x="326" y="446">views laid out, text shaped</text>
+  <text x="326" y="464">a frame only when it changed</text>
+
+  <!-- Sleip and the registry -->
+  <rect class="box" x="584" y="16" width="160" height="60" rx="8" stroke="#f27ac4" stroke-dasharray="4 3"/>
+  <text class="h" x="598" y="40">pkg.lokyr.dev</text>
+  <text class="s" x="598" y="59">signed index · sources</text>
+
+  <rect class="box" x="584" y="108" width="160" height="100" rx="8" stroke="#f27ac4"/>
+  <text class="h" x="598" y="131">Sleip · separate CLI</text>
+  <text class="s" x="598" y="150">HTTPS: public files,</text>
+  <text class="s" x="598" y="165">no credentials</text>
+  <text class="s" x="598" y="182">each checked against</text>
+  <text class="s" x="598" y="197">the signed index</text>
+
+  <!-- macOS -->
+  <rect x="16" y="518" width="728" height="102" rx="12" fill="none" stroke="rgba(244,241,255,0.08)"/>
+  <text class="k" x="32" y="536">MACOS</text>
+  <rect class="box" x="32" y="544" width="240" height="64" rx="8"/>
+  <text class="h" x="46" y="567">Your shell and programs</text>
+  <text x="46" y="587">through a PTY</text>
+  <rect class="box" x="312" y="544" width="236" height="64" rx="8"/>
+  <text class="h" x="326" y="567">Metal · CoreText</text>
+  <text x="326" y="587">the GPU, the fonts</text>
+  <rect class="box" x="584" y="544" width="160" height="64" rx="8"/>
+  <text class="h" x="598" y="567">AppKit</text>
+  <text class="s" x="598" y="586">windows · keys · input</text>
+  <text class="s" x="598" y="600">methods · VoiceOver</text>
+
+  <!-- Arrows -->
+  <line class="ln" x1="664" y1="78" x2="664" y2="106" marker-end="url(#a)"/>
+  <line class="ln" x1="582" y1="164" x2="551" y2="164" marker-end="url(#a)"/>
+  <line class="ln" x1="152" y1="207" x2="152" y2="227" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line class="ln" x1="430" y1="207" x2="430" y2="227" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line class="ln" x1="290" y1="285" x2="290" y2="305" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line class="ln" x1="152" y1="379" x2="152" y2="399" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line class="ln" x1="430" y1="379" x2="430" y2="399" marker-end="url(#a)"/>
+  <line class="ln" x1="274" y1="443" x2="310" y2="443" marker-end="url(#a)"/>
+  <line class="ln" x1="152" y1="487" x2="152" y2="542" marker-start="url(#a)" marker-end="url(#a)"/>
+  <line class="ln" x1="430" y1="487" x2="430" y2="542" marker-end="url(#a)"/>
+  <path class="ln" d="M551 342 H664 V542" marker-start="url(#a)" marker-end="url(#a)"/>
+
+  <!-- Arrow labels -->
+  <text class="s" x="160" y="513">output up, keys down</text>
+  <text class="s" x="438" y="513">draw</text>
+  <text class="s" x="672" y="420">keys, mouse,</text>
+  <text class="s" x="672" y="434">windows</text>
+</svg>
