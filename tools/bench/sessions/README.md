@@ -84,6 +84,9 @@ A feature that the release before lacks has no A/B of the two copies: its scenar
 - [`scenarios/floating.toml`](scenarios/floating.toml): a window at rest, its memory and its frames, of B alone and of B of a popup of `cat` at rest over its pane.
 - [`scenarios/triggers.toml`](scenarios/triggers.toml): `cat` of 1 GiB of plain text on the screen of B of no trigger, of one and of ten, none of which matches the text.
 - [`scenarios/four-panes.toml`](scenarios/four-panes.toml): a tab of four panes of B, as cards against plain, the measured pane on the left under the window's middle and three beside it: a window at rest, its memory, a wheel's scroll by lines and a frame's time on the CPU, and the GPU's time of the same scroll.
+- [`scenarios/animations.toml`](scenarios/animations.toml): B of the panes' animations off against on, while the scenario's plugin opens and closes a popup, then a split, in turn, a step every 300 ms, the same opens and closes for both: the frames on the GPU and on the display, the CPU and the GPU's time. What the config of the animations tells more is their cost; a frame's time on the CPU is the CPU that it takes more over the frames that it draws more.
+- [`scenarios/animations-rest.toml`](scenarios/animations-rest.toml): the window at rest after the plugin opened and closed a popup and a split twenty times each, of the animations off against on.
+- [`scenarios/animations-keys.toml`](scenarios/animations-keys.toml): a key's latency while the plugin splits the pane beside the one that takes the keys and closes the new pane, of the animations off against on; the measured pane keeps its room and the keyboard, as the measure watches its typed line, which a popup would cover.
 
 ```sh
 just bench-session scenarios/broadcast
@@ -91,6 +94,9 @@ just bench-session scenarios/hidden-session
 just bench-session scenarios/floating
 just bench-session scenarios/triggers
 just bench-session scenarios/four-panes
+just bench-session scenarios/animations
+just bench-session scenarios/animations-rest
+just bench-session scenarios/animations-keys
 ```
 
 ## The terminals compared
