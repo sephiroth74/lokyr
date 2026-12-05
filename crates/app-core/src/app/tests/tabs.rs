@@ -2,8 +2,9 @@
 //! drags of its tabs, in each look and at each place.
 
 use lokyr_kernel::plugins::ui::Slot;
-use lokyr_platform_core::ScreenPoint;
+use lokyr_platform_core::{DragMotion, ScreenPoint, ScreenRect};
 use lokyr_text_core::FontConfig;
+use lokyr_ui_core::motion;
 
 use super::*;
 use crate::fakes;
@@ -259,7 +260,8 @@ fn a_tab_dragged_out_of_its_bar_shows_its_image_and_the_next_tab_until_it_comes_
         // it, the last, its node nowhere in its bar.
         let image = fake
             .drag_image()
-            .unwrap_or_else(|| panic!("an image: {place}"));
+            .unwrap_or_else(|| panic!("an image: {place}"))
+            .frame;
         let pointer = on_screen(&fake, window, out);
         assert!(image.contains(pointer), "{place}: {image:?} {pointer:?}");
         let view = bar(&app, window).unwrap();
@@ -271,7 +273,7 @@ fn a_tab_dragged_out_of_its_bar_shows_its_image_and_the_next_tab_until_it_comes_
             y: out.y + 20.0,
         };
         fake.send(&mut app, window, moved(further, none));
-        let moved_image = fake.drag_image().unwrap();
+        let moved_image = fake.drag_image().unwrap().frame;
         assert_eq!(
             (moved_image.x - image.x, moved_image.y - image.y),
             (10.0, 20.0),
@@ -297,7 +299,12 @@ fn escape_slides_a_tab_dragged_out_of_its_bar_back_to_its_place() {
     app.animates = true;
     let ids = order(&app, window);
     let last = middle_of(&fake, &app, window, &tab_key(ids[2]));
-    let out = Point { y: 300.0, ..last };
+    let home = frame_of(&fake, &app, window, &tab_key(ids[2]));
+    // Out of its bar, and 40 points before its place along it.
+    let out = Point {
+        x: last.x - 40.0,
+        y: 300.0,
+    };
     fake.send(&mut app, window, click(true, last, none, 1));
     fake.send(&mut app, window, moved(out, none));
     assert!(fake.drag_image().is_some());
@@ -306,11 +313,14 @@ fn escape_slides_a_tab_dragged_out_of_its_bar_back_to_its_place() {
         window,
         key_event(KeyCode::Escape, "\u{1b}", none, true),
     );
-    // The image slides back to the tab's place in its bar, on the screen.
+    // The image slides back to the tab's place in its bar, on the screen,
+    // where its bar lays it out, shrinking into it.
     let [Some(back)] = fake.drag_image_hides()[..] else {
         panic!("a slide back: {:?}", fake.drag_image_hides());
     };
-    assert!(back.contains(on_screen(&fake, window, last)), "{back:?}");
+    assert!(back.at.contains(on_screen(&fake, window, last)), "{back:?}");
+    assert!(near(back.at, home), "{back:?} {home:?}");
+    assert_eq!(back.duration, motion::GOES.lasts);
     fake.send(
         &mut app,
         window,
@@ -322,6 +332,344 @@ fn escape_slides_a_tab_dragged_out_of_its_bar_back_to_its_place() {
     assert_eq!(order(&app, window), ids);
     assert_eq!(fake.windows().count(), 1);
     assert!(!bar(&app, window).unwrap().surface.carried_out());
+}
+
+/// The frame of the bar's node of `key`, on the fake's screen, where its
+/// bar lays it out.
+fn frame_of(fake: &Fake, app: &App, window: WindowId, key: &str) -> ScreenRect {
+    let scale = fake.window(window).unwrap().size.scale;
+    let corner = fake.window_frame(window).expect("the window's frame");
+    let view = bar(app, window).expect("the bar");
+    let frame = view.frame.expect("the bar's frame");
+    let node = view.surface.tree.by_key(&key.into()).expect("the node");
+    let at = view.surface.layout.frame(&view.surface.tree, node).unwrap();
+    ScreenRect {
+        x: corner.x + f64::from(frame.x + at.x) / scale,
+        y: corner.y + f64::from(frame.y + at.y) / scale,
+        width: f64::from(at.width) / scale,
+        height: f64::from(at.height) / scale,
+    }
+}
+
+/// Whether `one` and `other` are the same frame, within a hundredth of a
+/// point, as the pixels' rounding leaves them.
+fn near(one: ScreenRect, other: ScreenRect) -> bool {
+    [
+        one.x - other.x,
+        one.y - other.y,
+        one.width - other.width,
+        one.height - other.height,
+    ]
+    .iter()
+    .all(|apart| apart.abs() < 0.01)
+}
+
+/// `frame`, `by` points further along a bar: down a column, or across.
+fn along_frame(frame: ScreenRect, by: f64, column: bool) -> ScreenRect {
+    if column {
+        ScreenRect {
+            y: frame.y + by,
+            ..frame
+        }
+    } else {
+        ScreenRect {
+            x: frame.x + by,
+            ..frame
+        }
+    }
+}
+
+/// `at`, `by` points further along a bar: down a column, or across.
+fn along_bar(at: Point, by: f64, column: bool) -> Point {
+    if column {
+        Point { y: at.y + by, ..at }
+    } else {
+        Point { x: at.x + by, ..at }
+    }
+}
+
+#[test]
+fn a_tab_leaves_its_bar_past_it_or_past_its_window_s_edge_and_comes_back_within_them() {
+    let none = Modifiers::NONE;
+    for (style, position) in [
+        ("unified", "top"),
+        ("standard", "bottom"),
+        ("seamless", "left"),
+    ] {
+        let (mut fake, mut app, window) = three_tabs(style, position);
+        let ids = order(&app, window);
+        let place = format!("{style} at the {position}");
+        let column = position == "left";
+        let size = fake.window(window).unwrap().size;
+        let frame = bar(&app, window).unwrap().frame.unwrap();
+        let points = |pixels: f32| f64::from(pixels) / size.scale;
+        let (left, top) = (points(frame.x), points(frame.y));
+        let (right, bottom) = (
+            points(frame.x + frame.width),
+            points(frame.y + frame.height),
+        );
+        let tab = middle_of(&fake, &app, window, &tab_key(ids[1]));
+        // `by` points past the bar, across it: before it, or after it.
+        let before = |by: f64| {
+            if column {
+                Point {
+                    x: left - by,
+                    ..tab
+                }
+            } else {
+                Point { y: top - by, ..tab }
+            }
+        };
+        let after = |by: f64| {
+            if column {
+                Point {
+                    x: right + by,
+                    ..tab
+                }
+            } else {
+                Point {
+                    y: bottom + by,
+                    ..tab
+                }
+            }
+        };
+        // `by` points past the window's edges, along the bar: its near
+        // one, or its far one.
+        let near_edge = |by: f64| {
+            if column {
+                Point { y: -by, ..tab }
+            } else {
+                Point { x: -by, ..tab }
+            }
+        };
+        let far_edge = |by: f64| {
+            if column {
+                Point {
+                    y: size.points.height + by,
+                    ..tab
+                }
+            } else {
+                Point {
+                    x: size.points.width + by,
+                    ..tab
+                }
+            }
+        };
+        // Whether the tab is out of its bar, its image showing with it.
+        let out = |fake: &Fake, app: &App, what: &str| {
+            let carried = bar(app, window).unwrap().surface.carried_out();
+            assert_eq!(fake.drag_image().is_some(), carried, "{place}: {what}");
+            carried
+        };
+        fake.send(&mut app, window, click(true, tab, none, 1));
+        // Across the bar, on each side: in it within the margin, out past
+        // it, and back in within it again.
+        for (side, past) in [
+            ("before", &before as &dyn Fn(f64) -> Point),
+            ("after", &after),
+        ] {
+            for (by, wanted) in [
+                (23.0, false),
+                (25.0, true),
+                (23.0, false),
+                (25.0, true),
+                (0.0, false),
+            ] {
+                fake.send(&mut app, window, moved(past(by), none));
+                let what = format!("{by} {side} the bar");
+                assert_eq!(out(&fake, &app, &what), wanted, "{place}: {what}");
+            }
+        }
+        // Along the bar, past each of the window's edges: likewise.
+        for (side, past) in [
+            ("the near", &near_edge as &dyn Fn(f64) -> Point),
+            ("the far", &far_edge),
+        ] {
+            for (by, wanted) in [
+                (23.0, false),
+                (25.0, true),
+                (23.0, false),
+                (25.0, true),
+                (-1.0, false),
+            ] {
+                fake.send(&mut app, window, moved(past(by), none));
+                let what = format!("{by} past {side} edge");
+                assert_eq!(out(&fake, &app, &what), wanted, "{place}: {what}");
+            }
+        }
+        // Dropped at its place, it stays there.
+        fake.send(&mut app, window, moved(tab, none));
+        fake.send(&mut app, window, click(false, tab, none, 1));
+        settle(&mut fake, &mut app);
+        assert_eq!(order(&app, window), ids, "{place}");
+        assert_eq!(shown_order(&app, window), ids, "{place}");
+        assert_eq!(fake.windows().count(), 1, "{place}");
+        assert_eq!(fake.drag_image(), None, "{place}");
+    }
+}
+
+#[test]
+fn a_dragged_tab_s_image_grows_from_the_tab_as_it_leaves_its_bar_and_shrinks_into_it_back_there() {
+    let none = Modifiers::NONE;
+    for (style, position) in [
+        ("unified", "top"),
+        ("standard", "bottom"),
+        ("seamless", "left"),
+    ] {
+        let (mut fake, mut app, window) = three_tabs(style, position);
+        app.animates = true;
+        let ids = order(&app, window);
+        let place = format!("{style} at the {position}");
+        let column = position == "left";
+        let key = tab_key(ids[1]);
+        let tab = middle_of(&fake, &app, window, &key);
+        let home = frame_of(&fake, &app, window, &key);
+        // Into the panes, across the bar, well past it, and 12 points
+        // further along the bar.
+        let across = match position {
+            "left" => Point {
+                x: tab.x + 300.0,
+                ..tab
+            },
+            "top" => Point { y: 300.0, ..tab },
+            _ => Point { y: 100.0, ..tab },
+        };
+        let out = along_bar(across, 12.0, column);
+        fake.send(&mut app, window, click(true, tab, none, 1));
+        fake.send(&mut app, window, moved(out, none));
+        // The image, whole, grows from where the tab showed in its bar,
+        // under the pointer along it; its part is the tab, of its size,
+        // under the pointer where the press grabbed it, within the image.
+        let [(image, grows)] = fake.drag_image_motions()[..] else {
+            panic!("{place}: one motion: {:?}", fake.drag_image_motions());
+        };
+        assert_eq!(fake.drag_image(), Some(image), "{place}");
+        assert!(image.whole, "{place}");
+        let left = along_frame(home, 12.0, column);
+        assert!(near(grows.at, left), "{place}: {grows:?} {left:?}");
+        assert_eq!(grows.duration, motion::COMES.lasts, "{place}");
+        let pointer = on_screen(&fake, window, out);
+        let under = ScreenRect {
+            x: pointer.x - home.width / 2.0,
+            y: pointer.y - home.height / 2.0,
+            ..home
+        };
+        assert!(near(image.part, under), "{place}: {image:?} {under:?}");
+        let (frame, part) = (image.frame, image.part);
+        assert!(
+            part.x > frame.x
+                && part.y > frame.y
+                && part.x + part.width < frame.x + frame.width
+                && part.y + part.height < frame.y + frame.height,
+            "{place}: {image:?}"
+        );
+        // The pointer moves it, its part with it, at once.
+        let further = Point {
+            x: out.x + 10.0,
+            y: out.y + 20.0,
+        };
+        fake.send(&mut app, window, moved(further, none));
+        let moved_image = fake.drag_image().unwrap();
+        assert_eq!(
+            (moved_image.frame.x - frame.x, moved_image.frame.y - frame.y),
+            (10.0, 20.0),
+            "{place}"
+        );
+        assert_eq!(
+            (moved_image.part.x - part.x, moved_image.part.y - part.y),
+            (10.0, 20.0),
+            "{place}"
+        );
+        assert!(moved_image.whole, "{place}");
+        assert_eq!(fake.drag_image_motions().len(), 1, "{place}");
+        assert_eq!(fake.drag_image_hides(), [], "{place}");
+        // Back over its bar, 8 points before its place along it: the
+        // image shrinks into the tab where the bar shows it again.
+        let back = along_bar(tab, -8.0, column);
+        fake.send(&mut app, window, moved(back, none));
+        assert_eq!(fake.drag_image(), None, "{place}");
+        let [Some(shrinks)] = fake.drag_image_hides()[..] else {
+            panic!("{place}: a way back: {:?}", fake.drag_image_hides());
+        };
+        let shown = along_frame(home, -8.0, column);
+        assert!(near(shrinks.at, shown), "{place}: {shrinks:?} {shown:?}");
+        assert_eq!(shrinks.duration, motion::GOES.lasts, "{place}");
+        // Out again, it grows from where it shows now; and Escape puts
+        // it back at its place.
+        fake.send(&mut app, window, moved(across, none));
+        let [_, (again, grows)] = fake.drag_image_motions()[..] else {
+            panic!("{place}: two motions: {:?}", fake.drag_image_motions());
+        };
+        assert!(again.whole, "{place}");
+        assert!(near(grows.at, home), "{place}: {grows:?} {home:?}");
+        fake.send(
+            &mut app,
+            window,
+            key_event(KeyCode::Escape, "\u{1b}", none, true),
+        );
+        let [_, Some(slides)] = fake.drag_image_hides()[..] else {
+            panic!("{place}: a slide back: {:?}", fake.drag_image_hides());
+        };
+        assert!(near(slides.at, home), "{place}: {slides:?} {home:?}");
+    }
+}
+
+#[test]
+fn a_dragged_tab_s_image_grows_and_shrinks_as_slowly_as_a_look_at_the_animations_slows_them() {
+    let none = Modifiers::NONE;
+    let (mut fake, mut app, window) = three_tabs("unified", "top");
+    app.animates = true;
+    app.motion_clock = crate::app::pane_motion::Clock::slowed(Some("10"), Instant::now());
+    let ids = order(&app, window);
+    let tab = middle_of(&fake, &app, window, &tab_key(ids[1]));
+    fake.send(&mut app, window, click(true, tab, none, 1));
+    fake.send(&mut app, window, moved(Point { y: 300.0, ..tab }, none));
+    fake.send(&mut app, window, moved(tab, none));
+    let grows: Vec<Duration> = fake
+        .drag_image_motions()
+        .iter()
+        .map(|(_, motion)| motion.duration)
+        .collect();
+    assert_eq!(grows, [motion::COMES.lasts * 10]);
+    let shrinks: Vec<Option<Duration>> = fake
+        .drag_image_hides()
+        .iter()
+        .map(|hide| hide.map(|motion| motion.duration))
+        .collect();
+    assert_eq!(shrinks, [Some(motion::GOES.lasts * 10)]);
+}
+
+#[test]
+fn a_dragged_tab_s_image_comes_and_goes_at_once_where_nothing_animates() {
+    let none = Modifiers::NONE;
+    for reduce in [true, false] {
+        let more = if reduce {
+            ""
+        } else {
+            "[window]\nanimations = false\n"
+        };
+        let (mut fake, mut app, window) = tabs_running("unified", "top", 3, idle(), more);
+        app.animates = true;
+        fake.set_reduce_motion(reduce);
+        let ids = order(&app, window);
+        let tab = middle_of(&fake, &app, window, &tab_key(ids[1]));
+        let out = Point { y: 300.0, ..tab };
+        fake.send(&mut app, window, click(true, tab, none, 1));
+        // Out, back, out again, and Escape.
+        fake.send(&mut app, window, moved(out, none));
+        assert!(fake.drag_image().is_some_and(|image| image.whole));
+        fake.send(&mut app, window, moved(tab, none));
+        assert_eq!(fake.drag_image(), None, "{reduce}");
+        fake.send(&mut app, window, moved(out, none));
+        fake.send(
+            &mut app,
+            window,
+            key_event(KeyCode::Escape, "\u{1b}", none, true),
+        );
+        assert_eq!(fake.drag_image(), None, "{reduce}");
+        assert_eq!(fake.drag_image_motions(), [], "{reduce}");
+        assert_eq!(fake.drag_image_hides(), [None, None], "{reduce}");
+    }
 }
 
 #[test]
@@ -587,6 +935,128 @@ fn a_tab_dropped_on_another_window_s_bar_goes_there_at_the_room_that_it_opened()
     assert_eq!(order(&app, window), [ids[1], ids[2]]);
     assert_eq!(active(&app, other), ids[0]);
     assert_eq!(fake.focus_requests().last(), Some(&other));
+}
+
+#[test]
+fn a_dragged_tab_s_image_shrinks_into_the_tab_over_another_window_s_bar_and_grows_out_of_it() {
+    let none = Modifiers::NONE;
+    for animates in [true, false] {
+        let (mut fake, mut app, window) = three_tabs("unified", "top");
+        let ids = order(&app, window);
+        // Another window, of two tabs, below and to the right, in front.
+        app.run(&mut fake, "window.new", Args::new());
+        run_until(&mut fake, &mut app, |fake, _| fake.windows().count() == 2);
+        let other = fake.windows().find(|&open| open != window).unwrap();
+        fake.set_window_origin(
+            other,
+            ScreenPoint {
+                x: 1000.0,
+                y: 400.0,
+            },
+        );
+        fake.raise(other);
+        fake.send(&mut app, other, WindowEvent::Focused(true));
+        app.run(&mut fake, "tabs.new", Args::new());
+        run_until(&mut fake, &mut app, |_, app| {
+            app.windows.contains_key(&other)
+                && shown_order(app, other).len() == 2
+                && bar(app, other).is_some_and(|view| view.frame.is_some())
+        });
+        let theirs = order(&app, other);
+        fake.send(&mut app, other, WindowEvent::Focused(false));
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        app.animates = animates;
+        fake.set_reduce_motion(!animates);
+        // The first tab of the window, out of its bar, then over the
+        // other's bar, before the middle of its first tab.
+        let first = middle_of(&fake, &app, window, &tab_key(ids[0]));
+        let their_first = middle_of(&fake, &app, other, &tab_key(theirs[0]));
+        // A point of the other window's content, from this window's.
+        let (corner, theirs_corner) = (
+            fake.window_frame(window).unwrap(),
+            fake.window_frame(other).unwrap(),
+        );
+        let from_other = |at: Point| Point {
+            x: theirs_corner.x + at.x - corner.x,
+            y: theirs_corner.y + at.y - corner.y,
+        };
+        let over = from_other(Point {
+            x: their_first.x - 20.0,
+            ..their_first
+        });
+        fake.send(&mut app, window, click(true, first, none, 1));
+        fake.send(&mut app, window, moved(Point { y: 300.0, ..first }, none));
+        let grown = usize::from(animates);
+        assert!(fake.drag_image().is_some_and(|image| image.whole));
+        assert_eq!(fake.drag_image_motions().len(), grown, "{animates}");
+        // Over the other's bar, which opens a room for it: its part
+        // alone, the tab, shrinking into it where it is.
+        fake.send(&mut app, window, moved(over, none));
+        assert_eq!(bar(&app, other).unwrap().surface.room(), Some(0));
+        let shrunk = fake.drag_image().expect("an image");
+        assert!(!shrunk.whole, "{animates}");
+        let pointer = on_screen(&fake, window, over);
+        assert!(shrunk.part.contains(pointer), "{shrunk:?} {pointer:?}");
+        let wanted = animates.then_some((
+            shrunk,
+            DragMotion {
+                at: shrunk.part,
+                duration: motion::GOES.lasts,
+            },
+        ));
+        assert_eq!(fake.drag_image_motions().get(grown), wanted.as_ref());
+        // Along that bar, it moves at once, the tab alone still.
+        let on = Point {
+            x: over.x + 5.0,
+            ..over
+        };
+        fake.send(&mut app, window, moved(on, none));
+        assert!(fake.drag_image().is_some_and(|image| !image.whole));
+        assert_eq!(fake.drag_image_motions().len(), 2 * grown, "{animates}");
+        // Out of that bar, into the other window's panes: whole again,
+        // growing from the tab where it is, the room closed.
+        let below = from_other(Point {
+            x: their_first.x,
+            y: their_first.y + 200.0,
+        });
+        fake.send(&mut app, window, moved(below, none));
+        assert_eq!(bar(&app, other).unwrap().surface.room(), None);
+        let whole = fake.drag_image().expect("an image");
+        assert!(whole.whole, "{animates}");
+        let wanted = animates.then_some((
+            whole,
+            DragMotion {
+                at: whole.part,
+                duration: motion::COMES.lasts,
+            },
+        ));
+        assert_eq!(fake.drag_image_motions().get(2 * grown), wanted.as_ref());
+        assert_eq!(fake.drag_image_motions().len(), 3 * grown, "{animates}");
+        // That bar takes it again near it, under it, and no further.
+        let their_bar = bar(&app, other).unwrap().frame.unwrap();
+        let scale = fake.window(other).unwrap().size.scale;
+        let under = |by: f64| {
+            from_other(Point {
+                x: their_first.x - 20.0,
+                y: f64::from(their_bar.y + their_bar.height) / scale + by,
+            })
+        };
+        fake.send(&mut app, window, moved(under(25.0), none));
+        assert_eq!(bar(&app, other).unwrap().surface.room(), None);
+        assert!(fake.drag_image().is_some_and(|image| image.whole));
+        fake.send(&mut app, window, moved(under(23.0), none));
+        assert_eq!(bar(&app, other).unwrap().surface.room(), Some(0));
+        assert!(fake.drag_image().is_some_and(|image| !image.whole));
+        // Dropped over the bar, it goes there, its image gone at once.
+        fake.send(&mut app, window, moved(over, none));
+        fake.send(&mut app, window, click(false, over, none, 1));
+        assert_eq!(fake.drag_image(), None, "{animates}");
+        assert_eq!(fake.drag_image_hides(), [None], "{animates}");
+        let wanted = vec![ids[0], theirs[0], theirs[1]];
+        run_until(&mut fake, &mut app, |_, app| {
+            order(app, other) == wanted && shown_order(app, other) == wanted
+        });
+    }
 }
 
 #[test]

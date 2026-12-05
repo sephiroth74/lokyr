@@ -33,7 +33,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use lokyr_kernel::workspace::{PaneId, TabId};
 use lokyr_platform_core::Platform;
@@ -69,7 +69,7 @@ impl Clock {
 
     /// A clock that runs `times` slower than the system's from `since` on:
     /// the system's of no number, or of one that is not above 1.
-    fn slowed(times: Option<&str>, since: Instant) -> Self {
+    pub(crate) fn slowed(times: Option<&str>, since: Instant) -> Self {
         let times = times
             .and_then(|times| times.trim().parse::<f64>().ok())
             .filter(|times| times.is_finite() && *times > 1.0);
@@ -94,6 +94,16 @@ impl Clock {
         match self.slowed {
             Some((since, times)) => since + now.saturating_duration_since(since).div_f64(times),
             None => now,
+        }
+    }
+
+    /// How long `time` of the clock's lasts on the system's: as long, or as
+    /// many times longer as the clock runs slower, for an animation that
+    /// the window server runs, of the system's time.
+    pub(crate) fn lasts(&self, time: Duration) -> Duration {
+        match self.slowed {
+            Some((_, times)) => time.mul_f64(times),
+            None => time,
         }
     }
 
@@ -979,6 +989,12 @@ mod tests {
         let mut set = Clock::slowed(Some("10"), since);
         set.set(later);
         assert_eq!(set.now(), later);
+        // What the window server animates lasts as many times longer on
+        // the system's clock.
+        let time = Duration::from_millis(200);
+        assert_eq!(Clock::slowed(None, since).lasts(time), time);
+        assert_eq!(slow.lasts(time), Duration::from_secs(2));
+        assert_eq!(slowest.lasts(time), Duration::from_secs(200));
     }
 
     #[test]
