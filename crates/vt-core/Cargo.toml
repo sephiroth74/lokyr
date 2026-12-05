@@ -5,7 +5,9 @@ description = "Terminal emulation core: escape-sequence parser, terminal state a
 # crates.io, where a version tells what changed of its API.
 version = "0.1.0"
 edition.workspace = true
-rust-version.workspace = true
+# The oldest Rust that builds the crate, its own too: a newer one for the
+# app leaves it, and `just vt-core-msrv` holds it.
+rust-version = "1.99"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

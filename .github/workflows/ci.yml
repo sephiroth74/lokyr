@@ -170,6 +170,7 @@ jobs:
       - run: just deny
       - run: just test-portable
       - run: just vt-core-stable
+      - run: just vt-core-msrv
 
   instructions:
     # The instructions that the VT core takes for vtebench's scenarios, for

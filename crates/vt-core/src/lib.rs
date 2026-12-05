@@ -27,6 +27,17 @@
 //! `Default` or its `new`, its fields set after, so that a new variant or
 //! field breaks nothing. With the feature they are exhaustive, for Lokyr's
 //! own crates.
+//!
+//! # Panics
+//!
+//! Whatever bytes a program writes, [`terminal::Terminal::feed`] and
+//! [`parser::Parser::advance`] do not panic. Three fuzz targets hold it,
+//! run before each release: the parser's, the terminal's, with every
+//! option that lets programs do more turned on and a resize halfway, and
+//! one that compares the terminal's screen with another emulator's core
+//! after each byte. The crate's own `expect`s tell its invariants, of the
+//! page list and its pins: one that fails is a bug to report, not an input
+//! to avoid.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
