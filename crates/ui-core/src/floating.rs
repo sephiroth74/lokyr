@@ -26,6 +26,36 @@ const INSET: f64 = 6.0;
 /// The room above and below the header's title, in points.
 const HEADER_MARGIN: f64 = 3.0;
 
+/// How a floating pane's close button shows, as the pointer has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Close {
+    /// The pointer elsewhere: its cross alone.
+    #[default]
+    Rest,
+    /// The pointer over it: its cross lit, on its hover's background.
+    Hovered,
+    /// The pointer's button held on it: on its press's background.
+    Pressed,
+}
+
+impl Close {
+    /// The button's background and its cross's color, of the colors of
+    /// its cross at rest and `lit`, and of its backgrounds `hover` and
+    /// `pressed`.
+    fn colors(
+        self,
+        rest: Color,
+        lit: Color,
+        (hover, pressed): (Color, Color),
+    ) -> (Option<Color>, Color) {
+        match self {
+            Self::Rest => (None, rest),
+            Self::Hovered => (Some(hover), lit),
+            Self::Pressed => (Some(pressed), lit),
+        }
+    }
+}
+
 /// The radius of the corners of the close button's hover, in points.
 const CLOSE_RADIUS: f64 = 4.0;
 
@@ -158,22 +188,27 @@ pub struct Look {
     pub title: Color,
     /// Its close button's cross.
     pub close: Color,
+    /// Its close button's cross under the pointer.
+    pub close_lit: Color,
     /// Its close button's background under the pointer.
     pub close_hover: Color,
+    /// Its close button's background while the pointer's button is held
+    /// on it.
+    pub close_pressed: Color,
 }
 
 /// The drawings of `room`'s frame, under its grid's cells: its box, the
 /// line under its header, its `title`, of glyphs of `cell`'s size that
 /// `glyph` gives, a cell a character, cut with an ellipsis where it would
-/// reach the close button, and the button's cross, on its hover's
-/// background where the pointer `hovers` it, on a display of `scale`.
+/// reach the close button, and the button's cross, on its background as
+/// the pointer has it, `close`, on a display of `scale`.
 pub fn frame(
     room: &Room,
     title: &str,
     look: Look,
     cell: &CellMetrics,
     scale: f64,
-    hovers: bool,
+    close: Close,
     mut glyph: impl FnMut(&CellText<'_>) -> Option<AtlasGlyph>,
 ) -> Vec<Item> {
     let border = scale.round().max(1.0) as f32;
@@ -249,13 +284,18 @@ pub fn frame(
     // The close button's cross, in its square's middle.
     let pen =
         room.close.x + i32::try_from(room.close.width.saturating_sub(cell.width) / 2).unwrap_or(0);
-    place("×", pen, look.close, &mut glyphs);
+    let (under, cross) = close.colors(
+        look.close,
+        look.close_lit,
+        (look.close_hover, look.close_pressed),
+    );
+    place("×", pen, cross, &mut glyphs);
     let mut shapes = vec![shape];
-    if hovers {
+    if let Some(under) = under {
         shapes.push(Shape {
             rect: room.close,
             radius: (CLOSE_RADIUS * scale) as f32,
-            fill: look.close_hover,
+            fill: under,
             border: 0.0,
             border_color: Color::CLEAR,
             shadow: None,
@@ -302,8 +342,13 @@ pub struct CardLook {
     pub title: Color,
     /// Its folder's, and its close button's cross.
     pub secondary: Color,
+    /// Its close button's cross under the pointer.
+    pub close_lit: Color,
     /// Its close button's background under the pointer.
     pub close_hover: Color,
+    /// Its close button's background while the pointer's button is held
+    /// on it.
+    pub close_pressed: Color,
 }
 
 /// The drawings of `room`'s frame as a card, under its grid's cells: its
@@ -312,15 +357,15 @@ pub struct CardLook {
 /// `header`'s icon, title, bold, and folder, in the interface's face of
 /// `font`, of thin strokes as the dark appearance has them where `dark`,
 /// the title first cut of an ellipsis as the room ends, the folder after it
-/// where room is left; and its close button's cross, on its hover's
-/// background where the pointer `hovers` it, on a display of `scale`.
+/// where room is left; and its close button's cross, on its background as
+/// the pointer has it, `close`, on a display of `scale`.
 pub fn card_frame<B: FontBackend>(
     room: &Room,
     header: Header<'_>,
     look: CardLook,
     font: &mut Font<B>,
     (scale, focused): (f64, bool),
-    (hovers, dark): (bool, bool),
+    (close, dark): (Close, bool),
 ) -> Vec<Item> {
     let radius = cards::radius(scale);
     let mut shapes = vec![Shape {
@@ -339,10 +384,15 @@ pub fn card_frame<B: FontBackend>(
         focused,
     };
     shapes.extend(cards::around(&[card], look.cards, scale));
-    if hovers {
+    let (under, cross) = close.colors(
+        look.secondary,
+        look.close_lit,
+        (look.close_hover, look.close_pressed),
+    );
+    if let Some(under) = under {
         shapes.push(Shape {
             radius: (CLOSE_RADIUS * scale) as f32,
-            ..Shape::filled(room.close, look.close_hover)
+            ..Shape::filled(room.close, under)
         });
     }
     let scale = scale as f32;
@@ -416,16 +466,16 @@ pub fn card_frame<B: FontBackend>(
         );
     }
     // The close button's cross, in its square's middle.
-    let close = room.close;
+    let button = room.close;
     let corner = (
-        close.x as f32 + (close.width as f32 - side) / 2.0,
-        close.y as f32 + (close.height as f32 - side) / 2.0,
+        button.x as f32 + (button.width as f32 - side) / 2.0,
+        button.y as f32 + (button.height as f32 - side) / 2.0,
     );
     if let Some(glyph) = font.interface_icon(
         "close",
         (corner.0.round(), corner.1.round()),
         side,
-        look.secondary,
+        cross,
         dark,
     ) {
         glyphs.push(glyph);

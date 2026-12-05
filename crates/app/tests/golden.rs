@@ -3344,7 +3344,9 @@ fn check_floating(dark: bool, scale: u32) {
         shadow: tokens.get("shadow"),
         title: tokens.get("text").unwrap(),
         close: tokens.get("text.secondary").unwrap(),
+        close_lit: tokens.get("text").unwrap(),
         close_hover: tokens.get("button.hover.bg").unwrap(),
+        close_pressed: tokens.get("button.pressed.bg").unwrap(),
     };
     let cell = *drawing.font.cell();
     let font = &mut drawing.font;
@@ -3354,7 +3356,7 @@ fn check_floating(dark: bool, scale: u32) {
         look,
         &cell,
         f64::from(scale),
-        false,
+        floating::Close::Rest,
         |shown| font.glyph(shown),
     ));
     items.push(Item::Cells(inner_batch));
@@ -3628,8 +3630,9 @@ fn check_floating_cards(dark: bool, scale: u32) {
         height: height - 2 * gap,
     };
     let secondary = tokens.get("text.secondary").unwrap();
-    // The floating pane, of the keyboard, at the left; the popup, at the
-    // right, lower, its close button under the pointer.
+    // The floating pane, of the keyboard, at the left, its close button
+    // pressed; the popup, at the right, lower, its close button under the
+    // pointer.
     let panes = [
         (
             Shares {
@@ -3681,7 +3684,9 @@ fn check_floating_cards(dark: bool, scale: u32) {
                 secondary
             },
             secondary,
+            close_lit: tokens.get("text").unwrap(),
             close_hover: tokens.get("button.hover.bg").unwrap(),
+            close_pressed: tokens.get("button.pressed.bg").unwrap(),
         };
         items.extend(floating::card_frame(
             &room,
@@ -3689,7 +3694,14 @@ fn check_floating_cards(dark: bool, scale: u32) {
             card,
             &mut drawing.font,
             (scale_of, focused),
-            (!focused, dark),
+            (
+                if focused {
+                    floating::Close::Pressed
+                } else {
+                    floating::Close::Hovered
+                },
+                dark,
+            ),
         ));
         items.push(Item::Cells(batch));
     }

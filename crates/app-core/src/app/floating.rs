@@ -113,13 +113,13 @@ pub(super) fn pointer_areas(
         let resize = PointerShape::ResizeFrame;
         areas.extend([
             // The close button, which takes its press before the top edge
-            // under its top.
+            // under its top, of the hand as a button that a click runs.
             area(
                 points(room.close.x),
                 points(room.close.y),
                 f64::from(room.close.width) / scale,
                 f64::from(room.close.height) / scale,
-                PointerShape::Arrow,
+                PointerShape::PointingHand,
             ),
             area(left, top, EDGE, EDGE, resize(FrameEdge::TopLeft)),
             area(right, top, EDGE, EDGE, resize(FrameEdge::TopRight)),
@@ -413,6 +413,21 @@ impl<B: Backend> App<B> {
             return false;
         };
         if !pressed {
+            // A press on a close button closes its pane as it is released
+            // over the button, as a pane's close asks while a program other
+            // than a shell runs there; released elsewhere, it does nothing.
+            if let Some(held) = state.floating_close_press.take() {
+                let over = front_at(&state.floating_rooms, position, scale)
+                    .is_some_and(|(pane, room)| pane == held && on_close(&room, position, scale));
+                state.pointer_held = None;
+                platform.hold_pointer(window, None);
+                if over {
+                    state.floating_close_hover = None;
+                    self.ask_close_part(platform, lokyr_kernel::plugins::Closing::Pane(held));
+                }
+                platform.request_frame(window);
+                return true;
+            }
             if state.floating_drag.take().is_none() {
                 return false;
             }
@@ -426,11 +441,13 @@ impl<B: Backend> App<B> {
         let Some((pane, room)) = front_at(&state.floating_rooms, position, scale) else {
             return false;
         };
-        // Its close button closes it, as a pane's close asks while a
-        // program other than a shell runs there.
+        // Its close button shows pressed, and holds the pointer until the
+        // release, which closes the pane.
         if on_close(&room, position, scale) {
-            state.floating_close_hover = None;
-            self.ask_close_part(platform, lokyr_kernel::plugins::Closing::Pane(pane));
+            state.floating_close_press = Some(pane);
+            state.floating_close_hover = Some(pane);
+            state.pointer_held = Some(PointerShape::PointingHand);
+            platform.hold_pointer(window, Some(PointerShape::PointingHand));
             platform.request_frame(window);
             return true;
         }
@@ -504,7 +521,8 @@ impl<B: Backend> App<B> {
 
     /// The pointer moved to `position` over `window`, or left it, of none:
     /// the close button of the floating pane in front under it shows its
-    /// hover, which a frame draws as it changes.
+    /// hover, or its press while the pointer's button is held on it, which
+    /// a frame draws as it changes.
     pub(super) fn floating_hovered(
         &mut self,
         platform: &mut dyn Platform,
@@ -517,12 +535,15 @@ impl<B: Backend> App<B> {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
+        // While a press holds a close button, that button's alone.
+        let held = state.floating_close_press;
         let hovered = position
             .and_then(|position| {
                 front_at(&state.floating_rooms, position, scale)
                     .filter(|(_, room)| on_close(room, position, scale))
             })
-            .map(|(pane, _)| pane);
+            .map(|(pane, _)| pane)
+            .filter(|pane| held.is_none_or(|held| held == *pane));
         if state.floating_close_hover != hovered {
             state.floating_close_hover = hovered;
             platform.request_frame(window);

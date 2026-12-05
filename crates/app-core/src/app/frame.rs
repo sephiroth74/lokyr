@@ -1668,7 +1668,16 @@ impl<B: Backend> App<B> {
                 continue;
             };
             let fill = shown.snapshot().colors().background;
-            let hovers = state.floating_close_hover == Some(floating);
+            // Its close button as the pointer has it: pressed while its
+            // button is held over it, as it was pressed there.
+            let pointed = state.floating_close_hover == Some(floating);
+            let close = match state.floating_close_press {
+                Some(held) if held == floating && pointed => {
+                    lokyr_ui_core::floating::Close::Pressed
+                }
+                None if pointed => lokyr_ui_core::floating::Close::Hovered,
+                _ => lokyr_ui_core::floating::Close::Rest,
+            };
             if floating_as_cards {
                 // A card that floats, of a card's header of its program's
                 // icon, its title and its folder, of the label that the
@@ -1709,7 +1718,9 @@ impl<B: Backend> App<B> {
                         secondary
                     },
                     secondary,
+                    close_lit: tokens.get("text").unwrap_or(Color::CLEAR),
                     close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
+                    close_pressed: tokens.get("button.pressed.bg").unwrap_or(Color::CLEAR),
                 };
                 items.extend(lokyr_ui_core::floating::card_frame(
                     &room,
@@ -1717,7 +1728,7 @@ impl<B: Backend> App<B> {
                     look,
                     font,
                     (size.scale, floating == active),
-                    (hovers, chrome_dark),
+                    (close, chrome_dark),
                 ));
                 items.extend(drawn);
                 items.extend(extras);
@@ -1753,12 +1764,14 @@ impl<B: Backend> App<B> {
                     })
                     .unwrap_or(Color::CLEAR),
                 close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
+                close_lit: tokens.get("text").unwrap_or(Color::CLEAR),
                 close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
+                close_pressed: tokens.get("button.pressed.bg").unwrap_or(Color::CLEAR),
             };
             let title = plain_header_title(shown);
             let glyph = |text: &cells::CellText<'_>| weighed(font, text);
             items.extend(lokyr_ui_core::floating::frame(
-                &room, &title, look, &cell, size.scale, hovers, glyph,
+                &room, &title, look, &cell, size.scale, close, glyph,
             ));
             items.extend(drawn);
             items.extend(extras);
@@ -1966,6 +1979,18 @@ impl<B: Backend> App<B> {
             size: Size {
                 width: f64::from(bar.area.width) / size.scale,
                 height: f64::from(bar.area.height) / size.scale,
+            },
+        }));
+        // The moves over the floating panes' close buttons, which show
+        // their hover.
+        moving.extend(state.floating_rooms.iter().map(|(_, room)| ContentRect {
+            origin: Point {
+                x: f64::from(room.close.x) / size.scale,
+                y: f64::from(room.close.y) / size.scale,
+            },
+            size: Size {
+                width: f64::from(room.close.width) / size.scale,
+                height: f64::from(room.close.height) / size.scale,
             },
         }));
         // While the keyboard follows the pointer, the moves over the panes

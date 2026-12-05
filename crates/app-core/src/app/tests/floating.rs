@@ -408,8 +408,9 @@ fn a_popup_shows_of_its_own_and_leaves_the_hidden_floating_panes_hidden() {
 }
 
 #[test]
-fn a_floating_pane_s_close_button_shows_its_hover_and_closes_it() {
-    let (mut fake, mut app, window) = started_running(idle());
+fn a_floating_pane_s_close_button_shows_its_hover_and_its_press_and_closes_it_of_a_click() {
+    let (mut fake, mut app, window) = super::scrollbars::drawn(Config::default(), idle());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
     let first = app.focused(window).unwrap();
     command(&mut fake, &mut app, NEW_FLOATING);
     let floating = app.focused(window).unwrap();
@@ -429,12 +430,79 @@ fn a_floating_pane_s_close_button_shows_its_hover_and_closes_it() {
     fake.send(&mut app, window, moved(close, Modifiers::NONE));
     fake.send(&mut app, window, WindowEvent::MouseExited);
     assert_eq!(app.windows[&window].floating_close_hover, None);
-    // A click on it closes the pane, of a shell alone, at once, which
-    // starts no move.
+    // The moves come to the app over the button, as nothing else there
+    // asks for them, and the pointer is the hand.
+    fake.send(&mut app, window, moved(close, Modifiers::NONE));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let shown = fake.window(window).unwrap();
+    let over = |origin: Point, size: Size| {
+        (origin.x..origin.x + size.width).contains(&close.x)
+            && (origin.y..origin.y + size.height).contains(&close.y)
+    };
+    assert!(
+        shown
+            .move_areas
+            .iter()
+            .any(|area| over(area.origin, area.size)
+                && area.size.width == f64::from(room.close.width) / scale),
+        "{:?}",
+        shown.move_areas
+    );
+    let pointer = shown
+        .pointer_areas
+        .iter()
+        .find(|area| over(area.origin, area.size))
+        .map(|area| area.shape);
+    assert_eq!(pointer, Some(PointerShape::PointingHand));
+    // The button's background in the window's last frame, if it has one.
+    let under = |app: &App| {
+        let shown = app.windows[&window].shown.as_ref()?;
+        shown.items.iter().find_map(|item| match item {
+            Item::Shapes(shapes) => shapes
+                .iter()
+                .find(|shape| shape.rect == room.close)
+                .map(|shape| shape.fill),
+            _ => None,
+        })
+    };
+    let hover = under(&app).expect("the hover's background");
+    // A press on it shows it pressed, of another background, and closes
+    // nothing yet, nor starts a move.
+    fake.send(&mut app, window, click(true, close, Modifiers::NONE, 1));
+    assert!(app.workspace.pane(floating).is_some());
+    assert!(app.windows[&window].floating_drag.is_none());
+    assert_eq!(app.windows[&window].floating_close_press, Some(floating));
+    assert_eq!(
+        fake.window(window).unwrap().held_pointer,
+        Some(PointerShape::PointingHand)
+    );
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let pressed = under(&app).expect("the press's background");
+    assert_ne!(pressed, hover);
+    // Moved off it, the button's held still, it shows at rest, and
+    // pressed again as the pointer comes back.
+    let inside = middle(room.grid);
+    fake.send(&mut app, window, moved(inside, Modifiers::NONE));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(under(&app), None);
+    fake.send(&mut app, window, moved(close, Modifiers::NONE));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(under(&app), Some(pressed));
+    // Released off it, the pane stays.
+    fake.send(&mut app, window, moved(inside, Modifiers::NONE));
+    fake.send(&mut app, window, click(false, inside, Modifiers::NONE, 1));
+    assert!(app.workspace.pane(floating).is_some());
+    assert_eq!(app.windows[&window].floating_close_press, None);
+    assert_eq!(fake.window(window).unwrap().held_pointer, None);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(under(&app), None);
+    // A click on it, its press and its release there, closes the pane, of
+    // a shell alone, at once.
     fake.send(&mut app, window, click(true, close, Modifiers::NONE, 1));
     fake.send(&mut app, window, click(false, close, Modifiers::NONE, 1));
     assert!(app.workspace.pane(floating).is_none());
     assert!(app.windows[&window].floating_drag.is_none());
+    assert_eq!(app.windows[&window].floating_close_press, None);
     assert_eq!(app.focused(window), Some(first));
 }
 
