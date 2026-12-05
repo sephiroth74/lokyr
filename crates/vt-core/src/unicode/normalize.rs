@@ -5,6 +5,7 @@ use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick, is
 
 /// The normal form that printed text takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Normalization {
     /// The text stays as programs write it.
     #[default]

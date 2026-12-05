@@ -20,6 +20,13 @@
 //! it: the search's matches, the folds, the decorations, the selection, the
 //! programs' statuses, the page list. It is outside semver's promise, and
 //! changes as Lokyr does.
+//!
+//! Without it, the enums and the structs of public fields are
+//! non-exhaustive, but those closed by what they are, as a color's three
+//! channels: a `match` takes a `_` arm, and a struct is built from its
+//! `Default` or its `new`, its fields set after, so that a new variant or
+//! field breaks nothing. With the feature they are exhaustive, for Lokyr's
+//! own crates.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]

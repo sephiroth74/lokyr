@@ -8,6 +8,7 @@ use crate::parser::StringEnd;
 
 /// The colors that the renderer draws with, and programs can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Colors {
     /// The 256 colors of the palette.
     pub palette: [Rgb; 256],

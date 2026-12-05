@@ -120,6 +120,7 @@ const DA1: &[u8] = b"\x1b[?62;22c";
 
 /// What a terminal is made with.
 #[derive(Clone, Debug)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Options {
     /// The limits of the primary screen's scrollback. The alternate screen
     /// has none.
@@ -201,6 +202,7 @@ pub const ASKED_SIZE: u16 = 1000;
 
 /// Where the cursor of a screen is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Cursor {
     /// The column, from 0.
     pub x: u16,
@@ -227,6 +229,7 @@ enum Redraw {
 
 /// The shape of the cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum CursorShape {
     /// A block over the cell.
     Block,
@@ -238,6 +241,7 @@ pub enum CursorShape {
 
 /// How the cursor looks, as a program sets it with DECSCUSR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct CursorStyle {
     /// Its shape.
     pub shape: CursorShape,
@@ -263,6 +267,7 @@ pub enum StickyWhileRunning {
 
 /// Which mouse events a program asks for (modes 9, 1000, 1002 and 1003).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum MouseTracking {
     /// None.
     #[default]
@@ -279,6 +284,7 @@ pub enum MouseTracking {
 
 /// How mouse events are encoded (modes 1006 and 1016).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum MouseEncoding {
     /// Bytes after `CSI M`, as X10 encoded them.
     #[default]
@@ -292,6 +298,7 @@ pub enum MouseEncoding {
 /// The modes that change what keys, the mouse and pastes send to the
 /// program.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct InputModes {
     /// The cursor keys send application sequences (DECCKM, mode 1).
     pub cursor_keys_application: bool,

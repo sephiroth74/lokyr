@@ -51,6 +51,7 @@ const ANONYMOUS: u32 = 1 << 31;
 
 /// How an image's bytes are encoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum ImageFormat {
     /// PNG.
     Png,
@@ -71,6 +72,7 @@ pub enum ImageFormat {
 /// An image that a terminal keeps: its bytes as they came, and its size in
 /// pixels.
 #[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Image {
     /// Its id, the program's, or the terminal's of one that it did not
     /// number.
@@ -90,6 +92,7 @@ pub struct Image {
 /// be above the view, the image drawn over the rectangle, under the text
 /// or over it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Placed {
     /// The image.
     pub image: Arc<Image>,
@@ -114,6 +117,7 @@ pub struct Placed {
 /// A rectangle of an image's pixels: its left, its top, its width and its
 /// height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Source {
     /// Its left.
     pub x: u32,
@@ -127,6 +131,7 @@ pub struct Source {
 
 /// A size that a program gives an image, of a side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Side {
     /// The image's own, or its proportions' of the other side.
     #[default]

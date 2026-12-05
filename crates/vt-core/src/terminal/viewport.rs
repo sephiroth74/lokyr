@@ -20,6 +20,7 @@ const LEAST_FRACTION: f64 = 1.0 / 1024.0;
 
 /// How the view scrolls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Scroll {
     /// Up into the scrollback, by rows.
     Up(usize),

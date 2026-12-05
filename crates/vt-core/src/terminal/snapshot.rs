@@ -85,6 +85,7 @@ pub struct Snapshot {
 
 /// The cursor, as a renderer draws it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct SnapshotCursor {
     /// Where it is.
     pub position: Cursor,

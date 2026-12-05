@@ -43,6 +43,7 @@ impl Link {
 /// statuses, the session's and the tab's color, are told without it too,
 /// outside semver's promise: match the others, and leave these to `_`.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Event {
     /// The window's or the icon's title changed (OSC 0, 1 and 2).
     TitleChanged,
@@ -110,6 +111,7 @@ pub enum Event {
 
 /// Where a shell works, as OSC 7 tells it: a host and a path on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct WorkingDirectory {
     /// The host, empty for the local one.
     pub host: String,
@@ -120,6 +122,7 @@ pub struct WorkingDirectory {
 /// The progress of a task, as ConEmu and Windows Terminal report it with
 /// OSC 9;4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Progress {
     /// No task: the progress goes away (0).
     Remove,

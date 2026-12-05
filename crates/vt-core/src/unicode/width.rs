@@ -4,6 +4,7 @@ use super::{EastAsianWidth, GraphemeBreak, Mark, Properties, properties};
 
 /// How text splits into cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Mode {
     /// A cell per grapheme cluster, as UAX #29 segments them, as wide as the
     /// whole cluster.
@@ -17,6 +18,7 @@ pub enum Mode {
 
 /// Which width tables to follow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Tables {
     /// Those of the Unicode version of the tables.
     #[default]
@@ -29,6 +31,7 @@ pub enum Tables {
 /// How the terminal counts the cells of text, which must match how the
 /// programs count them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Widths {
     /// How text splits into cells.
     pub mode: Mode,
