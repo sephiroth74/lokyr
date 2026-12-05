@@ -103,6 +103,8 @@ struct ShapeInstance {
 struct PictureInstance {
     position: [f32; 2],
     size: [f32; 2],
+    opacity: f32,
+    unused: f32,
 }
 
 /// A grid, as the shaders take it.
@@ -137,6 +139,10 @@ pub struct MetalRenderer {
     /// gave.
     held: HashMap<u64, MetalTexture>,
     last_picture: u64,
+    /// The textures that the last frame's groups were drawn into, which
+    /// the next frame's groups of their sizes take, and which go with the
+    /// first frame of no group.
+    groups: Vec<MetalTexture>,
     /// The commands of the frames that the GPU may still draw, by their
     /// lists' frames, from the oldest.
     drawing: VecDeque<Drawing>,
@@ -193,6 +199,7 @@ impl MetalRenderer {
             color: make_texture(&device, Texture::Color, color)?,
             held: HashMap::new(),
             last_picture: 0,
+            groups: Vec::new(),
             queue: gpu.queue.clone(),
             device,
             drawing: VecDeque::new(),
@@ -626,7 +633,9 @@ impl MetalRenderer {
     }
 
     /// The commands that draw `list` into `output`, to commit, and the
-    /// buffers of its instances, which the GPU reads until it finishes.
+    /// buffers of its instances, which the GPU reads until it finishes:
+    /// each of its groups first, into a texture of its own, then the list,
+    /// which shows each group's texture in its place.
     fn encode(
         &mut self,
         output: &ProtocolObject<dyn MTLTexture>,
@@ -642,24 +651,37 @@ impl MetalRenderer {
             #[cfg(test)]
             made: 0,
         });
-        let viewport = [output.width() as f32, output.height() as f32];
-        let pass = MTLRenderPassDescriptor::new();
-        // SAFETY: a render pass has a first color attachment.
-        let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
-        attachment.setTexture(Some(output));
-        attachment.setLoadAction(MTLLoadAction::Clear);
-        attachment.setStoreAction(MTLStoreAction::Store);
-        attachment.setClearColor(clear_color(list.background));
+        let format = output.pixelFormat();
+        // The groups' textures, of the target's format, as its pipelines
+        // draw into them: the last frame's of the same sizes first.
+        let groups = groups(&list.items);
+        let mut spare = std::mem::take(&mut self.groups);
+        let mut textures: Vec<Option<MetalTexture>> = Vec::with_capacity(groups.len());
+        for (_, from) in &groups {
+            let (width, height) = (from.width as usize, from.height as usize);
+            if width == 0 || height == 0 || width > LARGEST_GROUP || height > LARGEST_GROUP {
+                textures.push(None);
+                continue;
+            }
+            let kept = spare.iter().position(|texture| {
+                texture.width() == width
+                    && texture.height() == height
+                    && texture.pixelFormat() == format
+            });
+            let texture = match kept {
+                Some(at) => spare.swap_remove(at),
+                None => self.group_texture(width, height, format)?,
+            };
+            textures.push(Some(texture));
+        }
+        self.groups = textures.iter().flatten().cloned().collect();
         let buffer = self
             .queue
             .commandBuffer()
             .ok_or(Error::Device("command buffer"))?;
-        let encoder = buffer
-            .renderCommandEncoderWithDescriptor(&pass)
-            .ok_or(Error::Device("render command encoder"))?;
         // The pipelines of the target's format, the wide ones made as a
         // target of half floats first comes.
-        let wide = output.pixelFormat() == MTLPixelFormat::RGBA16Float;
+        let wide = format == MTLPixelFormat::RGBA16Float;
         if wide && self.wide.is_none() {
             self.wide = Some(Pipelines::new(
                 &self.device,
@@ -671,24 +693,99 @@ impl MetalRenderer {
             (Some(pipelines), true) => pipelines,
             _ => &self.pipelines,
         };
-        let mut frame = Frame {
-            renderer: self,
-            pipelines,
-            encoder: &encoder,
-            viewport,
-            clips: Vec::new(),
-            arena: &arena,
-        };
-        for item in &list.items {
-            frame.item(item);
+        for ((items, from), texture) in groups.iter().zip(&textures) {
+            let Some(texture) = texture else {
+                continue;
+            };
+            let pass = Pass {
+                output: texture,
+                background: Color::CLEAR,
+                items: &list.items[items.clone()],
+                origin: (from.x, from.y),
+                groups: &[],
+            };
+            self.pass(&buffer, pipelines, &arena, &pass)?;
         }
-        encoder.endEncoding();
+        let pass = Pass {
+            output,
+            background: list.background,
+            items: &list.items,
+            origin: (0, 0),
+            groups: &textures,
+        };
+        self.pass(&buffer, pipelines, &arena, &pass)?;
         let arena = arena.into_inner();
         self.spare = arena.spare;
         self.last_bytes = arena.bytes;
         #[cfg(test)]
         self.made.set(self.made.get() + arena.made);
         Ok((buffer, arena.used))
+    }
+
+    /// Adds to `commands` a pass that draws `pass`'s drawings into its
+    /// target, cleared to its background first.
+    fn pass(
+        &self,
+        commands: &Commands,
+        pipelines: &Pipelines,
+        arena: &RefCell<Arena>,
+        pass: &Pass<'_>,
+    ) -> Result<(), Error> {
+        let output = pass.output;
+        let descriptor = MTLRenderPassDescriptor::new();
+        // SAFETY: a render pass has a first color attachment.
+        let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+        attachment.setTexture(Some(output));
+        attachment.setLoadAction(MTLLoadAction::Clear);
+        attachment.setStoreAction(MTLStoreAction::Store);
+        attachment.setClearColor(clear_color(pass.background));
+        let encoder = commands
+            .renderCommandEncoderWithDescriptor(&descriptor)
+            .ok_or(Error::Device("render command encoder"))?;
+        let mut frame = Frame {
+            renderer: self,
+            pipelines,
+            encoder: &encoder,
+            viewport: [
+                output.width() as f32,
+                output.height() as f32,
+                pass.origin.0 as f32,
+                pass.origin.1 as f32,
+            ],
+            origin: pass.origin,
+            clips: Vec::new(),
+            arena,
+            groups: pass.groups,
+            next_group: 0,
+            depth: 0,
+            apart: false,
+        };
+        for item in pass.items {
+            frame.item(item);
+        }
+        encoder.endEncoding();
+        Ok(())
+    }
+
+    /// A texture that a group's drawings are drawn into, and that the frame
+    /// then shows.
+    fn group_texture(
+        &self,
+        width: usize,
+        height: usize,
+        format: MTLPixelFormat,
+    ) -> Result<MetalTexture, Error> {
+        // SAFETY: a two-dimensional texture of a valid format and size.
+        let descriptor = unsafe {
+            MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
+                format, width, height, false,
+            )
+        };
+        descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        self.device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or(Error::Device("texture"))
     }
 
     /// Takes back `buffers`, of a frame that the GPU finished, for the
@@ -877,24 +974,63 @@ struct Frame<'a> {
     /// The pipelines of the target's format.
     pipelines: &'a Pipelines,
     encoder: &'a ProtocolObject<dyn MTLRenderCommandEncoder>,
-    viewport: [f32; 2],
-    /// The clips in force, each within those before it; `None` for one that
-    /// leaves nothing to draw.
+    viewport: [f32; 4],
+    /// Where the target's top left corner is in the frame, which the clips
+    /// are told of.
+    origin: (i32, i32),
+    /// The clips in force, in the target's pixels, each within those before
+    /// it; `None` for one that leaves nothing to draw.
     clips: Vec<Option<MTLScissorRect>>,
     /// Where the frame's instances go.
     arena: &'a RefCell<Arena>,
+    /// The textures of the list's groups, in their order, `None` for one
+    /// drawn as its drawings alone; none within a group's own pass.
+    groups: &'a [Option<MetalTexture>],
+    /// How many of the list's groups started.
+    next_group: usize,
+    /// How many groups are open.
+    depth: usize,
+    /// Whether the open group shows as its texture, its drawings left out.
+    apart: bool,
 }
 
 impl Frame<'_> {
     fn item(&mut self, item: &Item) {
         match item {
+            Item::PushGroup { to, opacity, .. } => {
+                // A group of the list itself shows as its texture, where it
+                // has one; a group within a group, as its drawings.
+                if self.depth == 0 {
+                    let texture = self.groups.get(self.next_group).and_then(Option::as_ref);
+                    self.next_group += 1;
+                    if let Some(texture) = texture {
+                        self.apart = true;
+                        if !matches!(self.clips.last(), Some(None)) {
+                            self.texture(to, texture, *opacity);
+                        }
+                    }
+                }
+                self.depth += 1;
+            }
+            Item::PopGroup => {
+                self.depth = self.depth.saturating_sub(1);
+                if self.depth == 0 {
+                    self.apart = false;
+                }
+            }
+            _ if self.apart => {}
             Item::PushClip(rect) => {
                 let outer = self
                     .clips
                     .last()
                     .copied()
                     .unwrap_or_else(|| Some(self.full()));
-                let clip = outer.and_then(|outer| intersect(outer, *rect));
+                let rect = Rect {
+                    x: rect.x.saturating_sub(self.origin.0),
+                    y: rect.y.saturating_sub(self.origin.1),
+                    ..*rect
+                };
+                let clip = outer.and_then(|outer| intersect(outer, rect));
                 self.clips.push(clip);
                 if let Some(clip) = clip {
                     self.encoder.setScissorRect(clip);
@@ -972,12 +1108,18 @@ impl Frame<'_> {
     /// Draws `picture` into `rect`, sampled of its smaller copies as it
     /// shrinks; nothing of one that the renderer does not hold.
     fn picture(&self, rect: &Rect, picture: PictureId) {
-        let Some(texture) = self.renderer.held.get(&picture.0) else {
-            return;
-        };
+        if let Some(texture) = self.renderer.held.get(&picture.0) {
+            self.texture(rect, texture, 1.0);
+        }
+    }
+
+    /// Draws `texture` into `rect`, scaled to it smoothly, of `opacity`.
+    fn texture(&self, rect: &Rect, texture: &MetalTexture, opacity: f32) {
         let instance = PictureInstance {
             position: [rect.x as f32, rect.y as f32],
             size: [rect.width as f32, rect.height as f32],
+            opacity: opacity.clamp(0.0, 1.0),
+            unused: 0.0,
         };
         self.encoder
             .setRenderPipelineState(&self.pipelines.pictures);
@@ -1181,11 +1323,61 @@ impl Frame<'_> {
         unsafe {
             self.encoder.setVertexBytes_length_atIndex(
                 NonNull::from(&self.viewport).cast(),
-                size_of::<[f32; 2]>(),
+                size_of::<[f32; 4]>(),
                 1,
             );
         }
     }
+}
+
+/// A pass of drawings into a target.
+struct Pass<'a> {
+    /// The target.
+    output: &'a ProtocolObject<dyn MTLTexture>,
+    /// What the target is cleared to.
+    background: Color,
+    /// The drawings.
+    items: &'a [Item],
+    /// Where the target's top left corner is in the frame.
+    origin: (i32, i32),
+    /// The textures of the drawings' groups, in their order.
+    groups: &'a [Option<MetalTexture>],
+}
+
+/// The widest and the tallest group drawn apart, in pixels, as Metal's
+/// textures go.
+const LARGEST_GROUP: usize = 16384;
+
+/// The groups of `items` that no other group holds, in their order: each
+/// its drawings, between its marks, and the part of the frame that it
+/// keeps. One whose end is missing runs to the end.
+fn groups(items: &[Item]) -> Vec<(std::ops::Range<usize>, Rect)> {
+    let mut found = Vec::new();
+    let mut depth = 0_usize;
+    let mut open = None;
+    for (at, item) in items.iter().enumerate() {
+        match item {
+            Item::PushGroup { from, .. } => {
+                if depth == 0 {
+                    open = Some((at + 1, *from));
+                }
+                depth += 1;
+            }
+            Item::PopGroup => {
+                depth = depth.saturating_sub(1);
+                if depth == 0
+                    && let Some((start, from)) = open.take()
+                {
+                    found.push((start..at, from));
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some((start, from)) = open {
+        found.push((start..items.len(), from));
+    }
+    found
 }
 
 /// `color`'s components, premultiplied by its opacity, as the drawable
@@ -1650,6 +1842,83 @@ mod tests {
         let percent = |ratio: f64| (ratio - 1.0) * 100.0;
         println!(
             "{width}x{height}, {columns}x{rows} cells: as drawn {plain:.0} µs a frame; of the system's weight {:+.1}% (quartiles {:+.1}% to {:+.1}%)",
+            percent(ratio),
+            percent(low),
+            percent(high)
+        );
+        // A floating pane of text over it, of three fifths of its sides,
+        // as its drawings alone and as a group that fades and grows.
+        let (pane_columns, pane_rows) = (columns / 5 * 3, rows / 5 * 3);
+        let pane = Rect {
+            x: (width / 5) as i32,
+            y: (height / 5) as i32,
+            width: u32::from(pane_columns) * cell.0,
+            height: u32::from(pane_rows) * cell.1,
+        };
+        let floating = Item::Cells(CellBatch {
+            x: pane.x,
+            y: pane.y,
+            columns: pane_columns,
+            rows: pane_rows,
+            cell_width: cell.0,
+            cell_height: cell.1,
+            backgrounds: vec![
+                Color::from_rgb8(0x2a, 0x2a, 0x2e);
+                usize::from(pane_columns) * usize::from(pane_rows)
+            ],
+            glyphs: (0..pane_rows)
+                .flat_map(|row| (0..pane_columns).map(move |column| (column, row)))
+                .enumerate()
+                .map(|(index, (column, row))| CellGlyph {
+                    column,
+                    row,
+                    region: regions[index % regions.len()],
+                    x: 0,
+                    y: 1,
+                    color: light,
+                    smoothed: true,
+                })
+                .collect(),
+            lines: Vec::new(),
+            cursor: None,
+            system_weight: false,
+        });
+        let mut flat = list(false);
+        flat.items.push(floating.clone());
+        let mut grouped = list(false);
+        let to = Rect {
+            x: pane.x + 8,
+            y: pane.y + 6,
+            width: pane.width - 16,
+            height: pane.height - 12,
+        };
+        grouped.items.extend([
+            Item::PushGroup {
+                from: pane,
+                to,
+                opacity: 0.5,
+            },
+            floating,
+            Item::PopGroup,
+        ]);
+        frame(&flat, 30);
+        frame(&grouped, 30);
+        let (mut alones, mut ratios) = (Vec::new(), Vec::new());
+        for round in 0..40 {
+            let (first, second) = if round % 2 == 0 {
+                let first = frame(&flat, 10);
+                (first, frame(&grouped, 10))
+            } else {
+                let second = frame(&grouped, 10);
+                (frame(&flat, 10), second)
+            };
+            alones.push(first);
+            ratios.push(second / first);
+        }
+        let (_, alone, _) = quartiles(&mut alones);
+        let (low, ratio, high) = quartiles(&mut ratios);
+        println!(
+            "  with a floating pane of {pane_columns}x{pane_rows} cells: {alone:.0} µs a frame; as a group {:+.1}% (quartiles {:+.1}% to {:+.1}%)",
             percent(ratio),
             percent(low),
             percent(high)
@@ -2497,6 +2766,181 @@ mod tests {
         assert!(gray(&rows, 20, 43) >= 253, "{column:?}");
         assert_eq!(gray(&rows, 20, 48), 255);
         assert_eq!(gray(&rows, 20, 20), 255);
+    }
+
+    /// A rounded shape of a shadow, a rectangle within a clip that cuts
+    /// it, and a curly line, all away from the frame's corner.
+    fn grouped_drawings() -> Vec<Item> {
+        let (white, red) = (Color::from_rgb8(255, 255, 255), Color::from_rgb8(255, 0, 0));
+        vec![
+            Item::Shapes(vec![Shape {
+                radius: 6.0,
+                shadow: Some(Shadow {
+                    x: 0.0,
+                    y: 3.0,
+                    blur: 6.0,
+                    color: Color::BLACK.with_alpha(0.5),
+                }),
+                ..Shape::filled(rect(30, 20, 40, 30), white)
+            }]),
+            Item::PushClip(rect(34, 24, 10, 10)),
+            Item::Rect {
+                rect: rect(30, 20, 40, 30),
+                color: red,
+            },
+            Item::PopClip,
+            Item::Cells(CellBatch {
+                x: 34,
+                y: 38,
+                columns: 4,
+                rows: 1,
+                cell_width: 8,
+                cell_height: 10,
+                backgrounds: vec![Color::CLEAR; 4],
+                glyphs: Vec::new(),
+                lines: vec![CellLine {
+                    column: 0,
+                    row: 0,
+                    columns: 4,
+                    style: LineStyle::Curly,
+                    top: 4,
+                    thickness: 1,
+                    color: red,
+                }],
+                cursor: None,
+                system_weight: false,
+            }),
+        ]
+    }
+
+    /// `drawings` as a group kept of `from`, shown in `to` of `opacity`.
+    fn grouped(drawings: Vec<Item>, from: Rect, to: Rect, opacity: f32) -> Vec<Item> {
+        let mut items = vec![Item::PushGroup { from, to, opacity }];
+        items.extend(drawings);
+        items.push(Item::PopGroup);
+        items
+    }
+
+    #[test]
+    fn a_group_in_its_own_place_shows_as_its_drawings_alone() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        let list = |items| DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 255),
+            items,
+        };
+        let alone = drawn(&mut renderer, &list(grouped_drawings()), 100, 70);
+        assert!(renderer.groups.is_empty());
+        // The part of the frame that holds them all, their shadow too.
+        let from = rect(14, 6, 72, 60);
+        let together = drawn(
+            &mut renderer,
+            &list(grouped(grouped_drawings(), from, from, 1.0)),
+            100,
+            70,
+        );
+        assert_eq!(renderer.groups.len(), 1);
+        // The same but where the shadow, blended twice, rounds otherwise.
+        for (y, (one, other)) in alone.iter().zip(&together).enumerate() {
+            for (x, (a, b)) in one.iter().zip(other).enumerate() {
+                assert!(a.abs_diff(*b) <= 1, "{x} {y}: {a} {b}");
+            }
+        }
+        // The clip, the frame's own, cut the rectangle in the group too.
+        let pixel = |x: usize, y: usize| together[y][x * 4..][..3].to_vec();
+        assert_eq!(pixel(36, 26), [255, 0, 0]);
+        assert_eq!(pixel(50, 30), [255, 255, 255]);
+        // The next frame's group of the same size takes its texture, and a
+        // frame of no group lets it go.
+        let kept = renderer.groups[0].clone();
+        drawn(
+            &mut renderer,
+            &list(grouped(grouped_drawings(), from, from, 1.0)),
+            100,
+            70,
+        );
+        assert_eq!(renderer.groups, [kept]);
+        drawn(&mut renderer, &list(grouped_drawings()), 100, 70);
+        assert!(renderer.groups.is_empty());
+    }
+
+    #[test]
+    fn a_group_shows_of_its_opacity_scaled_into_its_place() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        let red = Color::from_rgb8(255, 0, 0);
+        let square = vec![Item::Rect {
+            rect: rect(20, 20, 40, 40),
+            color: red,
+        }];
+        let list = |items| DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 255),
+            items,
+        };
+        // Half its opacity, over the background.
+        let from = rect(10, 10, 60, 60);
+        let rows = drawn(
+            &mut renderer,
+            &list(grouped(square.clone(), from, from, 0.5)),
+            100,
+            80,
+        );
+        let pixel = |rows: &[Vec<u8>], x: usize, y: usize| rows[y][x * 4..][..3].to_vec();
+        let half = pixel(&rows, 40, 40);
+        assert!(
+            half[0].abs_diff(128) <= 1 && half[2].abs_diff(128) <= 1,
+            "{half:?}"
+        );
+        assert_eq!(pixel(&rows, 15, 15), [0, 0, 255]);
+        // Half its size, elsewhere: the square's 40 pixels fill 20, from a
+        // third of the place's side.
+        let to = rect(60, 40, 30, 30);
+        let rows = drawn(
+            &mut renderer,
+            &list(grouped(square.clone(), from, to, 1.0)),
+            100,
+            80,
+        );
+        assert_eq!(pixel(&rows, 40, 40), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 62, 42), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 67, 47), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 83, 63), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 87, 67), [0, 0, 255]);
+        // Within the clips in force, and none of it under a clip that
+        // leaves nothing.
+        let mut clipped = vec![Item::PushClip(rect(60, 40, 10, 30))];
+        clipped.extend(grouped(square.clone(), from, to, 1.0));
+        clipped.push(Item::PopClip);
+        clipped.push(Item::PushClip(rect(200, 200, 10, 10)));
+        clipped.extend(grouped(square.clone(), from, from, 1.0));
+        clipped.push(Item::PopClip);
+        // What follows the groups draws as before them.
+        clipped.push(Item::Rect {
+            rect: rect(0, 0, 2, 2),
+            color: red,
+        });
+        let rows = drawn(&mut renderer, &list(clipped), 100, 80);
+        assert_eq!(pixel(&rows, 67, 47), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 75, 55), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 40, 40), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 1, 1), [255, 0, 0]);
+        // A group within a group draws as its drawings, and a group of no
+        // size draws as its own.
+        let nested = grouped(
+            grouped(square.clone(), rect(0, 0, 5, 5), rect(0, 0, 5, 5), 0.0),
+            from,
+            from,
+            1.0,
+        );
+        let rows = drawn(&mut renderer, &list(nested), 100, 80);
+        assert_eq!(pixel(&rows, 40, 40), [255, 0, 0]);
+        let empty = grouped(square, rect(10, 10, 0, 60), from, 0.0);
+        let rows = drawn(&mut renderer, &list(empty), 100, 80);
+        assert_eq!(pixel(&rows, 40, 40), [255, 0, 0]);
     }
 
     #[test]
