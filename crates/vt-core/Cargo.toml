@@ -1,13 +1,21 @@
 [package]
 name = "lokyr-vt-core"
 description = "Terminal emulation core: escape-sequence parser, terminal state and paged grid"
-version.workspace = true
+# The crate's own version, apart from the app's: it is published on
+# crates.io, where a version tells what changed of its API.
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-publish = false
+homepage = "https://lokyr.dev"
+documentation = "https://docs.rs/lokyr-vt-core"
+keywords = ["terminal", "vt100", "xterm", "ansi", "emulator"]
+categories = ["command-line-interface", "parser-implementations"]
+# The recorded sessions are the replay tool's, and the regressions are of
+# this checkout's property tests: the package's own tests read neither.
+exclude = ["proptest-regressions/", "tests/recordings/"]
 
 [dependencies]
 miniz_oxide.workspace = true
