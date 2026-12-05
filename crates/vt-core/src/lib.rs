@@ -1,17 +1,42 @@
-//! Terminal emulation core.
+//! A terminal emulator's core: the bytes that programs write go in, and a
+//! screen comes out, with the bytes to send back for the keys and the
+//! mouse. The crate does no I/O and knows nothing about windows or GPUs, so
+//! it runs headless, in a test, a fuzzer or an agent. It is the core of
+//! [Lokyr](https://lokyr.dev), a terminal for macOS.
 //!
-//! Turns the bytes coming from the PTY into terminal state (grid, cursor,
-//! modes), and keys and mouse events into the bytes sent back to the PTY.
-//! The crate does no I/O and knows nothing about windows or GPUs, so it can
-//! be tested headless and fuzzed.
+//! ```
+//! use lokyr_vt_core::terminal::{Options, Snapshot, Terminal};
 //!
-//! - [`parser`] turns bytes into calls on a [`parser::Handler`].
-//! - [`terminal`] holds the screens, the cursor and the modes, and applies
-//!   what the parser finds.
-//! - [`page`] stores the grid and its scrollback.
-//! - [`unicode`] splits text into grapheme clusters and measures their width.
-//! - [`input`] encodes keys and mouse events for the program.
-
+//! let mut terminal = Terminal::new(80, 24, Options::default());
+//!
+//! // What a program wrote, as it comes from the PTY, split anywhere.
+//! terminal.feed(b"\x1b[1;31mhello\x1b[0m, wor");
+//! terminal.feed(b"ld\r\n\x1b[6n");
+//!
+//! assert_eq!(terminal.row_text(0), "hello, world");
+//! // The program asked where the cursor is: the answer goes back to it.
+//! assert_eq!(terminal.take_replies(), b"\x1b[2;1R");
+//!
+//! // What to draw: the rows, their cells and each cell's style.
+//! let mut snapshot = Snapshot::default();
+//! terminal.snapshot(&mut snapshot);
+//! let line = snapshot.line(0);
+//! let first = &line.cells()[0];
+//! assert!(line.style(first.style()).bold);
+//! ```
+//!
+//! - [`terminal`] holds the screens, the cursor and the modes:
+//!   [`terminal::Terminal::feed`] takes the bytes,
+//!   [`terminal::Terminal::snapshot`] gives the rows to draw,
+//!   [`terminal::Terminal::take_replies`] what to write back to the program
+//!   and [`terminal::Terminal::take_events`] what to act on.
+//! - [`input`] encodes keys, the mouse, pastes and the focus for the
+//!   program, as its modes ask.
+//! - [`parser`] turns bytes into calls on a [`parser::Handler`], for
+//!   whoever wants the sequences and not the screen.
+//! - [`page`] has the cells, their styles and their colors, and the
+//!   scrollback's bounds.
+//! - [`unicode`] has how the terminal counts the cells of text.
 //!
 //! # The `unstable` feature
 //!
@@ -67,6 +92,11 @@ macro_rules! unstable {
         pub(crate) $($item)*
     };
 }
+
+/// The README's examples, run as the crate's doctests are.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
 
 pub mod input;
 pub mod page;

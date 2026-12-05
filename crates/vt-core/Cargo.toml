@@ -12,6 +12,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage = "https://lokyr.dev"
+readme = "README.md"
 documentation = "https://docs.rs/lokyr-vt-core"
 keywords = ["terminal", "vt100", "xterm", "ansi", "emulator"]
 categories = ["command-line-interface", "parser-implementations"]
