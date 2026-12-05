@@ -914,13 +914,14 @@ Whether a trackpad, a mouse's wheel and the scroll bar scroll the panes by pixel
 
 <sub>Platforms: macOS · not released yet</sub>
 
-Whether Lokyr animates what it shows: the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.
+Whether Lokyr animates what it shows: the split panes that slide into place, the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.
 
 | Values | Default |
 |---|---|
 | `true`, `false` | `true` |
 
 - With `false`, everything shows in its place at once, as it does with Reduce motion in macOS's Accessibility settings, which stills Lokyr whatever this key says.
+- The [split panes](plugins/splits.md#the-panes) slide into place, in a fifth of a second: a pane that you split slides its edge to make room as the new one fades in, the panes beside a closed one slide over its room, and a zoomed pane's edges slide out to the tab's room and back. Each program learns its new size once, at the start; a divider's drag and a window's resize follow the pointer, without a slide.
 - A [floating pane or a popup](floating-panes.md) fades and grows into its place as it opens or shows, and out of it as it closes or hides, in a fifth of a second; it takes your keys at once.
 - While something animates, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, for the animation's time, a fifth of a second or so; at rest, it draws none.
 - The cursor's movement and its blinking have their own keys, [`movement`](#movement) and [`smooth-blink`](#smooth-blink), as scrolling by pixels has [`smooth-scroll`](#smooth-scroll), and the quick terminal its [`animation`](#animation).

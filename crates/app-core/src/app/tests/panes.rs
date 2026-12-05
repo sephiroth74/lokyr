@@ -1571,7 +1571,7 @@ fn a_paste_under_broadcast_answered_later_reaches_the_panes_that_take_it_then() 
 
 /// The rectangles of `window`'s last frame of the color of the theme's
 /// `token`.
-fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::Rect> {
+pub(super) fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::Rect> {
     let state = &app.windows[&window];
     let color = state
         .chrome_tokens
@@ -1593,7 +1593,7 @@ fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::
 
 /// The panes of `window`'s last frame whose cards have a ring along their
 /// edges, of the theme's `token`, wider than a card's border.
-fn ringed_cards(app: &App, window: WindowId, token: &str) -> Vec<PaneId> {
+pub(super) fn ringed_cards(app: &App, window: WindowId, token: &str) -> Vec<PaneId> {
     let state = &app.windows[&window];
     let color = state
         .chrome_tokens

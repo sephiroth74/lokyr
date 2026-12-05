@@ -827,9 +827,18 @@ impl<B: Backend> App<B> {
     }
 
     /// Gives the panes' rooms of `window`, in pixels, their headers: each
-    /// room's header, of its view laid out across it, at its top, and the
-    /// grid's room below it, which the room becomes.
-    pub(super) fn lay_out_headers(&mut self, window: WindowId, rooms: &mut [(PaneId, Rect)]) {
+    /// room's header, as high as its view is across it, at its top, and
+    /// the grid's room below it, which the room becomes. A pane shows in
+    /// the room that `shown` has for it, its own, or the one that it takes
+    /// on its way to it while it slides: its header, of that height, is
+    /// laid out across that one, and the grid's room below it there is
+    /// what `shown`'s becomes.
+    pub(super) fn lay_out_headers(
+        &mut self,
+        window: WindowId,
+        rooms: &mut [(PaneId, Rect)],
+        shown: &mut [(PaneId, Rect)],
+    ) {
         let (Some(drawing), Some(state)) = (self.drawing.as_mut(), self.windows.get_mut(&window))
         else {
             return;
@@ -842,7 +851,7 @@ impl<B: Backend> App<B> {
                 view.frame = None;
             }
         }
-        for (pane, rect) in rooms.iter_mut() {
+        for ((pane, rect), (_, shows)) in rooms.iter_mut().zip(shown.iter_mut()) {
             let header = ViewId::PaneHeader(host::PaneId::from(*pane));
             let Some(view) = state
                 .chrome
@@ -852,12 +861,10 @@ impl<B: Backend> App<B> {
                 continue;
             };
             let room = frame_of(*rect);
-            let laid = view.surface.lay_out((Some(room.width), None), font);
-            events.extend(
-                laid.into_iter()
-                    .map(|event| (view.plugin.clone(), view.view.clone(), event)),
-            );
-            let height = view.surface.size().map_or(0.0, |size| size.1);
+            // Its height across its own room, measured alone: its layout
+            // is of its frame, in the room that the pane shows in.
+            let size = view.surface.measure((Some(room.width), None), font);
+            let height = size.map_or(0.0, |size| size.1);
             // A header that would leave its pane no row of its grid shows
             // none, as of a pane that a divider at its limit makes smaller
             // than it, whose grid would draw past its room.
@@ -866,7 +873,8 @@ impl<B: Backend> App<B> {
             } else {
                 0.0
             };
-            let regions = chrome::pane_regions(room, height);
+            *rect = rect_of(chrome::pane_regions(room, height).grid);
+            let regions = chrome::pane_regions(frame_of(*shows), height);
             view.frame = regions.header;
             if let Some(frame) = regions.header {
                 let laid = view
@@ -877,7 +885,7 @@ impl<B: Backend> App<B> {
                         .map(|event| (view.plugin.clone(), view.view.clone(), event)),
                 );
             }
-            *rect = rect_of(regions.grid);
+            *shows = rect_of(regions.grid);
         }
         self.ui_events.extend(
             events

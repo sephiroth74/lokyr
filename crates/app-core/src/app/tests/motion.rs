@@ -3,6 +3,7 @@
 //! frame, the frames asked for while it animates, and none of it where
 //! nothing animates.
 
+use lokyr_kernel::workspace::{Direction, Environment, Side};
 use lokyr_render_core::{DisplayList, PictureId};
 use lokyr_ui_core::motion::{self, Curve, Pace, Transform};
 
@@ -852,46 +853,57 @@ fn a_pane_that_goes_under_another_stays_under_it_and_one_over_it_over() {
     assert_eq!(let_go(&app), [id_of(&over[0]), id_of(&under[0])]);
 }
 
-/// The room in the splits of `pane`, as the window's last frame laid it
-/// out: its card's, of a tab of cards, or its grid's with the padding
-/// around it.
+/// The room in the splits of `pane`, as the layout of the window's last
+/// frame has it: its card's, of a tab of cards, or its grid's and its
+/// header's with the padding around them, and its scroll bar's room.
 fn split_room(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Rect {
     let state = &app.windows[&window];
-    if let Some(&(_, room)) = state.cards.iter().find(|(of, _)| *of == pane) {
-        return room;
-    }
-    let grid = state.views.iter().find(|view| view.pane == pane).unwrap();
+    let rooms = &state.split_rooms;
+    let &(_, room) = rooms.iter().find(|(of, _)| *of == pane).expect("its room");
     let scale = fake.window(window).unwrap().size.scale;
-    let (across, down) = app.padding(scale);
-    Rect {
-        x: grid.rect.x - i32::try_from(across).unwrap(),
-        y: grid.rect.y - i32::try_from(down).unwrap(),
-        width: grid.rect.width + 2 * across,
-        height: grid.rect.height + 2 * down,
-    }
+    lokyr_ui_core::cards::room_of(room, app.padding(scale), app.bar_room(fake, scale))
+}
+
+/// The room in the splits that `pane` shows in, in the window's last
+/// frame: its own, or the one that it takes on its way to it.
+fn tile_of(app: &App, window: WindowId, pane: PaneId) -> Rect {
+    let tiles = &app.windows[&window].tiles;
+    tiles
+        .iter()
+        .find(|(of, _)| *of == pane)
+        .expect("its room")
+        .1
 }
 
 /// The shapes of no shadow that the window's last frame draws over
-/// `room`, each a drawing of its own, after the cells of the panes in the
-/// splits: what covers a room that waits for its pane, and no floating
-/// pane's box.
+/// `room`, each a drawing of its own: the box of a pane of the splits
+/// that draws apart from the others, as what covers a room that waits for
+/// its pane; no floating pane's box, nor the cards' of the panes at rest,
+/// which draw together.
 fn covers(app: &App, window: WindowId, room: Rect) -> Vec<lokyr_render_core::Shape> {
     let shown = app.windows[&window].shown.as_ref().expect("a frame");
-    let mut cells = shown.items.iter();
-    let after = cells
-        .rposition(|item| matches!(item, Item::Cells(_)))
-        .expect("the panes' cells");
-    shown.items[after..]
+    shown
+        .items
         .iter()
         .filter_map(|item| match item {
             Item::Shapes(shapes)
-                if shapes.len() == 1 && shapes[0].rect == room && shapes[0].shadow.is_none() =>
+                if shapes.len() == 1
+                    && shapes[0].rect == room
+                    && shapes[0].shadow.is_none()
+                    && shapes[0].border == 0.0
+                    && shapes[0].mark.is_none() =>
             {
                 Some(shapes[0])
             }
             _ => None,
         })
         .collect()
+}
+
+/// The room between `from` and `to`, a share `part` of a slide's time in.
+fn slid(from: Rect, to: Rect, part: f32) -> Rect {
+    let (from, to) = (Transform::filling(from), Transform::filling(to));
+    from.toward(to, motion::COMES.curve.at(part)).room
 }
 
 /// An app as [`floating`]'s, whose floating pane the splits took, at rest
@@ -1012,12 +1024,18 @@ fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_the
         assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
         assert_eq!(boxes(&app, window), [outer]);
         assert!(moving(&app, window));
-        // Its room there waits for it, empty: its card's box, or its
-        // background, of the window's opacity, over the cells that the
-        // pane draws there, in place of what is under where the window is
-        // translucent.
-        let [cover] = covers(&app, window, room)[..] else {
-            panic!("{:?}", covers(&app, window, room));
+        // Its room there opens for it beside the pane that gives it, and
+        // waits for it, empty: its card's box, or its background, of the
+        // window's opacity, of none of the pane's cells, in place of what
+        // is under where the window is translucent.
+        let opens = tile_of(&app, window, pane);
+        assert_eq!(
+            (opens.width, opens.y, opens.height),
+            (0, room.y, room.height)
+        );
+        assert_eq!(opens.x, room.x + i32::try_from(room.width).unwrap());
+        let [cover] = covers(&app, window, opens)[..] else {
+            panic!("{:?}", covers(&app, window, opens));
         };
         let scale = fake.window(window).unwrap().size.scale;
         let snapshot = app.workspace.pane(pane).unwrap().snapshot();
@@ -1036,6 +1054,9 @@ fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_the
         let place = |wanted: &Item| shown.items.iter().position(|item| item == wanted);
         let covered = place(&Item::Shapes(vec![cover])).expect("the cover");
         assert!(Some(covered) < place(&kept));
+        // The one pane's cells are the other's, which gives the room.
+        let cells = |item: &&Item| matches!(item, Item::Cells(_));
+        assert_eq!(shown.items.iter().filter(cells).count(), 1);
         // Under its card's edges, which show round the empty room.
         let corners = |item: &Item| matches!(item, Item::Shapes(shapes) if shapes.iter().any(|shape| shape.mark == Some(lokyr_render_core::Mark::Corners)));
         let edges = shown.items.iter().rposition(corners);
@@ -1052,7 +1073,14 @@ fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_the
         assert_eq!(groups(&app, window).0, [held(between)]);
         assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
         assert_eq!(boxes(&app, window), [between.room]);
-        assert_eq!(covers(&app, window, room), [cover]);
+        let open = slid(opens, room, 0.5);
+        assert_eq!(tile_of(&app, window, pane), open);
+        assert!(open.width > 0 && open.width < room.width);
+        let waits = lokyr_render_core::Shape {
+            rect: open,
+            ..cover
+        };
+        assert_eq!(covers(&app, window, open), [waits]);
         let Item::PushGroup {
             from: drawn,
             to: over,
@@ -1159,28 +1187,43 @@ fn a_pane_floated_again_on_its_way_into_the_splits_comes_back_and_its_picture_go
 }
 
 #[test]
-fn a_pane_closed_on_its_way_into_the_splits_shows_no_more_at_once() {
+fn a_pane_closed_on_its_way_into_the_splits_shows_no_more_and_its_room_there_goes() {
     let (mut fake, mut app, window, pane, _, started) = floating(Config::default());
     let floated = room_of(&app, window, pane);
     let last = held_of(&app, window, pane);
     super::floating::command(&mut fake, &mut app, DOCK_PANE);
     fake.send(&mut app, window, WindowEvent::Frame);
     let room = split_room(&fake, &app, window, pane);
+    let opens = tile_of(&app, window, pane);
     let kept = picture_of(&app, &last, floated.held());
     let half = started + motion::COMES.lasts / 2;
     frame_at(&mut fake, &mut app, window, half);
     assert_eq!(boxes(&app, window).len(), 1);
+    let waited = slid(opens, room, 0.5);
+    assert_eq!(covers(&app, window, waited).len(), 1);
     app.close_pane(&mut fake, window, pane);
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(app.workspace.pane(pane).is_none());
-    // Of no pane whose frame to draw: nothing of it, no room waits for
-    // it, and its picture goes.
-    assert_eq!(covers(&app, window, room), []);
+    // Of no pane whose frame to draw: nothing of its box, and its picture
+    // goes. The room that waited for it goes as a picture of it, empty
+    // as it showed, as the other pane takes its room back.
+    assert_eq!(boxes(&app, window), []);
+    assert_eq!(covers(&app, window, waited), []);
+    assert_eq!(let_go(&app), [id_of(&kept)]);
+    let [Item::Picture { rect, picture }] = pictures(&app, window)[..] else {
+        panic!("{:?}", pictures(&app, window));
+    };
+    assert_eq!(rect, waited);
+    assert_eq!(groups(&app, window).0, []);
+    assert!(moving(&app, window));
+    frame_at(&mut fake, &mut app, window, half + motion::GOES.lasts / 2);
+    let goes = going(waited, 0.5);
+    assert_eq!(groups(&app, window).0, [goes.group(waited, 0).unwrap()]);
+    frame_at(&mut fake, &mut app, window, half + motion::GOES.lasts);
     assert_eq!(groups(&app, window).0, []);
     assert_eq!(pictures(&app, window), []);
-    assert_eq!(boxes(&app, window), []);
     assert!(!moving(&app, window));
-    assert_eq!(let_go(&app), [id_of(&kept)]);
+    assert_eq!(let_go(&app), [id_of(&kept), picture]);
 }
 
 #[test]
@@ -1280,7 +1323,8 @@ fn a_pane_docked_as_it_comes_goes_on_from_how_it_shows_of_what_its_box_held() {
         [half.frame(margin).unwrap(), held(half)]
     );
     assert_eq!(in_groups(&app, window), [frame, vec![kept.clone()]]);
-    assert_eq!(covers(&app, window, room).len(), 1);
+    let opens = tile_of(&app, window, pane);
+    assert_eq!(covers(&app, window, opens).len(), 1);
     let between = half.toward(Transform::filling(room), motion::COMES.curve.at(0.5));
     assert!(between.fills && between.opacity > 0.5 && between.opacity < 1.0);
     frame_at(&mut fake, &mut app, window, turn + motion::COMES.lasts / 2);
@@ -1339,7 +1383,8 @@ fn a_pane_docked_over_a_tab_of_cards_goes_as_a_picture_of_what_its_box_held() {
     assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
     assert!(holds(&app, window, &frame));
     assert_eq!(boxes(&app, window), [outer]);
-    assert_eq!(covers(&app, window, room).len(), 1);
+    let opens = tile_of(&app, window, pane);
+    assert_eq!(covers(&app, window, opens).len(), 1);
     // In its room, it blends into the pane there, and its picture goes.
     let there = started + motion::COMES.lasts;
     frame_at(&mut fake, &mut app, window, there);
@@ -1525,4 +1570,1368 @@ fn a_pane_s_blinking_text_shows_in_its_grid_while_the_pane_animates() {
     // In its place, its layer again.
     frame_at(&mut fake, &mut app, window, started + PACE.lasts);
     assert_eq!(blinks(&mut fake, &mut app), (false, true));
+}
+
+/// Splits `of`, a new pane of an idle shell at its right, or below it,
+/// which takes the keyboard, and draws `window`'s frame of it: the new
+/// pane.
+fn split(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    of: PaneId,
+    direction: Direction,
+) -> PaneId {
+    split_of(fake, app, window, (of, direction), &idle())
+}
+
+/// Splits `of` as [`split`] does, the new pane running `program`.
+fn split_of(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    (of, direction): (PaneId, Direction),
+    program: &Program,
+) -> PaneId {
+    let grid = app.pane(window).grid();
+    let pane = app.spawn_pane(
+        fake,
+        program,
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let new = app
+        .workspace
+        .split(of, direction, pane, Side::Second)
+        .unwrap();
+    app.workspace.focus_pane(new);
+    fake.send(app, window, WindowEvent::Frame);
+    new
+}
+
+/// An app as [`at_rest`]'s, of two panes side by side, plain or as cards,
+/// both at rest, the second with the keyboard: the app, its window, the
+/// panes and the clock's time.
+fn two_at_rest(plain: bool) -> (Fake, App, WindowId, (PaneId, PaneId), Instant) {
+    let (mut fake, mut app, window, started) = at_rest(Config::default());
+    app.animates = false;
+    if plain {
+        super::panes::look_plain(&mut fake, &mut app, window, true);
+    }
+    let a = app.focused(window).unwrap();
+    let b = split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    until_shown(&mut fake, &mut app, window, b, "ready");
+    run_until(&mut fake, &mut app, |_, app| {
+        let settled = |pane: PaneId| {
+            let pane = app.workspace.pane(pane);
+            pane.is_some_and(|pane| pane.answer_due().is_none() && pane.told() == pane.grid())
+        };
+        settled(a) && settled(b)
+    });
+    frames_until_drawn(&mut fake, &mut app, window);
+    assert_eq!(app.windows[&window].cards.is_empty(), plain);
+    app.animates = true;
+    (fake, app, window, (a, b), started)
+}
+
+/// The rooms that the panes of the splits show in, in the window's last
+/// frame.
+fn tiles(app: &App, window: WindowId) -> Vec<(PaneId, Rect)> {
+    app.windows[&window].tiles.clone()
+}
+
+/// The grids that the window's last frame laid its panes out of.
+fn grids(app: &App, window: WindowId) -> Vec<Grid> {
+    let views = &app.windows[&window].views;
+    views.iter().map(|view| view.grid).collect()
+}
+
+/// What the window's last frame draws within the clip of `room`, a pane's
+/// that draws apart from the others, and the drawing before it, its box.
+fn within(app: &App, window: WindowId, room: Rect) -> (Item, Vec<Item>) {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let clip = Item::PushClip(room);
+    let at = shown.items.iter().position(|item| *item == clip);
+    let at = at.unwrap_or_else(|| panic!("no clip of {room:?}"));
+    let mut depth = 0;
+    let mut held = Vec::new();
+    for item in &shown.items[at + 1..] {
+        match item {
+            Item::PushClip(_) => depth += 1,
+            Item::PopClip if depth == 0 => break,
+            Item::PopClip => depth -= 1,
+            _ => {}
+        }
+        held.push(item.clone());
+    }
+    (shown.items[at - 1].clone(), held)
+}
+
+/// Runs the app, its clock still, until the panes of the splits of
+/// `window` have each the header that the others have, or none, as a pane
+/// that was alone takes its own a turn after its tab's second pane: the
+/// grids that its frame lays them out of then.
+fn headed(fake: &mut Fake, app: &mut App, window: WindowId) -> Vec<Grid> {
+    run_until(fake, app, |_, app| {
+        let state = &app.windows[&window];
+        let shows = |pane: PaneId| {
+            let header = lokyr_kernel::plugins::ui::ViewId::PaneHeader(pane.into());
+            let mut views = state.chrome.iter();
+            views.any(|view| view.view == header && view.shows())
+        };
+        let mut headers = state.split_rooms.iter().map(|&(pane, _)| shows(pane));
+        let first = headers.next();
+        headers.all(|header| Some(header) == first)
+    });
+    fake.send(app, window, WindowEvent::Frame);
+    grids(app, window)
+}
+
+/// Runs the app, its clock still, until the program of each pane of
+/// `window` was told the grid that its frame lays the pane out of, as a
+/// resize tells it at its pace: the grids that they were told.
+fn taken(fake: &mut Fake, app: &mut App, window: WindowId) -> Vec<Grid> {
+    let told = |app: &App| -> Vec<Grid> {
+        let views = app.windows[&window].views.iter();
+        views
+            .filter_map(|view| app.workspace.pane(view.pane))
+            .map(lokyr_kernel::workspace::Pane::told)
+            .collect()
+    };
+    run_until_or(
+        fake,
+        app,
+        |_, app| told(app) == grids(app, window),
+        |app| format!("{:?} told of {:?}", told(app), grids(app, window)),
+    );
+    told(app)
+}
+
+/// How many drawings of the window's last frame are the edges of cards,
+/// the first of them the card's of `room`: its own, of a pane that draws
+/// apart from the others.
+fn edged(app: &App, window: WindowId, room: Rect) -> usize {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let edges = |item: &&Item| {
+        matches!(item, Item::Shapes(shapes) if shapes.first().is_some_and(|shape| {
+            shape.rect == room && shape.mark == Some(lokyr_render_core::Mark::Corners)
+        }))
+    };
+    shown.items.iter().filter(edges).count()
+}
+
+/// How many shapes of the window's last frame are the corners of the card
+/// of `room`.
+fn cornered(app: &App, window: WindowId, room: Rect) -> usize {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let shapes = shown.items.iter().filter_map(|item| match item {
+        Item::Shapes(shapes) => Some(shapes),
+        _ => None,
+    });
+    let corners = shapes
+        .flatten()
+        .filter(|shape| shape.rect == room && shape.mark == Some(lokyr_render_core::Mark::Corners));
+    corners.count()
+}
+
+/// A rectangle's right edge.
+fn right(room: Rect) -> i32 {
+    room.x + i32::try_from(room.width).unwrap()
+}
+
+/// How a new pane of the splits shows, a share `part` of its time in, as
+/// its room goes from `opens` to `room`.
+fn opening(opens: Rect, room: Rect, part: f32) -> Transform {
+    let small = Transform {
+        room: opens,
+        fills: true,
+        opacity: 0.0,
+        scale: motion::SMALL,
+    };
+    small.toward(Transform::filling(room), motion::COMES.curve.at(part))
+}
+
+#[test]
+fn a_split_slides_its_pane_s_edge_as_the_new_pane_comes_in_the_room_that_opens() {
+    for plain in [false, true] {
+        let (mut fake, mut app, window, started) = at_rest(Config::default());
+        if plain {
+            super::panes::look_plain(&mut fake, &mut app, window, true);
+            frames_until_drawn(&mut fake, &mut app, window);
+        }
+        let margin = margin(&fake, window);
+        let a = app.focused(window).unwrap();
+        let whole = tile_of(&app, window, a);
+        let columns = app.workspace.pane(a).unwrap().grid().columns;
+        let b = split(&mut fake, &mut app, window, a, Direction::Horizontal);
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        // The layout has their rooms at once, and each pane its grid
+        // there, which its program is told.
+        let (to_a, to_b) = (
+            split_room(&fake, &app, window, a),
+            split_room(&fake, &app, window, b),
+        );
+        assert!(to_a.width < whole.width && right(to_a) < to_b.x);
+        let first = grids(&app, window);
+        assert!(first[0].columns <= columns / 2 && first[1].columns <= columns / 2);
+        // The first shows in the room that it had, and the new one's opens
+        // at its far edge, of no width yet: clear and small, in a group.
+        let opens = Rect {
+            x: right(to_b),
+            width: 0,
+            ..to_b
+        };
+        assert_eq!(tiles(&app, window), [(a, whole), (b, opens)]);
+        let comes = |part: f32| opening(opens, to_b, part).frame(margin).unwrap();
+        assert_eq!(groups(&app, window).0, [comes(0.0)]);
+        assert!(moving(&app, window) && asked(&fake, window));
+        // The first's box takes its room, and its cells are cut where the
+        // room ends.
+        let cells = |item: &Item| matches!(item, Item::Cells(_));
+        let (boxed, held) = within(&app, window, whole);
+        assert_eq!(covers(&app, window, whole), [shape_of(&boxed)]);
+        assert_eq!(held.iter().filter(|item| cells(item)).count(), 1);
+        // No pane's cells draw but within its room.
+        let shown = app.windows[&window].shown.as_ref().unwrap();
+        assert_eq!(shown.items.iter().filter(|item| cells(item)).count(), 2);
+        let (_, held) = within(&app, window, opens);
+        assert_eq!(held.iter().filter(|item| cells(item)).count(), 1);
+        // Each card's edges round its room as it is.
+        let edges = usize::from(!plain);
+        assert_eq!(edged(&app, window, whole), edges);
+        assert_eq!(edged(&app, window, opens), edges);
+        // Their headers, where they have them, are theirs a turn later
+        // at most, and the grids are those of the slide's end from then
+        // on.
+        let told = headed(&mut fake, &mut app, window);
+        assert_eq!(told[0].columns, first[0].columns);
+        assert_eq!(told[1], first[1]);
+        assert_eq!(taken(&mut fake, &mut app, window), told);
+        // Half-way: the first's edge and the new one's go together, the
+        // divider's line, or the cards' gap, between them.
+        let half = started + motion::COMES.lasts / 2;
+        frame_at(&mut fake, &mut app, window, half);
+        let (at_a, at_b) = (slid(whole, to_a, 0.5), slid(opens, to_b, 0.5));
+        assert_eq!(tiles(&app, window), [(a, at_a), (b, at_b)]);
+        assert!(at_a.width > to_a.width && at_a.width < whole.width);
+        assert!(right(at_a) <= at_b.x && at_b.x - right(at_a) <= to_b.x - right(to_a));
+        assert_eq!(right(at_b), right(to_b));
+        assert_eq!(groups(&app, window).0, [comes(0.5)]);
+        assert_eq!(grids(&app, window), told);
+        assert_eq!(taken(&mut fake, &mut app, window), told);
+        assert_eq!(covers(&app, window, at_a).len(), 1);
+        assert_eq!(edged(&app, window, at_a), edges);
+        assert_eq!(edged(&app, window, at_b), edges);
+        if plain {
+            let scale = fake.window(window).unwrap().size.scale;
+            let lines = super::panes::rects_of(&app, window, "pane.divider");
+            let [line] = lines[..] else {
+                panic!("{lines:?}");
+            };
+            assert_eq!((line.x, line.width), (right(at_a), scale.round() as u32));
+            assert_eq!((line.y, line.height), (whole.y, whole.height));
+        }
+        // At the end, both at rest in their rooms, of the grids that they
+        // were told at first.
+        frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+        assert_eq!(tiles(&app, window), [(a, to_a), (b, to_b)]);
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(grids(&app, window), told);
+        assert_eq!(taken(&mut fake, &mut app, window), told);
+        assert_eq!(covers(&app, window, to_a), []);
+        assert!(!moving(&app, window));
+        if plain {
+            let lines = super::panes::rects_of(&app, window, "pane.divider");
+            let dividers = &app.windows[&window].dividers;
+            assert_eq!(lines, [dividers[0].line]);
+            assert_eq!(lines[0].x, right(to_a));
+        }
+        until_shown(&mut fake, &mut app, window, b, "ready");
+        frames_until_drawn(&mut fake, &mut app, window);
+        assert!(made(&app).is_empty());
+    }
+}
+
+/// The one shape of a drawing of shapes.
+fn shape_of(item: &Item) -> lokyr_render_core::Shape {
+    let Item::Shapes(shapes) = item else {
+        panic!("{item:?}");
+    };
+    let [shape] = shapes[..] else {
+        panic!("{shapes:?}");
+    };
+    shape
+}
+
+/// The drawings of the panes of the splits in the window's last frame,
+/// which a picture of a room of theirs is made of: what draws before the
+/// floating panes, and the views over them.
+fn splits_of(app: &App, window: WindowId) -> Vec<Item> {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    [
+        &shown.items[..shown.splits],
+        &shown.items[shown.views.clone()],
+    ]
+    .concat()
+}
+
+/// Where the window's last frame has `item`, the first of them.
+fn at(app: &App, window: WindowId, item: &Item) -> usize {
+    place(app, window, std::slice::from_ref(item)).unwrap_or_else(|| panic!("no {item:?}"))
+}
+
+/// The room that holds `rooms`, and `gap` round it.
+fn around(rooms: &[Rect], gap: u32) -> Rect {
+    let reach = i32::try_from(gap).unwrap();
+    let bottom = |room: &Rect| room.y + i32::try_from(room.height).unwrap();
+    let left = rooms.iter().map(|room| room.x).min().unwrap() - reach;
+    let top = rooms.iter().map(|room| room.y).min().unwrap() - reach;
+    let right = rooms.iter().map(|room| right(*room)).max().unwrap() + reach;
+    let bottom = rooms.iter().map(bottom).max().unwrap() + reach;
+    Rect {
+        x: left,
+        y: top,
+        width: u32::try_from(right - left).unwrap(),
+        height: u32::try_from(bottom - top).unwrap(),
+    }
+}
+
+/// The tab that `window` shows.
+fn tab_of(app: &App, window: WindowId) -> lokyr_kernel::workspace::TabId {
+    let shown = app.workspace.window(app.windows[&window].window);
+    shown.expect("its window").active_tab()
+}
+
+/// The gap between the cards of `window`, and round them, in pixels: none
+/// of plain panes.
+fn gap_of(fake: &Fake, window: WindowId, plain: bool) -> u32 {
+    let scale = fake.window(window).unwrap().size.scale;
+    if plain {
+        0
+    } else {
+        lokyr_ui_core::cards::gap(scale)
+    }
+}
+
+#[test]
+fn a_closed_pane_of_the_splits_goes_as_a_picture_as_the_other_s_edge_slides_over_its_room() {
+    for plain in [false, true] {
+        let (mut fake, mut app, window, (a, b), started) = two_at_rest(plain);
+        let (was_a, was_b) = (tile_of(&app, window, a), tile_of(&app, window, b));
+        let last = splits_of(&app, window);
+        // What the picture is of: both panes' cells, and, of cards, their
+        // edges and their headers, which draw after the splits' other
+        // drawings in a tab of no floating pane.
+        let cells = |item: &&Item| matches!(item, Item::Cells(_));
+        assert_eq!(last.iter().filter(cells).count(), 2);
+        if !plain {
+            let shown = app.windows[&window].shown.as_ref().unwrap();
+            let edges = |item: &Item| {
+                matches!(item, Item::Shapes(shapes) if shapes.first().is_some_and(|shape| {
+                    shape.rect == was_a && shape.mark == Some(lokyr_render_core::Mark::Corners)
+                }))
+            };
+            assert!(shown.items[..shown.splits].iter().any(edges));
+            let headers = &shown.items[shown.views.clone()];
+            assert!(headers.iter().any(|item| matches!(item, Item::Glyphs(_))));
+        }
+        app.close_pane(&mut fake, window, b);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert!(app.workspace.pane(b).is_none());
+        let whole = split_room(&fake, &app, window, a);
+        assert!(whole.width > was_a.width + was_b.width);
+        // It goes as a picture of its room as the last frame drew it,
+        // whole at first, under the other's drawings, which show in the
+        // room that they had.
+        let ghost = picture_of(&app, &last, was_b);
+        assert_eq!(pictures(&app, window), std::slice::from_ref(&ghost));
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(tiles(&app, window), [(a, was_a)]);
+        assert!(at(&app, window, &ghost) < at(&app, window, &Item::PushClip(was_a)));
+        assert_eq!(covers(&app, window, was_a).len(), 1);
+        // A tab of cards shows them until the slide's end, though of one
+        // pane.
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        assert!(moving(&app, window) && asked(&fake, window));
+        // Half-way: the other's edge over its room, and its picture half
+        // gone.
+        frame_at(
+            &mut fake,
+            &mut app,
+            window,
+            started + motion::GOES.lasts / 2,
+        );
+        let at_a = slid(was_a, whole, 0.5);
+        assert_eq!(tiles(&app, window), [(a, at_a)]);
+        assert!(at_a.width > was_a.width && at_a.width < whole.width);
+        assert_eq!(pictures(&app, window), std::slice::from_ref(&ghost));
+        let goes = going(was_b, 0.5).group(was_b, 0).unwrap();
+        assert_eq!(groups(&app, window).0, [goes]);
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        if plain {
+            // The divider's line along the edge that slides.
+            let lines = super::panes::rects_of(&app, window, "pane.divider");
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].x, right(at_a));
+        }
+        // At the end, the other alone in the tab's room, as a tab of one
+        // pane shows it, and the picture let go.
+        frame_at(&mut fake, &mut app, window, started + motion::GOES.lasts);
+        assert_eq!(tiles(&app, window), [(a, whole)]);
+        assert_eq!(pictures(&app, window), []);
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(covers(&app, window, whole), []);
+        assert!(app.windows[&window].cards.is_empty());
+        assert_eq!(let_go(&app), [id_of(&ghost)]);
+        assert!(!moving(&app, window));
+        if plain {
+            assert_eq!(super::panes::rects_of(&app, window, "pane.divider"), []);
+        }
+    }
+}
+
+#[test]
+fn a_zoom_slides_its_pane_to_the_tab_s_room_over_the_others_which_fade_as_one_and_back() {
+    for plain in [false, true] {
+        let (mut fake, mut app, window, (a, b), started) = two_at_rest(plain);
+        let margin = margin(&fake, window);
+        let (was_a, was_b) = (tile_of(&app, window, a), tile_of(&app, window, b));
+        let last = splits_of(&app, window);
+        let tab = tab_of(&app, window);
+        assert!(app.workspace.zoom(tab, Some(a)));
+        fake.send(&mut app, window, WindowEvent::Frame);
+        let whole = split_room(&fake, &app, window, a);
+        assert!(whole.width > was_a.width + was_b.width);
+        // The others fade as one picture of the splits' whole room, their
+        // gap and their divider with them, under the zoomed pane, which
+        // shows in the room that it had.
+        let all = around(&[was_a, was_b], gap_of(&fake, window, plain));
+        let ghost = picture_of(&app, &last, all);
+        assert_eq!(pictures(&app, window), std::slice::from_ref(&ghost));
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(tiles(&app, window), [(a, was_a)]);
+        assert!(at(&app, window, &ghost) < at(&app, window, &Item::PushClip(was_a)));
+        assert!(moving(&app, window) && asked(&fake, window));
+        let fades = |part: f32| {
+            let rest = Transform::rest(all);
+            let clear = Transform {
+                opacity: 0.0,
+                ..rest
+            };
+            rest.toward(clear, motion::GOES.curve.at(part))
+        };
+        let half = motion::COMES.lasts / 2;
+        frame_at(&mut fake, &mut app, window, started + half);
+        assert_eq!(tiles(&app, window), [(a, slid(was_a, whole, 0.5))]);
+        assert_eq!(groups(&app, window).0, [fades(0.5).group(all, 0).unwrap()]);
+        let zoomed = started + motion::COMES.lasts;
+        frame_at(&mut fake, &mut app, window, zoomed);
+        assert_eq!(tiles(&app, window), [(a, whole)]);
+        assert_eq!(pictures(&app, window), []);
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(let_go(&app), [id_of(&ghost)]);
+        assert!(!moving(&app, window));
+        // And back: the others show where they are, clear at first, under
+        // the pane that was zoomed, whose edges slide back to its room.
+        assert!(app.workspace.zoom(tab, None));
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(tiles(&app, window), [(a, whole), (b, was_b)]);
+        let shows = |part: f32| {
+            let there = Transform::filling(was_b);
+            let clear = Transform {
+                opacity: 0.0,
+                ..there
+            };
+            clear.toward(there, motion::COMES.curve.at(part))
+        };
+        let comes = shows(0.0).frame(margin).unwrap();
+        assert_eq!(groups(&app, window).0, std::slice::from_ref(&comes));
+        assert!(at(&app, window, &comes) < at(&app, window, &Item::PushClip(whole)));
+        assert_eq!(pictures(&app, window), []);
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        frame_at(&mut fake, &mut app, window, zoomed + half);
+        let at_a = slid(whole, was_a, 0.5);
+        assert_eq!(tiles(&app, window), [(a, at_a), (b, was_b)]);
+        let comes = shows(0.5).frame(margin).unwrap();
+        assert_eq!(groups(&app, window).0, std::slice::from_ref(&comes));
+        assert!(at(&app, window, &comes) < at(&app, window, &Item::PushClip(at_a)));
+        frame_at(&mut fake, &mut app, window, zoomed + motion::COMES.lasts);
+        assert_eq!(tiles(&app, window), [(a, was_a), (b, was_b)]);
+        assert_eq!(groups(&app, window).0, []);
+        assert!(!moving(&app, window));
+        assert_eq!(made(&app).len(), 1);
+    }
+}
+
+#[test]
+fn a_zoom_undone_mid_way_brings_the_others_back_from_how_their_picture_showed() {
+    let (mut fake, mut app, window, (a, b), started) = two_at_rest(false);
+    let margin = margin(&fake, window);
+    let (was_a, was_b) = (tile_of(&app, window, a), tile_of(&app, window, b));
+    let tab = tab_of(&app, window);
+    assert!(app.workspace.zoom(tab, Some(a)));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let whole = split_room(&fake, &app, window, a);
+    let turn = started + motion::COMES.lasts / 2;
+    frame_at(&mut fake, &mut app, window, turn);
+    let [ghost] = &pictures(&app, window)[..] else {
+        panic!("{:?}", pictures(&app, window));
+    };
+    let ghost = id_of(ghost);
+    let [Item::PushGroup { opacity, .. }] = groups(&app, window).0[..] else {
+        panic!("{:?}", groups(&app, window));
+    };
+    assert!(opacity > 0.0 && opacity < 1.0);
+    let at_a = slid(was_a, whole, 0.5);
+    // Undone: the picture goes at once, and the other pane shows in its
+    // room as clear as the picture was; the pane that was zoomed goes back
+    // from where it shows, over it.
+    assert!(app.workspace.zoom(tab, None));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(pictures(&app, window), []);
+    assert_eq!(let_go(&app), [ghost]);
+    assert_eq!(tiles(&app, window), [(a, at_a), (b, was_b)]);
+    let there = Transform::filling(was_b);
+    let from = Transform { opacity, ..there };
+    let comes = from.frame(margin).unwrap();
+    assert_eq!(groups(&app, window).0, std::slice::from_ref(&comes));
+    assert!(at(&app, window, &comes) < at(&app, window, &Item::PushClip(at_a)));
+    let part = motion::COMES.curve.at(0.5);
+    frame_at(&mut fake, &mut app, window, turn + motion::COMES.lasts / 2);
+    let back = Transform::filling(at_a).toward(Transform::filling(was_a), part);
+    assert_eq!(tiles(&app, window), [(a, back.room), (b, was_b)]);
+    let comes = from.toward(there, part).frame(margin).unwrap();
+    assert_eq!(groups(&app, window).0, [comes]);
+    frame_at(&mut fake, &mut app, window, turn + motion::COMES.lasts);
+    assert_eq!(tiles(&app, window), [(a, was_a), (b, was_b)]);
+    assert_eq!(groups(&app, window).0, []);
+    assert!(!moving(&app, window));
+    assert_eq!(made(&app).len(), 1);
+}
+
+#[test]
+fn a_second_split_while_the_first_slides_goes_on_from_where_each_pane_shows() {
+    let (mut fake, mut app, window, started) = at_rest(Config::default());
+    let margin = margin(&fake, window);
+    let a = app.focused(window).unwrap();
+    let whole = tile_of(&app, window, a);
+    let b = split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    let (to_a, was_b) = (
+        split_room(&fake, &app, window, a),
+        split_room(&fake, &app, window, b),
+    );
+    let opens = Rect {
+        x: right(was_b),
+        width: 0,
+        ..was_b
+    };
+    headed(&mut fake, &mut app, window);
+    let turn = started + motion::COMES.lasts / 2;
+    frame_at(&mut fake, &mut app, window, turn);
+    let (at_a, mid) = (slid(whole, to_a, 0.5), opening(opens, was_b, 0.5));
+    assert_eq!(tiles(&app, window), [(a, at_a), (b, mid.room)]);
+    // The new pane split in its turn, below it, while both slide still:
+    // each has the grid of its room at the end at once.
+    let c = split(&mut fake, &mut app, window, b, Direction::Vertical);
+    let (to_b, to_c) = (
+        split_room(&fake, &app, window, b),
+        split_room(&fake, &app, window, c),
+    );
+    assert_eq!(split_room(&fake, &app, window, a), to_a);
+    assert!(to_b.height < was_b.height / 2 + 1 && to_c.y > to_b.y);
+    let told = grids(&app, window);
+    assert!(told[1].rows < told[0].rows && told[2].rows < told[0].rows);
+    // The first goes on as it went; the second from how it shows, half
+    // clear, to its new room; the third comes in the room that opens
+    // below it.
+    let below = Rect {
+        y: to_c.y + i32::try_from(to_c.height).unwrap(),
+        height: 0,
+        ..to_c
+    };
+    assert_eq!(tiles(&app, window), [(a, at_a), (b, mid.room), (c, below)]);
+    assert_eq!(
+        groups(&app, window).0,
+        [
+            mid.frame(margin).unwrap(),
+            opening(below, to_c, 0.0).frame(margin).unwrap()
+        ]
+    );
+    let told = headed(&mut fake, &mut app, window);
+    assert_eq!(taken(&mut fake, &mut app, window), told);
+    // A half of their time later, the first is in its room, at rest.
+    let part = motion::COMES.curve.at(0.5);
+    frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+    let at_b = mid.toward(Transform::filling(to_b), part);
+    let at_c = opening(below, to_c, 0.5);
+    assert_eq!(
+        tiles(&app, window),
+        [(a, to_a), (b, at_b.room), (c, at_c.room)]
+    );
+    assert_eq!(
+        groups(&app, window).0,
+        [at_b.frame(margin).unwrap(), at_c.frame(margin).unwrap()]
+    );
+    assert!(!holds(&app, window, &[Item::PushClip(to_a)]));
+    assert!(holds(&app, window, &[Item::PushClip(at_b.room)]));
+    assert_eq!(grids(&app, window), told);
+    assert!(moving(&app, window));
+    // And at the end of the second's time, all at rest.
+    frame_at(&mut fake, &mut app, window, turn + motion::COMES.lasts);
+    assert_eq!(tiles(&app, window), [(a, to_a), (b, to_b), (c, to_c)]);
+    assert_eq!(groups(&app, window).0, []);
+    assert_eq!(grids(&app, window), told);
+    assert_eq!(taken(&mut fake, &mut app, window), told);
+    assert!(!moving(&app, window));
+    assert!(made(&app).is_empty());
+}
+
+#[test]
+fn a_split_tells_its_pane_s_program_its_new_size_once() {
+    // A program that tells each change of its terminal's size, and each
+    // line that it reads once it told them.
+    let script = "trap 'echo winch' WINCH; echo ready; \
+                  while :; do read -r line && echo \"got-$line\"; done";
+    let (mut fake, mut app, window) = super::scrollbars::drawn(Config::default(), shell(script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    let a = app.focused(window).unwrap();
+    let text = |app: &App| screen_of(app.workspace.pane(a).unwrap()).join("\n");
+    // The grid that the frame lays it out of, and whether its program was
+    // told it, as a resize tells it at its pace.
+    let grid_of = |app: &App| {
+        let mut views = app.windows[&window].views.iter();
+        views.find(|view| view.pane == a).expect("its view").grid
+    };
+    let told = |app: &App| app.workspace.pane(a).unwrap().told() == grid_of(app);
+    // The signals that it told once it read `line`, which it reads after
+    // them all.
+    let signals = |fake: &mut Fake, app: &mut App, line: &str| {
+        run_until(fake, app, |_, app| told(app));
+        app.workspace
+            .pane(a)
+            .unwrap()
+            .send_text(&format!("{line}\n"));
+        let read = format!("got-{line}");
+        run_until(fake, app, |_, app| text(app).contains(&read));
+        text(app).matches("winch").count()
+    };
+    // A pane below it first, so that it has its header already.
+    split(&mut fake, &mut app, window, a, Direction::Vertical);
+    headed(&mut fake, &mut app, window);
+    frames_until_drawn(&mut fake, &mut app, window);
+    let before = signals(&mut fake, &mut app, "first");
+    // Split while the panes animate: its room's grid at once, and through
+    // the slide, of one signal.
+    let started = Instant::now();
+    app.motion_clock.set(started);
+    app.animates = true;
+    let columns = grid_of(&app).columns;
+    split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    let grid = grid_of(&app);
+    assert!(grid.columns <= columns / 2);
+    for millis in [0, 40, 80, 120, 160, 200] {
+        frame_at(
+            &mut fake,
+            &mut app,
+            window,
+            started + Duration::from_millis(millis),
+        );
+        assert_eq!(grid_of(&app), grid, "{millis}");
+        run_until(&mut fake, &mut app, |_, app| told(app));
+        assert_eq!(app.workspace.pane(a).unwrap().told(), grid, "{millis}");
+    }
+    assert!(!moving(&app, window));
+    assert_eq!(signals(&mut fake, &mut app, "second") - before, 1);
+}
+
+#[test]
+fn a_key_typed_as_a_new_split_opens_reaches_its_program() {
+    let (mut fake, mut app, window, started) = at_rest(Config::default());
+    let a = app.focused(window).unwrap();
+    let b = split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    assert_eq!(app.focused(window), Some(b));
+    assert!(moving(&app, window));
+    until_shown(&mut fake, &mut app, window, b, "ready");
+    fake.send(&mut app, window, typed(KeyCode::KeyX, "x", false));
+    until_shown(&mut fake, &mut app, window, b, "x");
+    assert!(moving(&app, window));
+    assert_eq!(tile_of(&app, window, b).width, 0);
+    // What it shows draws in its room as it opens, cut where the room
+    // ends.
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    let (_, held) = within(&app, window, tile_of(&app, window, b));
+    assert!(held.iter().any(|item| matches!(item, Item::Cells(_))));
+    assert!(!row_of(app.workspace.pane(a).unwrap(), 1).contains('x'));
+}
+
+#[test]
+fn the_same_panes_in_other_rooms_another_tab_s_and_a_still_app_s_slide_nothing() {
+    let (mut fake, mut app, window, (a, b), started) = two_at_rest(false);
+    let rooms = |fake: &Fake, app: &App| -> Vec<(PaneId, Rect)> {
+        let panes = app.windows[&window].split_rooms.iter();
+        panes
+            .map(|&(pane, _)| (pane, split_room(fake, app, window, pane)))
+            .collect()
+    };
+    let rests = |fake: &Fake, app: &App| {
+        tiles(app, window) == rooms(fake, app)
+            && !moving(app, window)
+            && groups(app, window).0.is_empty()
+            && pictures(app, window).is_empty()
+    };
+    // A divider's move: the same panes, each in its new room at once.
+    let was = tiles(&app, window);
+    assert!(
+        app.workspace
+            .resize_pane(a, lokyr_kernel::workspace::Edge::Right, 0.1)
+    );
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_ne!(tiles(&app, window), was);
+    assert!(rests(&fake, &app));
+    // A window's resize.
+    let was = tiles(&app, window);
+    let size = fake.window(window).unwrap().size;
+    let smaller = Size {
+        width: size.points.width - 120.0,
+        height: size.points.height - 60.0,
+    };
+    let smaller = WindowSize::new(smaller, size.scale);
+    fake.send(&mut app, window, WindowEvent::Resized(smaller));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_ne!(tiles(&app, window), was);
+    assert!(rests(&fake, &app));
+    // Another tab's pane, as its tab shows, and the first tab's as it
+    // shows again.
+    let shown = app.windows[&window].window;
+    let first = tab_of(&app, window);
+    let grid = app.pane(window).grid();
+    let other = app.spawn_pane(
+        &fake,
+        &idle(),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let second = app.workspace.open_tab(shown, other, 1).unwrap();
+    app.workspace.activate_tab(second);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(tiles(&app, window).len(), 1);
+    assert!(rests(&fake, &app));
+    app.workspace.activate_tab(first);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(tiles(&app, window).len(), 2);
+    assert!(rests(&fake, &app));
+    // A slide under way ends at a window's resize, each pane in its room.
+    let c = split(&mut fake, &mut app, window, b, Direction::Vertical);
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert!(moving(&app, window) && !rests(&fake, &app));
+    fake.send(&mut app, window, WindowEvent::Resized(size));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(tiles(&app, window).len(), 3);
+    assert!(rests(&fake, &app));
+    // Where the system reduces motion, or the config's key is off, a
+    // split, a closed pane and a zoom show at once.
+    app.close_pane(&mut fake, window, c);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + Duration::from_secs(5),
+    );
+    assert!(rests(&fake, &app) && made(&app).len() == 1);
+    for reduce in [true, false] {
+        let mut config = app.config.clone();
+        config.window.animations = reduce;
+        app.apply(&mut fake, config);
+        fake.set_reduce_motion(reduce);
+        assert!(app.still(&fake), "{reduce}");
+        let c = split(&mut fake, &mut app, window, b, Direction::Vertical);
+        assert_eq!(tiles(&app, window).len(), 3, "{reduce}");
+        assert!(rests(&fake, &app), "{reduce}");
+        let tab = tab_of(&app, window);
+        assert!(app.workspace.zoom(tab, Some(a)));
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(tiles(&app, window).len(), 1, "{reduce}");
+        assert!(rests(&fake, &app), "{reduce}");
+        assert!(app.workspace.zoom(tab, None));
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert!(rests(&fake, &app), "{reduce}");
+        app.close_pane(&mut fake, window, c);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(tiles(&app, window).len(), 2, "{reduce}");
+        assert!(rests(&fake, &app), "{reduce}");
+        assert_eq!(made(&app).len(), 1, "{reduce}");
+    }
+}
+
+#[test]
+fn a_pane_floated_out_of_the_splits_leaves_its_room_to_the_others_whose_edges_slide() {
+    for plain in [false, true] {
+        let (mut fake, mut app, window, (a, b), started) = two_at_rest(plain);
+        let was_a = tile_of(&app, window, a);
+        assert_eq!(app.focused(window), Some(b));
+        super::floating::command(&mut fake, &mut app, FLOAT_PANE);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(app.windows[&window].floating_rooms.len(), 1);
+        // The other pane's edge slides over the room that it left, and no
+        // picture of it goes there: it comes from it, of its own drawings.
+        let whole = split_room(&fake, &app, window, a);
+        assert_eq!(tiles(&app, window), [(a, was_a)]);
+        assert_eq!(pictures(&app, window), []);
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        frame_at(
+            &mut fake,
+            &mut app,
+            window,
+            started + motion::COMES.lasts / 2,
+        );
+        assert_eq!(tiles(&app, window), [(a, slid(was_a, whole, 0.5))]);
+        frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+        assert_eq!(tiles(&app, window), [(a, whole)]);
+        assert!(app.windows[&window].cards.is_empty());
+        assert!(!moving(&app, window));
+        assert!(made(&app).is_empty());
+    }
+}
+
+#[test]
+fn a_sliding_pane_s_dividers_lines_go_along_its_right_and_bottom_edges_within_the_splits_room() {
+    use super::super::frame::lines_along;
+    let whole = Rect {
+        x: 10,
+        y: 20,
+        width: 200,
+        height: 100,
+    };
+    let lines = |tile: Rect| lines_along(tile, Some(whole), 2).collect::<Vec<Rect>>();
+    // A room that ends short of the others' at its right: a line past its
+    // right edge, as tall as the room of them all there.
+    let left = Rect { width: 80, ..whole };
+    let across = Rect {
+        x: 90,
+        y: 20,
+        width: 2,
+        height: 100,
+    };
+    assert_eq!(lines(left), [across]);
+    // One that ends short at its bottom: a line past its bottom edge,
+    // past its right corner too, where another's line meets it.
+    let top = Rect { height: 40, ..left };
+    let (across, down) = (
+        Rect {
+            x: 90,
+            y: 20,
+            width: 2,
+            height: 42,
+        },
+        Rect {
+            x: 10,
+            y: 60,
+            width: 82,
+            height: 2,
+        },
+    );
+    assert_eq!(lines(top), [across, down]);
+    // One in the middle: its lines start before its corners too.
+    let middle = Rect {
+        x: 60,
+        y: 50,
+        width: 40,
+        height: 30,
+    };
+    let (across, down) = (
+        Rect {
+            x: 100,
+            y: 48,
+            width: 2,
+            height: 34,
+        },
+        Rect {
+            x: 58,
+            y: 80,
+            width: 44,
+            height: 2,
+        },
+    );
+    assert_eq!(lines(middle), [across, down]);
+    // The room at the right and at the bottom, the whole one, and one of
+    // no room of them all: none.
+    let last = Rect {
+        x: 92,
+        y: 62,
+        width: 118,
+        height: 58,
+    };
+    assert_eq!(lines(last), []);
+    assert_eq!(lines(whole), []);
+    assert_eq!(lines_along(left, None, 2).count(), 0);
+    // One of no width yet, as it opens at the right edge: none; at the
+    // left edge, its line at its place.
+    let opens = Rect {
+        x: 210,
+        width: 0,
+        ..whole
+    };
+    assert_eq!(lines(opens), []);
+    let opens = Rect { width: 0, ..whole };
+    let at = Rect {
+        x: 10,
+        y: 20,
+        width: 2,
+        height: 100,
+    };
+    assert_eq!(lines(opens), [at]);
+}
+
+#[test]
+fn a_tab_dropped_on_a_pane_slides_the_pane_s_edge_as_the_tab_s_pane_comes_beside_it() {
+    let (mut fake, mut app, window, started) = at_rest(Config::default());
+    let margin = margin(&fake, window);
+    app.animates = false;
+    let a = app.focused(window).unwrap();
+    let shown = app.windows[&window].window;
+    let first = tab_of(&app, window);
+    let grid = app.pane(window).grid();
+    let pane = app.spawn_pane(
+        &fake,
+        &idle(),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let other = pane.id();
+    let second = app.workspace.open_tab(shown, pane, 1).unwrap();
+    // A third one, so that the tab bar stays as the second goes, and the
+    // panes' room with it.
+    let third = app.spawn_pane(
+        &fake,
+        &idle(),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    app.workspace.open_tab(shown, third, 2).unwrap();
+    app.workspace.activate_tab(first);
+    let bar = |app: &App| app.windows[&window].panes_top;
+    let top = bar(&app);
+    run_until(&mut fake, &mut app, |_, app| bar(app) > top);
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    let whole = tile_of(&app, window, a);
+    // The second tab dropped on the first one's pane, at its bottom: the
+    // pane's bottom edge slides up, and the tab's pane comes in the room
+    // that opens below it.
+    assert!(
+        app.workspace
+            .tab_into_pane(second, a, lokyr_kernel::workspace::Edge::Bottom)
+    );
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let (to_a, to_other) = (
+        split_room(&fake, &app, window, a),
+        split_room(&fake, &app, window, other),
+    );
+    assert!(to_a.height < whole.height && to_other.y > to_a.y);
+    let opens = Rect {
+        y: to_other.y + i32::try_from(to_other.height).unwrap(),
+        height: 0,
+        ..to_other
+    };
+    assert_eq!(tiles(&app, window), [(a, whole), (other, opens)]);
+    let comes = |part: f32| opening(opens, to_other, part).frame(margin).unwrap();
+    assert_eq!(groups(&app, window).0, [comes(0.0)]);
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert_eq!(
+        tiles(&app, window),
+        [
+            (a, slid(whole, to_a, 0.5)),
+            (other, slid(opens, to_other, 0.5))
+        ]
+    );
+    assert_eq!(groups(&app, window).0, [comes(0.5)]);
+    frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+    assert_eq!(tiles(&app, window), [(a, to_a), (other, to_other)]);
+    assert_eq!(groups(&app, window).0, []);
+    assert!(!moving(&app, window));
+}
+
+#[test]
+fn a_pane_that_slides_with_the_keyboard_shows_no_cursor_until_it_is_in_its_room() {
+    let (mut fake, mut app, window, started) = at_rest(Config::default());
+    // The cursors that a frame shows: each pane's in its cells, or the
+    // one of the pane with the keyboard on its layer.
+    let cursors = |app: &App| {
+        let state = &app.windows[&window];
+        let shown = state.shown.as_ref().expect("a frame");
+        let drawn = |item: &&Item| matches!(item, Item::Cells(batch) if batch.cursor.is_some());
+        shown.items.iter().filter(drawn).count() + usize::from(state.cursor_layer.place.is_some())
+    };
+    assert_eq!(cursors(&app), 1);
+    let a = app.focused(window).unwrap();
+    let b = split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    until_shown(&mut fake, &mut app, window, b, "ready");
+    assert!(app.windows[&window].pane_motions.moves(b));
+    // The other pane's alone, hollow in its cells, while they slide.
+    assert_eq!(cursors(&app), 1);
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert_eq!(cursors(&app), 1);
+    frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+    assert_eq!(cursors(&app), 2);
+}
+
+#[test]
+fn a_sliding_pane_s_scroll_bar_and_its_header_draw_in_its_room_and_nowhere_else() {
+    let mut config = Config::default();
+    config.window.scrollbar = lokyr_kernel::config::Scrollbar::Always;
+    let (mut fake, mut app, window, started) = at_rest(config);
+    let a = app.focused(window).unwrap();
+    let b = split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    headed(&mut fake, &mut app, window);
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert!(moving(&app, window));
+    let scale = fake.window(window).unwrap().size.scale;
+    let glyphs = |app: &App| {
+        let shown = app.windows[&window].shown.as_ref().expect("a frame");
+        let runs = shown.items.iter();
+        runs.filter(|item| matches!(item, Item::Glyphs(_))).count()
+    };
+    {
+        let state = &app.windows[&window];
+        let shown = state.shown.as_ref().expect("a frame");
+        let (_, tokens) = state.chrome_tokens.as_ref().expect("its tokens");
+        for pane in [a, b] {
+            let (_, held) = within(&app, window, tile_of(&app, window, pane));
+            // Its bar's track, within its room alone.
+            let bars = state.bars.iter().filter(|bar| bar.pane == pane);
+            let bars: Vec<_> = bars.cloned().collect();
+            assert_eq!(bars.len(), 1);
+            let shapes = super::super::scrollbars::shapes(&bars, tokens, scale);
+            assert!(!shapes.is_empty());
+            assert!(held.contains(&Item::Shapes(shapes.clone())), "{pane:?}");
+            let drawn = shown.items.iter().filter_map(|item| match item {
+                Item::Shapes(drawn) => Some(drawn),
+                _ => None,
+            });
+            let times = drawn.flatten().filter(|shape| shapes.contains(shape));
+            assert_eq!(times.count(), shapes.len(), "{pane:?}");
+            // Its header's text.
+            assert!(held.iter().any(|item| matches!(item, Item::Glyphs(_))));
+        }
+    }
+    // Each header's text once, as at rest.
+    let sliding = glyphs(&app);
+    frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+    assert!(!moving(&app, window));
+    assert_eq!(glyphs(&app), sliding);
+}
+
+#[test]
+fn a_sliding_pane_s_ring_goes_along_its_room_once() {
+    use lokyr_kernel::plugins::host::BroadcastTo;
+    for plain in [false, true] {
+        let (mut fake, mut app, window, (a, b), started) = two_at_rest(plain);
+        let shown = app.windows[&window].window;
+        assert!(app.workspace.set_broadcast(shown, BroadcastTo::Tab));
+        frames_until_drawn(&mut fake, &mut app, window);
+        // The rings that the frame draws: each card's, or the lines of
+        // each plain pane's.
+        let rings = |app: &App| {
+            if plain {
+                super::panes::rects_of(app, window, "broadcast.ring").len()
+            } else {
+                let state = &app.windows[&window];
+                let (_, tokens) = state.chrome_tokens.as_ref().expect("its tokens");
+                let color = tokens.get("broadcast.ring").expect("its color");
+                let shown = state.shown.as_ref().expect("a frame");
+                let shapes = shown.items.iter().filter_map(|item| match item {
+                    Item::Shapes(shapes) => Some(shapes),
+                    _ => None,
+                });
+                let ringed = shapes.flatten();
+                ringed
+                    .filter(|shape| shape.border > 1.0 && shape.border_color == color)
+                    .count()
+            }
+        };
+        let each = rings(&app) / 2;
+        assert!(each > 0 && rings(&app) == 2 * each);
+        // A third pane, which takes the broadcast too: as they slide, each
+        // its ring, along its room as it is.
+        let c = split(&mut fake, &mut app, window, b, Direction::Vertical);
+        frame_at(
+            &mut fake,
+            &mut app,
+            window,
+            started + motion::COMES.lasts / 2,
+        );
+        assert!(moving(&app, window));
+        assert_eq!(rings(&app), 3 * each);
+        if !plain {
+            let ringed = super::panes::ringed_cards(&app, window, "broadcast.ring");
+            assert_eq!(ringed, [a, b, c]);
+            // Each card's corners once, with its own edges or with those
+            // of the cards at rest, and no line of a plain pane's ring.
+            assert!(!app.windows[&window].pane_motions.moves(a));
+            for (_, tile) in tiles(&app, window) {
+                assert_eq!(cornered(&app, window, tile), 1);
+            }
+            assert_eq!(super::panes::rects_of(&app, window, "broadcast.ring"), []);
+        }
+        frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+        assert!(!moving(&app, window));
+        assert_eq!(rings(&app), 3 * each);
+    }
+}
+
+#[test]
+fn a_sliding_pane_s_grid_keeps_its_padding_its_header_and_its_bar_s_room_where_it_shows() {
+    let mut config = Config::default();
+    config.window.padding_x = 7.0.try_into().unwrap();
+    config.window.padding_y = 5.0.try_into().unwrap();
+    config.window.scrollbar = lokyr_kernel::config::Scrollbar::Always;
+    let (mut fake, mut app, window, started) = at_rest(config);
+    let a = app.focused(window).unwrap();
+    split(&mut fake, &mut app, window, a, Direction::Horizontal);
+    headed(&mut fake, &mut app, window);
+    // What each pane's room keeps around its grid's: at its left, over its
+    // header, at its right and under it; its header right over its grid's
+    // room, as wide.
+    let insets = |app: &App| -> Vec<[i64; 4]> {
+        let state = &app.windows[&window];
+        let far = |room: Rect| i64::from(room.x) + i64::from(room.width);
+        let low = |room: Rect| i64::from(room.y) + i64::from(room.height);
+        let around = |&(pane, tile): &(PaneId, Rect)| {
+            let mut views = state.views.iter();
+            let view = views.find(|view| view.pane == pane).expect("its view");
+            let header = lokyr_kernel::plugins::ui::ViewId::PaneHeader(pane.into());
+            let mut headers = state.chrome.iter();
+            let header = headers.find(|view| view.view == header);
+            let header = header.and_then(|view| view.frame).expect("its header");
+            let header = super::super::chrome::rect_of(header);
+            assert!(header.height > 0);
+            assert_eq!((header.x, header.width), (view.rect.x, view.rect.width));
+            assert_eq!(low(header), i64::from(view.rect.y));
+            [
+                i64::from(view.rect.x) - i64::from(tile.x),
+                i64::from(header.y) - i64::from(tile.y),
+                far(tile) - far(view.rect),
+                low(tile) - low(view.rect),
+            ]
+        };
+        state.tiles.iter().map(around).collect()
+    };
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert!(moving(&app, window));
+    let (sliding, told) = (insets(&app), grids(&app, window));
+    // In its room, in the frame that ends its slide, as the layout has it
+    // in the frames after.
+    frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+    assert!(!moving(&app, window));
+    let (there, placed) = (insets(&app), app.windows[&window].views.clone());
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.windows[&window].views, placed);
+    // As at rest: its padding at each side, and its bar's room at its
+    // right.
+    let rest = insets(&app);
+    assert_eq!((&sliding, &there), (&rest, &rest));
+    assert_eq!(rest.len(), 2);
+    // Its grid, the one that it had on its way, is of the cells that its
+    // room holds under its header.
+    assert_eq!(grids(&app, window), told);
+    for view in &placed {
+        let cells = |pixels: u32, cell: u16| pixels / u32::from(cell);
+        let grid = view.grid;
+        let held = (
+            cells(view.rect.width, grid.cell_width),
+            cells(view.rect.height, grid.cell_height),
+        );
+        assert_eq!((grid.columns.into(), grid.rows.into()), held);
+    }
+    for [left, top, right, bottom] in rest {
+        assert!(left > 0 && top > 0 && bottom > 0 && right > left);
+    }
+}
+
+#[test]
+fn a_sliding_pane_s_gutter_mark_and_the_image_over_its_text_draw_in_its_room() {
+    let (mut fake, mut app, window, started) = at_rest(Config::default());
+    let a = app.focused(window).unwrap();
+    // Once its program is told to: a command that ended, of a gutter's
+    // mark, an image of a pixel over the text, then a prompt.
+    let program = shell(concat!(
+        "read line; ",
+        "printf '\\033]133;A\\007$ \\033]133;B\\007true\\033]133;C\\007\\r\\n\\033]133;D;0\\007'; ",
+        "printf '\\033_Ga=T,f=24,s=1,v=1;AAAA\\033\\\\'; ",
+        "printf '\\r\\n\\033]133;A\\007ready $ '; sleep 30",
+    ));
+    let of = (a, Direction::Horizontal);
+    let b = split_of(&mut fake, &mut app, window, of, &program);
+    // Its program writes once it has its grid, so that no new size's
+    // screen is held.
+    taken(&mut fake, &mut app, window);
+    app.workspace.pane_mut(b).unwrap().send_text("go\n");
+    until_shown(&mut fake, &mut app, window, b, "ready");
+    headed(&mut fake, &mut app, window);
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert!(app.windows[&window].pane_motions.moves(b));
+    let state = &app.windows[&window];
+    let shown = state.shown.as_ref().expect("a frame");
+    let tile = tile_of(&app, window, b);
+    let mut views = state.views.iter();
+    let grid = views.find(|view| view.pane == b).expect("its view").rect;
+    // Its mark: in its room's padding, left of its grid.
+    let marks = |items: &[Item]| {
+        let shapes = items.iter().filter_map(|item| match item {
+            Item::Shapes(shapes) => Some(shapes),
+            _ => None,
+        });
+        let marks = shapes.flatten().filter(|shape| {
+            shape.rect != tile
+                && shape.rect.x >= tile.x
+                && right(shape.rect) <= grid.x
+                && shape.rect.y >= grid.y
+        });
+        marks.count()
+    };
+    let pictures = |items: &[Item]| {
+        let pictures = items.iter();
+        pictures
+            .filter(|item| matches!(item, Item::Picture { .. }))
+            .count()
+    };
+    let (_, held) = within(&app, window, tile);
+    assert_eq!((marks(&held), marks(&shown.items)), (1, 1));
+    assert_eq!((pictures(&held), pictures(&shown.items)), (1, 1));
+}
+
+#[test]
+fn a_room_that_waits_for_its_pane_shows_no_ring_until_the_pane_is_there() {
+    use lokyr_kernel::plugins::host::BroadcastTo;
+    // Two panes in the splits, of cards, and a floating pane over them,
+    // all of the tab's broadcast.
+    let (mut fake, mut app, window, _, _, started) = floating(Config::default());
+    app.animates = false;
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let pane = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, pane, "ready");
+    let shown = app.windows[&window].window;
+    assert!(app.workspace.set_broadcast(shown, BroadcastTo::Tab));
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    let ringed = |app: &App| super::panes::ringed_cards(app, window, "broadcast.ring");
+    assert_eq!(ringed(&app).len(), 2);
+    // The splits take it: its room among the cards waits for it, of no
+    // ring, as the others keep theirs on their way.
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.windows[&window].cards.len(), 3);
+    assert!(app.windows[&window].pane_motions.lands(pane));
+    let waits = ringed(&app);
+    assert_eq!(waits.len(), 2);
+    assert!(!waits.contains(&pane));
+    // There, it has its own.
+    let there = started + motion::COMES.lasts;
+    frame_at(&mut fake, &mut app, window, there);
+    frame_at(&mut fake, &mut app, window, there + motion::BLENDS.lasts);
+    assert!(!moving(&app, window));
+    assert_eq!(ringed(&app).len(), 3);
+}
+
+#[test]
+fn a_zoomed_pane_closed_as_it_slides_leaves_the_other_alone_in_the_tab_s_room_at_once() {
+    let (mut fake, mut app, window, (a, b), started) = two_at_rest(false);
+    let tab = tab_of(&app, window);
+    assert!(app.workspace.zoom(tab, Some(b)));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(app.windows[&window].pane_motions.moves(b));
+    // On its way, a card still, over the others' picture.
+    frame_at(
+        &mut fake,
+        &mut app,
+        window,
+        started + motion::COMES.lasts / 2,
+    );
+    assert_eq!(app.windows[&window].cards.len(), 1);
+    assert_eq!(pictures(&app, window).len(), 1);
+    // Closed: the other shows alone, in the tab's whole room, no card
+    // round it, and nothing animates on; the picture is let go.
+    app.close_pane(&mut fake, window, b);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(!moving(&app, window));
+    assert_eq!(app.windows[&window].cards, []);
+    assert_eq!(pictures(&app, window), []);
+    assert_eq!(let_go(&app).len(), 1);
+    let whole = split_room(&fake, &app, window, a);
+    assert_eq!(tiles(&app, window), [(a, whole)]);
+    assert!(!holds(&app, window, &[Item::PushClip(whole)]));
+}
+
+#[test]
+fn the_headers_of_the_splits_panes_draw_under_a_floating_pane_and_after_the_rest_of_none() {
+    // Two panes in the splits, each its header, and a floating pane over
+    // them.
+    let (mut fake, mut app, window, _, _, _) = floating(Config::default());
+    app.animates = false;
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let pane = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, pane, "ready");
+    headed(&mut fake, &mut app, window);
+    frames_until_drawn(&mut fake, &mut app, window);
+    let texts = |items: &[Item]| {
+        let texts = items.iter();
+        texts.filter(|item| matches!(item, Item::Glyphs(_))).count()
+    };
+    // With the splits' other drawings, before the floating pane's.
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let headers = texts(&shown.items[..shown.splits]);
+    assert!(headers >= 2, "{headers} texts");
+    assert!(shown.views.is_empty());
+    assert!(shown.floating[0].items.start >= shown.splits);
+    // Of no floating pane, after the splits' other drawings, where the
+    // frame keeps them apart.
+    app.close_pane(&mut fake, window, pane);
+    frames_until_drawn(&mut fake, &mut app, window);
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    assert_eq!(texts(&shown.items[shown.views.clone()]), headers);
+    assert!(shown.views.start >= shown.splits);
+    assert_eq!(texts(&shown.items[..shown.splits]), 0);
 }

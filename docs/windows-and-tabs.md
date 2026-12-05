@@ -222,6 +222,8 @@ Press ⌘D, or choose Shell › Split › Split Right, to split the pane in two:
 
 [`[plugins.splits] look = "plain"`](CONFIGURATION.md#look) shows the panes edge to edge, as before, and [`icons`](CONFIGURATION.md#icons) gives programs icons of your own. [The `splits` plugin](plugins/splits.md) covers both. · Since 1.7
 
+The panes slide into place, in a fifth of a second. When you split a pane, its edge slides to make room and the new pane fades in beside it. When you close a pane, the panes beside it slide over its room as it fades out. When you zoom a pane, with ⇧⌘Return, its edges slide out to the tab's whole room, and back when you zoom out. You can type into a new pane at once. [`animations = false`](CONFIGURATION.md#animations) under `[window]`, or Reduce motion in macOS's Accessibility settings, shows the panes in their places at once. · not released yet
+
 **Try it**: press ⌘D and run `top` in the new pane: its card's header shows a monitor's pulse and the program's title. Click the other card's header to give it the keyboard.
 
 ## Float panes over a tab

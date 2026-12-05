@@ -3534,6 +3534,173 @@ fn check_cards(dark: bool, scale: u32) {
     );
 }
 
+/// A split half-way through its slide, of cards or of plain panes, in the
+/// dark theme or the light one: the pane that is split in its room, whose
+/// right edge slides from the tab's to the divider's place, of its grid at
+/// the end already, the rest of its room its background; and the new pane
+/// in the room that opens at its right, half clear and smaller than it,
+/// its text of its own size, cut where its room ends.
+fn check_split_mid_way(as_cards: bool, dark: bool, scale: u32) {
+    use lokyr_render_core::Shape;
+    use lokyr_ui_core::cards::{self, Card};
+    use lokyr_ui_core::motion::{self, Transform};
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let scene = |name, text: &str| Scene {
+        name,
+        columns: 26,
+        rows: 8,
+        text: text.to_owned(),
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let scale_of = f64::from(scale);
+    // The gap round the cards and between them; a divider's line between
+    // plain panes.
+    let gap = if as_cards { cards::gap(scale_of) } else { 0 };
+    let between = if as_cards { gap } else { scale };
+    let padding = 4 * scale;
+    let cell = *drawing.font.cell();
+    let at = |pixels: u32| i32::try_from(pixels).unwrap();
+    // Each pane's room at the end: 26 columns and 8 rows, its padding
+    // round them.
+    let (room_width, room_height) = (26 * cell.width + 2 * padding, 8 * cell.height + 2 * padding);
+    let (width, height) = (2 * room_width + between + 2 * gap, room_height + 2 * gap);
+    let to_first = Rect {
+        x: at(gap),
+        y: at(gap),
+        width: room_width,
+        height: room_height,
+    };
+    let to_second = Rect {
+        x: to_first.x + at(room_width + between),
+        ..to_first
+    };
+    // The first had the tab's whole room, of no card; the second's opens
+    // at its right edge.
+    let whole = Rect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    };
+    let opens = Rect {
+        x: to_second.x + at(to_second.width),
+        width: 0,
+        ..to_second
+    };
+    let part = motion::COMES.curve.at(0.5);
+    let first_room = Transform::filling(whole)
+        .toward(Transform::filling(to_first), part)
+        .room;
+    let small = Transform {
+        room: opens,
+        fills: true,
+        opacity: 0.0,
+        scale: motion::SMALL,
+    };
+    let shows = small.toward(Transform::filling(to_second), part);
+    let second_room = shows.room;
+    assert!(first_room.width > to_first.width && second_room.width < to_second.width);
+    let (first, second) = (
+        scene(
+            "first",
+            "$ cargo build --release\r\n   Compiling lokyr-app\r\n    Finished `release`\r\n$ ls\r\nCargo.toml  crates  docs\r\n$ ",
+        ),
+        scene(
+            "second",
+            "$ git status --short\r\n M crates/app/src/main.rs\r\n$ ",
+        ),
+    );
+    let corner = |room: Rect| (room.x + at(padding), room.y + at(padding));
+    let (first_batch, background) = drawing.batch(&first, corner(first_room));
+    let (second_batch, _) = drawing.batch(&second, corner(second_room));
+    let shadow = (lokyr_ui_core::floating::SHADOW_REACH * scale_of).ceil() as u32;
+    let group = shows.frame(shadow).expect("a pane that comes");
+    let held =
+        |room: Rect, batch: CellBatch| [Item::PushClip(room), Item::Cells(batch), Item::PopClip];
+    let mut items = Vec::new();
+    let under = if as_cards {
+        let look = cards::Look {
+            gap: tokens.get("pane.gap").unwrap(),
+            border: tokens.get("pane.card.border").unwrap(),
+            focused_border: tokens.get("pane.card.focus").unwrap(),
+            outline: tokens.get("pane.card.outline").unwrap(),
+            shadow: tokens.get("shadow").unwrap(),
+            sides: if dark { cards::SIDES } else { 1.0 },
+            knockout: false,
+        };
+        let (first, second) = (
+            Card {
+                room: first_room,
+                fill: tokens.get("pane.card.bg.inactive").unwrap(),
+                focused: false,
+            },
+            Card {
+                room: second_room,
+                fill: background,
+                focused: true,
+            },
+        );
+        items.push(cards::boxes(&[first], look, scale_of));
+        items.extend(held(first_room, first_batch));
+        items.push(cards::edges(&[first], look, scale_of));
+        items.push(group);
+        items.push(cards::boxes(&[second], look, scale_of));
+        items.extend(held(second_room, second_batch));
+        items.push(cards::edges(&[second], look, scale_of));
+        items.push(Item::PopGroup);
+        look.gap
+    } else {
+        items.push(Item::Shapes(vec![Shape::filled(first_room, background)]));
+        items.extend(held(first_room, first_batch));
+        // The divider's line along the first one's right edge.
+        items.push(Item::Rect {
+            rect: Rect {
+                x: first_room.x + at(first_room.width),
+                y: 0,
+                width: scale,
+                height,
+            },
+            color: tokens.get("pane.divider").unwrap(),
+        });
+        items.push(group);
+        items.push(Item::Shapes(vec![Shape::filled(second_room, background)]));
+        items.extend(held(second_room, second_batch));
+        items.push(Item::PopGroup);
+        background
+    };
+    let list = DisplayList {
+        background: under,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let panes = if as_cards { "cards" } else { "plain" };
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("split-mid-way-{panes}-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
 /// Two cards side by side and, over them, a floating pane that has the
 /// keyboard and a popup, each a card of a header of its program's icon,
 /// its title and its folder, the popup's close button under the pointer, in
@@ -3740,6 +3907,17 @@ fn panes_as_cards_draw_as_their_golden_images() {
     for dark in [false, true] {
         for scale in [1, 2] {
             check_cards(dark, scale);
+        }
+    }
+}
+
+#[test]
+fn a_split_half_way_through_its_slide_draws_as_its_golden_images() {
+    for as_cards in [false, true] {
+        for dark in [false, true] {
+            for scale in [1, 2] {
+                check_split_mid_way(as_cards, dark, scale);
+            }
         }
     }
 }

@@ -14,6 +14,19 @@
 //! there, empty until then, where it then blends into the pane: the box's
 //! frame is drawn of each size on the way, and what the box holds keeps
 //! its own, cut where the box ends.
+//!
+//! The panes of the splits slide as the splits take a pane or let one go:
+//! each pane's room goes from the one that it had to the one that it
+//! takes, its edges with the dividers and the cards' gaps, as the frame
+//! lays the pane out anew of its room at each step, of the grid that it
+//! takes at once. A new pane shows in the room that opens beside the one
+//! that gave it; a closed one goes as a picture of its room in the frame
+//! that the surface shows, under its neighbours' edges; a zoomed pane's
+//! room goes to the tab's, over a picture of the splits that fades, and
+//! back, over the others, which fade in where they are. A divider's drag
+//! and a window's resize, which change no pane of the splits, slide
+//! nothing.
+//!
 //! Nothing comes nor goes across a change of the tab, in a window's first
 //! frame, nor where the surface kept no frame, as of a window that was
 //! hidden.
@@ -107,23 +120,55 @@ pub(crate) struct Run {
     pub(crate) held: usize,
 }
 
+/// The frame that a window's surface shows.
+#[derive(Clone, Debug)]
+pub(crate) struct Last<'a> {
+    /// Its display list.
+    pub(crate) items: &'a [Item],
+    /// Where its floating panes' drawings are in the list.
+    pub(crate) floating: &'a [Run],
+    /// How many of the list's drawings, from the first, are the splits':
+    /// their panes', their cards' and their views'.
+    pub(crate) splits: usize,
+    /// Where the views of the splits' panes are in the list, of those that
+    /// it draws after the splits' other drawings.
+    pub(crate) views: Range<usize>,
+}
+
+impl<'a> Last<'a> {
+    /// The splits' drawings, in their order.
+    fn splits(&self) -> Option<[&'a [Item]; 2]> {
+        Some([
+            self.items.get(..self.splits)?,
+            self.items.get(self.views.clone())?,
+        ])
+    }
+}
+
 /// What a frame shows of its window's panes.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Panes<'a> {
     /// The window's tab.
     pub(crate) tab: Option<TabId>,
     /// The tab's floating panes that show, from the back to the front,
     /// each its box.
     pub(crate) floating: &'a [(PaneId, Rect)],
-    /// The tab's panes that show, each its room: one of the splits in its
-    /// card, or in its grid's room.
+    /// The tab's panes of the splits that show, each its room: its card,
+    /// or its grid's room with its padding around it.
     pub(crate) rooms: &'a [(PaneId, Rect)],
-    /// The display list that the window's surface shows, with its floating
-    /// panes' drawings, where it is of this frame's size, scale and fonts.
-    pub(crate) last: Option<(&'a [Item], &'a [Run])>,
+    /// The pane that shows zoomed, alone, in the splits' place.
+    pub(crate) zoomed: Option<PaneId>,
+    /// Whether the splits' panes show as cards, in their rooms.
+    pub(crate) cards: bool,
+    /// The frame that the window's surface shows, where it is of this
+    /// frame's size, scale and fonts.
+    pub(crate) last: Option<Last<'a>>,
     /// The pixels around a floating pane's box that its drawings reach, as
     /// its shadow does.
     pub(crate) margin: u32,
+    /// The pixels around the splits' rooms that the splits draw in, as the
+    /// gap round a tab's cards.
+    pub(crate) gap: u32,
 }
 
 /// A floating pane that goes: it shows no more, but as a picture of its
@@ -150,10 +195,28 @@ struct Gone {
     lands: Option<Rect>,
 }
 
+/// The panes of the splits that show there no more, as one closed, or
+/// those that a zoom hides: they show still, as a picture of their room
+/// in the last frame that showed them, until its animation ends.
+#[derive(Debug)]
+struct Closed {
+    panes: Vec<PaneId>,
+    /// Their room, as the surface showed it: a closed pane's, or the
+    /// splits' whole, of those that a zoom hides.
+    room: Rect,
+    /// The picture of what the surface showed of the splits in the room.
+    picture: PictureId,
+    /// How the picture goes.
+    goes: Motion,
+}
+
 /// The animations of a window's panes.
 #[derive(Debug, Default)]
 pub(crate) struct Motions {
     running: HashMap<PaneId, Motion>,
+    /// The rooms of the panes of the splits that slide, each from the room
+    /// that it had to the one that it takes.
+    slides: HashMap<PaneId, Motion>,
     /// The tab that the last frame showed.
     tab: Option<TabId>,
     /// The floating panes that the last frame showed, from the back to the
@@ -163,9 +226,103 @@ pub(crate) struct Motions {
     rooms: Vec<(PaneId, Rect)>,
     /// The floating panes that go, from the back to the front.
     gone: Vec<Gone>,
+    /// The pane that the last frame showed zoomed.
+    zoomed: Option<PaneId>,
+    /// Whether the last frame's panes of the splits were cards in their
+    /// rooms.
+    cards: bool,
+    /// Whether the panes of the splits that slide show as cards on their
+    /// way, as they were or are to be.
+    carded: bool,
+    /// The pane of the splits that slides over the others: the one that a
+    /// zoom shows alone, or showed.
+    over: Option<PaneId>,
+    /// The panes of the splits that go, under those that show.
+    closed: Vec<Closed>,
     /// The pictures of the panes that went, which the renderer holds
     /// until [`Motions::let_go`] tells them.
     went: Vec<PictureId>,
+}
+
+/// The room that `to`, a pane's room in the splits, opens from, as the
+/// panes that had its place give it: no wider, or no taller, than nothing,
+/// at its edge away from them. The panes showed in the rooms `was` and
+/// show in `now`; `None` where none gave its place, or where they are not
+/// all at one side of it.
+fn opening(to: Rect, was: &[(PaneId, Rect)], now: &[(PaneId, Rect)]) -> Option<Rect> {
+    let right = |room: Rect| i64::from(room.x) + i64::from(room.width);
+    let bottom = |room: Rect| i64::from(room.y) + i64::from(room.height);
+    let over = |room: Rect| {
+        i64::from(room.x) < right(to)
+            && right(room) > i64::from(to.x)
+            && i64::from(room.y) < bottom(to)
+            && bottom(room) > i64::from(to.y)
+    };
+    // The rooms now of the panes that showed where it shows.
+    let mut gave = was
+        .iter()
+        .filter(|(_, room)| over(*room))
+        .filter_map(|(pane, _)| now.iter().find(|(of, _)| of == pane))
+        .map(|&(_, room)| room);
+    let first = gave.next()?;
+    let mut edges = (
+        i64::from(first.x),
+        i64::from(first.y),
+        right(first),
+        bottom(first),
+    );
+    for room in gave {
+        edges = (
+            edges.0.min(room.x.into()),
+            edges.1.min(room.y.into()),
+            edges.2.max(right(room)),
+            edges.3.max(bottom(room)),
+        );
+    }
+    let (left, top, far, low) = edges;
+    let at = |edge: i64| i32::try_from(edge).ok();
+    if far <= i64::from(to.x) {
+        Some(Rect {
+            x: at(right(to))?,
+            width: 0,
+            ..to
+        })
+    } else if left >= right(to) {
+        Some(Rect { width: 0, ..to })
+    } else if low <= i64::from(to.y) {
+        Some(Rect {
+            y: at(bottom(to))?,
+            height: 0,
+            ..to
+        })
+    } else if top >= bottom(to) {
+        Some(Rect { height: 0, ..to })
+    } else {
+        None
+    }
+}
+
+/// The room that holds all of `rooms`; `None` of none.
+pub(crate) fn bounds(rooms: &[(PaneId, Rect)]) -> Option<Rect> {
+    let right = |room: Rect| i64::from(room.x) + i64::from(room.width);
+    let bottom = |room: Rect| i64::from(room.y) + i64::from(room.height);
+    let (&(_, first), rest) = rooms.split_first()?;
+    let mut edges = (first.x, first.y, right(first), bottom(first));
+    for &(_, room) in rest {
+        edges = (
+            edges.0.min(room.x),
+            edges.1.min(room.y),
+            edges.2.max(right(room)),
+            edges.3.max(bottom(room)),
+        );
+    }
+    let (x, y, far, low) = edges;
+    Some(Rect {
+        x,
+        y,
+        width: u32::try_from(far - i64::from(x)).ok()?,
+        height: u32::try_from(low - i64::from(y)).ok()?,
+    })
 }
 
 /// `room` with `margin` pixels around it.
@@ -199,7 +356,9 @@ impl Motions {
     pub(crate) fn settle(&mut self, now: Instant, still: bool) {
         if still {
             self.running.clear();
+            self.slides.clear();
         } else {
+            self.slides.retain(|_, motion| !motion.ended(now));
             // One that reached its room in the splits blends into its
             // pane, which shows there under it.
             for gone in &mut self.gone {
@@ -219,6 +378,9 @@ impl Motions {
             }
             self.running.retain(|_, motion| !motion.ended(now));
         }
+        if self.slides.is_empty() {
+            self.over = None;
+        }
         let (running, went) = (&self.running, &mut self.went);
         self.gone.retain(|gone| {
             let goes = running.contains_key(&gone.pane);
@@ -227,14 +389,29 @@ impl Motions {
             }
             goes
         });
+        self.closed.retain(|closed| {
+            let goes = !still && !closed.goes.ended(now);
+            if !goes {
+                went.push(closed.picture);
+            }
+            goes
+        });
+        if self.slides.is_empty() && self.closed.is_empty() {
+            self.carded = false;
+        }
     }
 
     /// Ends every animation at once: the panes show at rest, and those
     /// that went show no more, as of a window that closes.
     pub(crate) fn clear(&mut self) {
         self.running.clear();
+        self.slides.clear();
+        self.over = None;
+        self.carded = false;
         self.went
             .extend(self.gone.drain(..).map(|gone| gone.picture));
+        self.went
+            .extend(self.closed.drain(..).map(|closed| closed.picture));
     }
 
     /// The pictures of the panes that went, for the renderer to let go,
@@ -247,25 +424,31 @@ impl Motions {
     /// floating panes new since the frame before come into their boxes, one
     /// that left the splits from its room there, its box of that room's
     /// size, and those that show no more go out of theirs, each as the
-    /// picture that `keep` makes of its last drawings, of its box with the
-    /// margin around it, the picture's corner that rectangle's; one that
-    /// the splits took goes to its room there, its picture of what its box
-    /// held; and at once of no picture. Nothing comes nor goes across a
-    /// change of the tab,
-    /// where the surface kept no frame, nor where nothing animates,
-    /// `still`.
+    /// picture that `keep` makes of its last drawings, those of the lists
+    /// that it is given in their order, of its box with the margin around
+    /// it, the picture's corner that rectangle's; one that the splits took
+    /// goes to its room there, its picture of what its box held; and at
+    /// once of no picture. The panes of the splits slide where the splits
+    /// show other panes, the pictures of those that go of the splits'
+    /// drawings. Nothing comes nor goes across a change of the tab, where
+    /// the surface kept no frame, nor where nothing animates, `still`.
     pub(crate) fn begin(
         &mut self,
-        shown: Panes<'_>,
+        shown: &Panes<'_>,
         now: Instant,
         still: bool,
-        mut keep: impl FnMut(&[Item], Rect) -> Option<PictureId>,
+        mut keep: impl FnMut(&[&[Item]], Rect) -> Option<PictureId>,
     ) {
         let floats = |pane: PaneId| shown.floating.iter().any(|&(of, _)| of == pane);
         let seen = std::mem::take(&mut self.floating);
-        match shown.last.filter(|_| !still && shown.tab == self.tab) {
+        match shown
+            .last
+            .clone()
+            .filter(|_| !still && shown.tab == self.tab)
+        {
             None => self.clear(),
-            Some((items, runs)) => {
+            Some(last) => {
+                let (items, runs) = (last.items, last.floating);
                 // One on its way to a room in the splits follows its room
                 // where the splits moved it, and shows no more where its
                 // pane is no more, of no frame to draw.
@@ -322,7 +505,7 @@ impl Motions {
                             Some(_) => (run.held..run.items.end, run.room.held()),
                             None => (run.items.clone(), around(run.room.outer, shown.margin)),
                         };
-                        let picture = keep(items.get(drawn)?, of)?;
+                        let picture = keep(&[items.get(drawn)?], of)?;
                         Some((run.room, run.card, picture))
                     });
                     match kept {
@@ -377,17 +560,27 @@ impl Motions {
                         }
                     }
                     // One that the last frame showed was of the splits:
-                    // from its room there, of that room's size.
-                    let from = self
-                        .rooms
-                        .iter()
-                        .find(|&&(of, _)| of == pane)
-                        .map_or(Transform::away(room), |&(_, left)| Transform::filling(left));
+                    // from its room there, of that room's size, as it
+                    // showed there where it slid.
+                    let from = self.rooms.iter().find(|&&(of, _)| of == pane).map_or(
+                        Transform::away(room),
+                        |&(_, left)| {
+                            let slid = self.slides.get(&pane).map(|slide| slide.at(now));
+                            slid.unwrap_or(Transform::filling(left))
+                        },
+                    );
                     self.start(pane, (from, Transform::rest(room)), motion::COMES, now);
                 }
+                // The splits' panes slide where the splits took a pane or
+                // let one go; one that shows there no more goes as a
+                // picture of what the surface shows of the splits in its
+                // room.
+                self.slide(shown, &seen, now, |room| keep(&last.splits()?, room));
             }
         }
         self.tab = shown.tab;
+        self.zoomed = shown.zoomed;
+        self.cards = shown.cards;
         let mut seen = seen;
         seen.clear();
         seen.extend(shown.floating.iter().map(|&(pane, _)| pane));
@@ -396,14 +589,214 @@ impl Motions {
         self.rooms.extend_from_slice(shown.rooms);
     }
 
+    /// Slides the panes of the splits where the frame at `now` shows
+    /// others than the last one did, which showed `floated` floating: each
+    /// pane that stays goes from the room that it had to the one that it
+    /// takes; a new one shows in the room that opens beside those that
+    /// gave it, clear and small at first, or whole and empty until it is
+    /// there, of one that floated; one that shows no more goes, as the
+    /// picture that `crop` makes of its room, unless it floats now. Across
+    /// a zoom, the panes that it hides fade as one picture of the splits'
+    /// whole room, under the pane that it shows, and show again where they
+    /// are, clear at first, or as their picture showed, under the pane
+    /// that it showed. A tab that shows its panes as cards at either end
+    /// shows them so while they slide. The same panes in other rooms, as
+    /// of a divider's drag or a window's resize, slide nothing: those that
+    /// slide go on to their rooms as they are now. Panes of which the last
+    /// frame showed none, as those that show again where the zoomed one
+    /// closes, show at once, and nothing slides on.
+    fn slide(
+        &mut self,
+        shown: &Panes<'_>,
+        floated: &[PaneId],
+        now: Instant,
+        mut crop: impl FnMut(Rect) -> Option<PictureId>,
+    ) {
+        let was = std::mem::take(&mut self.rooms);
+        let zooms = shown.zoomed != self.zoomed;
+        let had = |pane: PaneId| {
+            let found = was.iter().find(|&&(of, _)| of == pane);
+            found.map(|&(_, room)| room)
+        };
+        let has = |pane: PaneId| shown.rooms.iter().any(|&(of, _)| of == pane);
+        let floats = |pane: PaneId| shown.floating.iter().any(|&(of, _)| of == pane);
+        let stay = shown.rooms.iter().filter(|&&(pane, _)| had(pane).is_some());
+        let stay = stay.count();
+        // Those that went still and show again come back from how their
+        // picture shows, which shows no more.
+        let mut back: Vec<(PaneId, f32)> = Vec::new();
+        let went = &mut self.went;
+        self.closed.retain(|closed| {
+            let returns = closed.panes.iter().any(|&pane| has(pane));
+            if returns {
+                let shows = closed.goes.at(now).opacity;
+                back.extend(closed.panes.iter().map(|&pane| (pane, shows)));
+                went.push(closed.picture);
+            }
+            !returns
+        });
+        if stay == was.len() && stay == shown.rooms.len() {
+            for &(pane, room) in shown.rooms {
+                let moved = |slide: &Motion| slide.to().room != room;
+                if self.slides.get(&pane).is_some_and(moved) {
+                    let to = Transform::filling(room);
+                    self.slide_to(pane, (to, to), now);
+                }
+            }
+        } else if stay == 0 {
+            // None of the panes that the last frame showed: nothing to
+            // slide from, as of a tab's first pane, or of those that show
+            // again as the zoomed one closes.
+            self.slides.clear();
+            self.over = None;
+            self.carded = false;
+        } else {
+            // A picture of a room of nothing is none.
+            let mut crop = |room: Rect| {
+                let holds = room.width > 0 && room.height > 0;
+                holds.then(|| crop(room)).flatten()
+            };
+            self.carded = self.cards || shown.cards;
+            let mut hidden = Vec::new();
+            for &(pane, room) in &was {
+                if has(pane) {
+                    continue;
+                }
+                let slid = self.slides.remove(&pane).map(|slide| slide.at(now));
+                // One that floats now comes from its room, of its own
+                // drawings.
+                if floats(pane) {
+                    continue;
+                }
+                if zooms {
+                    hidden.push(pane);
+                    continue;
+                }
+                // Its picture is of how it showed, of one that still came.
+                let room = slid.map_or(room, |slid| slid.room);
+                let Some(picture) = crop(room) else {
+                    continue;
+                };
+                let ways = (Transform::rest(room), Transform::away(room));
+                self.closed.push(Closed {
+                    panes: vec![pane],
+                    room,
+                    picture,
+                    goes: Motion::new(ways.0, ways.1, motion::GOES, now),
+                });
+            }
+            // Those that a zoom hides fade as one, their gaps and their
+            // dividers with them.
+            let whole = bounds(&was).filter(|_| !hidden.is_empty());
+            if let Some(room) = whole.map(|room| around(room, shown.gap))
+                && let Some(picture) = crop(room)
+            {
+                let from = Transform::rest(room);
+                let clear = Transform {
+                    opacity: 0.0,
+                    ..from
+                };
+                self.closed.push(Closed {
+                    panes: hidden,
+                    room,
+                    picture,
+                    goes: Motion::new(from, clear, motion::GOES, now),
+                });
+            }
+            if zooms {
+                self.over = shown.zoomed.or(self.zoomed);
+            }
+            for &(pane, room) in shown.rooms {
+                let to = Transform::filling(room);
+                if let Some(old) = had(pane) {
+                    if old != room {
+                        self.slide_to(pane, (Transform::filling(old), to), now);
+                    }
+                    continue;
+                }
+                let back = back.iter().find(|&&(of, _)| of == pane);
+                let back = back.map(|&(_, shows)| shows);
+                let from = if zooms || back.is_some() {
+                    Transform {
+                        opacity: back.unwrap_or(0.0),
+                        ..to
+                    }
+                } else {
+                    let room = opening(room, &was, shown.rooms).unwrap_or(room);
+                    if floated.contains(&pane) {
+                        Transform::filling(room)
+                    } else {
+                        Transform {
+                            room,
+                            fills: true,
+                            opacity: 0.0,
+                            scale: motion::SMALL,
+                        }
+                    }
+                };
+                let slide = Motion::new(from, to, motion::COMES, now);
+                self.slides.insert(pane, slide);
+            }
+        }
+        self.rooms = was;
+    }
+
+    /// Slides `pane`'s room to `to`, at `now`: from `from`, or, of a pane
+    /// that slides already, from how it shows now.
+    fn slide_to(&mut self, pane: PaneId, (from, to): (Transform, Transform), now: Instant) {
+        let from = self.slides.get(&pane).map_or(from, |under| under.at(now));
+        let slide = Motion::new(from, to, motion::COMES, now);
+        self.slides.insert(pane, slide);
+    }
+
     /// How `pane` shows at `now`, while it animates.
     pub(crate) fn transform(&self, pane: PaneId, now: Instant) -> Option<Transform> {
         self.running.get(&pane).map(|motion| motion.at(now))
     }
 
+    /// How the room of `pane`, of the splits, shows at `now`, while it
+    /// slides: the pane's box takes it.
+    pub(crate) fn slid(&self, pane: PaneId, now: Instant) -> Option<Transform> {
+        self.slides.get(&pane).map(|slide| slide.at(now))
+    }
+
     /// Whether `pane` animates.
     pub(crate) fn moves(&self, pane: PaneId) -> bool {
-        self.running.contains_key(&pane)
+        self.running.contains_key(&pane) || self.slides.contains_key(&pane)
+    }
+
+    /// Whether `pane` is on its way to its room in the splits, which is
+    /// empty until the pane is there.
+    pub(crate) fn lands(&self, pane: PaneId) -> bool {
+        self.landing().any(|(of, _)| of == pane)
+    }
+
+    /// Whether the panes of the splits that slide show as cards on their
+    /// way, as a tab's that showed them so, or shows them so in the end.
+    pub(crate) fn carded(&self) -> bool {
+        self.carded
+    }
+
+    /// The pane of the splits that slides over the others, while some
+    /// slide.
+    pub(crate) fn over(&self) -> Option<PaneId> {
+        self.over
+    }
+
+    /// Adds to `items` the panes of the splits that go, each the picture
+    /// of its room, in a group of its transform at `now`.
+    pub(crate) fn closed(&self, items: &mut Vec<Item>, now: Instant) {
+        for closed in &self.closed {
+            let transform = closed.goes.at(now);
+            let picture = Item::Picture {
+                rect: closed.room,
+                picture: closed.picture,
+            };
+            match transform.group(closed.room, 0) {
+                Some(group) => items.extend([group, picture, Item::PopGroup]),
+                None => items.push(picture),
+            }
+        }
     }
 
     /// The panes on their way to their rooms in the splits, each with its
@@ -416,7 +809,7 @@ impl Motions {
 
     /// Whether a pane animates, so that the next refresh takes a frame.
     pub(crate) fn moving(&self) -> bool {
-        !self.running.is_empty()
+        !self.running.is_empty() || !self.slides.is_empty() || !self.closed.is_empty()
     }
 
     /// Makes `items`' drawings from `at` on, those of `pane` as the frame
@@ -736,14 +1129,25 @@ mod tests {
         (items, runs)
     }
 
+    /// The frame that the surface shows, of `list`: its first drawing the
+    /// splits'.
+    fn kept(list: &(Vec<Item>, Vec<Run>)) -> Last<'_> {
+        Last {
+            items: &list.0,
+            floating: &list.1,
+            splits: 1,
+            views: 0..0,
+        }
+    }
+
     /// The pixels around a pane's box that the tests' pictures hold.
     const MARGIN: u32 = 4;
 
     /// The picture of a pane's drawings, of its mark's number, which holds
     /// its box and the margin around it; or of what its box holds alone,
     /// of that drawing's number, which holds the box under its header.
-    fn picture(drawn: &[Item], of: Rect) -> Option<PictureId> {
-        match drawn {
+    fn picture(drawn: &[&[Item]], of: Rect) -> Option<PictureId> {
+        match drawn.concat().as_slice() {
             [Item::Rect { rect, .. }, Item::Rect { rect: held, .. }] => {
                 assert_eq!(held.width, rect.width + HELD);
                 assert_eq!(of, around(room(rect.width), MARGIN));
@@ -789,11 +1193,14 @@ mod tests {
             tab: Some(TabId::of(tab)),
             floating: &floating,
             rooms: &[],
-            last: last.map(|(items, runs)| (&items[..], &runs[..])),
+            zoomed: None,
+            last: last.map(kept),
             margin: MARGIN,
+            gap: 0,
+            cards: false,
         };
         motions.settle(now, false);
-        motions.begin(shown, now, false, picture);
+        motions.begin(&shown, now, false, picture);
     }
 
     /// What `motions` adds over `over` at `now`.
@@ -908,8 +1315,11 @@ mod tests {
             tab: Some(TabId::of(1)),
             floating: &[(first, room(1))],
             rooms: &[],
-            last: Some((&both.0[..], &both.1[..])),
+            zoomed: None,
+            last: Some(kept(&both)),
             margin: MARGIN,
+            gap: 0,
+            cards: false,
         };
         // A renderer that keeps no picture: nothing of the pane goes, and
         // it leaves no animation running.
@@ -919,7 +1329,7 @@ mod tests {
             PACE,
             started,
         );
-        motions.begin(shown, started, false, |_, _| None);
+        motions.begin(&shown, started, false, |_, _| None);
         assert!(!motions.moving() && motions.gone.is_empty());
         assert!(left(&motions, Some(first), started).is_empty());
         assert!(let_go(&mut motions).is_empty());
@@ -1022,14 +1432,17 @@ mod tests {
             tab: Some(TabId::of(1)),
             floating: &floating,
             rooms: &[],
-            last: Some((&one.0[..], &one.1[..])),
+            zoomed: None,
+            last: Some(kept(&one)),
             margin: MARGIN,
+            gap: 0,
+            cards: false,
         };
-        motions.begin(shown, started, true, picture);
+        motions.begin(&shown, started, true, picture);
         assert!(!motions.moving());
         // And where it animates again, of the same frames, it does.
         frame(&mut motions, (1, &[(first, 1)]), Some(&one), started);
-        motions.begin(shown, started, false, picture);
+        motions.begin(&shown, started, false, picture);
         assert!(motions.moves(second));
     }
 
@@ -1056,11 +1469,14 @@ mod tests {
             tab: Some(TabId::of(1)),
             floating,
             rooms: &rooms,
-            last: Some((&last.0[..], &last.1[..])),
+            zoomed: None,
+            last: Some(kept(last)),
             margin: MARGIN,
+            gap: 0,
+            cards: false,
         };
         motions.settle(now, false);
-        motions.begin(shown, now, false, picture);
+        motions.begin(&shown, now, false, picture);
     }
 
     /// The panes on their way to their rooms in the splits.
@@ -1339,5 +1755,662 @@ mod tests {
         // A start past the list's end holds nothing.
         let mut items = vec![drawing(0)];
         assert_eq!(motions.wrap(&mut items, 9, (pane, ROOM), 4, started), 1..1);
+    }
+    /// The tab's whole room in the tests of the splits, and its halves
+    /// side by side, a gap between them.
+    const WHOLE: Rect = Rect {
+        x: 10,
+        y: 20,
+        width: 206,
+        height: 100,
+    };
+    const LEFT: Rect = Rect {
+        width: 100,
+        ..WHOLE
+    };
+    const RIGHT: Rect = Rect {
+        x: 116,
+        width: 100,
+        ..WHOLE
+    };
+
+    /// The gap round the cards that the tests' frames tell.
+    const GAP: u32 = 3;
+
+    /// Tells `motions` a frame at `now` of the panes of the splits in
+    /// `rooms`, `zoomed` the one that shows alone, as cards or not, after
+    /// a frame of the same tab: the rooms that it asked pictures of, each
+    /// given the picture of its number in the frame, from 100 on.
+    fn tiled(
+        motions: &mut Motions,
+        (rooms, zoomed, cards): (&[(PaneId, Rect)], Option<PaneId>, bool),
+        now: Instant,
+    ) -> Vec<Rect> {
+        let list = (
+            vec![Item::Rect {
+                rect: WHOLE,
+                color: lokyr_render_core::Color::BLACK,
+            }],
+            Vec::new(),
+        );
+        let shown = Panes {
+            tab: Some(TabId::of(1)),
+            floating: &[],
+            rooms,
+            zoomed,
+            cards,
+            last: Some(kept(&list)),
+            margin: MARGIN,
+            gap: GAP,
+        };
+        let mut asked = Vec::new();
+        motions.begin(&shown, now, false, |drawn, of| {
+            assert_eq!(drawn.concat(), list.0);
+            asked.push(of);
+            Some(PictureId(99 + asked.len() as u64))
+        });
+        asked
+    }
+
+    /// What `motions` draws at `now` of the panes of the splits that go.
+    fn ghosts(motions: &Motions, now: Instant) -> Vec<Item> {
+        let mut items = Vec::new();
+        motions.closed(&mut items, now);
+        items
+    }
+
+    #[test]
+    fn the_room_that_holds_some_is_from_their_first_edges_to_their_last() {
+        let (a, b) = (pane(), pane());
+        assert_eq!(bounds(&[]), None);
+        assert_eq!(bounds(&[(a, LEFT)]), Some(LEFT));
+        assert_eq!(bounds(&[(a, LEFT), (b, RIGHT)]), Some(WHOLE));
+        assert_eq!(bounds(&[(b, RIGHT), (a, LEFT)]), Some(WHOLE));
+        let below = Rect {
+            x: -40,
+            y: 130,
+            width: 20,
+            height: 10,
+        };
+        let all = Rect {
+            x: -40,
+            y: 20,
+            width: 256,
+            height: 120,
+        };
+        assert_eq!(bounds(&[(a, RIGHT), (b, below)]), Some(all));
+        let wider = Rect {
+            x: 7,
+            y: 17,
+            width: 212,
+            height: 106,
+        };
+        assert_eq!(around(WHOLE, 3), wider);
+        assert_eq!(around(WHOLE, 0), WHOLE);
+    }
+
+    #[test]
+    fn a_room_opens_at_its_edge_away_from_the_panes_that_gave_it() {
+        let (a, b) = (pane(), pane());
+        // At the right of the pane that gave it: of no width, at its own
+        // right edge.
+        let far = Rect {
+            x: 216,
+            width: 0,
+            ..RIGHT
+        };
+        assert_eq!(opening(RIGHT, &[(a, WHOLE)], &[(a, LEFT)]), Some(far));
+        // At its left: of no width, at its own left edge.
+        let near = Rect { width: 0, ..LEFT };
+        assert_eq!(opening(LEFT, &[(a, WHOLE)], &[(a, RIGHT)]), Some(near));
+        // Below it, and above it.
+        let (top, bottom) = (
+            Rect {
+                height: 47,
+                ..WHOLE
+            },
+            Rect {
+                y: 73,
+                height: 47,
+                ..WHOLE
+            },
+        );
+        let low = Rect {
+            y: 120,
+            height: 0,
+            ..bottom
+        };
+        assert_eq!(opening(bottom, &[(a, WHOLE)], &[(a, top)]), Some(low));
+        let high = Rect { height: 0, ..top };
+        assert_eq!(opening(top, &[(a, WHOLE)], &[(a, bottom)]), Some(high));
+        // Of two panes that gave it, both at one side of it.
+        let (upper, lower) = (
+            Rect { height: 47, ..LEFT },
+            Rect {
+                y: 73,
+                height: 47,
+                ..LEFT
+            },
+        );
+        let narrow = |room: Rect| Rect { width: 40, ..room };
+        let third = Rect {
+            x: 56,
+            width: 160,
+            ..WHOLE
+        };
+        assert_eq!(
+            opening(
+                third,
+                &[(a, upper), (b, lower)],
+                &[(a, narrow(upper)), (b, narrow(lower))]
+            ),
+            Some(Rect {
+                x: 216,
+                width: 0,
+                ..third
+            })
+        );
+        // Of rooms that touch, as of no gap nor line between them: at
+        // each side of the pane that gave it.
+        let square = |x: i32, y: i32, width: u32, height: u32| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let all = square(10, 20, 100, 100);
+        let (west, east) = (square(10, 20, 50, 100), square(60, 20, 50, 100));
+        let (north, south) = (square(10, 20, 100, 50), square(10, 70, 100, 50));
+        assert_eq!(
+            opening(east, &[(a, all)], &[(a, west)]),
+            Some(square(110, 20, 0, 100))
+        );
+        assert_eq!(
+            opening(west, &[(a, all)], &[(a, east)]),
+            Some(square(10, 20, 0, 100))
+        );
+        assert_eq!(
+            opening(south, &[(a, all)], &[(a, north)]),
+            Some(square(10, 120, 100, 0))
+        );
+        assert_eq!(
+            opening(north, &[(a, all)], &[(a, south)]),
+            Some(square(10, 20, 100, 0))
+        );
+        // A pane that touches its place gave none of it: the one that
+        // showed there alone, whichever side the other is at.
+        let quarter = |x: i32, y: i32| square(x, y, 50, 50);
+        for (stays, gave, shrunk, to, opens) in [
+            // The other at its left, and at its right.
+            (west, east, quarter(60, 20), quarter(60, 70), 120),
+            (east, west, quarter(10, 20), quarter(10, 70), 120),
+        ] {
+            assert_eq!(
+                opening(to, &[(a, stays), (b, gave)], &[(a, stays), (b, shrunk)]),
+                Some(Rect {
+                    y: opens,
+                    height: 0,
+                    ..to
+                })
+            );
+        }
+        for (stays, gave, shrunk, to, opens) in [
+            // The other above it, and below it.
+            (north, south, quarter(10, 70), quarter(60, 70), 110),
+            (south, north, quarter(10, 20), quarter(60, 20), 110),
+        ] {
+            assert_eq!(
+                opening(to, &[(a, stays), (b, gave)], &[(a, stays), (b, shrunk)]),
+                Some(Rect {
+                    x: opens,
+                    width: 0,
+                    ..to
+                })
+            );
+        }
+        // Those that gave it not all above it, nor all below it: in its
+        // place.
+        let across = square(10, 20, 206, 40);
+        let columns = [
+            (a, square(10, 20, 100, 100)),
+            (b, square(116, 20, 100, 100)),
+        ];
+        let under = [(a, square(10, 20, 100, 100)), (b, square(116, 64, 100, 56))];
+        assert_eq!(opening(across, &columns, &under), None);
+        let across = square(10, 80, 206, 40);
+        let over = [(a, square(10, 20, 100, 100)), (b, square(116, 20, 100, 56))];
+        assert_eq!(opening(across, &columns, &over), None);
+        // None gave it, where no pane showed in its place, or those that
+        // did show no more.
+        assert_eq!(opening(RIGHT, &[(a, LEFT)], &[(a, LEFT)]), None);
+        assert_eq!(opening(RIGHT, &[(a, WHOLE)], &[(b, LEFT)]), None);
+        assert_eq!(opening(RIGHT, &[], &[]), None);
+        // Those that gave it at both its sides: in its place.
+        let middle = Rect {
+            x: 80,
+            width: 60,
+            ..WHOLE
+        };
+        let (start, end) = (
+            Rect { width: 64, ..WHOLE },
+            Rect {
+                x: 146,
+                width: 70,
+                ..WHOLE
+            },
+        );
+        assert_eq!(
+            opening(middle, &[(a, LEFT), (b, RIGHT)], &[(a, start), (b, end)]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_new_pane_of_the_splits_opens_beside_the_one_whose_room_slides_to_give_it() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let mut motions = Motions::default();
+        // The first frame of a tab slides nothing.
+        assert!(tiled(&mut motions, (&[(a, WHOLE)], None, false), started).is_empty());
+        assert!(!motions.moving() && motions.slid(a, started).is_none());
+        let rooms = [(a, LEFT), (b, RIGHT)];
+        assert!(tiled(&mut motions, (&rooms, None, true), started).is_empty());
+        assert!(motions.moving() && motions.moves(a) && motions.moves(b));
+        assert_eq!(motions.slid(a, started), Some(Transform::filling(WHOLE)));
+        let small = Transform {
+            room: Rect {
+                x: 216,
+                width: 0,
+                ..RIGHT
+            },
+            fills: true,
+            opacity: 0.0,
+            scale: motion::SMALL,
+        };
+        assert_eq!(motions.slid(b, started), Some(small));
+        // As cards on their way, of a tab that shows them so in the end.
+        assert!(motions.carded());
+        assert_eq!(motions.over(), None);
+        let half = started + motion::COMES.lasts / 2;
+        let part = motion::COMES.curve.at(0.5);
+        let (there_a, there_b) = (Transform::filling(LEFT), Transform::filling(RIGHT));
+        assert_eq!(
+            motions.slid(a, half),
+            Some(Transform::filling(WHOLE).toward(there_a, part))
+        );
+        assert_eq!(motions.slid(b, half), Some(small.toward(there_b, part)));
+        // A frame of the same panes in the same rooms goes on.
+        assert!(tiled(&mut motions, (&rooms, None, true), half).is_empty());
+        assert_eq!(motions.slid(b, half), Some(small.toward(there_b, part)));
+        // At the end, each at rest in its room.
+        let end = started + motion::COMES.lasts;
+        assert_eq!(motions.slid(a, end), Some(there_a));
+        motions.settle(end, false);
+        assert!(motions.slid(a, end).is_none() && motions.slid(b, end).is_none());
+        assert!(!motions.moving() && !motions.moves(a));
+        assert!(let_go(&mut motions).is_empty());
+        assert!(ghosts(&motions, end).is_empty());
+    }
+
+    #[test]
+    fn a_pane_of_the_splits_that_shows_no_more_goes_as_a_picture_of_the_room_that_it_showed_in() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let mut motions = Motions::default();
+        let two = [(a, LEFT), (b, RIGHT)];
+        tiled(&mut motions, (&two, None, true), started);
+        // Closed: a picture of its room, which goes, as the other takes
+        // the tab's room; as cards on their way, as they showed.
+        let asked = tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        assert_eq!(asked, [RIGHT]);
+        assert!(motions.carded() && motions.moving() && !motions.moves(b));
+        assert_eq!(motions.slid(a, started), Some(Transform::filling(LEFT)));
+        let picture = Item::Picture {
+            rect: RIGHT,
+            picture: PictureId(100),
+        };
+        assert_eq!(ghosts(&motions, started), std::slice::from_ref(&picture));
+        let half = started + motion::GOES.lasts / 2;
+        let part = motion::GOES.curve.at(0.5);
+        let goes = Transform::rest(RIGHT).toward(Transform::away(RIGHT), part);
+        assert_eq!(
+            ghosts(&motions, half),
+            [
+                goes.group(RIGHT, 0).unwrap(),
+                picture.clone(),
+                Item::PopGroup
+            ]
+        );
+        assert!(let_go(&mut motions).is_empty());
+        // At its end, let go, and the tab shows its one pane as it does.
+        let end = started + motion::GOES.lasts;
+        motions.settle(end, false);
+        assert!(ghosts(&motions, end).is_empty());
+        assert_eq!(let_go(&mut motions), [100]);
+        assert!(!motions.moving() && !motions.carded());
+        // One closed while it still came goes from the room that it
+        // showed in; of a room of nothing, as nothing.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        tiled(&mut motions, (&two, None, false), started);
+        let mid = motions.slid(b, half).unwrap().room;
+        assert!(mid.width > 0 && mid.width < RIGHT.width);
+        let asked = tiled(&mut motions, (&[(a, WHOLE)], None, false), half);
+        assert_eq!(asked, [mid]);
+        let slid = motion::COMES.curve.at(0.5);
+        let from = Transform::filling(WHOLE).toward(Transform::filling(LEFT), slid);
+        assert_eq!(motions.slid(a, half), Some(from));
+        assert_eq!(
+            motions.slid(a, half + motion::COMES.lasts),
+            Some(Transform::filling(WHOLE))
+        );
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        tiled(&mut motions, (&two, None, false), started);
+        let asked = tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        assert!(asked.is_empty() && ghosts(&motions, started).is_empty());
+        // And of a room of no height, of a pane below another.
+        let (top, bottom) = (
+            Rect {
+                height: 47,
+                ..WHOLE
+            },
+            Rect {
+                y: 73,
+                height: 47,
+                ..WHOLE
+            },
+        );
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        tiled(
+            &mut motions,
+            (&[(a, top), (b, bottom)], None, false),
+            started,
+        );
+        let opens = motions.slid(b, started).unwrap().room;
+        assert_eq!((opens.width, opens.height), (WHOLE.width, 0));
+        let asked = tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        assert!(asked.is_empty() && ghosts(&motions, started).is_empty());
+        // A window that closes, or a tab that shows no more, lets them go.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&two, None, false), started);
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        motions.clear();
+        assert_eq!(let_go(&mut motions), [100]);
+        assert!(!motions.moving() && ghosts(&motions, started).is_empty());
+    }
+
+    #[test]
+    fn a_zoom_fades_the_panes_that_it_hides_as_one_picture_under_its_pane_and_back() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let mut motions = Motions::default();
+        let two = [(a, LEFT), (b, RIGHT)];
+        tiled(&mut motions, (&two, None, true), started);
+        // Zoomed: one picture of the room of them all, and their gap
+        // round it, which fades where it is; its pane over it.
+        let all = around(WHOLE, GAP);
+        let asked = tiled(&mut motions, (&[(a, WHOLE)], Some(a), false), started);
+        assert_eq!(asked, [all]);
+        assert_eq!(motions.over(), Some(a));
+        assert_eq!(motions.slid(a, started), Some(Transform::filling(LEFT)));
+        let picture = Item::Picture {
+            rect: all,
+            picture: PictureId(100),
+        };
+        assert_eq!(ghosts(&motions, started), std::slice::from_ref(&picture));
+        let half = started + motion::GOES.lasts / 2;
+        let part = motion::GOES.curve.at(0.5);
+        let rest = Transform::rest(all);
+        let clear = Transform {
+            opacity: 0.0,
+            ..rest
+        };
+        let fades = rest.toward(clear, part);
+        assert_eq!(fades.scale, 1.0);
+        assert_eq!(
+            ghosts(&motions, half),
+            [fades.group(all, 0).unwrap(), picture, Item::PopGroup]
+        );
+        // Undone half-way: the picture goes at once, and the pane that it
+        // hid shows where it is, as clear as the picture was, under the
+        // one that was zoomed, which goes back from where it shows.
+        let asked = tiled(&mut motions, (&two, None, true), half);
+        assert!(asked.is_empty() && ghosts(&motions, half).is_empty());
+        assert_eq!(let_go(&mut motions), [100]);
+        let there = Transform::filling(RIGHT);
+        let back = Transform {
+            opacity: fades.opacity,
+            ..there
+        };
+        assert_eq!(motions.slid(b, half), Some(back));
+        assert_eq!(motions.over(), Some(a));
+        let slid = motion::COMES.curve.at(0.5);
+        let from = Transform::filling(LEFT).toward(Transform::filling(WHOLE), slid);
+        assert_eq!(motions.slid(a, half), Some(from));
+        let end = half + motion::COMES.lasts;
+        assert_eq!(motions.slid(a, end), Some(Transform::filling(LEFT)));
+        assert_eq!(motions.slid(b, end), Some(there));
+        motions.settle(end, false);
+        assert!(!motions.moving() && motions.over().is_none());
+        // A pane that slides after it slides over no other.
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), end);
+        assert!(motions.moves(a) && motions.over().is_none());
+        motions.settle(end + motion::COMES.lasts, false);
+        assert_eq!(let_go(&mut motions), [100]);
+        tiled(&mut motions, (&two, None, true), end);
+        motions.settle(end + motion::COMES.lasts, false);
+        assert!(!motions.moving());
+        // Zoomed at rest, then back: the others clear at first.
+        tiled(&mut motions, (&[(a, WHOLE)], Some(a), false), end);
+        let rested = end + motion::COMES.lasts;
+        motions.settle(rested, false);
+        assert!(!motions.moving() && !motions.carded());
+        assert_eq!(let_go(&mut motions), [100]);
+        let asked = tiled(&mut motions, (&two, None, true), rested);
+        assert!(asked.is_empty());
+        let clear = Transform {
+            opacity: 0.0,
+            ..there
+        };
+        assert_eq!(motions.slid(b, rested), Some(clear));
+        assert_eq!(motions.slid(a, rested), Some(Transform::filling(WHOLE)));
+        assert_eq!(motions.over(), Some(a));
+        assert!(motions.carded());
+    }
+
+    #[test]
+    fn the_same_panes_in_other_rooms_slide_nothing_and_those_on_their_way_go_on_to_them() {
+        let started = Instant::now();
+        let (a, b, c) = (pane(), pane(), pane());
+        let mut motions = Motions::default();
+        let two = [(a, LEFT), (b, RIGHT)];
+        tiled(&mut motions, (&two, None, false), started);
+        // A divider's move: each in its new room at once.
+        let narrow = Rect { width: 60, ..LEFT };
+        let wide = Rect {
+            x: 76,
+            width: 140,
+            ..WHOLE
+        };
+        let moved = [(a, narrow), (b, wide)];
+        assert!(tiled(&mut motions, (&moved, None, false), started).is_empty());
+        assert!(!motions.moving() && motions.slid(a, started).is_none());
+        // Their rooms swapped, alike.
+        let swapped = [(b, narrow), (a, wide)];
+        assert!(tiled(&mut motions, (&swapped, None, false), started).is_empty());
+        assert!(!motions.moving());
+        // While they slide, a divider's move: each goes on from where it
+        // shows to its new room, and the one that slid no more stays.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        tiled(&mut motions, (&two, None, false), started);
+        let half = started + motion::COMES.lasts / 2;
+        let (mid_a, mid_b) = (
+            motions.slid(a, half).unwrap(),
+            motions.slid(b, half).unwrap(),
+        );
+        assert!(tiled(&mut motions, (&moved, None, false), half).is_empty());
+        assert_eq!(motions.slid(a, half), Some(mid_a));
+        assert_eq!(motions.slid(b, half), Some(mid_b));
+        let end = half + motion::COMES.lasts;
+        assert_eq!(motions.slid(a, end), Some(Transform::filling(narrow)));
+        assert_eq!(motions.slid(b, end), Some(Transform::filling(wide)));
+        // None of the panes that the last frame showed: nothing to slide
+        // from, and no picture of them.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&two, None, false), started);
+        let asked = tiled(&mut motions, (&[(c, WHOLE)], None, false), started);
+        assert!(asked.is_empty() && !motions.moving());
+        // Where nothing animates, a frame slides nothing, and ends those
+        // that slide.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        tiled(&mut motions, (&two, None, false), started);
+        assert!(motions.moving());
+        motions.settle(half, true);
+        assert!(!motions.moving() && motions.slid(a, half).is_none());
+    }
+
+    #[test]
+    fn a_pane_that_floats_as_it_slides_comes_from_how_it_showed_in_the_splits() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        tiled(
+            &mut motions,
+            (&[(a, LEFT), (b, RIGHT)], None, false),
+            started,
+        );
+        let half = started + motion::COMES.lasts / 2;
+        let showed = motions.slid(b, half).expect("it slides");
+        assert_ne!(showed.room, RIGHT);
+        // It floats: from how it showed there to its box, sliding no more,
+        // as the other takes the tab's room again; of no picture, as it
+        // shows of its own drawings.
+        let list = list(&[]);
+        let shown = Panes {
+            tab: Some(TabId::of(1)),
+            floating: &[(b, room(2))],
+            rooms: &[(a, WHOLE)],
+            zoomed: None,
+            cards: false,
+            last: Some(kept(&list)),
+            margin: MARGIN,
+            gap: GAP,
+        };
+        motions.settle(half, false);
+        motions.begin(&shown, half, false, picture);
+        assert_eq!(motions.transform(b, half), Some(showed));
+        assert_eq!(motions.slid(b, half), None);
+        assert!(motions.slid(a, half).is_some());
+        assert!(ghosts(&motions, half).is_empty());
+        assert!(let_go(&mut motions).is_empty());
+    }
+
+    #[test]
+    fn panes_of_which_the_last_frame_showed_none_show_at_once_and_end_the_slides() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let mut motions = Motions::default();
+        let two = [(a, LEFT), (b, RIGHT)];
+        tiled(&mut motions, (&two, None, true), started);
+        // Zoomed, then its pane closed as it slides: the other shows at
+        // once, alone, its picture let go, none as a card nor over it.
+        tiled(&mut motions, (&[(a, WHOLE)], Some(a), false), started);
+        assert!(motions.moves(a) && motions.carded());
+        assert_eq!(motions.over(), Some(a));
+        let half = started + motion::COMES.lasts / 2;
+        let asked = tiled(&mut motions, (&[(b, WHOLE)], None, false), half);
+        assert!(asked.is_empty());
+        assert!(!motions.moving() && !motions.moves(a) && !motions.moves(b));
+        assert!(!motions.carded() && motions.over().is_none());
+        assert!(ghosts(&motions, half).is_empty());
+        assert_eq!(let_go(&mut motions), [100]);
+    }
+
+    #[test]
+    fn a_pane_that_goes_goes_on_as_the_splits_take_another_and_ends_as_it_shows_again() {
+        let started = Instant::now();
+        let (a, b, c) = (pane(), pane(), pane());
+        let mut motions = Motions::default();
+        let two = [(a, LEFT), (b, RIGHT)];
+        tiled(&mut motions, (&two, None, false), started);
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        let half = started + motion::GOES.lasts / 2;
+        let going = ghosts(&motions, half);
+        assert_eq!(going.len(), 3);
+        // Another pane beside the one that stays: its picture goes on.
+        let other = [(a, LEFT), (c, RIGHT)];
+        assert!(tiled(&mut motions, (&other, None, false), half).is_empty());
+        assert_eq!(ghosts(&motions, half), going);
+        assert!(let_go(&mut motions).is_empty());
+        // It shows again, of no zoom: in its room, from how its picture
+        // showed, which shows no more.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&two, None, false), started);
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        let showed =
+            Transform::rest(RIGHT).toward(Transform::away(RIGHT), motion::GOES.curve.at(0.5));
+        assert!(showed.opacity > 0.0 && showed.opacity < 1.0);
+        assert!(tiled(&mut motions, (&two, None, false), half).is_empty());
+        let back = Transform {
+            opacity: showed.opacity,
+            ..Transform::filling(RIGHT)
+        };
+        assert_eq!(motions.slid(b, half), Some(back));
+        assert!(ghosts(&motions, half).is_empty());
+        assert_eq!(let_go(&mut motions), [100]);
+    }
+
+    #[test]
+    fn a_pane_that_goes_alone_animates_until_it_went_or_until_nothing_animates() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let two = [(a, LEFT), (b, RIGHT)];
+        // One that goes as none slides: the frames go on for it.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&two, None, false), started);
+        assert_eq!(
+            tiled(&mut motions, (&[(a, LEFT)], None, false), started),
+            [RIGHT]
+        );
+        assert!(!motions.moves(a) && motions.moving());
+        let end = started + motion::GOES.lasts;
+        motions.settle(end, false);
+        assert!(!motions.moving());
+        assert_eq!(let_go(&mut motions), [100]);
+        // Where nothing animates, it shows no more at once, and nothing
+        // slides.
+        let mut motions = Motions::default();
+        tiled(&mut motions, (&two, None, true), started);
+        tiled(&mut motions, (&[(a, WHOLE)], None, false), started);
+        assert!(motions.moves(a) && motions.carded());
+        motions.settle(started, true);
+        assert!(!motions.moving() && !motions.moves(a) && !motions.carded());
+        assert!(ghosts(&motions, started).is_empty());
+        assert_eq!(let_go(&mut motions), [100]);
+    }
+
+    #[test]
+    fn every_animation_ended_at_once_leaves_no_pane_over_the_others_nor_as_a_card() {
+        let started = Instant::now();
+        let (a, b) = (pane(), pane());
+        let mut motions = Motions::default();
+        tiled(
+            &mut motions,
+            (&[(a, LEFT), (b, RIGHT)], None, true),
+            started,
+        );
+        tiled(&mut motions, (&[(a, WHOLE)], Some(a), false), started);
+        assert!(motions.carded() && motions.moves(a));
+        assert_eq!(motions.over(), Some(a));
+        motions.clear();
+        assert!(!motions.carded() && !motions.moves(a) && !motions.moving());
+        assert_eq!(motions.over(), None);
+        assert!(ghosts(&motions, started).is_empty());
+        assert_eq!(let_go(&mut motions), [100]);
     }
 }

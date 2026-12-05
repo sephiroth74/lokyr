@@ -22,6 +22,7 @@ use lokyr_render_core::{
 use lokyr_text_core::{CellMetrics, FontBackend};
 use lokyr_ui_core::focus::Target;
 use lokyr_ui_core::font::Font;
+use lokyr_ui_core::motion::Transform;
 use lokyr_ui_core::pane::{CursorLook, TextLook};
 use lokyr_ui_core::theme::Variant;
 use lokyr_ui_core::theme::{MatchColors, SelectionColors};
@@ -260,43 +261,93 @@ impl<B: Backend> App<B> {
             None => Vec::new(),
         };
         state.dividers = lines;
-        // Each pane's card round its room, its header too, its padding and
-        // its scroll bar's room.
+        state.split_rooms = rooms;
+        state.floating_rooms = floating;
+        let now = self.motion_clock.now();
+        self.place_panes(platform, window, size, now)
+    }
+
+    /// Places the panes of `window`'s active tab, of `size`, in the rooms
+    /// that its layout gave them, as its frame at `now` shows them: each
+    /// pane of the splits in its room, or in the one that it takes on its
+    /// way to it while it slides, its card round it where the tab shows
+    /// them, its header across it and its grid below, of the cells that
+    /// its own room holds, which its program is told once; the floating
+    /// panes after them; and the panels over them all, at their anchors.
+    fn place_panes(
+        &mut self,
+        platform: &dyn Platform,
+        window: WindowId,
+        size: WindowSize,
+        now: Instant,
+    ) -> Vec<PaneView> {
+        let cards = self.shows_cards(window);
+        let gap = self.gap(platform, size.scale, cards);
+        let (width, height) = self.cell_pixels(size.scale);
+        let Some(state) = self.windows.get_mut(&window) else {
+            return Vec::new();
+        };
+        // A tab that showed its panes as cards shows them so while they
+        // slide, as one whose panes are one again.
+        let cards = cards || state.pane_motions.carded();
+        // Each pane's room, and the one that it shows in: within its
+        // card's, or its room's with its padding and its scroll bar's
+        // room, as it slides.
+        let mut rooms = state.split_rooms.clone();
+        let mut shown = rooms.clone();
+        state.tiles.clear();
+        for (pane, room) in &mut shown {
+            let mut tile = lokyr_ui_core::cards::room_of(*room, gap.padding, gap.bar);
+            if let Some(slid) = state.pane_motions.slid(*pane, now) {
+                tile = slid.room;
+                *room = Rect {
+                    x: tile.x.saturating_add_unsigned(gap.padding.0),
+                    y: tile.y.saturating_add_unsigned(gap.padding.1),
+                    width: tile
+                        .width
+                        .saturating_sub(2 * gap.padding.0)
+                        .saturating_sub(gap.bar),
+                    height: tile.height.saturating_sub(2 * gap.padding.1),
+                };
+            }
+            state.tiles.push((*pane, tile));
+        }
         state.cards = if cards {
-            rooms
-                .iter()
-                .map(|&(pane, rect)| {
-                    let room = lokyr_ui_core::cards::room_of(rect, gap.padding, gap.bar);
-                    (pane, room)
-                })
-                .collect()
+            state.tiles.clone()
         } else {
             Vec::new()
         };
         // Each pane's header at its room's top, and its grid below it.
-        let mut rooms = rooms;
-        self.lay_out_headers(window, &mut rooms);
+        self.lay_out_headers(window, &mut rooms, &mut shown);
         let pixels = |cell: u32| u16::try_from(cell).unwrap_or(u16::MAX);
-        // The floating panes' grids after the layout's, as they draw over
-        // them.
-        let floating_grids = floating.iter().map(|&(pane, room)| (pane, room.grid));
-        let views: Vec<PaneView> = rooms
-            .into_iter()
-            .chain(floating_grids)
-            .map(|(pane, rect)| PaneView {
+        let grid = |room: Rect| Grid {
+            columns: fit(room.width, width),
+            rows: fit(room.height, height),
+            cell_width: pixels(width),
+            cell_height: pixels(height),
+        };
+        let splits = rooms
+            .iter()
+            .zip(&shown)
+            .map(|(&(pane, room), &(_, rect))| PaneView {
                 pane,
                 rect,
-                grid: Grid {
-                    columns: fit(rect.width, width),
-                    rows: fit(rect.height, height),
-                    cell_width: pixels(width),
-                    cell_height: pixels(height),
-                },
-            })
-            .collect();
+                grid: grid(room),
+            });
+        // The floating panes' grids after the layout's, as they draw over
+        // them.
+        let floating = self
+            .windows
+            .get(&window)
+            .map_or_default(|state| state.floating_rooms.clone());
+        let floating = floating.into_iter().map(|(pane, room)| PaneView {
+            pane,
+            rect: room.grid,
+            grid: grid(room.grid),
+        });
+        let views: Vec<PaneView> = splits.chain(floating).collect();
         if let Some(state) = self.windows.get_mut(&window) {
             state.views.clone_from(&views);
-            state.floating_rooms = floating;
         }
         // The panels over them all, at their anchors.
         self.lay_out_panels(window, size);
@@ -681,11 +732,6 @@ impl<B: Backend> App<B> {
         // The settings tab's view, as the window shows the tab or not.
         self.settle_settings(platform, window);
         let views = self.lay_out_panes(platform, window, size);
-        // The rooms of the panes' cards, of a tab that shows them.
-        let card_rooms = self
-            .windows
-            .get(&window)
-            .map_or_default(|state| state.cards.clone());
         // The theme that a view's part newly names: its files watched with
         // those of the themes in force.
         if self.theme_parts_new {
@@ -704,29 +750,6 @@ impl<B: Backend> App<B> {
         let mut viewports = Vec::new();
         // The half of a pane that a tab's drag lights up.
         let lit = self.lit_half(window);
-        // The rooms of the panes whose agents wait, in a tab of several.
-        let waiting: Vec<(PaneId, Rect)> = if views.len() > 1 {
-            views
-                .iter()
-                .filter(|view| {
-                    self.workspace
-                        .pane(view.pane)
-                        .and_then(Pane::agent)
-                        .and_then(workspace::Agent::state)
-                        == Some(lokyr_kernel::plugins::host::AgentState::Waiting)
-                })
-                .map(|view| (view.pane, view.rect))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        // The rooms of the panes that take the window's broadcast of the
-        // typed input, but those left out and those whose programs ended.
-        let broadcasting: Vec<(PaneId, Rect)> = views
-            .iter()
-            .filter(|view| self.takes_broadcast(view.pane))
-            .map(|view| (view.pane, view.rect))
-            .collect();
         // A window of no pane, as of the settings tab, draws its chrome and
         // its views alone.
         if views.is_empty() {
@@ -734,30 +757,33 @@ impl<B: Backend> App<B> {
             return;
         }
         // Each pane of the splits in its room: its card, or its grid's room
-        // with its padding around it.
+        // with its header's, its padding around them and its scroll bar's
+        // room at its right; and the pane that shows zoomed.
         let padding = self.padding(size.scale);
-        let split_rooms: Vec<(PaneId, Rect)> = views
-            .iter()
-            .map(|view| {
-                let card = card_rooms.iter().find(|(pane, _)| *pane == view.pane);
-                let padded = Rect {
-                    x: view.rect.x.saturating_sub_unsigned(padding.0),
-                    y: view.rect.y.saturating_sub_unsigned(padding.1),
-                    width: view.rect.width.saturating_add(2 * padding.0),
-                    height: view.rect.height.saturating_add(2 * padding.1),
-                };
-                (view.pane, card.map_or(padded, |&(_, room)| room))
-            })
-            .collect();
+        let bar = self.bar_room(platform, size.scale);
+        // Whether the panes of the splits show as cards in their rooms.
+        let cards = self.shows_cards(window);
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
+        let split_rooms: Vec<(PaneId, Rect)> = state
+            .split_rooms
+            .iter()
+            .map(|&(pane, room)| (pane, lokyr_ui_core::cards::room_of(room, padding, bar)))
+            .collect();
+        let zoomed = self
+            .workspace
+            .window(state.window)
+            .and_then(|shown| self.workspace.tab(shown.active_tab()))
+            .and_then(|tab| tab.zoomed().filter(|&pane| tab.layout().contains(pane)));
         // The panes' animations that ended show their panes at rest, and
         // all of them where nothing animates.
         state.pane_motions.settle(motion_now, reduced);
         // The room that a floating pane's shadow takes around its box, in
         // its group while it animates.
         let shadow = (lokyr_ui_core::floating::SHADOW_REACH * size.scale).ceil() as u32;
+        // Whether the panes show as cards.
+        let as_cards = self.plugins.pane_look() == lokyr_kernel::plugins::host::PaneLook::Cards;
         // The floating panes that the frame shows come, and those that it
         // shows no more go, of what the surface shows of them: nothing
         // where it shows a frame of another size or of other fonts, whose
@@ -782,8 +808,20 @@ impl<B: Backend> App<B> {
                     .map(lokyr_kernel::workspace::Window::active_tab),
                 floating: &boxes,
                 rooms: &split_rooms,
-                last: last.map(|shown| (&shown.items[..], &shown.floating[..])),
+                zoomed,
+                cards,
+                last: last.map(|shown| pane_motion::Last {
+                    items: &shown.items,
+                    floating: &shown.floating,
+                    splits: shown.splits,
+                    views: shown.views.clone(),
+                }),
                 margin: shadow,
+                gap: if as_cards {
+                    lokyr_ui_core::cards::gap(size.scale)
+                } else {
+                    0
+                },
             };
             // A pane that goes, as a picture of its last drawings, made
             // before this frame's glyphs and images take the place of
@@ -793,15 +831,17 @@ impl<B: Backend> App<B> {
             // drawn the picture.
             let frame = last.map(|shown| shown.frame);
             let drawing = &mut self.drawing;
-            let keep = |drawn: &[Item], of: Rect| {
+            let keep = |drawn: &[&[Item]], of: Rect| {
                 let drawing = drawing.as_mut()?;
-                let mut items = Vec::with_capacity(drawn.len() + 2);
+                let mut items = Vec::new();
                 items.push(Item::PushGroup {
                     from: of,
                     to: Rect { x: 0, y: 0, ..of },
                     opacity: 1.0,
                 });
-                items.extend_from_slice(drawn);
+                for part in drawn {
+                    items.extend_from_slice(part);
+                }
                 items.push(Item::PopGroup);
                 let list = DisplayList {
                     background: Color::CLEAR,
@@ -816,7 +856,7 @@ impl<B: Backend> App<B> {
                         None
                     })
             };
-            state.pane_motions.begin(shown, motion_now, reduced, keep);
+            state.pane_motions.begin(&shown, motion_now, reduced, keep);
             // The pictures of those that went go.
             if let Some(drawing) = &mut self.drawing {
                 for picture in state.pane_motions.let_go() {
@@ -824,6 +864,55 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        // The panes of the splits that slide since, or no more, show in
+        // the rooms that they take now.
+        let placed = state.cards.is_empty() != (cards || state.pane_motions.carded())
+            && state
+                .tiles
+                .iter()
+                .zip(&split_rooms)
+                .all(|(&(pane, tile), &(_, room))| {
+                    let slid = state.pane_motions.slid(pane, motion_now);
+                    tile == slid.map_or(room, |slid| slid.room)
+                });
+        let views = if placed {
+            views
+        } else {
+            self.place_panes(platform, window, size, motion_now)
+        };
+        // The room of the splits' panes, all of them.
+        let splits_room = pane_motion::bounds(&split_rooms);
+        // The rooms of the panes' cards, of a tab that shows them.
+        let card_rooms = self
+            .windows
+            .get(&window)
+            .map_or_default(|state| state.cards.clone());
+        // The rooms of the panes whose agents wait, in a tab of several.
+        let waiting: Vec<(PaneId, Rect)> = if views.len() > 1 {
+            views
+                .iter()
+                .filter(|view| {
+                    self.workspace
+                        .pane(view.pane)
+                        .and_then(Pane::agent)
+                        .and_then(workspace::Agent::state)
+                        == Some(lokyr_kernel::plugins::host::AgentState::Waiting)
+                })
+                .map(|view| (view.pane, view.rect))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // The rooms of the panes that take the window's broadcast of the
+        // typed input, but those left out and those whose programs ended.
+        let broadcasting: Vec<(PaneId, Rect)> = views
+            .iter()
+            .filter(|view| self.takes_broadcast(view.pane))
+            .map(|view| (view.pane, view.rect))
+            .collect();
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
         // The pane with the keyboard, or the one zoomed over it.
         let focused = self.workspace.active_pane(state.window);
         // The split pane under a floating one with the keyboard, whose
@@ -1194,6 +1283,31 @@ impl<B: Backend> App<B> {
         // shows not, as the box hides its cell.
         let floating_ids: Vec<PaneId> =
             state.floating_rooms.iter().map(|&(pane, _)| pane).collect();
+        // The panes of the splits that slide, each in the room that it
+        // takes now, and those whose rooms are empty until they are there:
+        // they draw apart, over the others, the one that a zoom shows
+        // alone, or showed, over them all.
+        let tiles = state.tiles.clone();
+        let sliding = {
+            let last = state.pane_motions.over();
+            let mut sliding: Vec<Sliding> = tiles
+                .iter()
+                .filter_map(|&(pane, tile)| {
+                    let slid = state.pane_motions.slid(pane, motion_now);
+                    let empty = state.pane_motions.lands(pane);
+                    (slid.is_some() || empty).then(|| Sliding {
+                        pane,
+                        tile,
+                        shows: slid.unwrap_or(Transform::filling(tile)),
+                        empty,
+                    })
+                })
+                .collect();
+            sliding.sort_by_key(|slide| Some(slide.pane) == last);
+            sliding
+        };
+        let slides = |pane: PaneId| sliding.iter().any(|slide| slide.pane == pane);
+        let layered = |pane: PaneId| floating_ids.contains(&pane) || slides(pane);
         // Each floating pane's box within its border, a point wide, which
         // what spans the pane's room keeps inside.
         let border = size.scale.round().max(1.0) as u32;
@@ -1415,8 +1529,9 @@ impl<B: Backend> App<B> {
                     drawn.extend(layers.under);
                     drawn.push(Item::Cells(text));
                 }
-                // A floating pane's, over the layout's, in its own layer.
-                if floating_ids.contains(&id) {
+                // A floating pane's, over the layout's, in its own layer,
+                // and one's that slides.
+                if layered(id) {
                     floating_drawn.push((id, rows.clipped(drawn), rows.clipped(layers.over)));
                     continue;
                 }
@@ -1468,7 +1583,7 @@ impl<B: Backend> App<B> {
             knockout: opacity < 1.0,
         };
         let inactive = tokens.get("pane.card.bg.inactive");
-        let cards: Vec<lokyr_ui_core::cards::Card> = card_rooms
+        let carded: Vec<(PaneId, lokyr_ui_core::cards::Card)> = card_rooms
             .iter()
             .filter_map(|&(pane, room)| {
                 let focused = pane == active;
@@ -1481,17 +1596,25 @@ impl<B: Backend> App<B> {
                     Some(inactive) if !focused && own == theme_background => inactive,
                     _ => own,
                 };
-                Some(lokyr_ui_core::cards::Card {
+                let card = lokyr_ui_core::cards::Card {
                     room,
                     fill: fill.with_alpha(fill.alpha * opacity),
                     focused,
-                })
+                };
+                Some((pane, card))
             })
             .collect();
-        if !cards.is_empty() {
+        let cards: Vec<lokyr_ui_core::cards::Card> = carded.iter().map(|&(_, card)| card).collect();
+        // Those of the panes at rest, as one that slides draws its own.
+        let resting: Vec<lokyr_ui_core::cards::Card> = carded
+            .iter()
+            .filter(|(pane, _)| !slides(*pane))
+            .map(|&(_, card)| card)
+            .collect();
+        if !resting.is_empty() {
             items.insert(
                 0,
-                lokyr_ui_core::cards::boxes(&cards, card_look, size.scale),
+                lokyr_ui_core::cards::boxes(&resting, card_look, size.scale),
             );
         }
         // The commands' blocks as the plugins ask: a failed one's tint and
@@ -1522,7 +1645,7 @@ impl<B: Backend> App<B> {
             if !(looks.dividers || looks.failed_tint || selected.is_some()) {
                 continue;
             }
-            let items = if floating_ids.contains(&pane) {
+            let items = if layered(pane) {
                 floating_extras.entry(pane).or_default()
             } else {
                 &mut items
@@ -1569,7 +1692,7 @@ impl<B: Backend> App<B> {
                     looks.bars,
                 )
                 .map(faded(dim));
-                if floating_ids.contains(&pane) {
+                if layered(pane) {
                     let marks: Vec<Shape> = marks.collect();
                     if !marks.is_empty() {
                         floating_extras
@@ -1679,7 +1802,7 @@ impl<B: Backend> App<B> {
                 over.push(faded(dim)(band(below, thickness, line, false)));
             }
             pinned.push(Item::Shapes(over));
-            if floating_ids.contains(&pane) {
+            if layered(pane) {
                 floating_extras
                     .entry(pane)
                     .or_default()
@@ -1690,15 +1813,34 @@ impl<B: Backend> App<B> {
         }
         // The dividers between the panes, under the slots' views, of a tab
         // that shows no cards.
-        if let Some(line) = tokens.get("pane.divider").filter(|_| cards.is_empty()) {
-            items.extend(state.dividers.iter().map(|divider| Item::Rect {
-                rect: divider.line,
-                color: line,
-            }));
+        // While panes slide, the lines along the rooms of those at rest,
+        // as each that slides takes its own with it.
+        let divider = tokens.get("pane.divider").filter(|_| cards.is_empty());
+        let thickness = (DIVIDER * size.scale).round() as u32;
+        if let Some(line) = divider {
+            if sliding.is_empty() {
+                items.extend(state.dividers.iter().map(|divider| Item::Rect {
+                    rect: divider.line,
+                    color: line,
+                }));
+            } else {
+                let rest = tiles.iter().filter(|(pane, _)| !slides(*pane));
+                items.extend(
+                    rest.flat_map(|&(_, tile)| lines_along(tile, splits_room, thickness))
+                        .map(|rect| Item::Rect { rect, color: line }),
+                );
+            }
         }
         // The panes' scroll bars, over their cells and under the slots'
-        // views.
-        let bar_shapes = super::scrollbars::shapes(&state.bars, tokens, size.scale);
+        // views, a pane's that slides with it.
+        let bar_shapes: Vec<Shape> = state
+            .bars
+            .iter()
+            .filter(|bar| !slides(bar.pane))
+            .flat_map(|bar| {
+                super::scrollbars::shapes(std::slice::from_ref(bar), tokens, size.scale)
+            })
+            .collect();
         if !bar_shapes.is_empty() {
             items.push(Item::Shapes(bar_shapes));
         }
@@ -1709,7 +1851,7 @@ impl<B: Backend> App<B> {
             };
             rooms
                 .iter()
-                .filter(|(pane, _)| floating_ids.contains(pane) == floating)
+                .filter(|(pane, _)| floating_ids.contains(pane) == floating && !slides(*pane))
                 .flat_map(|&(_, room)| ring(room, width))
                 .map(|rect| Item::Rect { rect, color })
                 .collect()
@@ -1728,11 +1870,14 @@ impl<B: Backend> App<B> {
             if let (Some(half), Some(color)) = (lit, tokens.get("pane.drop")) {
                 card_edges.push(Item::Rect { rect: half, color });
             }
-            card_edges.push(lokyr_ui_core::cards::edges(&cards, card_look, size.scale));
+            if !resting.is_empty() {
+                card_edges.push(lokyr_ui_core::cards::edges(&resting, card_look, size.scale));
+            }
             let along = |rooms: &[(PaneId, Rect)], color: Option<Color>| {
                 let color = color?;
                 let shapes: Vec<Shape> = card_rooms
                     .iter()
+                    .filter(|(pane, _)| !slides(*pane))
                     .filter(|(pane, _)| rooms.iter().any(|(of, _)| of == pane))
                     .map(|&(_, room)| {
                         lokyr_ui_core::cards::border(room, width as f32, color, size.scale)
@@ -2004,9 +2149,13 @@ impl<B: Backend> App<B> {
             Target::Node { panel, node } => Some((panel, node)),
             Target::Pane => None,
         };
-        // The views of the panes of the splits under the floating panes,
-        // as a header's pill or a find bar; the others over them.
+        // The views of the panes of the splits, as a header's pill or a
+        // find bar, under the floating panes where the tab shows some; the
+        // others over them. One of a pane that slides draws with it.
         let floating = &state.floating_rooms;
+        let of_splits = |pane: Option<PaneId>| {
+            pane.is_some_and(|pane| floating.iter().all(|&(of, _)| of != pane))
+        };
         let mut under = chrome::paint(
             &state.chrome,
             font,
@@ -2014,7 +2163,7 @@ impl<B: Backend> App<B> {
             room,
             (chrome_dark, focused_node, now),
             (&self.pictures, &self.previews),
-            |view| view.under_floating(floating),
+            |view| of_splits(view.pane()) && !view.pane().is_some_and(slides),
         );
         let mut painted = chrome::paint(
             &state.chrome,
@@ -2023,10 +2172,11 @@ impl<B: Backend> App<B> {
             room,
             (chrome_dark, focused_node, now),
             (&self.pictures, &self.previews),
-            // A pane that animates shows without its views, as a find bar,
-            // until it is in its place, as they draw over it whole.
+            // A floating pane that animates shows without its views, as a
+            // find bar, until it is in its place, as they draw over it
+            // whole.
             |view| {
-                !view.under_floating(floating)
+                !of_splits(view.pane())
                     && !view
                         .pane()
                         .is_some_and(|pane| state.pane_motions.moves(pane))
@@ -2035,42 +2185,140 @@ impl<B: Backend> App<B> {
         // Under an opaque titlebar, the chrome in its band goes over it, of
         // its colors' own opacity, rather than knocking it out to the
         // window's.
-        if opaque_bar && let Some(Item::Rect { rect: band, .. }) = bar_item(size, background, past)
-        {
+        let opaque_band = match bar_item(size, background, past) {
+            Some(Item::Rect { rect: band, .. }) if opaque_bar => Some(band),
+            _ => None,
+        };
+        if let Some(band) = opaque_band {
             over_opaque(&mut under, band, opacity);
             over_opaque(&mut painted, band, opacity);
         }
-        // The room of a pane that goes to it in the splits is empty until
-        // the pane is there: its card's box, or its background, over what
-        // the pane draws.
-        let covers: Vec<Shape> = state
-            .pane_motions
-            .landing()
-            .filter_map(|(pane, room)| {
-                let cover = match cards.iter().find(|card| card.room == room) {
-                    Some(card) => Shape {
-                        radius: lokyr_ui_core::cards::radius(size.scale),
-                        knockout: card_look.knockout,
-                        ..Shape::filled(room, card.fill)
-                    },
-                    None => {
-                        let fill = cells::background(self.workspace.pane(pane)?.snapshot());
-                        Shape {
-                            knockout: opacity < 1.0,
-                            ..Shape::filled(room, fill.with_alpha(fill.alpha * opacity))
-                        }
+        // The panes of the splits that go, each as its picture, under
+        // those that slide: each of these its box, of its room as it is
+        // now, a card's or of its background, which takes the place of
+        // what is under it; what it holds, of its own size, cut where its
+        // room ends, its scroll bar, its rings and its views; its card's
+        // edges; all of it faded and small as it comes; then the dividers'
+        // lines along its room. One whose room is empty until it is
+        // there, its box alone.
+        let mut strata: Vec<Item> = Vec::new();
+        state.pane_motions.closed(&mut strata, motion_now);
+        for slide in &sliding {
+            let at = strata.len();
+            let card = carded.iter().find(|(pane, _)| *pane == slide.pane);
+            let card = card.map(|&(_, card)| card);
+            match card {
+                Some(card) => {
+                    strata.push(lokyr_ui_core::cards::boxes(&[card], card_look, size.scale));
+                }
+                None => {
+                    let Some(shown) = self.workspace.pane(slide.pane) else {
+                        continue;
+                    };
+                    let fill = cells::background(shown.snapshot());
+                    strata.push(Item::Shapes(vec![Shape {
+                        knockout: opacity < 1.0,
+                        ..Shape::filled(slide.tile, fill.with_alpha(fill.alpha * opacity))
+                    }]));
+                }
+            }
+            let rings = [
+                (&broadcasting, "broadcast.ring"),
+                (&waiting, "progress.paused"),
+            ];
+            let ringed = rings.into_iter().filter_map(|(rooms, token)| {
+                let found = rooms.iter().find(|&&(pane, _)| pane == slide.pane);
+                Some((found?.1, tokens.get(token)?))
+            });
+            if !slide.empty {
+                strata.push(Item::PushClip(slide.tile));
+                if let Some(at) = floating_drawn
+                    .iter()
+                    .position(|(pane, ..)| *pane == slide.pane)
+                {
+                    let (_, drawn, over) = floating_drawn.swap_remove(at);
+                    strata.extend(drawn);
+                    strata.extend(floating_extras.remove(&slide.pane).unwrap_or_default());
+                    strata.extend(over);
+                }
+                let bar: Vec<Shape> = state
+                    .bars
+                    .iter()
+                    .filter(|bar| bar.pane == slide.pane)
+                    .flat_map(|bar| {
+                        super::scrollbars::shapes(std::slice::from_ref(bar), tokens, size.scale)
+                    })
+                    .collect();
+                if !bar.is_empty() {
+                    strata.push(Item::Shapes(bar));
+                }
+                if card.is_none() {
+                    strata.extend(ringed.clone().flat_map(|(grid, color)| {
+                        ring(grid, width)
+                            .into_iter()
+                            .map(move |rect| Item::Rect { rect, color })
+                    }));
+                }
+                let mut views = chrome::paint(
+                    &state.chrome,
+                    font,
+                    tokens,
+                    room,
+                    (chrome_dark, focused_node, now),
+                    (&self.pictures, &self.previews),
+                    |view| view.pane() == Some(slide.pane),
+                );
+                if let Some(band) = opaque_band {
+                    over_opaque(&mut views, band, opacity);
+                }
+                strata.extend(views);
+                strata.push(Item::PopClip);
+            }
+            if let Some(card) = card {
+                strata.push(lokyr_ui_core::cards::edges(&[card], card_look, size.scale));
+                if !slide.empty {
+                    let along: Vec<Shape> = ringed
+                        .map(|(_, color)| {
+                            lokyr_ui_core::cards::border(
+                                slide.tile,
+                                width as f32,
+                                color,
+                                size.scale,
+                            )
+                        })
+                        .collect();
+                    if !along.is_empty() {
+                        strata.push(Item::Shapes(along));
                     }
-                };
-                Some(cover)
-            })
-            .collect();
-        let covers = (!covers.is_empty()).then_some(Item::Shapes(covers));
+                }
+            }
+            if let Some(group) = slide.shows.frame(shadow) {
+                strata.insert(at, group);
+                strata.push(Item::PopGroup);
+            }
+            if let Some(line) = divider {
+                strata.extend(
+                    lines_along(slide.tile, splits_room, thickness)
+                        .map(|rect| Item::Rect { rect, color: line }),
+                );
+            }
+        }
+        // The views of the splits' panes at rest under the floating panes,
+        // with their cards' edges; of a tab of none, after the splits'
+        // other drawings, where the surface keeps them for a pane's going.
+        let over_splits = if floating.is_empty() {
+            std::mem::take(&mut under)
+        } else {
+            Vec::new()
+        };
         let before = items.len();
         items.splice(
             floating_at..floating_at,
-            covers.into_iter().chain(under).chain(card_edges),
+            under.into_iter().chain(card_edges).chain(strata),
         );
         let moved = items.len() - before;
+        // Where the splits' drawings end.
+        let splits = floating_at + moved;
         for run in &mut floating_runs {
             run.items = run.items.start + moved..run.items.end + moved;
             run.held += moved;
@@ -2083,6 +2331,8 @@ impl<B: Backend> App<B> {
                 ..Shape::filled(chrome::rect_of(band), fill)
             }]));
         }
+        let split_views = items.len()..items.len() + over_splits.len();
+        items.extend(over_splits);
         items.extend(painted);
         // The hand over its close, the arrow over the rest of the bar,
         // which the platform shows without the app.
@@ -2387,6 +2637,8 @@ impl<B: Backend> App<B> {
                     items: list.items,
                     frame: list.frame,
                     floating: floating_runs,
+                    splits,
+                    views: split_views,
                 });
                 Some(drawing.renderer.drawable_wait())
             }
@@ -2626,6 +2878,58 @@ impl Gap {
             Direction::Vertical => (self.padding.1, self.padding.0),
         }
     }
+}
+
+/// A pane of the splits that draws apart from the others, over them, as
+/// it slides.
+struct Sliding {
+    pane: PaneId,
+    /// Its room as it is now, with its padding and its scroll bar's room.
+    tile: Rect,
+    /// How it shows.
+    shows: Transform,
+    /// Whether its room is empty until the pane is there, as of one on
+    /// its way from its box.
+    empty: bool,
+}
+
+/// The dividers' lines along `tile`, a pane's room with its padding and
+/// its scroll bar's room, while the panes of the splits slide: `line`
+/// pixels wide, past its right edge and past its bottom one, where it
+/// ends short of `within`, the room of them all, and as far past its
+/// corners as wide, where the lines of the rooms beside it meet them.
+pub(super) fn lines_along(
+    tile: Rect,
+    within: Option<Rect>,
+    line: u32,
+) -> impl Iterator<Item = Rect> {
+    let right = |room: Rect| i64::from(room.x) + i64::from(room.width);
+    let bottom = |room: Rect| i64::from(room.y) + i64::from(room.height);
+    let wide = i64::from(line);
+    // A line from a corner to another, within the room of them all.
+    let cut = move |(left, top): (i64, i64), (far, low): (i64, i64)| {
+        let within = within?;
+        let (left, top) = (left.max(within.x.into()), top.max(within.y.into()));
+        let (far, low) = (far.min(right(within)), low.min(bottom(within)));
+        Some(Rect {
+            x: i32::try_from(left).ok()?,
+            y: i32::try_from(top).ok()?,
+            width: u32::try_from(far - left).ok().filter(|&width| width > 0)?,
+            height: u32::try_from(low - top).ok().filter(|&height| height > 0)?,
+        })
+    };
+    let (x, y) = (i64::from(tile.x), i64::from(tile.y));
+    // None past an edge at which the room of them all ends, which cuts it
+    // to nothing.
+    let across = cut(
+        (right(tile), y - wide),
+        (right(tile) + wide, bottom(tile) + wide),
+    );
+    let down = cut(
+        (x - wide, bottom(tile)),
+        (right(tile) + wide, bottom(tile) + wide),
+    );
+    across.into_iter().chain(down)
 }
 
 /// `room` less `by` pixels on each side.
@@ -3233,6 +3537,8 @@ impl<B: Backend> App<B> {
                     items: list.items,
                     frame: list.frame,
                     floating: Vec::new(),
+                    splits: 0,
+                    views: 0..0,
                 });
             }
             Ok(false) => {}

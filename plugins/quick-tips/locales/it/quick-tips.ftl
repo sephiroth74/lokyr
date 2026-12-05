@@ -68,7 +68,7 @@ tip-floating = Premi { $keys } per un pannello che fluttua sopra il tab, per ese
 tip-popup = Associa un tasto a `pane.popup` con un comando, per esempio lazygit, per eseguirlo in un popup sopra il tab che si chiude quando il comando finisce.
 tip-broadcast = Premi { $keys } per scrivere in tutti i pannelli del tab insieme, o { $also } per tutti quelli della finestra, per esempio lo stesso comando su più server; un anello rosso segna ogni pannello, e gli stessi tasti la fermano.
 tip-smooth-scroll = Imposta smooth-scroll = true in [window] nella config, e il trackpad scorre il testo a pixel, continuando a scivolare quando alzi le dita; anche lo scatto della rotella del mouse scivola.
-tip-animations = I pannelli flottanti e i popup entrano ed escono in dissolvenza. Imposta animations = false in [window] nella config, e compaiono e scompaiono subito, come allora la barra dei tab, la barra di ricerca e gli avvisi.
+tip-animations = I pannelli degli split scorrono al loro posto, e i pannelli flottanti e i popup entrano ed escono in dissolvenza. Imposta animations = false in [window] nella config, e compaiono e scompaiono subito, come allora la barra dei tab, la barra di ricerca e gli avvisi.
 tip-cursor-guide = Premi { $keys }, o Vista › Mostra la guida del cursore, per una banda sulla riga del cursore che mostra dov'è.
 tip-transparency = Premi { $keys }, o Vista › Usa la trasparenza, per mostrare opaca una finestra traslucida mentre leggi, e di nuovo per vederci attraverso; la config resta com'è.
 tip-sleip = I plugin vengono dal registro: `sleip search` li elenca, e `sleip add` ne installa uno.
