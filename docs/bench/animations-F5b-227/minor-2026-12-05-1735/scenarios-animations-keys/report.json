@@ -1,0 +1,966 @@
+{
+  "session": "scenarios-animations-keys",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796490202,
+    1796491183
+  ],
+  "runs": {
+    "done": 16,
+    "failed": 0,
+    "skipped": 0
+  },
+  "stopped": null,
+  "terminals": [
+    {
+      "name": "lokyr-b-animations-beside-off",
+      "version": "1.7.1 (202612051524)"
+    },
+    {
+      "name": "lokyr-b-animations-beside-on",
+      "version": "1.7.1 (202612051524)"
+    }
+  ],
+  "ab": {
+    "a": "lokyr-b-animations-beside-off",
+    "b": "lokyr-b-animations-beside-on"
+  },
+  "groups": [
+    {
+      "tool": "latency",
+      "metric": "latency_ms",
+      "unit": "ms",
+      "title": "A key to its echo",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 70,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 100,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 37,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-b-animations-beside-off",
+          "summary": {
+            "count": 800,
+            "min": 5.31275,
+            "median": 20.793042,
+            "p95": 42.633420849999986,
+            "p99": 49.9986515,
+            "max": 59.251041,
+            "mean": 21.765301463749974,
+            "stddev": 9.83484228826863,
+            "median_interval": [
+              18.850624500000002,
+              22.009459399999997
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 16.981896
+            },
+            {
+              "cycle": 2,
+              "median": 16.191229
+            },
+            {
+              "cycle": 3,
+              "median": 22.7999795
+            },
+            {
+              "cycle": 4,
+              "median": 21.446896000000002
+            },
+            {
+              "cycle": 5,
+              "median": 21.893833
+            },
+            {
+              "cycle": 6,
+              "median": 21.1397085
+            },
+            {
+              "cycle": 7,
+              "median": 20.7135
+            },
+            {
+              "cycle": 8,
+              "median": 22.015186999999997
+            }
+          ],
+          "runs": 8
+        },
+        {
+          "terminal": "lokyr-b-animations-beside-on",
+          "summary": {
+            "count": 800,
+            "min": 5.658166,
+            "median": 24.041687500000002,
+            "p95": 43.1607625,
+            "p99": 53.754696579999994,
+            "max": 64.852541,
+            "mean": 25.28768403250002,
+            "stddev": 9.78510848605374,
+            "median_interval": [
+              22.05725,
+              26.243707649999997
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 20.7770205
+            },
+            {
+              "cycle": 2,
+              "median": 18.6659375
+            },
+            {
+              "cycle": 3,
+              "median": 26.848625
+            },
+            {
+              "cycle": 4,
+              "median": 24.936687499999998
+            },
+            {
+              "cycle": 5,
+              "median": 24.782062500000002
+            },
+            {
+              "cycle": 6,
+              "median": 26.8393545
+            },
+            {
+              "cycle": 7,
+              "median": 25.435520500000003
+            },
+            {
+              "cycle": 8,
+              "median": 25.6202295
+            }
+          ],
+          "runs": 8
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 20.793042,
+        "b": 24.041687500000002,
+        "change": 3.248645500000002,
+        "percent": 15.623714413696668,
+        "interval": [
+          0.8770574875000013,
+          6.245125787499999
+        ],
+        "verdict": "worse"
+      }
+    },
+    {
+      "tool": "latency",
+      "metric": "missed_keys",
+      "unit": "keys",
+      "title": "Keys of no echo seen",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 70,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 100,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 37,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-b-animations-beside-off",
+          "summary": {
+            "count": 8,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            },
+            {
+              "cycle": 3,
+              "median": 0.0
+            },
+            {
+              "cycle": 4,
+              "median": 0.0
+            },
+            {
+              "cycle": 5,
+              "median": 0.0
+            },
+            {
+              "cycle": 6,
+              "median": 0.0
+            },
+            {
+              "cycle": 7,
+              "median": 0.0
+            },
+            {
+              "cycle": 8,
+              "median": 0.0
+            }
+          ],
+          "runs": 8
+        },
+        {
+          "terminal": "lokyr-b-animations-beside-on",
+          "summary": {
+            "count": 8,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            },
+            {
+              "cycle": 3,
+              "median": 0.0
+            },
+            {
+              "cycle": 4,
+              "median": 0.0
+            },
+            {
+              "cycle": 5,
+              "median": 0.0
+            },
+            {
+              "cycle": 6,
+              "median": 0.0
+            },
+            {
+              "cycle": 7,
+              "median": 0.0
+            },
+            {
+              "cycle": 8,
+              "median": 0.0
+            }
+          ],
+          "runs": 8
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.0,
+        "b": 0.0,
+        "change": 0.0,
+        "percent": null,
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "verdict": "within-noise"
+      }
+    }
+  ],
+  "budgets": [
+    {
+      "metric": "latency_ms",
+      "stat": "median",
+      "at-most": 33.3
+    },
+    {
+      "metric": "latency_ms",
+      "stat": "p99",
+      "at-most": 75.0
+    }
+  ],
+  "judgements": [
+    {
+      "budget": 1,
+      "metric": "latency_ms",
+      "stat": "median",
+      "group": 0,
+      "terminal": "lokyr-b-animations-beside-off",
+      "limit": "≤ 33.3 ms",
+      "value": 20.793042,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 1,
+      "metric": "latency_ms",
+      "stat": "median",
+      "group": 0,
+      "terminal": "lokyr-b-animations-beside-on",
+      "limit": "≤ 33.3 ms",
+      "value": 24.041687500000002,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 2,
+      "metric": "latency_ms",
+      "stat": "p99",
+      "group": 0,
+      "terminal": "lokyr-b-animations-beside-off",
+      "limit": "≤ 75 ms",
+      "value": 49.9986515,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 2,
+      "metric": "latency_ms",
+      "stat": "p99",
+      "group": 0,
+      "terminal": "lokyr-b-animations-beside-on",
+      "limit": "≤ 75 ms",
+      "value": 53.754696579999994,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    }
+  ],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490202,
+      "seconds": 31.448966875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.77197265625,
+        "after": 1.7880859375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 28.0
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 23.2
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 17.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490236,
+      "seconds": 31.350096166,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.8046875,
+        "after": 1.96923828125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 64.3
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 39.1
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 17.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490269,
+      "seconds": 31.270771334,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.96923828125,
+        "after": 4.93798828125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 42.5
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 24.4
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490303,
+      "seconds": 31.39806,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 4.93798828125,
+        "after": 3.55712890625,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 106.3
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.6
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c3-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 3,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490785,
+      "seconds": 31.231428709,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.203125,
+        "after": 2.04443359375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 45.8
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 24.6
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 18.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c3-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 3,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490818,
+      "seconds": 31.288307667,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.04443359375,
+        "after": 3.7861328125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 52.6
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 21.2
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 20.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c4-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 4,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490852,
+      "seconds": 31.219247625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.7861328125,
+        "after": 3.66943359375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 41.8
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.4
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 21.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c4-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 4,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490885,
+      "seconds": 31.269651042,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.45556640625,
+        "after": 2.86181640625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 38.5
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 24.9
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 14.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c5-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 5,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490918,
+      "seconds": 31.240847584,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.86181640625,
+        "after": 2.70947265625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 49.3
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 17.5
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 15.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c5-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 5,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490952,
+      "seconds": 31.28457275,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.572265625,
+        "after": 3.15869140625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 50.2
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 18.1
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 14.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 6,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796490985,
+      "seconds": 31.284828958,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.15869140625,
+        "after": 2.97314453125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 52.2
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 14.9
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 12.4
+          }
+        ]
+      }
+    },
+    {
+      "id": "c6-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 6,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796491018,
+      "seconds": 31.386224833,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.97314453125,
+        "after": 2.83251953125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 46.9
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 19.5
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 15.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c7-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 7,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796491052,
+      "seconds": 31.114777917,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.806640625,
+        "after": 3.0830078125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 42.6
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 41.7
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 23.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c7-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 7,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796491085,
+      "seconds": 31.279967916,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.0830078125,
+        "after": 3.4833984375,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 77.4
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 43.6
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 19.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c8-r1-latency-lokyr-b-animations-beside-on",
+      "cycle": 8,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-on",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796491118,
+      "seconds": 31.207917458,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.4833984375,
+        "after": 3.78173828125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 50.9
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 18.4
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 14.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c8-r1-latency-lokyr-b-animations-beside-off",
+      "cycle": 8,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b-animations-beside-off",
+      "args": [
+        "--keys",
+        "100",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796491151,
+      "seconds": 31.490816166,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 3.478515625,
+        "after": 3.3515625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 46.0
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 22.6
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 18.7
+          }
+        ]
+      }
+    }
+  ]
+}

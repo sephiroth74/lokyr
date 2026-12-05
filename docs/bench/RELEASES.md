@@ -290,6 +290,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 5 December 2026 | [What the panes' animations cost](animations-F5b-227.md) |
 | 4 December 2026 | [1.7.1's startup of its notarized DMG](startup-F5b-192.md) |
 | 4 December 2026 | [1.7.1 against 1.7.0](ab-F5b-191.md) |
 | 2 December 2026 | [1.7.0's startup of its notarized DMG](startup-F5b-125.md) |
