@@ -37,6 +37,10 @@ criterion.workspace = true
 proptest.workspace = true
 vte.workspace = true
 
+# The examples that run a program in a PTY, `run` and `snapshot`.
+[target.'cfg(unix)'.dev-dependencies]
+pty-process.workspace = true
+
 [[bench]]
 name = "throughput"
 harness = false

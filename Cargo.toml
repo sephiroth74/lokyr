@@ -38,6 +38,9 @@ libc = "0.2.190"
 miniz_oxide = "0.9.1"
 # Sleip's `dev`, which ends as the user interrupts it, its lockfile's entry taken back.
 signal-hook = "0.4.5"
+# A program in a PTY, for the VT core's examples that run one, of no unsafe
+# code of theirs.
+pty-process = "0.5.4"
 # Sleip's resolver, PubGrub, whose readable conflicts it tells.
 pubgrub = "0.4.0"
 # Literal search over the grid's text.
