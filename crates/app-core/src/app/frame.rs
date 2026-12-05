@@ -1759,7 +1759,104 @@ impl<B: Backend> App<B> {
         // The panes that go show still, each as its picture: those under
         // every pane that shows first, the others after the pane that each
         // showed over.
-        state.pane_motions.leave(None, &mut items, motion_now);
+        // A floating pane's frame of `room`, a card's or not, its close
+        // button as the pointer has it: under what the pane draws. Nothing
+        // of a pane that is no more.
+        let mut floating_frame = |items: &mut Vec<Item>,
+                                  floating: PaneId,
+                                  room: &lokyr_ui_core::floating::Room,
+                                  (card, close): (bool, lokyr_ui_core::floating::Close)|
+         -> bool {
+            let Some(shown) = self.workspace.pane(floating) else {
+                return false;
+            };
+            let fill = shown.snapshot().colors().background;
+            if card {
+                // A card that floats, of a card's header of its program's
+                // icon, its title and its folder, of the label that the
+                // workspace kept, of no look at the processes a frame.
+                let label = shown.kept_label();
+                let icon = self.plugins.program_icon(
+                    label.program.as_deref(),
+                    shown.agent().map(lokyr_kernel::workspace::Agent::name),
+                );
+                // Of what the program told, of no character that hides or
+                // moves the text around it.
+                let cleaned =
+                    |text: &str| lokyr_kernel::plugins::text::cleaned(text, HEADER_TEXT, false);
+                let title = label
+                    .title
+                    .as_deref()
+                    .filter(|title| !title.trim().is_empty())
+                    .or(label.program.as_deref())
+                    .map_or_default(cleaned);
+                let title = opened_by(shown, title);
+                let folder = label
+                    .folder
+                    .as_deref()
+                    .map(|folder| cleaned(&lokyr_kernel::plugins::host::short_folder(folder)));
+                let header = lokyr_ui_core::floating::Header {
+                    icon: &icon,
+                    title: &title,
+                    folder: folder.as_deref(),
+                };
+                let secondary = tokens.get("text.secondary").unwrap_or(Color::CLEAR);
+                let look = lokyr_ui_core::floating::CardLook {
+                    fill: Color::from_rgb8(fill.r, fill.g, fill.b),
+                    cards: card_look,
+                    shadow: tokens.get("shadow"),
+                    title: if floating == active {
+                        tokens.get("text").unwrap_or(Color::CLEAR)
+                    } else {
+                        secondary
+                    },
+                    secondary,
+                    close_lit: tokens.get("text").unwrap_or(Color::CLEAR),
+                    close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
+                    close_pressed: tokens.get("button.pressed.bg").unwrap_or(Color::CLEAR),
+                };
+                items.extend(lokyr_ui_core::floating::card_frame(
+                    room,
+                    header,
+                    look,
+                    font,
+                    (size.scale, floating == active),
+                    (close, chrome_dark),
+                ));
+                return true;
+            }
+            let look = lokyr_ui_core::floating::Look {
+                fill: Color::from_rgb8(fill.r, fill.g, fill.b),
+                border: tokens.get("panel.border").unwrap_or(Color::CLEAR),
+                separator: tokens.get("separator").unwrap_or(Color::CLEAR),
+                shadow: tokens.get("shadow"),
+                title: tokens
+                    .get(if floating == active {
+                        "text"
+                    } else {
+                        "text.secondary"
+                    })
+                    .unwrap_or(Color::CLEAR),
+                close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
+                close_lit: tokens.get("text").unwrap_or(Color::CLEAR),
+                close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
+                close_pressed: tokens.get("button.pressed.bg").unwrap_or(Color::CLEAR),
+            };
+            let title = plain_header_title(shown);
+            let glyph = |text: &cells::CellText<'_>| weighed(font, text);
+            items.extend(lokyr_ui_core::floating::frame(
+                room, &title, look, &cell, size.scale, close, glyph,
+            ));
+            true
+        };
+        // The frame of a pane that goes to its room in the splits, which
+        // the pointer has not.
+        let at_rest = lokyr_ui_core::floating::Close::Rest;
+        state
+            .pane_motions
+            .leave(None, &mut items, motion_now, |items, pane, room, card| {
+                floating_frame(items, pane, room, (card, at_rest))
+            });
         for &(floating, room) in &state.floating_rooms {
             'drawn: {
                 let Some(at) = floating_drawn
@@ -1768,15 +1865,8 @@ impl<B: Backend> App<B> {
                 else {
                     break 'drawn;
                 };
-                // Where its drawings start, a group of its transform while it
-                // animates.
-                let group_at = items.len();
                 let (_, drawn, over) = floating_drawn.swap_remove(at);
                 let extras = floating_extras.remove(&floating).unwrap_or_default();
-                let Some(shown) = self.workspace.pane(floating) else {
-                    break 'drawn;
-                };
-                let fill = shown.snapshot().colors().background;
                 // Its close button as the pointer has it: pressed while its
                 // button is held over it, as it was pressed there.
                 let pointed = state.floating_close_hover == Some(floating);
@@ -1787,61 +1877,43 @@ impl<B: Backend> App<B> {
                     None if pointed => lokyr_ui_core::floating::Close::Hovered,
                     _ => lokyr_ui_core::floating::Close::Rest,
                 };
+                // A pane whose box takes another room on its way shows its
+                // frame of that room, and what it holds of its own size.
+                let fills = state
+                    .pane_motions
+                    .transform(floating, motion_now)
+                    .filter(|shows| shows.fills);
+                let framed = fills.map_or(room, |shows| room.sized(shows.room));
+                // Where its drawings start, a group of its transform while it
+                // animates.
+                let group_at = items.len();
+                if !floating_frame(&mut items, floating, &framed, (floating_as_cards, close)) {
+                    break 'drawn;
+                }
+                if let Some(shows) = fills {
+                    // Its frame as drawn, or faded and small; then what it
+                    // holds, from the box's corner, cut where the box ends.
+                    // Its drawings are not as at rest: the surface keeps
+                    // none of them for its going, and its rings show once
+                    // it is in its place.
+                    if let Some(group) = shows.frame(shadow) {
+                        items.insert(group_at, group);
+                        items.push(Item::PopGroup);
+                    }
+                    if let Some(group) = shows.held(room.held(), room.outer, room.inset()) {
+                        items.push(group);
+                        items.extend(drawn);
+                        items.extend(extras);
+                        items.extend(over);
+                        items.push(Item::PopGroup);
+                    }
+                    break 'drawn;
+                }
+                let held_at = items.len();
+                items.extend(drawn);
+                items.extend(extras);
+                items.extend(over);
                 if floating_as_cards {
-                    // A card that floats, of a card's header of its program's
-                    // icon, its title and its folder, of the label that the
-                    // workspace kept, of no look at the processes a frame.
-                    let label = shown.kept_label();
-                    let icon = self.plugins.program_icon(
-                        label.program.as_deref(),
-                        shown.agent().map(lokyr_kernel::workspace::Agent::name),
-                    );
-                    // Of what the program told, of no character that hides or
-                    // moves the text around it.
-                    let cleaned =
-                        |text: &str| lokyr_kernel::plugins::text::cleaned(text, HEADER_TEXT, false);
-                    let title = label
-                        .title
-                        .as_deref()
-                        .filter(|title| !title.trim().is_empty())
-                        .or(label.program.as_deref())
-                        .map_or_default(cleaned);
-                    let title = opened_by(shown, title);
-                    let folder = label
-                        .folder
-                        .as_deref()
-                        .map(|folder| cleaned(&lokyr_kernel::plugins::host::short_folder(folder)));
-                    let header = lokyr_ui_core::floating::Header {
-                        icon: &icon,
-                        title: &title,
-                        folder: folder.as_deref(),
-                    };
-                    let secondary = tokens.get("text.secondary").unwrap_or(Color::CLEAR);
-                    let look = lokyr_ui_core::floating::CardLook {
-                        fill: Color::from_rgb8(fill.r, fill.g, fill.b),
-                        cards: card_look,
-                        shadow: tokens.get("shadow"),
-                        title: if floating == active {
-                            tokens.get("text").unwrap_or(Color::CLEAR)
-                        } else {
-                            secondary
-                        },
-                        secondary,
-                        close_lit: tokens.get("text").unwrap_or(Color::CLEAR),
-                        close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
-                        close_pressed: tokens.get("button.pressed.bg").unwrap_or(Color::CLEAR),
-                    };
-                    items.extend(lokyr_ui_core::floating::card_frame(
-                        &room,
-                        header,
-                        look,
-                        font,
-                        (size.scale, floating == active),
-                        (close, chrome_dark),
-                    ));
-                    items.extend(drawn);
-                    items.extend(extras);
-                    items.extend(over);
                     // Its rings along its rounded edges, as a card's.
                     for (rooms, token) in [
                         (&broadcasting, "broadcast.ring"),
@@ -1858,66 +1930,36 @@ impl<B: Backend> App<B> {
                             )]));
                         }
                     }
-                    floating_runs.push(pane_motion::Run {
-                        pane: floating,
-                        room: room.outer,
-                        items: state.pane_motions.wrap(
-                            &mut items,
-                            group_at,
-                            (floating, room.outer),
-                            shadow,
-                            motion_now,
-                        ),
-                    });
-                    break 'drawn;
+                } else {
+                    let own = [(floating, room.grid)];
+                    if broadcasting.iter().any(|&(pane, _)| pane == floating) {
+                        items.extend(rings(&own, true, tokens.get("broadcast.ring")));
+                    }
+                    if waiting.iter().any(|&(pane, _)| pane == floating) {
+                        items.extend(rings(&own, true, tokens.get("progress.paused")));
+                    }
                 }
-                let look = lokyr_ui_core::floating::Look {
-                    fill: Color::from_rgb8(fill.r, fill.g, fill.b),
-                    border: tokens.get("panel.border").unwrap_or(Color::CLEAR),
-                    separator: tokens.get("separator").unwrap_or(Color::CLEAR),
-                    shadow: tokens.get("shadow"),
-                    title: tokens
-                        .get(if floating == active {
-                            "text"
-                        } else {
-                            "text.secondary"
-                        })
-                        .unwrap_or(Color::CLEAR),
-                    close: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
-                    close_lit: tokens.get("text").unwrap_or(Color::CLEAR),
-                    close_hover: tokens.get("button.hover.bg").unwrap_or(Color::CLEAR),
-                    close_pressed: tokens.get("button.pressed.bg").unwrap_or(Color::CLEAR),
-                };
-                let title = plain_header_title(shown);
-                let glyph = |text: &cells::CellText<'_>| weighed(font, text);
-                items.extend(lokyr_ui_core::floating::frame(
-                    &room, &title, look, &cell, size.scale, close, glyph,
-                ));
-                items.extend(drawn);
-                items.extend(extras);
-                items.extend(over);
-                let own = [(floating, room.grid)];
-                if broadcasting.iter().any(|&(pane, _)| pane == floating) {
-                    items.extend(rings(&own, true, tokens.get("broadcast.ring")));
-                }
-                if waiting.iter().any(|&(pane, _)| pane == floating) {
-                    items.extend(rings(&own, true, tokens.get("progress.paused")));
-                }
+                let run = state.pane_motions.wrap(
+                    &mut items,
+                    group_at,
+                    (floating, room.outer),
+                    shadow,
+                    motion_now,
+                );
                 floating_runs.push(pane_motion::Run {
                     pane: floating,
-                    room: room.outer,
-                    items: state.pane_motions.wrap(
-                        &mut items,
-                        group_at,
-                        (floating, room.outer),
-                        shadow,
-                        motion_now,
-                    ),
+                    room,
+                    card: floating_as_cards,
+                    held: held_at + (run.start - group_at),
+                    items: run,
                 });
             }
-            state
-                .pane_motions
-                .leave(Some(floating), &mut items, motion_now);
+            state.pane_motions.leave(
+                Some(floating),
+                &mut items,
+                motion_now,
+                |items, pane, room, card| floating_frame(items, pane, room, (card, at_rest)),
+            );
         }
         // The half of a pane that a tab dragged over it lights up, of a tab
         // of no cards.
@@ -2031,6 +2073,7 @@ impl<B: Backend> App<B> {
         let moved = items.len() - before;
         for run in &mut floating_runs {
             run.items = run.items.start + moved..run.items.end + moved;
+            run.held += moved;
         }
         // The status bar's band across the window, under its plugins' views,
         // while one fills it.

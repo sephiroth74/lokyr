@@ -371,6 +371,13 @@ fn kept_of(app: &App, drawings: &[Item], outer: Rect, margin: u32) -> Item {
         width: outer.width + 2 * margin,
         height: outer.height + 2 * margin,
     };
+    picture_of(app, drawings, rect)
+}
+
+/// The picture that the renderer made of `drawings` alone, of what they
+/// draw in `rect`, at the picture's corner, over nothing. As the window's
+/// frames draw it: over that rectangle.
+fn picture_of(app: &App, drawings: &[Item], rect: Rect) -> Item {
     let mut items = vec![Item::PushGroup {
         from: rect,
         to: Rect { x: 0, y: 0, ..rect },
@@ -391,6 +398,63 @@ fn kept_of(app: &App, drawings: &[Item], outer: Rect, margin: u32) -> Item {
         panic!("{found:?} of {} made", made(app).len());
     };
     Item::Picture { rect, picture }
+}
+
+/// The room of the floating pane `pane` of `window`, as its last frame
+/// laid it out: its box and its parts.
+fn room_of(app: &App, window: WindowId, pane: PaneId) -> lokyr_ui_core::floating::Room {
+    let rooms = &app.windows[&window].floating_rooms;
+    rooms.iter().find(|(of, _)| *of == pane).expect("its box").1
+}
+
+/// What the box of the floating pane `pane` holds in the window's last
+/// frame, after its frame's drawings.
+fn held_of(app: &App, window: WindowId, pane: PaneId) -> Vec<Item> {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let run = shown
+        .floating
+        .iter()
+        .find(|run| run.pane == pane)
+        .expect("its drawings");
+    // Its frame draws no cells, and what it holds starts with the pane's.
+    let cells = |item: &Item| matches!(item, Item::Cells(_));
+    let first = shown.items[run.items.clone()].iter().position(cells);
+    assert!(first.is_some_and(|first| first > 0), "{first:?}");
+    assert_eq!(Some(run.held), first.map(|first| run.items.start + first));
+    shown.items[run.held..run.items.end].to_vec()
+}
+
+/// The drawings of the frame of the floating pane `pane` in the window's
+/// last frame, before what its box holds.
+fn frame_of(app: &App, window: WindowId, pane: PaneId) -> Vec<Item> {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let run = shown
+        .floating
+        .iter()
+        .find(|run| run.pane == pane)
+        .expect("its drawings");
+    shown.items[run.items.start..run.held].to_vec()
+}
+
+/// The boxes of the floating panes' frames that the window's last frame
+/// draws, each of a shadow.
+fn boxes(app: &App, window: WindowId) -> Vec<Rect> {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let mut boxes = Vec::new();
+    for item in &shown.items {
+        if let Item::Shapes(shapes) = item {
+            let boxed = shapes.iter().filter(|shape| shape.shadow.is_some());
+            boxes.extend(boxed.map(|shape| shape.rect));
+        }
+    }
+    boxes
+}
+
+/// Whether the surface keeps the drawings of the floating pane `pane`,
+/// as of one drawn as at rest.
+fn kept_run(app: &App, window: WindowId, pane: PaneId) -> bool {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    shown.floating.iter().any(|run| run.pane == pane)
 }
 
 /// The pictures that the window's last frame draws.
@@ -807,9 +871,10 @@ fn split_room(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Rect {
     }
 }
 
-/// The shapes that the window's last frame draws over `room`, each a
-/// drawing of its own, after the cells of the panes in the splits: what
-/// covers a room that waits for its pane.
+/// The shapes of no shadow that the window's last frame draws over
+/// `room`, each a drawing of its own, after the cells of the panes in the
+/// splits: what covers a room that waits for its pane, and no floating
+/// pane's box.
 fn covers(app: &App, window: WindowId, room: Rect) -> Vec<lokyr_render_core::Shape> {
     let shown = app.windows[&window].shown.as_ref().expect("a frame");
     let mut cells = shown.items.iter();
@@ -819,7 +884,11 @@ fn covers(app: &App, window: WindowId, room: Rect) -> Vec<lokyr_render_core::Sha
     shown.items[after..]
         .iter()
         .filter_map(|item| match item {
-            Item::Shapes(shapes) if shapes.len() == 1 && shapes[0].rect == room => Some(shapes[0]),
+            Item::Shapes(shapes)
+                if shapes.len() == 1 && shapes[0].rect == room && shapes[0].shadow.is_none() =>
+            {
+                Some(shapes[0])
+            }
             _ => None,
         })
         .collect()
@@ -838,61 +907,64 @@ fn docked(config: Config) -> (Fake, App, WindowId, PaneId, Instant) {
 }
 
 #[test]
-fn a_pane_floated_comes_from_its_room_in_the_splits_of_that_room_s_size() {
+fn a_pane_floated_comes_from_its_room_in_the_splits_its_frame_drawn_of_each_size() {
     for plain in [false, true] {
         let (mut fake, mut app, window, pane, started) = docked(Config::default());
         if plain {
             super::panes::look_plain(&mut fake, &mut app, window, true);
             frames_until_drawn(&mut fake, &mut app, window);
         }
-        let margin = margin(&fake, window);
         let left = split_room(&fake, &app, window, pane);
         assert_eq!(app.windows[&window].cards.is_empty(), plain);
-        // Floated, it comes from its room there, which its drawings fill,
-        // whole, to its box.
+        // Floated, its box comes from its room there to its place: its
+        // frame drawn of that room, as it is, and what it holds in a
+        // group, of its own size, from the room's corner.
         super::floating::command(&mut fake, &mut app, FLOAT_PANE);
         fake.send(&mut app, window, WindowEvent::Frame);
-        let outer = box_of(&app, window, pane);
+        let room = room_of(&app, window, pane);
+        let outer = room.outer;
         assert_ne!((left.width, left.height), (outer.width, outer.height));
         let (from, to) = (Transform::filling(left), Transform::rest(outer));
-        let first = from.group(outer, margin).unwrap();
-        assert_eq!(groups(&app, window).0, std::slice::from_ref(&first));
-        // The whole of its drawings, with the margin around them, over its
-        // room there and the margin, stretched alike.
+        let held = |shows: Transform| shows.held(room.held(), outer, room.inset()).unwrap();
+        assert_eq!(groups(&app, window).0, [held(from)]);
+        assert_eq!(boxes(&app, window), [left]);
+        let [inside] = &in_groups(&app, window)[..] else {
+            panic!("{:?}", groups(&app, window));
+        };
+        let cells = |item: &Item| matches!(item, Item::Cells(_));
+        let shapes = |item: &Item| matches!(item, Item::Shapes(_));
+        assert!(inside.iter().any(cells) && !inside.iter().any(shapes));
+        // Neither stretched nor shrunk: as large there as in the list,
+        // under the header from the room's corner.
         let Item::PushGroup {
             from: drawn,
             to: over,
-            ..
-        } = first
+            opacity,
+        } = held(from)
         else {
-            panic!("{first:?}");
+            unreachable!();
         };
-        assert_eq!(
-            (drawn.width, drawn.height),
-            (outer.width + 2 * margin, outer.height + 2 * margin)
-        );
-        assert!(over.x < left.x && over.y < left.y, "{over:?} {left:?}");
-        assert!(
-            over.width > left.width && over.width < left.width + 2 * margin + 2,
-            "{over:?} {left:?}"
-        );
+        assert_eq!((drawn.width, drawn.height), (over.width, over.height));
+        assert_eq!((drawn.x, drawn.y), (outer.x, room.grid.y));
+        assert_eq!(over.x, left.x);
+        assert_eq!(over.y - left.y, room.grid.y - outer.y);
+        assert_eq!(opacity, 1.0);
+        // The surface keeps none of its drawings, which are not as at
+        // rest.
+        assert!(!kept_run(&app, window, pane));
         let half = motion::COMES.lasts / 2;
         frame_at(&mut fake, &mut app, window, started + half);
         let between = from.toward(to, motion::COMES.curve.at(0.5));
         assert!(between.fills);
-        assert_eq!(
-            groups(&app, window).0,
-            [between.group(outer, margin).unwrap()]
-        );
-        let [Item::PushGroup { opacity, .. }] = groups(&app, window).0[..] else {
-            panic!("{:?}", groups(&app, window));
-        };
-        assert_eq!(opacity, 1.0);
+        assert_eq!(groups(&app, window).0, [held(between)]);
+        assert_eq!(boxes(&app, window), [between.room]);
         // No room of the splits waits for a pane.
         assert_eq!(covers(&app, window, left), []);
         frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
         assert_eq!(groups(&app, window).0, []);
+        assert_eq!(boxes(&app, window), [outer]);
         assert!(!moving(&app, window));
+        assert!(kept_run(&app, window, pane));
         // Of no picture, as the pane shows of its own drawings throughout.
         assert!(made(&app).is_empty());
     }
@@ -918,18 +990,27 @@ fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_the
             frames_until_drawn(&mut fake, &mut app, window);
         }
         let margin = margin(&fake, window);
-        let last = drawings(&app, window, pane);
-        // Moved into the splits, its picture goes from its box, as it
-        // showed there.
+        let floated = room_of(&app, window, pane);
+        assert_eq!(floated.outer, outer);
+        let last = held_of(&app, window, pane);
+        let frame = frame_of(&app, window, pane);
+        let held = |shows: Transform| shows.held(floated.held(), outer, floated.inset()).unwrap();
+        // Moved into the splits, its box goes from its place: its frame
+        // drawn anew, of its box at first, and a picture of what it held,
+        // as it showed there.
         super::floating::command(&mut fake, &mut app, DOCK_PANE);
         fake.send(&mut app, window, WindowEvent::Frame);
         assert!(app.windows[&window].floating_rooms.is_empty());
         assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        // Its frame as it was, of the look that it had.
+        assert!(holds(&app, window, &frame), "{frame:?}");
         let room = split_room(&fake, &app, window, pane);
         assert_ne!((room.width, room.height), (outer.width, outer.height));
-        let kept = kept_of(&app, &last, outer, margin);
-        assert_eq!(groups(&app, window).0, []);
-        assert_eq!(pictures(&app, window), std::slice::from_ref(&kept));
+        let kept = picture_of(&app, &last, floated.held());
+        let (from, to) = (Transform::filling(outer), Transform::filling(room));
+        assert_eq!(groups(&app, window).0, [held(from)]);
+        assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        assert_eq!(boxes(&app, window), [outer]);
         assert!(moving(&app, window));
         // Its room there waits for it, empty: its card's box, or its
         // background, of the window's opacity, over the cells that the
@@ -963,23 +1044,31 @@ fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_the
             edges.is_none_or(|edges| covered < edges),
             "{covered} {edges:?}"
         );
-        // On its way: the picture, whole, stretched toward its room.
+        // On its way: its frame of the room between, and what it held, of
+        // its own size, cut where that room ends.
         let half = started + motion::COMES.lasts / 2;
         frame_at(&mut fake, &mut app, window, half);
-        let (from, to) = (Transform::rest(outer), Transform::filling(room));
         let between = from.toward(to, motion::COMES.curve.at(0.5));
-        assert_eq!(
-            groups(&app, window).0,
-            [between.group(outer, margin).unwrap()]
-        );
+        assert_eq!(groups(&app, window).0, [held(between)]);
         assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        assert_eq!(boxes(&app, window), [between.room]);
         assert_eq!(covers(&app, window, room), [cover]);
-        // There, its room waits no more, and the picture, which fills it,
-        // blends into the pane under it.
+        let Item::PushGroup {
+            from: drawn,
+            to: over,
+            ..
+        } = held(between)
+        else {
+            unreachable!();
+        };
+        assert_eq!((drawn.width, drawn.height), (over.width, over.height));
+        // There, its room waits no more, and its frame, of the room, and
+        // what it held blend into the pane under them.
         let there = started + motion::COMES.lasts;
         frame_at(&mut fake, &mut app, window, there);
-        assert_eq!(groups(&app, window).0, [to.group(outer, margin).unwrap()]);
+        assert_eq!(groups(&app, window).0, [held(to)]);
         assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        assert_eq!(boxes(&app, window), [room]);
         assert_eq!(covers(&app, window, room), []);
         frame_at(
             &mut fake,
@@ -990,15 +1079,20 @@ fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_the
         let faded = Transform { opacity: 0.5, ..to };
         assert_eq!(
             groups(&app, window).0,
-            [faded.group(outer, margin).unwrap()]
+            [faded.frame(margin).unwrap(), held(faded)]
         );
-        assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        let [frame, inside] = &in_groups(&app, window)[..] else {
+            panic!("{:?}", groups(&app, window));
+        };
+        assert!(matches!(&frame[0], Item::Shapes(shapes) if shapes[0].rect == room));
+        assert_eq!(inside, std::slice::from_ref(&kept));
         assert!(let_go(&app).is_empty());
         // Until the pane shows alone, of its own drawings, and its
         // picture goes.
         frame_at(&mut fake, &mut app, window, there + motion::BLENDS.lasts);
         assert_eq!(groups(&app, window).0, []);
         assert_eq!(pictures(&app, window), []);
+        assert_eq!(boxes(&app, window), []);
         assert_eq!(covers(&app, window, room), []);
         assert!(!moving(&app, window));
         assert_eq!(let_go(&app), [id_of(&kept)]);
@@ -1035,69 +1129,223 @@ fn a_pane_docked_shows_no_cursor_until_it_is_in_its_room() {
 #[test]
 fn a_pane_floated_again_on_its_way_into_the_splits_comes_back_and_its_picture_goes() {
     let (mut fake, mut app, window, pane, outer, started) = floating(Config::default());
-    let margin = margin(&fake, window);
-    let last = drawings(&app, window, pane);
+    let floated = room_of(&app, window, pane);
+    let last = held_of(&app, window, pane);
     super::floating::command(&mut fake, &mut app, DOCK_PANE);
     fake.send(&mut app, window, WindowEvent::Frame);
     let room = split_room(&fake, &app, window, pane);
-    let kept = kept_of(&app, &last, outer, margin);
+    let kept = picture_of(&app, &last, floated.held());
     let half = started + motion::COMES.lasts / 2;
     frame_at(&mut fake, &mut app, window, half);
     let shows =
-        Transform::rest(outer).toward(Transform::filling(room), motion::COMES.curve.at(0.5));
-    // Out again: its own drawings, from how its picture showed, to the
-    // box that it takes now; the picture goes, and no room waits.
+        Transform::filling(outer).toward(Transform::filling(room), motion::COMES.curve.at(0.5));
+    assert_eq!(boxes(&app, window), [shows.room]);
+    // Out again: its own drawings, its box from the room that it had
+    // taken to the place that it takes now; the picture goes, and no room
+    // waits.
     super::floating::command(&mut fake, &mut app, FLOAT_PANE);
     fake.send(&mut app, window, WindowEvent::Frame);
-    let outer = box_of(&app, window, pane);
-    assert_eq!(
-        groups(&app, window).0,
-        [shows.group(outer, margin).unwrap()]
-    );
+    let floated = room_of(&app, window, pane);
+    let held = shows.held(floated.held(), floated.outer, floated.inset());
+    assert_eq!(groups(&app, window).0, [held.unwrap()]);
+    assert_eq!(boxes(&app, window), [shows.room]);
     assert_eq!(pictures(&app, window), []);
     assert_eq!(let_go(&app), [id_of(&kept)]);
     assert_eq!(covers(&app, window, room), []);
-    assert_eq!(in_groups(&app, window), [drawings(&app, window, pane)]);
     frame_at(&mut fake, &mut app, window, half + motion::COMES.lasts);
     assert_eq!(groups(&app, window).0, []);
+    assert_eq!(boxes(&app, window), [floated.outer]);
     assert!(!moving(&app, window));
 }
 
 #[test]
-fn a_pane_closed_on_its_way_into_the_splits_goes_from_where_it_is() {
-    let (mut fake, mut app, window, pane, outer, started) = floating(Config::default());
-    let margin = margin(&fake, window);
-    let last = drawings(&app, window, pane);
+fn a_pane_closed_on_its_way_into_the_splits_shows_no_more_at_once() {
+    let (mut fake, mut app, window, pane, _, started) = floating(Config::default());
+    let floated = room_of(&app, window, pane);
+    let last = held_of(&app, window, pane);
     super::floating::command(&mut fake, &mut app, DOCK_PANE);
     fake.send(&mut app, window, WindowEvent::Frame);
     let room = split_room(&fake, &app, window, pane);
-    let kept = kept_of(&app, &last, outer, margin);
+    let kept = picture_of(&app, &last, floated.held());
     let half = started + motion::COMES.lasts / 2;
     frame_at(&mut fake, &mut app, window, half);
-    let shows =
-        Transform::rest(outer).toward(Transform::filling(room), motion::COMES.curve.at(0.5));
+    assert_eq!(boxes(&app, window).len(), 1);
     app.close_pane(&mut fake, window, pane);
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(app.workspace.pane(pane).is_none());
-    // No room waits for it, and its picture goes from how it showed.
+    // Of no pane whose frame to draw: nothing of it, no room waits for
+    // it, and its picture goes.
     assert_eq!(covers(&app, window, room), []);
-    assert_eq!(
-        groups(&app, window).0,
-        [shows.group(outer, margin).unwrap()]
-    );
-    assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
-    let away = Transform {
-        opacity: 0.0,
-        scale: motion::SMALL,
-        ..shows
+    assert_eq!(groups(&app, window).0, []);
+    assert_eq!(pictures(&app, window), []);
+    assert_eq!(boxes(&app, window), []);
+    assert!(!moving(&app, window));
+    assert_eq!(let_go(&app), [id_of(&kept)]);
+}
+
+#[test]
+fn a_pane_floated_again_as_it_blends_into_the_splits_comes_back_from_how_it_shows() {
+    for plain in [false, true] {
+        let (mut fake, mut app, window, pane, _, started) = floating(Config::default());
+        if plain {
+            super::panes::look_plain(&mut fake, &mut app, window, true);
+            frames_until_drawn(&mut fake, &mut app, window);
+        }
+        let margin = margin(&fake, window);
+        let floated = room_of(&app, window, pane);
+        let last = held_of(&app, window, pane);
+        super::floating::command(&mut fake, &mut app, DOCK_PANE);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        let room = split_room(&fake, &app, window, pane);
+        let kept = picture_of(&app, &last, floated.held());
+        // In its room, half-way through its blend into the pane there.
+        let there = started + motion::COMES.lasts;
+        frame_at(&mut fake, &mut app, window, there);
+        let turn = there + motion::BLENDS.lasts / 2;
+        frame_at(&mut fake, &mut app, window, turn);
+        assert_eq!(pictures(&app, window), std::slice::from_ref(&kept));
+        // Out again: its own drawings from how its picture showed, half
+        // clear over its room; its frame, of that room, in a group of that
+        // opacity, and what it holds in another. The picture goes.
+        super::floating::command(&mut fake, &mut app, FLOAT_PANE);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        let floated = room_of(&app, window, pane);
+        let held = |shows: Transform| {
+            let inset = floated.inset();
+            shows.held(floated.held(), floated.outer, inset).unwrap()
+        };
+        let shows = Transform {
+            opacity: 0.5,
+            ..Transform::filling(room)
+        };
+        assert_eq!(
+            groups(&app, window).0,
+            [shows.frame(margin).unwrap(), held(shows)]
+        );
+        let [frame, inside] = &in_groups(&app, window)[..] else {
+            panic!("{:?}", groups(&app, window));
+        };
+        assert!(matches!(&frame[0], Item::Shapes(shapes) if shapes[0].rect == room));
+        let cells = |item: &Item| matches!(item, Item::Cells(_));
+        assert!(!frame.iter().any(cells) && inside.iter().any(cells));
+        assert_eq!(pictures(&app, window), []);
+        assert_eq!(let_go(&app), [id_of(&kept)]);
+        assert!(!kept_run(&app, window, pane));
+        // Then to its box, clearer at each frame, until it is at rest.
+        let half = motion::COMES.lasts / 2;
+        frame_at(&mut fake, &mut app, window, turn + half);
+        let between = shows.toward(Transform::rest(floated.outer), motion::COMES.curve.at(0.5));
+        assert!(between.opacity > 0.5 && between.opacity < 1.0);
+        assert_eq!(
+            groups(&app, window).0,
+            [between.frame(margin).unwrap(), held(between)]
+        );
+        assert_eq!(boxes(&app, window), [between.room]);
+        frame_at(&mut fake, &mut app, window, turn + motion::COMES.lasts);
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(boxes(&app, window), [floated.outer]);
+        assert!(!moving(&app, window) && kept_run(&app, window, pane));
+    }
+}
+
+#[test]
+fn a_pane_docked_as_it_comes_goes_on_from_how_it_shows_of_what_its_box_held() {
+    let (mut fake, mut app, window, pane, outer, started) = floating(Config::default());
+    let margin = margin(&fake, window);
+    let floated = room_of(&app, window, pane);
+    // It comes, half-way in: its drawings in a group, its frame then what
+    // its box holds.
+    let (away, rest) = (Transform::away(outer), Transform::rest(outer));
+    app.animate_pane(&mut fake, window, pane, (away, rest), PACE);
+    let turn = started + PACE.lasts / 2;
+    frame_at(&mut fake, &mut app, window, turn);
+    let half = away.toward(rest, 0.5);
+    assert_eq!(groups(&app, window).0, [half.group(outer, margin).unwrap()]);
+    let last = held_of(&app, window, pane);
+    let frame = frame_of(&app, window, pane);
+    let [inside] = &in_groups(&app, window)[..] else {
+        panic!("{:?}", groups(&app, window));
     };
-    frame_at(&mut fake, &mut app, window, half + motion::GOES.lasts / 2);
-    let between = shows.toward(away, motion::GOES.curve.at(0.5));
+    assert_eq!(inside[..], [&frame[..], &last[..]].concat()[..]);
+    // The splits take it then: a picture of what its box held alone, and
+    // its frame drawn anew, both from how the pane showed, half clear and
+    // small, on their way to its room.
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let room = split_room(&fake, &app, window, pane);
+    let kept = picture_of(&app, &last, floated.held());
+    let held = |shows: Transform| shows.held(floated.held(), outer, floated.inset()).unwrap();
     assert_eq!(
         groups(&app, window).0,
-        [between.group(outer, margin).unwrap()]
+        [half.frame(margin).unwrap(), held(half)]
     );
-    frame_at(&mut fake, &mut app, window, half + motion::GOES.lasts);
+    assert_eq!(in_groups(&app, window), [frame, vec![kept.clone()]]);
+    assert_eq!(covers(&app, window, room).len(), 1);
+    let between = half.toward(Transform::filling(room), motion::COMES.curve.at(0.5));
+    assert!(between.fills && between.opacity > 0.5 && between.opacity < 1.0);
+    frame_at(&mut fake, &mut app, window, turn + motion::COMES.lasts / 2);
+    assert_eq!(
+        groups(&app, window).0,
+        [between.frame(margin).unwrap(), held(between)]
+    );
+    assert_eq!(boxes(&app, window), [between.room]);
+    // In its room, whole, it blends into the pane there.
+    let there = turn + motion::COMES.lasts;
+    frame_at(&mut fake, &mut app, window, there);
+    assert_eq!(groups(&app, window).0, [held(Transform::filling(room))]);
+    assert_eq!(boxes(&app, window), [room]);
+    assert_eq!(covers(&app, window, room), []);
+    frame_at(&mut fake, &mut app, window, there + motion::BLENDS.lasts);
+    assert_eq!(groups(&app, window).0, []);
+    assert!(!moving(&app, window));
+    assert_eq!(let_go(&app), [id_of(&kept)]);
+}
+
+#[test]
+fn a_pane_docked_over_a_tab_of_cards_goes_as_a_picture_of_what_its_box_held() {
+    // Two panes in the splits, of cards, whose edges the frame draws
+    // under the floating panes, and a floating pane over them.
+    let (mut fake, mut app, window, docked, _, started) = floating(Config::default());
+    app.animates = false;
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    assert_eq!(app.focused(window), Some(docked));
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let pane = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, pane, "ready");
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    assert_eq!(app.windows[&window].cards.len(), 2);
+    let floated = room_of(&app, window, pane);
+    let outer = floated.outer;
+    // Its drawings after the cards' edges, in the list: its frame, then
+    // what its box holds.
+    let last = held_of(&app, window, pane);
+    let frame = frame_of(&app, window, pane);
+    let own = [&frame[..], &last[..]].concat();
+    assert_eq!(drawings(&app, window, pane), own);
+    let corners = |item: &Item| matches!(item, Item::Shapes(shapes) if shapes.iter().any(|shape| shape.mark == Some(lokyr_render_core::Mark::Corners)));
+    let shown = app.windows[&window].shown.as_ref().unwrap();
+    let edges = shown.items.iter().position(corners).expect("the edges");
+    assert!(Some(edges) < place(&app, window, &own));
+    // The splits take it: its frame drawn anew, and a picture of what its
+    // box held, over its room there, which waits for it among the cards.
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.windows[&window].cards.len(), 3);
+    let room = split_room(&fake, &app, window, pane);
+    let kept = picture_of(&app, &last, floated.held());
+    let held = |shows: Transform| shows.held(floated.held(), outer, floated.inset()).unwrap();
+    assert_eq!(groups(&app, window).0, [held(Transform::filling(outer))]);
+    assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+    assert!(holds(&app, window, &frame));
+    assert_eq!(boxes(&app, window), [outer]);
+    assert_eq!(covers(&app, window, room).len(), 1);
+    // In its room, it blends into the pane there, and its picture goes.
+    let there = started + motion::COMES.lasts;
+    frame_at(&mut fake, &mut app, window, there);
+    assert_eq!(boxes(&app, window), [room]);
+    assert_eq!(covers(&app, window, room), []);
+    frame_at(&mut fake, &mut app, window, there + motion::BLENDS.lasts);
     assert_eq!(groups(&app, window).0, []);
     assert_eq!(pictures(&app, window), []);
     assert!(!moving(&app, window));

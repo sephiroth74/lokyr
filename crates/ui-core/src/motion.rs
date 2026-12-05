@@ -1,6 +1,6 @@
 //! The panes' animations: a pane shows of a transform, its room's edges,
-//! which cut its drawings or which they fill, stretched, an opacity and a
-//! scale about its room's centre, and an animation takes
+//! which cut its drawings or which its box takes, an opacity and a scale
+//! about its room's centre, and an animation takes
 //! it from one transform to another over a time and along a curve. The
 //! host draws a pane that animates as a group of the frame, of its
 //! transform at the frame's time: a frame at each refresh of the display
@@ -76,12 +76,14 @@ pub struct Pace {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Transform {
     /// Its room, in pixels: its drawings go with the room's top left
-    /// corner, and the room's right and bottom edges cut them, or they
-    /// fill it, as `fills` says.
+    /// corner, and the room's right and bottom edges cut them, or its box
+    /// takes it, as `fills` says.
     pub room: Rect,
-    /// Whether its drawings fill its room, stretched to it across and
-    /// down, whole, as a pane that takes another room's size and place;
-    /// otherwise they keep their size, and the room's edges cut them.
+    /// Whether its box takes its room, as a pane that takes another
+    /// room's size and place: its frame is drawn of the room, and what it
+    /// holds keeps its own size, from the room's corner, cut where the
+    /// room ends. Otherwise its drawings, its frame with them, keep their
+    /// size, and the room's edges cut them.
     pub fills: bool,
     /// How much of it shows, from 0, none, to 1.
     pub opacity: f32,
@@ -111,9 +113,8 @@ impl Transform {
         }
     }
 
-    /// A pane whose drawings fill `room`, stretched to it, whole: where a
-    /// pane comes from, or goes to, as it takes another room's size and
-    /// place.
+    /// A pane whose box takes `room`, whole: where a pane comes from, or
+    /// goes to, as it takes another room's size and place.
     pub const fn filling(room: Rect) -> Self {
         Self {
             room,
@@ -125,8 +126,7 @@ impl Transform {
 
     /// The transform the share `part` of the way from this one to `to`,
     /// from 0 to 1: each edge, the opacity and the scale between theirs,
-    /// its drawings filling its room on the way where they do at either
-    /// end.
+    /// its box taking its room on the way where it does at either end.
     pub fn toward(self, to: Self, part: f32) -> Self {
         if part <= 0.0 {
             return self;
@@ -158,68 +158,95 @@ impl Transform {
     }
 
     /// The start of the group that shows a pane's drawings of this
-    /// transform, as the frame laid them out at rest in `rest` with
-    /// `margin` pixels around it for what they draw past it, as a shadow:
-    /// the part that the room leaves showing, moved with the room's corner,
-    /// or the whole of them stretched to the room, their margin with them,
-    /// then scaled about the room's centre. `None` of a pane at rest
-    /// there, which the frame draws as it is.
+    /// transform, its frame with them, as the frame laid them out at rest
+    /// in `rest` with `margin` pixels around it for what they draw past
+    /// it, as a shadow: the part that the room leaves showing, moved with
+    /// the room's corner, then scaled about the room's centre. `None` of a
+    /// pane at rest there, which the frame draws as it is.
     pub fn group(self, rest: Rect, margin: u32) -> Option<Item> {
         if self.room == rest && self.opacity == 1.0 && self.scale == 1.0 {
             return None;
         }
         let around = i32::try_from(margin).unwrap_or(0);
-        // What shows of the drawings, from their corner: the whole of them
-        // that fill the room, or what the room leaves.
-        let (width, height) = if self.fills {
-            (rest.width, rest.height)
-        } else {
-            (
-                rest.width.min(self.room.width),
-                rest.height.min(self.room.height),
-            )
-        };
+        // What the room leaves of the drawings, from their corner.
         let from = Rect {
             x: rest.x.saturating_sub(around),
             y: rest.y.saturating_sub(around),
-            width: width.saturating_add(2 * margin),
-            height: height.saturating_add(2 * margin),
+            width: rest.width.min(self.room.width).saturating_add(2 * margin),
+            height: rest.height.min(self.room.height).saturating_add(2 * margin),
         };
-        // How much the room stretches them, across and down.
-        let stretch = |room: u32, own: u32| {
-            if self.fills && own > 0 {
-                f64::from(room) / f64::from(own)
-            } else {
-                1.0
-            }
-        };
-        let stretch = (
-            stretch(self.room.width, rest.width),
-            stretch(self.room.height, rest.height),
-        );
         // Its place with the room's corner, then about the room's centre.
+        let corner = (
+            f64::from(self.room.x) - f64::from(margin),
+            f64::from(self.room.y) - f64::from(margin),
+        );
+        Some(Item::PushGroup {
+            from,
+            to: self.placed(corner, (from.width, from.height)),
+            opacity: self.opacity.clamp(0.0, 1.0),
+        })
+    }
+
+    /// The start of the group that shows the frame of a pane whose box
+    /// takes this transform's room, as the host drew it of the room, with
+    /// `margin` pixels around it: scaled about the room's centre. `None`
+    /// of one that shows whole at its own size, which the host draws as
+    /// it is.
+    pub fn frame(self, margin: u32) -> Option<Item> {
+        Self {
+            fills: false,
+            ..self
+        }
+        .group(self.room, margin)
+    }
+
+    /// The start of the group that shows what a pane whose box takes this
+    /// transform's room holds, `held`, as the frame laid it out in the box
+    /// at rest, `rest`: at its own size, moved with the room's corner, cut
+    /// `inset` pixels short of the room's right and bottom edges, then
+    /// scaled about the room's centre. `None` where the room leaves none
+    /// of it.
+    pub fn held(self, held: Rect, rest: Rect, inset: u32) -> Option<Item> {
+        // How much of it shows from its start, to the room's edge less the
+        // inset, as far from the box's corner as from the room's.
+        let left = |start: i32, own: u32, corner: i32, room: u32| {
+            let end = i64::from(corner) + i64::from(room.saturating_sub(inset));
+            let shows = (end - i64::from(start)).clamp(0, i64::from(own));
+            u32::try_from(shows).unwrap_or(0)
+        };
+        let from = Rect {
+            width: left(held.x, held.width, rest.x, self.room.width),
+            height: left(held.y, held.height, rest.y, self.room.height),
+            ..held
+        };
+        if from.width == 0 || from.height == 0 {
+            return None;
+        }
+        let corner = (
+            f64::from(self.room.x) + f64::from(held.x) - f64::from(rest.x),
+            f64::from(self.room.y) + f64::from(held.y) - f64::from(rest.y),
+        );
+        Some(Item::PushGroup {
+            from,
+            to: self.placed(corner, (from.width, from.height)),
+            opacity: self.opacity.clamp(0.0, 1.0),
+        })
+    }
+
+    /// Where a part of `size` pixels whose corner is at `corner` shows,
+    /// scaled about the room's centre.
+    fn placed(self, corner: (f64, f64), size: (u32, u32)) -> Rect {
         let scale = f64::from(self.scale.max(0.0));
         let centre = (
             f64::from(self.room.x) + f64::from(self.room.width) / 2.0,
             f64::from(self.room.y) + f64::from(self.room.height) / 2.0,
         );
-        let corner = (
-            f64::from(self.room.x) - f64::from(margin) * stretch.0,
-            f64::from(self.room.y) - f64::from(margin) * stretch.1,
-        );
-        let to = Rect {
+        Rect {
             x: (centre.0 + (corner.0 - centre.0) * scale).round() as i32,
             y: (centre.1 + (corner.1 - centre.1) * scale).round() as i32,
-            width: (f64::from(from.width) * stretch.0 * scale).round().max(1.0) as u32,
-            height: (f64::from(from.height) * stretch.1 * scale)
-                .round()
-                .max(1.0) as u32,
-        };
-        Some(Item::PushGroup {
-            from,
-            to,
-            opacity: self.opacity.clamp(0.0, 1.0),
-        })
+            width: (f64::from(size.0) * scale).round().max(1.0) as u32,
+            height: (f64::from(size.1) * scale).round().max(1.0) as u32,
+        }
     }
 }
 
@@ -424,74 +451,78 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_that_fills_a_room_shows_whole_stretched_to_it_with_its_margin() {
-        // Half as wide and twice as tall, elsewhere.
-        let room = Rect {
-            x: 400,
-            y: 300,
-            width: 100,
-            height: 200,
+    fn a_pane_whose_box_takes_a_room_shows_its_frame_of_the_room_and_what_it_holds_as_it_is() {
+        // What the box holds at rest: all of it under a header of 20
+        // pixels, within insets of 6.
+        let held = Rect {
+            x: 100,
+            y: 120,
+            width: 200,
+            height: 80,
         };
-        let (from, to, opacity) = group(Transform::filling(room), ROOM, 10);
-        // The whole of the drawings, and 10 pixels around them.
+        let part = |transform: Transform| match transform.held(held, ROOM, 6) {
+            Some(Item::PushGroup { from, to, opacity }) => (from, to, opacity),
+            other => panic!("{other:?}"),
+        };
+        let rect = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        // A larger room elsewhere: its frame as the host draws it there,
+        // of no group, and what it holds whole, at its own size, under
+        // the header from the room's corner.
+        let large = Transform::filling(rect(400, 300, 300, 200));
+        assert_eq!(large.frame(10), None);
+        assert_eq!(part(large), (held, rect(400, 320, 200, 80), 1.0));
+        // A smaller one: what it holds cut 6 pixels short of the room's
+        // right and bottom edges, not shrunk.
+        let small = Transform::filling(rect(400, 300, 100, 60));
+        assert_eq!(small.frame(10), None);
         assert_eq!(
-            from,
-            Rect {
-                x: 90,
-                y: 90,
-                width: 220,
-                height: 120
-            }
+            part(small),
+            (rect(100, 120, 94, 34), rect(400, 320, 94, 34), 1.0)
         );
-        // In the room, their margin stretched with them: 5 pixels at its
-        // sides, 20 above and below.
+        // Its own room: within the insets, in its place.
+        let own = Transform::filling(ROOM);
+        assert_eq!(own.frame(10), None);
         assert_eq!(
-            to,
-            Rect {
-                x: 395,
-                y: 280,
-                width: 110,
-                height: 240
-            }
+            part(own),
+            (rect(100, 120, 194, 74), rect(100, 120, 194, 74), 1.0)
         );
-        assert_eq!(opacity, 1.0);
-        // On its way to its own room, it fills the room between the two,
-        // and at its end it is at rest there, of no group.
-        let (from, to) = (Transform::filling(room), Transform::rest(ROOM));
+        // A room of no more than its header and inset, or than its inset
+        // across, leaves none of it.
+        for none in [rect(400, 300, 100, 26), rect(400, 300, 6, 60)] {
+            assert_eq!(Transform::filling(none).held(held, ROOM, 6), None);
+        }
+        // Faded and small: its frame, with the margin around it, and what
+        // it holds, each about the room's centre, (550, 400).
+        let faded = Transform {
+            opacity: 0.5,
+            scale: 0.5,
+            ..large
+        };
+        assert_eq!(
+            faded.frame(10),
+            Some(Item::PushGroup {
+                from: rect(390, 290, 320, 220),
+                to: rect(470, 345, 160, 110),
+                opacity: 0.5,
+            })
+        );
+        assert_eq!(part(faded), (held, rect(475, 360, 100, 40), 0.5));
+        // On its way to its own room, its box takes the room between the
+        // two, and at its end it is at rest there.
+        let (from, to) = (small, Transform::rest(ROOM));
         let half = from.toward(to, 0.5);
         assert!(half.fills);
-        assert_eq!(
-            half.room,
-            Rect {
-                x: 250,
-                y: 200,
-                width: 150,
-                height: 150
-            }
-        );
-        let (kept, shown, _) = group(half, ROOM, 0);
-        assert_eq!((kept, shown), (ROOM, half.room));
+        assert_eq!(half.room, rect(250, 200, 150, 80));
+        assert_eq!(from.toward(to, 0.0), from);
         assert_eq!(from.toward(to, 1.0), to);
         assert_eq!(to.toward(from, 1.0), from);
         assert_eq!(to.toward(from, 0.5), half);
         assert_eq!(to.group(ROOM, 10), None);
-        // One that fills its own room is at rest too.
-        assert_eq!(Transform::filling(ROOM).group(ROOM, 10), None);
-        // Small, about the room's centre, (450, 400).
-        let small = Transform {
-            scale: 0.5,
-            ..Transform::filling(room)
-        };
-        let (_, to, _) = group(small, ROOM, 10);
-        assert_eq!(
-            to,
-            Rect {
-                x: 423,
-                y: 340,
-                width: 55,
-                height: 120
-            }
-        );
     }
 
     #[test]
