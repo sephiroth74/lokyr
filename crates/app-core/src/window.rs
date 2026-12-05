@@ -182,6 +182,8 @@ pub(crate) struct Window<B: Backend> {
     /// The rooms of the active tab's floating panes, as the last frame
     /// laid them out, from the back to the front.
     pub(crate) floating_rooms: Vec<(PaneId, lokyr_ui_core::floating::Room)>,
+    /// Its panes' animations.
+    pub(crate) pane_motions: crate::app::pane_motion::Motions,
     /// The text that the input method composes, shown at the cursor.
     pub(crate) preedit: Option<Preedit>,
     /// Whether it has the keyboard's focus.
@@ -250,6 +252,15 @@ pub(crate) struct Window<B: Backend> {
     /// them out, in the layout's order; none while the tab shows them
     /// plain, of one pane or a zoomed one.
     pub(crate) cards: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
+    /// The rooms of its active tab's panes of the splits, as its layout
+    /// has them, in the layout's order: each its grid's room and its
+    /// header's over it, within its padding.
+    pub(crate) split_rooms: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
+    /// Where its active tab's panes of the splits show, as its last frame
+    /// laid them out, in the layout's order: each its room with its
+    /// padding around it and its scroll bar's room, its own, or the one
+    /// that it takes on its way to it while it slides.
+    pub(crate) tiles: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
     pub(crate) divider_drag: Option<DividerDrag>,
     /// The floating pane that the pointer moves or resizes, while it does.
     pub(crate) floating_drag: Option<FloatingDrag>,
@@ -410,6 +421,18 @@ pub(crate) struct Shown {
     pub(crate) fonts: u64,
     pub(crate) background: Color,
     pub(crate) items: Vec<Item>,
+    /// The atlas's frame that its drawings are of, by its number.
+    pub(crate) frame: u64,
+    /// Where its floating panes' drawings are in `items`, which a pane
+    /// that goes shows still.
+    pub(crate) floating: Vec<crate::app::pane_motion::Run>,
+    /// How many of `items`, from the first, are the splits': their panes'
+    /// drawings, their cards' and their views', which a pane of the splits
+    /// that goes shows still.
+    pub(crate) splits: usize,
+    /// Where the views of the splits' panes are in `items`, of those that
+    /// it draws after the splits' other drawings.
+    pub(crate) views: std::ops::Range<usize>,
 }
 
 /// A selection that the mouse's left button makes.
@@ -467,6 +490,7 @@ impl<B: Backend> Window<B> {
             window,
             views: Vec::new(),
             floating_rooms: Vec::new(),
+            pane_motions: crate::app::pane_motion::Motions::default(),
             preedit: None,
             focused,
             blink: Blink::new(now),
@@ -494,6 +518,8 @@ impl<B: Backend> Window<B> {
             column_drag: None,
             dividers: Vec::new(),
             cards: Vec::new(),
+            split_rooms: Vec::new(),
+            tiles: Vec::new(),
             divider_drag: None,
             floating_drag: None,
             floating_close_hover: None,

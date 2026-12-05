@@ -294,6 +294,7 @@ fn a_tab_dragged_out_of_its_bar_shows_its_image_and_the_next_tab_until_it_comes_
 fn escape_slides_a_tab_dragged_out_of_its_bar_back_to_its_place() {
     let none = Modifiers::NONE;
     let (mut fake, mut app, window) = three_tabs("unified", "top");
+    app.animates = true;
     let ids = order(&app, window);
     let last = middle_of(&fake, &app, window, &tab_key(ids[2]));
     let out = Point { y: 300.0, ..last };

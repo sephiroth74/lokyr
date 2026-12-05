@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use lokyr_platform_core::WindowHandle;
-use lokyr_render_core::{Color, DisplayList, TextureUpdate};
+use lokyr_render_core::{Color, DisplayList, Item, TextureUpdate};
 use lokyr_text_core::{
     Bitmap, BitmapFormat, FaceId, FaceInfo, FaceMetrics, Features, FontBackend, GlyphId, Rendering,
     ShapedGlyph, Synthesis,
@@ -49,8 +49,22 @@ pub(crate) struct Renderer {
     pub(crate) frames: usize,
     /// How many pictures it made.
     pub(crate) pictures: u64,
+    /// The pictures that it made of lists, in order, each its size and
+    /// its list.
+    pub(crate) made: Vec<(lokyr_render_core::PictureId, (u32, u32), DisplayList)>,
     /// The pictures let go, in order.
     pub(crate) dropped: Vec<lokyr_render_core::PictureId>,
+    /// How many pictures its lists drew after it let them go, which a
+    /// renderer draws nothing of.
+    pub(crate) stale: usize,
+}
+
+impl Renderer {
+    /// How many of the pictures that `list` draws it let go already.
+    fn stale_of(&self, list: &DisplayList) -> usize {
+        let gone = |item: &&Item| matches!(item, Item::Picture { picture, .. } if self.dropped.contains(picture));
+        list.items.iter().filter(gone).count()
+    }
 }
 
 impl lokyr_render_core::Renderer for Renderer {
@@ -72,6 +86,7 @@ impl lokyr_render_core::Renderer for Renderer {
             return Ok(false);
         }
         self.frames += 1;
+        self.stale += self.stale_of(list);
         target.frames.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut last) = target.last.lock() {
             *last = Some(list.clone());
@@ -86,12 +101,15 @@ impl lokyr_render_core::Renderer for Renderer {
     /// A picture of none of the list's pixels, of a number of its own.
     fn make_picture(
         &mut self,
-        _list: &DisplayList,
-        _width: u32,
-        _height: u32,
+        list: &DisplayList,
+        width: u32,
+        height: u32,
     ) -> Result<Option<lokyr_render_core::PictureId>, String> {
         self.pictures += 1;
-        Ok(Some(lokyr_render_core::PictureId(self.pictures)))
+        self.stale += self.stale_of(list);
+        let picture = lokyr_render_core::PictureId(self.pictures);
+        self.made.push((picture, (width, height), list.clone()));
+        Ok(Some(picture))
     }
 
     /// A picture of the pixels, of a number of its own, as many as they

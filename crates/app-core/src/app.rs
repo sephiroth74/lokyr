@@ -77,6 +77,7 @@ mod notice_card;
 mod notices;
 mod opens;
 mod packages;
+pub(crate) mod pane_motion;
 mod panels;
 mod pickers;
 mod restore;
@@ -714,6 +715,13 @@ pub struct App<B: Backend> {
     workspace: Workspace,
     /// The platform's windows, each with what the app keeps of it.
     windows: BTreeMap<WindowId, Window<B>>,
+    /// The clock of the panes' animations.
+    pub(crate) motion_clock: pane_motion::Clock,
+    /// Whether the app of a test animates: the tests run of no animation,
+    /// as of the config's `animations = false`, but those of the
+    /// animations, which turn this on.
+    #[cfg(test)]
+    pub(crate) animates: bool,
     /// The timer of the next change of a blinking cursor, and its time.
     blink_timer: Option<(TimerId, Instant)>,
     /// The timer of the end of the first label of a grid's size that ends,
@@ -1195,6 +1203,9 @@ impl<B: Backend> App<B> {
             font_size: None,
             workspace,
             windows: BTreeMap::new(),
+            motion_clock: pane_motion::Clock::new(),
+            #[cfg(test)]
+            animates: false,
             blink_timer: None,
             label_timer: None,
             tooltip_timer: None,
@@ -3288,7 +3299,14 @@ impl<B: Backend> App<B> {
         }
         // The surface and the session go before the window, and the asks of
         // its program's reads with it.
-        if let Some(state) = self.windows.remove(&window) {
+        if let Some(mut state) = self.windows.remove(&window) {
+            // The pictures of its panes that were going go with it.
+            state.pane_motions.clear();
+            if let Some(drawing) = &mut self.drawing {
+                for picture in state.pane_motions.let_go() {
+                    drawing.renderer.drop_picture(picture);
+                }
+            }
             drop(state.surface);
             let panes = self.workspace.panes_of(state.window);
             self.forget_panes(&panes);

@@ -44,6 +44,7 @@ mod docs;
 mod luau_commands;
 mod marks;
 mod menus;
+mod motion;
 mod notices;
 mod numbers;
 mod opens;

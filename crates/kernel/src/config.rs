@@ -1331,6 +1331,10 @@ pub struct WindowConfig {
     /// Whether a trackpad, a mouse's wheel and the scroll bar scroll the
     /// panes by pixels, rather than by whole rows.
     pub smooth_scroll: bool,
+    /// Whether the panes animate as they come and go, and the chrome's
+    /// views slide and fade: `false`, as the system's reduced motion, ends
+    /// every animation at once.
+    pub animations: bool,
     /// The opacity of the default background.
     pub background_opacity: Opacity,
     /// The blur of what shows through the default background.
@@ -1359,6 +1363,7 @@ impl Default for WindowConfig {
             gutter: true,
             scrollbar: Scrollbar::default(),
             smooth_scroll: false,
+            animations: true,
             background_opacity: Opacity::default(),
             background_blur: Blur::default(),
             title_size: true,
@@ -2951,6 +2956,35 @@ mod tests {
         Config::parse(text, Path::new("config.toml"))
     }
 
+    #[test]
+    fn the_window_animates_unless_its_key_turns_the_animations_off() {
+        // On by default, and of a file that tells nothing of them.
+        assert!(Config::default().window.animations);
+        assert!(parse("[window]\ncolumns = 80\n").unwrap().window.animations);
+        // Off as the key says, the section's other keys as they were.
+        let off = parse("[window]\nanimations = false\n").unwrap();
+        assert!(!off.window.animations);
+        assert_eq!(
+            WindowConfig {
+                animations: true,
+                ..off.window
+            },
+            WindowConfig::default()
+        );
+        assert!(
+            parse("[window]\nanimations = true\n")
+                .unwrap()
+                .window
+                .animations
+        );
+        // A boolean alone, told at the value's place.
+        let error = parse("[window]\nanimations = \"off\"\n").unwrap_err();
+        assert!(error.to_string().contains("2:14"), "{error}");
+        assert!(error.to_string().contains("expected a boolean"), "{error}");
+        // A config of no plugins keeps them on, as the defaults.
+        assert!(Config::without_plugins().window.animations);
+    }
+
     /// The error of `text`, with its line and column, and its message.
     fn error(text: &str) -> (Option<(usize, usize)>, String) {
         let error = parse(text).expect_err("an invalid config");
@@ -4017,6 +4051,7 @@ long-command = 0
                 "gutter",
                 "scrollbar",
                 "smooth-scroll",
+                "animations",
                 "background-opacity",
                 "background-blur",
                 "title-size",

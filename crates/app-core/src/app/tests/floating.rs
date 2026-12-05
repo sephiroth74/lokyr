@@ -9,7 +9,7 @@ use lokyr_kernel::workspace::FloatingFrame;
 
 use super::*;
 
-fn command(fake: &mut Fake, app: &mut App, name: &str) {
+pub(super) fn command(fake: &mut Fake, app: &mut App, name: &str) {
     fake.send_app(app, AppEvent::Command(name.to_owned()));
 }
 
@@ -170,7 +170,7 @@ fn a_floating_pane_s_context_menu_moves_it_into_the_splits_and_a_split_one_float
 }
 
 /// The arguments of a popup of `command`, and of `more`.
-fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
+pub(super) fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
     let mut args = Args::new();
     args.insert("command".to_owned(), Value::String(command.to_owned()));
     for (name, value) in more {
@@ -813,8 +813,30 @@ fn with_popper_keys(keys: &str, program: Program) -> (Fake, App, WindowId) {
     (fake, app, window)
 }
 
+/// [`with_popper`] of an app that draws its frames.
+pub(super) fn with_popper_drawn(program: Program) -> (Fake, App, WindowId) {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(Some(drawing), unpadded(), None)
+        .with_program(program)
+        .with_builtin(
+            POPPER,
+            Box::new(Popper {
+                command: Rc::new(RefCell::new("echo popup-ready; read line".to_owned())),
+                heard: Rc::default(),
+            }),
+        );
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    (fake, app, window)
+}
+
 /// The popup in front of the active tab of `window`.
-fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
+pub(super) fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
     let shown = app.windows[&window].window;
     let tab = app.workspace.window(shown)?.active_tab();
     let front = app.workspace.tab(tab)?.shown_floating().last()?.pane;

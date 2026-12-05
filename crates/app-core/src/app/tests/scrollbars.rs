@@ -94,6 +94,7 @@ fn wheel_up(lines: f64) -> WindowEvent {
 #[test]
 fn a_scroll_shows_the_bar_thin_which_fades_a_while_after() {
     let (mut fake, mut app, window) = started_bars(unpadded());
+    app.animates = true;
     // A view of every row but the scrollback's, still: hidden.
     let shown = bar(&app, window).expect("a bar of the scrollback");
     assert_eq!(shown.look.opacity, 0.0);
