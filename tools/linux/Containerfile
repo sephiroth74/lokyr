@@ -2,7 +2,8 @@
 # the release that CI's `ubuntu-latest` runs, its C and C++ compilers,
 # ncurses' `tic` of the terminfo's tests, git of the checks that list the
 # repository's files, Python 3, as the runner has it, of the tests of the
-# scripts that the app opens, and no zsh, as the runner has none, the
+# scripts that the app opens, and no zsh, as the runner has none, OpenSSH's
+# server and client of the tests that reach a host over ssh, the
 # cross compilers for x86_64 of `just check-linux`,
 # the toolchain of rust-toolchain.toml and the tools of CI's versions.
 FROM docker.io/library/ubuntu:24.04
@@ -10,6 +11,7 @@ FROM docker.io/library/ubuntu:24.04
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
         ca-certificates curl git build-essential pkg-config ncurses-bin python3 \
+        openssh-server openssh-client \
         gcc-x86-64-linux-gnu g++-x86-64-linux-gnu libc6-dev-amd64-cross \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
@@ -32,5 +34,5 @@ RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rust
     && rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin
 
 # The versions of CI's install-action.
-RUN cargo install --locked just@1.59.0 cargo-deny@0.22.2 \
+RUN cargo install --locked just@1.59.0 cargo-deny@0.22.3 \
     && rm -rf "$CARGO_HOME/registry"
