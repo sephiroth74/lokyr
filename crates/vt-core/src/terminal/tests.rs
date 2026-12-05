@@ -5179,6 +5179,80 @@ fn reflow_text() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 1..80).prop_map(|pieces| pieces.concat())
 }
 
+/// What a terminal shows and owes after its bytes: the screen's rows, the
+/// cursor, the title and the replies.
+fn told(terminal: &mut Terminal) -> (Vec<String>, Cursor, String, Vec<u8>) {
+    (
+        (0..terminal.rows()).map(|y| terminal.row_text(y)).collect(),
+        terminal.cursor(),
+        terminal.title().to_owned(),
+        terminal.take_replies(),
+    )
+}
+
+/// Bytes of text, controls, sequences and strings, whole and cut short.
+fn stream() -> impl Strategy<Value = Vec<u8>> {
+    let piece = prop_oneof![
+        "[ -~]{0,12}".prop_map(String::into_bytes),
+        Just("è 世界 👨‍👩‍👧 e\u{301}".as_bytes().to_vec()),
+        Just(b"\r\n".to_vec()),
+        Just(b"\x1b[1;31m".to_vec()),
+        Just(b"\x1b[38;2;10;20;30m".to_vec()),
+        Just(b"\x1b[2;3H".to_vec()),
+        Just(b"\x1b[6n".to_vec()),
+        Just(b"\x1b[?1049h".to_vec()),
+        Just(b"\x1b[?1049l".to_vec()),
+        Just(b"\x1b]2;a title\x07".to_vec()),
+        Just(b"\x1b]8;;https://lokyr.dev\x1b\\link\x1b]8;;\x1b\\".to_vec()),
+        Just(b"\x1bP+q544e\x1b\\".to_vec()),
+        Just(b"\x1b[".to_vec()),
+        Just(b"\x1b]2;cut".to_vec()),
+        prop::collection::vec(any::<u8>(), 0..6),
+    ];
+    prop::collection::vec(piece, 0..16).prop_map(|pieces| pieces.concat())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// The bytes fed whole, fed in two parts cut anywhere, and given to a
+    /// parser of the caller's, make the same screen, cursor, title and
+    /// replies.
+    #[test]
+    fn feed_takes_the_bytes_split_anywhere_as_a_parser_of_the_caller_s_does(
+        bytes in stream(),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let cut = cut.index(bytes.len() + 1);
+        let mut whole = Terminal::new(20, 4, Options::default());
+        whole.feed(&bytes);
+        let mut split = Terminal::new(20, 4, Options::default());
+        split.feed(&bytes[..cut]);
+        split.feed(&bytes[cut..]);
+        let mut driven = Term::new(20, 4);
+        driven.feed(&bytes);
+        let whole = told(&mut whole);
+        prop_assert_eq!(&told(&mut split), &whole, "cut at {}", cut);
+        prop_assert_eq!(&told(&mut driven.terminal), &whole);
+    }
+}
+
+#[test]
+fn feed_keeps_a_sequence_cut_at_every_byte() {
+    let bytes = "\x1b[1;31mrosso\x1b[0m è \x1b]2;titolo\x1b\\世界\x1b[6n".as_bytes();
+    let mut whole = Terminal::new(20, 2, Options::default());
+    whole.feed(bytes);
+    let whole = told(&mut whole);
+    assert_eq!(whole.0[0], "rosso è 世界");
+    assert_eq!(whole.2, "titolo");
+    assert_eq!(whole.3, b"\x1b[1;13R");
+    let mut each = Terminal::new(20, 2, Options::default());
+    for byte in bytes {
+        each.feed(&[*byte]);
+    }
+    assert_eq!(told(&mut each), whole);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 

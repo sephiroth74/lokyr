@@ -111,7 +111,7 @@ use crate::page::{
     Cell, Content, Grow, PageList, PinId, Position, Rgb, RowFlag, Scrollback, Semantic, Style,
     StyleId, Width,
 };
-use crate::parser::{Handler, Params, StringEnd};
+use crate::parser::{Handler, Params, Parser, StringEnd};
 use crate::unicode::{Normalization, Segmenter, Tables, Widths};
 
 /// The reply to DA: a VT220 with ANSI colors.
@@ -385,8 +385,9 @@ struct Cluster {
 
 /// A terminal: what programs see, and what they change by writing to it.
 ///
-/// It implements [`Handler`], so a [`Parser`](crate::parser::Parser) drives
-/// it with the bytes that programs write.
+/// [`Terminal::feed`] gives it the bytes that programs write. It
+/// implements [`Handler`] too, so that a [`Parser`] of the caller's can
+/// drive it.
 #[derive(Debug)]
 pub struct Terminal {
     cols: u16,
@@ -665,6 +666,9 @@ pub struct Terminal {
     images: images::Images,
     /// kitty's graphics protocol's APC string and transmission under way.
     graphics: kitty::Graphics,
+    /// The parser of [`Terminal::feed`], made at its first bytes: a terminal
+    /// that a parser of the caller's drives holds none.
+    parser: Option<Box<Parser>>,
 }
 
 impl Terminal {
@@ -800,7 +804,42 @@ impl Terminal {
             matches_revision: 0,
             images: images::Images::new(options.image_memory),
             graphics: kitty::Graphics::default(),
+            parser: None,
         }
+    }
+
+    /// Gives the terminal `bytes` that a program wrote, as they come from
+    /// the PTY. The terminal parses them with a parser of its own, which
+    /// keeps its state from one call to the next, so that the bytes can be
+    /// split anywhere, in the middle of an escape sequence or of a
+    /// character too.
+    ///
+    /// What the terminal owes the program afterwards is in
+    /// [`Terminal::take_replies`], to write to the PTY, and what the
+    /// embedder has to act on in [`Terminal::take_events`].
+    ///
+    /// ```
+    /// use lokyr_vt_core::terminal::{Options, Terminal};
+    ///
+    /// let mut terminal = Terminal::new(80, 24, Options::default());
+    /// // Bold red text, split in the middle of a sequence.
+    /// terminal.feed(b"\x1b[1;3");
+    /// terminal.feed(b"1mhello\x1b[0m, world\r\n");
+    /// assert_eq!(terminal.row_text(0), "hello, world");
+    ///
+    /// // A program asks where the cursor is: the answer goes back to it.
+    /// terminal.feed(b"\x1b[6n");
+    /// assert_eq!(terminal.take_replies(), b"\x1b[2;1R");
+    /// ```
+    ///
+    /// A caller that keeps a [`Parser`] of its own, for its limits or for
+    /// another [`Handler`] beside the terminal, gives the terminal to
+    /// [`Parser::advance`] instead: one stream of bytes goes one way or the
+    /// other, never both, as each parser holds the state of what it read.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        let mut parser = self.parser.take().unwrap_or_default();
+        parser.advance(self, bytes);
+        self.parser = Some(parser);
     }
 
     /// How many columns the screens have.
