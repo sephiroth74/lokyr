@@ -754,7 +754,7 @@ impl<B: Backend> App<B> {
         }
         self.close_tab_room(platform, drag.room.take());
         if drag.out {
-            let back = (!dropped && !platform.reduce_motion())
+            let back = (!dropped && !self.still(platform))
                 .then(|| self.tab_home(platform, &drag))
                 .flatten();
             platform.hide_drag_image(back);

@@ -19,6 +19,15 @@ use lokyr_plugin_sdk::view::FontWeight;
 /// The radius of the box's corners, in points.
 const RADIUS: f64 = 8.0;
 
+/// A floating pane's shadow, in points: how far down it falls, and its
+/// blur.
+const SHADOW_DOWN: f64 = 4.0;
+const SHADOW_BLUR: f64 = 16.0;
+
+/// How far past a floating pane's box its shadow reaches at most, in
+/// points: the room around the box that holds all that the pane draws.
+pub const SHADOW_REACH: f64 = SHADOW_DOWN + 2.0 * SHADOW_BLUR;
+
 /// The room between the box's edges and the grid, at its sides and its
 /// bottom, in points, past its corners' curve.
 const INSET: f64 = 6.0;
@@ -220,8 +229,8 @@ pub fn frame(
         border_color: look.border,
         shadow: look.shadow.map(|color| Shadow {
             x: 0.0,
-            y: (4.0 * scale) as f32,
-            blur: (16.0 * scale) as f32,
+            y: (SHADOW_DOWN * scale) as f32,
+            blur: (SHADOW_BLUR * scale) as f32,
             color,
         }),
         arc: None,
@@ -372,8 +381,8 @@ pub fn card_frame<B: FontBackend>(
         radius,
         shadow: look.shadow.map(|color| Shadow {
             x: 0.0,
-            y: (4.0 * scale) as f32,
-            blur: (16.0 * scale) as f32,
+            y: (SHADOW_DOWN * scale) as f32,
+            blur: (SHADOW_BLUR * scale) as f32,
             color,
         }),
         ..Shape::filled(room.outer, look.fill)

@@ -182,6 +182,8 @@ pub(crate) struct Window<B: Backend> {
     /// The rooms of the active tab's floating panes, as the last frame
     /// laid them out, from the back to the front.
     pub(crate) floating_rooms: Vec<(PaneId, lokyr_ui_core::floating::Room)>,
+    /// Its panes' animations.
+    pub(crate) pane_motions: crate::app::pane_motion::Motions,
     /// The text that the input method composes, shown at the cursor.
     pub(crate) preedit: Option<Preedit>,
     /// Whether it has the keyboard's focus.
@@ -467,6 +469,7 @@ impl<B: Backend> Window<B> {
             window,
             views: Vec::new(),
             floating_rooms: Vec::new(),
+            pane_motions: crate::app::pane_motion::Motions::default(),
             preedit: None,
             focused,
             blink: Blink::new(now),

@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- `[window] animations`: set it to `false` and Lokyr animates nothing. The tab bar, the find bar, the notices and the plugins' other views show in their places at once rather than sliding and fading, a scroll bar goes at once rather than fading, and a tab dragged out of its bar and dropped nowhere no longer glides back. It is what Reduce motion in macOS's Accessibility settings already did; the cursor's movement and scrolling by pixels keep their own keys.
+
 ### Changed
 
 - A floating pane's close button, the × in its header, closes the pane when you release the click over it, rather than at the press, and shows pressed meanwhile: move the pointer off it before you release, and the pane stays. The pointer is a hand over it.

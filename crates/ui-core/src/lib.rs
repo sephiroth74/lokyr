@@ -30,6 +30,7 @@ pub mod image;
 pub mod interface;
 pub mod layout;
 pub mod list;
+pub mod motion;
 pub mod paint;
 pub mod pane;
 pub mod panel;

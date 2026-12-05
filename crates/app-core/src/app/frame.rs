@@ -660,6 +660,10 @@ impl<B: Backend> App<B> {
         let started =
             (self.performance.is_some() || self.output_bench.is_some()).then(Instant::now);
         let now = Instant::now();
+        // Whether nothing animates, as the config's key says or as the
+        // system reduces motion, and the time of the panes' animations.
+        let reduced = self.still(platform);
+        let motion_now = self.motion_clock.now();
         // A wheel's glide and a trackpad's ease move their views first, so
         // that the frame shows them.
         self.glide_view(platform, window, now);
@@ -730,6 +734,9 @@ impl<B: Backend> App<B> {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
+        // The panes' animations that ended show their panes at rest, and
+        // all of them where nothing animates.
+        state.pane_motions.settle(motion_now, reduced);
         // The pane with the keyboard, or the one zoomed over it.
         let focused = self.workspace.active_pane(state.window);
         // The split pane under a floating one with the keyboard, whose
@@ -1047,7 +1054,6 @@ impl<B: Backend> App<B> {
             1.0
         };
         let chrome_look = (chrome_dark, background, foreground, opacity);
-        let reduced = platform.reduce_motion();
         // The views' scroll indicators show always where the system shows
         // its scroll bars so, else while their views scroll.
         let always_indicators = !platform.scrollers().overlay;
@@ -1132,6 +1138,11 @@ impl<B: Backend> App<B> {
                 height: cell.height,
             };
             if state.panels.covers(shown, None) {
+                return false;
+            }
+            // Nor a pane's that animates, whose layer would show it whole,
+            // in its place at rest.
+            if state.pane_motions.moves(active) {
                 return false;
             }
             // A floating pane's under the boxes in front of it alone, as a
@@ -1662,6 +1673,10 @@ impl<B: Backend> App<B> {
             else {
                 continue;
             };
+            // Where its drawings start, a group of its transform while it
+            // animates, with the room that its shadow takes around its box.
+            let group_at = items.len();
+            let shadow = (lokyr_ui_core::floating::SHADOW_REACH * size.scale).ceil() as u32;
             let (_, drawn, over) = floating_drawn.swap_remove(at);
             let extras = floating_extras.remove(&floating).unwrap_or_default();
             let Some(shown) = self.workspace.pane(floating) else {
@@ -1749,6 +1764,13 @@ impl<B: Backend> App<B> {
                         )]));
                     }
                 }
+                state.pane_motions.wrap(
+                    &mut items,
+                    group_at,
+                    (floating, room.outer),
+                    shadow,
+                    motion_now,
+                );
                 continue;
             }
             let look = lokyr_ui_core::floating::Look {
@@ -1783,6 +1805,13 @@ impl<B: Backend> App<B> {
             if waiting.iter().any(|&(pane, _)| pane == floating) {
                 items.extend(rings(&own, true, tokens.get("progress.paused")));
             }
+            state.pane_motions.wrap(
+                &mut items,
+                group_at,
+                (floating, room.outer),
+                shadow,
+                motion_now,
+            );
         }
         // The half of a pane that a tab dragged over it lights up, of a tab
         // of no cards.
@@ -2046,9 +2075,9 @@ impl<B: Backend> App<B> {
                 state.fills = fills;
             }
         }
-        // A frame at each refresh while a slot's transition runs, or a
-        // scroll bar fades.
-        if chrome::animating(&state.chrome, now) || bars.fading {
+        // A frame at each refresh while a slot's transition runs, a scroll
+        // bar fades or a pane animates.
+        if chrome::animating(&state.chrome, now) || bars.fading || state.pane_motions.moving() {
             platform.request_frame(window);
         }
         // The grid's size, at the content's centre, while the window
@@ -2248,14 +2277,13 @@ impl<B: Backend> App<B> {
         );
         let moved_alone =
             state.cursor_steady.replace(steady) == Some(steady) && snapshot.scrolled() == 0;
-        let slide =
-            movement
-                .slide()
-                .filter(|_| moved_alone && !reduced)
-                .map(|(duration, curve)| Slide {
-                    duration,
-                    easing: easing_of(curve),
-                });
+        let slide = movement
+            .slide()
+            .filter(|_| moved_alone && !platform.reduce_motion())
+            .map(|(duration, curve)| Slide {
+                duration,
+                easing: easing_of(curve),
+            });
         show_layer(
             platform,
             drawing,
@@ -2825,7 +2853,7 @@ impl<B: Backend> App<B> {
             1.0
         };
         let chrome_look = (chrome_dark, background, foreground, opacity);
-        let reduced = platform.reduce_motion();
+        let reduced = self.still(platform);
         // The views' scroll indicators show always where the system shows
         // its scroll bars so, else while their views scroll.
         let always_indicators = !platform.scrollers().overlay;

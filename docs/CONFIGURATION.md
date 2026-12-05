@@ -100,6 +100,7 @@ padding-y = 4
 gutter = false                       # true | false: the commands' marks at the panes' left
 scrollbar = "always"                 # system | always | never: the panes' scroll bars
 smooth-scroll = true                 # true | false: scroll by pixels
+animations = false                   # true | false: the views' slides and fades
 background-opacity = 0.9             # from 0 to 1
 background-blur = 20                 # points, from 0 to 100
 title-size = false                   # true | false: the grid's size in the title
@@ -885,7 +886,7 @@ When each pane shows its scroll bar, at its right edge: a knob whose length and 
 
 Default: `"system"`.
 
-- **As the view moves** through the scrollback, by the wheel, the keys, a search or the copy mode, a thin knob shows, and fades a second after; output that comes at the screen shows none. With Reduce motion in macOS's Accessibility settings, it goes at once.
+- **As the view moves** through the scrollback, by the wheel, the keys, a search or the copy mode, a thin knob shows, and fades a second after; output that comes at the screen shows none. With Reduce motion in macOS's Accessibility settings, or with [`animations`](#animations) off, it goes at once.
 - **The pointer** over the pane's right edge shows it, wider over its track. A drag of the knob moves the view to the line that its place gives; at the bottom, the view follows the output again. A click on the track moves a page toward it, or the view to the spot clicked, as Click in the scroll bar to in macOS's settings says; Option the other way. Held, a page goes on to the next until the knob reaches the pointer · Since 1.6.1
 - **A search's matches** show along it as marks, the current match's apart, while the find bar shows them, which keeps it shown.
 - **Shown as the view moves**, it takes no column of the grid: it lies over the padding at the pane's right and the cells next to it, 15 points wide; while it shows, it takes the presses there. A view that shows every row, and a program's own screen, as vim's or less's, have none.
@@ -908,6 +909,21 @@ Whether a trackpad, a mouse's wheel and the scroll bar scroll the panes by pixel
 - A program that takes the wheel, such as vim or less on its own screen, still gets whole steps.
 - While the text moves, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, easing the text toward where the scroll takes it, so that it moves at an even pace however the trackpad's events fall, rather than one frame for each row that the text crosses; at rest, it draws none.
 - It applies as you save the file.
+
+### `animations`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether Lokyr animates what it shows: the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- With `false`, everything shows in its place at once, as it does with Reduce motion in macOS's Accessibility settings, which stills Lokyr whatever this key says.
+- While something animates, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, for the animation's time, a fifth of a second or so; at rest, it draws none.
+- The cursor's movement and its blinking have their own keys, [`movement`](#movement) and [`smooth-blink`](#smooth-blink), as scrolling by pixels has [`smooth-scroll`](#smooth-scroll), and the quick terminal its [`animation`](#animation).
+- It applies as you save the file: what animates then ends at once.
 
 ### `background-opacity`
 
