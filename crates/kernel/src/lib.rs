@@ -18,6 +18,7 @@ pub mod layouts;
 pub mod paste;
 pub mod plugins;
 pub mod session_folders;
+pub mod ssh;
 pub mod state;
 pub mod themes;
 pub mod typed;

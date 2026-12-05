@@ -24,9 +24,15 @@ fn directory(test: &str) -> PathBuf {
 /// Runs the app with `args`, its config in `config_home`, for
 /// [`DEADLINE`] at most.
 fn lokyr(config_home: &Path, args: &[&str]) -> Output {
+    lokyr_of(config_home, args, &[])
+}
+
+/// Runs the app as [`lokyr`] does, of the environment's `variables` too.
+fn lokyr_of(config_home: &Path, args: &[&str], variables: &[(&str, &str)]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_lokyr"))
         .args(args)
         .env("XDG_CONFIG_HOME", config_home)
+        .envs(variables.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -178,6 +184,42 @@ fn a_missing_file_fails_only_when_named() {
     let own = lokyr(&home, &["+validate-config"]);
     assert!(own.status.success(), "{}", text(&own.stderr));
     assert!(text(&own.stdout).ends_with("no file, and so the defaults\n"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_shell_s_own() {
+    let home = directory("ssh-term");
+    fs::create_dir_all(home.join("lokyr")).unwrap();
+    let file = home.join("lokyr/config.toml");
+    let data = home.join("data");
+    let term = |own: &str, ssh: &[&str]| {
+        let mut args = vec!["+ssh-term", "--"];
+        args.extend_from_slice(ssh);
+        let variables = [("TERM", own), ("LOKYR_DATA_HOME", data.to_str().unwrap())];
+        let told = lokyr_of(&home, &args, &variables);
+        assert!(told.status.success(), "{}", text(&told.stderr));
+        text(&told.stdout).to_owned()
+    };
+    // Another TERM than the terminal's own, and a remote command: the
+    // shell's own TERM, of no host asked.
+    assert_eq!(term("xterm-256color", &["build"]), "xterm-256color\n");
+    assert_eq!(term("xterm-lokyr", &["build", "ls"]), "xterm-lokyr\n");
+    // A host that the config leaves out gets a TERM that every host knows,
+    // of no connection: ssh prints its config alone, of no file of the
+    // machine's. With the integration off, the shell's own.
+    let ignored = "[terminal]\nssh-hosts-ignored = [\"build*\"]\n";
+    fs::write(&file, ignored).unwrap();
+    let session = ["-F", "/dev/null", "build-3"];
+    assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    fs::write(&file, format!("{ignored}ssh-integration = false\n")).unwrap();
+    assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
+    // Nothing remembered of them.
+    assert!(!data.join("state").exists());
+    // ssh's arguments come after `--`.
+    let failed = lokyr(&home, &["+ssh-term", "build"]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(text(&failed.stderr).starts_with("Usage: lokyr"));
     fs::remove_dir_all(home).unwrap();
 }
 
