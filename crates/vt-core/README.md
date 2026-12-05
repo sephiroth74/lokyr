@@ -94,7 +94,7 @@ Without it, the enums and the structs of public fields are non-exhaustive, but t
 
 ## Rust
 
-The oldest Rust that builds the crate is 1.99, which its CI checks. A release that asks for a newer one is a minor one, never a patch.
+The oldest Rust that builds the crate is 1.99, which its CI checks.
 
 ## License
 
