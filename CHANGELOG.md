@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- A new floating pane or a popup no longer turns the window black for a frame as it opens, with a theme whose background is not black.
+
 ## [1.7.1] - 2026-12-04
 
 ### Fixed

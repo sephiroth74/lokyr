@@ -427,7 +427,10 @@ impl Pane {
         let mut pane = Self {
             id,
             session: None,
-            snapshot: Snapshot::default(),
+            // Of the terminal's colors before its first screen is copied,
+            // as the window draws its background of the pane that has the
+            // keyboard, and a floating pane its box, a frame before.
+            snapshot: Snapshot::of_colors(colors.clone()),
             grid,
             told: (grid, None),
             held: None,

@@ -590,6 +590,34 @@ fn gutter_mark_and_box(app: &App, window: WindowId) -> Option<(Option<usize>, us
 }
 
 #[test]
+fn a_new_floating_pane_s_first_frame_keeps_the_window_s_background() {
+    let (mut fake, mut app, window) = super::scrollbars::drawn(Config::default(), idle());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let background = |app: &App| app.windows[&window].shown.as_ref().unwrap().background;
+    let before = background(&app);
+    assert_ne!(before, Color::BLACK);
+    // The new pane takes the keyboard, and the window its background, of
+    // the theme's colors before its terminal's first screen is copied, as
+    // its box's first frame gives it its size.
+    command(&mut fake, &mut app, NEW_FLOATING);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(background(&app), before);
+    // Its box too, of the same color.
+    let (_, room) = app.windows[&window].floating_rooms[0];
+    let shown = app.windows[&window].shown.as_ref().unwrap();
+    let boxed = shown.items.iter().find_map(|item| match item {
+        Item::Shapes(shapes) => shapes.iter().find(|shape| shape.rect == room.outer),
+        _ => None,
+    });
+    let fill = boxed.expect("the box").fill;
+    assert_eq!(
+        (fill.red, fill.green, fill.blue),
+        (before.red, before.green, before.blue)
+    );
+}
+
+#[test]
 fn a_floating_pane_s_gutter_marks_draw_over_its_box() {
     // A command that ended, of a gutter's mark, then a prompt.
     let program = shell(
