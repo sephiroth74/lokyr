@@ -73,6 +73,7 @@ tip-floating = Press { $keys } for a pane that floats over the tab, such as a sc
 tip-popup = Bind a key to `pane.popup` with a command, such as lazygit, to run it in a popup over the tab that closes as the command ends.
 tip-broadcast = Press { $keys } to type into every pane of the tab at once, or { $also } for every pane of the window, such as the same command on several servers; a red ring marks each pane, and the same keys stop it.
 tip-smooth-scroll = Set smooth-scroll = true under [window] in the config, and the trackpad scrolls the text by pixels, gliding on as you lift your fingers; a mouse wheel's step glides too.
+tip-animations = Floating panes and popups fade into place and out of it. Set animations = false under [window] in the config, and they show and hide at once, as the tab bar, the find bar and the notices do then.
 tip-cursor-guide = Press { $keys }, or View › Show Cursor Guide, for a band across the cursor's row that shows where it is.
 tip-transparency = Press { $keys }, or View › Use Transparency, to show a translucent window opaque while you read, and again to see through it; your config stays as it is.
 tip-sleip = Plugins come from the registry: `sleip search` lists them, and `sleip add` installs one.

@@ -2867,6 +2867,52 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_of_a_group_holds_its_drawings_at_its_corner_and_draws_as_they_do() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        let list = |items| DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 255),
+            items,
+        };
+        let alone = drawn(&mut renderer, &list(grouped_drawings()), 100, 70);
+        // A picture of the part of the frame that holds them all, their
+        // shadow too, over nothing, that part's corner the picture's.
+        let from = rect(14, 6, 72, 60);
+        let kept = DisplayList {
+            frame: 1,
+            background: Color::CLEAR,
+            items: grouped(grouped_drawings(), from, rect(0, 0, 72, 60), 1.0),
+        };
+        let picture = renderer
+            .make_picture(&kept, 72, 60)
+            .unwrap()
+            .expect("a picture of Metal's");
+        // Drawn over that part, and in a group of its own there, the frame
+        // shows as of the drawings themselves, but where the shadow,
+        // blended more than once, rounds otherwise.
+        let pictured = vec![Item::Picture {
+            rect: from,
+            picture,
+        }];
+        let in_a_group = grouped(pictured.clone(), from, from, 1.0);
+        for items in [pictured, in_a_group] {
+            let shown = drawn(&mut renderer, &list(items), 100, 70);
+            for (y, (one, other)) in alone.iter().zip(&shown).enumerate() {
+                for (x, (a, b)) in one.iter().zip(other).enumerate() {
+                    assert!(a.abs_diff(*b) <= 1, "{x} {y}: {a} {b}");
+                }
+            }
+            let pixel = |x: usize, y: usize| shown[y][x * 4..][..3].to_vec();
+            assert_eq!(pixel(36, 26), [255, 0, 0]);
+            assert_eq!(pixel(50, 30), [255, 255, 255]);
+            assert_eq!(pixel(2, 2), [0, 0, 255]);
+        }
+        renderer.drop_picture(picture);
+    }
+
+    #[test]
     fn a_group_shows_of_its_opacity_scaled_into_its_place() {
         let Some((_, mut renderer)) = renderer() else {
             return;

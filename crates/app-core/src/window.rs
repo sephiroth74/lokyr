@@ -412,6 +412,11 @@ pub(crate) struct Shown {
     pub(crate) fonts: u64,
     pub(crate) background: Color,
     pub(crate) items: Vec<Item>,
+    /// The atlas's frame that its drawings are of, by its number.
+    pub(crate) frame: u64,
+    /// Where its floating panes' drawings are in `items`, which a pane
+    /// that goes shows still.
+    pub(crate) floating: Vec<crate::app::pane_motion::Run>,
 }
 
 /// A selection that the mouse's left button makes.

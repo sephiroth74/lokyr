@@ -566,12 +566,12 @@
         "animations": {
           "type": "boolean",
           "default": true,
-          "description": "Whether Lokyr animates what it shows: the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.",
+          "description": "Whether Lokyr animates what it shows: the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.",
           "x-platforms": ["macos"],
           "x-since": "next",
-          "x-guide": "Whether Lokyr animates what it shows: the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- With `false`, everything shows in its place at once, as it does with Reduce motion in macOS's Accessibility settings, which stills Lokyr whatever this key says.\n- While something animates, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, for the animation's time, a fifth of a second or so; at rest, it draws none.\n- The cursor's movement and its blinking have their own keys, [`movement`](#movement) and [`smooth-blink`](#smooth-blink), as scrolling by pixels has [`smooth-scroll`](#smooth-scroll), and the quick terminal its [`animation`](#animation).\n- It applies as you save the file: what animates then ends at once.",
+          "x-guide": "Whether Lokyr animates what it shows: the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- With `false`, everything shows in its place at once, as it does with Reduce motion in macOS's Accessibility settings, which stills Lokyr whatever this key says.\n- A [floating pane or a popup](floating-panes.md) fades and grows into its place as it opens or shows, and out of it as it closes or hides, in a fifth of a second; it takes your keys at once.\n- While something animates, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, for the animation's time, a fifth of a second or so; at rest, it draws none.\n- The cursor's movement and its blinking have their own keys, [`movement`](#movement) and [`smooth-blink`](#smooth-blink), as scrolling by pixels has [`smooth-scroll`](#smooth-scroll), and the quick terminal its [`animation`](#animation).\n- It applies as you save the file: what animates then ends at once.",
           "x-example": "false",
-          "x-example-comment": "true | false: the views' slides and fades"
+          "x-example-comment": "true | false: the panes' and the views' slides and fades"
         },
         "background-opacity": {
           "type": "number",

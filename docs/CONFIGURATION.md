@@ -100,7 +100,7 @@ padding-y = 4
 gutter = false                       # true | false: the commands' marks at the panes' left
 scrollbar = "always"                 # system | always | never: the panes' scroll bars
 smooth-scroll = true                 # true | false: scroll by pixels
-animations = false                   # true | false: the views' slides and fades
+animations = false                   # true | false: the panes' and the views' slides and fades
 background-opacity = 0.9             # from 0 to 1
 background-blur = 20                 # points, from 0 to 100
 title-size = false                   # true | false: the grid's size in the title
@@ -914,13 +914,14 @@ Whether a trackpad, a mouse's wheel and the scroll bar scroll the panes by pixel
 
 <sub>Platforms: macOS · not released yet</sub>
 
-Whether Lokyr animates what it shows: the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.
+Whether Lokyr animates what it shows: the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, and a scroll bar's fade.
 
 | Values | Default |
 |---|---|
 | `true`, `false` | `true` |
 
 - With `false`, everything shows in its place at once, as it does with Reduce motion in macOS's Accessibility settings, which stills Lokyr whatever this key says.
+- A [floating pane or a popup](floating-panes.md) fades and grows into its place as it opens or shows, and out of it as it closes or hides, in a fifth of a second; it takes your keys at once.
 - While something animates, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, for the animation's time, a fifth of a second or so; at rest, it draws none.
 - The cursor's movement and its blinking have their own keys, [`movement`](#movement) and [`smooth-blink`](#smooth-blink), as scrolling by pixels has [`smooth-scroll`](#smooth-scroll), and the quick terminal its [`animation`](#animation).
 - It applies as you save the file: what animates then ends at once.

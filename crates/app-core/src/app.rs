@@ -1203,7 +1203,7 @@ impl<B: Backend> App<B> {
             font_size: None,
             workspace,
             windows: BTreeMap::new(),
-            motion_clock: pane_motion::Clock::default(),
+            motion_clock: pane_motion::Clock::new(),
             #[cfg(test)]
             animates: false,
             blink_timer: None,
@@ -3299,7 +3299,14 @@ impl<B: Backend> App<B> {
         }
         // The surface and the session go before the window, and the asks of
         // its program's reads with it.
-        if let Some(state) = self.windows.remove(&window) {
+        if let Some(mut state) = self.windows.remove(&window) {
+            // The pictures of its panes that were going go with it.
+            state.pane_motions.clear();
+            if let Some(drawing) = &mut self.drawing {
+                for picture in state.pane_motions.let_go() {
+                    drawing.renderer.drop_picture(picture);
+                }
+            }
             drop(state.surface);
             let panes = self.workspace.panes_of(state.window);
             self.forget_panes(&panes);

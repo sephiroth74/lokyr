@@ -10,7 +10,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Added
 
-- `[window] animations`: set it to `false` and Lokyr animates nothing. The tab bar, the find bar, the notices and the plugins' other views show in their places at once rather than sliding and fading, a scroll bar goes at once rather than fading, and a tab dragged out of its bar and dropped nowhere no longer glides back. It is what Reduce motion in macOS's Accessibility settings already did; the cursor's movement and scrolling by pixels keep their own keys.
+- Floating panes and popups fade and grow into place when they open or show, and fade out when they close or hide, in a fifth of a second: New Floating Pane, a popup of your keys or of a plugin, Show or Hide Floating Panes, the ×, ⌘W, and a popup whose command ends. A pane that closes shows its last screen while it fades. A pane that you float from the splits slides from its place there to its box. A new pane takes your keys at once, before it's in its place.
+- `[window] animations`: set it to `false` and Lokyr animates nothing. Floating panes and popups show and hide at once, the tab bar, the find bar, the notices and the plugins' other views show in their places at once rather than sliding and fading, a scroll bar goes at once rather than fading, and a tab dragged out of its bar and dropped nowhere no longer glides back. It is what Reduce motion in macOS's Accessibility settings already did for the views; the cursor's movement and scrolling by pixels keep their own keys.
 
 ### Changed
 

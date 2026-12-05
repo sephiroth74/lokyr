@@ -381,6 +381,51 @@ fn an_overlay_across_a_pane_s_top_takes_its_width_and_leaves_the_keys_to_the_pan
 }
 
 #[test]
+fn a_pane_s_overlay_waits_for_its_pane_that_animates_to_be_in_its_place() {
+    use lokyr_ui_core::motion::Transform;
+    let (mut fake, mut app, window, _) = paneler(reader(""));
+    // A floating pane with the keyboard, and an overlay across its top.
+    fake.send_app(&mut app, AppEvent::Command(NEW_FLOATING.to_owned()));
+    let pane = app.focused(window).unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(pane)
+            .is_some_and(|pane| pane.snapshot().rows() > 0 && row_of(pane, 0) == "ready")
+    });
+    command(&mut fake, &mut app, window, "paneler.overlay");
+    frames_until_drawn(&mut fake, &mut app, window);
+    let frame = panel_frame(&app, window, "overlay").expect("the overlay");
+    let (_, room) = app.windows[&window].floating_rooms[0];
+    assert_eq!((frame.x, frame.y), (room.grid.x as f32, room.grid.y as f32));
+    // The frame's drawings, but its groups' marks.
+    let drawn = |app: &App| {
+        let shown = app.windows[&window].shown.as_ref().expect("a frame");
+        let marks = |item: &&Item| matches!(item, Item::PushGroup { .. } | Item::PopGroup);
+        (
+            shown.items.iter().filter(|item| !marks(item)).count(),
+            shown.items.iter().filter(marks).count(),
+        )
+    };
+    let (at_rest, _) = drawn(&app);
+    // While its pane animates, the frame draws the pane in its group and
+    // nothing of the overlay, which would show whole over it.
+    let started = Instant::now();
+    app.motion_clock.set(started);
+    app.animates = true;
+    let pace = lokyr_ui_core::motion::COMES;
+    let ways = (Transform::away(room.outer), Transform::rest(room.outer));
+    app.animate_pane(&mut fake, window, pane, ways, pace);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let (moving, marks) = drawn(&app);
+    assert_eq!(marks, 2);
+    assert!(moving < at_rest, "{moving} of {at_rest}");
+    // In its place, the overlay again.
+    app.motion_clock.set(started + pace.lasts);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(drawn(&app), (at_rest, 0));
+}
+
+#[test]
 fn a_card_that_typing_closes_goes_at_the_first_key_which_reaches_the_pane() {
     let (mut fake, mut app, window, heard) = paneler(reader(""));
     command(&mut fake, &mut app, window, "paneler.card");

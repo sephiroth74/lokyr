@@ -260,6 +260,16 @@ impl InlineImages {
         self.held -= freed;
     }
 
+    /// How many of its pictures are of images that no terminal holds any
+    /// more, which the next frame lets go.
+    #[cfg(test)]
+    pub(crate) fn orphans(&self) -> usize {
+        self.kept
+            .values()
+            .filter(|kept| kept.shown.is_some() && kept.image.strong_count() == 0)
+            .count()
+    }
+
     /// How many pictures it holds.
     #[cfg(test)]
     pub(crate) fn held(&self) -> usize {
