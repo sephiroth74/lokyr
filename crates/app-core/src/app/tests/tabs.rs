@@ -389,7 +389,7 @@ fn along_bar(at: Point, by: f64, column: bool) -> Point {
 }
 
 #[test]
-fn a_tab_leaves_its_bar_once_pulled_past_it_or_past_its_window_s_edge_and_comes_back_near_it() {
+fn a_tab_leaves_its_bar_past_it_or_past_its_window_s_edge_and_comes_back_within_them() {
     let none = Modifiers::NONE;
     for (style, position) in [
         ("unified", "top"),
@@ -462,36 +462,35 @@ fn a_tab_leaves_its_bar_once_pulled_past_it_or_past_its_window_s_edge_and_comes_
             carried
         };
         fake.send(&mut app, window, click(true, tab, none, 1));
-        // Across the bar, on each side: in it until the pull's end, out
-        // past it; then back only near the bar, where a pull starts again.
+        // Across the bar, on each side: in it within the margin, out past
+        // it, and back in within it again.
         for (side, past) in [
             ("before", &before as &dyn Fn(f64) -> Point),
             ("after", &after),
         ] {
             for (by, wanted) in [
-                (47.0, false),
-                (49.0, true),
+                (23.0, false),
                 (25.0, true),
                 (23.0, false),
-                (47.0, false),
+                (25.0, true),
+                (0.0, false),
             ] {
                 fake.send(&mut app, window, moved(past(by), none));
                 let what = format!("{by} {side} the bar");
                 assert_eq!(out(&fake, &app, &what), wanted, "{place}: {what}");
             }
         }
-        // Along the bar, past each of the window's edges: likewise; then
-        // back only within the window.
+        // Along the bar, past each of the window's edges: likewise.
         for (side, past) in [
             ("the near", &near_edge as &dyn Fn(f64) -> Point),
             ("the far", &far_edge),
         ] {
             for (by, wanted) in [
-                (47.0, false),
-                (49.0, true),
-                (1.0, true),
+                (23.0, false),
+                (25.0, true),
+                (23.0, false),
+                (25.0, true),
                 (-1.0, false),
-                (47.0, false),
             ] {
                 fake.send(&mut app, window, moved(past(by), none));
                 let what = format!("{by} past {side} edge");
@@ -525,8 +524,8 @@ fn a_dragged_tab_s_image_grows_from_the_tab_as_it_leaves_its_bar_and_shrinks_int
         let key = tab_key(ids[1]);
         let tab = middle_of(&fake, &app, window, &key);
         let home = frame_of(&fake, &app, window, &key);
-        // Into the panes, across the bar, well past the pull, and 12
-        // points further along the bar.
+        // Into the panes, across the bar, well past it, and 12 points
+        // further along the bar.
         let across = match position {
             "left" => Point {
                 x: tab.x + 300.0,

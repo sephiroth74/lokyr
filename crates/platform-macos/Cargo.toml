@@ -94,6 +94,7 @@ objc2-quartz-core = { workspace = true, features = [
     "CAMetalLayer",
     "CAShapeLayer",
     "CATransaction",
+    "CATransform3D",
 ] }
 objc2-core-graphics = { workspace = true, features = [
     "std",

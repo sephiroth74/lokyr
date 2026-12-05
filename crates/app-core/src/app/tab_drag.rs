@@ -1,13 +1,13 @@
 //! A tab dragged out of its bar, into another window's bar, into a pane of
-//! another tab, or out of every window: pulled past its bar, or past its
-//! window's edge, it leaves, its image under the pointer, a card of the tab
-//! over its panes as they showed as it left, which the platform shows over
-//! every window, growing from the tab; its window showing the tab next to
+//! another tab, or out of every window: past its bar, or past its window's
+//! edge, it leaves, its image under the pointer, a card of the tab over
+//! its panes as they showed as it left, which the platform shows over
+//! every window, coming out of the tab; its window showing the tab next to
 //! it meanwhile; the bar of another window opening a room for it under the
 //! pointer, the card shrinking into the tab there, or the half of a pane
 //! under it lighting up, nearest the pointer; and its drop, of which its
 //! plugin makes the tab's move, or its way back, as Escape puts it, the
-//! card shrinking into the tab's place.
+//! card going back to the tab's place.
 
 use std::time::{Duration, Instant};
 
@@ -29,13 +29,9 @@ use super::chrome::{self, SlotView};
 use crate::drawing::Backend;
 
 /// How far past its bar, across it, or past its window's edge, along it,
-/// the pointer pulls a tab before the tab leaves the bar, in points: a drag
-/// along the bar that strays from it keeps the tab in it.
-const PULL: f64 = 48.0;
-
-/// How near a bar, across it, the pointer puts a tab that is out of its bar
-/// into it, in points: that of a bar's height, about.
-const NEAR: f64 = 24.0;
+/// the pointer takes a tab out of the bar, in points, and how near a bar
+/// it puts one into it: that of a bar's height, about.
+const MARGIN: f64 = 24.0;
 
 /// The image's card: its width, the radius of its corners, and the room
 /// between its edges and what it holds, in points.
@@ -69,7 +65,8 @@ pub(crate) struct TabDrag<B: Backend> {
     grab: (f64, f64),
     size: Size,
     /// Where the tab's node is in the image, from its corner, and its
-    /// size, in points: the part that the image grows from and shrinks to.
+    /// size, in points: the image's part, which it comes out of the tab by
+    /// and goes back to it by, and shows alone over another bar.
     tab_at: (f64, f64),
     tab_size: Size,
     /// Where the tab showed in its bar, on the screens, as it last left
@@ -187,14 +184,7 @@ impl<B: Backend> App<B> {
                 height: f64::from(frame.height) / size.scale,
             },
         };
-        let (past_bar, past_edge) = strayed(position, bar, size.points, across);
-        // In its bar, it stays until a pull takes it out; out of it, it
-        // comes back near the bar, within the window along it.
-        let out = if ours == Some(true) {
-            past_bar > NEAR || past_edge > 0.0
-        } else {
-            past_bar > PULL || past_edge > PULL
-        };
+        let out = strayed(position, bar, size.points, across) > MARGIN;
         match (ours, out) {
             (None, false) => return,
             (None, true) => {
@@ -454,9 +444,9 @@ impl<B: Backend> App<B> {
         platform.request_frame(window);
     }
 
-    /// The tab dragged comes back into its bar: its image hides, shrinking
-    /// into the node where the bar shows it again, its window shows it
-    /// again, and a room that another bar opened closes.
+    /// The tab dragged comes back into its bar: its image hides, going back
+    /// to the node where the bar shows it again, its window shows it again,
+    /// and a room that another bar opened closes.
     fn bring_tab_back(&mut self, platform: &mut dyn Platform) {
         let goes = self.card_lasts(platform, false);
         let Some(drag) = self.tab_drag.as_mut() else {
@@ -611,7 +601,7 @@ impl<B: Backend> App<B> {
             chrome::tab_bar_place(&state.chrome, &self.plugins),
             BarPlace::Left { .. } | BarPlace::Right { .. } | BarPlace::Sidebar { .. }
         );
-        let margin = (NEAR * size.scale) as f32;
+        let margin = (MARGIN * size.scale) as f32;
         let (x, y) = (
             (position.x * size.scale) as f32,
             (position.y * size.scale) as f32,
@@ -817,8 +807,8 @@ impl<B: Backend> App<B> {
     }
 
     /// The tab's drag ends: dropped, its image hides at once; otherwise it
-    /// slides back to the tab's place in its bar, shrinking into the tab,
-    /// as the window shows the tab again. The room that another bar opened
+    /// slides back to the tab's place in its bar, smaller as it goes, as
+    /// the window shows the tab again. The room that another bar opened
     /// closes, but the one that the drop took, as does the picture of its
     /// panes.
     pub(super) fn end_tab_drag(&mut self, platform: &mut dyn Platform, dropped: bool) {
@@ -889,12 +879,13 @@ impl<B: Backend> App<B> {
 
 /// How far `position`, of a window's content of `content` points, strayed
 /// from the window's tab bar at `bar`, in points: past the bar, across it,
-/// and past the window's edge, along it; 0 within them. `across` of a bar
-/// whose tabs go across the window, rather than down it.
-fn strayed(position: Point, bar: ContentRect, content: Size, across: bool) -> (f64, f64) {
+/// or past the window's edge, along it, the further of the two; 0 within
+/// them. `across` of a bar whose tabs go across the window, rather than
+/// down it.
+fn strayed(position: Point, bar: ContentRect, content: Size, across: bool) -> f64 {
     let past = |at: f64, start: f64, end: f64| (start - at).max(at - end).max(0.0);
     let (left, top) = (bar.origin.x, bar.origin.y);
-    if across {
+    let (past_bar, past_edge) = if across {
         (
             past(position.y, top, top + bar.size.height),
             past(position.x, 0.0, content.width),
@@ -904,7 +895,8 @@ fn strayed(position: Point, bar: ContentRect, content: Size, across: bool) -> (f
             past(position.x, left, left + bar.size.width),
             past(position.y, 0.0, content.height),
         )
-    }
+    };
+    past_bar.max(past_edge)
 }
 
 /// `events`, of a drag's end, with `kind` of its node before its end.
@@ -960,7 +952,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pointer_strays_past_its_bar_across_it_and_past_its_window_s_edge_along_it() {
+    fn a_pointer_strays_past_its_bar_across_it_or_past_its_window_s_edge_along_it() {
         let content = Size {
             width: 800.0,
             height: 400.0,
@@ -976,18 +968,20 @@ mod tests {
         };
         let at = |x: f64, y: f64| strayed(Point { x, y }, bar, content, true);
         // Within the bar, and at its edges: nowhere.
-        assert_eq!(at(300.0, 30.0), (0.0, 0.0));
-        assert_eq!(at(300.0, 10.0), (0.0, 0.0));
-        assert_eq!(at(300.0, 50.0), (0.0, 0.0));
+        assert_eq!(at(300.0, 30.0), 0.0);
+        assert_eq!(at(300.0, 10.0), 0.0);
+        assert_eq!(at(300.0, 50.0), 0.0);
         // Past it, across it: above it, and below it.
-        assert_eq!(at(300.0, 4.0), (6.0, 0.0));
-        assert_eq!(at(300.0, 75.0), (25.0, 0.0));
+        assert_eq!(at(300.0, 4.0), 6.0);
+        assert_eq!(at(300.0, 75.0), 25.0);
         // Past the bar's ends, within the window: nowhere along it.
-        assert_eq!(at(20.0, 30.0), (0.0, 0.0));
-        assert_eq!(at(790.0, 30.0), (0.0, 0.0));
-        // Past the window's edges, along it.
-        assert_eq!(at(-12.0, 30.0), (0.0, 12.0));
-        assert_eq!(at(830.0, 60.0), (10.0, 30.0));
+        assert_eq!(at(20.0, 30.0), 0.0);
+        assert_eq!(at(790.0, 30.0), 0.0);
+        // Past the window's edges, along it; and past both, the further.
+        assert_eq!(at(-12.0, 30.0), 12.0);
+        assert_eq!(at(812.0, 30.0), 12.0);
+        assert_eq!(at(830.0, 60.0), 30.0);
+        assert_eq!(at(805.0, 60.0), 10.0);
         // A column down the window's left, which ends above its bottom and
         // starts below its top.
         let bar = ContentRect {
@@ -998,12 +992,14 @@ mod tests {
             },
         };
         let at = |x: f64, y: f64| strayed(Point { x, y }, bar, content, false);
-        assert_eq!(at(100.0, 200.0), (0.0, 0.0));
-        assert_eq!(at(230.0, 200.0), (30.0, 0.0));
-        assert_eq!(at(-5.0, 200.0), (5.0, 0.0));
-        assert_eq!(at(100.0, 10.0), (0.0, 0.0));
-        assert_eq!(at(100.0, 390.0), (0.0, 0.0));
-        assert_eq!(at(100.0, -7.0), (0.0, 7.0));
-        assert_eq!(at(215.0, 441.0), (15.0, 41.0));
+        assert_eq!(at(100.0, 200.0), 0.0);
+        assert_eq!(at(230.0, 200.0), 30.0);
+        assert_eq!(at(-5.0, 200.0), 5.0);
+        assert_eq!(at(100.0, 10.0), 0.0);
+        assert_eq!(at(100.0, 390.0), 0.0);
+        assert_eq!(at(100.0, -7.0), 7.0);
+        assert_eq!(at(100.0, 409.0), 9.0);
+        assert_eq!(at(215.0, 441.0), 41.0);
+        assert_eq!(at(250.0, 441.0), 50.0);
     }
 }

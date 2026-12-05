@@ -128,7 +128,7 @@ While a window has a single tab, the bar hides, and the titlebar shows the tab's
 
 Drag a tab along the bar to put it elsewhere in the bar: the other tabs slide out of its way. Drag it out of the bar, and a picture of the tab and its panes follows the pointer.
 
-To take a tab out of its bar, pull it away: the tab stays in the bar, where it goes on sliding among the others, until the pointer is 48 points past the bar, or 48 points past the window's edge. Then it leaves, and its picture grows from the tab, in a fifth of a second. Bring the pointer back within 24 points of the bar, and the picture shrinks into the tab, which is in its bar again. With [`[window] animations`](CONFIGURATION.md#animations) set to `false`, or with Reduce motion in macOS's Accessibility settings, the picture shows and goes at once. · not released yet
+A tab leaves its bar when the pointer is 24 points past the bar, or 24 points past the window's edge. Its picture comes out of the tab: it fades in and grows to its size, with a small bounce. Bring the pointer back, and the picture shrinks and fades into the tab, which is in its bar again. With [`[window] animations`](CONFIGURATION.md#animations) set to `false`, or with Reduce motion in macOS's Accessibility settings, the picture shows and goes at once. · not released yet
 
 Where you let go decides what happens:
 
@@ -136,7 +136,7 @@ Where you let go decides what happens:
 - **On a pane**, the tab splits that pane: the half nearest the pointer lights up, and the tab's panes take it. A tab with splits goes in whole.
 - **Outside every window**, the tab opens in a window of its own. Shell › Move Tab to New Window does the same from the menu.
 
-Press Escape during a drag to put the tab back where it was: its picture slides back to the tab's place and shrinks into it.
+Press Escape during a drag to put the tab back where it was: its picture slides back to the tab's place, shrinking and fading.
 
 **Try it**: with two tabs, drag the second tab down onto the right half of the pane, and let go when that half lights up: the pane splits, with the second tab's shell on the right.
 
