@@ -113,6 +113,15 @@ pub struct Line {
 }
 
 impl Snapshot {
+    /// A snapshot of no screen yet, of `colors`: what shows of a terminal
+    /// before its first screen is copied, as its background.
+    pub fn of_colors(colors: Colors) -> Self {
+        Self {
+            colors,
+            ..Self::default()
+        }
+    }
+
     /// The screen's columns.
     pub fn cols(&self) -> u16 {
         self.cols
@@ -1404,6 +1413,21 @@ mod tests {
         assert_eq!(terminal.snapshot(&mut snapshot), 0);
         assert_eq!(text(&snapshot, 0), top);
         assert_eq!(terminal.viewport_offset(), scrollback + 3);
+    }
+
+    #[test]
+    fn a_snapshot_of_no_screen_yet_has_its_terminal_s_colors() {
+        let (mut terminal, mut parser) = terminal(10, 4);
+        feed(&mut terminal, &mut parser, "\x1b]11;rgb:fa/fa/fa\x07");
+        let colors = terminal.colors().clone();
+        let mut snapshot = Snapshot::of_colors(colors.clone());
+        assert_eq!((snapshot.cols(), snapshot.rows()), (0, 0));
+        assert_eq!(snapshot.colors(), &colors);
+        assert_ne!(Snapshot::default().colors(), &colors);
+        // Its first copy finds the colors as they were.
+        terminal.snapshot(&mut snapshot);
+        assert_eq!(snapshot.cols(), 10);
+        assert!(!snapshot.colors_changed());
     }
 
     #[test]
