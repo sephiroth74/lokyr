@@ -145,7 +145,7 @@ impl Terminal {
             let _ = write!(
                 bytes,
                 "\x1b]133;D;lokyr_ended={}\x1b\\",
-                millis(std::time::SystemTime::now())
+                millis((self.clock)())
             );
         }
         bytes.push_str("\x1b[0m");

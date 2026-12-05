@@ -106,6 +106,7 @@ pub use window::Window;
 
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use crate::page::{
     Cell, Content, Grow, PageList, PinId, Position, Rgb, RowFlag, Scrollback, Semantic, Style,
@@ -166,6 +167,10 @@ pub struct Options {
     /// in bytes, past which the oldest go: [`IMAGE_MEMORY`] by default, and
     /// none for 0, which shows no image.
     pub image_memory: usize,
+    /// What tells the time, for a command's start and its end (OSC 133):
+    /// the system's clock by default. A test gives one of its own, so that
+    /// what it reads of a terminal is the same from run to run.
+    pub clock: fn() -> SystemTime,
 }
 
 impl Default for Options {
@@ -186,6 +191,7 @@ impl Default for Options {
             scroll_on_output: false,
             alternate_scroll: false,
             image_memory: IMAGE_MEMORY,
+            clock: SystemTime::now,
         }
     }
 }
@@ -669,6 +675,8 @@ pub struct Terminal {
     /// The parser of [`Terminal::feed`], made at its first bytes: a terminal
     /// that a parser of the caller's drives holds none.
     parser: Option<Box<Parser>>,
+    /// What tells the time, as [`Options::clock`] gave it.
+    clock: fn() -> SystemTime,
 }
 
 impl Terminal {
@@ -805,6 +813,7 @@ impl Terminal {
             images: images::Images::new(options.image_memory),
             graphics: kitty::Graphics::default(),
             parser: None,
+            clock: options.clock,
         }
     }
 

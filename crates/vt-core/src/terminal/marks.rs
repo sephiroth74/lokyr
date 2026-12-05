@@ -240,6 +240,7 @@ impl Terminal {
         }
         let kept_space = kept_space && mark == Mark::Prompt;
         let spaced = mark == Mark::Prompt && !kept_space && self.spaces_prompt();
+        let now = self.clock;
         if spaced {
             self.moved();
             // The blank row before the prompt is no line of text.
@@ -321,12 +322,12 @@ impl Terminal {
         }
         let told = match mark {
             Mark::Output if last.output.is_none() && last.end.is_none() => {
-                last.started = Some(SystemTime::now());
+                last.started = Some(now());
                 last.folder = folder;
                 Some(Event::CommandStarted(last.id))
             }
             Mark::End(status) if last.output.is_some() && last.end.is_none() => {
-                last.ended = Some(SystemTime::now());
+                last.ended = Some(now());
                 Some(Event::CommandEnded {
                     id: last.id,
                     status,

@@ -6903,6 +6903,40 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
 }
 
 #[test]
+fn a_command_s_times_and_a_running_one_s_archive_are_the_clock_s_that_the_options_give() {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    fn noon() -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+    }
+    let run = || {
+        let options = Options {
+            clock: noon,
+            ..Options::default()
+        };
+        let mut terminal = Terminal::new(40, 6, options);
+        terminal.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07true\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
+        terminal.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07sleep 9\r\n\x1b]133;C\x07");
+        terminal
+    };
+    let terminal = run();
+    let ended = terminal.command(1).unwrap();
+    assert_eq!((ended.started, ended.ended), (Some(noon()), Some(noon())));
+    let running = terminal.last_command().unwrap();
+    assert_eq!((running.started, running.ended), (Some(noon()), None));
+    // The archive ends the running command at the clock's time: two runs
+    // write the same bytes.
+    let archive = terminal.archive(usize::MAX);
+    let text = String::from_utf8_lossy(&archive);
+    assert!(text.contains("lokyr_ended=1800000000000"), "{text}");
+    assert_eq!(run().archive(usize::MAX), archive);
+    // A full reset keeps the clock, and the terminal's own parser goes on.
+    let mut terminal = run();
+    terminal.feed(b"\x1bc\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    assert_eq!(terminal.row_text(0), "$ ls");
+    assert_eq!(terminal.last_command().unwrap().started, Some(noon()));
+}
+
+#[test]
 fn a_command_keeps_the_times_of_its_start_and_end_and_the_folder_where_it_started() {
     use std::time::SystemTime;
     let mut term = Term::new(40, 6);
