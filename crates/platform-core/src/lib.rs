@@ -188,6 +188,31 @@ pub struct Blink {
     pub fade_in_curve: Easing,
 }
 
+/// The image of a drag, as [`Platform::show_drag_image`] shows it: a
+/// picture of what is dragged, as the card of a tab dragged out of its bar,
+/// of a part that it grows from and shrinks to, as the tab's own node at
+/// the card's top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DragImage {
+    /// Where it shows, on the screens.
+    pub frame: ScreenRect,
+    /// Where its part shows, on the screens, the image at `frame`.
+    pub part: ScreenRect,
+    /// Whether it shows whole, or its part alone.
+    pub whole: bool,
+}
+
+/// How a drag's image comes, changes or goes, where it does not at once,
+/// which the window server animates without the app.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DragMotion {
+    /// Where the image's part starts, as the image comes or changes, or
+    /// ends, as it goes, on the screens: the part's middle at this frame's.
+    pub at: ScreenRect,
+    /// How long it takes.
+    pub duration: Duration,
+}
+
 /// The part of an indeterminate progress that the window server moves
 /// without the app's frames: a segment across a bar, from out of its left
 /// edge to out of its right one, an arc round a ring, clockwise, round
@@ -707,21 +732,34 @@ pub trait Platform {
     /// is none of them.
     fn window_at(&self, at: ScreenPoint) -> Option<WindowId>;
 
-    /// Shows the image of a drag at `frame` on the screens, over every
+    /// Shows `image`, the image of a drag, on the screens, over every
     /// window, the pointer going through it to what is under: a layer that
     /// the renderer draws, through [`Platform::drag_image_handle`], clear
     /// where it draws nothing. An image that shows already moves there, of
-    /// the size of `frame`, its layer keeping what it drew.
-    fn show_drag_image(&mut self, frame: ScreenRect);
+    /// the size of its frame, its layer keeping what it drew.
+    ///
+    /// Of no `from`, it shows as `image` says at once: whole, or its part
+    /// alone. Of one, its part starts where `from` says and slides to its
+    /// place in the image, as the rest of the image grows from the part
+    /// and fades in, or, of an image that shows its part alone, shrinks
+    /// into the part and fades out: as the card of a tab grows from the
+    /// tab that leaves its bar, and shrinks into it over a bar that takes
+    /// it. An image that shows already changes where it is, whatever
+    /// `from` says of a place. The window server animates it, of no frame
+    /// of the app's, as the calls after it go on moving the image; at once
+    /// where the system reduces motion.
+    fn show_drag_image(&mut self, image: DragImage, from: Option<DragMotion>);
 
     /// The handle of the drag's image's layer, while the image shows, which
     /// the renderer draws into.
     fn drag_image_handle(&self) -> Option<WindowHandle<'_>>;
 
-    /// Hides the drag's image, at once; or, of `to`, sliding there on the
-    /// screens, of its size, as a dragged tab goes back to its place, and
-    /// fading out as it goes, which the window server animates.
-    fn hide_drag_image(&mut self, to: Option<ScreenRect>);
+    /// Hides the drag's image, at once; or, of `to`, its part sliding to
+    /// where `to` says, as a dragged tab goes back to its place in its
+    /// bar, the rest of the image shrinking into the part, and the image
+    /// fading out as it goes, which the system animates, of no frame of
+    /// the app's; at once where the system reduces motion.
+    fn hide_drag_image(&mut self, to: Option<DragMotion>);
 
     /// Sets the main menu, in place of the one before it.
     fn set_main_menu(&mut self, menu: &MainMenu);

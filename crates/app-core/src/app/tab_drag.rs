@@ -1,31 +1,41 @@
 //! A tab dragged out of its bar, into another window's bar, into a pane of
-//! another tab, or out of every window: its image under the pointer, a card
-//! of the tab over its panes as they showed as it left, which the platform
-//! shows over every window; its window showing the tab next to it
-//! meanwhile; the bar of another window opening a room for it under the
-//! pointer, or the half of a pane under it lighting up, nearest the
-//! pointer; and its drop, of which its plugin makes the tab's move, or its
-//! way back, as Escape puts it.
+//! another tab, or out of every window: pulled past its bar, or past its
+//! window's edge, it leaves, its image under the pointer, a card of the tab
+//! over its panes as they showed as it left, which the platform shows over
+//! every window, growing from the tab; its window showing the tab next to
+//! it meanwhile; the bar of another window opening a room for it under the
+//! pointer, the card shrinking into the tab there, or the half of a pane
+//! under it lighting up, nearest the pointer; and its drop, of which its
+//! plugin makes the tab's move, or its way back, as Escape puts it, the
+//! card shrinking into the tab's place.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use lokyr_kernel::plugins::host::{BarPlace, Edge};
 use lokyr_kernel::plugins::ui::Slot;
 use lokyr_kernel::plugins::view::{Key as NodeKey, UiEventKind};
 use lokyr_kernel::workspace;
-use lokyr_platform_core::{Platform, Point, ScreenPoint, ScreenRect, Size, WindowId};
+use lokyr_platform_core::{
+    ContentRect, DragImage, DragMotion, Platform, Point, ScreenPoint, ScreenRect, Size, WindowId,
+};
 use lokyr_render_core::{
     Color, DisplayList, Item, PictureId, Rect, Renderer, Shadow, Shape, Surface as _,
 };
+use lokyr_ui_core::motion;
 use lokyr_ui_core::pointer::NodeEvent;
 
 use super::App;
 use super::chrome::{self, SlotView};
 use crate::drawing::Backend;
 
-/// How far past its bar, across it, the pointer takes a tab out of it, in
-/// points: that of a bar's height, about.
-const MARGIN: f64 = 24.0;
+/// How far past its bar, across it, or past its window's edge, along it,
+/// the pointer pulls a tab before the tab leaves the bar, in points: a drag
+/// along the bar that strays from it keeps the tab in it.
+const PULL: f64 = 48.0;
+
+/// How near a bar, across it, the pointer puts a tab that is out of its bar
+/// into it, in points: that of a bar's height, about.
+const NEAR: f64 = 24.0;
 
 /// The image's card: its width, the radius of its corners, and the room
 /// between its edges and what it holds, in points.
@@ -58,6 +68,16 @@ pub(crate) struct TabDrag<B: Backend> {
     /// size, in points.
     grab: (f64, f64),
     size: Size,
+    /// Where the tab's node is in the image, from its corner, and its
+    /// size, in points: the part that the image grows from and shrinks to.
+    tab_at: (f64, f64),
+    tab_size: Size,
+    /// Where the tab showed in its bar, on the screens, as it last left
+    /// it, which its image grows from.
+    left: Option<ScreenRect>,
+    /// Whether its image shows whole, or the tab alone, over a bar that
+    /// opened a room for it; `None` of no image.
+    whole: Option<bool>,
     /// Where the pointer is in a window of the tab alone, from its
     /// content's corner, in points: within the tab as it grabbed it, at the
     /// place of the first tab of the bar.
@@ -152,24 +172,29 @@ impl<B: Backend> App<B> {
             }
             return;
         };
-        let scale = size.scale;
-        let margin = (MARGIN * scale) as f32;
-        let (x, y) = ((position.x * scale) as f32, (position.y * scale) as f32);
-        let inside = position.x >= 0.0
-            && position.y >= 0.0
-            && position.x < size.points.width
-            && position.y < size.points.height;
-        let out = !inside
-            || if across {
-                y < frame.y - margin || y >= frame.y + frame.height + margin
-            } else {
-                x < frame.x - margin || x >= frame.x + frame.width + margin
-            };
         let ours = self
             .tab_drag
             .as_ref()
             .filter(|drag| drag.window == window && drag.tab == tab)
             .map(|drag| drag.out);
+        let bar = ContentRect {
+            origin: Point {
+                x: f64::from(frame.x) / size.scale,
+                y: f64::from(frame.y) / size.scale,
+            },
+            size: Size {
+                width: f64::from(frame.width) / size.scale,
+                height: f64::from(frame.height) / size.scale,
+            },
+        };
+        let (past_bar, past_edge) = strayed(position, bar, size.points, across);
+        // In its bar, it stays until a pull takes it out; out of it, it
+        // comes back near the bar, within the window along it.
+        let out = if ours == Some(true) {
+            past_bar > NEAR || past_edge > 0.0
+        } else {
+            past_bar > PULL || past_edge > PULL
+        };
         match (ours, out) {
             (None, false) => return,
             (None, true) => {
@@ -364,6 +389,13 @@ impl<B: Backend> App<B> {
             out: false,
             grab,
             size: image,
+            tab_at,
+            tab_size: Size {
+                width: tab_width,
+                height: tab_height,
+            },
+            left: None,
+            whole: None,
             alone,
             content,
             room: None,
@@ -378,19 +410,26 @@ impl<B: Backend> App<B> {
     }
 
     /// The tab dragged leaves its bar: its node shows nowhere, its window
-    /// shows the tab next to it, and its image shows.
+    /// shows the tab next to it, and its image shows, growing from where
+    /// the node showed.
     fn take_tab_out(&mut self, platform: &mut dyn Platform) {
+        let now = Instant::now();
+        let left = self
+            .tab_drag
+            .as_ref()
+            .and_then(|drag| self.tab_place(platform, drag, now));
         let Some(drag) = self.tab_drag.as_mut() else {
             return;
         };
         drag.out = true;
+        drag.left = left;
         let (window, tab, showed) = (drag.window, drag.tab, drag.showed);
         if let Some(view) = self
             .windows
             .get_mut(&window)
             .and_then(|state| tab_bar_mut(&mut state.chrome))
         {
-            view.surface.carry_out(true, Instant::now());
+            view.surface.carry_out(true, now);
         }
         // The window shows the tab after it, or before it at the end, as if
         // it had closed; a window of the tab alone shows it on.
@@ -415,24 +454,33 @@ impl<B: Backend> App<B> {
         platform.request_frame(window);
     }
 
-    /// The tab dragged comes back into its bar: its image hides, its window
-    /// shows it again, and a room that another bar opened closes.
+    /// The tab dragged comes back into its bar: its image hides, shrinking
+    /// into the node where the bar shows it again, its window shows it
+    /// again, and a room that another bar opened closes.
     fn bring_tab_back(&mut self, platform: &mut dyn Platform) {
+        let goes = self.card_lasts(platform, false);
         let Some(drag) = self.tab_drag.as_mut() else {
             return;
         };
         drag.out = false;
         drag.surface = None;
+        drag.whole = None;
         let (window, tab, showed, room) = (drag.window, drag.tab, drag.showed, drag.room.take());
-        platform.hide_drag_image(None);
         self.close_tab_room(platform, room);
+        let now = Instant::now();
         if let Some(view) = self
             .windows
             .get_mut(&window)
             .and_then(|state| tab_bar_mut(&mut state.chrome))
         {
-            view.surface.carry_out(false, Instant::now());
+            view.surface.carry_out(false, now);
         }
+        let to = goes.and_then(|duration| {
+            let drag = self.tab_drag.as_ref()?;
+            let at = self.tab_place(platform, drag, now)?;
+            Some(DragMotion { at, duration })
+        });
+        platform.hide_drag_image(to);
         if showed {
             self.workspace.activate_tab(tab);
         }
@@ -440,22 +488,50 @@ impl<B: Backend> App<B> {
     }
 
     /// The tab out of its bar follows the pointer at `position` over
-    /// `window`: its image moves under it, drawn as it first shows, and a
-    /// bar of another window under it opens a room for it, which the one
-    /// that it leaves closes.
+    /// `window`: its image moves under it, drawn as it first shows, growing
+    /// from where the tab left its bar, and a bar of another window under
+    /// it opens a room for it, which the one that it leaves closes, the
+    /// image showing the tab alone over that bar.
     fn follow_tab(&mut self, platform: &mut dyn Platform, window: WindowId, position: Point) {
         let Some(at) = on_screens(platform, window, position) else {
             return;
         };
+        let room = self.bar_under(platform, window, at);
         let Some(drag) = self.tab_drag.as_mut() else {
             return;
         };
-        platform.show_drag_image(ScreenRect {
+        let frame = ScreenRect {
             x: at.x - drag.grab.0,
             y: at.y - drag.grab.1,
             width: drag.size.width,
             height: drag.size.height,
+        };
+        let part = ScreenRect {
+            x: frame.x + drag.tab_at.0,
+            y: frame.y + drag.tab_at.1,
+            width: drag.tab_size.width,
+            height: drag.tab_size.height,
+        };
+        // Whole, but over a bar that opened a room for the tab, which it
+        // shrinks into.
+        let whole = room.is_none();
+        let from = match drag.whole.replace(whole) {
+            // It grows from where the tab left its bar.
+            None => drag.left,
+            // It shrinks into the tab, or grows from it again, where it is.
+            Some(before) if before != whole => Some(part),
+            Some(_) => None,
+        };
+        // How long it takes, looked up as it comes or changes alone, not at
+        // each move.
+        let from = from.and_then(|at| {
+            let duration = self.card_lasts(platform, whole)?;
+            Some(DragMotion { at, duration })
         });
+        platform.show_drag_image(DragImage { frame, part, whole }, from);
+        let Some(drag) = self.tab_drag.as_mut() else {
+            return;
+        };
         if drag.surface.is_none()
             && let (Some(drawing), Some(handle)) =
                 (self.drawing.as_mut(), platform.drag_image_handle())
@@ -476,7 +552,6 @@ impl<B: Backend> App<B> {
                 Err(error) => eprintln!("lokyr: {error}"),
             }
         }
-        let room = self.bar_under(platform, window, at);
         // Past every bar, the half of a pane under the pointer lights up.
         let lit = room
             .is_none()
@@ -514,7 +589,7 @@ impl<B: Backend> App<B> {
 
     /// The bar of another window than `window` at `at` on the screens, of
     /// its view's id, that shows and takes a tab: the pointer over it, or
-    /// past it by the margin across it.
+    /// near it across it.
     fn bar_under(
         &self,
         platform: &dyn Platform,
@@ -536,7 +611,7 @@ impl<B: Backend> App<B> {
             chrome::tab_bar_place(&state.chrome, &self.plugins),
             BarPlace::Left { .. } | BarPlace::Right { .. } | BarPlace::Sidebar { .. }
         );
-        let margin = (MARGIN * size.scale) as f32;
+        let margin = (NEAR * size.scale) as f32;
         let (x, y) = (
             (position.x * size.scale) as f32,
             (position.y * size.scale) as f32,
@@ -742,10 +817,12 @@ impl<B: Backend> App<B> {
     }
 
     /// The tab's drag ends: dropped, its image hides at once; otherwise it
-    /// slides back to the tab's place in its bar, as the window shows the
-    /// tab again. The room that another bar opened closes, but the one
-    /// that the drop took, as does the picture of its panes.
+    /// slides back to the tab's place in its bar, shrinking into the tab,
+    /// as the window shows the tab again. The room that another bar opened
+    /// closes, but the one that the drop took, as does the picture of its
+    /// panes.
     pub(super) fn end_tab_drag(&mut self, platform: &mut dyn Platform, dropped: bool) {
+        let goes = self.card_lasts(platform, false);
         let Some(mut drag) = self.tab_drag.take() else {
             return;
         };
@@ -754,9 +831,10 @@ impl<B: Backend> App<B> {
         }
         self.close_tab_room(platform, drag.room.take());
         if drag.out {
-            let back = (!dropped && !self.still(platform))
-                .then(|| self.tab_home(platform, &drag))
-                .flatten();
+            let back = goes.filter(|_| !dropped).and_then(|duration| {
+                let at = self.tab_place(platform, &drag, Instant::now())?;
+                Some(DragMotion { at, duration })
+            });
             platform.hide_drag_image(back);
             if !dropped && drag.showed {
                 self.workspace.activate_tab(drag.tab);
@@ -775,22 +853,57 @@ impl<B: Backend> App<B> {
             .is_some_and(|drag| drag.window == window)
     }
 
-    /// The place of the tab of `drag` in its bar, on the screens, which its
-    /// image slides back to.
-    fn tab_home(&self, platform: &dyn Platform, drag: &TabDrag<B>) -> Option<ScreenRect> {
+    /// The place of the tab of `drag` in its bar at `now`, on the screens,
+    /// which its image grows from and goes back to: where its bar lays it
+    /// out, moved as its drag moves it along the bar while it is in it.
+    fn tab_place(
+        &self,
+        platform: &dyn Platform,
+        drag: &TabDrag<B>,
+        now: Instant,
+    ) -> Option<ScreenRect> {
         let size = platform.window_size(drag.window)?;
         let corner = platform.window_frame(drag.window)?;
         let view = tab_bar(&self.windows.get(&drag.window)?.chrome)?;
         let frame = view.frame?;
         let node = view.surface.tree.by_key(&drag.key)?;
         let laid = view.surface.layout.frame(&view.surface.tree, node)?;
+        let (dx, dy) = view.surface.animations.offset(&drag.key, now);
         let points = |pixels: f32| f64::from(pixels) / size.scale;
         Some(ScreenRect {
-            x: corner.x + points(frame.x + laid.x),
-            y: corner.y + points(frame.y + laid.y),
+            x: corner.x + points(frame.x + laid.x + dx),
+            y: corner.y + points(frame.y + laid.y + dy),
             width: points(laid.width),
             height: points(laid.height),
         })
+    }
+
+    /// How long the image of a tab dragged takes to grow from its tab, of
+    /// `comes`, or to shrink into it: of the animations' clock, as a look
+    /// at them slows it; `None` where nothing animates.
+    fn card_lasts(&self, platform: &dyn Platform, comes: bool) -> Option<Duration> {
+        let pace = if comes { motion::COMES } else { motion::GOES };
+        (!self.still(platform)).then(|| self.motion_clock.lasts(pace.lasts))
+    }
+}
+
+/// How far `position`, of a window's content of `content` points, strayed
+/// from the window's tab bar at `bar`, in points: past the bar, across it,
+/// and past the window's edge, along it; 0 within them. `across` of a bar
+/// whose tabs go across the window, rather than down it.
+fn strayed(position: Point, bar: ContentRect, content: Size, across: bool) -> (f64, f64) {
+    let past = |at: f64, start: f64, end: f64| (start - at).max(at - end).max(0.0);
+    let (left, top) = (bar.origin.x, bar.origin.y);
+    if across {
+        (
+            past(position.y, top, top + bar.size.height),
+            past(position.x, 0.0, content.width),
+        )
+    } else {
+        (
+            past(position.x, left, left + bar.size.width),
+            past(position.y, 0.0, content.height),
+        )
     }
 }
 
@@ -840,4 +953,57 @@ fn local_of(platform: &dyn Platform, window: WindowId, at: ScreenPoint) -> Optio
         x: at.x - frame.x,
         y: at.y - frame.y,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pointer_strays_past_its_bar_across_it_and_past_its_window_s_edge_along_it() {
+        let content = Size {
+            width: 800.0,
+            height: 400.0,
+        };
+        // A bar across the window's top, which leaves room at both of its
+        // ends and above it.
+        let bar = ContentRect {
+            origin: Point { x: 80.0, y: 10.0 },
+            size: Size {
+                width: 600.0,
+                height: 40.0,
+            },
+        };
+        let at = |x: f64, y: f64| strayed(Point { x, y }, bar, content, true);
+        // Within the bar, and at its edges: nowhere.
+        assert_eq!(at(300.0, 30.0), (0.0, 0.0));
+        assert_eq!(at(300.0, 10.0), (0.0, 0.0));
+        assert_eq!(at(300.0, 50.0), (0.0, 0.0));
+        // Past it, across it: above it, and below it.
+        assert_eq!(at(300.0, 4.0), (6.0, 0.0));
+        assert_eq!(at(300.0, 75.0), (25.0, 0.0));
+        // Past the bar's ends, within the window: nowhere along it.
+        assert_eq!(at(20.0, 30.0), (0.0, 0.0));
+        assert_eq!(at(790.0, 30.0), (0.0, 0.0));
+        // Past the window's edges, along it.
+        assert_eq!(at(-12.0, 30.0), (0.0, 12.0));
+        assert_eq!(at(830.0, 60.0), (10.0, 30.0));
+        // A column down the window's left, which ends above its bottom and
+        // starts below its top.
+        let bar = ContentRect {
+            origin: Point { x: 0.0, y: 30.0 },
+            size: Size {
+                width: 200.0,
+                height: 340.0,
+            },
+        };
+        let at = |x: f64, y: f64| strayed(Point { x, y }, bar, content, false);
+        assert_eq!(at(100.0, 200.0), (0.0, 0.0));
+        assert_eq!(at(230.0, 200.0), (30.0, 0.0));
+        assert_eq!(at(-5.0, 200.0), (5.0, 0.0));
+        assert_eq!(at(100.0, 10.0), (0.0, 0.0));
+        assert_eq!(at(100.0, 390.0), (0.0, 0.0));
+        assert_eq!(at(100.0, -7.0), (0.0, 7.0));
+        assert_eq!(at(215.0, 441.0), (15.0, 41.0));
+    }
 }
