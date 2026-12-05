@@ -8,8 +8,13 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Changed
+
+- A floating pane's close button, the × in its header, closes the pane when you release the click over it, rather than at the press, and shows pressed meanwhile: move the pointer off it before you release, and the pane stays. The pointer is a hand over it.
+
 ### Fixed
 
+- A floating pane's close button lights up under the pointer: it showed its hover only while something else followed the pointer's moves there, such as a program in the pane that takes the mouse, or the Command key held.
 - A new floating pane or a popup no longer turns the window black for a frame as it opens, with a theme whose background is not black.
 
 ## [1.7.1] - 2026-12-04
