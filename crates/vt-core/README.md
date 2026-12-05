@@ -66,23 +66,23 @@ cargo run --example snapshot -- /tmp/ls.txt ls -C /
 
 Both cores fed the same bytes in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: the scenarios of [vtebench](https://github.com/alacritty/vtebench), and a file of 1 GiB of source code, as `cat` prints it. The median of 5 runs, the two cores taken in turn. Measured on 5 December 2026 on an Apple M5 Pro, macOS 27.2, Rust 1.100.1, release builds, against `alacritty_terminal` 0.26.0, on a machine that ran other builds meanwhile: a second run gave the same ratios within 0.05.
 
-| Scenario | `lokyr-vt-core`, MiB/s | `alacritty_terminal`, MiB/s | Ratio |
-|---|---:|---:|---:|
-| cursor_motion | 434.4 | 366.9 | 1.18 |
-| dense_cells | 552.2 | 409.2 | 1.35 |
-| light_cells | 4478.7 | 331.4 | 13.51 |
-| medium_cells | 339.1 | 278.4 | 1.22 |
-| scrolling | 167.0 | 101.0 | 1.65 |
-| scrolling_bottom_region | 152.6 | 237.6 | 0.64 |
-| scrolling_bottom_small_region | 119.3 | 75.6 | 1.58 |
-| scrolling_fullscreen | 3825.4 | 285.1 | 13.42 |
-| scrolling_top_region | 141.6 | 44.8 | 3.16 |
-| scrolling_top_small_region | 121.9 | 78.5 | 1.55 |
-| sync_medium_cells | 337.3 | 285.4 | 1.18 |
-| unicode | 390.1 | 388.6 | 1.00 |
-| `cat` of 1 GiB | 878.0 | 191.3 | 4.59 |
+| Scenario | `lokyr-vt-core` | `alacritty_terminal` | `lokyr-vt-core` is |
+|---|---:|---:|---|
+| light_cells | 4,478.7 MiB/s | 331.4 MiB/s | 13.5× faster |
+| scrolling_fullscreen | 3,825.4 MiB/s | 285.1 MiB/s | 13.4× faster |
+| `cat` of 1 GiB | 878.0 MiB/s | 191.3 MiB/s | 4.6× faster |
+| scrolling_top_region | 141.6 MiB/s | 44.8 MiB/s | 3.2× faster |
+| scrolling | 167.0 MiB/s | 101.0 MiB/s | 1.7× faster |
+| scrolling_bottom_small_region | 119.3 MiB/s | 75.6 MiB/s | 1.6× faster |
+| scrolling_top_small_region | 121.9 MiB/s | 78.5 MiB/s | 1.6× faster |
+| dense_cells | 552.2 MiB/s | 409.2 MiB/s | 1.3× faster |
+| medium_cells | 339.1 MiB/s | 278.4 MiB/s | 1.2× faster |
+| cursor_motion | 434.4 MiB/s | 366.9 MiB/s | 1.2× faster |
+| sync_medium_cells | 337.3 MiB/s | 285.4 MiB/s | 1.2× faster |
+| unicode | 390.1 MiB/s | 388.6 MiB/s | as fast |
+| scrolling_bottom_region | 152.6 MiB/s | 237.6 MiB/s | **1.6× slower** |
 
-Faster in eleven of the thirteen, from 1.18 to 13.5 times, even on `unicode`, and slower where the screen scrolls inside a region at its bottom, at 0.64. A `cat` of 1 GiB goes at 878 MiB/s, 4.6 times the other's 191.
+Thirteen measures, from the best to the worst: **faster in eleven**, from 1.2 to 13.5 times, **as fast in one**, `unicode`, and **slower in one**, `scrolling_bottom_region`, where the screen scrolls inside a region that leaves its last row out.
 
 The tool is [`lokyr-throughput`](https://github.com/sephiroth74/lokyr/tree/main/tools/differential) of Lokyr's repository, and `just bench` runs it.
 
