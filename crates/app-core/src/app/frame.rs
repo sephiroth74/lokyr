@@ -344,7 +344,7 @@ impl<B: Backend> App<B> {
     /// the bottom.
     /// The gutter at the cells' left takes the padding, which widens, at
     /// the right too, as far as the gutter needs.
-    fn padding(&self, scale: f64) -> (u32, u32) {
+    pub(super) fn padding(&self, scale: f64) -> (u32, u32) {
         let window = &self.config.window;
         let x = window.padding_x.pixels(scale);
         let x = if window.gutter {
@@ -733,6 +733,22 @@ impl<B: Backend> App<B> {
             self.draw_without_panes(platform, window, size, now);
             return;
         }
+        // Each pane of the splits in its room: its card, or its grid's room
+        // with its padding around it.
+        let padding = self.padding(size.scale);
+        let split_rooms: Vec<(PaneId, Rect)> = views
+            .iter()
+            .map(|view| {
+                let card = card_rooms.iter().find(|(pane, _)| *pane == view.pane);
+                let padded = Rect {
+                    x: view.rect.x.saturating_sub_unsigned(padding.0),
+                    y: view.rect.y.saturating_sub_unsigned(padding.1),
+                    width: view.rect.width.saturating_add(2 * padding.0),
+                    height: view.rect.height.saturating_add(2 * padding.1),
+                };
+                (view.pane, card.map_or(padded, |&(_, room)| room))
+            })
+            .collect();
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -753,14 +769,6 @@ impl<B: Backend> App<B> {
                 .iter()
                 .map(|&(pane, room)| (pane, room.outer))
                 .collect();
-            // A pane of the splits in its card, or in its grid's room.
-            let rooms: Vec<(PaneId, Rect)> = views
-                .iter()
-                .map(|view| {
-                    let card = card_rooms.iter().find(|(pane, _)| *pane == view.pane);
-                    (view.pane, card.map_or(view.rect, |&(_, room)| room))
-                })
-                .collect();
             let fonts = self.drawing.as_ref().map(|drawing| drawing.fonts);
             let last = state.shown.as_ref().filter(|shown| {
                 shown.pixels == (size.pixels.width, size.pixels.height)
@@ -773,7 +781,7 @@ impl<B: Backend> App<B> {
                     .window(state.window)
                     .map(lokyr_kernel::workspace::Window::active_tab),
                 floating: &boxes,
-                rooms: &rooms,
+                rooms: &split_rooms,
                 last: last.map(|shown| (&shown.items[..], &shown.floating[..])),
                 margin: shadow,
             };
@@ -1990,10 +1998,35 @@ impl<B: Backend> App<B> {
             over_opaque(&mut under, band, opacity);
             over_opaque(&mut painted, band, opacity);
         }
+        // The room of a pane that goes to it in the splits is empty until
+        // the pane is there: its card's box, or its background, over what
+        // the pane draws.
+        let covers: Vec<Shape> = state
+            .pane_motions
+            .landing()
+            .filter_map(|(pane, room)| {
+                let cover = match cards.iter().find(|card| card.room == room) {
+                    Some(card) => Shape {
+                        radius: lokyr_ui_core::cards::radius(size.scale),
+                        knockout: card_look.knockout,
+                        ..Shape::filled(room, card.fill)
+                    },
+                    None => {
+                        let fill = cells::background(self.workspace.pane(pane)?.snapshot());
+                        Shape {
+                            knockout: opacity < 1.0,
+                            ..Shape::filled(room, fill.with_alpha(fill.alpha * opacity))
+                        }
+                    }
+                };
+                Some(cover)
+            })
+            .collect();
+        let covers = (!covers.is_empty()).then_some(Item::Shapes(covers));
         let before = items.len();
         items.splice(
             floating_at..floating_at,
-            under.into_iter().chain(card_edges),
+            covers.into_iter().chain(under).chain(card_edges),
         );
         let moved = items.len() - before;
         for run in &mut floating_runs {

@@ -2956,6 +2956,24 @@ mod tests {
         assert_eq!(pixel(&rows, 67, 47), [255, 0, 0]);
         assert_eq!(pixel(&rows, 83, 63), [255, 0, 0]);
         assert_eq!(pixel(&rows, 87, 67), [0, 0, 255]);
+        // Stretched across more than down: the square's 40 pixels fill 40
+        // across, and 20 down, from a sixth of the place's height.
+        let wide = rect(10, 40, 60, 30);
+        let rows = drawn(
+            &mut renderer,
+            &list(grouped(square.clone(), from, wide, 1.0)),
+            100,
+            80,
+        );
+        assert_eq!(pixel(&rows, 40, 30), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 40, 42), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 40, 47), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 40, 63), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 40, 67), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 17, 55), [0, 0, 255]);
+        assert_eq!(pixel(&rows, 22, 55), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 57, 55), [255, 0, 0]);
+        assert_eq!(pixel(&rows, 62, 55), [0, 0, 255]);
         // Within the clips in force, and none of it under a clip that
         // leaves nothing.
         let mut clipped = vec![Item::PushClip(rect(60, 40, 10, 30))];

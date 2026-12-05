@@ -44,8 +44,8 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 
 ## Move a pane between the splits and the floating panes
 
-- **Float a pane of the splits**: right-click it and choose Float Pane. Its room goes to the pane beside it, and it slides from its place there to its box · not released yet. A tab of one pane has nothing to float.
-- **Put a floating pane back into the splits**: right-click it and choose Move Pane into Splits. It goes to the right of the split pane that you used last, half and half.
+- **Float a pane of the splits**: right-click it and choose Float Pane. Its room goes to the pane beside it, and it goes from its place and size there to its box · not released yet. A tab of one pane has nothing to float.
+- **Put a floating pane back into the splits**: right-click it and choose Move Pane into Splits. It goes to the right of the split pane that you used last, half and half: it moves from its box to its room there, which stays empty until it arrives · not released yet.
 
 ## Run a command in a popup
 
@@ -117,7 +117,7 @@ Float Pane and Move Pane into Splits are in a pane's context menu alone. [The co
 - **A saved [layout](layouts.md) leaves out a session's floating panes**: it opens with the splits alone.
 - **Floating panes don't snap** to the tab's edges or to each other.
 - **What shows over a pane waits for it**: a find bar, a command's header or a plugin's label over a floating pane shows once the pane is in its place, and goes at once when the pane closes or hides · not released yet.
-- **A pane moved into the splits shows there at once**, without sliding · not released yet.
+- **A pane stretches on its way between the splits and a box**: its text takes its new size at once, and the pane shows stretched from the size that it had, or to the one that it takes, until it's in its place · not released yet.
 
 ## See also
 

@@ -788,50 +788,320 @@ fn a_pane_that_goes_under_another_stays_under_it_and_one_over_it_over() {
     assert_eq!(let_go(&app), [id_of(&over[0]), id_of(&under[0])]);
 }
 
+/// The room in the splits of `pane`, as the window's last frame laid it
+/// out: its card's, of a tab of cards, or its grid's with the padding
+/// around it.
+fn split_room(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Rect {
+    let state = &app.windows[&window];
+    if let Some(&(_, room)) = state.cards.iter().find(|(of, _)| *of == pane) {
+        return room;
+    }
+    let grid = state.views.iter().find(|view| view.pane == pane).unwrap();
+    let scale = fake.window(window).unwrap().size.scale;
+    let (across, down) = app.padding(scale);
+    Rect {
+        x: grid.rect.x - i32::try_from(across).unwrap(),
+        y: grid.rect.y - i32::try_from(down).unwrap(),
+        width: grid.rect.width + 2 * across,
+        height: grid.rect.height + 2 * down,
+    }
+}
+
+/// The shapes that the window's last frame draws over `room`, each a
+/// drawing of its own, after the cells of the panes in the splits: what
+/// covers a room that waits for its pane.
+fn covers(app: &App, window: WindowId, room: Rect) -> Vec<lokyr_render_core::Shape> {
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let mut cells = shown.items.iter();
+    let after = cells
+        .rposition(|item| matches!(item, Item::Cells(_)))
+        .expect("the panes' cells");
+    shown.items[after..]
+        .iter()
+        .filter_map(|item| match item {
+            Item::Shapes(shapes) if shapes.len() == 1 && shapes[0].rect == room => Some(shapes[0]),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An app as [`floating`]'s, whose floating pane the splits took, at rest
+/// there: the app, its window, the pane and the clock's time.
+fn docked(config: Config) -> (Fake, App, WindowId, PaneId, Instant) {
+    let (mut fake, mut app, window, pane, _, started) = floating(config);
+    app.animates = false;
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    assert!(app.windows[&window].floating_rooms.is_empty());
+    (fake, app, window, pane, started)
+}
+
 #[test]
-fn a_pane_floated_comes_from_its_room_in_the_splits_and_one_docked_shows_at_once() {
+fn a_pane_floated_comes_from_its_room_in_the_splits_of_that_room_s_size() {
+    for plain in [false, true] {
+        let (mut fake, mut app, window, pane, started) = docked(Config::default());
+        if plain {
+            super::panes::look_plain(&mut fake, &mut app, window, true);
+            frames_until_drawn(&mut fake, &mut app, window);
+        }
+        let margin = margin(&fake, window);
+        let left = split_room(&fake, &app, window, pane);
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        // Floated, it comes from its room there, which its drawings fill,
+        // whole, to its box.
+        super::floating::command(&mut fake, &mut app, FLOAT_PANE);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        let outer = box_of(&app, window, pane);
+        assert_ne!((left.width, left.height), (outer.width, outer.height));
+        let (from, to) = (Transform::filling(left), Transform::rest(outer));
+        let first = from.group(outer, margin).unwrap();
+        assert_eq!(groups(&app, window).0, std::slice::from_ref(&first));
+        // The whole of its drawings, with the margin around them, over its
+        // room there and the margin, stretched alike.
+        let Item::PushGroup {
+            from: drawn,
+            to: over,
+            ..
+        } = first
+        else {
+            panic!("{first:?}");
+        };
+        assert_eq!(
+            (drawn.width, drawn.height),
+            (outer.width + 2 * margin, outer.height + 2 * margin)
+        );
+        assert!(over.x < left.x && over.y < left.y, "{over:?} {left:?}");
+        assert!(
+            over.width > left.width && over.width < left.width + 2 * margin + 2,
+            "{over:?} {left:?}"
+        );
+        let half = motion::COMES.lasts / 2;
+        frame_at(&mut fake, &mut app, window, started + half);
+        let between = from.toward(to, motion::COMES.curve.at(0.5));
+        assert!(between.fills);
+        assert_eq!(
+            groups(&app, window).0,
+            [between.group(outer, margin).unwrap()]
+        );
+        let [Item::PushGroup { opacity, .. }] = groups(&app, window).0[..] else {
+            panic!("{:?}", groups(&app, window));
+        };
+        assert_eq!(opacity, 1.0);
+        // No room of the splits waits for a pane.
+        assert_eq!(covers(&app, window, left), []);
+        frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+        assert_eq!(groups(&app, window).0, []);
+        assert!(!moving(&app, window));
+        // Of no picture, as the pane shows of its own drawings throughout.
+        assert!(made(&app).is_empty());
+    }
+}
+
+#[test]
+fn a_pane_docked_goes_to_its_room_in_the_splits_and_blends_into_how_it_shows_there() {
+    let translucent = {
+        let mut config = Config::default();
+        config.window.background_opacity = 0.5_f64.try_into().unwrap();
+        config
+    };
+    for (plain, config) in [
+        (false, Config::default()),
+        (true, Config::default()),
+        (false, translucent.clone()),
+        (true, translucent),
+    ] {
+        let clear = config.window.background_opacity.value() < 1.0;
+        let (mut fake, mut app, window, pane, outer, started) = floating(config);
+        if plain {
+            super::panes::look_plain(&mut fake, &mut app, window, true);
+            frames_until_drawn(&mut fake, &mut app, window);
+        }
+        let margin = margin(&fake, window);
+        let last = drawings(&app, window, pane);
+        // Moved into the splits, its picture goes from its box, as it
+        // showed there.
+        super::floating::command(&mut fake, &mut app, DOCK_PANE);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert!(app.windows[&window].floating_rooms.is_empty());
+        assert_eq!(app.windows[&window].cards.is_empty(), plain);
+        let room = split_room(&fake, &app, window, pane);
+        assert_ne!((room.width, room.height), (outer.width, outer.height));
+        let kept = kept_of(&app, &last, outer, margin);
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(pictures(&app, window), std::slice::from_ref(&kept));
+        assert!(moving(&app, window));
+        // Its room there waits for it, empty: its card's box, or its
+        // background, of the window's opacity, over the cells that the
+        // pane draws there, in place of what is under where the window is
+        // translucent.
+        let [cover] = covers(&app, window, room)[..] else {
+            panic!("{:?}", covers(&app, window, room));
+        };
+        let scale = fake.window(window).unwrap().size.scale;
+        let snapshot = app.workspace.pane(pane).unwrap().snapshot();
+        let own = lokyr_ui_core::pane::background(snapshot);
+        let opacity = if clear { 0.5 } else { 1.0 };
+        assert_eq!(cover.fill, own.with_alpha(own.alpha * opacity));
+        assert_eq!(cover.knockout, clear);
+        let radius = if plain {
+            0.0
+        } else {
+            lokyr_ui_core::cards::radius(scale)
+        };
+        assert_eq!(cover.radius, radius);
+        assert!(cover.border == 0.0 && cover.shadow.is_none() && cover.mark.is_none());
+        let shown = app.windows[&window].shown.as_ref().unwrap();
+        let place = |wanted: &Item| shown.items.iter().position(|item| item == wanted);
+        let covered = place(&Item::Shapes(vec![cover])).expect("the cover");
+        assert!(Some(covered) < place(&kept));
+        // Under its card's edges, which show round the empty room.
+        let corners = |item: &Item| matches!(item, Item::Shapes(shapes) if shapes.iter().any(|shape| shape.mark == Some(lokyr_render_core::Mark::Corners)));
+        let edges = shown.items.iter().rposition(corners);
+        assert_eq!(edges.is_some(), !plain);
+        assert!(
+            edges.is_none_or(|edges| covered < edges),
+            "{covered} {edges:?}"
+        );
+        // On its way: the picture, whole, stretched toward its room.
+        let half = started + motion::COMES.lasts / 2;
+        frame_at(&mut fake, &mut app, window, half);
+        let (from, to) = (Transform::rest(outer), Transform::filling(room));
+        let between = from.toward(to, motion::COMES.curve.at(0.5));
+        assert_eq!(
+            groups(&app, window).0,
+            [between.group(outer, margin).unwrap()]
+        );
+        assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        assert_eq!(covers(&app, window, room), [cover]);
+        // There, its room waits no more, and the picture, which fills it,
+        // blends into the pane under it.
+        let there = started + motion::COMES.lasts;
+        frame_at(&mut fake, &mut app, window, there);
+        assert_eq!(groups(&app, window).0, [to.group(outer, margin).unwrap()]);
+        assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        assert_eq!(covers(&app, window, room), []);
+        frame_at(
+            &mut fake,
+            &mut app,
+            window,
+            there + motion::BLENDS.lasts / 2,
+        );
+        let faded = Transform { opacity: 0.5, ..to };
+        assert_eq!(
+            groups(&app, window).0,
+            [faded.group(outer, margin).unwrap()]
+        );
+        assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+        assert!(let_go(&app).is_empty());
+        // Until the pane shows alone, of its own drawings, and its
+        // picture goes.
+        frame_at(&mut fake, &mut app, window, there + motion::BLENDS.lasts);
+        assert_eq!(groups(&app, window).0, []);
+        assert_eq!(pictures(&app, window), []);
+        assert_eq!(covers(&app, window, room), []);
+        assert!(!moving(&app, window));
+        assert_eq!(let_go(&app), [id_of(&kept)]);
+        assert_eq!(made(&app).len(), 1);
+    }
+}
+
+#[test]
+fn a_pane_docked_shows_no_cursor_until_it_is_in_its_room() {
     let (mut fake, mut app, window, pane, _, started) = floating(Config::default());
-    let margin = margin(&fake, window);
-    // Moved into the splits, it shows there at once, of no group, and
-    // nothing of it goes: its pane shows still.
+    // The cursors that a frame shows: each pane's in its cells, or the
+    // one of the pane with the keyboard on its layer.
+    let cursors = |app: &App| {
+        let state = &app.windows[&window];
+        let shown = state.shown.as_ref().expect("a frame");
+        let drawn = |item: &&Item| matches!(item, Item::Cells(batch) if batch.cursor.is_some());
+        shown.items.iter().filter(drawn).count() + usize::from(state.cursor_layer.place.is_some())
+    };
     super::floating::command(&mut fake, &mut app, DOCK_PANE);
     fake.send(&mut app, window, WindowEvent::Frame);
-    assert!(app.windows[&window].floating_rooms.is_empty());
-    assert_eq!(groups(&app, window).0, []);
-    assert!(!moving(&app, window));
-    frames_until_drawn(&mut fake, &mut app, window);
-    // Its room there: its card's, of a tab of cards, or its grid's.
-    let state = &app.windows[&window];
-    let left = state.cards.iter().find(|(of, _)| *of == pane).map_or_else(
-        || {
-            let views = state.views.iter();
-            views.clone().find(|view| view.pane == pane).unwrap().rect
-        },
-        |&(_, room)| room,
-    );
-    // Floated again, it comes from its room there to its box, whole.
+    assert_eq!(app.focused(window), Some(pane));
+    assert!(app.windows[&window].pane_motions.moves(pane));
+    // The other pane's alone, through its way and the blend after it.
+    assert_eq!(cursors(&app), 1);
+    let there = started + motion::COMES.lasts;
+    frame_at(&mut fake, &mut app, window, there);
+    assert!(app.windows[&window].pane_motions.moves(pane));
+    assert_eq!(cursors(&app), 1);
+    frame_at(&mut fake, &mut app, window, there + motion::BLENDS.lasts);
+    assert!(!app.windows[&window].pane_motions.moves(pane));
+    assert_eq!(cursors(&app), 2);
+}
+
+#[test]
+fn a_pane_floated_again_on_its_way_into_the_splits_comes_back_and_its_picture_goes() {
+    let (mut fake, mut app, window, pane, outer, started) = floating(Config::default());
+    let margin = margin(&fake, window);
+    let last = drawings(&app, window, pane);
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let room = split_room(&fake, &app, window, pane);
+    let kept = kept_of(&app, &last, outer, margin);
+    let half = started + motion::COMES.lasts / 2;
+    frame_at(&mut fake, &mut app, window, half);
+    let shows =
+        Transform::rest(outer).toward(Transform::filling(room), motion::COMES.curve.at(0.5));
+    // Out again: its own drawings, from how its picture showed, to the
+    // box that it takes now; the picture goes, and no room waits.
     super::floating::command(&mut fake, &mut app, FLOAT_PANE);
     fake.send(&mut app, window, WindowEvent::Frame);
     let outer = box_of(&app, window, pane);
-    assert_ne!((left.x, left.y), (outer.x, outer.y));
-    let (from, to) = (Transform::rest(left), Transform::rest(outer));
-    assert_eq!(groups(&app, window).0, [from.group(outer, margin).unwrap()]);
-    let half = motion::COMES.lasts / 2;
-    frame_at(&mut fake, &mut app, window, started + half);
-    let between = from.toward(to, motion::COMES.curve.at(0.5));
+    assert_eq!(
+        groups(&app, window).0,
+        [shows.group(outer, margin).unwrap()]
+    );
+    assert_eq!(pictures(&app, window), []);
+    assert_eq!(let_go(&app), [id_of(&kept)]);
+    assert_eq!(covers(&app, window, room), []);
+    assert_eq!(in_groups(&app, window), [drawings(&app, window, pane)]);
+    frame_at(&mut fake, &mut app, window, half + motion::COMES.lasts);
+    assert_eq!(groups(&app, window).0, []);
+    assert!(!moving(&app, window));
+}
+
+#[test]
+fn a_pane_closed_on_its_way_into_the_splits_goes_from_where_it_is() {
+    let (mut fake, mut app, window, pane, outer, started) = floating(Config::default());
+    let margin = margin(&fake, window);
+    let last = drawings(&app, window, pane);
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let room = split_room(&fake, &app, window, pane);
+    let kept = kept_of(&app, &last, outer, margin);
+    let half = started + motion::COMES.lasts / 2;
+    frame_at(&mut fake, &mut app, window, half);
+    let shows =
+        Transform::rest(outer).toward(Transform::filling(room), motion::COMES.curve.at(0.5));
+    app.close_pane(&mut fake, window, pane);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(app.workspace.pane(pane).is_none());
+    // No room waits for it, and its picture goes from how it showed.
+    assert_eq!(covers(&app, window, room), []);
+    assert_eq!(
+        groups(&app, window).0,
+        [shows.group(outer, margin).unwrap()]
+    );
+    assert_eq!(in_groups(&app, window), [vec![kept.clone()]]);
+    let away = Transform {
+        opacity: 0.0,
+        scale: motion::SMALL,
+        ..shows
+    };
+    frame_at(&mut fake, &mut app, window, half + motion::GOES.lasts / 2);
+    let between = shows.toward(away, motion::GOES.curve.at(0.5));
     assert_eq!(
         groups(&app, window).0,
         [between.group(outer, margin).unwrap()]
     );
-    let [Item::PushGroup { opacity, .. }] = groups(&app, window).0[..] else {
-        panic!("{:?}", groups(&app, window));
-    };
-    assert_eq!(opacity, 1.0);
-    frame_at(&mut fake, &mut app, window, started + motion::COMES.lasts);
+    frame_at(&mut fake, &mut app, window, half + motion::GOES.lasts);
     assert_eq!(groups(&app, window).0, []);
+    assert_eq!(pictures(&app, window), []);
     assert!(!moving(&app, window));
-    // Of no picture, as the pane shows of its own drawings throughout.
-    assert!(made(&app).is_empty());
+    assert_eq!(let_go(&app), [id_of(&kept)]);
 }
 
 #[test]
