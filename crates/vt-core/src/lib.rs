@@ -12,7 +12,43 @@
 //! - [`unicode`] splits text into grapheme clusters and measures their width.
 //! - [`input`] encodes keys and mouse events for the program.
 
+//!
+//! # The `unstable` feature
+//!
+//! What Lokyr, the terminal that this crate is the core of, builds on the
+//! grid comes with the `unstable` feature, and the grid's own storage with
+//! it: the search's matches, the folds, the decorations, the selection, the
+//! programs' statuses, the page list. It is outside semver's promise, and
+//! changes as Lokyr does.
+
 #![forbid(unsafe_code)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+// Without the feature, what Lokyr alone reads is the crate's own, and no
+// code of the crate reads it: the build with the feature tells what is dead.
+#![cfg_attr(not(feature = "unstable"), allow(dead_code))]
+
+/// Makes an item public with the `unstable` feature, and the crate's own
+/// without it: one item, a definition, a method or a re-export, whose `pub`
+/// the macro takes.
+macro_rules! unstable {
+    ($(#[$meta:meta])* pub $($item:tt)*) => {
+        #[cfg(feature = "unstable")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "unstable")))]
+        $(#[$meta])*
+        pub $($item)*
+
+        #[cfg(not(feature = "unstable"))]
+        // What clippy tells of an item that is not public, and leaves a
+        // public one, whose name and whose arguments are its API's.
+        #[allow(
+            unused_imports,
+            clippy::upper_case_acronyms,
+            clippy::trivially_copy_pass_by_ref
+        )]
+        $(#[$meta])*
+        pub(crate) $($item)*
+    };
+}
 
 pub mod input;
 pub mod page;

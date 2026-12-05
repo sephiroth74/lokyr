@@ -76,6 +76,7 @@ pub(super) struct Laid {
 }
 
 impl Terminal {
+    unstable! {
     /// Lays a mark of `color` in the gutter at the row numbered `row` of
     /// the active screen, as the mark `id`, which the caller numbers, in
     /// place of one of that id. Whether it took it: the active screen holds
@@ -83,7 +84,9 @@ impl Terminal {
     pub fn mark_gutter(&mut self, id: u64, row: i64, color: Rgb) -> bool {
         self.lay(id, row, color, false)
     }
+    }
 
+    unstable! {
     /// Lays a mark of `color` in the gutter at the row numbered `row` of
     /// the active screen, as [`Terminal::mark_gutter`] does, which the
     /// jumps between the prompts, [`Scroll::PreviousPrompt`] and
@@ -94,6 +97,7 @@ impl Terminal {
     /// [`Scroll::NextPrompt`]: super::Scroll::NextPrompt
     pub fn mark_line(&mut self, id: u64, row: i64, color: Rgb) -> bool {
         self.lay(id, row, color, true)
+    }
     }
 
     /// Lays the mark `id`, of `color`, at the row numbered `row`, a stop of
@@ -128,6 +132,7 @@ impl Terminal {
             })
     }
 
+    unstable! {
     /// Takes the gutter's mark `id` away, if the terminal keeps it.
     pub fn unmark_gutter(&mut self, id: u64) {
         if let Some(at) = self.gutter.iter().position(|laid| laid.id == id) {
@@ -135,7 +140,9 @@ impl Terminal {
             self.unpin_cell(&laid.pin);
         }
     }
+    }
 
+    unstable! {
     /// The ids of the gutter's marks that the terminal keeps laid, of both
     /// screens, but those whose rows left.
     pub fn gutter_marks(&self) -> Vec<u64> {
@@ -144,6 +151,7 @@ impl Terminal {
             .filter(|laid| !self.is_lost(&laid.pin))
             .map(|laid| laid.id)
             .collect()
+    }
     }
 
     /// The rows' numbers and the colors of the laid marks of the primary

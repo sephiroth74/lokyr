@@ -159,11 +159,17 @@ linux +recipes:
         {{ linux_image }} just {{ recipes }}
 
 # CI's Linux job, in the container of Linux's checks, of no minute of CI's.
-test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "check-links" "check-config-guide" "check-theme-guide" "check-dist" "deny" "test-portable")
+test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "check-links" "check-config-guide" "check-theme-guide" "check-dist" "deny" "test-portable" "vt-core-stable")
 
 # Test the platform-independent crates on the host (used by the Linux CI job), every suite even after one fails.
 test-portable:
     cargo test --locked --no-fail-fast {{ portable }}
+
+# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning.
+vt-core-stable:
+    cargo clippy --locked -p lokyr-vt-core --all-targets -- -D warnings
+    cargo test --locked -p lokyr-vt-core
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --no-deps
 
 # Check advisories, licenses, banned crates and sources.
 deny:
@@ -250,7 +256,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:

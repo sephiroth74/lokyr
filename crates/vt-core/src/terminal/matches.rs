@@ -79,6 +79,7 @@ pub(super) struct Matches {
 }
 
 impl Terminal {
+    unstable! {
     /// Keeps `found`, the matches of a part of the search `id`, each its
     /// first and last cells' pins, in reading order, whose first row was
     /// numbered `part` as the search found it, beside the search's others;
@@ -114,7 +115,9 @@ impl Terminal {
             .extend(spans);
         self.matches_revision += 1;
     }
+    }
 
+    unstable! {
     /// Lets the matches of the search `id` go, and its current match.
     pub fn drop_matches(&mut self, id: u64) {
         let Some(at) = self.matches.iter().position(|kept| kept.id == id) else {
@@ -130,7 +133,9 @@ impl Terminal {
             self.unpin_cell(&end);
         }
     }
+    }
 
+    unstable! {
     /// Lets go of the matches of the search `id` that start at the row
     /// numbered `from` or below it, as a search reads those rows again, the
     /// screen's that a program may have written over among them, and of
@@ -165,7 +170,9 @@ impl Terminal {
         self.matches_revision += 1;
         self.trim(at, usize::MAX)
     }
+    }
 
+    unstable! {
     /// Lets go of the first matches of the search `id`: those whose text
     /// left, as the scrollback's limit takes the oldest rows, then the
     /// oldest past `most`, their pins going, so that a search that follows
@@ -176,6 +183,7 @@ impl Terminal {
             Some(at) => self.trim(at, most),
             None => 0,
         }
+    }
     }
 
     /// [`Terminal::trim_matches`] of the matches at `at`, which lie in
@@ -222,6 +230,7 @@ impl Terminal {
         rows.pin_position(pin.pin()).is_none()
     }
 
+    unstable! {
     /// The matches of the search `id`, in reading order, from the one at
     /// `first`, `count` at most, where their cells are now, those whose
     /// cells left gone.
@@ -240,7 +249,9 @@ impl Terminal {
             .take(count)
             .collect()
     }
+    }
 
+    unstable! {
     /// The current match of the search `id`, where its cells are now, and
     /// its place among the search's matches now, from 0, those whose text
     /// left not counted; `None` of none, or of one whose text left. And how
@@ -260,6 +271,7 @@ impl Terminal {
                 (before.saturating_sub(gone), cells)
             });
         (current, total - gone)
+    }
     }
 
     /// Where a match starts in reading order, its first cell's row then its
@@ -285,6 +297,7 @@ impl Terminal {
         parts[..whole].iter().map(|part| part.len()).sum::<usize>() + within
     }
 
+    unstable! {
     /// Shows the matches of the search `id`, or hides them, as `all` says,
     /// and `current`'s cells, from its first to its last, apart, as the
     /// current match, if it gives one, which the terminal pins, as they
@@ -328,7 +341,9 @@ impl Terminal {
         }
         true
     }
+    }
 
+    unstable! {
     /// Shows the primary screen's rows that the matches of the search
     /// `search` cover alone, each run of the rows between them a blank row,
     /// as a fold's, which the view scrolls by whole rows; of `None`, the
@@ -342,16 +357,21 @@ impl Terminal {
         self.filter = search;
         true
     }
+    }
 
+    unstable! {
     /// The search whose filter the view shows, if one.
     pub fn filter(&self) -> Option<u64> {
         self.filter
     }
+    }
 
+    unstable! {
     /// Whether the terminal keeps the matches of the search `id`, of none
     /// too, since its first part: a reset, as RIS's, lets them go.
     pub fn keeps_matches(&self, id: u64) -> bool {
         self.matches.iter().any(|kept| kept.id == id)
+    }
     }
 
     /// The runs of the primary screen's rows that the filter of the search
@@ -453,12 +473,14 @@ impl Terminal {
         self.filter.is_none() && self.matches.iter().any(|kept| kept.current.is_some())
     }
 
+    unstable! {
     /// Whether output brings the view back to the screen now: as
     /// [`Terminal::scroll_on_output`] says, but while a search shows its
     /// current match, as a find bar does, whose view stays where the search
     /// put it as the program prints on.
     pub fn output_scrolls_view(&self) -> bool {
         self.scroll_on_output && !self.holds_view()
+    }
     }
 
     /// The spans that the view `map` shows of the matches shown, row by
@@ -495,6 +517,7 @@ impl Terminal {
         spans
     }
 
+    unstable! {
     /// The marks of the matches that the view shows, along the rows that
     /// the active screen holds, from the oldest to its last, parted into
     /// `slots` runs of as many rows each as they part evenly: each run that
@@ -558,6 +581,7 @@ impl Terminal {
             }
         }
         marks.into_iter().collect()
+    }
     }
 
     /// Where `span`'s cells are now, if they are still there, its first

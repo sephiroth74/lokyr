@@ -17,6 +17,16 @@ categories = ["command-line-interface", "parser-implementations"]
 # this checkout's property tests: the package's own tests read neither.
 exclude = ["proptest-regressions/", "tests/recordings/"]
 
+[features]
+# What Lokyr builds on the grid, and the grid's own storage: the search's
+# matches, the folds, the decorations, the selection, the statuses, the
+# page list. Outside semver's promise: it changes as Lokyr does.
+unstable = []
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [dependencies]
 miniz_oxide.workspace = true
 thiserror.workspace = true
@@ -30,22 +40,32 @@ vte.workspace = true
 [[bench]]
 name = "throughput"
 harness = false
+required-features = ["unstable"]
 
 [[bench]]
 name = "reflow"
 harness = false
+required-features = ["unstable"]
 
 [[bench]]
 name = "snapshot"
 harness = false
+required-features = ["unstable"]
 
 [[bench]]
 name = "folds"
 harness = false
+required-features = ["unstable"]
 
 [[bench]]
 name = "line_ends"
 harness = false
+required-features = ["unstable"]
+
+# The pages' own counts, read through the page list.
+[[test]]
+name = "scrolling"
+required-features = ["unstable"]
 
 [lints]
 workspace = true

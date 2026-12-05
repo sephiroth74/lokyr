@@ -587,6 +587,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Keeps the image of `data`, in `format`, of `width` by `height`
     /// pixels, as `id`, the program's or, of none, one of the terminal's,
     /// in place of one of that id, `lasting` without a placement or going
@@ -655,7 +656,9 @@ impl Terminal {
         );
         Some(id)
     }
+    }
 
+    unstable! {
     /// Lets the image `id` go, with its placements.
     pub fn drop_image(&mut self, id: u32) {
         let gone: Vec<Placement> = {
@@ -670,6 +673,7 @@ impl Terminal {
         for placement in gone {
             self.unpin_cell(&placement.pin);
         }
+    }
     }
 
     /// Lets the oldest image go, one of no placement before the others;
@@ -690,6 +694,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Places the kept image `id` at the cursor, as `placing` asks: over
     /// the cells that its size takes, of the cell's size in pixels, within
     /// the screen's width; the cursor past its last column on its last row,
@@ -815,6 +820,7 @@ impl Terminal {
             }
         }
         true
+    }
     }
 
     /// Lets the image `id` go if it lasts with its placements alone and
@@ -949,12 +955,14 @@ impl Terminal {
         self.row_number(self.screen().rows.scrollback_rows())
     }
 
+    unstable! {
     /// The kept images, by their ids, and the bytes that they take.
     pub fn kept_images(&self) -> (Vec<u32>, usize) {
         (
             self.images.kept.keys().copied().collect(),
             self.images.bytes,
         )
+    }
     }
 
     /// The placements that the view `map` shows of the active screen's

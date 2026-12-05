@@ -23,6 +23,7 @@ use super::selection::{row_at, style_at};
 use crate::page::{Content, ListRow, RowFlag, Style, StyleId, Width};
 
 impl Terminal {
+    unstable! {
     /// The primary screen's scrollback and screen as the escape sequences
     /// that write them again into a terminal of any width, from the newest
     /// rows back, within `bound` bytes; nothing of a screen of no text. The
@@ -149,6 +150,7 @@ impl Terminal {
         }
         bytes.push_str("\x1b[0m");
         bytes.into_bytes()
+    }
     }
 }
 

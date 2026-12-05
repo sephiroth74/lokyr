@@ -66,6 +66,7 @@ impl Widths {
         self.char_width_with(c, properties(c))
     }
 
+    unstable! {
     /// The cells that `c`, whose properties are `properties`, takes on its
     /// own, as [`Widths::char_width`] counts them, for a caller that has
     /// looked them up already.
@@ -104,6 +105,7 @@ impl Widths {
             EastAsianWidth::Ambiguous | EastAsianWidth::Narrow => 1,
         }
     }
+    }
 
     /// Whether the unicode mode counts with the current tables, which give
     /// some characters the cells of `wcwidth` 0.9 rather than Markus Kuhn's.
@@ -138,7 +140,7 @@ impl Widths {
     /// pictographic or a keycap base makes two cells, VS15 one; a pair of
     /// regional indicators, a flag, makes two; and so does an emoji ZWJ
     /// sequence. Past emoji presentation, a codepoint after the base that
-    /// takes cells of its own, [`Widths::spaces_in_cluster`], makes two: a
+    /// takes cells of its own, `Widths::spaces_in_cluster`, makes two: a
     /// vowel sign that spaces, as Bengali's া after ক, or a consonant that a
     /// virama joins, as in Devanagari's क्ष, as `wcwidth` 0.9 and the
     /// programs that count codepoint by codepoint give them. The tables of
@@ -189,6 +191,7 @@ impl Widths {
         width
     }
 
+    unstable! {
     /// Whether `c`, whose properties are `properties`, takes cells of its
     /// own after the base of a cluster, which then takes two: a codepoint
     /// that has a width, but an emoji modifier, which colours the emoji
@@ -198,7 +201,9 @@ impl Widths {
     pub fn spaces_in_cluster(self, c: char, properties: Properties) -> bool {
         spaces_with_width(self.char_width_with(c, properties), c, properties)
     }
+    }
 
+    unstable! {
     /// The cells that a cluster takes once `c`, whose properties are
     /// `properties`, joins it, from `cells`, one or two, as a terminal that
     /// reads each codepoint as it comes counts them, as Ghostty does: a
@@ -224,7 +229,9 @@ impl Widths {
             base,
         )
     }
+    }
 
+    unstable! {
     /// [`Widths::joined_cells`], for a caller that has `width`, the cells
     /// that `c` takes on its own, as [`Widths::char_width_with`] gives them.
     #[inline]
@@ -252,7 +259,9 @@ impl Widths {
             _ => cells,
         }
     }
+    }
 
+    unstable! {
     /// Whether `c`, whose properties are `properties`, joining a cluster
     /// that takes `cells` cells, one or two, as [`Widths::cluster_width`]
     /// gives them, leaves it as many: a wide cluster narrows only with VS15;
@@ -263,7 +272,9 @@ impl Widths {
     pub fn keeps_cells(self, cells: u8, c: char, properties: Properties) -> bool {
         self.keeps_cells_of(cells, c, properties, self.char_width_with(c, properties))
     }
+    }
 
+    unstable! {
     /// [`Widths::keeps_cells`], for a caller that has `width`, the cells
     /// that `c` takes on its own, as [`Widths::char_width_with`] gives them.
     #[inline]
@@ -276,6 +287,7 @@ impl Widths {
                 && !properties.extended_pictographic
                 && !spaces_with_width(width, c, properties)
         }
+    }
     }
 }
 

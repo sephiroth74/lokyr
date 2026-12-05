@@ -37,32 +37,71 @@ mod terminfo;
 mod viewport;
 mod window;
 
-pub use charsets::{Charset, Charsets, Shift};
+unstable! {
+    pub use charsets::{Charset, Charsets, Shift};
+}
 pub use clipboard::{ClipboardRequest, ClipboardTarget};
 pub use colors::{ColorScheme, Colors, SPECIAL_COLORS};
-pub use decorations::{Decorated, Label, Look, MOST_DECORATIONS};
-pub use folds::{FoldMark, MOST_FOLDS, ShownRow, ViewRow};
-pub use gutter::{BlockMark, GutterKind, GutterMark, MOST_GUTTER_MARKS};
-pub use images::{
-    IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, MOST_PLACEMENTS, Placed, Placing, Side, Source,
-    dimensions,
-};
+unstable! {
+    pub use decorations::{Decorated, Label, Look, MOST_DECORATIONS};
+}
+unstable! {
+    pub use folds::{FoldMark, MOST_FOLDS, ShownRow, ViewRow};
+}
+unstable! {
+    pub use gutter::{BlockMark, GutterKind, GutterMark, MOST_GUTTER_MARKS};
+}
+pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Placed, Side, Source};
+unstable! {
+    pub use images::{MOST_PLACEMENTS, Placing, dimensions};
+}
 pub use keyboard::KeyboardFlags;
-pub use line_ends::{
-    LineEnd, LineEnds, MOST_LINE_ENDS, MOST_LINE_TEXT, MOST_TEXT_BYTES, MOST_TEXT_ENDS,
-};
-pub use marks::{CommandMarks, MOST_COMMANDS};
-pub use matches::{Highlighted, MatchCells};
+unstable! {
+    pub use line_ends::{
+        LineEnd,
+        LineEnds,
+        MOST_LINE_ENDS,
+        MOST_LINE_TEXT,
+        MOST_TEXT_BYTES,
+        MOST_TEXT_ENDS,
+    };
+}
+unstable! {
+    pub use marks::{CommandMarks, MOST_COMMANDS};
+}
+unstable! {
+    pub use matches::{Highlighted, MatchCells};
+}
 pub use osc::{Event, Progress, WorkingDirectory};
-pub use prompt_click::{PromptClick, PromptClicks};
-pub use selection::{
-    CellPin, RowCells, RowText, Selected, SelectedCells, SelectionShape, SelectionUnit,
-    WORD_SEPARATORS,
-};
-pub use session_status::SessionStatus;
-pub use snapshot::{Line, MOST_STICKY_ROWS, Snapshot, SnapshotCursor};
-pub use status::{MOST_REPORT, MOST_STATUSES, Status, StatusKind, StatusState};
-pub use viewport::{Origin, Scroll};
+unstable! {
+    pub use prompt_click::{PromptClick, PromptClicks};
+}
+unstable! {
+    pub use selection::{
+        CellPin,
+        RowCells,
+        RowText,
+        Selected,
+        SelectedCells,
+        SelectionShape,
+        SelectionUnit,
+        WORD_SEPARATORS,
+    };
+}
+unstable! {
+    pub use session_status::SessionStatus;
+}
+pub use snapshot::{Line, Snapshot, SnapshotCursor};
+unstable! {
+    pub use snapshot::MOST_STICKY_ROWS;
+}
+unstable! {
+    pub use status::{MOST_REPORT, MOST_STATUSES, Status, StatusKind, StatusState};
+}
+pub use viewport::Scroll;
+unstable! {
+    pub use viewport::Origin;
+}
 pub use window::Window;
 
 use std::ops::Range;
@@ -200,6 +239,7 @@ pub struct CursorStyle {
     pub blinking: bool,
 }
 
+unstable! {
 /// Whether a block's prompt rows, pinned at the view's top, stay while its
 /// command runs and the view shows the screen, where its program draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -212,6 +252,7 @@ pub enum StickyWhileRunning {
     Always,
     /// They go while it runs.
     Never,
+}
 }
 
 /// Which mouse events a program asks for (modes 9, 1000, 1002 and 1003).
@@ -777,12 +818,15 @@ impl Terminal {
         self.screen().cursor
     }
 
+    unstable! {
     /// The rows of the active screen, with the scrollback on the primary
     /// one.
     pub fn screen_rows(&self) -> &PageList {
         &self.screen().rows
     }
+    }
 
+    unstable! {
     /// The rows of the active screen, to pin cells in, as search and
     /// selection do. Laying the rows out, by scrolling,
     /// resizing or reflowing them, is the terminal's: doing it here would
@@ -790,7 +834,9 @@ impl Terminal {
     pub fn screen_rows_mut(&mut self) -> &mut PageList {
         &mut self.screen_mut().rows
     }
+    }
 
+    unstable! {
     /// The rows of the screen that is not active: the primary one, with
     /// its scrollback, while the alternate one is active, and the other way
     /// around.
@@ -801,12 +847,14 @@ impl Terminal {
             &self.alternate.rows
         }
     }
+    }
 
     /// Whether the alternate screen is the active one.
     pub fn is_alternate_screen(&self) -> bool {
         self.alternate_active
     }
 
+    unstable! {
     /// The rows of the alternate screen, or of the primary one with its
     /// scrollback, whichever is active, as a look at the lines that output
     /// completed on the screen that it then left reads them.
@@ -817,13 +865,17 @@ impl Terminal {
             &self.primary.rows
         }
     }
+    }
 
+    unstable! {
     /// The cursor that DECSC saved on the primary screen, if any, which
     /// leaving the alternate screen with 1049 brings back.
     pub fn primary_saved_cursor(&self) -> Option<Cursor> {
         self.primary.saved.map(|saved| saved.cursor)
     }
+    }
 
+    unstable! {
     /// Makes the alternate screen, or the primary one, the active one. Each
     /// keeps its rows and its cursor.
     pub fn set_alternate_screen(&mut self, alternate: bool) {
@@ -838,6 +890,7 @@ impl Terminal {
         }
         self.alternate_active = alternate;
         self.moved();
+    }
     }
 
     /// How the terminal counts the cells of text.
@@ -867,15 +920,19 @@ impl Terminal {
         self.normalization = normalization;
     }
 
+    unstable! {
     /// The style that printed text takes.
     pub fn pen(&self) -> &Style {
         &self.pen
     }
+    }
 
+    unstable! {
     /// Sets the style that printed text takes.
     pub fn set_pen(&mut self, style: Style) {
         self.pen = style;
         self.pen_changed();
+    }
     }
 
     /// Notes whether the pen, which has just changed, is the default style.
@@ -885,9 +942,9 @@ impl Terminal {
 
     /// Gives the terminal `cols` columns and `rows` rows, at least two
     /// columns and one row, as [`Terminal::new`] has them. The primary
-    /// screen rewraps its lines, as [`PageList::reflow`]
+    /// screen rewraps its lines, as `PageList::reflow`
     /// does; the alternate screen's are cut or extended, as
-    /// [`PageList::resize`] does, its new rows at the bottom. Each cursor
+    /// `PageList::resize` does, its new rows at the bottom. Each cursor
     /// follows its cell, and the cursors that DECSC saved follow theirs,
     /// coming back within the screen when their text has gone; a wrap stays
     /// pending only at the last column, and otherwise goes on in the cell
@@ -980,6 +1037,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Clears the scrollback, and the screen but the prompt that the cursor
     /// is in, which goes to the top: from the row where the shell's
     /// semantic prompt starts, while no command runs, or else from the
@@ -1038,6 +1096,7 @@ impl Terminal {
         self.screen_mut().cursor.y -= start;
         // The cluster in progress was the cursor's old row's.
         self.moved();
+    }
     }
 
     /// Sets the bytes that the primary screen's scrollback may take, as
@@ -1129,6 +1188,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Keeps small the primary screen's pages that are three screens or
     /// more above its last row, as [`PageList::compact`] does, and returns
     /// the bytes that this gave back. For an idle terminal: compacting
@@ -1137,21 +1197,26 @@ impl Terminal {
         let keep = 3 * usize::from(self.rows);
         self.primary.rows.compact(keep)
     }
+    }
 
     /// Whether autowrap (DECAWM) is on.
     pub fn autowrap(&self) -> bool {
         self.autowrap
     }
 
+    unstable! {
     /// Turns autowrap (DECAWM) on or off.
     pub fn set_autowrap(&mut self, on: bool) {
         self.autowrap = on;
     }
+    }
 
+    unstable! {
     /// The last character given to print, before the character sets,
     /// which REP repeats, if any.
     pub fn last_printed(&self) -> Option<char> {
         self.last_printed
+    }
     }
 
     /// Whether insert mode (IRM) is on.
@@ -1159,14 +1224,18 @@ impl Terminal {
         self.insert
     }
 
+    unstable! {
     /// Turns insert mode (IRM) on or off.
     pub fn set_insert_mode(&mut self, on: bool) {
         self.insert = on;
     }
+    }
 
+    unstable! {
     /// The character sets, and which of them is in use.
     pub fn charsets(&self) -> Charsets {
         self.charsets
+    }
     }
 
     /// Whether left and right margin mode (DECLRMM) is on.
@@ -1174,6 +1243,7 @@ impl Terminal {
         self.left_right_margins
     }
 
+    unstable! {
     /// Turns left and right margin mode (DECLRMM) on or off. Off, the left
     /// and right margins go back to the edges of the screen.
     pub fn set_left_right_margin_mode(&mut self, on: bool) {
@@ -1182,6 +1252,7 @@ impl Terminal {
             self.margins.left = 0;
             self.margins.right = self.cols - 1;
         }
+    }
     }
 
     /// Whether origin mode (DECOM) is on.
@@ -1200,11 +1271,13 @@ impl Terminal {
         self.tab_stops.get(usize::from(x)).copied().unwrap_or(false)
     }
 
+    unstable! {
     /// Turns origin mode (DECOM) on or off, which puts the cursor at the
     /// top left of the margins, or of the screen.
     pub fn set_origin_mode(&mut self, on: bool) {
         self.origin = on;
         self.goto(0, 0);
+    }
     }
 
     /// How a program asked the cursor to look (DECSCUSR), or `None` for the
@@ -1234,12 +1307,14 @@ impl Terminal {
         self.cursor_visible
     }
 
+    unstable! {
     /// The status of the last command that ended, as OSC 133's `D ;
     /// status` tells it: the last command's of a shell that marks its
     /// commands, or a shell's own, as the wrapper between `login` and the
     /// login shell tells it on macOS.
     pub fn command_status(&self) -> Option<i32> {
         self.command_status
+    }
     }
 
     /// Whether the program asked the cursor to blink (mode 12).
@@ -1263,6 +1338,7 @@ impl Terminal {
         self.synchronized_output
     }
 
+    unstable! {
     /// How many synchronized updates programs have started, one for each
     /// `CSI ? 2026 h` while none is under way, so that whoever draws the
     /// screen can tell a new update from the one it waits for, and give
@@ -1270,6 +1346,7 @@ impl Terminal {
     /// with it, does not put off.
     pub fn synchronized_updates(&self) -> u64 {
         self.synchronized_updates
+    }
     }
 
     /// Ends the synchronized update under way, as whoever draws the screen
@@ -1283,12 +1360,14 @@ impl Terminal {
         &self.title
     }
 
+    unstable! {
     /// Gives the window's title back to `title`, as its host does once the
     /// program that set another left: the reports and the title stack take
     /// it, and no event tells it, as the host knows it.
     pub fn restore_title(&mut self, title: &str) {
         title.clone_into(&mut self.title);
         self.titles_changed();
+    }
     }
 
     /// The icon's title.
@@ -1301,6 +1380,7 @@ impl Terminal {
         self.working_directory.as_deref()
     }
 
+    unstable! {
     /// Forgets what a reading told of the shell rather than of its rows, as
     /// a pane's restored rows did: the working directory, the tab's color
     /// and the bells counted, which the new shell tells anew.
@@ -1309,20 +1389,27 @@ impl Terminal {
         self.tab_color = None;
         self.bells = 0;
     }
+    }
 
+    unstable! {
     /// The tab's color, from OSC 6;1.
     pub fn tab_color(&self) -> Option<Rgb> {
         self.tab_color
     }
+    }
 
+    unstable! {
     /// The URI of the link that the text printed next is part of.
     pub fn open_link(&self) -> Option<&[u8]> {
         self.link.is_open().then_some(&self.link.uri[..])
     }
+    }
 
+    unstable! {
     /// The zone of the text printed next, as semantic prompts mark it.
     pub fn semantic_zone(&self) -> Semantic {
         self.zone
+    }
     }
 
     /// The colors to draw with: the theme's, as programs changed them.

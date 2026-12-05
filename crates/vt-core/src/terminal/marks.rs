@@ -168,6 +168,7 @@ pub(super) enum Mark {
 }
 
 impl Terminal {
+    unstable! {
     /// Whether a blank row comes before each prompt that follows a command
     /// that ended, as room between the commands' blocks: as the prompt's
     /// mark comes, of a command whose output and end's marks came before
@@ -182,11 +183,14 @@ impl Terminal {
     pub fn set_block_spacing(&mut self, on: bool) {
         self.block_spacing = on;
     }
+    }
 
+    unstable! {
     /// Whether the terminal puts a blank row before each prompt that
     /// follows a command, as [`Terminal::set_block_spacing`] asks.
     pub fn block_spacing(&self) -> bool {
         self.block_spacing
+    }
     }
 
     /// Whether the prompt's mark that comes now has a blank row before it,
@@ -350,13 +354,16 @@ impl Terminal {
         started
     }
 
+    unstable! {
     /// The commands that the shell marked, as the terminal keeps them,
     /// oldest first: those whose prompts left the list but not every row,
     /// as their ends did not, with their marks that left of `None`.
     pub fn commands(&self) -> Vec<CommandMarks> {
         self.commands_meeting(i64::MIN, i64::MAX)
     }
+    }
 
+    unstable! {
     /// The commands that the shell marked whose rows meet the primary
     /// screen's rows numbered from `top` to before `bottom`, as the
     /// terminal keeps them, oldest first: the last whose first row is at
@@ -394,7 +401,9 @@ impl Terminal {
             })
             .collect()
     }
+    }
 
+    unstable! {
     /// The command of the id `id`, as [`Terminal::commands`] gives it, if
     /// the terminal keeps it.
     pub fn command(&self, id: u64) -> Option<CommandMarks> {
@@ -409,13 +418,17 @@ impl Terminal {
         };
         Some(CommandMarks::of(marked, cell))
     }
+    }
 
+    unstable! {
     /// The last command that the shell marked, as [`Terminal::command`]
     /// gives it, if the terminal keeps one.
     pub fn last_command(&self) -> Option<CommandMarks> {
         self.command(self.commands.list.back()?.id)
     }
+    }
 
+    unstable! {
     /// The command whose block holds the primary screen's row numbered
     /// `row`, as [`Terminal::commands`] gives it: its block runs from its
     /// first row, as [`Terminal::commands_meeting`] tells it, to its end's
@@ -430,6 +443,7 @@ impl Terminal {
             None => true,
         };
         within.then_some(command)
+    }
     }
 
     /// Gives the last command, whose output's mark came and whose end did
@@ -482,6 +496,7 @@ impl Terminal {
         last.line = (!line.is_empty()).then(|| line.to_owned());
     }
 
+    unstable! {
     /// The command line of the command of the id `id`, as the user typed
     /// it: as the shell told it, if it did, which a right prompt on its row
     /// leaves out; or else the text from its input's mark to its output's,
@@ -517,6 +532,7 @@ impl Terminal {
             .collect();
         let line = line.trim();
         (!line.is_empty()).then(|| line.to_owned())
+    }
     }
 
     /// The blocks of the primary screen's commands whose rows meet the rows
