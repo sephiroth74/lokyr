@@ -231,6 +231,8 @@ Planned for 1.4, then put off, it comes in 1.8 with the remote hosts: `ssh` in y
 - **The context menu**: a read-only pane, annotations and snippets ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)), the broadcast's items having come in 1.5; a trigger is written in the settings window since 1.7, rather than made of the selection.
 - **A password typed**: a lock shown at the cursor while the input is protected, as a password is typed at a prompt.
 - **Encodings**: the encodings other than UTF-8, per profile, as a conversion in the session ([VT-CORE](VT-CORE.md#session-session)).
+- **Animations**: a floating pane, a popup and a split pane animate as they open and close, and a pane as it zooms; a tab dragged out of its bar grows into its card and shrinks back. On by default, turned off by a setting or by the system's Reduce Motion, and nothing runs at rest.
+- **Held keys**: a setting that makes a held letter repeat, in place of the system's accents.
 
 **1.9, tmux**:
 - **tmux -CC**: tmux windows and panes become native tabs and splits, of tmux 3.2 or later, local or over ssh. Lokyr's actions on tabs and splits act on tmux, and tmux's own show in Lokyr; detached as the window closes or Lokyr quits, and a local session attached again at the next start.
@@ -290,7 +292,7 @@ Releases are `X.Y.Z`, nightly and beta builds `X.Y.Z-YYYYMMDD`, release candidat
 | 1.5 | The scrollback restored, named sessions and layouts, broadcast input, floating panes and popups (F5b's first block) |
 | 1.6 | Shortcuts and AppleScript, the search's filter and a search of every tab, releases made by the CI (F5b's second block) |
 | 1.7 | Triggers, and the panes as cards (F5b's third block) |
-| 1.8 | Remote hosts over ssh and Tailscale, a remote pane's links, profiles and encodings, the context menu's items (F5b's fourth block) |
+| 1.8 | Remote hosts over ssh and Tailscale, a remote pane's links, profiles and encodings, the context menu's items, the panes' animations (F5b's fourth block) |
 | 1.9 | tmux -CC (F5b's fifth block) |
 | 1.10 | All of kitty's graphics and sixel, the cursor's trail, drag and drop (F5c) |
 | 1.x | The plugin API 1.0 (F6): stable plugin API in both front ends, complete docs, no open critical bug for three months; a major only for a change that breaks what people rely on |
