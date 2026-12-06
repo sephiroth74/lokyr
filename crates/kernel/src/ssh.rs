@@ -1,9 +1,11 @@
 //! The ssh sessions of the panes, and the hosts that hold the terminal's
 //! integration. A host lacks the terminal's own `TERM`, `xterm-lokyr`,
-//! until its terminfo entry is installed there, which nothing does but on
-//! the user's ask: [`install`] puts it on a host, of `tic` there, over a
-//! connection of its own, and the host is remembered in the state's folder
-//! with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
+//! until its terminfo entry is installed there, and its shells the marks
+//! of commands until their integration is, which nothing does but on the
+//! user's ask: [`install`] puts both on a host, the entry of `tic` there
+//! and the shells' files in the user's folder, which a line of each
+//! shell's startup files loads, over a connection of its own, and the host
+//! is remembered in the state's folder with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
 //! of its session, which [`term`] tells of that file alone, of no
 //! connection: the terminal's own toward a host that holds the entry,
 //! `xterm-256color`, which every host knows, toward any other, and a host
@@ -17,10 +19,11 @@
 //! commands, is read where the user asked for it, in the shell's `ssh`
 //! and in an install.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use lokyr_pty::host_integration;
 use lokyr_vt_core::TERMINFO_SOURCE;
 use lokyr_vt_core::unicode::Widths;
 
@@ -38,28 +41,48 @@ pub const FALLBACK_TERM: &str = "xterm-256color";
 pub const HOSTS_FILE: &str = "ssh-hosts";
 
 /// The number of what an install puts on a host, which a host's line
-/// keeps: raised as the entry changes, so that a host of a lower number is
-/// one to update.
-pub const INTEGRATION: u32 = 1;
+/// keeps: raised as the entry or the shells' integration changes, so that
+/// a host of a lower number is one to update.
+pub const INTEGRATION: u32 = 2;
+
+/// The number of an install of the entry alone, which a host whose shells'
+/// integration did not go in whole is kept at, so that the next install
+/// tries it again.
+pub const ENTRY_ALONE: u32 = 1;
 
 /// The most hosts that the file keeps, past which the oldest go.
 const MOST_HOSTS: usize = 4096;
 
-/// The command that installs the entry on a host, of its source on the
-/// standard input, run by `sh` whatever the user's shell there: `tic` of
-/// its extended capabilities, into the user's own `~/.terminfo` where the
-/// system's folder is not theirs, and `infocmp` after it, which finds the
-/// entry where the host's programs look for it, as a `tic` that exits of 0
-/// may have written nothing, of an input that it did not take whole;
-/// where `tic` is not there or fails, a host that holds the entry already
-/// tells it of [`THERE_ALREADY`].
-pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1 && \
-     infocmp xterm-lokyr >/dev/null 2>&1 && exit 0; \
-     infocmp xterm-lokyr >/dev/null 2>&1 && exit 10; exit 1'";
+/// The command of the install's connection, which the user's shell on the
+/// host runs, whatever it is: `sh`, which reads the install's script, as
+/// [`install_script`] gives it, on its standard input.
+pub const INSTALL_COMMAND: &str = "sh";
 
-/// The install's exit status of a host that could not compile the entry
-/// and holds one already.
-const THERE_ALREADY: i32 = 10;
+/// The install's script, of its parts' places: the entry's source, and
+/// zsh's and bash's integration on a host.
+const INSTALL_SCRIPT: &str = include_str!("ssh/install.sh");
+
+/// The places in [`INSTALL_SCRIPT`] of what it carries, each a line of
+/// its own within a here-document, and the line that ends it.
+const CARRIED: [(&str, &str); 3] = [
+    ("@TERMINFO@", "LOKYR_TERMINFO_END"),
+    ("@ZSH@", "LOKYR_ZSH_END"),
+    ("@BASH@", "LOKYR_BASH_END"),
+];
+
+/// The first word of the lines that the install's script tells what it
+/// did of; any other line of its output, as of a startup file of the
+/// host's that prints, is left out.
+const REPORT: &str = "lokyr-install ";
+
+/// The most bytes of the install's output that it reads, past which it
+/// reads no more.
+const MOST_REPORT: u64 = 64 * 1024;
+
+/// The most startup files of the install's that it keeps, and the most
+/// bytes of a path of the host's in its output.
+const MOST_STARTUPS: usize = 8;
+const MOST_PATH: usize = 4096;
 
 /// ssh's exit status of a connection that failed, or of an error of its own.
 pub const CONNECTION_FAILED: i32 = 255;
@@ -147,7 +170,7 @@ impl Kept {
     }
 }
 
-/// How an install on a host ended.
+/// How an install on a host ended, of the terminal's entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Install {
     /// The file of the hosts keeps the host as up to date: nothing was
@@ -157,7 +180,7 @@ pub enum Install {
     Installed,
     /// The host could not compile it, and holds one already.
     ThereAlready,
-    /// The host could not take it.
+    /// The host could not take it, or its install did not run to its end.
     Failed,
     /// ssh did not connect, which it told of, or was interrupted: nothing
     /// is known of the host.
@@ -165,34 +188,221 @@ pub enum Install {
 }
 
 impl Install {
-    /// The end of the install's ssh that ended of `status`, its exit code,
-    /// or none of a signal.
-    pub fn of_status(status: Option<i32>) -> Self {
-        match status {
-            Some(0) => Self::Installed,
-            Some(THERE_ALREADY) => Self::ThereAlready,
-            Some(CONNECTION_FAILED) | None => Self::NoConnection,
-            Some(_) => Self::Failed,
+    /// Whether the host holds the entry after it.
+    pub fn holds_entry(self) -> bool {
+        matches!(self, Self::UpToDate | Self::Installed | Self::ThereAlready)
+    }
+}
+
+/// The shells whose integration an install puts on a host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shell {
+    /// zsh, of a line of its `.zshrc`.
+    Zsh,
+    /// bash, of a line of its `.bashrc` and of its login file.
+    Bash,
+}
+
+impl Shell {
+    /// Every shell, in the order that an install tells them.
+    pub const ALL: [Self; 2] = [Self::Zsh, Self::Bash];
+
+    /// Its name, as the host's commands have it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Zsh => "zsh",
+            Self::Bash => "bash",
         }
     }
 
-    /// What the file of the hosts keeps of it; nothing new of a host that
-    /// was up to date, nor of no connection.
-    pub fn kept(self) -> Option<Kept> {
-        match self {
-            Self::Installed | Self::ThereAlready => Some(Kept::Installed(INTEGRATION)),
-            Self::Failed => Some(Kept::Failed),
-            Self::UpToDate | Self::NoConnection => None,
+    /// The shell of `name`.
+    fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|shell| shell.name() == name)
+    }
+}
+
+/// What an install did of a shell's startup file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sourcing {
+    /// It added the line that loads the shell's integration.
+    Added,
+    /// The file held that line already, of an earlier install.
+    Already,
+    /// The file could not be read or written.
+    Unwritable,
+}
+
+/// A shell's startup file on a host, as an install told it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Startup {
+    /// The shell that reads it.
+    pub shell: Shell,
+    /// Its path on the host, as the host told it; none of one that holds a
+    /// line feed, which the host does not tell.
+    pub file: Option<String>,
+    /// What the install did of it.
+    pub sourcing: Sourcing,
+}
+
+/// What an install did of the shells' integration on a host.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shells {
+    /// The folder of the shells' files on the host, as the host told it;
+    /// none of one that holds a line feed, which the host does not tell.
+    pub folder: Option<String>,
+    /// Whether the files were written there.
+    pub written: bool,
+    /// The startup files of the shells that the host has, a line added to
+    /// each, in the order that the host told them.
+    pub startups: Vec<Startup>,
+    /// The shells that the host lacks.
+    pub absent: Vec<Shell>,
+}
+
+impl Shells {
+    /// Whether the integration went in whole: its files, and the line of
+    /// each startup file of the shells that the host has.
+    pub fn whole(&self) -> bool {
+        self.written
+            && self
+                .startups
+                .iter()
+                .all(|startup| startup.sourcing != Sourcing::Unwritable)
+    }
+}
+
+/// How an install on a host ended, of the entry and of the shells'
+/// integration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ended {
+    /// What the host holds of the entry, or that ssh did not connect.
+    pub entry: Install,
+    /// What the install did of the shells' integration; none of a host
+    /// that was asked nothing or not reached, or whose install did not run
+    /// to its end.
+    pub shells: Option<Shells>,
+}
+
+impl Ended {
+    /// The end of a host that the file keeps as up to date, of no
+    /// connection.
+    pub const UP_TO_DATE: Self = Self {
+        entry: Install::UpToDate,
+        shells: None,
+    };
+
+    /// The end of the install's ssh that ended of `status`, its exit code,
+    /// or none of a signal, and wrote `output`: of the lines that the
+    /// install's script tells, which end of a line of its end, of no
+    /// connection where ssh tells it of its own code, and a host that
+    /// cannot take the entry where the script did not run to its end.
+    pub fn of(status: Option<i32>, output: &str) -> Self {
+        if matches!(status, Some(CONNECTION_FAILED) | None) {
+            return Self {
+                entry: Install::NoConnection,
+                shells: None,
+            };
+        }
+        let (mut entry, mut shells, mut done) = (None, None::<Shells>, false);
+        for line in output.lines() {
+            let Some(told) = line.strip_prefix(REPORT) else {
+                continue;
+            };
+            let mut words = told.splitn(3, ' ');
+            let (part, what, path) = (words.next(), words.next(), words.next());
+            let path = path
+                .filter(|path| path.len() <= MOST_PATH)
+                .map(str::to_owned);
+            match (part, what) {
+                (Some("done"), None) => done = true,
+                (Some("entry"), Some(what)) if entry.is_none() => {
+                    entry = match what {
+                        "installed" => Some(Install::Installed),
+                        "there" => Some(Install::ThereAlready),
+                        _ => Some(Install::Failed),
+                    };
+                }
+                (Some("files"), Some(what)) if shells.is_none() => {
+                    shells = Some(Shells {
+                        folder: path,
+                        written: what == "written",
+                        ..Shells::default()
+                    });
+                }
+                (Some(name), Some(what)) => {
+                    let (Some(shell), Some(shells)) = (Shell::of_name(name), shells.as_mut())
+                    else {
+                        continue;
+                    };
+                    let sourcing = match what {
+                        "absent" => {
+                            if !shells.absent.contains(&shell) {
+                                shells.absent.push(shell);
+                            }
+                            continue;
+                        }
+                        "added" => Sourcing::Added,
+                        "already" => Sourcing::Already,
+                        _ => Sourcing::Unwritable,
+                    };
+                    if shells.startups.len() < MOST_STARTUPS {
+                        shells.startups.push(Startup {
+                            shell,
+                            file: path,
+                            sourcing,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !done {
+            return Self {
+                entry: Install::Failed,
+                shells: None,
+            };
+        }
+        Self {
+            entry: entry.unwrap_or(Install::Failed),
+            shells,
+        }
+    }
+
+    /// Whether the shells' integration went in whole, as [`Shells::whole`]
+    /// tells; not where the install told nothing of it.
+    pub fn shells_whole(&self) -> bool {
+        self.shells.as_ref().is_some_and(Shells::whole)
+    }
+
+    /// What the file of the hosts keeps of it: a host that holds the entry
+    /// of this build's number where the shells' integration went in whole,
+    /// of [`ENTRY_ALONE`]'s otherwise, so that the next install tries it
+    /// again; nothing new of a host that was up to date, nor of no
+    /// connection.
+    pub fn kept(&self) -> Option<Kept> {
+        match self.entry {
+            Install::Installed | Install::ThereAlready => {
+                let number = if self.shells_whole() {
+                    INTEGRATION
+                } else {
+                    ENTRY_ALONE
+                };
+                Some(Kept::Installed(number))
+            }
+            Install::Failed => Some(Kept::Failed),
+            Install::UpToDate | Install::NoConnection => None,
         }
     }
 
     /// The exit status of the command that ran it: 0 of a host that holds
-    /// the entry, 1 of one that cannot take it, ssh's own of no connection.
-    pub fn status(self) -> u8 {
-        match self {
-            Self::UpToDate | Self::Installed | Self::ThereAlready => 0,
-            Self::Failed => 1,
-            Self::NoConnection => 255,
+    /// the entry and took the shells' integration whole, 1 of one that
+    /// took either in part or not at all, ssh's own of no connection.
+    pub fn status(&self) -> u8 {
+        match self.entry {
+            Install::UpToDate => 0,
+            Install::Installed | Install::ThereAlready if self.shells_whole() => 0,
+            Install::Installed | Install::ThereAlready | Install::Failed => 1,
+            Install::NoConnection => 255,
         }
     }
 }
@@ -704,8 +914,8 @@ pub fn for_install(args: &[String]) -> Vec<String> {
     kept
 }
 
-/// The arguments of the ssh that installs the entry, of the session's
-/// `args`: a session whatever the session's own options make of it, of an
+/// The arguments of the ssh that installs the integration, of the
+/// session's `args`: a session whatever the session's own options make of it, of an
 /// input, in front and of a command (`-n`, `-f` and `-N` of `-o`); no
 /// terminal, no forwarding of the config's nor of the arguments', which
 /// the session holds already, none of the config's remote commands; the
@@ -843,19 +1053,40 @@ pub fn target(ssh: &Path, args: &[String]) -> Option<Target> {
     Target::of_config(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// Installs the terminal's entry on the host of the session of `args`,
-/// whose key is `key`, of the ssh at `ssh`, over one connection of its
-/// own, where ssh asks on the terminal what a session's would; what the
-/// host took is remembered in the file `hosts`, nothing of a connection
-/// that failed. A host that the file keeps as up to date is asked
-/// nothing, of no connection. ssh's errors go to the terminal, its output
-/// nowhere.
-pub fn install(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> Install {
+/// The install's script, which the host's `sh` reads, of what it carries:
+/// the terminal's entry and the shells' integration on a host, each in a
+/// here-document of its own.
+pub fn install_script() -> String {
+    let carried = [
+        TERMINFO_SOURCE.to_owned(),
+        host_integration::zsh(),
+        host_integration::bash(),
+    ];
+    let mut script = INSTALL_SCRIPT.to_owned();
+    for ((place, _), text) in CARRIED.iter().zip(carried) {
+        let mut text = text;
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        script = script.replace(&format!("{place}\n"), &text);
+    }
+    script
+}
+
+/// Installs the terminal's entry and the shells' integration on the host
+/// of the session of `args`, whose key is `key`, of the ssh at `ssh`, over
+/// one connection of its own, where ssh asks on the terminal what a
+/// session's would; what the host took is remembered in the file `hosts`,
+/// nothing of a connection that failed. A host that the file keeps as up
+/// to date is asked nothing, of no connection. ssh's errors go to the
+/// terminal, and what the host's script tells is read of its output.
+pub fn install(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> Ended {
     let known = hosts.and_then(|path| kept(path, key));
     if known.is_some_and(Kept::up_to_date) {
-        return Install::UpToDate;
+        return Ended::UP_TO_DATE;
     }
-    let end = Install::of_status(install_status(ssh, args, TERMINFO_SOURCE));
+    let (status, output) = install_run(ssh, args, &install_script());
+    let end = Ended::of(status, &output);
     if let (Some(path), Some(kept)) = (hosts, end.kept()) {
         // A file that cannot be written leaves the host to install again.
         let _ = remember(path, key, kept);
@@ -863,25 +1094,40 @@ pub fn install(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> 
     end
 }
 
-/// The exit code of the ssh at `ssh` that installs the entry of `source`
-/// on the host of `args`, none of a signal, or the connection's failure of
-/// an ssh that does not start.
-fn install_status(ssh: &Path, args: &[String], source: &str) -> Option<i32> {
+/// The exit code of the ssh at `ssh` that runs the install's `script` on
+/// the host of `args`, none of a signal, or the connection's failure of an
+/// ssh that does not start; and its output, of [`MOST_REPORT`] bytes at
+/// most, which the script is written beside, so that neither waits on the
+/// other.
+fn install_run(ssh: &Path, args: &[String], script: &str) -> (Option<i32>, String) {
     let child = Command::new(ssh)
         .args(install_args(args))
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn();
     let Ok(mut child) = child else {
-        return Some(CONNECTION_FAILED);
+        return (Some(CONNECTION_FAILED), String::new());
     };
-    if let Some(mut input) = child.stdin.take() {
-        // A host that closes its input early tells it by the exit code.
-        let _ = input.write_all(source.as_bytes());
-    }
-    child
+    let (input, output) = (child.stdin.take(), child.stdout.take());
+    let told = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            if let Some(mut input) = input {
+                // A host that closes its input early tells it by its output.
+                let _ = input.write_all(script.as_bytes());
+            }
+        });
+        let mut told = Vec::new();
+        if let Some(output) = output {
+            // The output closed past it, so that an ssh whose host tells
+            // more, as a startup file may print without end, ends of it.
+            let _ = output.take(MOST_REPORT).read_to_end(&mut told);
+        }
+        told
+    });
+    let status = child
         .wait()
-        .map_or(Some(CONNECTION_FAILED), |status| status.code())
+        .map_or(Some(CONNECTION_FAILED), |status| status.code());
+    (status, String::from_utf8_lossy(&told).into_owned())
 }
 
 #[cfg(test)]

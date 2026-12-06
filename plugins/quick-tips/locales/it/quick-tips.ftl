@@ -38,6 +38,7 @@ tip-prompt-click = Fai clic nella riga di comando per spostarci il cursore, in z
 tip-copy-output = Premi { $keys } per copiare l'output dell'ultimo comando, senza il prompt; il menu contestuale copia quello di qualsiasi comando.
 tip-editor-line = Imposta editor in [links] a "vscode", "cursor" o "zed", e ⌘-clic su src/main.rs:42 apre il tuo editor alla riga 42.
 tip-ssh-terminfo = Imposta term in [terminal] a "xterm-lokyr" per le sottolineature ondulate e i colori a 24 bit nei programmi che leggono terminfo. Via ssh, un host deve prima avere la voce terminfo di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
+tip-ssh-shells = I comandi di zsh e bash via ssh hanno i loro segni, e i salti tra i loro prompt, quando il loro host ha l'integrazione di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
 tip-block-header = Sei risalito in un output lungo? Il prompt del comando resta in cima al pannello: fai clic per tornare al comando.
 tip-block-copy = Fai clic destro sull'output di un comando e apri Blocco per copiare il comando, il suo output o entrambi, o per selezionarne l'output o tutto il blocco. Lo stesso menu si apre col clic destro sulle righe fissate in cima.
 tip-block-details = Fai clic destro sull'output di un comando e scegli Blocco › Dettagli del blocco per vederne lo stato d'uscita, l'ora d'inizio, la durata e la cartella in cui è stato eseguito.

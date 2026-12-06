@@ -577,7 +577,7 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(unreached.status.code(), Some(255));
     assert_eq!(
         text(&unreached.stdout),
-        format!("Installing Lokyr's terminfo entry on {build}\n")
+        format!("Installing Lokyr's integration on {build}\n")
     );
     assert!(
         text(&unreached.stderr)
@@ -619,8 +619,8 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(
         text(&known.stdout),
         format!(
-            "Installing Lokyr's terminfo entry on {touched}\nNothing to do: Lokyr remembers \
-             that {touched} holds the entry.\nTo install it again, remove the host's line \
+            "Installing Lokyr's integration on {touched}\nNothing to do: Lokyr remembers \
+             that {touched} holds its integration.\nTo install it again, remove the host's line \
              from {}\n",
             hosts.display()
         )
@@ -660,21 +660,21 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(
         text(&by_name.stdout),
         format!(
-            "Installing Lokyr's terminfo entry on me@other:22{}\n",
+            "Installing Lokyr's integration on me@other:22{}\n",
             proxied("false")
         )
     );
     assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-o\n");
     // The install's end, of an ssh of the test's that prints the session's
-    // config as the system's does and ends its install of the code that a
-    // file holds: told, of its status, and remembered of what the host
-    // took.
+    // config as the system's does and tells its install of the end that a
+    // file names, as the host's script does: told, of its status, and
+    // remembered of what the host took.
     let (ending, code) = (home.join("ending-ssh"), home.join("code"));
     script(
         &ending,
         &format!(
-            "[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nexit \"$(cat '{}')\"\n",
-            code.display()
+            "[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\n{}",
+            reporting(&code)
         ),
     );
     let ended = |host: &str, status: &str| {
@@ -693,33 +693,65 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
             &[("LOKYR_DATA_HOME", data.to_str().unwrap())],
         )
     };
-    let installed = ended("me@new", "0");
+    let installed = ended("me@new", "whole");
     assert_eq!(installed.status.code(), Some(0));
     assert_eq!(
         text(&installed.stdout),
-        "Installing Lokyr's terminfo entry on me@new:22\nInstalled: me@new:22 holds the entry of \
-         xterm-lokyr.\n"
+        format!(
+            "Installing Lokyr's integration on me@new:22\nInstalled: me@new:22 holds the entry \
+             of xterm-lokyr.\n{LOADS}"
+        )
     );
-    let there = ended("me@there", "10");
+    let there = ended("me@there", "there");
     assert_eq!(there.status.code(), Some(0));
     assert_eq!(
         text(&there.stdout),
-        "Installing Lokyr's terminfo entry on me@there:22\nme@there:22 cannot compile the entry \
-         and holds one already, kept as it is.\n"
+        "Installing Lokyr's integration on me@there:22\nme@there:22 cannot compile the entry \
+         and holds one already, kept as it is.\nNeither zsh nor bash is on the host, so no shell \
+         there loads Lokyr's shell integration.\n"
     );
-    let cannot = ended("me@old", "1");
+    let cannot = ended("me@old", "failed");
     assert_eq!(cannot.status.code(), Some(1));
     assert_eq!(
         text(&cannot.stdout),
-        "Installing Lokyr's terminfo entry on me@old:22\n"
+        "Installing Lokyr's integration on me@old:22\n"
     );
     assert_eq!(
         text(&cannot.stderr),
-        "Not installed: me@old:22 cannot take the entry, of no tic or no folder of yours to write \
-         it in.\n"
+        "The terminfo entry is not installed: me@old:22 cannot take it, as it has no tic or no \
+         folder of yours to write it in.\n"
+    );
+    // A startup file that cannot be written, by its name as a word that
+    // draws nothing but itself, and files that cannot be: told on the
+    // error output, the rest on the output, of a status that tells it.
+    let partial = ended("me@partial", "partial");
+    assert_eq!(partial.status.code(), Some(1));
+    assert_eq!(
+        text(&partial.stdout),
+        "Installing Lokyr's integration on me@partial:22\nInstalled: me@partial:22 holds the \
+         entry of xterm-lokyr.\nzsh loads Lokyr's shell integration: a line that loads it was \
+         added to /h/.zshrc.\n"
+    );
+    assert_eq!(
+        text(&partial.stderr),
+        "\"/h/my rc\" can't be written, so bash doesn't load Lokyr's shell integration from it. \
+         Make it writable, then install again.\n"
+    );
+    let no_files = ended("me@no-files", "no-files");
+    assert_eq!(no_files.status.code(), Some(1));
+    assert_eq!(
+        text(&no_files.stderr),
+        "Lokyr's shell integration is not installed: /h/lokyr can't be written on the host.\n"
+    );
+    // An install that did not run to its end: told so.
+    let cut = ended("me@cut", "cut");
+    assert_eq!(cut.status.code(), Some(1));
+    assert_eq!(
+        text(&cut.stderr),
+        "Not installed: the install did not run to its end on me@cut:22.\n"
     );
     {
-        use lokyr_kernel::ssh::Kept;
+        use lokyr_kernel::ssh::{ENTRY_ALONE, Kept};
         assert_eq!(
             lokyr_kernel::ssh::hosts(&hosts),
             [
@@ -727,6 +759,9 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
                 (Kept::Installed(number), "me@new:22".to_owned()),
                 (Kept::Installed(number), "me@there:22".to_owned()),
                 (Kept::Failed, "me@old:22".to_owned()),
+                (Kept::Installed(ENTRY_ALONE), "me@partial:22".to_owned()),
+                (Kept::Installed(ENTRY_ALONE), "me@no-files:22".to_owned()),
+                (Kept::Failed, "me@cut:22".to_owned()),
             ]
         );
     }
@@ -746,7 +781,7 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(shown.status.code(), Some(255));
     assert_eq!(
         text(&shown.stdout),
-        "Installing Lokyr's terminfo entry on me@a\\u{1b}[31mb:22\n"
+        "Installing Lokyr's integration on me@a\\u{1b}[31mb:22\n"
     );
     assert_eq!(
         text(&shown.stderr),
@@ -773,9 +808,11 @@ fn asked_in(command: &str, folder: &str) -> String {
     format!(
         "Install Lokyr's integration on the host of this ssh session?\n\n  {command}\n  in \
          {folder}\n\nIt puts Lokyr's terminfo entry there, so that the programs on the host \
-         know what the terminal does. Lokyr runs this command: once for the host's name, then \
-         to connect and install, with no terminal and nothing forwarded. ssh may ask what it \
-         asks at a login.\n\nNothing runs until you press Return. Esc cancels.\n"
+         know what the terminal does, and the shell integration of zsh and bash, which a line \
+         in each shell's startup files loads, so that your commands there get their marks. \
+         Lokyr runs this command: once for the host's name, then to connect and install, with \
+         no terminal and nothing forwarded. ssh may ask what it asks at a login.\n\nNothing \
+         runs until you press Return. Esc cancels.\n"
     )
 }
 
@@ -788,6 +825,54 @@ const FROM_SHELL: &str = "If this session's ssh connects from its own shell, run
 /// What the asked install tells after one that left the entry on its host.
 const NEXT: &str = "\nThe next sessions to this host get TERM=xterm-lokyr. In a session that is \
                     open, run:\n\n  export TERM=xterm-lokyr\n\nPress a key to close.\n";
+
+/// What the asked install tells after one that left the entry and a line
+/// of a shell's on its host.
+fn next_and_shells() -> String {
+    NEXT.replace("Press a key", &format!("{SHELLS_OPEN}Press a key"))
+}
+
+/// What the asked install tells of a session that is open, after an
+/// install that left a line of a shell's on its host.
+const SHELLS_OPEN: &str = "Commands in the next sessions to this host get their marks. In a \
+                           session that is open, start its shell again:\n\n  exec \"$SHELL\" \
+                           -l\n\n";
+
+/// What an install tells of the line of [`WHOLE`].
+const LOADS: &str =
+    "bash loads Lokyr's shell integration: a line that loads it was added to /h/.bashrc.\n";
+
+/// The lines that an ssh of the test's tells of a whole install, as the
+/// host's script does: the entry, the files, and a line of bash's.
+const WHOLE: &str = "printf 'lokyr-install entry installed\\nlokyr-install files written \
+                     /h/lokyr\\nlokyr-install bash added /h/.bashrc\\nlokyr-install done\\n'\n";
+
+/// What an ssh of the test's tells of its install, of the end that the
+/// file `code` names: [`WHOLE`] of `whole`; a host of the entry already
+/// and of neither shell, `there`; one that cannot take the entry,
+/// `failed`; a startup file that cannot be written, `partial`; files that
+/// cannot be, `no-files`; an install that did not run to its end, `cut`.
+fn reporting(code: &Path) -> String {
+    format!(
+        "case \"$(cat '{}')\" in\n\
+         whole) {WHOLE};;\n\
+         there) printf 'lokyr-install entry there\\nlokyr-install files written /h/lokyr\\n\
+         lokyr-install zsh absent\\nlokyr-install bash absent\\nlokyr-install done\\n' ;;\n\
+         failed) printf 'lokyr-install entry failed\\nlokyr-install files written /h/lokyr\\n\
+         lokyr-install done\\n' ;;\n\
+         partial) printf 'lokyr-install entry installed\\nlokyr-install files written /h/lokyr\\n\
+         lokyr-install zsh added /h/.zshrc\\nlokyr-install bash unwritable /h/my rc\\n\
+         lokyr-install done\\n' ;;\n\
+         no-files) printf 'lokyr-install entry installed\\nlokyr-install files failed /h/lokyr\\n\
+         lokyr-install done\\n' ;;\n\
+         unwritable) printf 'lokyr-install entry installed\\nlokyr-install files written /h/lokyr\\n\
+         lokyr-install zsh absent\\nlokyr-install bash unwritable /h/.bashrc\\n\
+         lokyr-install bash unwritable /h/.profile\\nlokyr-install done\\n' ;;\n\
+         cut) printf 'lokyr-install entry installed\\n' ;;\n\
+         esac\n",
+        code.display()
+    )
+}
 
 #[test]
 fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
@@ -833,7 +918,7 @@ fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
         assert_eq!(
             text(&asked.stdout),
             format!(
-                "{shown}Installing Lokyr's terminfo entry on me@other:22{}\n",
+                "{shown}Installing Lokyr's integration on me@other:22{}\n",
                 proxied("false")
             ),
             "{keys:?}"
@@ -924,7 +1009,7 @@ fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
         format!(
             "The command is {} characters long, too long to show whole here: nothing ran. From \
              a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the \
-             entry.\n",
+             integration.\n",
             most + 1
         )
     );
@@ -989,7 +1074,7 @@ fn no_room(columns: u16, rows: u16) -> String {
     format!(
         "The command does not fit in a window of {columns} columns and {rows} rows, so it cannot \
          show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install -- \
-         with the arguments that you give ssh installs the entry.\n"
+         with the arguments that you give ssh installs the integration.\n"
     )
 }
 
@@ -1161,12 +1246,12 @@ fn the_asked_install_shows_again_in_a_terminal_of_another_size_before_a_return_c
     let home = fs::canonicalize(directory("ssh-ask-resized")).unwrap();
     let data = home.join("data");
     // An ssh of the test's that prints the session's config as the system's
-    // does, tells each run, and ends its install of 0.
+    // does, tells each run, and tells a whole install.
     let (ending, ran) = (home.join("ending-ssh"), home.join("ran"));
     script(
         &ending,
         &format!(
-            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nexit 0\n",
+            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\n{WHOLE}",
             ran.display()
         ),
     );
@@ -1204,7 +1289,7 @@ fn the_asked_install_shows_again_in_a_terminal_of_another_size_before_a_return_c
     };
     const KEYS: &str = "Nothing runs until you press Return. Esc cancels.\r\n";
     const AGAIN: &str = "Esc cancels.\r\n\r\nInstall Lokyr's integration";
-    const RUNS: &str = "Installing Lokyr's terminfo entry";
+    const RUNS: &str = "Installing Lokyr's integration";
     // A Return in a terminal of other columns, or of other rows, than the
     // question showed in, as a pane that took its place since, confirms
     // nothing: what it showed may have left the view. The question shows
@@ -1234,7 +1319,7 @@ fn the_asked_install_shows_again_in_a_terminal_of_another_size_before_a_return_c
     pty.resize(size(100, 5)).unwrap();
     pty.writer().unwrap().write_all(b"\r").unwrap();
     assert_eq!(ended(&mut pty), Exit::Code(2));
-    let told = screen.until("installs the entry.\r\n").to_owned();
+    let told = screen.until("installs the integration.\r\n").to_owned();
     assert!(
         told.ends_with(&no_room(100, 5).replace('\n', "\r\n")),
         "{told:?}"
@@ -1261,16 +1346,15 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
     fs::create_dir_all(config.parent().unwrap()).unwrap();
     fs::write(&config, "[terminal]\nterm = \"xterm-lokyr\"\n").unwrap();
     // An ssh of the test's that prints the session's config as the system's
-    // does, tells each run, and ends its install of the code that a file
-    // holds.
+    // does, tells each run, and tells its install of the end that a file
+    // names.
     let (ending, code, ran) = (home.join("ending-ssh"), home.join("code"), home.join("ran"));
     script(
         &ending,
         &format!(
-            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nexit \
-             \"$(cat '{}')\"\n",
+            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\n{}",
             ran.display(),
-            code.display()
+            reporting(&code)
         ),
     );
     let ending = ending.to_str().unwrap();
@@ -1285,18 +1369,21 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         (ended, runs)
     };
     let shown = |host: &str| asked(&format!("{ending} -F /dev/null {host}"), &home);
-    // An install that puts the entry there, and one of a host that holds
-    // it already: told, then what comes next, and an end of 0 once a key
-    // comes, or the input's end.
+    // An install that puts the entry there and a line of bash's, and one
+    // of a host that holds the entry already and has neither shell: told,
+    // then what comes next, of a session that is open too where a shell
+    // loads the integration, and an end of 0 once a key comes, or the
+    // input's end.
     for keys in [&b"\r"[..], b"\rq", b"\r\x1b"] {
-        let (installed, runs) = install(true, "me@new", "0", keys);
+        let (installed, runs) = install(true, "me@new", "whole", keys);
         assert_eq!(installed.status.code(), Some(0), "{keys:?}");
         assert_eq!(
             text(&installed.stdout),
             format!(
-                "{}Installing Lokyr's terminfo entry on me@new:22\nInstalled: me@new:22 holds \
-                 the entry of xterm-lokyr.\n{NEXT}",
-                shown("me@new")
+                "{}Installing Lokyr's integration on me@new:22\nInstalled: me@new:22 holds \
+                 the entry of xterm-lokyr.\n{LOADS}{}",
+                shown("me@new"),
+                next_and_shells()
             ),
             "{keys:?}"
         );
@@ -1304,13 +1391,14 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         assert_eq!(runs, "-G\n-o\n", "{keys:?}");
         fs::remove_file(data.join("state/ssh-hosts")).unwrap();
     }
-    let (there, _) = install(true, "me@there", "10", b"\r");
+    let (there, _) = install(true, "me@there", "there", b"\r");
     assert_eq!(there.status.code(), Some(0));
     assert_eq!(
         text(&there.stdout),
         format!(
-            "{}Installing Lokyr's terminfo entry on me@there:22\nme@there:22 cannot compile the \
-             entry and holds one already, kept as it is.\n{NEXT}",
+            "{}Installing Lokyr's integration on me@there:22\nme@there:22 cannot compile the \
+             entry and holds one already, kept as it is.\nNeither zsh nor bash is on the host, \
+             so no shell there loads Lokyr's shell integration.\n{NEXT}",
             shown("me@there")
         )
     );
@@ -1318,13 +1406,13 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
     // that ssh prints, once Return came, nothing asked of it, and what
     // comes next all the same.
     let hosts = data.join("state/ssh-hosts");
-    let (known, runs) = install(true, "me@there", "0", b"\r");
+    let (known, runs) = install(true, "me@there", "whole", b"\r");
     assert_eq!(known.status.code(), Some(0));
     assert_eq!(
         text(&known.stdout),
         format!(
-            "{}Installing Lokyr's terminfo entry on me@there:22\nNothing to do: Lokyr remembers \
-             that me@there:22 holds the entry.\nTo install it again, remove the host's line \
+            "{}Installing Lokyr's integration on me@there:22\nNothing to do: Lokyr remembers \
+             that me@there:22 holds its integration.\nTo install it again, remove the host's line \
              from {}\n{NEXT}",
             shown("me@there"),
             hosts.display()
@@ -1333,28 +1421,65 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
     assert_eq!(runs, "-G\n");
     // A host that cannot take it: told, of its code, at once, as a pane
     // that keeps a failed command's screen holds it in view.
-    let (cannot, _) = install(true, "me@old", "1", b"\r");
+    let (cannot, _) = install(true, "me@old", "failed", b"\r");
     assert_eq!(cannot.status.code(), Some(1));
     assert_eq!(
         text(&cannot.stdout),
         format!(
-            "{}Installing Lokyr's terminfo entry on me@old:22\n",
+            "{}Installing Lokyr's integration on me@old:22\n",
             shown("me@old")
         )
     );
     assert_eq!(
         text(&cannot.stderr),
-        "Not installed: me@old:22 cannot take the entry, of no tic or no folder of yours to write \
-         it in.\n"
+        "The terminfo entry is not installed: me@old:22 cannot take it, as it has no tic or no \
+         folder of yours to write it in.\n"
+    );
+    // A startup file that cannot be written: told, of its code, at once,
+    // what comes next of the entry told all the same, and of a session that
+    // is open where another shell loads the integration.
+    let (partial, _) = install(true, "me@partial", "partial", b"\r");
+    assert_eq!(partial.status.code(), Some(1));
+    assert_eq!(
+        text(&partial.stdout),
+        format!(
+            "{}Installing Lokyr's integration on me@partial:22\nInstalled: me@partial:22 holds \
+             the entry of xterm-lokyr.\nzsh loads Lokyr's shell integration: a line that loads \
+             it was added to /h/.zshrc.\n{}",
+            shown("me@partial"),
+            next_and_shells().replace("Press a key to close.\n", "")
+        )
+    );
+    assert!(text(&partial.stderr).starts_with("\"/h/my rc\" can't be written"));
+    // Startup files that none can be written: what comes next of the entry
+    // alone, as no shell loads the integration.
+    let (unwritable, _) = install(true, "me@unwritable", "unwritable", b"\r");
+    assert_eq!(unwritable.status.code(), Some(1));
+    assert_eq!(
+        text(&unwritable.stdout),
+        format!(
+            "{}Installing Lokyr's integration on me@unwritable:22\nInstalled: me@unwritable:22 \
+             holds the entry of xterm-lokyr.\n{}",
+            shown("me@unwritable"),
+            NEXT.replace("Press a key to close.\n", "")
+        )
+    );
+    assert_eq!(
+        text(&unwritable.stderr),
+        "/h/.bashrc can't be written, so bash doesn't load Lokyr's shell integration from it. Make \
+         it writable, then install again.\n/h/.profile can't be written, so bash doesn't load \
+         Lokyr's shell integration from it. Make it writable, then install again.\n"
     );
     // An install that does not ask tells nothing of what comes next, and
     // waits for no key.
-    let (plain, _) = install(false, "me@plain", "0", b"");
+    let (plain, _) = install(false, "me@plain", "whole", b"");
     assert_eq!(plain.status.code(), Some(0));
     assert_eq!(
         text(&plain.stdout),
-        "Installing Lokyr's terminfo entry on me@plain:22\nInstalled: me@plain:22 holds the \
-         entry of xterm-lokyr.\n"
+        format!(
+            "Installing Lokyr's integration on me@plain:22\nInstalled: me@plain:22 holds the \
+             entry of xterm-lokyr.\n{LOADS}"
+        )
     );
     // What comes next is the config's: the terminal's other name, a host
     // that the config ignores, by its name as typed, and a TERM that is
@@ -1401,13 +1526,13 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         ),
     ] {
         fs::write(&config, format!("[terminal]\n{terminal}")).unwrap();
-        let (known, runs) = install(true, "me@there", "0", b"\r");
+        let (known, runs) = install(true, "me@there", "whole", b"\r");
         assert_eq!(known.status.code(), Some(0), "{terminal}");
         assert_eq!(
             text(&known.stdout),
             format!(
-                "{}Installing Lokyr's terminfo entry on me@there:22\nNothing to do: Lokyr \
-                 remembers that me@there:22 holds the entry.\nTo install it again, remove the \
+                "{}Installing Lokyr's integration on me@there:22\nNothing to do: Lokyr \
+                 remembers that me@there:22 holds its integration.\nTo install it again, remove the \
                  host's line from {}\n\n{next}",
                 shown("me@there"),
                 hosts.display()
@@ -1443,12 +1568,14 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         format!(
             "Installare l'integrazione di Lokyr sull'host di questa sessione ssh?\n\n  {ending} \
              -F /dev/null me@plain\n  in {}\n\nMette sull'host la voce terminfo di Lokyr, così i \
-             programmi lì sanno cosa fa il terminale. Lokyr esegue questo comando: una volta \
-             per il nome dell'host, poi per collegarsi e installare, senza terminale e senza \
-             inoltrare nulla. ssh può chiedere quello che chiede a un login.\n\nNon \
-             viene eseguito nulla finché non premi Invio. Esc annulla.\nInstallazione della \
-             voce terminfo di Lokyr su me@plain:22\nNiente da fare: Lokyr ricorda che \
-             me@plain:22 ha la voce.\nPer installarla di nuovo, togli la riga dell'host da \
+             programmi lì sanno cosa fa il terminale, e l'integrazione con la shell di zsh e \
+             bash, che una riga nei file di avvio di ogni shell carica, così i tuoi comandi lì \
+             hanno i loro segni. Lokyr esegue questo comando: una volta per il nome dell'host, \
+             poi per collegarsi e installare, senza terminale e senza inoltrare nulla. ssh può \
+             chiedere quello che chiede a un login.\n\nNon viene eseguito nulla finché non \
+             premi Invio. Esc annulla.\nInstallazione dell'integrazione di Lokyr su \
+             me@plain:22\nNiente da fare: Lokyr ricorda che me@plain:22 ha la sua \
+             integrazione.\nPer installarla di nuovo, togli la riga dell'host da \
              {}\n\nLe prossime sessioni verso questo host avranno TERM=xterm-lokyr. In una \
              sessione già aperta, esegui:\n\n  export TERM=xterm-lokyr\n\nPremi un tasto per \
              chiudere.\n",
@@ -1544,13 +1671,13 @@ fn the_asked_install_takes_its_keys_as_they_are_typed_in_a_terminal() {
         home.join("modes"),
     );
     // An ssh of the test's that prints the session's config as the system's
-    // does, tells each run, and ends its install of 0, once it told the
+    // does, tells each run, and tells a whole install, once it told the
     // terminal's settings as it found them.
     script(
         &ending,
         &format!(
             "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nstty -a < \
-             /dev/tty > '{}'\nexit 0\n",
+             /dev/tty > '{}'\n{WHOLE}",
             ran.display(),
             modes.display()
         ),
@@ -1639,10 +1766,12 @@ fn the_asked_install_takes_its_keys_as_they_are_typed_in_a_terminal() {
     assert!(!told.contains('#'), "{told:?}");
     assert!(
         told.ends_with(
-            "Installing Lokyr's terminfo entry on me@typed:22\r\nInstalled: me@typed:22 holds \
-             the entry of xterm-lokyr.\r\n\r\nThe next sessions to this host get \
-             TERM=xterm-lokyr. In a session that is open, run:\r\n\r\n  export \
-             TERM=xterm-lokyr\r\n\r\nPress a key to close.\r\n"
+            &format!(
+                "Installing Lokyr's integration on me@typed:22\nInstalled: me@typed:22 holds the \
+                 entry of xterm-lokyr.\n{LOADS}{}",
+                next_and_shells()
+            )
+            .replace('\n', "\r\n")
         ),
         "{told:?}"
     );

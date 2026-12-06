@@ -224,7 +224,7 @@ Blocks replaces the command header: while Blocks runs, the command header is off
 ## Limits
 
 - Blocks needs your shell to mark its commands, which Lokyr's [shell integration](shell-integration.md) does for zsh, bash and fish.
-- A shell on another host, such as one that you reach over ssh, marks no commands, so its output shows no header.
+- A shell on another host, such as one that you reach over ssh, marks no commands until you install Lokyr's integration on the host, as [ssh sessions](shell-integration.md#install-the-integration-on-a-host) tells, so its output shows no header until then. · not released yet
 - A program's own screen, such as vim's or less's, shows no header.
 - bash, and fish before 4, report no command line, so the pill shows the text of the command's row, a right prompt included.
 - The pinned rows are the prompt as your shell drew it when you ran the command: a prompt that the shell draws again as you press Return, such as a transient prompt, pins as it was drawn last. A prompt of more than three rows pins its first three · Since 1.4.

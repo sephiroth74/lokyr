@@ -1,3 +1,4 @@
+# {{ The app's own panes alone, which a host's integration leaves out.
 # Lokyr's shell integration for bash, which the terminal brings in through
 # ENV, this file, of a bash started in POSIX mode, which reads ENV alone:
 # POSIX mode is turned off, with what it turned on, and the files that bash
@@ -19,6 +20,10 @@ if [ -n "${LOKYR_BASH_INJECT-}" ]; then
     # POSIX mode turns `inherit_errexit` on, and leaving it does not turn it
     # off; bash before 4.4 has none.
     builtin shopt -u inherit_errexit 2>/dev/null
+    # While the user's files load, a host's integration that a line of
+    # theirs loads steps aside, as on a Mac that is its own host: this one
+    # loads after them, of the app's own commands.
+    _lokyr_injecting=1
     if builtin shopt -q login_shell; then
         [ -r /etc/profile ] && builtin source /etc/profile
         for _lokyr_file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
@@ -30,8 +35,9 @@ if [ -n "${LOKYR_BASH_INJECT-}" ]; then
     elif [ -r "$HOME/.bashrc" ]; then
         builtin source "$HOME/.bashrc"
     fi
-    builtin unset _lokyr_file
+    builtin unset _lokyr_file _lokyr_injecting
 fi
+# }}
 
 if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     _lokyr_integration=1
@@ -147,6 +153,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         _lokyr_trapped=1
     fi
 
+    # {{ The app's own panes alone, which a host's integration leaves out.
     # ssh, of the terminal's own TERM, which a host lacks until the
     # terminal's terminfo entry is installed there: the session's TERM as
     # the app tells it, of no connection, the terminal's own toward a host
@@ -167,4 +174,5 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             TERM="$term" command ssh "$@"
         }
     fi
+    # }}
 fi

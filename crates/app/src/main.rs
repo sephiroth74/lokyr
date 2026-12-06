@@ -166,11 +166,12 @@ fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, boo
     }
 }
 
-/// Installs the terminal's terminfo entry on the host of the ssh session
-/// of `args`, over a connection of its own, where ssh asks what a
-/// session's would: the host told first, how it ended after, and the host
-/// remembered in the state's folder; a host remembered as up to date is
-/// told so, of no connection. The ssh is `program`, a file, the one that a
+/// Installs the terminal's terminfo entry and the shells' integration on
+/// the host of the ssh session of `args`, over a connection of its own,
+/// where ssh asks what a session's would: the host told first, how it
+/// ended after, of the entry, of the shells' files and of each startup
+/// file, and the host remembered in the state's folder; a host remembered
+/// as up to date is told so, of no connection. The ssh is `program`, a file, the one that a
 /// session runs, or the one that the system finds. The session's options
 /// that ask for a terminal or a forward are left out of what it shows and
 /// runs.
@@ -182,8 +183,9 @@ fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, boo
 /// and waits for a key once more, so that a pane that closes at its end
 /// keeps it in view.
 ///
-/// It exits of 0 of a host that holds the entry, and of an install that
-/// was not confirmed; 1 of a host that cannot take it, ssh's own 255 of no
+/// It exits of 0 of a host that holds the entry and took the shells'
+/// integration whole, and of an install that was not confirmed; 1 of a
+/// host that took either in part or not at all, ssh's own 255 of no
 /// connection, and 2 of what is no session of a host, no program, or a
 /// command too long to show.
 fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
@@ -226,7 +228,7 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
     let folder = lokyr_kernel::state::directory();
     let hosts = folder.map(|folder| folder.join(ssh::HOSTS_FILE));
     let end = ssh::install(program, &args, &key, hosts.as_deref());
-    match end {
+    match end.entry {
         Install::UpToDate => {
             println!("{}", told("ssh-install-up-to-date", "host", &host));
             if let Some(hosts) = &hosts {
@@ -238,6 +240,9 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
         Install::ThereAlready => {
             println!("{}", told("ssh-install-there-already", "host", &host));
         }
+        Install::Failed if end.shells.is_none() => {
+            eprintln!("{}", told("ssh-install-not-run", "host", &host));
+        }
         Install::Failed => eprintln!("{}", told("ssh-install-failed", "host", &host)),
         Install::NoConnection => {
             eprintln!("{}", told("ssh-install-no-connection", "host", &host));
@@ -248,10 +253,14 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
             }
         }
     }
-    if asks && end.status() == 0 {
-        // The keys from here on, so that what was typed while ssh ran
-        // closes nothing.
-        let mut keys = lokyr_pty::Keys::of_input();
+    let loads = end.shells.as_ref().is_some_and(|shells| {
+        tell_shells(&texts, shells);
+        shells
+            .startups
+            .iter()
+            .any(|startup| startup.sourcing != ssh::Sourcing::Unwritable)
+    });
+    if asks && end.entry.holds_entry() {
         // What the config gives the sessions to come, and the name that
         // the entry answers to, which a session that is open takes by hand.
         let term = config.terminal.term.as_str();
@@ -266,10 +275,69 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
         };
         println!("\n{}\n", told(next, "term", sessions));
         println!("  export TERM={own}\n");
+    }
+    if asks && loads {
+        // A session that is open loads the integration as its shell starts
+        // again.
+        println!("{}\n", texts.text("ssh-install-shells-open"));
+        println!("  exec \"$SHELL\" -l\n");
+    }
+    if asks && end.status() == 0 {
+        // The keys from here on, so that what was typed while ssh ran
+        // closes nothing; a failure's pane keeps its screen until a key of
+        // its own.
+        let mut keys = lokyr_pty::Keys::of_input();
         println!("{}", texts.text("ssh-install-close"));
         let _ = keys.next();
     }
     ExitCode::from(end.status())
+}
+
+/// Tells what an install did of the shells' integration on a host,
+/// `shells`: its files that could not be written, or each startup file of
+/// the shells that the host has, a failure on the error output; and a host
+/// of no shell to load it. What the host told of its paths is shown as a
+/// word that draws nothing but itself.
+fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
+    use lokyr_kernel::ssh::{self, Shell, Sourcing};
+    let shown = |path: &str| ssh::shown(std::path::Path::new(path), &[]);
+    if !shells.written {
+        let line = match &shells.folder {
+            Some(folder) => {
+                let folder = shown(folder);
+                texts.text_with(
+                    "ssh-install-files-failed",
+                    &[("folder", Arg::Text(&folder))],
+                )
+            }
+            None => texts.text("ssh-install-files-unnamed"),
+        };
+        eprintln!("{line}");
+    }
+    for startup in &shells.startups {
+        let shell = Arg::Text(startup.shell.name());
+        let Some(file) = startup.file.as_deref().map(shown) else {
+            eprintln!(
+                "{}",
+                texts.text_with("ssh-install-shell-unnamed", &[("shell", shell)])
+            );
+            continue;
+        };
+        let id = match startup.sourcing {
+            Sourcing::Added => "ssh-install-shell-added",
+            Sourcing::Already => "ssh-install-shell-already",
+            Sourcing::Unwritable => "ssh-install-shell-unwritable",
+        };
+        let line = texts.text_with(id, &[("shell", shell), ("file", Arg::Text(&file))]);
+        if startup.sourcing == Sourcing::Unwritable {
+            eprintln!("{line}");
+        } else {
+            println!("{line}");
+        }
+    }
+    if Shell::ALL.iter().all(|shell| shells.absent.contains(shell)) {
+        println!("{}", texts.text("ssh-install-no-shell"));
+    }
 }
 
 /// Shows the command of the install of the ssh at `program` and the
