@@ -19,11 +19,18 @@ const ZSH: &str = include_str!("../shell-integration/zsh/lokyr-integration");
 /// bash's integration of the app's panes.
 const BASH: &str = include_str!("../shell-integration/bash/lokyr.bash");
 
+/// fish's integration of the app's panes.
+const FISH: &str =
+    include_str!("../shell-integration/fish/vendor_conf.d/lokyr-shell-integration.fish");
+
 /// The head of zsh's integration on a host.
 const ZSH_HEAD: &str = include_str!("../host-integration/zsh-head.zsh");
 
 /// The head of bash's integration on a host.
 const BASH_HEAD: &str = include_str!("../host-integration/bash-head.bash");
+
+/// The head of fish's integration on a host.
+const FISH_HEAD: &str = include_str!("../host-integration/fish-head.fish");
 
 /// zsh's integration on a host, which a line of its `.zshrc` loads.
 pub fn zsh() -> String {
@@ -34,6 +41,12 @@ pub fn zsh() -> String {
 /// login file loads.
 pub fn bash() -> String {
     on_host(BASH_HEAD, BASH)
+}
+
+/// fish's integration on a host, a file of its `conf.d`, which fish reads
+/// by itself.
+pub fn fish() -> String {
+    on_host(FISH_HEAD, FISH)
 }
 
 /// `head`, then `source` without its parts of the app's panes alone: each
@@ -82,7 +95,7 @@ mod tests {
 
     #[test]
     fn each_shell_s_parts_of_the_app_s_panes_open_and_end_in_turn() {
-        for source in [ZSH, BASH] {
+        for source in [ZSH, BASH, FISH] {
             let mut open = false;
             for line in source.lines().map(str::trim_start) {
                 if line.starts_with(APP_ONLY) {
@@ -101,7 +114,7 @@ mod tests {
 
     #[test]
     fn a_host_s_integration_has_no_variable_nor_ssh_of_the_app_s() {
-        for (script, head) in [(zsh(), ZSH_HEAD), (bash(), BASH_HEAD)] {
+        for (script, head) in [(zsh(), ZSH_HEAD), (bash(), BASH_HEAD), (fish(), FISH_HEAD)] {
             assert!(script.starts_with(head));
             assert!(script.contains("_lokyr_precmd") || script.contains("_lokyr_prompt_start"));
             assert!(script.contains("\\e]7;file://"));
@@ -110,6 +123,8 @@ mod tests {
                 "+ssh-term",
                 "function ssh",
                 "_lokyr_define_ssh",
+                "__lokyr_wrap_ssh",
+                "XDG_DATA_DIRS",
                 "# {{",
                 "# }}",
             ] {
@@ -123,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_host_s_integration_reads_as_its_shell_s_script() {
-        for (shell, script) in [("zsh", zsh()), ("bash", bash())] {
+        for (shell, script) in [("zsh", zsh()), ("bash", bash()), ("fish", fish())] {
             let Ok(mut child) = std::process::Command::new(shell)
                 .arg("-n")
                 .stdin(std::process::Stdio::piped())

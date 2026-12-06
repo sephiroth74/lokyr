@@ -57,8 +57,10 @@ details-hours = { $hours } h { $minutes } min
 
 # Why a block's command does not run again: the notice's title, then its
 # text of a block of no command line, of a shell that is not at its prompt,
-# and of a command line that holds text.
+# of a command line that holds text, and of a command that ran on another
+# machine, of its name.
 rerun-title = Can't Run the Command Again
 rerun-no-line = This block has no command line to run.
 rerun-busy = The shell isn't at its prompt: a command is still running. Run it again once the command ends.
 rerun-typed = The command line holds text. Clear it, then run the command again.
+rerun-remote = This command ran on { $host }, not on this Mac, so Lokyr doesn't run it again. Use Copy Command to run it there.

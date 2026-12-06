@@ -707,8 +707,8 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(
         text(&there.stdout),
         "Installing Lokyr's integration on me@there:22\nme@there:22 cannot compile the entry \
-         and holds one already, kept as it is.\nNeither zsh nor bash is on the host, so no shell \
-         there loads Lokyr's shell integration.\n"
+         and holds one already, kept as it is.\nNone of zsh, bash and fish is on the host, so no \
+         shell there loads Lokyr's shell integration.\n"
     );
     let cannot = ended("me@old", "failed");
     assert_eq!(cannot.status.code(), Some(1));
@@ -737,11 +737,20 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
         "\"/h/my rc\" can't be written, so bash doesn't load Lokyr's shell integration from it. \
          Make it writable, then install again.\n"
     );
+    // Files that cannot be written, and fish's of its own folder all the
+    // same.
     let no_files = ended("me@no-files", "no-files");
     assert_eq!(no_files.status.code(), Some(1));
     assert_eq!(
+        text(&no_files.stdout),
+        "Installing Lokyr's integration on me@no-files:22\nInstalled: me@no-files:22 holds the \
+         entry of xterm-lokyr.\nfish loads Lokyr's shell integration from its own file, \
+         /h/c/lokyr.fish.\n"
+    );
+    assert_eq!(
         text(&no_files.stderr),
-        "Lokyr's shell integration is not installed: /h/lokyr can't be written on the host.\n"
+        "Lokyr's shell integration of zsh and bash is not installed: /h/lokyr can't be written \
+         on the host.\n"
     );
     // An install that did not run to its end: told so.
     let cut = ended("me@cut", "cut");
@@ -808,9 +817,9 @@ fn asked_in(command: &str, folder: &str) -> String {
     format!(
         "Install Lokyr's integration on the host of this ssh session?\n\n  {command}\n  in \
          {folder}\n\nIt puts Lokyr's terminfo entry there, so that the programs on the host \
-         know what the terminal does, and the shell integration of zsh and bash, which a line \
-         in each shell's startup files loads, so that your commands there get their marks. \
-         Lokyr runs this command: once for the host's name, then to connect and install, with \
+         know what the terminal does, and the shell integration of zsh, bash and fish, so that \
+         your commands there get their marks: a line in the startup files of zsh and bash \
+         loads it, and fish reads a file of its own. Lokyr runs this command: once for the host's name, then to connect and install, with \
          no terminal and nothing forwarded. ssh may ask what it asks at a login.\n\nNothing \
          runs until you press Return. Esc cancels.\n"
     )
@@ -849,22 +858,24 @@ const WHOLE: &str = "printf 'lokyr-install entry installed\\nlokyr-install files
 
 /// What an ssh of the test's tells of its install, of the end that the
 /// file `code` names: [`WHOLE`] of `whole`; a host of the entry already
-/// and of neither shell, `there`; one that cannot take the entry,
+/// and of none of the shells, `there`; one that cannot take the entry,
 /// `failed`; a startup file that cannot be written, `partial`; files that
-/// cannot be, `no-files`; an install that did not run to its end, `cut`.
+/// cannot be, fish's written, `no-files`; an install that did not run to
+/// its end, `cut`.
 fn reporting(code: &Path) -> String {
     format!(
         "case \"$(cat '{}')\" in\n\
          whole) {WHOLE};;\n\
          there) printf 'lokyr-install entry there\\nlokyr-install files written /h/lokyr\\n\
-         lokyr-install zsh absent\\nlokyr-install bash absent\\nlokyr-install done\\n' ;;\n\
+         lokyr-install zsh absent\\nlokyr-install bash absent\\nlokyr-install fish absent\\n\
+         lokyr-install done\\n' ;;\n\
          failed) printf 'lokyr-install entry failed\\nlokyr-install files written /h/lokyr\\n\
          lokyr-install done\\n' ;;\n\
          partial) printf 'lokyr-install entry installed\\nlokyr-install files written /h/lokyr\\n\
          lokyr-install zsh added /h/.zshrc\\nlokyr-install bash unwritable /h/my rc\\n\
          lokyr-install done\\n' ;;\n\
          no-files) printf 'lokyr-install entry installed\\nlokyr-install files failed /h/lokyr\\n\
-         lokyr-install done\\n' ;;\n\
+         lokyr-install fish added /h/c/lokyr.fish\\nlokyr-install done\\n' ;;\n\
          unwritable) printf 'lokyr-install entry installed\\nlokyr-install files written /h/lokyr\\n\
          lokyr-install zsh absent\\nlokyr-install bash unwritable /h/.bashrc\\n\
          lokyr-install bash unwritable /h/.profile\\nlokyr-install done\\n' ;;\n\
@@ -1397,8 +1408,8 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         text(&there.stdout),
         format!(
             "{}Installing Lokyr's integration on me@there:22\nme@there:22 cannot compile the \
-             entry and holds one already, kept as it is.\nNeither zsh nor bash is on the host, \
-             so no shell there loads Lokyr's shell integration.\n{NEXT}",
+             entry and holds one already, kept as it is.\nNone of zsh, bash and fish is on the \
+             host, so no shell there loads Lokyr's shell integration.\n{NEXT}",
             shown("me@there")
         )
     );
@@ -1568,9 +1579,9 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         format!(
             "Installare l'integrazione di Lokyr sull'host di questa sessione ssh?\n\n  {ending} \
              -F /dev/null me@plain\n  in {}\n\nMette sull'host la voce terminfo di Lokyr, così i \
-             programmi lì sanno cosa fa il terminale, e l'integrazione con la shell di zsh e \
-             bash, che una riga nei file di avvio di ogni shell carica, così i tuoi comandi lì \
-             hanno i loro segni. Lokyr esegue questo comando: una volta per il nome dell'host, \
+             programmi lì sanno cosa fa il terminale, e l'integrazione con la shell di zsh, \
+             bash e fish, così i tuoi comandi lì hanno i loro segni: una riga nei file di avvio \
+             di zsh e bash la carica, e fish legge un file suo. Lokyr esegue questo comando: una volta per il nome dell'host, \
              poi per collegarsi e installare, senza terminale e senza inoltrare nulla. ssh può \
              chiedere quello che chiede a un login.\n\nNon viene eseguito nulla finché non \
              premi Invio. Esc annulla.\nInstallazione dell'integrazione di Lokyr su \

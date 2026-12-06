@@ -294,9 +294,9 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
 }
 
 /// Tells what an install did of the shells' integration on a host,
-/// `shells`: its files that could not be written, or each startup file of
-/// the shells that the host has, a failure on the error output; and a host
-/// of no shell to load it. What the host told of its paths is shown as a
+/// `shells`: its files that could not be written, each startup file of the
+/// shells that the host has and fish's own file, a failure on the error
+/// output; and a host of no shell to load it. What the host told of its paths is shown as a
 /// word that draws nothing but itself.
 fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
     use lokyr_kernel::ssh::{self, Shell, Sourcing};
@@ -324,6 +324,9 @@ fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
             continue;
         };
         let id = match startup.sourcing {
+            Sourcing::Added | Sourcing::Already if startup.shell == Shell::Fish => {
+                "ssh-install-fish-added"
+            }
             Sourcing::Added => "ssh-install-shell-added",
             Sourcing::Already => "ssh-install-shell-already",
             Sourcing::Unwritable => "ssh-install-shell-unwritable",

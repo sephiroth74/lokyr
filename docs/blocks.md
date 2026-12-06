@@ -73,7 +73,8 @@ It runs only while your shell waits at its prompt with an empty command line. Ot
 - a command is still running, or a program such as vim shows its own screen;
 - a program other than your shell is in front, such as `ssh` or a REPL, even one that a script started · Since 1.7.1;
 - the command line holds text that you typed, which the command would be added to: clear it first;
-- the block has no command line.
+- the block has no command line;
+- the command ran on another machine, such as in a shell over ssh, even once you leave it: Lokyr runs a command again only on your Mac. Use **Block › Copy Command**, then run it there · not released yet.
 
 The command line goes in as a paste, so a command of several lines stays whole, and Lokyr doesn't ask you to confirm it, as it can for a paste of several lines. Edit › Run Command Again, with no click, runs the last command that started.
 
@@ -224,7 +225,7 @@ Blocks replaces the command header: while Blocks runs, the command header is off
 ## Limits
 
 - Blocks needs your shell to mark its commands, which Lokyr's [shell integration](shell-integration.md) does for zsh, bash and fish.
-- A shell on another host, such as one that you reach over ssh, marks no commands until you install Lokyr's integration on the host, as [ssh sessions](shell-integration.md#install-the-integration-on-a-host) tells, so its output shows no header until then. · not released yet
+- A shell on another host, such as one that you reach over ssh, marks no commands until you install Lokyr's integration on the host, as [ssh sessions](shell-integration.md#install-the-integration-on-a-host) tells, so its output shows no header until then. Once it does, its blocks copy, select and show their details as your own shell's do, but don't run again. · not released yet
 - A program's own screen, such as vim's or less's, shows no header.
 - bash, and fish before 4, report no command line, so the pill shows the text of the command's row, a right prompt included.
 - The pinned rows are the prompt as your shell drew it when you ran the command: a prompt that the shell draws again as you press Return, such as a transient prompt, pins as it was drawn last. A prompt of more than three rows pins its first three · Since 1.4.

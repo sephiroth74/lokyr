@@ -2,10 +2,11 @@
 # install's connection: the terminal's terminfo entry, which `tic`
 # compiles, and the shells' integration, a file of zsh's and one of bash's
 # in a folder of the user's alone, which a line of each shell's startup
-# files loads. It tells what it did on its output, a line each, of words
-# that the install reads: `lokyr-install <part> <what> [<file>]`, and
-# `lokyr-install done` at its end. The whole is read before anything
-# runs, and no command reads its input, which is the script.
+# files loads, and fish's, a file of its conf.d, which it reads by itself.
+# It tells what it did on its output, a line each, of words that the
+# install reads: `lokyr-install <part> <what> [<file>]`, and
+# `lokyr-install done` at its end. The whole is read before anything runs,
+# and no command reads its input, which is the script.
 
 # Tells what the install did of the part $1: $2, if any, and the file $3,
 # if any.
@@ -103,6 +104,76 @@ lokyr_has() {
     return 1
 }
 
+# A line that loads each shell's file, in its startup files, of the
+# shells that the host has: zsh's .zshrc; bash's .bashrc, of its shells
+# that are no login shell, and the login file that it reads, the first
+# of its three that is there, an ssh session's shell being a login
+# shell, where a line of bash alone loads it, as `sh` may read .profile
+# too.
+lokyr_lines() {
+    if lokyr_has zsh; then
+        lokyr_zsh=$(lokyr_named lokyr.zsh)
+        lokyr_line zsh "${ZDOTDIR:-$HOME}/.zshrc" \
+            "[ -r $lokyr_zsh ] && . $lokyr_zsh $lokyr_mark"
+    else
+        lokyr_told zsh absent
+    fi
+    if lokyr_has bash; then
+        lokyr_bash=$(lokyr_named lokyr.bash)
+        lokyr_load="[ -n \"\${BASH_VERSION-}\" ] && [ -r $lokyr_bash ] && . $lokyr_bash $lokyr_mark"
+        lokyr_line bash "$HOME/.bashrc" "$lokyr_load"
+        lokyr_login=$HOME/.bash_profile
+        for lokyr_name in .bash_profile .bash_login .profile; do
+            if [ -r "$HOME/$lokyr_name" ]; then
+                lokyr_login=$HOME/$lokyr_name
+                break
+            fi
+        done
+        lokyr_line bash "$lokyr_login" "$lokyr_load"
+    else
+        lokyr_told bash absent
+    fi
+}
+
+# fish's file, of the shells that the host has, in the conf.d of its
+# config folder, which fish reads by itself: no line in the user's files.
+# Written whole each time, of a config folder that an absolute path names,
+# the user's own or the home's; one of a line feed not told.
+lokyr_fish() {
+    if ! lokyr_has fish; then
+        lokyr_told fish absent
+        return
+    fi
+    lokyr_config=${XDG_CONFIG_HOME-}
+    lokyr_rooted=yes
+    case $lokyr_config in
+        /*) ;;
+        *)
+            lokyr_config=${HOME-}/.config
+            case ${HOME-} in
+                /*) ;;
+                *) lokyr_rooted=no ;;
+            esac
+            ;;
+    esac
+    lokyr_conf=$lokyr_config/fish/conf.d
+    case $lokyr_conf in
+        *"$lokyr_nl"*)
+            lokyr_told fish unwritable
+            return
+            ;;
+    esac
+    if [ "$lokyr_rooted" = yes ] && mkdir -p "$lokyr_conf" 2>/dev/null &&
+        lokyr_write "$lokyr_conf/lokyr.fish" <<'LOKYR_FISH_END'
+@FISH@
+LOKYR_FISH_END
+    then
+        lokyr_told fish added "$lokyr_conf/lokyr.fish"
+    else
+        lokyr_told fish unwritable "$lokyr_conf/lokyr.fish"
+    fi
+}
+
 lokyr_install() {
     umask 077
     lokyr_mark='# lokyr-shell-integration'
@@ -133,10 +204,12 @@ LOKYR_TERMINFO_END
     esac
     lokyr_folder=$lokyr_data/lokyr/shell-integration
     # A home that no absolute path names, or a folder of a line feed, which
-    # no line of a startup file names: no file, nor the line feed told.
+    # no line of a startup file names: no file, nor the line feed told;
+    # fish's file, of a folder of its own, all the same.
     case ${HOME-}$lokyr_folder in
         *"$lokyr_nl"*)
             lokyr_told files failed
+            lokyr_fish
             lokyr_told done
             return
             ;;
@@ -159,39 +232,10 @@ LOKYR_BASH_END
         lokyr_files=failed
     fi
     lokyr_told files "$lokyr_files" "$lokyr_folder"
-    if [ "$lokyr_files" = failed ]; then
-        lokyr_told done
-        return
+    if [ "$lokyr_files" = written ]; then
+        lokyr_lines
     fi
-
-    # A line that loads each shell's file, in its startup files, of the
-    # shells that the host has: zsh's .zshrc; bash's .bashrc, of its shells
-    # that are no login shell, and the login file that it reads, the first
-    # of its three that is there, an ssh session's shell being a login
-    # shell, where a line of bash alone loads it, as `sh` may read .profile
-    # too.
-    if lokyr_has zsh; then
-        lokyr_zsh=$(lokyr_named lokyr.zsh)
-        lokyr_line zsh "${ZDOTDIR:-$HOME}/.zshrc" \
-            "[ -r $lokyr_zsh ] && . $lokyr_zsh $lokyr_mark"
-    else
-        lokyr_told zsh absent
-    fi
-    if lokyr_has bash; then
-        lokyr_bash=$(lokyr_named lokyr.bash)
-        lokyr_load="[ -n \"\${BASH_VERSION-}\" ] && [ -r $lokyr_bash ] && . $lokyr_bash $lokyr_mark"
-        lokyr_line bash "$HOME/.bashrc" "$lokyr_load"
-        lokyr_login=$HOME/.bash_profile
-        for lokyr_name in .bash_profile .bash_login .profile; do
-            if [ -r "$HOME/$lokyr_name" ]; then
-                lokyr_login=$HOME/$lokyr_name
-                break
-            fi
-        done
-        lokyr_line bash "$lokyr_login" "$lokyr_load"
-    else
-        lokyr_told bash absent
-    fi
+    lokyr_fish
     lokyr_told done
 }
 

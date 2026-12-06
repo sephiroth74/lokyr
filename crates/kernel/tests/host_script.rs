@@ -1,12 +1,15 @@
 //! The install's script on a host, run by this machine's own `sh` in a
 //! home of the test's: the shells' files, the lines that load them, once,
-//! and what it tells; of each `sh` that the machine has.
+//! fish's file in its own folder, and what it tells; of each `sh` that the
+//! machine has.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use lokyr_kernel::ssh::{self, ENTRY_ALONE, Ended, INTEGRATION, Install, Kept, Shell};
+use lokyr_kernel::ssh::{
+    self, ENTRY_ALONE, Ended, INTEGRATION, Install, Kept, Shell, Sourcing, Startup,
+};
 use lokyr_pty::host_integration;
 
 /// The mark of the lines that load the integration.
@@ -32,7 +35,7 @@ fn found(program: &str) -> PathBuf {
 }
 
 /// A host of the test's: its home, and the programs that its commands'
-/// search finds, which a test gives zsh and bash or not.
+/// search finds, which a test gives zsh, bash and fish or not.
 struct Host {
     root: PathBuf,
     home: PathBuf,
@@ -84,6 +87,11 @@ impl Host {
     /// The default folder of the shells' files.
     fn folder(&self) -> PathBuf {
         self.home.join(".local/share/lokyr/shell-integration")
+    }
+
+    /// fish's file in the default config folder.
+    fn fish(&self) -> PathBuf {
+        self.home.join(".config/fish/conf.d/lokyr.fish")
     }
 
     /// What the script tells, as `sh` runs it, of the variables
@@ -157,7 +165,7 @@ impl Drop for Host {
 #[test]
 fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
     for (at, sh) in shells().iter().enumerate() {
-        let host = Host::of(&format!("whole-{at}"), &["zsh", "bash"]);
+        let host = Host::of(&format!("whole-{at}"), &["zsh", "bash", "fish"]);
         // The user's own: a login file of no line feed at its end, and a
         // `.bashrc` of one; no `.zshrc`.
         std::fs::write(host.file(".profile"), "export MINE=1").unwrap();
@@ -170,17 +178,19 @@ fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
             format!(
                 "lokyr-install entry installed\nlokyr-install files written {}\n\
                  lokyr-install zsh added {home}/.zshrc\nlokyr-install bash added {home}/.bashrc\n\
-                 lokyr-install bash added {home}/.profile\nlokyr-install done\n",
+                 lokyr-install bash added {home}/.profile\n\
+                 lokyr-install fish added {home}/.config/fish/conf.d/lokyr.fish\n\
+                 lokyr-install done\n",
                 folder.display()
             ),
             "{sh:?}"
         );
         // The files, whole, the user's alone, in a folder of theirs alone.
-        for (name, text) in [
-            ("lokyr.zsh", host_integration::zsh()),
-            ("lokyr.bash", host_integration::bash()),
+        for (path, text) in [
+            (folder.join("lokyr.zsh"), host_integration::zsh()),
+            (folder.join("lokyr.bash"), host_integration::bash()),
+            (host.fish(), host_integration::fish()),
         ] {
-            let path = folder.join(name);
             assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "{sh:?}");
             let mode = std::fs::metadata(&path).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600, "{sh:?}");
@@ -194,6 +204,8 @@ fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
                 .to_string_lossy()
                 .ends_with(".part")
         }));
+        // fish's own, of no startup file of its.
+        assert!(!host.file(".config/fish/config.fish").exists(), "{sh:?}");
         // A line at the end of each, the user's own lines as they were.
         let (zsh, bash) = (Host::line("lokyr.zsh"), Host::line("lokyr.bash"));
         assert_eq!(host.text(".zshrc"), format!("{zsh}\n"), "{sh:?}");
@@ -218,6 +230,7 @@ fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
         );
         // Again: each line there already, no line added, the files anew.
         std::fs::write(folder.join("lokyr.zsh"), "old\n").unwrap();
+        std::fs::write(host.fish(), "old\n").unwrap();
         let again = host.install(sh, &[]);
         assert!(again.contains(&format!("lokyr-install zsh already {home}/.zshrc\n")));
         assert!(again.contains(&format!("lokyr-install bash already {home}/.bashrc\n")));
@@ -227,6 +240,14 @@ fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
         assert_eq!(
             std::fs::read_to_string(folder.join("lokyr.zsh")).unwrap(),
             host_integration::zsh()
+        );
+        assert!(again.contains(&format!(
+            "lokyr-install fish added {}\n",
+            host.fish().display()
+        )));
+        assert_eq!(
+            std::fs::read_to_string(host.fish()).unwrap(),
+            host_integration::fish()
         );
         assert_eq!(Ended::of(Some(0), &again).status(), 0);
     }
@@ -336,29 +357,119 @@ fn root() -> bool {
 }
 
 #[test]
-fn a_host_of_neither_shell_gets_the_files_alone_and_a_login_shell_counts() {
+fn a_host_of_none_of_the_shells_gets_the_files_alone_and_a_login_shell_counts() {
     let sh = Path::new("/bin/sh");
-    let host = Host::of("neither", &[]);
+    let host = Host::of("none", &[]);
     let told = host.install(sh, &[]);
     assert_eq!(
         told,
         format!(
             "lokyr-install entry installed\nlokyr-install files written {}\n\
-             lokyr-install zsh absent\nlokyr-install bash absent\nlokyr-install done\n",
+             lokyr-install zsh absent\nlokyr-install bash absent\nlokyr-install fish absent\n\
+             lokyr-install done\n",
             host.folder().display()
         )
     );
     assert!(host.folder().join("lokyr.zsh").is_file());
-    for file in [".zshrc", ".bashrc", ".bash_profile", ".profile"] {
+    for file in [".zshrc", ".bashrc", ".bash_profile", ".profile", ".config"] {
         assert!(!host.file(file).exists(), "{file}");
     }
     let end = Ended::of(Some(0), &told);
-    assert_eq!(end.shells.as_ref().unwrap().absent.len(), 2);
+    assert_eq!(end.shells.as_ref().unwrap().absent, Shell::ALL);
     assert_eq!(end.status(), 0);
     // A login shell that the commands' search does not find counts.
     let told = host.install(sh, &[("SHELL", "/opt/local/bin/zsh")]);
     assert!(told.contains("lokyr-install zsh added "), "{told}");
     assert!(told.contains("lokyr-install bash absent\n"), "{told}");
+    let told = host.install(sh, &[("SHELL", "/opt/local/bin/fish")]);
+    assert!(told.contains("lokyr-install fish added "), "{told}");
+    assert!(host.fish().is_file());
+}
+
+#[test]
+fn fish_s_file_goes_into_the_conf_d_of_its_config_folder_and_no_startup_file() {
+    let sh = Path::new("/bin/sh");
+    let host = Host::of("fish", &["fish"]);
+    // The user's own config, which stays as it is.
+    let config = host.file(".config/fish/config.fish");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, "set -g mine 1\n").unwrap();
+    let told = host.install(sh, &[]);
+    assert_eq!(
+        told,
+        format!(
+            "lokyr-install entry installed\nlokyr-install files written {}\n\
+             lokyr-install zsh absent\nlokyr-install bash absent\n\
+             lokyr-install fish added {}\nlokyr-install done\n",
+            host.folder().display(),
+            host.fish().display()
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(host.fish()).unwrap(),
+        host_integration::fish()
+    );
+    let mode = std::fs::metadata(host.fish()).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(host.text(".config/fish/config.fish"), "set -g mine 1\n");
+    for file in [".zshrc", ".bashrc", ".bash_profile", ".profile"] {
+        assert!(!host.file(file).exists(), "{file}");
+    }
+    let end = Ended::of(Some(0), &told);
+    assert_eq!(
+        end.shells.as_ref().unwrap().startups,
+        [Startup {
+            shell: Shell::Fish,
+            file: Some(host.fish().display().to_string()),
+            sourcing: Sourcing::Added,
+        }]
+    );
+    assert_eq!(
+        (end.kept(), end.status()),
+        (Some(Kept::Installed(INTEGRATION)), 0)
+    );
+    // The user's config folder that a path names; a relative one is none.
+    let own = host.root.join("conf 'x'");
+    let told = host.install(sh, &[("XDG_CONFIG_HOME", own.to_str().unwrap())]);
+    let file = own.join("fish/conf.d/lokyr.fish");
+    assert!(
+        told.contains(&format!("lokyr-install fish added {}\n", file.display())),
+        "{told}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        host_integration::fish()
+    );
+    std::fs::remove_file(host.fish()).unwrap();
+    let told = host.install(sh, &[("XDG_CONFIG_HOME", "relative/config")]);
+    assert!(told.contains(&format!(
+        "lokyr-install fish added {}\n",
+        host.fish().display()
+    )));
+    assert!(host.fish().is_file() && !host.root.join("relative").exists());
+    // A config folder under a file, which no folder can be made in: told,
+    // a host of the entry alone, which the next install tries again.
+    let blocker = host.root.join("a-file");
+    std::fs::write(&blocker, "").unwrap();
+    let under = blocker.join("config");
+    let told = host.install(sh, &[("XDG_CONFIG_HOME", under.to_str().unwrap())]);
+    assert!(
+        told.contains(&format!(
+            "lokyr-install fish unwritable {}\n",
+            under.join("fish/conf.d/lokyr.fish").display()
+        )),
+        "{told}"
+    );
+    let end = Ended::of(Some(0), &told);
+    assert_eq!(
+        (end.kept(), end.status()),
+        (Some(Kept::Installed(ENTRY_ALONE)), 1)
+    );
+    // One of a line feed: told of no path, nothing made there.
+    let fed = host.root.join("c\nd");
+    let told = host.install(sh, &[("XDG_CONFIG_HOME", fed.to_str().unwrap())]);
+    assert!(told.contains("lokyr-install fish unwritable\n"), "{told}");
+    assert!(!fed.exists());
 }
 
 #[test]
@@ -417,9 +528,9 @@ fn the_files_go_into_the_user_s_data_folder_that_a_path_names() {
 }
 
 #[test]
-fn files_that_cannot_be_written_leave_the_startup_files_alone() {
+fn files_that_cannot_be_written_leave_the_startup_files_alone_and_fish_its_own() {
     let sh = Path::new("/bin/sh");
-    let host = Host::of("no-files", &["zsh", "bash"]);
+    let host = Host::of("no-files", &["zsh", "bash", "fish"]);
     // A data folder under a file, which no folder can be made in.
     let file = host.root.join("a-file");
     std::fs::write(&file, "").unwrap();
@@ -428,11 +539,14 @@ fn files_that_cannot_be_written_leave_the_startup_files_alone() {
     assert_eq!(
         told,
         format!(
-            "lokyr-install entry installed\nlokyr-install files failed {}\nlokyr-install done\n",
-            data.join("lokyr/shell-integration").display()
+            "lokyr-install entry installed\nlokyr-install files failed {}\n\
+             lokyr-install fish added {}\nlokyr-install done\n",
+            data.join("lokyr/shell-integration").display(),
+            host.fish().display()
         )
     );
     assert!(!host.file(".zshrc").exists() && !host.file(".bash_profile").exists());
+    assert!(host.fish().is_file());
     let end = Ended::of(Some(0), &told);
     assert_eq!(
         (end.kept(), end.status()),
@@ -441,11 +555,24 @@ fn files_that_cannot_be_written_leave_the_startup_files_alone() {
     // A home that no absolute path names: nothing written.
     let told = host.install(sh, &[("HOME", "relative-home")]);
     assert!(told.contains("lokyr-install files failed relative-home/.local/share/lokyr/"));
+    assert!(
+        told.contains(
+            "lokyr-install fish unwritable relative-home/.config/fish/conf.d/lokyr.fish\n"
+        )
+    );
     assert!(told.ends_with("lokyr-install done\n"));
-    // A folder of a line feed: not told, nor anything written.
+    assert!(!host.root.join("relative-home").exists());
+    // A folder of a line feed: not told, nor anything written of it; fish's
+    // own all the same.
+    std::fs::remove_file(host.fish()).unwrap();
     let told = host.install(sh, &[("XDG_DATA_HOME", "/tmp/a\nlokyr-install done")]);
     assert_eq!(
         told,
-        "lokyr-install entry installed\nlokyr-install files failed\nlokyr-install done\n"
+        format!(
+            "lokyr-install entry installed\nlokyr-install files failed\n\
+             lokyr-install fish added {}\nlokyr-install done\n",
+            host.fish().display()
+        )
     );
+    assert!(host.fish().is_file());
 }

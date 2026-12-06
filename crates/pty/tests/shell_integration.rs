@@ -977,6 +977,112 @@ fn the_app_s_own_integration_loads_on_a_mac_that_is_its_own_host() {
     }
 }
 
+/// The fish that this machine has, if any.
+fn host_fish() -> Option<PathBuf> {
+    found(&[
+        "/opt/homebrew/bin/fish",
+        "/usr/local/bin/fish",
+        "/usr/bin/fish",
+    ])
+}
+
+/// A home of the test's as a host's that an install took, of fish's file
+/// in its conf.d, of a prompt `prompt`.
+fn fish_host_home(test: &str, prompt: &str) -> PathBuf {
+    let config = format!("function fish_prompt; echo -n '{prompt}'; end\n");
+    home(
+        test,
+        &[
+            (".config/fish/config.fish", &config),
+            (
+                ".config/fish/conf.d/lokyr.fish",
+                &lokyr_pty::host_integration::fish(),
+            ),
+        ],
+    )
+}
+
+#[test]
+fn fish_on_a_host_marks_its_commands_once_of_its_conf_d_file() {
+    let Some(fish) = host_fish() else {
+        eprintln!("no fish here");
+        return;
+    };
+    let home = fish_host_home("fish-host", "host> ");
+    let mut shell = on_host(&fish, &home, "xterm-256color");
+    marks_once_on_a_host(&mut shell, "host> ", &home);
+    // No ssh of the app's; the words that the output tells made as it
+    // runs, which the line's echo is not.
+    shell.run("functions -q ssh; and echo ssh-(echo own); or echo ssh-(echo none)");
+    shell.until("ssh-none");
+}
+
+#[test]
+fn fish_s_file_on_a_host_marks_nothing_where_it_should_not() {
+    let Some(fish) = host_fish() else {
+        eprintln!("no fish here");
+        return;
+    };
+    // A terminal that tells no marks: none of the file's functions.
+    for term in ["dumb", "linux"] {
+        let home = fish_host_home(&format!("fish-host-{term}"), "plain> ");
+        let mut shell = on_host(&fish, &home, term);
+        shell.until("plain> ");
+        shell.run(
+            "functions -q __lokyr_prompt_start; and echo marks-(echo some); \
+             or echo marks-(echo none); echo end-(echo of)",
+        );
+        let text = shell.until("end-of").to_owned();
+        assert!(text.contains("marks-none"), "{term}: {text:?}");
+    }
+    // A shell that is not interactive, as a remote command's, which reads
+    // the conf.d all the same: nothing of it, nor anything printed past
+    // the command's own.
+    let home = fish_host_home("fish-host-command", "plain> ");
+    let output = std::process::Command::new(&fish)
+        .args([
+            "-c",
+            "true; false; functions -q __lokyr_prompt_start; and echo some; or echo none",
+        ])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("TERM", "xterm-256color")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "none\n");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+}
+
+#[test]
+fn fish_s_own_integration_loads_on_a_mac_that_is_its_own_host() {
+    // A Mac where an install over ssh to itself left fish's file: the
+    // app's panes load the app's integration too, whose ssh asks the app,
+    // and each prompt is marked once.
+    let Some(fish) = host_fish() else {
+        eprintln!("no fish here");
+        return;
+    };
+    let config = "function fish_prompt; echo -n 'own> '; end\n";
+    let file = lokyr_pty::host_integration::fish();
+    let Some(home) = ssh_home(
+        "own-host-fish",
+        &[
+            (".config/fish/config.fish", config),
+            (".config/fish/conf.d/lokyr.fish", &file),
+        ],
+    ) else {
+        eprintln!("no tic here");
+        return;
+    };
+    let mut shell = Shell::of_ssh(&fish, &home);
+    marks_once_on_a_host(&mut shell, "own> ", &home);
+    shell.run("ssh old");
+    shell.until("lokyr-asked:+ssh-term -- old");
+    shell.through("ssh-ran:TERM=xterm-256color:[old]");
+}
+
 /// Whether the bash at `path` is of 4 or later.
 fn modern(path: &Path) -> bool {
     std::process::Command::new(path)
