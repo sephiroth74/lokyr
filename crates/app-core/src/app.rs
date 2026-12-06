@@ -261,6 +261,10 @@ const POPUP: &str = "pane.popup";
 /// ssh session of the pane with the keyboard, in a popup that shows what
 /// it runs and waits for a key first.
 const INSTALL_HOST: &str = "pane.install-host-integration";
+/// The command that removes the terminal's integration from the host of
+/// the ssh session of the pane with the keyboard, in a popup as the
+/// install's.
+const REMOVE_HOST: &str = "pane.remove-host-integration";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -3633,12 +3637,13 @@ impl<B: Backend> App<B> {
     /// and the plugins' runs' [`plugins::host::MOST_PANES_A_SECOND`], as
     /// a plugin's own panes do.
     fn may_open_panes(&mut self, command: &str) -> bool {
-        const OPENS_PANES: [&str; 6] = [
+        const OPENS_PANES: [&str; 7] = [
             NEW_WINDOW,
             NEW_SESSION,
             NEW_FLOATING,
             POPUP,
             INSTALL_HOST,
+            REMOVE_HOST,
             OPEN_LAYOUT,
         ];
         let Some(&chain) = self.chains.1.last() else {
@@ -3856,8 +3861,8 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 POPUP => self.open_popup(platform, &args),
-                INSTALL_HOST => {
-                    self.install_on_host(platform);
+                INSTALL_HOST | REMOVE_HOST => {
+                    self.on_host(platform, name == REMOVE_HOST);
                     Ok(())
                 }
                 FLOAT_ON_TOP => {
@@ -6754,6 +6759,7 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             "pane-install-host-integration",
             Category::Panes,
         ),
+        (REMOVE_HOST, "pane-remove-host-integration", Category::Panes),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -6910,8 +6916,8 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         NEW_THEME | IMPORT_THEMES => vec![Config],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],
-        DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | SECURE_INPUT
-        | CHECK_UPDATES => {
+        DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | REMOVE_HOST
+        | SECURE_INPUT | CHECK_UPDATES => {
             vec![UserCommands]
         }
         _ => Vec::new(),

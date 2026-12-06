@@ -29,6 +29,7 @@ command-pane-float = Float Pane
 command-pane-move-into-splits = Move Pane into Splits
 command-pane-popup = Open Popup
 command-pane-install-host-integration = Install Lokyr Integration on Host…
+command-pane-remove-host-integration = Remove Lokyr Integration from Host…
 command-app-about = About Lokyr
 command-app-quit = Quit Lokyr
 command-app-check-for-updates = Check for Updates…
@@ -464,6 +465,37 @@ ssh-install-next-ignored = ssh-hosts-ignored names this host, so its next sessio
 ssh-install-next-term = The next sessions to this host keep TERM={ $term }, as term under [terminal] is not "xterm-lokyr". To use the entry in a session, run there:
 ssh-install-shells-open = Commands in the next sessions to this host get their marks. In a session that is open, start its shell again:
 ssh-install-close = Press a key to close.
+# The lines of the removal of Lokyr's integration from the host of an ssh
+# session, `lokyr +ssh-install --remove`, which the menus' item runs in a
+# floating pane, as the install's: what it asks, how the removal ended, of
+# the terminfo entry, of the shell integration's files and of each shell's
+# startup files, and what a session that is open does.
+ssh-remove-ask = Remove Lokyr's integration from the host of this ssh session?
+ssh-remove-ask-detail = It takes away what an install put there: Lokyr's terminfo entry in your folders, the files of the shell integration, fish's file, and the lines that load it from the startup files of zsh and bash, your own lines as they were. Lokyr runs this command: once for the host's name, then to connect and remove, with no terminal and nothing forwarded. ssh may ask what it asks at a login.
+ssh-remove-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install --remove -- with the arguments that you give ssh removes the integration.
+ssh-remove-no-room = The command does not fit in a window of { $columns } columns and { $rows } rows, so it cannot show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install --remove -- with the arguments that you give ssh removes the integration.
+ssh-remove-title = Remove Lokyr Integration from Host
+ssh-remove-removing = Removing Lokyr's integration from { $host }
+ssh-remove-removed = Removed: nothing of Lokyr's integration is left on { $host }.
+ssh-remove-nothing = Nothing to remove: { $host } holds nothing of Lokyr's integration.
+ssh-remove-part = Part of Lokyr's integration stays on { $host }:
+ssh-remove-not-run = Not removed: the removal did not run to its end on { $host }, or found no home there. Its next sessions get TERM=xterm-256color.
+ssh-remove-no-connection = Not removed: ssh did not connect to { $host }.
+ssh-remove-from-shell = If this session's ssh connects from its own shell, run lokyr +ssh-install --remove -- there, with the arguments that you give ssh: it connects with that shell's environment, such as an agent that the shell's startup files set.
+ssh-remove-entry-removed = The terminfo entry of xterm-lokyr is gone from your folders on the host.
+ssh-remove-entry-kept = The host still holds an entry of xterm-lokyr, in a folder that the removal can't change or doesn't touch, such as the system's.
+ssh-remove-files-removed = The files of Lokyr's shell integration are gone from { $folder }.
+ssh-remove-files-failed = { $folder } still holds files of Lokyr's shell integration that can't be removed.
+ssh-remove-files-unnamed = The files of Lokyr's shell integration stay: the name of their folder on the host has a line break.
+ssh-remove-shell-removed = { $file } no longer loads Lokyr's shell integration for { $shell }: its line is gone.
+ssh-remove-shell-unwritable = { $file } can't be written, so its line that loads Lokyr's shell integration for { $shell } stays. Make it writable, then remove again.
+ssh-remove-shell-cut = A write of a startup file of { $shell } failed and may have cut it. Its lines, without the one that loads Lokyr's shell integration, are whole in { $file }: give that file back the name before its number.
+ssh-remove-shell-unnamed = A startup file of { $shell } has a line break in its name, so its line stays.
+ssh-remove-fish-removed = fish no longer loads Lokyr's shell integration: { $file } is gone.
+ssh-remove-fish-failed = { $file } can't be removed, so fish still loads Lokyr's shell integration.
+ssh-remove-fish-unnamed = fish's config folder on the host has a line break in its name, so its file of Lokyr's shell integration stays.
+ssh-remove-next = The next sessions to this host get TERM=xterm-256color. In a session that is open, run:
+ssh-remove-shells-open = A session that is open keeps the shell integration until its shell starts again:
 # The line that the shells' ssh tells before a session to a host that lacks
 # the entry, once a host.
 ssh-term-fallback = lokyr: { $host } lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color. To install it, choose { menu-shell } › { command-pane-install-host-integration } while the session is open. This is told once for each host.

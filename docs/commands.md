@@ -103,6 +103,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | `pane.move-into-splits` | Move Pane into Splits |  |  |
 | `pane.new-floating` | New Floating Pane |  | ⌥⇧⌘F (`cmd+alt+shift+f`) |
 | `pane.popup` | Open Popup | `command`, text; `folder`, text, `""` by default; `width`, number, `0.8` by default; `height`, number, `0.7` by default |  |
+| `pane.remove-host-integration` | Remove Lokyr Integration from Host… |  | · not released yet |
 | `pane.toggle-floating` | Show or Hide Floating Panes |  | ⌥⌘F (`cmd+alt+f`) |
 | [`splits.close`](plugins/splits.md) | Close Pane |  |  |
 | [`splits.equalize`](plugins/splits.md) | Equalize Panes |  |  |
