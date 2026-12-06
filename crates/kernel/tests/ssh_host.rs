@@ -182,7 +182,18 @@ impl Host {
 
     /// The host's key in that file.
     fn key(&self) -> String {
-        format!("{}@host:22", self.user)
+        self.key_of("host")
+    }
+
+    /// The key of the host that the test's ssh config names `name`: its
+    /// address, and the digest of the proxy command that reaches it.
+    fn key_of(&self, name: &str) -> String {
+        let key = ssh::target(Path::new(ssh::SSH), &self.args(name))
+            .unwrap()
+            .key();
+        let address = format!("{}@{name}:22 ProxyCommand=#", self.user);
+        assert!(key.starts_with(&address), "{key}");
+        key
     }
 
     /// The `TERM` of a session of `args`, of the terminal's own `TERM`.
@@ -284,10 +295,7 @@ fn a_host_gets_the_entry_of_an_install_alone_over_one_connection() {
         ssh::hosts(&host.hosts()),
         [
             (Kept::Installed(INTEGRATION), host.key()),
-            (
-                Kept::Installed(INTEGRATION),
-                format!("{}@commanded:22", host.user)
-            )
+            (Kept::Installed(INTEGRATION), host.key_of("commanded"))
         ]
     );
 }

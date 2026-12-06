@@ -188,7 +188,9 @@ impl Install {
     }
 }
 
-/// A host as ssh's config resolves it: its name, its user and its port.
+/// A host as ssh's config resolves it: its name, its user and its port,
+/// and what the config reaches it through or knows it by, which tells two
+/// hosts of one address apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     /// The host's name, as `HostName` gives it.
@@ -197,30 +199,101 @@ pub struct Target {
     pub user: String,
     /// The port.
     pub port: String,
+    /// The hosts that ssh jumps through to reach it, as `ProxyJump` or
+    /// `-J` names them, if any.
+    pub jump: Option<String>,
+    /// The command that connects to it, as `ProxyCommand` gives it, if
+    /// any; none of a host that ssh jumps to.
+    pub proxy: Option<String>,
+    /// The name that its key is kept by, as `HostKeyAlias` gives it, if
+    /// any: the config's own way to tell a host from another of its
+    /// address.
+    pub alias: Option<String>,
 }
 
 impl Target {
-    /// The key that the file of the hosts keeps it by: `user@host:port`.
+    /// The key that the file of the hosts keeps it by, and that names it
+    /// to its user: `user@host:port`, and after it, where the config sets
+    /// them, by ssh's own keywords, ` HostKeyAlias=` its key's alias,
+    /// ` ProxyJump=` the hosts that ssh jumps through and
+    /// ` ProxyCommand=#` a digest of its proxy command, which may hold
+    /// what its user would not have shown, nor kept in another file; so
+    /// that two hosts of one address behind two jumps are two hosts, and
+    /// a host that ssh reaches by itself is kept as it always was. A line
+    /// of no character that a terminal draws nothing of, or the line's
+    /// direction by, nor any blank within a part, as [`escaped`] gives
+    /// them, so that no part reads as another.
     pub fn key(&self) -> String {
-        format!("{}@{}:{}", self.user, self.hostname, self.port)
+        use std::fmt::Write as _;
+        let mut key = format!(
+            "{}@{}:{}",
+            escaped(&self.user),
+            escaped(&self.hostname),
+            escaped(&self.port)
+        );
+        if let Some(alias) = &self.alias {
+            let _ = write!(key, " HostKeyAlias={}", escaped(alias));
+        }
+        if let Some(jump) = &self.jump {
+            let _ = write!(key, " ProxyJump={}", escaped(jump));
+        }
+        if let Some(proxy) = &self.proxy {
+            let _ = write!(key, " ProxyCommand=#{:016x}", digest(proxy.as_bytes()));
+        }
+        key
     }
 
     /// The host of the printed config of `ssh -G`, `output`: its
-    /// `hostname`, `user` and `port` lines; none of an output that lacks
-    /// one.
+    /// `hostname`, `user` and `port` lines, and its `proxyjump`,
+    /// `proxycommand` and `hostkeyalias` ones, which ssh prints where the
+    /// config sets them; none of an output that lacks one of the first
+    /// three.
     pub fn of_config(output: &str) -> Option<Self> {
         let value = |name: &str| {
-            output.lines().find_map(|line| {
-                let (key, value) = line.split_once(' ')?;
-                (key == name).then(|| value.trim().to_owned())
-            })
+            output
+                .lines()
+                .find_map(|line| {
+                    let (key, value) = line.split_once(' ')?;
+                    (key == name).then(|| value.trim().to_owned())
+                })
+                .filter(|value| !value.is_empty())
         };
         Some(Self {
-            hostname: value("hostname").filter(|name| !name.is_empty())?,
-            user: value("user").filter(|user| !user.is_empty())?,
-            port: value("port").filter(|port| !port.is_empty())?,
+            hostname: value("hostname")?,
+            user: value("user")?,
+            port: value("port")?,
+            jump: value("proxyjump"),
+            proxy: value("proxycommand"),
+            alias: value("hostkeyalias"),
         })
     }
+}
+
+/// `text` as a host's key holds it, in a line that a terminal draws as it
+/// is: its control characters, those that a terminal draws nothing of or
+/// the line's direction by, and its blanks, the space too, as escapes,
+/// its backslashes doubled, so that two texts never read alike.
+fn escaped(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut escaped = String::new();
+    for c in text.chars() {
+        if blank(c) || c == ' ' {
+            let _ = write!(escaped, "\\u{{{:x}}}", u32::from(c));
+        } else if c == '"' || c == '\'' {
+            escaped.push(c);
+        } else {
+            escaped.extend(c.escape_debug());
+        }
+    }
+    escaped
+}
+
+/// A digest of `bytes` that is the same in every build, FNV-1a of 64
+/// bits: it tells two texts apart, of no secret kept by it.
+fn digest(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// The ssh session in a terminal's foreground, as the system tells its

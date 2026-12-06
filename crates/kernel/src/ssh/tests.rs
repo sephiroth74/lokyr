@@ -18,6 +18,9 @@ fn target(hostname: &str) -> Target {
         hostname: hostname.to_owned(),
         user: "me".to_owned(),
         port: "22".to_owned(),
+        jump: None,
+        proxy: None,
+        alias: None,
     }
 }
 
@@ -196,6 +199,32 @@ fn a_host_resolves_of_its_printed_config() {
     let output = "user me\nhostname build.example.com\nport 2222\nidentityfile ~/.ssh/id\n";
     let target = Target::of_config(output).unwrap();
     assert_eq!(target.key(), "me@build.example.com:2222");
+    assert_eq!(
+        (&target.jump, &target.proxy, &target.alias),
+        (&None, &None, &None)
+    );
+    // What the config reaches it through, and the name of its key, where
+    // ssh prints them: a line of no value is none.
+    let output = "user me\nhostname 10.0.0.5\nport 22\nproxyusefdpass no\nproxyjump me@bastion:2200,inner\nhostkeyalias web-1\nproxycommand \n";
+    let target = Target::of_config(output).unwrap();
+    assert_eq!(
+        (
+            target.jump.as_deref(),
+            target.proxy.as_deref(),
+            target.alias.as_deref()
+        ),
+        (Some("me@bastion:2200,inner"), None, Some("web-1"))
+    );
+    let output = "user me\nhostname 10.0.0.5\nport 22\nproxycommand  nc -X 5 %h %p \n";
+    let target = Target::of_config(output).unwrap();
+    assert_eq!(
+        (
+            target.jump.as_deref(),
+            target.proxy.as_deref(),
+            target.alias.as_deref()
+        ),
+        (None, Some("nc -X 5 %h %p"), None)
+    );
     // A config that lacks one of the three, or has it of no value.
     for output in [
         "user me\nport 22\n",
@@ -208,6 +237,232 @@ fn a_host_resolves_of_its_printed_config() {
     ] {
         assert_eq!(Target::of_config(output), None, "{output:?}");
     }
+}
+
+#[test]
+fn two_hosts_of_one_address_are_told_apart_by_what_reaches_them() {
+    const OWN: &str = "xterm-lokyr";
+    let behind = |jump: Option<&str>, proxy: Option<&str>, alias: Option<&str>| Target {
+        jump: jump.map(str::to_owned),
+        proxy: proxy.map(str::to_owned),
+        alias: alias.map(str::to_owned),
+        ..target("10.0.0.5")
+    };
+    // A host that ssh reaches by itself: its key as it always was.
+    assert_eq!(behind(None, None, None).key(), "me@10.0.0.5:22");
+    // Behind a jump, under a key's alias: each in the key, after the
+    // address, by ssh's keyword; a proxy command by its digest, the same
+    // in every build, and never as it is.
+    assert_eq!(
+        behind(Some("bastion-a"), None, None).key(),
+        "me@10.0.0.5:22 ProxyJump=bastion-a"
+    );
+    assert_eq!(
+        behind(None, None, Some("web-1")).key(),
+        "me@10.0.0.5:22 HostKeyAlias=web-1"
+    );
+    assert_eq!(
+        behind(Some("me@bastion:2200,inner"), None, Some("web-1")).key(),
+        "me@10.0.0.5:22 HostKeyAlias=web-1 ProxyJump=me@bastion:2200,inner"
+    );
+    assert_eq!(
+        behind(None, Some("nc -X 5 -x proxy-a:1080 %h %p"), None).key(),
+        "me@10.0.0.5:22 ProxyCommand=#6805331b466a7848"
+    );
+    assert_eq!(
+        behind(None, Some("nc -X 5 -x proxy-b:1080 %h %p"), Some("web-1")).key(),
+        "me@10.0.0.5:22 HostKeyAlias=web-1 ProxyCommand=#504abeba5c3753ff"
+    );
+    // Sixteen digits, whatever the digest.
+    assert_eq!(
+        behind(None, Some("nc -x proxy-4:1080 %h %p"), None).key(),
+        "me@10.0.0.5:22 ProxyCommand=#0d5e6f52a36c0a5f"
+    );
+    let secret = behind(None, Some("sshpass -p hunter2 ssh -W %h:%p gate"), None).key();
+    assert!(
+        !secret.contains("hunter2") && !secret.contains("sshpass"),
+        "{secret}"
+    );
+    // Two hosts of one address, behind two jumps, two proxy commands, two
+    // aliases, and the one that ssh reaches by itself: no two alike.
+    let hosts = [
+        behind(None, None, None),
+        behind(Some("bastion-a"), None, None),
+        behind(Some("bastion-b"), None, None),
+        behind(None, Some("nc -x proxy-a:1080 %h %p"), None),
+        behind(None, Some("nc -x proxy-b:1080 %h %p"), None),
+        behind(None, None, Some("web-1")),
+        behind(None, None, Some("web-2")),
+        behind(Some("bastion-a"), None, Some("web-1")),
+        behind(Some("bastion-a"), Some("nc %h %p"), None),
+        // A part that reads as another's: a jump named as an alias, an
+        // alias that ends as a jump would, and a name as either.
+        behind(None, None, Some("bastion-a")),
+        behind(None, None, Some("x ProxyJump=y")),
+        behind(Some("y"), None, Some("x")),
+        behind(Some("y HostKeyAlias=x"), None, None),
+        target("10.0.0.5:22 ProxyJump=bastion-a"),
+        Target {
+            port: "22 ProxyJump=bastion-a".to_owned(),
+            ..target("10.0.0.5")
+        },
+    ];
+    for (at, host) in hosts.iter().enumerate() {
+        for other in &hosts[at + 1..] {
+            assert_ne!(host.key(), other.key(), "{host:?} {other:?}");
+        }
+    }
+    // The file keeps each on its own: what one host took tells nothing of
+    // the other, which is told of in its turn; and the sessions of each
+    // go by its own line.
+    let folder = folder("behind");
+    let file = folder.join("state").join(HOSTS_FILE);
+    let on = terminal(true, &[]);
+    let pairs = [
+        (
+            behind(Some("bastion-a"), None, None),
+            behind(Some("bastion-b"), None, None),
+        ),
+        (
+            behind(None, Some("nc -X 5 -x proxy-a:1080 %h %p"), None),
+            behind(None, Some("nc -X 5 -x proxy-b:1080 %h %p"), None),
+        ),
+        (
+            behind(None, None, Some("web-1")),
+            behind(None, None, Some("web-2")),
+        ),
+    ];
+    for (first, second) in &pairs {
+        remember(&file, &first.key(), Kept::Installed(INTEGRATION)).unwrap();
+        let of = |target: &Target| {
+            let target = target.clone();
+            let resolved = move |_: &[String]| Some(target);
+            term_of(&args("web"), OWN, &on, Some(&file), resolved)
+        };
+        assert_eq!(of(first), (OWN.to_owned(), None));
+        assert_eq!(of(second), (FALLBACK_TERM.to_owned(), Some(second.key())));
+        assert_eq!(of(second), (FALLBACK_TERM.to_owned(), None));
+        assert_eq!(of(first), (OWN.to_owned(), None));
+    }
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "installed 1 me@10.0.0.5:22 ProxyJump=bastion-a\n\
+         told me@10.0.0.5:22 ProxyJump=bastion-b\n\
+         installed 1 me@10.0.0.5:22 ProxyCommand=#6805331b466a7848\n\
+         told me@10.0.0.5:22 ProxyCommand=#504abeba5c3753ff\n\
+         installed 1 me@10.0.0.5:22 HostKeyAlias=web-1\n\
+         told me@10.0.0.5:22 HostKeyAlias=web-2\n"
+    );
+    // The host that ssh reaches by itself is none of them, nor they it: a
+    // line of the address alone, as a host behind a jump was kept before,
+    // tells nothing of a host behind one.
+    assert_eq!(kept(&file, "me@10.0.0.5:22"), None);
+    remember(&file, "me@10.0.0.5:22", Kept::Installed(INTEGRATION)).unwrap();
+    let third = behind(Some("bastion-c"), None, None);
+    let resolved = move |_: &[String]| Some(third);
+    assert_eq!(
+        term_of(&args("web"), OWN, &on, Some(&file), resolved),
+        (
+            FALLBACK_TERM.to_owned(),
+            Some("me@10.0.0.5:22 ProxyJump=bastion-c".to_owned())
+        )
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_host_s_key_is_a_line_that_draws_nothing_but_itself() {
+    use lokyr_vt_core::unicode::Tables;
+    let of = |user: &str, hostname: &str, jump: Option<&str>| {
+        Target {
+            user: user.to_owned(),
+            jump: jump.map(str::to_owned),
+            alias: jump.map(str::to_owned),
+            proxy: jump.map(str::to_owned),
+            ..target(hostname)
+        }
+        .key()
+    };
+    // The marks that turn a line's direction, the characters of no width
+    // and the control ones, as escapes; a backslash doubled, so that an
+    // escape as typed is no escape; the quotes as they are.
+    assert_eq!(
+        of("me\u{202e}", "bu\u{200b}ild", None),
+        "me\\u{202e}@bu\\u{200b}ild:22"
+    );
+    assert_eq!(
+        of("me", "a\rb\nc\td\u{1b}", None),
+        "me@a\\u{d}b\\u{a}c\\u{9}d\\u{1b}:22"
+    );
+    assert_eq!(of("me", "a\\u{202e}b", None), "me@a\\\\u{202e}b:22");
+    assert_ne!(of("me", "a\\u{202e}b", None), of("me", "a\u{202e}b", None));
+    assert_eq!(of("me", "it's\"so\"", None), "me@it's\"so\":22");
+    // A blank, the space too, anywhere: no address reads as a host behind
+    // something.
+    assert_eq!(
+        of("me", "a\u{a0}b\u{3000}c", None),
+        "me@a\\u{a0}b\\u{3000}c:22"
+    );
+    assert_eq!(of("me", "h ProxyJump=x", None), "me@h\\u{20}ProxyJump=x:22");
+    // In the jump and the alias as in the address.
+    assert_eq!(
+        of("me", "h", Some("a\u{2066} b")),
+        "me@h:22 HostKeyAlias=a\\u{2066}\\u{20}b ProxyJump=a\\u{2066}\\u{20}b \
+         ProxyCommand=#a83f4805cc01b457"
+    );
+    // A letter of any script, as it is.
+    assert_eq!(of("josé", "bücher.example", None), "josé@bücher.example:22");
+    // Each character of Unicode, in every part: what the key holds of it
+    // takes a cell or two, by either of the widths' tables, is no filler,
+    // no control character, and no blank but the three spaces between the
+    // parts; and the file keeps the key, in a line.
+    let fillers = [
+        '\u{115f}',
+        '\u{1160}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{ffa0}',
+        '\u{fffc}',
+        '\u{1d159}',
+    ];
+    let tables = [Tables::Current, Tables::Unicode8].map(|tables| Widths {
+        tables,
+        ..Widths::default()
+    });
+    let all: Vec<char> = ('\0'..=char::MAX).collect();
+    for block in all.chunks(512) {
+        let word: String = block.iter().flat_map(|&c| ['a', c]).collect();
+        let key = of(&word, &word, Some(&word));
+        assert!(keeps(&key), "{:x}", u32::from(block[0]));
+        let parts: Vec<&str> = key.split(' ').collect();
+        assert_eq!(parts.len(), 4, "{:x}", u32::from(block[0]));
+        assert!(parts[1].starts_with("HostKeyAlias=a"), "{}", parts[1]);
+        assert!(parts[2].starts_with("ProxyJump=a"), "{}", parts[2]);
+        assert!(parts[3].starts_with("ProxyCommand=#"), "{}", parts[3]);
+        for c in key.chars() {
+            assert!(
+                tables.iter().all(|widths| widths.char_width(c) > 0),
+                "{:x} of {:x}",
+                u32::from(c),
+                u32::from(block[0])
+            );
+            assert!(!fillers.contains(&c), "{:x}", u32::from(c));
+            assert!(c == ' ' || !c.is_whitespace(), "{:x}", u32::from(c));
+            assert!(!c.is_control(), "{:x}", u32::from(c));
+        }
+    }
+    // A key of such characters is kept, and found again, as any other.
+    let folder = folder("escaped");
+    let file = folder.join(HOSTS_FILE);
+    let odd = of("me\u{202e}", "a\rb", None);
+    remember(&file, &odd, Kept::Told).unwrap();
+    remember(&file, "me@other:22", Kept::Failed).unwrap();
+    assert_eq!(kept(&file, &odd), Some(Kept::Told));
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "told me\\u{202e}@a\\u{d}b:22\nfailed me@other:22\n"
+    );
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]
@@ -383,9 +638,9 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
         term_of(&args("build"), OWN, &on, Some(&file), resolved),
         (OWN.to_owned(), None)
     );
-    // No file of the hosts, one that cannot be written, as a folder is
-    // none, and a host whose key the file keeps no line of: the fallback's
-    // TERM, and nothing told, as nothing would remember that it was.
+    // No file of the hosts, and one that cannot be written, as a folder
+    // is none: the fallback's TERM, and nothing told, as nothing would
+    // remember that it was.
     let new = |_: &[String]| Some(target("new"));
     assert_eq!(
         term_of(&args("new"), OWN, &on, None, new),
@@ -395,13 +650,23 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
         term_of(&args("new"), OWN, &on, Some(&folder), new),
         (fallback(), None)
     );
-    let odd = |_: &[String]| Some(target("a\rb"));
+    // A host whose name holds a line's break: its key holds it as an
+    // escape, a line as any other's, told of once and kept.
+    let odd = |_: &[String]| Some(target("a\rb\nc"));
     let before = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        term_of(&args("odd"), OWN, &on, Some(&file), odd),
+        (fallback(), Some("me@a\\u{d}b\\u{a}c:22".to_owned()))
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("{before}told me@a\\u{{d}}b\\u{{a}}c:22\n")
+    );
     assert_eq!(
         term_of(&args("odd"), OWN, &on, Some(&file), odd),
         (fallback(), None)
     );
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    let before = std::fs::read_to_string(&file).unwrap();
     // Nothing of a session that goes as it is, nor of a host that the
     // config leaves out, nor of one that does not resolve.
     let ignored = terminal(true, &["new"]);
@@ -789,6 +1054,48 @@ fn a_session_s_host_is_of_the_config_that_the_named_ssh_prints() {
         super::target(Path::new(SSH), &session).map(|target| target.key()),
         Some("me@build-3.example:2222".to_owned())
     );
+    // What the config reaches a host through, and the name of its key,
+    // as that ssh prints them: two hosts of one address are two hosts; a
+    // jump of the command line as one of the config.
+    std::fs::write(
+        &config,
+        "Host web-a\n  ProxyJump bastion-a\n\
+         Host web-b\n  ProxyJump me@bastion-b:2200\n\
+         Host web-c\n  ProxyCommand nc -X 5 -x proxy:1080 %h %p\n\
+         Host web-d\n  HostKeyAlias web-d.internal\n\
+         Host web-e\n  ProxyJump none\n  ProxyCommand none\n\
+         Host web-*\n  HostName 10.0.0.5\n  User me\n",
+    )
+    .unwrap();
+    let key_of = |words: &[&str]| {
+        let mut session = vec!["-F".to_owned(), config.display().to_string()];
+        session.extend(words.iter().map(|&word| word.to_owned()));
+        super::target(Path::new(SSH), &session).map(|target| target.key())
+    };
+    for (words, key) in [
+        (&["web-a"][..], "me@10.0.0.5:22 ProxyJump=bastion-a"),
+        (&["web-b"], "me@10.0.0.5:22 ProxyJump=me@bastion-b:2200"),
+        (&["web-c"], "me@10.0.0.5:22 ProxyCommand=#e67197124c708c3a"),
+        (&["web-d"], "me@10.0.0.5:22 HostKeyAlias=web-d.internal"),
+        (&["web-e"], "me@10.0.0.5:22"),
+        (&["web-f"], "me@10.0.0.5:22"),
+        (
+            &["-J", "bastion-a", "web-f"],
+            "me@10.0.0.5:22 ProxyJump=bastion-a",
+        ),
+        (
+            &[
+                "-o",
+                "HostKeyAlias=web-f.internal",
+                "-J",
+                "bastion-a",
+                "web-f",
+            ],
+            "me@10.0.0.5:22 HostKeyAlias=web-f.internal ProxyJump=bastion-a",
+        ),
+    ] {
+        assert_eq!(key_of(words).as_deref(), Some(key), "{words:?}");
+    }
     // An ssh that is not there, and arguments that ssh refuses: none.
     assert_eq!(super::target(&folder.join("ssh"), &session), None);
     let mut refused = vec!["-o".to_owned(), "NoSuchOption=1".to_owned()];

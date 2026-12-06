@@ -96,6 +96,8 @@ lokyr: me@build.example.com:22 lacks Lokyr's terminfo entry, so this session's T
 
 The line comes once for each host. The sessions after it start without a word, with `TERM=xterm-256color`, until you install the entry.
 
+A host that your ssh config reaches through a jump host, or knows by a host key alias, is named with it, such as `me@10.0.0.5:22 ProxyJump=bastion` or `me@localhost:2222 HostKeyAlias=web-1`. So two hosts that share an address behind two jump hosts are two hosts to Lokyr, each with its own line and its own install. A proxy command shows as a mark, `ProxyCommand=#` and sixteen digits, never as you wrote it.
+
 ### Install the entry on a host
 
 1. Open a session to the host, such as `ssh me@build.example.com`.
@@ -134,6 +136,7 @@ ssh-hosts-ignored = ["*.example.com", "shared-box"]
 - **`ssh` with a remote command**, such as `ssh host ls`, with `-T`, `-N` or `-W`, or with its input redirected, such as `ssh host < script.sh`, works as it always does: it opens no terminal on the host.
 - **A remote command with a terminal**, such as `ssh -t host vim notes` or `ssh -tt host tmux attach`, picks its `TERM` as a session does, since its program reads the `TERM` on the host. It counts when you ask for the terminal on the command line: with `-t`, or with `-o RequestTTY=yes` or `-o RequestTTY=force`. A `RequestTTY` in your ssh config file doesn't count for a command that you type after the host: that command keeps `TERM=xterm-lokyr`. When its host lacks the entry, add `-t`.
 - **Your own `ssh` function** stays yours: its sessions have the `TERM` of your shell. An `ssh` alias runs as you wrote it: when it calls `ssh`, such as `alias ssh='ssh -A'`, that `ssh` picks the `TERM` as any other. In fish, an alias is a function.
+- **Two hosts that share a user, an address and a port** are one host to Lokyr, unless your ssh config tells them apart with a jump host, a proxy command or a `HostKeyAlias`: one private address on two networks, such as `192.168.1.10` at home and at work, or a tunnel that takes turns on one local port. What you install on one counts for the other. To tell them apart, give each a `HostKeyAlias` in your ssh config, which also keeps their host keys apart.
 - **To remove the entry from a host**, remove its file there, then make Lokyr forget the host. On a Linux host, the file is `~/.terminfo/x/xterm-lokyr`. On a Mac, it is `~/.terminfo/78/xterm-lokyr`.
 - **To make Lokyr forget a host**, remove its line from `~/Library/Application Support/lokyr/state/ssh-hosts`. The host's next session has `TERM=xterm-256color`, and Lokyr prints its line again.
 - **To turn it off**, set [`ssh-integration`](CONFIGURATION.md#ssh-integration) to `false`: `ssh` then leaves `TERM` as it is, and prints nothing. The change applies to the next `ssh`, in any shell.
