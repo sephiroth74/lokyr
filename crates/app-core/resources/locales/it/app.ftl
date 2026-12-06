@@ -237,7 +237,7 @@ notice-plugin-failed = { $plugin }
 notice-plugin-fault = { $plugin } si è fermato
 notice-repeated = { $title } · { $times } volte
 notice-copy = Copia i dettagli
-notice-plugin-titled = { $title } — { $plugin }
+notice-plugin-titled = { $plugin } — { $title }
 notice-close = Chiudi
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that

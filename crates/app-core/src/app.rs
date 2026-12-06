@@ -74,7 +74,7 @@ mod input;
 mod installed;
 mod installs;
 mod menus;
-mod notice_card;
+pub(crate) mod notice_card;
 mod notices;
 mod opens;
 mod packages;

@@ -20,6 +20,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - A tab dragged along its bar leaves it 24 points past the window's edge, as it does 24 points past the bar: before, it left as soon as the pointer left the window.
 - A floating pane's close button, the × in its header, closes the pane when you release the click over it, rather than at the press, and shows pressed meanwhile: move the pointer off it before you release, and the pane stays. The pointer is a hand over it.
+- A plugin's notice shows the plugin's name first, and the notice's own title on the line under it, rather than both on one line: a long name wraps, and a long title ends cut. Copying the notice, and VoiceOver, tell the name first too.
 
 ### Fixed
 

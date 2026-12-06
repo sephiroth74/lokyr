@@ -34,6 +34,7 @@ mod watch;
 mod window;
 
 pub use app::images::ImagePainter;
+pub use app::notice_card::{NoticeLook, notice_card, notice_heading_lines};
 pub use app::{App, check, command_line_texts};
 pub use drawing::{Backend, Drawing};
 pub use environment::bundle_executable;

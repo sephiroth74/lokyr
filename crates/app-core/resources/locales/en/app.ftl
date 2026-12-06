@@ -277,8 +277,9 @@ notice-plugin-fault = { $plugin } stopped
 # The title of a notice that came several times, of how many.
 notice-repeated = { $title } · { $times } times
 notice-copy = Copy the details
-# The title of a plugin's notice of a title of its own, beside the plugin's name.
-notice-plugin-titled = { $title } — { $plugin }
+# A plugin's notice of a title of its own, in a line, as its copy and a
+# screen reader tell it: the plugin's name, then the title.
+notice-plugin-titled = { $plugin } — { $title }
 notice-close = Close
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that

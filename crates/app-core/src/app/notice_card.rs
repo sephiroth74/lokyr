@@ -1,10 +1,13 @@
 //! The notice of what went wrong, or of a plugin's, as a card that comes
 //! down at the panes' top right, over them, not as wide as the window: an
-//! icon of its kind, its title, its text in two lines at most, and two
+//! icon of its kind, its heading, its text in two lines at most, and two
 //! buttons, one that copies its whole text and one that closes it. A
-//! failure of an action, a plugin's or a command's, and a plugin's notice
-//! go by themselves after a while unless the pointer rests on them; one
-//! that a fix takes away, as a config's, stays until the fix or a click.
+//! plugin's card is headed by the plugin's name, whole, and the title that
+//! the plugin gave its notice shows under it, so that no plugin's title
+//! reads as the name of who tells it. A failure of an action, a plugin's
+//! or a command's, and a plugin's notice go by themselves after a while
+//! unless the pointer rests on them; one that a fix takes away, as a
+//! config's, stays until the fix or a click.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -22,7 +25,10 @@ use lokyr_kernel::plugins::view::{
     Role as NodeRole, Shadow, Style, TextSize, Token, Transition, UiEventKind,
 };
 use lokyr_platform_core::{Platform, WindowId};
+use lokyr_text_core::FontBackend;
+use lokyr_ui_core::font::Font;
 use lokyr_ui_core::panel::{Anchor, Dismiss, Options, Role};
+use lokyr_ui_core::tree::Typeset;
 
 use super::App;
 use super::chrome::{OVERFLOW, PanelPlace, SlotView, free_access};
@@ -49,6 +55,18 @@ const GAP: f32 = 8.0;
 /// The most lines of the card's text; the rest, cut of an ellipsis, the copy
 /// takes whole.
 const LINES: usize = 2;
+
+/// The most lines of the card's heading, a plugin's name among them: one
+/// longer still ends cut of an ellipsis.
+const HEADING_LINES: usize = 3;
+
+/// How the card's heading is set.
+const HEADING: Typeset = Typeset {
+    size: TextSize::Regular,
+    points: None,
+    weight: FontWeight::Semibold,
+    family: lokyr_kernel::plugins::view::FontFamily::Interface,
+};
 
 /// How far the card comes down as it shows, in points.
 const DOWN: f32 = 8.0;
@@ -130,20 +148,106 @@ fn title_of(diagnostic: &Diagnostic) -> &'static str {
     }
 }
 
-/// The card of `title` and the lines of its text, `lines`, of the icon and
-/// the color of `look`, as it comes down where `entering`, faded and at its
-/// top, before it slides into place; `copy` and `close` its buttons'
-/// tooltips.
-fn card(
-    (title, lines, (icon, tint)): (&str, &[String], (&str, &str)),
-    (copy, close): (&str, &str),
-    entering: bool,
-) -> Node {
-    let mut texts = vec![Node::text(title).style(Style {
-        font_weight: Some(FontWeight::Semibold),
-        ..Style::default()
-    })];
-    for line in lines {
+/// What a notice's card shows.
+#[derive(Clone, Copy, Debug)]
+pub struct NoticeLook<'a> {
+    /// The lines of its heading, as [`notice_heading_lines`] breaks it:
+    /// its title, or, of a plugin's notice, the plugin's name.
+    pub heading: &'a [String],
+    /// The title that a plugin gave its notice, which shows under the
+    /// plugin's name, in a line that ends cut where it is longer; none of
+    /// any other notice.
+    pub title: Option<&'a str>,
+    /// The lines of its text.
+    pub lines: &'a [String],
+    /// Its icon, and the token of its color.
+    pub look: (&'a str, &'a str),
+    /// What names it to a screen reader, before its text.
+    pub named: &'a str,
+    /// The tooltips of its buttons, the one that copies and the one that
+    /// closes.
+    pub buttons: (&'a str, &'a str),
+}
+
+/// `heading`, a card's first text, in the lines that the card's room
+/// holds of its face: broken where it does not fit, after a space, a `/`
+/// or a `-` where the line holds one, between two characters otherwise,
+/// so that a plugin's name shows whole; of [`HEADING_LINES`] at most, the
+/// last cut of an ellipsis past them.
+pub fn notice_heading_lines<F: FontBackend>(font: &mut Font<F>, heading: &str) -> Vec<String> {
+    font.set_typeset(HEADING);
+    let mut lines = Vec::new();
+    let mut rest = heading.trim();
+    while !rest.is_empty() {
+        let width = |font: &mut Font<F>, text: &str| {
+            font.interface_carets(text)
+                .last()
+                .map_or(0.0, |&(_, end)| end)
+        };
+        if width(font, rest) <= TEXT {
+            lines.push(rest.to_owned());
+            break;
+        }
+        if lines.len() + 1 == HEADING_LINES {
+            lines.push(font.interface_shortened(rest, TEXT).to_string());
+            break;
+        }
+        // The ends of its characters, and the most of them that the line
+        // holds, one at least.
+        let mut ends: Vec<usize> = font
+            .interface_carets(rest)
+            .iter()
+            .map(|&(byte, _)| byte)
+            .filter(|&byte| byte > 0)
+            .collect();
+        ends.sort_unstable();
+        ends.dedup();
+        let (mut fit, mut over) = (1, ends.len());
+        while fit < over {
+            let middle = (fit + over).div_ceil(2);
+            if width(font, &rest[..ends[middle - 1]]) <= TEXT {
+                fit = middle;
+            } else {
+                over = middle - 1;
+            }
+        }
+        let most = ends[fit - 1];
+        let at = rest[..most]
+            .rfind([' ', '/', '-'])
+            .map_or(most, |mark| mark + 1);
+        lines.push(rest[..at].trim_end().to_owned());
+        rest = rest[at..].trim_start();
+    }
+    font.set_typeset(Typeset::default());
+    lines
+}
+
+/// Whether `text` shows nothing: of blanks alone, and of characters that
+/// draw nothing.
+pub(super) fn shows_nothing(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_whitespace() || c == '\u{2800}' || super::asks::invisible(c))
+}
+
+/// The card of `shown`, as it comes down where `entering`, faded and at
+/// its top, before it slides into place.
+pub fn notice_card(shown: &NoticeLook<'_>, entering: bool) -> Node {
+    let (icon, tint) = shown.look;
+    let (copy, close) = shown.buttons;
+    let mut texts: Vec<Node> = shown
+        .heading
+        .iter()
+        .map(|line| {
+            Node::text(line.as_str()).style(Style {
+                font_weight: Some(FontWeight::Semibold),
+                ..Style::default()
+            })
+        })
+        .collect();
+    if let Some(title) = shown.title {
+        texts.push(Node::text(title));
+    }
+    for line in shown.lines {
         texts.push(Node::text(line.as_str()).style(Style {
             text_size: Some(TextSize::Small),
             color: Some(Token::from("text.secondary")),
@@ -175,7 +279,7 @@ fn card(
                 ..Style::default()
             })
     };
-    let label = format!("{title}: {}", lines.join(" "));
+    let label = format!("{}: {}", shown.named, shown.lines.join(" "));
     let body = Node::container(vec![
         Node::icon(icon).style(Style {
             color: Some(Token::from(tint)),
@@ -235,31 +339,69 @@ impl<B: Backend> App<B> {
     /// its text in lines of the interface's small text; `None` of none.
     pub(super) fn notice_tree(&mut self) -> Option<Node> {
         let shown = self.diagnostics.shown()?.clone();
-        let title = self.notice_title(&shown);
-        let lines = match &mut self.drawing {
+        let named = self.notice_title(&shown);
+        let (heading, title) = self.notice_heading(&shown);
+        let (heading, lines) = match &mut self.drawing {
             Some(drawing) => {
+                let heading = notice_heading_lines(&mut drawing.font, &heading);
                 drawing.font.set_text_size(TextSize::Small);
                 let lines = drawing.font.interface_lines(shown.text(), TEXT, LINES);
                 drawing.font.set_text_size(TextSize::Regular);
-                lines
+                (heading, lines)
             }
-            None => Rc::from([shown.text().to_owned()]),
+            None => (vec![heading], Rc::from([shown.text().to_owned()])),
         };
         let (copy, close) = (
             self.texts.text("notice-copy"),
             self.texts.text("notice-close"),
         );
-        Some(card(
-            (&title, &lines, look_of(&shown)),
-            (&copy, &close),
+        Some(notice_card(
+            &NoticeLook {
+                heading: &heading,
+                title: title.as_deref(),
+                lines: &lines,
+                look: look_of(&shown),
+                named: &named,
+                buttons: (&copy, &close),
+            },
             self.notice.entering,
         ))
     }
 
-    /// The title of `notice`'s card: of the catalogs, of what went wrong,
-    /// the plugin's name of a plugin's failure, and how many times it came
-    /// past one; or a plugin's name, beside the title of its own where it
-    /// gives one, so that a card always names its plugin.
+    /// What heads `notice`'s card: its title, of what went wrong; of a
+    /// plugin's notice, the plugin's name, and the title of its own that
+    /// the plugin gave it, if any, which shows under the name.
+    fn notice_heading(&self, notice: &Notice) -> (String, Option<String>) {
+        match notice {
+            Notice::Diagnostic(_) => (self.notice_title(notice), None),
+            Notice::Plugin {
+                plugin,
+                notice: told,
+            } => (
+                self.notice_plugin_name(plugin).to_owned(),
+                self.notice_own_title(plugin, &told.title)
+                    .map(str::to_owned),
+            ),
+        }
+    }
+
+    /// `title`, as `plugin` gave its notice, where it is one of its own:
+    /// none of its plugin's namespace or name, which a notice of no title
+    /// has, nor of one that shows nothing, which would leave the plugin's
+    /// name alone to read as the title.
+    fn notice_own_title<'a>(&self, plugin: &str, title: &'a str) -> Option<&'a str> {
+        let namespace = plugin.split_once('/').map_or(plugin, |(_, name)| name);
+        let title = title.trim();
+        let own =
+            title != namespace && title != self.notice_plugin_name(plugin) && !shows_nothing(title);
+        own.then_some(title)
+    }
+
+    /// The title of `notice` in a line, as its copy and a screen reader
+    /// tell it: of the catalogs, of what went wrong, the plugin's name of a
+    /// plugin's failure, and how many times it came past one; or a
+    /// plugin's name, before the title of its own where it gives one, so
+    /// that a notice always names its plugin, first.
     fn notice_title(&self, notice: &Notice) -> String {
         match notice {
             Notice::Diagnostic(diagnostic) => {
@@ -284,22 +426,14 @@ impl<B: Backend> App<B> {
                 )
             }
             Notice::Plugin { plugin, notice } => {
-                // A notice of no title of its own has its plugin's
-                // namespace as its title.
-                let namespace = plugin
-                    .split_once('/')
-                    .map_or(plugin.as_str(), |(_, name)| name);
                 let named = self.notice_plugin_name(plugin);
-                if notice.title == namespace || notice.title == named {
-                    return named.to_owned();
+                match self.notice_own_title(plugin, &notice.title) {
+                    None => named.to_owned(),
+                    Some(title) => self.texts.text_with(
+                        "notice-plugin-titled",
+                        &[("title", Arg::Text(title)), ("plugin", Arg::Text(named))],
+                    ),
                 }
-                self.texts.text_with(
-                    "notice-plugin-titled",
-                    &[
-                        ("title", Arg::Text(&notice.title)),
-                        ("plugin", Arg::Text(named)),
-                    ],
-                )
             }
         }
     }
