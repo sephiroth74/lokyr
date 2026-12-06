@@ -618,8 +618,41 @@ fn an_install_puts_the_shells_integration_on_the_host_which_its_sessions_load() 
         !text.contains("\x1b]133;") && !text.contains("\x1b]7;"),
         "{text:?}"
     );
+    // fish's file in its conf.d, of a host that has fish: an interactive
+    // fish of a terminal marks its commands, and tells its folder of the
+    // host's name, where bash's folder stays the home.
+    if host
+        .session("command -v fish")
+        .is_some_and(|path| !path.is_empty())
+    {
+        let file = home.join(".config/fish/conf.d/lokyr.fish");
+        assert!(
+            shells.startups.contains(&ssh::Startup {
+                shell: Shell::Fish,
+                file: Some(file.display().to_string()),
+                sourcing: Sourcing::Added,
+            }),
+            "{shells:?}"
+        );
+        let text = host.terminal_session(
+            "xterm-256color",
+            "fish\nfunctions -q __lokyr_prompt_start; and echo fish-(echo marks)\n\
+             cd /tmp\nfalse\ntrue\nexit",
+        );
+        let fish = text.split("fish-marks").nth(1).unwrap_or_default();
+        for mark in [
+            "\x1b]133;A".to_owned(),
+            "\x1b]133;D;1".to_owned(),
+            format!("\x1b]7;file://{name}/tmp\x07"),
+        ] {
+            assert!(fish.contains(&mark), "{mark:?} in {text:?}");
+        }
+    } else {
+        eprintln!("no fish on the host");
+    }
     // Up to date: no connection. Of a host that the file forgot, the
-    // install runs again, each line there already, none added.
+    // install runs again, each line there already, none added, and fish's
+    // file written anew.
     let before = host.connections();
     assert_eq!(host.installed(&args), Ended::UP_TO_DATE);
     assert_eq!(host.connections(), before);
@@ -632,7 +665,12 @@ fn an_install_puts_the_shells_integration_on_the_host_which_its_sessions_load() 
             .unwrap()
             .startups
             .iter()
-            .all(|startup| startup.sourcing == Sourcing::Already)
+            .all(|startup| startup.sourcing
+                == if startup.shell == Shell::Fish {
+                    Sourcing::Added
+                } else {
+                    Sourcing::Already
+                })
     );
     assert_eq!(
         host.home_text(".bash_profile")

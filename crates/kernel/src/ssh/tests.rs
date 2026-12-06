@@ -1006,7 +1006,9 @@ fn the_install_s_script_carries_the_entry_and_each_shell_s_integration_whole() {
         TERMINFO_SOURCE.to_owned(),
         host_integration::zsh(),
         host_integration::bash(),
+        host_integration::fish(),
     ];
+    assert_eq!(CARRIED.len(), carried.len());
     for ((place, end), text) in CARRIED.iter().zip(&carried) {
         assert!(!script.contains(place), "{place}");
         assert_eq!(
@@ -1154,7 +1156,7 @@ fn an_install_s_end_is_what_its_script_tells_on_its_output() {
     let long = "x".repeat(MOST_PATH + 1);
     let mut odd = format!(
         "lokyr-install bash added /early\nlokyr-install entry there\nlokyr-install entry failed\n\
-         lokyr-install files written /f\nlokyr-install files failed /g\nlokyr-install fish added /c\n\
+         lokyr-install files written /f\nlokyr-install files failed /g\nlokyr-install tcsh added /c\n\
          lokyr-install zsh added {long}\n"
     );
     for at in 0..MOST_STARTUPS {
@@ -1201,12 +1203,13 @@ fn a_host_is_up_to_date_of_this_build_s_number_or_more() {
     }
 }
 
-/// The digests of the entry and of zsh's and bash's integration on a host
-/// that [`INTEGRATION`] numbers.
-const DIGESTS: [u64; 3] = [
+/// The digests of the entry and of zsh's, bash's and fish's integration on
+/// a host that [`INTEGRATION`] numbers.
+const DIGESTS: [u64; 4] = [
     0x38ba_6502_0f20_ec3c,
     0xe14b_2bd3_ced0_d802,
     0x222b_3519_7009_14ef,
+    0xf5a8_6cca_e4bd_70ef,
 ];
 
 /// FNV-1a of `bytes`, 64 bits.
@@ -1232,11 +1235,12 @@ fn the_integration_s_number_goes_with_what_an_install_puts_on_a_host() {
         TERMINFO_SOURCE.to_owned(),
         host_integration::zsh(),
         host_integration::bash(),
+        host_integration::fish(),
     ]
     .map(|text| digest(without_comments(&text).as_bytes()));
     assert_eq!(
         (INTEGRATION, digests),
-        (2, DIGESTS),
+        (3, DIGESTS),
         "what an install puts on a host changed: raise INTEGRATION, and write its digests in \
          this test"
     );

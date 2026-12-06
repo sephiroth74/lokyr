@@ -361,7 +361,7 @@ tools-failed-message = Non è stato possibile installare gli strumenti da riga d
 tools-failed-detail = { $value }
 
 ssh-install-ask = Installare l'integrazione di Lokyr sull'host di questa sessione ssh?
-ssh-install-ask-detail = Mette sull'host la voce terminfo di Lokyr, così i programmi lì sanno cosa fa il terminale, e l'integrazione con la shell di zsh e bash, che una riga nei file di avvio di ogni shell carica, così i tuoi comandi lì hanno i loro segni. Lokyr esegue questo comando: una volta per il nome dell'host, poi per collegarsi e installare, senza terminale e senza inoltrare nulla. ssh può chiedere quello che chiede a un login.
+ssh-install-ask-detail = Mette sull'host la voce terminfo di Lokyr, così i programmi lì sanno cosa fa il terminale, e l'integrazione con la shell di zsh, bash e fish, così i tuoi comandi lì hanno i loro segni: una riga nei file di avvio di zsh e bash la carica, e fish legge un file suo. Lokyr esegue questo comando: una volta per il nome dell'host, poi per collegarsi e installare, senza terminale e senza inoltrare nulla. ssh può chiedere quello che chiede a un login.
 ssh-install-ask-folder = in { $folder }
 ssh-install-ask-keys = Non viene eseguito nulla finché non premi Invio. Esc annulla.
 ssh-install-too-long = Il comando è lungo { $length } caratteri, troppo per mostrarlo intero qui: non è stato eseguito nulla. Da una shell, lokyr +ssh-install -- con gli argomenti che dai a ssh installa l'integrazione.
@@ -379,13 +379,14 @@ ssh-install-failed = La voce terminfo non è installata: { $host } non può rice
 ssh-install-not-run = Non installata: l'installazione su { $host } non è arrivata alla fine.
 ssh-install-no-connection = Non installata: ssh non si è collegato a { $host }.
 ssh-install-from-shell = Se l'ssh di questa sessione si collega dalla sua shell, esegui lì lokyr +ssh-install -- con gli argomenti che dai a ssh: si collega con l'ambiente di quella shell, come un agent che impostano i suoi file di avvio.
-ssh-install-files-failed = L'integrazione di Lokyr con la shell non è installata: sull'host non si può scrivere in { $folder }.
-ssh-install-files-unnamed = L'integrazione di Lokyr con la shell non è installata: il nome della sua cartella sull'host contiene un a capo.
+ssh-install-files-failed = L'integrazione di Lokyr con zsh e bash non è installata: sull'host non si può scrivere in { $folder }.
+ssh-install-files-unnamed = L'integrazione di Lokyr con zsh e bash non è installata: il nome della sua cartella sull'host contiene un a capo.
 ssh-install-shell-added = { $shell } carica l'integrazione di Lokyr con la shell: in { $file } è stata aggiunta una riga che la carica.
 ssh-install-shell-already = { $shell } carica l'integrazione di Lokyr con la shell: { $file } ha già la sua riga.
+ssh-install-fish-added = fish carica l'integrazione di Lokyr con la shell dal suo file, { $file }.
 ssh-install-shell-unwritable = Non si può scrivere in { $file }, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell. Rendilo scrivibile, poi installa di nuovo.
 ssh-install-shell-unnamed = Un file di avvio di { $shell } ha un a capo nel nome, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell.
-ssh-install-no-shell = Sull'host non ci sono né zsh né bash, quindi nessuna shell lì carica l'integrazione di Lokyr con la shell.
+ssh-install-no-shell = Sull'host non ci sono né zsh, né bash, né fish, quindi nessuna shell lì carica l'integrazione di Lokyr con la shell.
 ssh-install-next = Le prossime sessioni verso questo host avranno TERM={ $term }. In una sessione già aperta, esegui:
 ssh-install-next-ignored = ssh-hosts-ignored nomina questo host, quindi le sue prossime sessioni terranno TERM={ $term }. Per usare la voce in una sessione, esegui lì:
 ssh-install-next-term = Le prossime sessioni verso questo host terranno TERM={ $term }, perché term in [terminal] non è "xterm-lokyr". Per usare la voce in una sessione, esegui lì:

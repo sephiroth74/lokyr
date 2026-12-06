@@ -4,8 +4,9 @@
 //! of commands until their integration is, which nothing does but on the
 //! user's ask: [`install`] puts both on a host, the entry of `tic` there
 //! and the shells' files in the user's folder, which a line of each
-//! shell's startup files loads, over a connection of its own, and the host
-//! is remembered in the state's folder with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
+//! shell's startup files loads, and fish's in its own `conf.d`, over a
+//! connection of its own, and the host is remembered in the state's folder
+//! with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
 //! of its session, which [`term`] tells of that file alone, of no
 //! connection: the terminal's own toward a host that holds the entry,
 //! `xterm-256color`, which every host knows, toward any other, and a host
@@ -43,7 +44,7 @@ pub const HOSTS_FILE: &str = "ssh-hosts";
 /// The number of what an install puts on a host, which a host's line
 /// keeps: raised as the entry or the shells' integration changes, so that
 /// a host of a lower number is one to update.
-pub const INTEGRATION: u32 = 2;
+pub const INTEGRATION: u32 = 3;
 
 /// The number of an install of the entry alone, which a host whose shells'
 /// integration did not go in whole is kept at, so that the next install
@@ -59,15 +60,16 @@ const MOST_HOSTS: usize = 4096;
 pub const INSTALL_COMMAND: &str = "sh";
 
 /// The install's script, of its parts' places: the entry's source, and
-/// zsh's and bash's integration on a host.
+/// zsh's, bash's and fish's integration on a host.
 const INSTALL_SCRIPT: &str = include_str!("ssh/install.sh");
 
 /// The places in [`INSTALL_SCRIPT`] of what it carries, each a line of
 /// its own within a here-document, and the line that ends it.
-const CARRIED: [(&str, &str); 3] = [
+const CARRIED: [(&str, &str); 4] = [
     ("@TERMINFO@", "LOKYR_TERMINFO_END"),
     ("@ZSH@", "LOKYR_ZSH_END"),
     ("@BASH@", "LOKYR_BASH_END"),
+    ("@FISH@", "LOKYR_FISH_END"),
 ];
 
 /// The first word of the lines that the install's script tells what it
@@ -201,17 +203,21 @@ pub enum Shell {
     Zsh,
     /// bash, of a line of its `.bashrc` and of its login file.
     Bash,
+    /// fish, of a file of its own in its `conf.d`, which it reads by
+    /// itself.
+    Fish,
 }
 
 impl Shell {
     /// Every shell, in the order that an install tells them.
-    pub const ALL: [Self; 2] = [Self::Zsh, Self::Bash];
+    pub const ALL: [Self; 3] = [Self::Zsh, Self::Bash, Self::Fish];
 
     /// Its name, as the host's commands have it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Zsh => "zsh",
             Self::Bash => "bash",
+            Self::Fish => "fish",
         }
     }
 
@@ -224,7 +230,8 @@ impl Shell {
 /// What an install did of a shell's startup file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sourcing {
-    /// It added the line that loads the shell's integration.
+    /// It added the line that loads the shell's integration, or wrote
+    /// fish's file.
     Added,
     /// The file held that line already, of an earlier install.
     Already,
@@ -232,7 +239,8 @@ pub enum Sourcing {
     Unwritable,
 }
 
-/// A shell's startup file on a host, as an install told it.
+/// A shell's startup file on a host, or fish's own file, as an install
+/// told it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Startup {
     /// The shell that reads it.
@@ -253,15 +261,15 @@ pub struct Shells {
     /// Whether the files were written there.
     pub written: bool,
     /// The startup files of the shells that the host has, a line added to
-    /// each, in the order that the host told them.
+    /// each, and fish's own file, in the order that the host told them.
     pub startups: Vec<Startup>,
     /// The shells that the host lacks.
     pub absent: Vec<Shell>,
 }
 
 impl Shells {
-    /// Whether the integration went in whole: its files, and the line of
-    /// each startup file of the shells that the host has.
+    /// Whether the integration went in whole: its files, the line of each
+    /// startup file of the shells that the host has, and fish's file.
     pub fn whole(&self) -> bool {
         self.written
             && self
@@ -1061,6 +1069,7 @@ pub fn install_script() -> String {
         TERMINFO_SOURCE.to_owned(),
         host_integration::zsh(),
         host_integration::bash(),
+        host_integration::fish(),
     ];
     let mut script = INSTALL_SCRIPT.to_owned();
     for ((place, _), text) in CARRIED.iter().zip(carried) {

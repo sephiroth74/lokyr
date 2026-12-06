@@ -400,6 +400,7 @@ fn the_texts_are_in_both_languages() {
         "rerun-no-line",
         "rerun-busy",
         "rerun-typed",
+        "rerun-remote",
     ];
     for (_, catalog) in CATALOGS {
         for id in ["header-label", "header-tooltip", "header-end"]
@@ -1022,6 +1023,46 @@ fn a_block_does_not_run_again_while_a_command_runs_or_the_line_holds_text() {
         run(&mut host, &mut plugin, RERUN, cell(1, 2)),
         [refused("rerun-no-line")]
     );
+}
+
+#[test]
+fn a_block_of_another_machine_does_not_run_again_and_copies_all_the_same() {
+    let (mut host, mut plugin) = commands_host();
+    host.pane(PANE).edited_line = Some(String::new());
+    // `ls` ran on a host over ssh: told, nothing run, at the shell's
+    // empty command line too.
+    let ls = &mut host.pane(PANE).commands[0];
+    ls.host = Some("pi".to_owned());
+    ls.folder = Some("/home/pi".to_owned());
+    assert!(host.applies(&mut plugin, RERUN, &cell(1, 2)));
+    assert_eq!(
+        run(&mut host, &mut plugin, RERUN, cell(1, 2)),
+        [refused("rerun-remote")]
+    );
+    // Its line and its output copied all the same, and its details shown,
+    // its folder of its machine's name.
+    run(&mut host, &mut plugin, COPY_COMMAND, cell(1, 2));
+    assert_eq!(host.clipboard(), Some("ls"));
+    run(&mut host, &mut plugin, COPY_BLOCK, cell(1, 2));
+    assert_eq!(host.clipboard(), Some("ls\na.txt\nb.txt"));
+    run(&mut host, &mut plugin, DETAILS, cell(1, 2));
+    host.deliver(&mut plugin).unwrap();
+    let rows = details_rows(&mut host, &mut plugin, &details_panel(1));
+    assert_eq!(rows.last().unwrap().1, ["details-folder", "pi:/home/pi"]);
+    // This machine's commands run again as before.
+    assert_eq!(
+        run(&mut host, &mut plugin, RERUN, cell(0, 4)),
+        [ran("true")]
+    );
+}
+
+#[test]
+fn a_notice_names_a_machine_of_no_control_character_within_its_bound() {
+    assert_eq!(shown_host("pi"), "pi");
+    assert_eq!(shown_host("p\u{1b}[31mi\u{7}"), "p[31mi");
+    let long = "h".repeat(MOST_HOST_SHOWN);
+    assert_eq!(shown_host(&long), long);
+    assert_eq!(shown_host(&format!("{long}x")), format!("{long}…"));
 }
 
 #[test]

@@ -224,7 +224,7 @@ Planned for 1.4, then put off, it comes in 1.8 with the remote hosts: `ssh` in y
 **1.7.1**: fixes, of a triage of the known issues; a plugin's popup, and a tab, pane, window or session that a third-party plugin opens, waiting for a pause in the typing; and the releases' measures in tiers, of what each release's changes can move.
 
 **1.8, remote hosts**:
-- **The ssh integration**, as above: Lokyr's terminfo and the shell integration of zsh and bash on the hosts where you install them, so that a remote shell has its blocks, marks, jumps and folder, and a remote pane's title tells its host.
+- **The ssh integration**, as above: Lokyr's terminfo and the shell integration of zsh, bash and fish on the hosts where you install them, so that a remote shell has its blocks, marks, jumps and folder, and a remote pane's title tells its host.
 - **Tailscale**: the tailnet's hosts in a Connect to Host… list of the command palette, a new tab of `ssh` to one; a file dropped on a tailnet host's pane sent by Taildrop. Lokyr runs Tailscale's command line on ask alone, never at rest.
 - **A remote pane's links**: a `localhost` link that a server on the host prints opens on the Mac through a forward of the pane's ssh connection, whatever the server listens on, or rewritten to the host's name, `[links] remote`; a remote `file:line` in the editor on the host, where the editor can.
 - **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.

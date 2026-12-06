@@ -827,30 +827,53 @@ impl Blocks {
 
 /// Runs `command`'s line again in `pane`, at the shell's prompt, while
 /// the shell edits an empty command line there; a notice of why not
-/// otherwise, of nothing sent: of a block of no line, of a shell that is
-/// not at its prompt, as a command runs, and of a command line that holds
-/// text, which the run would add to.
+/// otherwise, of nothing sent: of a command of another machine, of a block
+/// of no line, of a shell that is not at its prompt, as a command runs,
+/// and of a command line that holds text, which the run would add to.
 fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Error> {
-    let why = match cx.command_line(pane, command.id)? {
-        None => "rerun-no-line",
-        Some(line) => match cx.edited_line(pane)? {
-            None => "rerun-busy",
-            Some(edited) if !edited.is_empty() => "rerun-typed",
-            Some(_) => match cx.run_line(pane, &line) {
-                Ok(()) => return Ok(()),
-                // The prompt went between the read and the run.
-                Err(error) if error.code == Code::Unavailable => "rerun-busy",
-                Err(error) => return Err(error),
+    let mut args = Vec::new();
+    let why = if let Some(host) = &command.host {
+        // A command of another machine, as of a shell over ssh, which this
+        // Mac's shell would run in its place once that session ends.
+        args.push(("host", Data::Text(shown_host(host))));
+        "rerun-remote"
+    } else {
+        match cx.command_line(pane, command.id)? {
+            None => "rerun-no-line",
+            Some(line) => match cx.edited_line(pane)? {
+                None => "rerun-busy",
+                Some(edited) if !edited.is_empty() => "rerun-typed",
+                Some(_) => match cx.run_line(pane, &line) {
+                    Ok(()) => return Ok(()),
+                    // The prompt went between the read and the run.
+                    Err(error) if error.code == Code::Unavailable => "rerun-busy",
+                    Err(error) => return Err(error),
+                },
             },
-        },
+        }
     };
-    let text = cx.message(why, &[])?;
+    let text = cx.message(why, &args)?;
     let title = cx.message("rerun-title", &[])?;
     match cx.notify(&text, NoticeLevel::Warning, Some(&title)) {
         // The notice of a second ago, of the same why, still shows.
         Err(error) if error.code == Code::Unavailable => Ok(()),
         done => done,
     }
+}
+
+/// The most characters of a machine's name that a notice shows.
+const MOST_HOST_SHOWN: usize = 64;
+
+/// The machine's name `host`, as a shell told it, as a notice names it: of
+/// no control character, its first [`MOST_HOST_SHOWN`] characters, and an
+/// ellipsis past them.
+fn shown_host(host: &str) -> String {
+    let mut characters = host.chars().filter(|character| !character.is_control());
+    let mut shown: String = characters.by_ref().take(MOST_HOST_SHOWN).collect();
+    if characters.next().is_some() {
+        shown.push('…');
+    }
+    shown
 }
 
 /// How the host draws the blocks, as `config` says: the gutter's bars along

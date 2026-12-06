@@ -1,8 +1,10 @@
+# {{ The app's own panes alone, which a host's integration leaves out.
 # Lokyr's shell integration for fish, which the terminal brings in through
 # XDG_DATA_DIRS, whose folders' vendor_conf.d fish reads: the terminal's
-# folder leaves XDG_DATA_DIRS first, which goes if the user had none, then, in an interactive fish before
-# 4, which tells them itself, the marks of OSC 133 around each prompt, its
-# input, a command's output and its exit status, and the folder of OSC 7.
+# folder leaves XDG_DATA_DIRS first, which goes if the user had none, then,
+# in an interactive fish before 4, which tells them itself, the marks of
+# OSC 133 around each prompt, its input, a command's output and its exit
+# status, and the folder of OSC 7.
 # The user's files are never touched.
 
 if set -q LOKYR_SHELL_INTEGRATION_XDG_DIR
@@ -26,9 +28,11 @@ if set -q LOKYR_SHELL_INTEGRATION_XDG_DIR
     end
     set -e LOKYR_SHELL_INTEGRATION_XDG_DIR
 end
+# }}
 
 status is-interactive; or exit 0
 
+# {{ The app's own panes alone, which a host's integration leaves out.
 # At the first prompt, once the user's config has loaded, unless the user
 # has an ssh of their own, which `functions -q` loads of their functions'
 # folder: ssh, of the terminal's own TERM, which a host lacks until the
@@ -50,6 +54,7 @@ function __lokyr_wrap_ssh --on-event fish_prompt
         TERM=$term command ssh $argv
     end
 end
+# }}
 
 # fish 4 and later tell the marks and the folder themselves.
 if test (string split . -- $version)[1] -ge 4
