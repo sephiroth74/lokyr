@@ -6504,6 +6504,72 @@ fn a_third_party_s_moves_wait_while_the_input_hides_and_lokyr_s_own_move_at_once
 }
 
 #[test]
+fn a_third_party_s_moves_wait_while_the_user_is_away_and_lokyr_s_own_move_at_once() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let user = app.workspace.focused(window).unwrap().id();
+    assert!(app.workspace.set_window_focused(window, true));
+    let mut plugins = Plugins::new();
+    let theirs: Rc<RefCell<Vec<Act>>> = Rc::default();
+    let ours: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &theirs)))
+        .unwrap();
+    plugins
+        .add("tabs", Box::new(acting("tabs", &ours)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // The user leaves for another app, of no key typed for long: no window
+    // has the focus. A third party's new tab waits, the keyboard where the
+    // user left it, however long after.
+    assert!(app.workspace.set_window_focused(window, false));
+    app.focused = None;
+    let opened: Rc<RefCell<Vec<host::PaneId>>> = Rc::default();
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        opens.borrow_mut().push(pane);
+        cx.activate_tab(tab)
+    });
+    let waiting = PaneId::of(opened.borrow()[0].0);
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    assert!(app.workspace.waits_for_keyboard(waiting));
+    let later = Instant::now() + crate::workspace::POPUP_PAUSE * 100;
+    assert_eq!(app.workspace.popups_ready(later), []);
+    // Its move to a pane beside the user's waits alike.
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        let beside = cx.split(user.into(), host::Direction::Vertical, host::Side::Second)?;
+        opens.borrow_mut().push(beside);
+        cx.focus_pane(beside)
+    });
+    let beside = PaneId::of(opened.borrow()[1].0);
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    assert!(app.workspace.waits_for_keyboard(beside));
+    // The user is back: they wait the pause from then, and are ready.
+    assert!(app.workspace.set_window_focused(window, true));
+    app.focused = Some(window);
+    let back = Instant::now();
+    assert_eq!(app.workspace.popups_ready(back), []);
+    let ready = app
+        .workspace
+        .popups_ready(back + crate::workspace::POPUP_PAUSE);
+    assert_eq!(ready, [waiting, beside]);
+    // One of Lokyr's own moves the keyboard at once, the user away or not.
+    assert!(app.workspace.set_window_focused(window, false));
+    app.focused = None;
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("tabs", &ours), move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        opens.borrow_mut().push(pane);
+        cx.activate_tab(tab)
+    });
+    let ours = PaneId::of(opened.borrow()[2].0);
+    assert_eq!(app.workspace.active_pane(window), Some(ours));
+    assert!(!app.workspace.waits_for_keyboard(ours));
+}
+
+#[test]
 fn a_popup_of_no_folder_there_or_of_a_hidden_window_opens_not_nor_does_a_floating_pane_split() {
     let mut app = App::default();
     let window = window(&mut app, "sleep 30");

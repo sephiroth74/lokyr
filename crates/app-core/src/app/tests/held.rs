@@ -143,3 +143,71 @@ fn a_third_party_s_session_shows_at_the_pause_its_window_opening() {
         assert!(fake.window(window).unwrap().hidden, "{command}");
     }
 }
+
+#[test]
+fn what_a_third_party_moves_while_the_app_is_behind_waits_for_the_user_s_return() {
+    for command in ["mover.window", "mover.run-window"] {
+        let (mut fake, mut app, window) = with_mover();
+        let user = app.focused(window).unwrap();
+        // The user leaves for another app, of no key typed: no window of
+        // the app's has the focus.
+        fake.send(&mut app, window, WindowEvent::Focused(false));
+        assert_eq!(fake.focused_window(), None);
+        let asked = fake.focus_requests().len();
+        // A third party's window opens of no focus, its pane waiting: the
+        // app stays behind, the keyboard where the user left it.
+        app.run(&mut fake, command, Args::new());
+        let opened = other_window(&fake, window).expect(command);
+        let waiting = app.focused(opened).unwrap();
+        assert!(app.workspace.waits_for_keyboard(waiting), "{command}");
+        assert_eq!(fake.focus_requests().len(), asked, "{command}");
+        // While the user stays away, nothing looks again; a look that
+        // comes all the same gives no keyboard nor brings the app forward,
+        // and asks for none after it.
+        assert_eq!(app.popup_timer, None, "{command}");
+        app.give_popups_keyboard(&mut fake);
+        assert!(app.workspace.waits_for_keyboard(waiting), "{command}");
+        assert_eq!(fake.focus_requests().len(), asked, "{command}");
+        assert_eq!(app.popup_timer, None, "{command}");
+        // The user is back: what waited looks again a pause after, no
+        // sooner, and takes the focus then.
+        let back = Instant::now();
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        let timer = app.popup_timer.expect(command);
+        let due = fake
+            .timers()
+            .find_map(|(armed, at)| (armed == timer).then_some(at))
+            .unwrap();
+        assert!(
+            due >= back + lokyr_kernel::workspace::POPUP_PAUSE,
+            "{command}"
+        );
+        assert_eq!(app.focused(window), Some(user), "{command}");
+        assert_eq!(fake.focus_requests().len(), asked, "{command}");
+        run_until(&mut fake, &mut app, |fake, _| {
+            fake.focus_requests().last() == Some(&opened)
+        });
+        assert!(!app.workspace.waits_for_keyboard(waiting), "{command}");
+    }
+}
+
+#[test]
+fn what_waits_for_the_keyboard_brings_no_window_forward_of_an_app_that_never_had_the_focus() {
+    let mut fake = Fake::default();
+    let mut app = App::new(None, unpadded(), None)
+        .with_program(reader(""))
+        .with_declared(MOVER, Box::new(Mover));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    assert_eq!(fake.focused_window(), None);
+    // A second window's pane that waits, as a panel held its keyboard.
+    app.run(&mut fake, "mover.window", Args::new());
+    let opened = other_window(&fake, window).unwrap();
+    let waiting = app.focused(opened).unwrap();
+    app.workspace.begin_waiting_for_keyboard(waiting);
+    let asked = fake.focus_requests().len();
+    app.give_popups_keyboard(&mut fake);
+    assert!(app.workspace.waits_for_keyboard(waiting));
+    assert_eq!(fake.focus_requests().len(), asked);
+}

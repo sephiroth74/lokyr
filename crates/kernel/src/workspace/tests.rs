@@ -3654,6 +3654,109 @@ fn a_command_that_the_user_runs_ends_the_typing_that_a_plugin_s_popup_waits_for(
 }
 
 #[test]
+fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() {
+    let frame = FloatingFrame::centered(0.8, 0.7);
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let active = |workspace: &Workspace| workspace.tab(tab).unwrap().active_pane();
+    // No window had the focus yet: none that the user left, of one told
+    // to have none as it opens either.
+    assert_eq!(workspace.left_window(), None);
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), None);
+    assert!(workspace.set_window_focused(window, true));
+    assert_eq!(workspace.left_window(), None);
+    // A popup that waits as the user types; the user leaves for another
+    // app: it waits on, long past the pause, of no look meanwhile.
+    workspace.typed(a);
+    let typed = Instant::now();
+    let popup = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, typed)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(popup));
+    // A command that the user runs before leaving ends the typing, which
+    // holds nothing from here on.
+    workspace.commanded();
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), Some(window));
+    let long_after = typed + POPUP_PAUSE * 100;
+    assert_eq!(workspace.popups_due(long_after), None);
+    assert_eq!(workspace.popups_ready(long_after), []);
+    assert_eq!(active(&workspace), a);
+    // A session that waits shows no sooner.
+    let session = workspace
+        .new_waiting_session_as(SessionId::new(), "away")
+        .unwrap();
+    workspace.wait_for_session(WaitingSession {
+        session,
+        first_window: true,
+        directory: None,
+    });
+    assert_eq!(workspace.session_ready(long_after), None);
+    // A popup that comes while the user is away waits too, of no key
+    // typed: the user's next keys there may come unseen.
+    let away = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(away));
+    assert_eq!(active(&workspace), a);
+    assert!(workspace.keyboard_held(window, long_after));
+    // A command that the user runs while away, as of a global key, is the
+    // user's ask: what comes of it takes the keyboard; what waited waits
+    // on. The next time that the user leaves, it holds again.
+    workspace.commanded();
+    assert!(!workspace.keyboard_held(window, long_after));
+    assert_eq!(workspace.popups_ready(long_after), []);
+    assert!(workspace.set_window_focused(window, true));
+    workspace.commanded();
+    assert_eq!(workspace.popups_ready(long_after), [popup, away]);
+    workspace.wait_for_keyboard(popup);
+    workspace.wait_for_keyboard(away);
+    assert!(workspace.set_window_focused(window, false));
+    assert!(workspace.keyboard_held(window, long_after));
+    // The settings' window in front is none of the terminals': the user is
+    // away still.
+    let settings = workspace.open_settings_window("Settings");
+    assert!(workspace.set_window_focused(settings, true));
+    assert_eq!(workspace.left_window(), Some(window));
+    assert_eq!(workspace.popups_ready(long_after), []);
+    assert!(workspace.set_window_focused(settings, false));
+    assert_eq!(workspace.left_window(), Some(window));
+    // The user is back: the pause from then, whatever the last key's time.
+    assert!(workspace.set_window_focused(window, true));
+    let back = Instant::now();
+    assert_eq!(workspace.left_window(), None);
+    assert_eq!(workspace.popups_ready(back), []);
+    assert_eq!(workspace.session_ready(back), None);
+    let due = workspace.popups_due(back).unwrap();
+    assert!(due > back && due <= back + POPUP_PAUSE, "{:?}", due - back);
+    assert_eq!(workspace.popups_ready(back + POPUP_PAUSE), [popup, away]);
+    assert!(workspace.session_ready(back + POPUP_PAUSE).is_some());
+    // A command that the user runs once back ends that pause.
+    workspace.wait_for_keyboard(popup);
+    assert!(workspace.set_window_focused(window, false));
+    assert!(workspace.set_window_focused(window, true));
+    assert_eq!(workspace.popups_ready(Instant::now()), []);
+    workspace.commanded();
+    assert_eq!(workspace.popups_ready(Instant::now()), [popup]);
+    // A window whose pane waits for the keyboard, as a plugin opened it,
+    // takes the focus and leaves it: the user left the other one.
+    assert!(workspace.set_window_focused(window, false));
+    let opened = workspace.open_window(pane("sleep 30"));
+    let waiting = workspace.active_pane(opened).unwrap();
+    workspace.begin_waiting_for_keyboard(waiting);
+    assert!(workspace.set_window_focused(opened, true));
+    assert_eq!(workspace.left_window(), None);
+    assert!(workspace.set_window_focused(opened, false));
+    assert_eq!(workspace.left_window(), Some(window));
+    // The window that the user left closes: none is left.
+    assert!(workspace.close_window(window));
+    assert_eq!(workspace.left_window(), None);
+}
+
+#[test]
 fn the_popups_that_wait_as_the_input_hides_look_again_less_and_less_often() {
     let frame = FloatingFrame::centered(0.8, 0.7);
     let mut workspace = Workspace::new();

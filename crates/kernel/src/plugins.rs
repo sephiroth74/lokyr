@@ -5724,12 +5724,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
 /// The window with the focus and its pane with the keyboard, while the
 /// user types into it, or it hides its input, as at a password's prompt,
 /// as [`Workspace::keyboard_held`] tells, of a call of a plugin other than
-/// Lokyr's own; none otherwise, as Lokyr's own act of the user's keys.
+/// Lokyr's own; of no window with the focus, the one that the user left,
+/// as [`Workspace::left_window`] tells. None otherwise, as Lokyr's own act
+/// of the user's keys.
 fn held_keyboard(context: &Context<'_>, state: &State) -> Option<(WindowId, PaneId)> {
     if is_lokyrs_own(state) {
         return None;
     }
-    let window = context.focused?;
+    let window = context.workspace.left_window().or(context.focused)?;
     let pane = context.workspace.active_pane(window)?;
     context
         .workspace

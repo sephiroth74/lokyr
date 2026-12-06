@@ -4746,18 +4746,21 @@ impl<B: Backend> App<B> {
     /// takes the focus, and its tab; the others wait on, and so do those
     /// of a window whose keyboard a panel, a sheet, a selection that the
     /// mouse holds or a composition under way holds, or of the window in
-    /// front so held. A session that a plugin switched to or made as the
-    /// user typed shows then, its first window opening.
+    /// front so held, and all of them while no window of the app's has the
+    /// focus, which none of them brings forward. A session that a plugin
+    /// switched to or made as the user typed shows then, its first window
+    /// opening.
     fn give_popups_keyboard(&mut self, platform: &mut dyn Platform) {
         for pane in self.workspace.popups_ready(Instant::now()) {
             let Some(window) = self.window_of(pane) else {
                 continue;
             };
             let front = platform.focused_window();
-            let held = [Some(window), front]
-                .into_iter()
-                .flatten()
-                .any(|window| self.keyboard_taken(window));
+            let held = front.is_none()
+                || [Some(window), front]
+                    .into_iter()
+                    .flatten()
+                    .any(|window| self.keyboard_taken(window));
             if held {
                 self.workspace.wait_for_keyboard(pane);
                 continue;
@@ -4796,12 +4799,13 @@ impl<B: Backend> App<B> {
     /// The window in front and its pane with the keyboard, and the windows
     /// that show, while a command that `plugin` runs may move the keyboard
     /// that the user types into, as the plugin is not one of Lokyr's own;
-    /// none otherwise.
+    /// of no terminals' window in front, the one that the user left, whose
+    /// keyboard stays where the user left it. None otherwise.
     fn held_keyboard(&self, platform: &dyn Platform, plugin: &str) -> Option<HeldKeyboard> {
         if !self.plugins.is_third_party(plugin) {
             return None;
         }
-        let front = platform.focused_window()?;
+        let front = self.user_window(platform)?;
         let shown = self.windows.get(&front)?.window;
         let pane = self.workspace.active_pane(shown)?;
         self.workspace
@@ -4828,21 +4832,36 @@ impl<B: Backend> App<B> {
         self.leave_focus(platform, Some((held.front, held.windows)));
     }
 
-    /// The window in front and the windows that show, before a window that
-    /// leaves the focus to it opens, as `held` says; none otherwise.
+    /// The terminals' window that the user left, while none of them has
+    /// the focus, as the workspace tells, or else the window with the
+    /// focus.
+    fn user_window(&self, platform: &dyn Platform) -> Option<WindowId> {
+        let left = self.workspace.left_window().and_then(|left| {
+            self.windows
+                .iter()
+                .find(|(_, state)| state.window == left)
+                .map(|(&window, _)| window)
+        });
+        left.or_else(|| platform.focused_window())
+    }
+
+    /// The window in front, or the one that the user left, and the windows
+    /// that show, before a window that leaves the focus to it opens, as
+    /// `held` says; none otherwise.
     fn holding(
         &self,
         platform: &dyn Platform,
         held: bool,
     ) -> Option<(WindowId, BTreeSet<WindowId>)> {
-        let front = platform.focused_window().filter(|_| held)?;
+        let front = self.user_window(platform).filter(|_| held)?;
         Some((front, self.windows.keys().copied().collect()))
     }
 
     /// Gives the focus back to the window in front, of `holding`, if
     /// windows opened since that are none of its windows, each of whose
     /// pane with the keyboard waits for the pause, as a plugin opened them
-    /// while the user typed.
+    /// while the user typed. While no window of the app's has the focus,
+    /// the app behind another, none takes it: the app stays behind.
     fn leave_focus(
         &mut self,
         platform: &mut dyn Platform,
@@ -4869,7 +4888,9 @@ impl<B: Backend> App<B> {
                 self.workspace.begin_waiting_for_keyboard(pane);
             }
         }
-        platform.focus_window(front);
+        if platform.focused_window().is_some() {
+            platform.focus_window(front);
+        }
         self.arm_popup_timer(platform);
     }
 
