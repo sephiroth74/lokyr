@@ -433,12 +433,14 @@ fn two_hosts_of_one_address_are_told_apart_by_what_reaches_them() {
     }
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
-        "installed 1 me@10.0.0.5:22 ProxyJump=bastion-a\n\
+        format!(
+            "installed {INTEGRATION} me@10.0.0.5:22 ProxyJump=bastion-a\n\
          told me@10.0.0.5:22 ProxyJump=bastion-b\n\
-         installed 1 me@10.0.0.5:22 ProxyCommand=#6805331b466a7848\n\
+         installed {INTEGRATION} me@10.0.0.5:22 ProxyCommand=#6805331b466a7848\n\
          told me@10.0.0.5:22 ProxyCommand=#504abeba5c3753ff\n\
-         installed 1 me@10.0.0.5:22 HostKeyAlias=web-1\n\
+         installed {INTEGRATION} me@10.0.0.5:22 HostKeyAlias=web-1\n\
          told me@10.0.0.5:22 HostKeyAlias=web-2\n"
+        )
     );
     // The host that ssh reaches by itself is none of them, nor they it: a
     // line of the address alone, as a host behind a jump was kept before,
@@ -931,7 +933,7 @@ fn a_text_s_rows_are_counted_as_a_terminal_wraps_its_lines() {
 }
 
 #[test]
-fn the_install_s_ssh_has_no_terminal_no_forwarding_nor_the_config_s_command_and_runs_tic() {
+fn the_install_s_ssh_has_no_terminal_no_forwarding_nor_the_config_s_command_and_runs_sh() {
     // A session whatever its own options make of it first, then no
     // terminal, no forwarding nor the config's command, then the session's
     // own, of none of its letters that ask for a terminal or a forward.
@@ -985,41 +987,207 @@ fn the_install_s_ssh_has_no_terminal_no_forwarding_nor_the_config_s_command_and_
             "build"
         ])
     );
-    // The host's `sh` compiles the entry and looks that it is where the
-    // host's programs find it, by the entry's first name, before it tells
-    // that it took it; and tells one that it holds already where it
-    // cannot.
-    assert_eq!(
-        INSTALL_COMMAND,
-        format!(
-            "sh -c 'tic -x - >/dev/null 2>&1 && infocmp {own} >/dev/null 2>&1 && exit 0; \
-             infocmp {own} >/dev/null 2>&1 && exit 10; exit 1'",
-            own = OWN_TERMS[0]
-        )
-    );
-    assert!(!INSTALL_COMMAND.contains('\n'));
-    // The host's exit code tells the end: the entry compiled of 0, held
-    // already of the command's own code, nothing known of a connection
-    // that failed or a signal, any other a host that cannot take it.
-    assert_eq!(Install::of_status(Some(0)), Install::Installed);
-    assert_eq!(Install::of_status(Some(10)), Install::ThereAlready);
-    assert_eq!(
-        Install::of_status(Some(CONNECTION_FAILED)),
-        Install::NoConnection
-    );
-    assert_eq!(Install::of_status(None), Install::NoConnection);
-    assert_eq!(Install::of_status(Some(127)), Install::Failed);
-    assert_eq!(Install::of_status(Some(1)), Install::Failed);
-    // What the file keeps of each, and the command's own exit status.
-    let ends = [
-        (Install::Installed, Some(Kept::Installed(INTEGRATION)), 0),
-        (Install::ThereAlready, Some(Kept::Installed(INTEGRATION)), 0),
-        (Install::Failed, Some(Kept::Failed), 1),
-        (Install::NoConnection, None, 255),
+    // The user's shell on the host runs `sh`, which reads the install's
+    // script.
+    assert_eq!(INSTALL_COMMAND, "sh");
+}
+
+/// The lines of `text`.
+fn lines_of(text: &str) -> Vec<&str> {
+    text.lines().collect()
+}
+
+#[test]
+fn the_install_s_script_carries_the_entry_and_each_shell_s_integration_whole() {
+    let script = install_script();
+    // Each carried whole, in a here-document of its own, which no line of
+    // what any of them carries ends early.
+    let carried = [
+        TERMINFO_SOURCE.to_owned(),
+        host_integration::zsh(),
+        host_integration::bash(),
     ];
-    for (end, kept, status) in ends {
-        assert_eq!((end.kept(), end.status()), (kept, status), "{end:?}");
+    for ((place, end), text) in CARRIED.iter().zip(&carried) {
+        assert!(!script.contains(place), "{place}");
+        assert_eq!(
+            lines_of(&script).iter().filter(|line| *line == end).count(),
+            1,
+            "{end}"
+        );
+        assert!(script.contains(&format!("\n{text}{end}\n")), "{end}");
+        for other in &carried {
+            assert!(!lines_of(other).contains(end), "{end}");
+        }
     }
+    // The entry by its first name, and the lines that load the shells'
+    // files, of the mark that an install looks for.
+    assert!(script.contains("infocmp xterm-lokyr"));
+    assert!(script.contains("lokyr_mark='# lokyr-shell-integration'"));
+    // A script that every `sh` reads, of no command that reads its input.
+    assert!(script.ends_with("\nlokyr_install </dev/null\n"));
+    for shell in ["sh", "dash", "bash"] {
+        let Ok(mut child) = Command::new(shell)
+            .arg("-n")
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        else {
+            eprintln!("no {shell} here");
+            continue;
+        };
+        if let Some(mut input) = child.stdin.take() {
+            input.write_all(script.as_bytes()).unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{shell}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+/// A startup file of `shell` at `file`, of `sourcing`.
+fn startup(shell: Shell, file: &str, sourcing: Sourcing) -> Startup {
+    Startup {
+        shell,
+        file: Some(file.to_owned()),
+        sourcing,
+    }
+}
+
+#[test]
+fn an_install_s_end_is_what_its_script_tells_on_its_output() {
+    // No connection, of ssh's own code or a signal, whatever the output.
+    for status in [Some(CONNECTION_FAILED), None] {
+        let end = Ended::of(
+            status,
+            "lokyr-install entry installed\nlokyr-install done\n",
+        );
+        assert_eq!(end.entry, Install::NoConnection);
+        assert_eq!((end.kept(), end.status(), end.shells), (None, 255, None));
+    }
+    // A script that did not run to its end, as of a host of no `sh` or a
+    // connection cut: a host that cannot take it, whatever it told so far.
+    for output in [
+        "",
+        "sh: not found\n",
+        "lokyr-install entry installed\nlokyr-install files written /h/x\n",
+        "lokyr-install entry installed\nlokyr-install done now\n",
+    ] {
+        let end = Ended::of(Some(127), output);
+        assert_eq!(end.entry, Install::Failed, "{output:?}");
+        assert_eq!(end.shells, None, "{output:?}");
+        assert_eq!((end.kept(), end.status()), (Some(Kept::Failed), 1));
+    }
+    // A whole install, among the lines of a startup file of the host's
+    // that prints, of one that reads as a report past its first word: the
+    // entry, the files and each startup file.
+    let whole = "Welcome\nmotd: entry failed\nlokyr-install entry installed\n\
+        lokyr-install files written /home/me/.local/share/lokyr/shell-integration\n\
+        lokyr-install zsh added /home/me/.zshrc\nlokyr-install bash already /home/me/.bashrc\n\
+        lokyr-install bash added /home/me/my profile\nlokyr-install done\n";
+    let end = Ended::of(Some(0), whole);
+    assert_eq!(end.entry, Install::Installed);
+    assert_eq!(
+        end.shells,
+        Some(Shells {
+            folder: Some("/home/me/.local/share/lokyr/shell-integration".to_owned()),
+            written: true,
+            startups: vec![
+                startup(Shell::Zsh, "/home/me/.zshrc", Sourcing::Added),
+                startup(Shell::Bash, "/home/me/.bashrc", Sourcing::Already),
+                startup(Shell::Bash, "/home/me/my profile", Sourcing::Added),
+            ],
+            absent: Vec::new(),
+        })
+    );
+    assert_eq!(
+        (end.kept(), end.status()),
+        (Some(Kept::Installed(INTEGRATION)), 0)
+    );
+    // A host of neither shell took it whole, as did one of an entry there
+    // already; a shell told absent twice, once.
+    let neither = "lokyr-install entry there\nlokyr-install files written /f\n\
+        lokyr-install zsh absent\nlokyr-install bash absent\nlokyr-install zsh absent\n\
+        lokyr-install done\n";
+    let end = Ended::of(Some(0), neither);
+    assert_eq!(end.entry, Install::ThereAlready);
+    assert_eq!(
+        end.shells.as_ref().map(|shells| shells.absent.clone()),
+        Some(vec![Shell::Zsh, Shell::Bash])
+    );
+    assert_eq!(
+        (end.kept(), end.status()),
+        (Some(Kept::Installed(INTEGRATION)), 0)
+    );
+    // A startup file that could not be written, or files that could not:
+    // a host of the entry alone, which the next install tries again, of a
+    // status that tells it.
+    for told in [
+        "lokyr-install files written /f\nlokyr-install zsh added /z\nlokyr-install bash unwritable /b\n",
+        "lokyr-install files written /f\nlokyr-install zsh unwritable\n",
+        "lokyr-install files failed /f\n",
+        "lokyr-install files failed\n",
+        "",
+    ] {
+        let output = format!("lokyr-install entry installed\n{told}lokyr-install done\n");
+        let end = Ended::of(Some(0), &output);
+        assert_eq!(end.entry, Install::Installed, "{told:?}");
+        assert!(!end.shells_whole(), "{told:?}");
+        assert_eq!(
+            (end.kept(), end.status()),
+            (Some(Kept::Installed(ENTRY_ALONE)), 1),
+            "{told:?}"
+        );
+    }
+    // No entry: a host that cannot take it, whatever the shells took.
+    let failed = "lokyr-install entry failed\nlokyr-install files written /f\n\
+        lokyr-install bash added /b\nlokyr-install done\n";
+    let end = Ended::of(Some(0), failed);
+    assert_eq!(end.entry, Install::Failed);
+    assert!(end.shells_whole());
+    assert_eq!((end.kept(), end.status()), (Some(Kept::Failed), 1));
+    // What it reads of the lines: the first entry and the first files told,
+    // a shell's line after the files' alone, no shell that it does not
+    // know, a path within its bound, and its startup files within theirs.
+    let long = "x".repeat(MOST_PATH + 1);
+    let mut odd = format!(
+        "lokyr-install bash added /early\nlokyr-install entry there\nlokyr-install entry failed\n\
+         lokyr-install files written /f\nlokyr-install files failed /g\nlokyr-install fish added /c\n\
+         lokyr-install zsh added {long}\n"
+    );
+    for at in 0..MOST_STARTUPS {
+        odd.push_str(&format!("lokyr-install bash added /{at}\n"));
+    }
+    odd.push_str("lokyr-install done\n");
+    let end = Ended::of(Some(0), &odd);
+    assert_eq!(end.entry, Install::ThereAlready);
+    let shells = end.shells.unwrap();
+    assert_eq!(shells.folder.as_deref(), Some("/f"));
+    assert!(shells.written);
+    assert_eq!(shells.startups.len(), MOST_STARTUPS);
+    assert_eq!(
+        shells.startups[0],
+        Startup {
+            shell: Shell::Zsh,
+            file: None,
+            sourcing: Sourcing::Added
+        }
+    );
+    assert_eq!(
+        shells.startups[1..],
+        (0..MOST_STARTUPS - 1)
+            .map(|at| startup(Shell::Bash, &format!("/{at}"), Sourcing::Added))
+            .collect::<Vec<_>>()
+    );
+    // A host that the file keeps as up to date: nothing new, of no failure.
+    assert_eq!(
+        (Ended::UP_TO_DATE.kept(), Ended::UP_TO_DATE.status()),
+        (None, 0)
+    );
+    assert!(Install::UpToDate.holds_entry() && Install::ThereAlready.holds_entry());
+    assert!(!Install::Failed.holds_entry() && !Install::NoConnection.holds_entry());
 }
 
 #[test]
@@ -1033,8 +1201,13 @@ fn a_host_is_up_to_date_of_this_build_s_number_or_more() {
     }
 }
 
-/// The digest of the entry that [`INTEGRATION`] numbers.
-const ENTRY_DIGEST: u64 = 0x38ba_6502_0f20_ec3c;
+/// The digests of the entry and of zsh's and bash's integration on a host
+/// that [`INTEGRATION`] numbers.
+const DIGESTS: [u64; 3] = [
+    0x38ba_6502_0f20_ec3c,
+    0xe14b_2bd3_ced0_d802,
+    0x222b_3519_7009_14ef,
+];
 
 /// FNV-1a of `bytes`, 64 bits.
 fn digest(bytes: &[u8]) -> u64 {
@@ -1045,18 +1218,27 @@ fn digest(bytes: &[u8]) -> u64 {
 
 #[test]
 fn the_integration_s_number_goes_with_what_an_install_puts_on_a_host() {
-    // The entry without its comments, which a host does not read. A change
-    // of it is one for the hosts to take: raise `INTEGRATION`, then write
-    // the new digest here.
-    let entry: String = TERMINFO_SOURCE
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .flat_map(|line| [line, "\n"])
-        .collect();
+    // The entry and the shells' integration on a host, without their
+    // comments, which change nothing that a host does. A change of one of
+    // them is one for the hosts to take: raise `INTEGRATION`, then write
+    // the new digests here.
+    let without_comments = |text: &str| -> String {
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .flat_map(|line| [line, "\n"])
+            .collect()
+    };
+    let digests = [
+        TERMINFO_SOURCE.to_owned(),
+        host_integration::zsh(),
+        host_integration::bash(),
+    ]
+    .map(|text| digest(without_comments(&text).as_bytes()));
     assert_eq!(
-        (INTEGRATION, digest(entry.as_bytes())),
-        (1, ENTRY_DIGEST),
-        "the entry changed: raise INTEGRATION, and write its digest in this test"
+        (INTEGRATION, digests),
+        (2, DIGESTS),
+        "what an install puts on a host changed: raise INTEGRATION, and write its digests in \
+         this test"
     );
 }
 
@@ -1268,15 +1450,11 @@ fn an_install_asks_nothing_of_a_host_that_the_file_keeps_as_up_to_date() {
         remember(&hosts, key, Kept::Installed(number)).unwrap();
         assert_eq!(
             install(&ssh, &session, key, Some(&hosts)),
-            Install::UpToDate
+            Ended::UP_TO_DATE
         );
         assert_eq!(runs(), 0);
         assert_eq!(kept(&hosts, key), Some(Kept::Installed(number)));
     }
-    assert_eq!(
-        (Install::UpToDate.kept(), Install::UpToDate.status()),
-        (None, 0)
-    );
     // An older one, a host that failed, one that was told of, another
     // host's line, no file: the install's ssh runs, once each, which here
     // does not connect, and nothing changes of what the file kept.
@@ -1284,7 +1462,7 @@ fn an_install_asks_nothing_of_a_host_that_the_file_keeps_as_up_to_date() {
     for older in [Kept::Installed(INTEGRATION - 1), Kept::Failed, Kept::Told] {
         remember(&hosts, key, older).unwrap();
         assert_eq!(
-            install(&ssh, &session, key, Some(&hosts)),
+            install(&ssh, &session, key, Some(&hosts)).entry,
             Install::NoConnection
         );
         ran_so_far += 1;
@@ -1292,10 +1470,13 @@ fn an_install_asks_nothing_of_a_host_that_the_file_keeps_as_up_to_date() {
         assert_eq!(kept(&hosts, key), Some(older));
     }
     assert_eq!(
-        install(&ssh, &session, "me@other:22", Some(&hosts)),
+        install(&ssh, &session, "me@other:22", Some(&hosts)).entry,
         Install::NoConnection
     );
-    assert_eq!(install(&ssh, &session, key, None), Install::NoConnection);
+    assert_eq!(
+        install(&ssh, &session, key, None).entry,
+        Install::NoConnection
+    );
     assert_eq!(runs(), ran_so_far + 2);
     // Each of the install's own arguments around the session's, of no
     // terminal, no forwarding and no command of the config's.
@@ -1307,8 +1488,52 @@ fn an_install_asks_nothing_of_a_host_that_the_file_keeps_as_up_to_date() {
     );
     // An ssh that is not there is no connection either.
     assert_eq!(
-        install(&folder.join("none"), &session, "me@other:22", Some(&hosts)),
+        install(&folder.join("none"), &session, "me@other:22", Some(&hosts)).entry,
         Install::NoConnection
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_install_ends_of_a_host_that_tells_more_than_its_report() {
+    let folder = folder("noisy");
+    let hosts = folder.join("hosts");
+    // An ssh of the test's that takes the script, tells a whole install,
+    // then text without end, as a startup file of the host's might print.
+    let ssh = folder.join("ssh");
+    let body = "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\ncat > /dev/null\nprintf 'lokyr-install \
+                entry installed\\nlokyr-install files written /h/lokyr\\nlokyr-install done\\n'\n\
+                yes x\nexit 0\n";
+    std::fs::write(&ssh, body).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = std::time::Instant::now();
+    while let Err(error) = Command::new(&ssh).arg("ready").status() {
+        assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // The install ends, of the report that came first; an install that
+    // read on, or waited for its ssh, which waits to write the rest, would
+    // never end, told here after a deadline far past a run's.
+    let (sender, ended) = std::sync::mpsc::channel();
+    let (ran_ssh, ran_hosts) = (ssh.clone(), hosts.clone());
+    std::thread::spawn(move || {
+        let session = args("me@noisy");
+        let _ = sender.send(install(&ran_ssh, &session, "me@noisy:22", Some(&ran_hosts)));
+    });
+    let end = ended
+        .recv_timeout(std::time::Duration::from_secs(120))
+        .expect("the install never ended");
+    assert_eq!(end.entry, Install::Installed);
+    assert!(end.shells_whole());
+    assert_eq!(
+        kept(&hosts, "me@noisy:22"),
+        Some(Kept::Installed(INTEGRATION))
     );
     std::fs::remove_dir_all(folder).unwrap();
 }

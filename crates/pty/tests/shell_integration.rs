@@ -753,3 +753,234 @@ fn fish_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
     let text = shell.through("users-function new");
     assert!(!text.contains("lokyr-asked"), "{text:?}");
 }
+
+/// The line of a host's startup file that loads its integration's `file`,
+/// as an install adds it, of bash or zsh.
+fn host_line(file: &str) -> String {
+    let named = format!("\"$HOME\"'/.local/share/lokyr/shell-integration/{file}'");
+    let guard = if file.ends_with(".bash") {
+        "[ -n \"${BASH_VERSION-}\" ] && "
+    } else {
+        ""
+    };
+    format!("{guard}[ -r {named} ] && . {named} # lokyr-shell-integration\n")
+}
+
+/// A home of the test's as a host's that an install took, of `rc`, the
+/// shell's startup file, its own lines `own` before the line that loads
+/// the integration, which comes `times` times.
+fn host_home(test: &str, rc: &str, own: &str, times: usize) -> PathBuf {
+    let file = if rc == ".zshrc" {
+        "lokyr.zsh"
+    } else {
+        "lokyr.bash"
+    };
+    let text = format!("{own}{}", host_line(file).repeat(times));
+    let (zsh, bash) = (
+        lokyr_pty::host_integration::zsh(),
+        lokyr_pty::host_integration::bash(),
+    );
+    home(
+        test,
+        &[
+            (rc, &text),
+            (".local/share/lokyr/shell-integration/lokyr.zsh", &zsh),
+            (".local/share/lokyr/shell-integration/lokyr.bash", &bash),
+        ],
+    )
+}
+
+/// The shell at `path`, of no integration of the app's, of `term`, in
+/// `home`.
+fn on_host(path: &Path, home: &Path, term: &str) -> Shell {
+    let options = Options::new(Program::command(path, Vec::<String>::new()), term);
+    Shell::of_options(options, home)
+}
+
+/// A host's integration in an interactive `shell` whose prompt is
+/// `prompt`: the marks of each command and prompt, once, and the folder of
+/// the host's name.
+fn marks_once_on_a_host(shell: &mut Shell, prompt: &str, home: &Path) {
+    shell.until(prompt);
+    shell.run("true; false");
+    let text = shell.through(&format!("{prompt}\x1b]133;B"));
+    marks_in_order(&text, 1, &url_path(home));
+    assert_eq!(text.matches("\x1b]133;A").count(), 1, "{text:?}");
+    assert_eq!(text.matches("\x1b]133;C").count(), 1, "{text:?}");
+    shell.run("cd 'a b'");
+    let folder = url_path(&home.join("a b"));
+    shell.until(&format!("\x1b]7;file://{}{folder}\x07", host()));
+}
+
+#[test]
+fn zsh_on_a_host_marks_its_commands_once_of_its_rc_s_line() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        eprintln!("no zsh here");
+        return;
+    };
+    // The line twice, as of a file that loads another that holds it too.
+    let home = host_home("zsh-host", ".zshrc", "PS1='host> '\n", 2);
+    let mut shell = on_host(&zsh, &home, "xterm-256color");
+    marks_once_on_a_host(&mut shell, "host> ", &home);
+    // The prompt's hooks once, and no ssh of the app's.
+    shell.run("print -r -- hooks=${(j:,:)precmd_functions} ssh=${+functions[ssh]}");
+    shell.until("hooks=_lokyr_precmd ssh=0");
+}
+
+#[test]
+fn bash_on_a_host_marks_its_commands_once_of_its_rc_s_line() {
+    let Some(bash) = modern_bash() else {
+        eprintln!("no bash of 4 or later here");
+        return;
+    };
+    let home = host_home("bash-host", ".bashrc", "PS1='host> '\n", 2);
+    let mut shell = on_host(&bash, &home, "xterm-256color");
+    marks_once_on_a_host(&mut shell, "host> ", &home);
+    shell.run("echo \"commands=${PROMPT_COMMAND//$'\\n'/,}\"; type -t ssh || echo no-ssh");
+    shell.until("commands=_lokyr_prompt_start,,_lokyr_prompt_end");
+    shell.until("no-ssh");
+}
+
+#[test]
+fn a_host_s_integration_marks_nothing_in_a_terminal_that_tells_none() {
+    for (paths, rc) in [
+        (
+            &["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"][..],
+            ".zshrc",
+        ),
+        (
+            &["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"],
+            ".bashrc",
+        ),
+    ] {
+        let Some(path) = found(paths) else {
+            eprintln!("no shell of {rc} here");
+            continue;
+        };
+        for term in ["dumb", "linux"] {
+            let home = host_home(&format!("host-{term}{rc}"), rc, "PS1='plain> '\n", 1);
+            let mut shell = on_host(&path, &home, term);
+            shell.until("plain> ");
+            shell.run("echo \"integration=${_lokyr_integration-none}\"");
+            let text = shell.through("plain> ");
+            assert!(text.contains("integration=none"), "{rc} {term}: {text:?}");
+            assert!(!text.contains("\x1b]133;"), "{rc} {term}: {text:?}");
+            assert!(!text.contains("\x1b]7;"), "{rc} {term}: {text:?}");
+        }
+    }
+}
+
+#[test]
+fn a_host_s_integration_loads_nothing_in_a_shell_that_is_not_interactive() {
+    // A remote command's shell, as scp's and rsync's, which bash's
+    // `.bashrc` may load all the same: of a terminal's TERM, nothing of
+    // the integration, nor anything printed past the command's own.
+    for (paths, rc, login) in [
+        (
+            &["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"][..],
+            ".zshrc",
+            false,
+        ),
+        (
+            &["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"],
+            ".bashrc",
+            false,
+        ),
+        (
+            &["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"],
+            ".bash_profile",
+            true,
+        ),
+    ] {
+        let Some(path) = found(paths) else {
+            eprintln!("no shell of {rc} here");
+            continue;
+        };
+        let home = host_home(&format!("host-command{rc}"), rc, "", 1);
+        let mut command = std::process::Command::new(&path);
+        if login {
+            command.arg("-l");
+        }
+        let output = command
+            .args([
+                "-c",
+                &format!(
+                    ". \"$HOME/{rc}\"; true; false; echo \"integration=${{_lokyr_integration-none}}\""
+                ),
+            ])
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("TERM", "xterm-256color")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "integration=none\n",
+            "{rc}"
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stderr), "", "{rc}");
+    }
+}
+
+#[test]
+fn the_app_s_own_integration_loads_on_a_mac_that_is_its_own_host() {
+    // A Mac where an install over ssh to itself left its lines: the app's
+    // panes load the app's integration, whose ssh asks the app, the host's
+    // stepping aside, and each prompt is marked once.
+    for (paths, rc) in [
+        (
+            &["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"][..],
+            ".zshrc",
+        ),
+        (
+            &[
+                "/opt/homebrew/bin/bash",
+                "/usr/local/bin/bash",
+                "/usr/bin/bash",
+                "/bin/bash",
+            ],
+            ".bashrc",
+        ),
+    ] {
+        let Some(path) = found(paths).filter(|path| rc == ".zshrc" || modern(path)) else {
+            eprintln!("no shell of {rc} here");
+            continue;
+        };
+        let file = if rc == ".zshrc" {
+            "lokyr.zsh"
+        } else {
+            "lokyr.bash"
+        };
+        let text = format!("PS1='own> '\n{}", host_line(file));
+        let (zsh, bash) = (
+            lokyr_pty::host_integration::zsh(),
+            lokyr_pty::host_integration::bash(),
+        );
+        let Some(home) = ssh_home(
+            &format!("own-host{rc}"),
+            &[
+                (rc, &text),
+                (".local/share/lokyr/shell-integration/lokyr.zsh", &zsh),
+                (".local/share/lokyr/shell-integration/lokyr.bash", &bash),
+            ],
+        ) else {
+            eprintln!("no tic here");
+            return;
+        };
+        let mut shell = Shell::of_ssh(&path, &home);
+        marks_once_on_a_host(&mut shell, "own> ", &home);
+        shell.run("ssh old");
+        shell.until("lokyr-asked:+ssh-term -- old");
+        shell.through("ssh-ran:TERM=xterm-256color:[old]");
+    }
+}
+
+/// Whether the bash at `path` is of 4 or later.
+fn modern(path: &Path) -> bool {
+    std::process::Command::new(path)
+        .args(["-c", "((BASH_VERSINFO[0] >= 4))"])
+        .status()
+        .is_ok_and(|status| status.success())
+}

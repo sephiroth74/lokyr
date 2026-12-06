@@ -426,32 +426,42 @@ tools-temporary-detail = Lokyr runs from its disk image, or from a copy that mac
 tools-failed-message = The command line tools could not be installed
 tools-failed-detail = { $value }
 
-# The lines of the install of Lokyr's terminfo entry on the host of an ssh
+# The lines of the install of Lokyr's integration on the host of an ssh
 # session, `lokyr +ssh-install`, which the menus' item runs in a floating
 # pane: what it asks before anything runs, over the command and its
-# folder; the host that it found; how the install ended; what comes next;
-# and why it runs nothing.
+# folder; the host that it found; how the install ended, of the terminfo
+# entry, of the shell integration's files and of each shell's startup
+# files; what comes next; and why it runs nothing.
 ssh-install-ask = Install Lokyr's integration on the host of this ssh session?
-ssh-install-ask-detail = It puts Lokyr's terminfo entry there, so that the programs on the host know what the terminal does. Lokyr runs this command: once for the host's name, then to connect and install, with no terminal and nothing forwarded. ssh may ask what it asks at a login.
+ssh-install-ask-detail = It puts Lokyr's terminfo entry there, so that the programs on the host know what the terminal does, and the shell integration of zsh and bash, which a line in each shell's startup files loads, so that your commands there get their marks. Lokyr runs this command: once for the host's name, then to connect and install, with no terminal and nothing forwarded. ssh may ask what it asks at a login.
 ssh-install-ask-folder = in { $folder }
 ssh-install-ask-keys = Nothing runs until you press Return. Esc cancels.
-ssh-install-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the entry.
-ssh-install-no-room = The command does not fit in a window of { $columns } columns and { $rows } rows, so it cannot show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the entry.
+ssh-install-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the integration.
+ssh-install-no-room = The command does not fit in a window of { $columns } columns and { $rows } rows, so it cannot show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the integration.
 ssh-install-no-terminal = lokyr: +ssh-install --ask asks in a terminal, and its output is none, or one that tells no size: nothing ran
 ssh-install-title = Install Lokyr Integration on Host
 ssh-install-no-program = lokyr: { $program } is not a program's file
 ssh-install-no-session = lokyr: these are not the arguments of an ssh session to a host
-ssh-install-installing = Installing Lokyr's terminfo entry on { $host }
-ssh-install-up-to-date = Nothing to do: Lokyr remembers that { $host } holds the entry.
+ssh-install-installing = Installing Lokyr's integration on { $host }
+ssh-install-up-to-date = Nothing to do: Lokyr remembers that { $host } holds its integration.
 ssh-install-again = To install it again, remove the host's line from { $path }
 ssh-install-installed = Installed: { $host } holds the entry of xterm-lokyr.
 ssh-install-there-already = { $host } cannot compile the entry and holds one already, kept as it is.
-ssh-install-failed = Not installed: { $host } cannot take the entry, of no tic or no folder of yours to write it in.
+ssh-install-failed = The terminfo entry is not installed: { $host } cannot take it, as it has no tic or no folder of yours to write it in.
+ssh-install-not-run = Not installed: the install did not run to its end on { $host }.
 ssh-install-no-connection = Not installed: ssh did not connect to { $host }.
 ssh-install-from-shell = If this session's ssh connects from its own shell, run lokyr +ssh-install -- there, with the arguments that you give ssh: it connects with that shell's environment, such as an agent that the shell's startup files set.
+ssh-install-files-failed = Lokyr's shell integration is not installed: { $folder } can't be written on the host.
+ssh-install-files-unnamed = Lokyr's shell integration is not installed: the name of its folder on the host has a line break.
+ssh-install-shell-added = { $shell } loads Lokyr's shell integration: a line that loads it was added to { $file }.
+ssh-install-shell-already = { $shell } loads Lokyr's shell integration: { $file } has its line already.
+ssh-install-shell-unwritable = { $file } can't be written, so { $shell } doesn't load Lokyr's shell integration from it. Make it writable, then install again.
+ssh-install-shell-unnamed = A startup file of { $shell } has a line break in its name, so { $shell } doesn't load Lokyr's shell integration from it.
+ssh-install-no-shell = Neither zsh nor bash is on the host, so no shell there loads Lokyr's shell integration.
 ssh-install-next = The next sessions to this host get TERM={ $term }. In a session that is open, run:
 ssh-install-next-ignored = ssh-hosts-ignored names this host, so its next sessions keep TERM={ $term }. To use the entry in a session, run there:
 ssh-install-next-term = The next sessions to this host keep TERM={ $term }, as term under [terminal] is not "xterm-lokyr". To use the entry in a session, run there:
+ssh-install-shells-open = Commands in the next sessions to this host get their marks. In a session that is open, start its shell again:
 ssh-install-close = Press a key to close.
 # The line that the shells' ssh tells before a session to a host that lacks
 # the entry, once a host.

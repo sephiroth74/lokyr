@@ -1,20 +1,24 @@
-//! The terminal's entry installed over a real ssh, on a host of the test's
-//! own: an `sshd` that `ssh` starts as its proxy command, of no port, its
-//! keys and its files in a folder of the test's, each of its connections
-//! counted. On Linux alone, where the host's session runs nothing of the
-//! developer's own, and where an `sshd` is found.
+//! The terminal's entry and the shells' integration installed over a real
+//! ssh, on a host of the test's own: an `sshd` that `ssh` starts as its
+//! proxy command, of no port, its keys, its files and its sessions' home in
+//! a folder of the test's, each of its connections counted. On Linux
+//! alone, where the host's session runs nothing of the developer's own,
+//! and where an `sshd` is found.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lokyr_kernel::config::TerminalConfig;
-use lokyr_kernel::ssh::{self, INTEGRATION, Install, Kept};
+use lokyr_kernel::ssh::{self, ENTRY_ALONE, Ended, INTEGRATION, Install, Kept, Shell, Sourcing};
 
 /// The terminal's own `TERM`.
 const OWN: &str = "xterm-lokyr";
 
 /// The places where an `sshd` is.
 const SSHD: [&str; 3] = ["/usr/sbin/sshd", "/usr/local/sbin/sshd", "/usr/bin/sshd"];
+
+/// The programs that write the shells' files on a host.
+const WRITERS: [&str; 4] = ["cat", "mkdir", "mv", "rm"];
 
 /// What `command` wrote to its output, of a command that ran and
 /// succeeded.
@@ -88,11 +92,22 @@ impl Host {
         if uid == "0" {
             let _ = std::fs::create_dir_all("/run/sshd");
         }
-        // The programs of a host of no `tic`: a shell, and `infocmp`.
+        // The programs of a host of no `tic`: a shell, `infocmp`, and those
+        // that write the shells' files.
         let programs = host.folder.join("programs");
         std::fs::create_dir(&programs).unwrap();
+        std::fs::create_dir(host.home()).unwrap();
         std::os::unix::fs::symlink("/bin/sh", programs.join("sh")).unwrap();
         std::os::unix::fs::symlink(infocmp, programs.join("infocmp")).unwrap();
+        for program in WRITERS {
+            let Some(path) =
+                output(Command::new("sh").args(["-c", &format!("command -v {program}")]))
+            else {
+                eprintln!("no {program} here");
+                return None;
+            };
+            std::os::unix::fs::symlink(path, programs.join(program)).unwrap();
+        }
         host.takes_entries(true);
         let folder = host.folder.display();
         // The host's server, each of its connections told in a file.
@@ -151,14 +166,13 @@ impl Host {
         let lying = self.folder.join("lying");
         if !lying.exists() {
             std::fs::create_dir(&lying).unwrap();
-            for program in ["sh", "infocmp"] {
+            for program in ["sh", "infocmp"].into_iter().chain(WRITERS) {
                 let real = std::fs::read_link(self.folder.join("programs").join(program)).unwrap();
                 std::os::unix::fs::symlink(real, lying.join(program)).unwrap();
             }
             let tic = lying.join("tic");
             std::fs::write(&tic, "#!/bin/sh\ncat >/dev/null\nexit 0\n").unwrap();
             std::fs::set_permissions(&tic, std::fs::Permissions::from_mode(0o755)).unwrap();
-            std::os::unix::fs::symlink("/bin/cat", lying.join("cat")).unwrap();
         }
         self.serves(&format!(" PATH={}", lying.display()));
     }
@@ -176,9 +190,10 @@ impl Host {
              PasswordAuthentication no\n\
              KbdInteractiveAuthentication no\n\
              PermitRootLogin yes\n\
-             SetEnv TERMINFO={terminfo}{path}\n\
+             SetEnv TERMINFO={terminfo} HOME={home}{path}\n\
              LogLevel ERROR\n",
             terminfo = self.entries().display(),
+            home = self.home().display(),
         );
         std::fs::write(self.folder.join("sshd_config"), config).unwrap();
     }
@@ -200,6 +215,16 @@ impl Host {
     /// The folder where the host keeps the entries that it takes.
     fn entries(&self) -> PathBuf {
         self.folder.join("terminfo")
+    }
+
+    /// The home of the host's sessions, as the server sets it.
+    fn home(&self) -> PathBuf {
+        self.folder.join("home")
+    }
+
+    /// The text of the file `name` of the host's home, empty of none.
+    fn home_text(&self, name: &str) -> String {
+        std::fs::read_to_string(self.home().join(name)).unwrap_or_default()
     }
 
     /// The file of the hosts that the test remembers.
@@ -235,8 +260,15 @@ impl Host {
     }
 
     /// Installs the entry on the host of the session of `args`, which the
-    /// test's file remembers by the key of ssh's config of them.
+    /// test's file remembers by the key of ssh's config of them: how it
+    /// ended of the entry.
     fn install(&self, args: &[String]) -> Install {
+        self.installed(args).entry
+    }
+
+    /// Installs the integration on the host of the session of `args`: how
+    /// it ended.
+    fn installed(&self, args: &[String]) -> Ended {
         let ssh = Path::new(ssh::SSH);
         let key = ssh::target(ssh, args).unwrap().key();
         ssh::install(ssh, args, &key, Some(&self.hosts()))
@@ -246,6 +278,54 @@ impl Host {
     fn connections(&self) -> usize {
         std::fs::read_to_string(self.folder.join("connections"))
             .map_or(0, |told| told.lines().count())
+    }
+
+    /// What a session to the host of a terminal of `term` writes, as its
+    /// shell takes `typed`: read until the shell tells that it ran it all,
+    /// of the line `echo typed-$((6 * 7))`, which its echo does not show as
+    /// it tells it, then the shell left.
+    fn terminal_session(&self, term: &str, typed: &str) -> String {
+        use std::io::{Read, Write};
+        let mut child = Command::new("ssh")
+            .arg("-tt")
+            .args(self.args("host"))
+            .env("TERM", term)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut reader = child.stdout.take().unwrap();
+        let (sender, chunks) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buffer = [0; 4096];
+            while let Ok(n @ 1..) = reader.read(&mut buffer) {
+                if sender.send(buffer[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        input
+            .write_all(format!("{typed}\necho typed-$((6 * 7))\n").as_bytes())
+            .unwrap();
+        let mut text = String::new();
+        while !text.contains("typed-42") {
+            match chunks.recv_timeout(std::time::Duration::from_secs(20)) {
+                Ok(chunk) => text.push_str(&String::from_utf8_lossy(&chunk)),
+                Err(_) => panic!("the session never ran it all: {text:?}"),
+            }
+        }
+        input.write_all(b"exit\n").unwrap();
+        drop(input);
+        child.wait().unwrap();
+        text
+    }
+
+    /// The login shell of the host's sessions, by its name.
+    fn login_shell(&self) -> String {
+        let shell = self.session("echo \"$SHELL\"").unwrap_or_default();
+        shell.rsplit('/').next().unwrap_or_default().to_owned()
     }
 
     /// Whether the host's programs know the terminal, by both its names.
@@ -353,8 +433,9 @@ fn a_host_of_no_tic_fails_unless_it_holds_the_entry_already() {
     // no failure.
     host.takes_entries(false);
     std::fs::remove_file(host.hosts()).unwrap();
-    assert_eq!(host.install(&args), Install::ThereAlready);
-    assert_eq!(Install::ThereAlready.status(), 0);
+    let end = host.installed(&args);
+    assert_eq!(end.entry, Install::ThereAlready);
+    assert_eq!(end.status(), 0);
     assert_eq!(
         ssh::hosts(&host.hosts()),
         [(Kept::Installed(INTEGRATION), host.key())]
@@ -369,8 +450,8 @@ fn a_connection_that_fails_and_a_host_that_does_not_resolve_are_not_remembered()
     };
     // No connection: told so, of ssh's own status, and nothing remembered
     // of a host that may take the entry the next time.
-    assert_eq!(host.install(&host.args("down")), Install::NoConnection);
-    assert_eq!(Install::NoConnection.status(), 255);
+    let end = host.installed(&host.args("down"));
+    assert_eq!((end.entry, end.status()), (Install::NoConnection, 255));
     assert!(ssh::hosts(&host.hosts()).is_empty());
     // Its session goes of the fallback, the host one to tell of.
     let down = ssh::target(Path::new(ssh::SSH), &host.args("down"))
@@ -449,4 +530,163 @@ fn an_install_is_a_session_of_its_own_whatever_the_session_s_options() {
         assert_eq!(host.connections(), before + 1, "{options:?}");
         assert!(host.knows_the_terminal(), "{options:?}");
     }
+}
+
+#[test]
+fn an_install_puts_the_shells_integration_on_the_host_which_its_sessions_load() {
+    let Some(host) = Host::of("shells") else {
+        return;
+    };
+    if host.login_shell() != "bash" {
+        eprintln!("a host of bash's sessions alone");
+        return;
+    }
+    let args = host.args("host");
+    // One connection: the entry, the shells' files, and a line in bash's
+    // `.bashrc` and in its login file, one of its own of a home of none;
+    // zsh's of a machine that has it.
+    let before = host.connections();
+    let end = host.installed(&args);
+    assert_eq!(host.connections(), before + 1);
+    assert_eq!(end.entry, Install::Installed);
+    let shells = end.shells.clone().unwrap();
+    let home = host.home();
+    assert_eq!(
+        shells.folder,
+        Some(
+            home.join(".local/share/lokyr/shell-integration")
+                .display()
+                .to_string()
+        )
+    );
+    assert!(shells.written);
+    let bash: Vec<_> = shells
+        .startups
+        .iter()
+        .filter(|startup| startup.shell == Shell::Bash)
+        .map(|startup| (startup.file.clone().unwrap(), startup.sourcing))
+        .collect();
+    assert_eq!(
+        bash,
+        [
+            (home.join(".bashrc").display().to_string(), Sourcing::Added),
+            (
+                home.join(".bash_profile").display().to_string(),
+                Sourcing::Added
+            ),
+        ]
+    );
+    assert!(
+        host.home_text(".bashrc")
+            .ends_with("# lokyr-shell-integration\n")
+    );
+    assert_eq!(end.status(), 0);
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(INTEGRATION), host.key())]
+    );
+    // A session of a terminal: its shell marks each prompt and command,
+    // and tells its folder of the host's name.
+    let name = host.session("uname -n").unwrap();
+    let text = host.terminal_session("xterm-256color", "cd /tmp\nfalse");
+    for mark in [
+        "\x1b]133;A".to_owned(),
+        "\x1b]133;B".to_owned(),
+        "\x1b]133;C".to_owned(),
+        "\x1b]133;D;1".to_owned(),
+        format!("\x1b]7;file://{name}/tmp\x07"),
+    ] {
+        assert!(text.contains(&mark), "{mark:?} in {text:?}");
+    }
+    // A remote command of a terminal, of a shell that is no interactive
+    // one, though bash reads `.bashrc` for it: nothing of the integration.
+    let command = Command::new("ssh")
+        .arg("-tt")
+        .args(&args)
+        .arg("echo \"integration=${_lokyr_integration-none}\"")
+        .env("TERM", "xterm-256color")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&command.stdout);
+    assert!(text.contains("integration=none"), "{text:?}");
+    assert!(!text.contains("\x1b]"), "{text:?}");
+    // Of a terminal that tells no marks, none.
+    let text = host.terminal_session("dumb", "cd /tmp\nfalse");
+    assert!(
+        !text.contains("\x1b]133;") && !text.contains("\x1b]7;"),
+        "{text:?}"
+    );
+    // Up to date: no connection. Of a host that the file forgot, the
+    // install runs again, each line there already, none added.
+    let before = host.connections();
+    assert_eq!(host.installed(&args), Ended::UP_TO_DATE);
+    assert_eq!(host.connections(), before);
+    std::fs::remove_file(host.hosts()).unwrap();
+    let again = host.installed(&args);
+    assert_eq!(host.connections(), before + 1);
+    assert!(
+        again
+            .shells
+            .unwrap()
+            .startups
+            .iter()
+            .all(|startup| startup.sourcing == Sourcing::Already)
+    );
+    assert_eq!(
+        host.home_text(".bash_profile")
+            .matches("# lokyr-shell-integration")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_startup_file_that_the_host_cannot_write_leaves_it_to_install_again() {
+    let Some(host) = Host::of("unwritable") else {
+        return;
+    };
+    if host.login_shell() != "bash" {
+        eprintln!("a host of bash's sessions alone");
+        return;
+    }
+    let args = host.args("host");
+    // A `.bashrc` that is a folder: told, the rest installed, the host
+    // kept of the entry alone.
+    std::fs::create_dir(host.home().join(".bashrc")).unwrap();
+    let end = host.installed(&args);
+    assert_eq!(end.entry, Install::Installed);
+    let unwritable = end
+        .shells
+        .as_ref()
+        .unwrap()
+        .startups
+        .iter()
+        .find(|startup| startup.sourcing == Sourcing::Unwritable)
+        .map(|startup| startup.file.clone());
+    assert_eq!(
+        unwritable,
+        Some(Some(host.home().join(".bashrc").display().to_string()))
+    );
+    assert_eq!(end.status(), 1);
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(ENTRY_ALONE), host.key())]
+    );
+    assert!(
+        host.home_text(".bash_profile")
+            .contains("# lokyr-shell-integration")
+    );
+    // The next install connects again, and once the file can be written,
+    // the host takes it whole.
+    std::fs::remove_dir(host.home().join(".bashrc")).unwrap();
+    let before = host.connections();
+    let end = host.installed(&args);
+    assert_eq!(host.connections(), before + 1);
+    assert_eq!(end.status(), 0);
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(INTEGRATION), host.key())]
+    );
 }

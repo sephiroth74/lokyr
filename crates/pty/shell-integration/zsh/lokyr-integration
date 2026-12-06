@@ -59,6 +59,7 @@ _lokyr_preexec() {
     _lokyr_running=1
 }
 
+# {{ The app's own panes alone, which a host's integration leaves out.
 # ssh, of the terminal's own TERM, which a host lacks until the terminal's
 # terminfo entry is installed there: the session's TERM as the app tells
 # it, of no connection, the terminal's own toward a host that holds the
@@ -76,17 +77,20 @@ _lokyr_define_ssh() {
         TERM="$term" command ssh "$@"
     }
 }
+# }}
 
 # At the first prompt, once the user's files have loaded: the hooks last,
-# after the user's own, as a prompt's theme may set PS1 in its own, and
-# ssh, unless the user has a function of that name. An alias of theirs
-# runs as they wrote it, and the ssh that it calls is this one; a global
-# alias, which would expand in the definition itself, leaves ssh alone.
+# after the user's own, as a prompt's theme may set PS1 in its own.
 _lokyr_deferred() {
     precmd_functions=(${precmd_functions:#_lokyr_deferred})
     precmd_functions=(${precmd_functions:#_lokyr_precmd} _lokyr_precmd)
     preexec_functions=(${preexec_functions:#_lokyr_preexec} _lokyr_preexec)
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    # ssh, unless the user has a function of that name. An alias of theirs
+    # runs as they wrote it, and the ssh that it calls is this one; a global
+    # alias, which would expand in the definition itself, leaves ssh alone.
     (( $+functions[ssh] || $+galiases[ssh] )) || _lokyr_define_ssh
+    # }}
     _lokyr_precmd
 }
 
