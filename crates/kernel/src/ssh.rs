@@ -6,8 +6,9 @@
 //! with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
 //! of its session, which [`term`] tells of that file alone, of no
 //! connection: the terminal's own toward a host that holds the entry,
-//! `xterm-256color`, which every host knows, toward any other. An ssh of
-//! another `TERM`, of a remote command or of no terminal goes as it is.
+//! `xterm-256color`, which every host knows, toward any other, and a host
+//! that the file has no line of is one to tell its user of, once. An ssh
+//! of another `TERM`, of a remote command or of no terminal goes as it is.
 //!
 //! [`seen`] tells the session of the `ssh` in a pane's foreground, of its
 //! arguments alone, which a pane holds as a [`Seen`] while that ssh runs.
@@ -70,13 +71,20 @@ const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 /// terminal, a subsystem (`-s`) and a query (`-Q`).
 const NO_SESSION: &str = "NTWGVOfnsQ";
 
+/// The most characters of a session's command that [`shown`] gives, which
+/// a pane of a popup's size shows whole, with what is told around it.
+pub const MOST_SHOWN: usize = 1000;
+
 /// What a shell's `ssh` does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Plan {
     /// ssh as it is.
     Plain,
     /// ssh of [`FALLBACK_TERM`].
     Fallback,
+    /// ssh of [`FALLBACK_TERM`], toward a host that the file of the hosts
+    /// has no line of, whose key this is: one to tell its user of.
+    Unknown(String),
 }
 
 /// What the file of the hosts keeps of a host.
@@ -320,8 +328,8 @@ pub fn seen(program: &str, arguments: &[String]) -> Option<Vec<String>> {
 /// interactive session; then as it is toward a host that holds the entry,
 /// as `kept` tells of its key, and of [`FALLBACK_TERM`] toward any other:
 /// one that `resolve` does not resolve, that `ssh-hosts-ignored` names, by
-/// the destination as typed or its host's name, or that the file knows
-/// nothing of, or no entry.
+/// the destination as typed or its host's name, or that the file keeps no
+/// entry of; a host that the file has no line of is [`Plan::Unknown`].
 pub fn plan(
     args: &[String],
     term: &str,
@@ -349,10 +357,65 @@ pub fn plan(
     if ignored {
         return Plan::Fallback;
     }
-    match kept(&target.key()) {
+    let key = target.key();
+    match kept(&key) {
         Some(kept) if kept.holds_entry() => Plan::Plain,
-        _ => Plan::Fallback,
+        Some(_) => Plan::Fallback,
+        None => Plan::Unknown(key),
     }
+}
+
+/// What the sessions to a host that holds the entry get, as the config
+/// has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The config's `term`, one of the terminal's own.
+    Own,
+    /// [`FALLBACK_TERM`], as `ssh-hosts-ignored` names the host.
+    Ignored,
+    /// The config's `term`, none of the terminal's own, which no host's
+    /// entry changes.
+    OtherTerm,
+}
+
+/// What the sessions of `args` get once their host, `target`, holds the
+/// entry, of the config's `terminal`: what an install tells its user to
+/// expect, which [`plan`] gives of a host that the file keeps as holding
+/// it.
+pub fn next(args: &[String], terminal: &TerminalConfig, target: &Target) -> Next {
+    let term = terminal.term.as_str();
+    if !OWN_TERMS.contains(&term) {
+        return Next::OtherTerm;
+    }
+    let held = |_: &str| Some(Kept::Installed(INTEGRATION));
+    match plan(args, term, terminal, held, |_| Some(target.clone())) {
+        Plan::Plain => Next::Own,
+        Plan::Fallback | Plan::Unknown(_) => Next::Ignored,
+    }
+}
+
+/// How a terminal shows the command of a session, of the ssh at `program`
+/// and its `args`, in a line: each word as it is where it holds letters,
+/// digits and the marks of a path, a host or an option alone, and any
+/// other in quotes, of its control characters and of those that a
+/// terminal draws nothing of, or the line's direction by, as escapes; so
+/// that the line draws nothing but itself, and reads as what runs.
+pub fn shown(program: &Path, args: &[String]) -> String {
+    let word = |text: &str| {
+        let plain = !text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-./=:@,+%".contains(c));
+        if plain {
+            text.to_owned()
+        } else {
+            format!("{text:?}")
+        }
+    };
+    std::iter::once(word(&program.to_string_lossy()))
+        .chain(args.iter().map(|arg| word(arg)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The arguments of the ssh that installs the entry, of the session's
@@ -399,11 +462,17 @@ pub fn kept(path: &Path, key: &str) -> Option<Kept> {
         .find_map(|(kept, host)| (host == key).then_some(kept))
 }
 
+/// Whether the file of the hosts keeps a line of `key`: one of a
+/// character at least, of no line break.
+fn keeps(key: &str) -> bool {
+    !key.is_empty() && !key.contains(['\n', '\r'])
+}
+
 /// Remembers `kept` of the host of `key` in the file `path`, its folder
-/// made, written whole: in place of what it kept of that host, of a key of
-/// no line break, [`MOST_HOSTS`] at most, the oldest going.
+/// made, written whole: in place of what it kept of that host, of a key
+/// that the file [`keeps`], [`MOST_HOSTS`] at most, the oldest going.
 pub fn remember(path: &Path, key: &str, kept: Kept) -> std::io::Result<()> {
-    if key.is_empty() || key.contains(['\n', '\r']) {
+    if !keeps(key) {
         return Ok(());
     }
     let mut hosts = hosts(path);
@@ -421,23 +490,45 @@ pub fn remember(path: &Path, key: &str, kept: Kept) -> std::io::Result<()> {
 /// has, `term`, the config's `terminal` and the file of the hosts, `hosts`:
 /// `term`, or [`FALLBACK_TERM`], as [`plan`] tells. It connects to no
 /// host: ssh prints the config of a session of the terminal's own `TERM`,
-/// and nothing runs of any other.
+/// and nothing runs of any other. With it, the key of a host to tell its
+/// user of, that it lacks the entry: one that the file had no line of, and
+/// keeps as told from now on, so that each host is told once; none where
+/// the file does not take its line.
 pub fn term(
     args: &[String],
     term: &str,
     terminal: &TerminalConfig,
     hosts: Option<&Path>,
-) -> String {
+) -> (String, Option<String>) {
+    term_of(args, term, terminal, hosts, |args| {
+        target(Path::new(SSH), args)
+    })
+}
+
+/// What [`term`] tells, of the host that `resolve` gives of ssh's
+/// arguments.
+fn term_of(
+    args: &[String],
+    term: &str,
+    terminal: &TerminalConfig,
+    hosts: Option<&Path>,
+    resolve: impl FnOnce(&[String]) -> Option<Target>,
+) -> (String, Option<String>) {
     let plan = plan(
         args,
         term,
         terminal,
         |key| hosts.and_then(|path| kept(path, key)),
-        |args| target(Path::new(SSH), args),
+        resolve,
     );
     match plan {
-        Plan::Plain => term.to_owned(),
-        Plan::Fallback => FALLBACK_TERM.to_owned(),
+        Plan::Plain => (term.to_owned(), None),
+        Plan::Fallback => (FALLBACK_TERM.to_owned(), None),
+        Plan::Unknown(key) => {
+            let told =
+                keeps(&key) && hosts.is_some_and(|path| remember(path, &key, Kept::Told).is_ok());
+            (FALLBACK_TERM.to_owned(), told.then_some(key))
+        }
     }
 }
 

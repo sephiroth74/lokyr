@@ -1188,6 +1188,7 @@ impl<B: Backend> App<B> {
         });
         if let Some(context) = context {
             self.settle_menu(platform, &context);
+            self.settle_host_item(platform);
         }
         let shown_cursor = self.cursor(platform, window, Instant::now());
         let (blink_shown, text_blink) = self.text_blink(platform, window, Instant::now());

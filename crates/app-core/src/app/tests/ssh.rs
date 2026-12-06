@@ -1,10 +1,16 @@
 //! The tests of the ssh sessions in the panes: found in a pane's
 //! foreground, of a real `ssh` that reaches no host, by what the system
-//! tells of its process, and gone as it leaves; no ssh run of them.
+//! tells of its process, and gone as it leaves; no ssh run of them. And of
+//! the install on a session's host: its item of the menus, and its popup
+//! of the app's own command.
 
 use lokyr_kernel::ssh::Seen;
 
+use super::floating::command;
 use super::*;
+
+/// The title of the install on a host, as the menus show it.
+const INSTALL_TITLE: &str = "Install Lokyr Integration on Host…";
 
 /// The folder of a session of the tests' `ssh`, of a config that tells
 /// each time that an ssh reads it, by a command that it runs, and of a
@@ -77,12 +83,59 @@ impl Session {
     /// it reads a line, which it echoes while `echoes`, then tells `back`
     /// and waits.
     fn script(&self, ready: &str, echoes: bool) -> String {
+        self.script_of(ready, echoes, "")
+    }
+
+    /// The script of [`Session::script`], whose ssh runs the remote
+    /// `command`, of none an interactive session.
+    fn script_of(&self, ready: &str, echoes: bool, command: &str) -> String {
         let echo = if echoes { "" } else { "stty -echo; " };
         format!(
-            "set -m; {echo}cd '{}'; echo {ready}; read go; ssh -F config -p 2222 build; echo \
-             back; read line",
+            "set -m; {echo}cd '{}'; echo {ready}; read go; ssh -F config -p 2222 build \
+             {command}; echo back; read line",
             self.folder.display()
         )
+    }
+
+    /// The script of [`Session::script`], whose ssh starts of itself, of no
+    /// line read and no word, a while after the shell told `ready`: past
+    /// the frame of that output, and before the looks that follow it end.
+    fn late(&self) -> String {
+        format!(
+            "set -m; stty -echo; cd '{}'; echo ready; sleep 0.3; ssh -F config -p 2222 build; \
+             echo back; read line",
+            self.folder.display()
+        )
+    }
+
+    /// A command in the session's folder to stand for the app's own, which
+    /// tells the folder that it runs in and its arguments, a line each, in
+    /// the file that it gives, then waits for the session's end and ends
+    /// of 0. A file just written is busy while another test's fork holds
+    /// it open: it is started, of the argument `ready` that ends it at
+    /// once, until the system runs it.
+    fn lokyr(&self) -> (PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let (lokyr, asked) = (self.folder.join("lokyr"), self.folder.join("asked"));
+        std::fs::write(
+            &lokyr,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\n{{ pwd; printf '%s\\n' \"$@\"; }} > \
+                 '{asked}.new'\nmv '{asked}.new' '{asked}'\ni=0\nwhile [ ! -e '{over}' ] && [ $i \
+                 -lt 600 ]; do\n  sleep 0.05\n  i=$((i+1))\ndone\nexit 0\n",
+                asked = asked.display(),
+                over = self.over().display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&lokyr, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let start = Instant::now();
+        while let Err(error) = std::process::Command::new(&lokyr).arg("ready").status() {
+            assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        (lokyr, asked)
     }
 
     /// The script of a shell that tells `ready` in the session's folder
@@ -201,4 +254,378 @@ fn an_ssh_that_takes_its_shell_s_place_is_found_in_the_same_group() {
     std::fs::write(session.over(), "").unwrap();
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_none());
     assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+}
+
+/// The floating panes of the tab of `pane`.
+fn floating_over(app: &App, pane: PaneId) -> Vec<PaneId> {
+    let tab = app.workspace.tab_of(pane).unwrap();
+    let held = app.workspace.tab(tab).unwrap();
+    held.floating()
+        .iter()
+        .map(|floating| floating.pane)
+        .collect()
+}
+
+/// Opens the context menu of `window`'s pane: its items' titles, and its
+/// dimmed commands.
+fn context_items(fake: &mut Fake, app: &mut App, window: WindowId) -> (Vec<String>, Vec<String>) {
+    let menus = fake.context_menus().len();
+    let at = Point { x: 10.0, y: 10.0 };
+    right_click(fake, app, window, at, Modifiers::NONE);
+    run_until(fake, app, |fake, _| fake.context_menus().len() > menus);
+    let (_, items, dimmed) = context_menu(fake, window);
+    (items, dimmed)
+}
+
+#[test]
+fn the_install_on_a_host_is_offered_while_the_pane_keeps_an_ssh_session() {
+    let session = Session::new("ssh-offered", true);
+    let (mut fake, mut app, window) = focused_with(shell(&session.script("ready", true)));
+    let pane = app.focused(window).unwrap();
+    let title = INSTALL_TITLE.to_owned();
+    // The Shell menu's last item, after a line.
+    let shell = &fake.main_menu().unwrap().menus[1];
+    assert!(
+        matches!(
+            &shell.items[shell.items.len() - 2..],
+            [MenuItem::Separator, MenuItem::Command { title, command, .. }]
+                if title == INSTALL_TITLE && command == INSTALL_HOST
+        ),
+        "{:?}",
+        shell.items
+    );
+    assert_eq!(
+        commands_of(&shell.items)
+            .filter(|(_, command)| *command == INSTALL_HOST)
+            .count(),
+        1
+    );
+    // A shell in the foreground: dimmed in the menu bar, left out of the
+    // pane's menu, and the command opens nothing.
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    assert_eq!(app.menu_enabled.get(INSTALL_HOST), Some(&false));
+    let (items, _) = context_items(&mut fake, &mut app, window);
+    assert!(!items.contains(&title), "{items:?}");
+    command(&mut fake, &mut app, INSTALL_HOST);
+    assert!(floating_over(&app, pane).is_empty());
+    // The session: enabled, as the frame of ssh's output settles it, and
+    // in the pane's menu, a group of its own, not dimmed.
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.command_enabled(INSTALL_HOST)
+    });
+    assert!(ssh_in(&app, pane).is_some());
+    assert_eq!(app.menu_enabled.get(INSTALL_HOST), Some(&true));
+    let (items, dimmed) = context_items(&mut fake, &mut app, window);
+    assert_eq!(
+        items[items.len() - 2..],
+        ["-".to_owned(), title.clone()],
+        "{items:?}"
+    );
+    assert!(!dimmed.contains(&INSTALL_HOST.to_owned()), "{dimmed:?}");
+    // The window's focus goes, and comes back: the item with it, at the
+    // event, of no frame.
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    assert!(fake.command_enabled(INSTALL_HOST));
+    // A menu made anew, as of other keys, keeps it enabled.
+    app.set_menu(&mut fake);
+    assert!(fake.command_enabled(INSTALL_HOST));
+    // It leaves: dimmed again, and out of the pane's menu.
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.command_enabled(INSTALL_HOST)
+    });
+    let (items, _) = context_items(&mut fake, &mut app, window);
+    assert!(!items.contains(&title), "{items:?}");
+    command(&mut fake, &mut app, INSTALL_HOST);
+    assert!(floating_over(&app, pane).is_empty());
+    // A menu made anew, whose items are all enabled, dims it at once.
+    app.set_menu(&mut fake);
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    // The config was read once, by the session's own ssh.
+    assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+}
+
+#[test]
+fn the_install_on_a_host_opens_a_popup_of_the_app_s_command_of_the_session_s_ssh() {
+    let session = Session::new("ssh-popup", true);
+    let (mut fake, mut app, window) = focused_with(shell(&session.script("ready", true)));
+    let pane = app.focused(window).unwrap();
+    let (lokyr, asked) = session.lokyr();
+    app.lokyr = Some(lokyr);
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    let seen = ssh_in(&app, pane).unwrap();
+    // The command opens a popup over the session's tab, which takes the
+    // keyboard: the app's own command, in the session's folder, of the
+    // install that asks first, the session's own ssh by its path, and the
+    // session's arguments, each as it is.
+    command(&mut fake, &mut app, INSTALL_HOST);
+    let [popup] = floating_over(&app, pane)[..] else {
+        panic!("one popup: {:?}", floating_over(&app, pane));
+    };
+    let tab = app.workspace.tab_of(pane).unwrap();
+    assert!(app.workspace.tab(tab).unwrap().is_popup(popup));
+    assert_eq!(app.focused(window), Some(popup));
+    run_until(&mut fake, &mut app, |_, _| asked.exists());
+    let told = std::fs::read_to_string(&asked).unwrap();
+    let ssh = seen.program.to_str().unwrap();
+    assert!(seen.program.is_absolute(), "{ssh}");
+    let folder = session.folder.to_str().unwrap();
+    assert_eq!(
+        told.lines().collect::<Vec<_>>(),
+        [
+            folder,
+            "+ssh-install",
+            "--ask",
+            "--ssh",
+            ssh,
+            "--",
+            "-F",
+            "config",
+            "-p",
+            "2222",
+            "build"
+        ]
+    );
+    // The popup has the keyboard, of no session of its own: the item dims,
+    // and the command opens no second popup over it.
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.command_enabled(INSTALL_HOST)
+    });
+    command(&mut fake, &mut app, INSTALL_HOST);
+    assert_eq!(floating_over(&app, pane), [popup]);
+    // The app ran no ssh of the session's arguments: its config was read
+    // once, by the session's own.
+    assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+    // The command ends of 0, and its popup closes.
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).is_some() && floating_over(app, pane).is_empty()
+    });
+}
+
+#[test]
+fn the_install_on_a_host_runs_the_ssh_that_the_system_finds_where_the_session_s_is_no_file() {
+    let session = Session::new("ssh-no-file", true);
+    let (mut fake, mut app, window) = focused_with(shell(&session.script("ready", true)));
+    let pane = app.focused(window).unwrap();
+    let (lokyr, asked) = session.lokyr();
+    app.lokyr = Some(lokyr);
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    // A session whose program is no file, as one that the system told no
+    // path of, or a path that is gone, and one of a path from a folder that
+    // nothing tells, though a file is there from the app's own: no ssh
+    // named, the command's own choice, which is the one that the system
+    // finds. Its folder is the one that the pane keeps of the session,
+    // another than the pane's program's.
+    assert!(PathBuf::from("Cargo.toml").is_file());
+    let elsewhere = session.folder.join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    for (at, program) in ["ssh", "/no/such/folder/ssh", "Cargo.toml"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut seen = ssh_in(&app, pane).unwrap();
+        seen.program = PathBuf::from(program);
+        seen.directory = Some(elsewhere.clone());
+        assert!(app.workspace.set_pane_ssh(pane, Some(seen)));
+        let _ = std::fs::remove_file(&asked);
+        app.focus_pane(&mut fake, window, pane);
+        command(&mut fake, &mut app, INSTALL_HOST);
+        assert_eq!(floating_over(&app, pane).len(), at + 1);
+        run_until(&mut fake, &mut app, |_, _| asked.exists());
+        let told = std::fs::read_to_string(&asked).unwrap();
+        assert_eq!(
+            told.lines().collect::<Vec<_>>(),
+            [
+                elsewhere.to_str().unwrap(),
+                "+ssh-install",
+                "--ask",
+                "--",
+                "-F",
+                "config",
+                "-p",
+                "2222",
+                "build"
+            ],
+            "{program}"
+        );
+    }
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).is_some() && floating_over(app, pane).is_empty()
+    });
+}
+
+#[test]
+fn an_ssh_of_a_remote_command_is_no_session_to_install_for() {
+    let session = Session::new("ssh-commanded", true);
+    let script = session.script_of("ready", true, "true");
+    let (mut fake, mut app, window) = focused_with(shell(&script));
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    // The ssh is in the foreground, as its host's command tells, on the
+    // terminal, whose frame looks at the pane: no session of it.
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "proxying"));
+    assert_eq!(
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .foreground_program()
+            .as_deref(),
+        Some("ssh")
+    );
+    assert_eq!(ssh_in(&app, pane), None);
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    let (items, _) = context_items(&mut fake, &mut app, window);
+    assert!(!items.contains(&INSTALL_TITLE.to_owned()), "{items:?}");
+    command(&mut fake, &mut app, INSTALL_HOST);
+    assert!(floating_over(&app, pane).is_empty());
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "back"));
+    assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+}
+
+#[test]
+fn an_ssh_that_started_without_a_word_is_found_as_the_install_is_asked() {
+    let session = Session::new("ssh-asked", false);
+    let (mut fake, mut app, window) = focused_with(shell(&session.script("ready", false)));
+    let pane = app.focused(window).unwrap();
+    let (lokyr, asked) = session.lokyr();
+    app.lokyr = Some(lokyr);
+    // The shell echoes nothing of the line, and ssh tells nothing while
+    // its host's command waits: no output brings a look at the pane, which
+    // keeps no session, its item dimmed.
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, _| session.started().exists());
+    assert_eq!(ssh_in(&app, pane), None);
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    // The pane's menu looks at the pane as it opens, and shows the item;
+    // so does the command as it runs, which opens its popup.
+    let (items, dimmed) = context_items(&mut fake, &mut app, window);
+    assert!(items.contains(&INSTALL_TITLE.to_owned()), "{items:?}");
+    assert!(!dimmed.contains(&INSTALL_HOST.to_owned()), "{dimmed:?}");
+    assert!(app.workspace.set_pane_ssh(pane, None));
+    app.ssh_groups.remove(&pane);
+    command(&mut fake, &mut app, INSTALL_HOST);
+    assert_eq!(floating_over(&app, pane).len(), 1);
+    run_until(&mut fake, &mut app, |_, _| asked.exists());
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).is_some() && floating_over(app, pane).is_empty()
+    });
+    assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+}
+
+#[test]
+fn a_kept_screen_s_ssh_is_no_session_to_install_for() {
+    let session = Session::new("ssh-kept", true);
+    let (mut fake, mut app, window) = focused_with(shell(&session.replaced()));
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.command_enabled(INSTALL_HOST)
+    });
+    // ssh ends of its failure, and the pane's program with it: its screen
+    // is kept, of no session, the item dimmed and the command of nothing.
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).is_some_and(Pane::is_kept)
+    });
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.command_enabled(INSTALL_HOST)
+    });
+    let (items, _) = context_items(&mut fake, &mut app, window);
+    assert!(!items.contains(&INSTALL_TITLE.to_owned()), "{items:?}");
+    command(&mut fake, &mut app, INSTALL_HOST);
+    assert!(floating_over(&app, pane).is_empty());
+}
+
+#[test]
+fn an_ssh_that_starts_without_a_word_enables_the_item_at_the_looks_after_the_output() {
+    let session = Session::new("ssh-looked", false);
+    let mut fake = Fake::default();
+    let mut app = app(unpadded(), shell(&session.late()));
+    app.title_look = Some(TITLE_LOOK);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    let pane = app.focused(window).unwrap();
+    // The frame of the shell's output found no ssh, which starts after it,
+    // of no word. The looks that follow the output find the session, and
+    // the frame that its tab's new program brings enables the item.
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.command_enabled(INSTALL_HOST)
+    });
+    let seen = ssh_in(&app, pane).unwrap();
+    assert!(session.is(&seen), "{seen:?}");
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_none());
+    assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+}
+
+/// A plugin of an item of its own title, in the pane's menu, of the app's
+/// install on a host.
+struct Hoster;
+
+impl plugins::Plugin for Hoster {
+    fn activate(&mut self, cx: &mut plugins::Cx<'_>) -> Result<(), Error> {
+        cx.add_menu_item(plugins::host::MenuItem {
+            place: plugins::host::MenuPlace::PaneContext,
+            command: INSTALL_HOST.to_owned(),
+            args: Args::new(),
+            title: Some("Install There".to_owned()),
+            submenu: None,
+            ticked: false,
+        })
+    }
+}
+
+#[test]
+fn a_plugin_s_item_of_the_install_on_a_host_dims_in_a_pane_of_no_session() {
+    let session = Session::new("ssh-plugin-item", true);
+    let mut fake = Fake::default();
+    let mut app = app(unpadded(), shell(&session.script("ready", true)))
+        .with_plugin("hoster", Box::new(Hoster));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    let pane = app.focused(window).unwrap();
+    // Whether the plugin's item is dimmed, in the pane's menu as it opens;
+    // and whether the app's own is there.
+    let items = |fake: &mut Fake, app: &mut App| {
+        let (titles, _) = context_items(fake, app, window);
+        let (_, _, menu) = fake.context_menus().last().unwrap();
+        let theirs = menu
+            .items
+            .iter()
+            .find_map(|item| match item {
+                MenuItem::Command { title, command, .. } if title == "Install There" => {
+                    Some(command.clone())
+                }
+                _ => None,
+            })
+            .expect("the plugin's item");
+        (
+            menu.dimmed.contains(&theirs),
+            titles.contains(&INSTALL_TITLE.to_owned()),
+        )
+    };
+    // A shell in the foreground: the plugin's item stays, dimmed, as the
+    // command would do nothing; the app's own is left out.
+    assert_eq!(items(&mut fake, &mut app), (true, false));
+    // The session: both, neither dimmed.
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    assert_eq!(items(&mut fake, &mut app), (false, true));
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_none());
+    assert_eq!(items(&mut fake, &mut app), (true, false));
 }

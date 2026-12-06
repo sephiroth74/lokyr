@@ -86,7 +86,9 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "Split",
             "Pane",
             "-",
-            "Broadcast Input"
+            "Broadcast Input",
+            "-",
+            "Install Lokyr Integration on Host…"
         ]
     );
     assert_eq!(
@@ -219,7 +221,9 @@ fn the_menus_follow_the_keys_of_the_config() {
             "Split",
             "Pane",
             "-",
-            "Broadcast Input"
+            "Broadcast Input",
+            "-",
+            "Install Lokyr Integration on Host…"
         ]
     );
     assert_eq!(
@@ -362,6 +366,7 @@ fn the_app_s_commands_take_the_capabilities_of_what_they_do_of_a_plugin() {
         "app.make-default-terminal",
         "app.install-command-line-tools",
         "pane.search-web",
+        "pane.install-host-integration",
         "app.about",
     ]);
     let run = |name: &str, granted: &[Capability]| {
@@ -402,8 +407,11 @@ fn the_app_s_commands_take_the_capabilities_of_what_they_do_of_a_plugin() {
         Capability::Open,
         Capability::Config,
     ];
-    assert!(run("app.make-default-terminal", &all).is_err());
-    assert!(run("app.make-default-terminal", &[Capability::UserCommands]).is_ok());
+    for name in ["app.make-default-terminal", "pane.install-host-integration"] {
+        assert!(run(name, &[]).is_err(), "{name}");
+        assert!(run(name, &all).is_err(), "{name}");
+        assert!(run(name, &[Capability::UserCommands]).is_ok(), "{name}");
+    }
 }
 
 #[test]
@@ -464,6 +472,11 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ("app.settings", "Settings…", Category::App),
             ("app.settings-window", "Open Settings Window", Category::App),
             ("pane.float", "Float Pane", Category::Panes),
+            (
+                "pane.install-host-integration",
+                "Install Lokyr Integration on Host…",
+                Category::Panes
+            ),
             ("pane.join-broadcast", "Join Broadcast", Category::Panes),
             ("pane.leave-broadcast", "Leave Broadcast", Category::Panes),
             ("pane.look-up", "Look Up", Category::Edit),
@@ -565,7 +578,8 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             "Close Window",
             "Set Title…",
             "New Floating Pane",
-            "Show or Hide Floating Panes"
+            "Show or Hide Floating Panes",
+            "Install Lokyr Integration on Host…"
         ]
     );
     // A command that takes no argument rejects one, and does nothing.

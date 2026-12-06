@@ -20,6 +20,7 @@ command-pane-toggle-floating = Mostra o nascondi i pannelli flottanti
 command-pane-float = Rendi flottante il pannello
 command-pane-move-into-splits = Sposta il pannello nelle divisioni
 command-pane-popup = Apri popup
+command-pane-install-host-integration = Installa l'integrazione di Lokyr sull'host…
 command-window-goto = Vai alla finestra
 command-window-next-agent = Vai al prossimo agente
 command-window-next = Passa alla finestra successiva
@@ -358,3 +359,23 @@ tools-temporary-message = Prima sposta Lokyr nella cartella Applicazioni
 tools-temporary-detail = Lokyr è aperto dalla sua immagine disco, o da una copia che macOS tiene da parte finché non viene spostato: i collegamenti non porterebbero più a nulla quando sparisce. Sposta Lokyr nella cartella Applicazioni, aprilo da lì, poi installa gli strumenti da riga di comando.
 tools-failed-message = Non è stato possibile installare gli strumenti da riga di comando
 tools-failed-detail = { $value }
+
+ssh-install-ask = Installare l'integrazione di Lokyr sull'host di questa sessione ssh?
+ssh-install-ask-detail = Mette sull'host la voce terminfo di Lokyr, così i programmi lì sanno cosa fa il terminale. Lokyr esegue di nuovo questo ssh, con gli stessi argomenti della sessione: una volta per il nome dell'host, poi per collegarsi e installare. ssh può chiedere quello che chiede a un login.
+ssh-install-ask-folder = in { $folder }
+ssh-install-ask-keys = Non viene eseguito nulla finché non premi Invio. Esc annulla.
+ssh-install-too-long = Il comando è lungo { $length } caratteri, troppo per mostrarlo intero qui: non è stato eseguito nulla. Da una shell, lokyr +ssh-install -- con gli argomenti che dai a ssh installa la voce.
+ssh-install-no-program = lokyr: { $program } non è il file di un programma
+ssh-install-no-session = lokyr: questi non sono gli argomenti di una sessione ssh verso un host
+ssh-install-installing = Installazione della voce terminfo di Lokyr su { $host }
+ssh-install-up-to-date = Niente da fare: Lokyr ricorda che { $host } ha la voce.
+ssh-install-again = Per installarla di nuovo, togli la riga dell'host da { $path }
+ssh-install-installed = Installata: { $host } ha la voce di xterm-lokyr.
+ssh-install-there-already = { $host } non può compilare la voce e ne ha già una, lasciata com'è.
+ssh-install-failed = Non installata: { $host } non può ricevere la voce, perché manca tic o una tua cartella in cui scriverla.
+ssh-install-no-connection = Non installata: ssh non si è collegato a { $host }.
+ssh-install-next = Le prossime sessioni verso questo host avranno TERM={ $term }. In una sessione già aperta, esegui:
+ssh-install-next-ignored = ssh-hosts-ignored nomina questo host, quindi le sue prossime sessioni terranno TERM={ $term }. Per usare la voce in una sessione, esegui lì:
+ssh-install-next-term = Le prossime sessioni verso questo host terranno TERM={ $term }, perché term in [terminal] non è "xterm-lokyr". Per usare la voce in una sessione, esegui lì:
+ssh-install-close = Premi un tasto per chiudere.
+ssh-term-fallback = lokyr: { $host } non ha la voce terminfo di Lokyr, quindi il TERM di questa sessione è xterm-256color. Per installarla, scegli { menu-shell } › { command-pane-install-host-integration } mentre la sessione è aperta. Questo viene detto una volta per ogni host.

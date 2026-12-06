@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 
 use lokyr_kernel::config::{self, Config};
+use lokyr_kernel::l10n::{Arg, Texts};
 use lokyr_text_core::catalog::{self, Filter};
 
 /// Lokyr's version: the crate's, with the date of the commit that it was
@@ -30,7 +31,7 @@ Usage: lokyr [--version | --api-version]
        lokyr +validate-config [path]
        lokyr +list-fonts [--monospace] [--styles] [--family <name>]
        lokyr +ssh-term -- <ssh's arguments>
-       lokyr +ssh-install [--ssh <program>] -- <ssh's arguments>";
+       lokyr +ssh-install [--ask] [--ssh <program>] -- <ssh's arguments>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -82,8 +83,13 @@ fn main() -> ExitCode {
         // The `TERM` of an ssh session of the shells' `ssh`.
         ["+ssh-term", "--", ssh @ ..] => ssh_term(ssh),
         // The terminal's entry installed on the host of an ssh session.
-        ["+ssh-install", "--", ssh @ ..] => ssh_install(None, ssh),
-        ["+ssh-install", "--ssh", program, "--", ssh @ ..] => ssh_install(Some(program), ssh),
+        ["+ssh-install", options @ ..] => match ssh_install_options(options) {
+            Some((program, asks, ssh)) => ssh_install(program, asks, ssh),
+            None => {
+                eprintln!("{USAGE}");
+                ExitCode::FAILURE
+            }
+        },
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE
@@ -91,72 +97,208 @@ fn main() -> ExitCode {
     }
 }
 
+/// The config, read anew, or the defaults where it does not read.
+fn read_config() -> Config {
+    config::path()
+        .filter(|path| path.exists())
+        .and_then(|path| Config::read(&path).ok())
+        .unwrap_or_default()
+}
+
+/// The texts of the command line's own lines: in the language that
+/// `config` names, or of the environment's locale, the first that is set
+/// of `LC_ALL`, `LC_MESSAGES` and `LANG`, where the app has it; in English
+/// otherwise.
+fn texts(config: &Config) -> Texts {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
+    lokyr_app_core::command_line_texts(&config.app.language, locale.as_slice())
+}
+
+/// `text` as a terminal's line shows it, of no control character.
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
 /// Prints the `TERM` of the ssh session of `args`, which the shells' `ssh`
 /// runs it of: the shell's own toward a host that holds the terminal's
 /// entry, as the state's folder remembers, or one that every host knows,
 /// as the config's `[terminal]` says, read anew, of the defaults where it
-/// does not read. It connects to no host.
+/// does not read. It connects to no host. A host that lacks the entry, and
+/// that nothing was known of, is told on the error output, with the menu's
+/// item that installs it, once: the state's folder remembers that it was.
 fn ssh_term(args: &[&str]) -> ExitCode {
     use lokyr_kernel::ssh;
     let term = std::env::var("TERM").unwrap_or_default();
-    let config = config::path()
-        .filter(|path| path.exists())
-        .and_then(|path| Config::read(&path).ok())
-        .unwrap_or_default();
+    let config = read_config();
     let args: Vec<String> = args.iter().map(ToString::to_string).collect();
     let hosts = lokyr_kernel::state::directory().map(|folder| folder.join(ssh::HOSTS_FILE));
-    println!(
-        "{}",
-        ssh::term(&args, &term, &config.terminal, hosts.as_deref())
-    );
+    let (term, new) = ssh::term(&args, &term, &config.terminal, hosts.as_deref());
+    if let Some(host) = new {
+        let host = printable(&host);
+        let line = texts(&config).text_with("ssh-term-fallback", &[("host", Arg::Text(&host))]);
+        eprintln!("{line}");
+    }
+    println!("{term}");
     ExitCode::SUCCESS
+}
+
+/// What `lokyr +ssh-install` takes before ssh's arguments, `words`: the
+/// ssh that `--ssh` names, whether `--ask` asks first, and ssh's own
+/// arguments, past `--`; none of any other word, nor without `--`.
+fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, bool, &'a [&'a str])> {
+    let (mut program, mut asks) = (None, false);
+    let mut rest = words;
+    loop {
+        match rest {
+            ["--", ssh @ ..] => return Some((program, asks, ssh)),
+            ["--ask", after @ ..] => {
+                asks = true;
+                rest = after;
+            }
+            ["--ssh", named, after @ ..] => {
+                program = Some(*named);
+                rest = after;
+            }
+            _ => return None,
+        }
+    }
 }
 
 /// Installs the terminal's terminfo entry on the host of the ssh session
 /// of `args`, over a connection of its own, where ssh asks what a
 /// session's would: the host told first, how it ended after, and the host
 /// remembered in the state's folder; a host remembered as up to date is
-/// told so, of no connection. The ssh is `program`, the one that a
-/// session runs, or the one that the system finds. It exits of 0 of a host
-/// that holds the entry, 1 of one that cannot take it, ssh's own 255 of no
-/// connection, and 2 of arguments that are no session of a host.
-fn ssh_install(program: Option<&str>, args: &[&str]) -> ExitCode {
-    use lokyr_kernel::ssh::{self, Install};
-    let program = std::path::Path::new(program.unwrap_or(ssh::SSH));
+/// told so, of no connection. The ssh is `program`, a file, the one that a
+/// session runs, or the one that the system finds.
+///
+/// Where it `asks`, as the app's own pane does of the session that it
+/// found in a pane, it first shows the command whole and waits: nothing
+/// runs, ssh's config unread, before Return; another key that ends it, or
+/// the input's end, runs nothing at all. Then it tells what comes next,
+/// and waits for a key once more, so that a pane that closes at its end
+/// keeps it in view.
+///
+/// It exits of 0 of a host that holds the entry, and of an install that
+/// was not confirmed; 1 of a host that cannot take it, ssh's own 255 of no
+/// connection, and 2 of what is no session of a host, no program, or a
+/// command too long to show.
+fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
+    use lokyr_kernel::ssh::{self, Install, Next};
+    let config = read_config();
+    let texts = texts(&config);
+    let told = |id: &str, name: &str, value: &str| texts.text_with(id, &[(name, Arg::Text(value))]);
     let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-    let target = ssh::session(&args).and_then(|_| ssh::target(program, &args));
-    let Some(target) = target else {
-        eprintln!("lokyr: these are not the arguments of an ssh session to a host");
+    let no_session = || {
+        eprintln!("{}", texts.text("ssh-install-no-session"));
+        ExitCode::from(2)
+    };
+    if let Some(named) = program.filter(|named| !std::path::Path::new(named).is_file()) {
+        eprintln!(
+            "{}",
+            told("ssh-install-no-program", "program", &printable(named))
+        );
         return ExitCode::from(2);
+    }
+    let program = std::path::Path::new(program.unwrap_or(ssh::SSH));
+    if ssh::session(&args).is_none() {
+        return no_session();
+    }
+    if asks {
+        match confirmed(&texts, program, &args) {
+            Some(true) => {}
+            Some(false) => return ExitCode::SUCCESS,
+            None => return ExitCode::from(2),
+        }
+    }
+    let Some(target) = ssh::target(program, &args) else {
+        return no_session();
     };
     let key = target.key();
-    // The host as a terminal shows it, of no control character.
-    let host: String = key.chars().filter(|c| !c.is_control()).collect();
-    println!("Installing Lokyr's terminal entry on {host}");
+    let host = printable(&key);
+    println!("{}", told("ssh-install-installing", "host", &host));
     let folder = lokyr_kernel::state::directory();
     let hosts = folder.map(|folder| folder.join(ssh::HOSTS_FILE));
     let end = ssh::install(program, &args, &key, hosts.as_deref());
     match end {
         Install::UpToDate => {
-            println!("Nothing to do: Lokyr remembers that {host} holds the entry.");
+            println!("{}", told("ssh-install-up-to-date", "host", &host));
             if let Some(hosts) = &hosts {
-                println!(
-                    "To install it again, remove the host's line from {}",
-                    hosts.display()
-                );
+                let path = hosts.display().to_string();
+                println!("{}", told("ssh-install-again", "path", &path));
             }
         }
-        Install::Installed => println!("Installed: {host} holds the entry of xterm-lokyr."),
+        Install::Installed => println!("{}", told("ssh-install-installed", "host", &host)),
         Install::ThereAlready => {
-            println!("{host} cannot compile the entry and holds one already, kept as it is.");
+            println!("{}", told("ssh-install-there-already", "host", &host));
         }
-        Install::Failed => eprintln!(
-            "Not installed: {host} cannot take the entry, of no tic or no folder of yours to \
-             write it in."
-        ),
-        Install::NoConnection => eprintln!("Not installed: ssh did not connect to {host}."),
+        Install::Failed => eprintln!("{}", told("ssh-install-failed", "host", &host)),
+        Install::NoConnection => {
+            eprintln!("{}", told("ssh-install-no-connection", "host", &host));
+        }
+    }
+    if asks && end.status() == 0 {
+        // The keys from here on, so that what was typed while ssh ran
+        // closes nothing.
+        let mut keys = lokyr_pty::Keys::of_input();
+        // What the config gives the sessions to come, and the name that
+        // the entry answers to, which a session that is open takes by hand.
+        let term = config.terminal.term.as_str();
+        let (next, sessions, own) = match ssh::next(&args, &config.terminal, &target) {
+            Next::Own => ("ssh-install-next", term, term),
+            Next::Ignored => (
+                "ssh-install-next-ignored",
+                ssh::FALLBACK_TERM,
+                ssh::OWN_TERMS[0],
+            ),
+            Next::OtherTerm => ("ssh-install-next-term", term, ssh::OWN_TERMS[0]),
+        };
+        println!("\n{}\n", told(next, "term", sessions));
+        println!("  export TERM={own}\n");
+        println!("{}", texts.text("ssh-install-close"));
+        let _ = keys.next();
     }
     ExitCode::from(end.status())
+}
+
+/// Shows the command of the install of the ssh at `program` and the
+/// session's `args`, with the folder that it runs in, and waits for a key
+/// of the standard input: whether Return confirmed it, rather than Escape,
+/// an interrupt or the input's end; none of a command too long to show
+/// whole, which it tells. It runs nothing.
+fn confirmed(texts: &Texts, program: &std::path::Path, args: &[String]) -> Option<bool> {
+    use lokyr_kernel::ssh;
+    let command = ssh::shown(program, args);
+    let length = command.chars().count();
+    if length > ssh::MOST_SHOWN {
+        let length = i64::try_from(length).unwrap_or(i64::MAX);
+        eprintln!(
+            "{}",
+            texts.text_with("ssh-install-too-long", &[("length", Arg::Number(length))])
+        );
+        return None;
+    }
+    // The keys from here on: one typed before the command shows, as
+    // before this pane opened, confirms nothing.
+    let mut keys = lokyr_pty::Keys::of_input();
+    println!("{}\n", texts.text("ssh-install-ask"));
+    println!("  {command}");
+    if let Ok(folder) = std::env::current_dir() {
+        let folder = ssh::shown(&folder, &[]);
+        let line = texts.text_with("ssh-install-ask-folder", &[("folder", Arg::Text(&folder))]);
+        println!("  {line}");
+    }
+    println!("\n{}\n", texts.text("ssh-install-ask-detail"));
+    println!("{}", texts.text("ssh-install-ask-keys"));
+    let confirmed = keys.find_map(|key| match key {
+        b'\r' | b'\n' => Some(true),
+        // Escape, an interrupt and the input's end, as their keys give them.
+        0x1b | 0x03 | 0x04 => Some(false),
+        _ => None,
+    });
+    // An input that ends of no key confirms nothing.
+    Some(confirmed.unwrap_or(false))
 }
 
 /// What the app measures of itself, and then quits.

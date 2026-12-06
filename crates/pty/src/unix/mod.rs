@@ -4,6 +4,7 @@
 mod ahead;
 mod closing;
 mod io;
+mod keys;
 mod wake;
 
 use std::collections::BTreeMap;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
+pub use keys::Keys;
 
 use crate::{Error, Exit, Options, Program, Size};
 

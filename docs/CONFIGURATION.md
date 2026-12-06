@@ -1068,7 +1068,7 @@ The `TERM` that programs see, which tells them what the terminal can do: letters
 | a terminfo name, as `"xterm-256color"`, `"xterm-lokyr"`, `"xterm"`, `"vt220"` | `"xterm-256color"` |
 
 - It changes only what programs are told, never what the terminal does, which is the same whatever the name.
-- `"xterm-lokyr"` describes Lokyr itself, with the capabilities that the plain names lack, as styled and colored underlines, strikethrough, 24-bit color and synchronized updates; Lokyr carries its entry, and points programs to it. A host that you reach over ssh lacks it until you install it there, and `ssh` in your shell gives its sessions `xterm-256color` until then, as [`ssh-integration`](#ssh-integration) says. A Lokyr that runs outside its bundle without the entry gives its windows `"xterm-256color"`, and the log tells it.
+- `"xterm-lokyr"` describes Lokyr itself, with the capabilities that the plain names lack, as styled and colored underlines, strikethrough, 24-bit color and synchronized updates; Lokyr carries its entry, and points programs to it. A host that you reach over ssh lacks it until you install it there, with Shell › Install Lokyr Integration on Host…, and `ssh` in your shell gives its sessions `xterm-256color` until then, as [`ssh-integration`](#ssh-integration) says. A Lokyr that runs outside its bundle without the entry gives its windows `"xterm-256color"`, and the log tells it.
 - It applies to the windows that open after the change: the programs of a window keep the `TERM` that they started with.
 - A name that no terminfo entry describes where programs look for one, in `~/.terminfo`, the directories of `TERMINFO_DIRS` and the system's, shows a notice across the windows' top, and `lokyr +validate-config` tells it: programs take a terminal that they know nothing of for a dumb one, and a shell's line editing then draws wrongly. Lokyr keeps the name, as a host that you reach over ssh can describe it.
 
@@ -1144,8 +1144,9 @@ Whether `ssh` in your shell picks the `TERM` of each session while [`term`](#ter
 | `true`, `false` | `true` |
 
 - Programs on a host need Lokyr's terminfo entry to know what `xterm-lokyr` does, and a host lacks it until you install it there. So a session gets `TERM=xterm-lokyr` toward a host where you installed the entry, and `TERM=xterm-256color`, which every host knows, toward any other.
-- `ssh` opens no connection of its own, and puts nothing on a host. `lokyr +ssh-install -- host`, with the arguments that you give `ssh`, installs the entry on a host, and Lokyr remembers the host.
-- `false` leaves `TERM` as it is: every session has `TERM=xterm-lokyr`, whatever the host holds.
+- `ssh` opens no connection of its own, and puts nothing on a host. Before your first session to a host that lacks the entry, it prints one line that names the host and how to install the entry, once for each host.
+- Shell › Install Lokyr Integration on Host… installs the entry on the host of the pane's ssh session: a floating pane shows the `ssh` command that it runs, and runs nothing until you press Return. `lokyr +ssh-install -- host`, with the arguments that you give `ssh`, installs it from a command line. Lokyr remembers the host.
+- `false` leaves `TERM` as it is: every session has `TERM=xterm-lokyr`, whatever the host holds, and `ssh` prints nothing.
 - With the default `term`, `"xterm-256color"`, `ssh` works as it always does.
 - `ssh` with a remote command, such as `ssh host ls`, with `-T`, `-N` or `-W`, or with its input redirected, works as it always does. So does your own `ssh` function. An `ssh` alias runs as you wrote it, and the `ssh` that it calls picks the `TERM`.
 - It works in zsh, bash and fish, through the [shell integration](#shell-integration). A change applies to the next `ssh`, in any shell. [ssh sessions](shell-integration.md#ssh-sessions) explains the install.
@@ -1162,7 +1163,8 @@ The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) 
 
 - A pattern matches the host as you type it, such as `build` in `ssh me@build`, or its name as your ssh config resolves it, such as `build.example.com`, whatever the case.
 - `*` stands for any characters and `?` for one, as in `"*.example.com"` or `"pi-?"`.
-- Use it for hosts where you'd rather keep Lokyr's terminfo entry out, such as shared machines.
+- Use it for hosts where you'd rather keep Lokyr's terminfo entry out, such as shared machines: `ssh` prints nothing about them.
+- An install on a host that it names puts the entry there all the same, and says that the host's sessions keep `xterm-256color`.
 - A change applies to the next `ssh`.
 
 ### `image-memory`

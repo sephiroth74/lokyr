@@ -80,17 +80,42 @@ Loading a script twice does no harm, so a shell that Lokyr already set up can ke
 
 <sub>macOS · zsh, bash, fish · on by default · [`[terminal] ssh-integration`](CONFIGURATION.md#ssh-integration) · not released yet</sub>
 
-When [`term`](CONFIGURATION.md#term) is `"xterm-lokyr"`, programs on the hosts that you reach over `ssh` need Lokyr's terminfo entry, and a host lacks it until you install it there. Without it, programs such as `vim` or `less` can't tell what the terminal does, and may refuse to start or draw garbled text.
+Lokyr's terminfo entry, `xterm-lokyr`, tells programs what Lokyr does that the plain names leave out: styled and colored underlines, strikethrough, 24-bit color and synchronized updates. It counts when [`term`](CONFIGURATION.md#term) is `"xterm-lokyr"`, for the programs that read terminfo, such as `vim`, `less` and `tmux`. With the default `term`, `"xterm-256color"`, `ssh` works as it always does, and there's nothing to install.
 
-`ssh` in your shell picks the `TERM` of each session, so that a host never gets a name that it doesn't know: `xterm-lokyr` toward a host where you installed the entry, and `xterm-256color`, which every host knows, toward any other. It opens no connection of its own, and puts nothing on a host.
+A host that you reach over `ssh` lacks the entry until you install it there. Without it, a program on the host can't tell what a terminal named `xterm-lokyr` does: it may refuse to start, or draw garbled text.
 
-To install the entry on a host, run `lokyr +ssh-install` in a Lokyr pane, with the arguments that you give `ssh` for that host:
+So `ssh` in your shell picks the `TERM` of each session: `xterm-lokyr` toward a host where you installed the entry, and `xterm-256color`, which every host knows, toward any other. It opens no connection of its own, and puts nothing on a host.
+
+### Your first session to a host
+
+Your first session to a host has `TERM=xterm-256color`, and works as it does in any terminal. Before it starts, Lokyr prints a line that names the host, as `user@host:port`, and the menu's item that installs the entry:
+
+```text
+lokyr: me@build.example.com:22 lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color. To install it, choose Shell › Install Lokyr Integration on Host… while the session is open. This is told once for each host.
+```
+
+The line comes once for each host. The sessions after it start without a word, with `TERM=xterm-256color`, until you install the entry.
+
+### Install the entry on a host
+
+1. Open a session to the host, such as `ssh me@build.example.com`.
+2. Choose Shell › Install Lokyr Integration on Host…, or right-click the pane and choose it there.
+3. A floating pane shows the `ssh` command that the install runs: the path of the session's own `ssh`, its arguments, and the folder that they belong to. Nothing runs until you press Return. Esc closes the pane.
+4. `ssh` connects once more, and asks what it asks for a session, such as a password. Lokyr compiles its entry on the host with `tic`, into `~/.terminfo`, and the pane reports how it ended. Press a key to close it.
+
+Lokyr remembers the host: your next sessions there have `TERM=xterm-lokyr`. The session that is open keeps the `TERM` that it started with. To change it, run this in the session:
+
+```sh
+export TERM=xterm-lokyr
+```
+
+To install from a command line instead, run `lokyr +ssh-install` in a Lokyr pane, with the arguments that you give `ssh` for that host. It asks nothing first:
 
 ```sh
 lokyr +ssh-install -- me@build.example.com
 ```
 
-It names the host, then connects once, where `ssh` asks what it asks for a session, such as a password. It compiles Lokyr's entry there with `tic`, into `~/.terminfo` on the host, and tells how it ended. Lokyr remembers the host: your next session there has `TERM=xterm-lokyr`.
+To keep the entry out of some hosts, name them in [`ssh-hosts-ignored`](CONFIGURATION.md#ssh-hosts-ignored):
 
 ```toml
 [terminal]
@@ -98,16 +123,19 @@ term = "xterm-lokyr"
 ssh-hosts-ignored = ["*.example.com", "shared-box"]
 ```
 
-- **With the default `term`**, `"xterm-256color"`, `ssh` works as it always does.
-- **A host that can't take the entry**, such as a host without `tic`: the install tells it, and the host's sessions keep `TERM=xterm-256color`. Run the install again once the host can.
-- **The install's exit status** is `0` when the host holds the entry, `1` when the host can't take it, and `255` when `ssh` didn't connect, as `ssh`'s own. Lokyr remembers nothing of a host that it didn't reach.
-- **The hosts that [`ssh-hosts-ignored`](CONFIGURATION.md#ssh-hosts-ignored) names** get `TERM=xterm-256color`, whatever they hold.
+- **The menu's item is dimmed** while the program in front of the pane isn't an `ssh` session: at your own prompt, in `ssh` with a remote command, or when another program runs the `ssh`, such as a `tmux` on your Mac. The pane's menu leaves it out then.
+- **A host that Lokyr remembers as holding the entry** gets no connection: the install says that there's nothing to do. To install the entry there again, make Lokyr forget the host first.
+- **A host that can't take the entry**, such as a host without `tic`: the install reports it, and the host's sessions keep `TERM=xterm-256color`. Run the install again once the host can.
+- **A failed install** keeps its pane open until you press a key, so that you can read what `ssh` said. Lokyr remembers nothing of a host that it didn't reach.
+- **The exit status of `lokyr +ssh-install`** is `0` when the host holds the entry, `1` when the host can't take it, and `255` when `ssh` didn't connect, as `ssh`'s own.
+- **The install from the menu runs the session's own `ssh`**, by its path, with the session's arguments, in the session's folder. `lokyr +ssh-install` runs the `ssh` of your `PATH`. To run another, give its path: `lokyr +ssh-install --ssh /opt/homebrew/bin/ssh -- host`.
+- **The hosts that [`ssh-hosts-ignored`](CONFIGURATION.md#ssh-hosts-ignored) names** get `TERM=xterm-256color`, whatever they hold, and no line before their first session. An install on one puts the entry there all the same, and says that its sessions keep `xterm-256color`.
+- **With another `term`**, such as the default, the menu's item installs the entry all the same, and says that the sessions keep their `TERM` until `term` is `"xterm-lokyr"`.
 - **`ssh` with a remote command**, such as `ssh host ls`, with `-T`, `-N` or `-W`, or with its input redirected, such as `ssh host < script.sh`, works as it always does: it opens no terminal.
 - **Your own `ssh` function** stays yours: its sessions have the `TERM` of your shell. An `ssh` alias runs as you wrote it: when it calls `ssh`, such as `alias ssh='ssh -A'`, that `ssh` picks the `TERM` as any other. In fish, an alias is a function.
-- **A host that Lokyr remembers as holding the entry** gets no connection: the install says so, and ends with `0`. To install the entry there again, make Lokyr forget the host first.
-- **To make Lokyr forget a host**, such as after you removed the entry there, remove its line from `~/Library/Application Support/lokyr/state/ssh-hosts`.
-- **The install runs the `ssh` of your `PATH`**. To run another, give its path: `lokyr +ssh-install --ssh /opt/homebrew/bin/ssh -- host`.
-- **To turn it off**, set [`ssh-integration`](CONFIGURATION.md#ssh-integration) to `false`: `ssh` then leaves `TERM` as it is. The change applies to the next `ssh`, in any shell.
+- **To remove the entry from a host**, remove its file there, then make Lokyr forget the host. On a Linux host, the file is `~/.terminfo/x/xterm-lokyr`. On a Mac, it is `~/.terminfo/78/xterm-lokyr`.
+- **To make Lokyr forget a host**, remove its line from `~/Library/Application Support/lokyr/state/ssh-hosts`. The host's next session has `TERM=xterm-256color`, and Lokyr prints its line again.
+- **To turn it off**, set [`ssh-integration`](CONFIGURATION.md#ssh-integration) to `false`: `ssh` then leaves `TERM` as it is, and prints nothing. The change applies to the next `ssh`, in any shell.
 
 ## How it works
 
@@ -172,7 +200,7 @@ You should see `1`. In fish, `echo $version` should print 4 or later, or `functi
 
 **Why**: [`term`](CONFIGURATION.md#term) is `"xterm-lokyr"`, and the program doesn't find Lokyr's terminfo entry on the host. Either the session has `TERM=xterm-lokyr` toward a host that lacks the entry: [`ssh-integration`](CONFIGURATION.md#ssh-integration) is `false`, the session didn't start from your shell's `ssh`, or the entry was removed from the host. Or the entry is in your home folder there, and the program runs as another user, such as with `sudo`.
 
-**Fix**: install the entry on the host, as [ssh sessions](#ssh-sessions) tells, or by hand:
+**Fix**: install the entry on the host, as [Install the entry on a host](#install-the-entry-on-a-host) tells, or by hand:
 
 ```sh
 infocmp -x xterm-lokyr | ssh host -- tic -x -
