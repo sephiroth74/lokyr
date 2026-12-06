@@ -351,6 +351,32 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     assert_eq!(term("lokyr", &session), "xterm-256color\n");
     assert_eq!(fs::read_to_string(&hosts).unwrap(), "told me@build-3:22\n");
     assert!(!reached.exists());
+    // A remote command that asks for a terminal, where the host's
+    // programs read the TERM, is a session as any other; one that asks
+    // for none keeps the shell's own, of no host asked.
+    let of_terminal = |asking: &[&'static str]| {
+        let mut line = asking.to_vec();
+        line.extend_from_slice(&session);
+        line.extend_from_slice(&["vim", "notes"]);
+        line
+    };
+    let asking: [&[&str]; 3] = [&["-t"], &["-tt"], &["-o", "RequestTTY=force"]];
+    for asking in asking {
+        assert_eq!(
+            term("xterm-lokyr", &of_terminal(asking)),
+            "xterm-256color\n",
+            "{asking:?}"
+        );
+    }
+    let asking: [&[&str]; 3] = [&[], &["-t", "-T"], &["-o", "RequestTTY=no"]];
+    for asking in asking {
+        assert_eq!(
+            term("xterm-lokyr", &of_terminal(asking)),
+            "xterm-lokyr\n",
+            "{asking:?}"
+        );
+    }
+    assert!(!reached.exists());
     // In the language of the locale: the first that is set of `LC_ALL`,
     // `LC_MESSAGES` and `LANG`, where Lokyr has it, and English otherwise;
     // in the config's own, where it names one, whatever the locale.
@@ -403,6 +429,17 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
             false,
         ),
     ];
+    // The first session to a host is told of, a remote command's of a
+    // terminal too.
+    let (term_told, told) = told_of(
+        "xterm-lokyr",
+        &["-t", "-F", "/dev/null", "me@build-9", "tmux", "attach"],
+        &[("LC_ALL", "C")],
+    );
+    assert_eq!(
+        (term_told.as_str(), told),
+        ("xterm-256color\n", english("me@build-9"))
+    );
     for (host, locale, in_italian) in locales {
         let (_, told) = told_of("xterm-lokyr", &["-F", "/dev/null", host], locale);
         let expected = if in_italian {
@@ -425,6 +462,7 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     fs::write(&hosts, "installed 1 me@build-3:22\n").unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
     assert_eq!(term("lokyr", &session), "lokyr\n");
+    assert_eq!(term("xterm-lokyr", &of_terminal(&["-t"])), "xterm-lokyr\n");
     assert!(!reached.exists());
     // One that could not take it: the TERM that every host knows.
     fs::write(&hosts, "failed me@build-3:22\n").unwrap();
@@ -436,8 +474,17 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     let ignored = "[terminal]\nssh-hosts-ignored = [\"build*\"]\n";
     fs::write(&file, ignored).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    for asking in [&["-t"][..], &["-tt"], &["-o", "RequestTTY=force"]] {
+        assert_eq!(
+            term("xterm-lokyr", &of_terminal(asking)),
+            "xterm-256color\n",
+            "{asking:?}"
+        );
+    }
+    assert_eq!(term("xterm-lokyr", &of_terminal(&[])), "xterm-lokyr\n");
     fs::write(&file, format!("{ignored}ssh-integration = false\n")).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
+    assert_eq!(term("xterm-lokyr", &of_terminal(&["-t"])), "xterm-lokyr\n");
     assert!(!reached.exists());
     // ssh's arguments come after `--`.
     let failed = lokyr(&home, &["+ssh-term", "build"]);

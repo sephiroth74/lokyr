@@ -610,16 +610,22 @@ fn ssh_home(test: &str, files: &[(&str, &str)]) -> Option<PathBuf> {
 }
 
 /// The shell's `ssh` of the terminal's own `TERM` runs ssh of the `TERM`
-/// that the app tells, of the arguments as typed, the shell's own `TERM`
-/// kept; of the shell's own where the app's command fails, whatever it
-/// printed, or tells nothing; an ssh whose input is no terminal, which
-/// asks the host for none, runs as it is, the app not asked.
+/// that the app tells, of the arguments as typed, a remote command's among
+/// them, the shell's own `TERM` kept; of the shell's own where the app's
+/// command fails, whatever it printed, or tells nothing; an ssh whose
+/// input is no terminal, which asks the host for none, runs as it is, the
+/// app not asked.
 fn ssh_runs_of_the_app_s_term(shell: &mut Shell) {
     shell.run("ssh -p 2222 'my host'");
     shell.until("lokyr-asked:+ssh-term -- -p 2222 my host");
     shell.through("ssh-ran:TERM=xterm-lokyr:[-p][2222][my host]");
     shell.run("ssh old");
     shell.through("ssh-ran:TERM=xterm-256color:[old]");
+    // A remote command's ssh is the app's to tell of as any other, by its
+    // arguments: one that asks for a terminal has its TERM picked too.
+    shell.run("ssh -t host echo old");
+    shell.until("lokyr-asked:+ssh-term -- -t host echo old");
+    shell.through("ssh-ran:TERM=xterm-256color:[-t][host][echo][old]");
     for host in ["down", "mute"] {
         shell.run(&format!("ssh {host}; echo \"term-{host}=$TERM\""));
         let text = shell.through(&format!("term-{host}=xterm-lokyr"));

@@ -74,6 +74,99 @@ fn an_interactive_session_is_one_destination_of_no_command_nor_option_of_no_term
 }
 
 #[test]
+fn a_remote_command_is_a_session_of_a_terminal_where_its_options_ask_for_one() {
+    let words = |words: &[&str]| -> Vec<String> { words.iter().map(|&w| w.to_owned()).collect() };
+    // Of no remote command: as an interactive session, whatever its
+    // options say of the terminal but `-T`.
+    for (line, destination) in [
+        ("host", Some(0)),
+        ("-t host", Some(1)),
+        ("-p 2222 me@host", Some(2)),
+        ("-o RequestTTY=no host", Some(2)),
+        ("-T host", None),
+        ("-T -t host", None),
+        ("-N host", None),
+        ("", None),
+    ] {
+        let line = args(line);
+        assert_eq!(terminal_session(&line), destination, "{line:?}");
+        assert_eq!(terminal_session(&line), session(&line), "{line:?}");
+    }
+    // A remote command that the options ask a terminal for: `-t`, once or
+    // twice, alone or among others, before the destination or after it;
+    // `RequestTTY` of `-o`, in a word or two, of `=` or a blank, whatever
+    // its case, in quotes or not.
+    for (line, destination) in [
+        (args("-t host vim notes"), 1),
+        (args("-tt host tmux attach"), 1),
+        (args("-t -t host tmux attach"), 2),
+        (args("-vt host vim"), 1),
+        (args("-tp 2222 host vim"), 2),
+        (args("host -t vim"), 0),
+        (args("-t -- host vim -T"), 2),
+        (args("-t host vim -T notes"), 1),
+        (args("-o RequestTTY=force host vim"), 2),
+        (args("-oRequestTTY=yes host vim"), 1),
+        (args("-o requesttty=TRUE host vim"), 2),
+        (words(&["-o", "RequestTTY force", "host", "vim"]), 2),
+        (words(&["-o", " RequestTTY = \"yes\"", "host", "vim"]), 2),
+        (args("-vo RequestTTY=force host vim"), 2),
+        (args("host -o RequestTTY=force vim"), 0),
+        // The last of `-t` and `-T`; a `RequestTTY` after either tells
+        // nothing, and the first of two is the one that counts.
+        (args("-T -t host vim"), 2),
+        (args("-Tt host vim"), 1),
+        (args("-o RequestTTY=no -t host vim"), 3),
+        (args("-t -o RequestTTY=no host vim"), 3),
+        (args("-to RequestTTY=no host vim"), 2),
+        (args("-o RequestTTY=yes -o RequestTTY=no host ls"), 4),
+        // Another option of `-o` before it leaves it to tell.
+        (args("-o Compression=yes -o RequestTTY=yes host ls"), 4),
+    ] {
+        assert_eq!(terminal_session(&line), Some(destination), "{line:?}");
+        assert_eq!(session(&line), None, "{line:?}");
+    }
+    // A remote command of no terminal asked: no option of it; one of the
+    // command's own; `-T` last; a `RequestTTY` of no terminal, or of one
+    // for no command alone, or after one that asks for none; another
+    // keyword, another value, another option's argument, an option that
+    // lacks its own; and, whatever asks for a terminal, an option of no
+    // session.
+    for line in [
+        args("host ls"),
+        args("host -- ls"),
+        args("host vim -t"),
+        args("-- host -t"),
+        args("-- host -t vim"),
+        args("-t -T host vim"),
+        args("-tT host vim"),
+        args("-o RequestTTY=force -T host vim"),
+        args("-o RequestTTY=no host vim"),
+        args("-o RequestTTY=false host vim"),
+        args("-o RequestTTY=auto host vim"),
+        args("-o RequestTTY=no -o RequestTTY=force host ls"),
+        args("-o RequestTTY=auto -o RequestTTY=force host ls"),
+        args("-o RequestTTY=false -o RequestTTY=force host ls"),
+        args("-o RequestTTYs=force host vim"),
+        args("-o TTY=force host vim"),
+        args("-o RequestTTY=maybe host vim"),
+        args("-o RequestTTY host vim"),
+        args("-o ServerAliveInterval=30 host vim"),
+        args("-i RequestTTY=force host vim"),
+        args("-l RequestTTY=force host vim"),
+        args("-t -N host vim"),
+        args("-tn host vim"),
+        args("-t -f host vim"),
+        args("-t -W localhost:22 jump vim"),
+        args("-o RequestTTY=force -G host vim"),
+        words(&["-t", "", "vim"]),
+    ] {
+        assert_eq!(terminal_session(&line), None, "{line:?}");
+        assert_eq!(session(&line), None, "{line:?}");
+    }
+}
+
+#[test]
 fn every_option_of_ssh_takes_its_argument_or_none() {
     // OpenSSH's options, as its `getopt` has them: those that take an
     // argument, apart or in their own word, and those that take none; but
@@ -165,17 +258,23 @@ fn the_plan_is_the_shell_s_term_toward_a_host_of_the_entry_alone() {
         plan(&args("build"), OWN, &on, other, resolved),
         Plan::Unknown(KEY.to_owned())
     );
-    // Another TERM, a remote command, the integration off: as it is.
+    // Another TERM, a remote command, the integration off: as it is, of
+    // no host resolved.
+    let unasked = |_: &[String]| -> Option<Target> { panic!("no host is resolved") };
     assert_eq!(
-        plan(&args("build"), "xterm-256color", &on, none, resolved),
+        plan(&args("build"), "xterm-256color", &on, none, unasked),
         Plan::Plain
     );
     assert_eq!(
-        plan(&args("build ls"), OWN, &on, none, resolved),
+        plan(&args("build ls"), OWN, &on, none, unasked),
         Plan::Plain
     );
     let off = terminal(false, &[]);
-    assert_eq!(plan(&args("build"), OWN, &off, none, resolved), Plan::Plain);
+    assert_eq!(plan(&args("build"), OWN, &off, none, unasked), Plan::Plain);
+    assert_eq!(
+        plan(&args("-t build vim notes"), OWN, &off, none, unasked),
+        Plan::Plain
+    );
     // A host that does not resolve, or that the config leaves out, by its
     // name or as typed, though it holds the entry: of the fallback's TERM;
     // and nothing to tell of one that the file has no line of.
@@ -198,6 +297,44 @@ fn the_plan_is_the_shell_s_term_toward_a_host_of_the_entry_alone() {
         assert_eq!(
             plan(&args("me@build"), OWN, &typed, kept, resolved),
             Plan::Fallback
+        );
+    }
+    // A remote command that asks for a terminal, whose programs read the
+    // TERM on the host, is a session as any other: told of toward a host
+    // that the file has no line of, of the fallback's toward one that
+    // could not take the entry or that the config leaves out, as typed
+    // too, though it holds the entry, and as it is toward one that holds
+    // it.
+    for line in [
+        "-t build vim notes",
+        "-tt build tmux attach",
+        "-o RequestTTY=force build vim notes",
+    ] {
+        assert_eq!(
+            plan(&args(line), OWN, &on, none, resolved),
+            Plan::Unknown(KEY.to_owned()),
+            "{line}"
+        );
+        let failed = |key: &str| (key == KEY).then_some(Kept::Failed);
+        assert_eq!(
+            plan(&args(line), OWN, &on, failed, resolved),
+            Plan::Fallback,
+            "{line}"
+        );
+        assert_eq!(
+            plan(&args(line), OWN, &ignored, got, resolved),
+            Plan::Fallback,
+            "{line}"
+        );
+        assert_eq!(
+            plan(&args(line), OWN, &typed, got, resolved),
+            Plan::Fallback,
+            "{line}"
+        );
+        assert_eq!(
+            plan(&args(line), OWN, &on, got, resolved),
+            Plan::Plain,
+            "{line}"
         );
     }
 }

@@ -8,7 +8,8 @@
 //! connection: the terminal's own toward a host that holds the entry,
 //! `xterm-256color`, which every host knows, toward any other, and a host
 //! that the file has no line of is one to tell its user of, once. An ssh
-//! of another `TERM`, of a remote command or of no terminal goes as it is.
+//! of another `TERM`, or of no terminal, as of a remote command that
+//! asks for none, goes as it is.
 //!
 //! [`seen`] tells the session of the `ssh` in a pane's foreground, of its
 //! arguments alone, which a pane holds as a [`Seen`] while that ssh runs.
@@ -236,13 +237,33 @@ pub struct Seen {
     pub directory: Option<PathBuf>,
 }
 
-/// The index in ssh's `args` of the destination of an interactive session,
-/// which a terminal shows: one destination, after or among the options, of
-/// no remote command after it nor any of [`NO_SESSION`]; none of any other
-/// ssh. An option of [`WITH_ARGUMENT`] takes the rest of its word, or the
-/// next one; `--` ends the options.
-pub fn session(args: &[String]) -> Option<usize> {
+/// ssh's command line, as far as it tells a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Line {
+    /// The index of its destination among the arguments.
+    destination: usize,
+    /// Whether a remote command follows the destination.
+    command: bool,
+    /// Whether `-T` is among its options.
+    no_terminal: bool,
+    /// Whether its options ask the host for a terminal, as ssh settles
+    /// them, in their order: `-t` asks for one and `-T` for none, wherever
+    /// they stand, the last of them; a `RequestTTY` of `-o` counts where
+    /// none of them nor another one came before it. None of a line that
+    /// says nothing of it.
+    terminal: Option<bool>,
+}
+
+/// What ssh's `args` tell of a session: one destination, after or among
+/// the options, of no option of [`NO_SESSION`] but `-T`, which it tells;
+/// none of any other ssh. An option of [`WITH_ARGUMENT`] takes the rest of
+/// its word, or the next one; `--` ends the options, and so does the first
+/// word of a remote command, whose own words are no options of ssh's.
+fn line(args: &[String]) -> Option<Line> {
     let mut destination = None;
+    let mut command = false;
+    let mut no_terminal = false;
+    let mut terminal = None;
     let mut options = true;
     let mut at = 0;
     while at < args.len() {
@@ -256,28 +277,102 @@ pub fn session(args: &[String]) -> Option<usize> {
             .strip_prefix('-')
             .filter(|flags| options && !flags.is_empty())
         {
-            let flags: Vec<char> = flags.chars().collect();
-            for (place, flag) in flags.iter().enumerate() {
-                if NO_SESSION.contains(*flag) {
-                    return None;
-                }
-                if WITH_ARGUMENT.contains(*flag) {
-                    // Its argument, the rest of its word or the next.
-                    if place + 1 == flags.len() {
-                        at += 1;
+            for (place, flag) in flags.char_indices() {
+                match flag {
+                    't' => terminal = Some(true),
+                    'T' => {
+                        no_terminal = true;
+                        terminal = Some(false);
                     }
-                    break;
+                    _ if NO_SESSION.contains(flag) => return None,
+                    _ if WITH_ARGUMENT.contains(flag) => {
+                        // Its argument, the rest of its word or the next.
+                        let rest = &flags[place + flag.len_utf8()..];
+                        let value = if rest.is_empty() {
+                            at += 1;
+                            args.get(at - 1).map(String::as_str)
+                        } else {
+                            Some(rest)
+                        };
+                        if flag == 'o' && terminal.is_none() {
+                            terminal = value.and_then(request_tty);
+                        }
+                        break;
+                    }
+                    _ => {}
                 }
             }
             continue;
         }
-        // A second word past the options is a remote command.
+        // A second word past the options starts a remote command.
         if destination.is_some() {
-            return None;
+            command = true;
+            break;
         }
         destination = Some(at - 1);
     }
-    destination.filter(|&at| !args[at].is_empty())
+    let destination = destination.filter(|&at| !args[at].is_empty())?;
+    Some(Line {
+        destination,
+        command,
+        no_terminal,
+        terminal,
+    })
+}
+
+/// Whether the config line `text`, an `-o` option's, asks the host for a
+/// terminal: a `RequestTTY` of `yes`, `true` or `force`; not, of `no`,
+/// `false` or `auto`, which asks for one of no remote command alone; none
+/// of another keyword. As ssh reads a config's line: the keyword and its
+/// value of any case, blanks or one `=` between them, the value in quotes
+/// or not.
+fn request_tty(text: &str) -> Option<bool> {
+    let text = text.trim_start();
+    let end = text
+        .find(|c: char| c.is_whitespace() || c == '=')
+        .unwrap_or(text.len());
+    let (keyword, rest) = text.split_at(end);
+    if !keyword.eq_ignore_ascii_case("RequestTTY") {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let value = rest.strip_prefix('=').unwrap_or(rest).trim();
+    let value = value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(value);
+    match value.to_ascii_lowercase().as_str() {
+        "yes" | "true" | "force" => Some(true),
+        "no" | "false" | "auto" => Some(false),
+        _ => None,
+    }
+}
+
+/// The index in ssh's `args` of the destination of an interactive session,
+/// which a terminal shows: one destination, after or among the options, of
+/// no remote command after it nor any of [`NO_SESSION`]; none of any other
+/// ssh. An option of [`WITH_ARGUMENT`] takes the rest of its word, or the
+/// next one; `--` ends the options.
+pub fn session(args: &[String]) -> Option<usize> {
+    line(args)
+        .filter(|line| !line.command && !line.no_terminal)
+        .map(|line| line.destination)
+}
+
+/// The index in ssh's `args` of the destination of a session whose host
+/// gives it a terminal, where the host's programs read its `TERM`: an
+/// interactive one, as [`session`] tells, or one of a remote command that
+/// its options ask a terminal for, as `ssh -t host vim notes`, of `-t` or
+/// of a `RequestTTY` of `-o`. What ssh's config file says of a remote
+/// command's terminal is not looked at: no ssh runs to tell it.
+pub fn terminal_session(args: &[String]) -> Option<usize> {
+    let line = line(args)?;
+    let shows = if line.command {
+        line.terminal == Some(true)
+    } else {
+        !line.no_terminal
+    };
+    shows.then_some(line.destination)
 }
 
 /// Whether `text` matches `pattern`, of `*` for any characters and `?` for
@@ -326,12 +421,14 @@ pub fn seen(program: &str, arguments: &[String]) -> Option<Vec<String>> {
 
 /// What a shell's `ssh` of `args` does, of the `TERM` that its session
 /// has, `term`, and the config's `terminal`: as it is, unless the
-/// integration is on, `term` is one of [`OWN_TERMS`] and `args` open an
-/// interactive session; then as it is toward a host that holds the entry,
-/// as `kept` tells of its key, and of [`FALLBACK_TERM`] toward any other:
-/// one that `resolve` does not resolve, that `ssh-hosts-ignored` names, by
-/// the destination as typed or its host's name, or that the file keeps no
-/// entry of; a host that the file has no line of is [`Plan::Unknown`].
+/// integration is on, `term` is one of [`OWN_TERMS`] and `args` open a
+/// session of a terminal, as [`terminal_session`] tells, an interactive
+/// one or a remote command's; then as it is toward a host that holds the
+/// entry, as `kept` tells of its key, and of [`FALLBACK_TERM`] toward any
+/// other: one that `resolve` does not resolve, that `ssh-hosts-ignored`
+/// names, by the destination as typed or its host's name, or that the
+/// file keeps no entry of; a host that the file has no line of is
+/// [`Plan::Unknown`].
 pub fn plan(
     args: &[String],
     term: &str,
@@ -342,7 +439,7 @@ pub fn plan(
     if !terminal.ssh_integration || !OWN_TERMS.contains(&term) {
         return Plan::Plain;
     }
-    let Some(destination) = session(args) else {
+    let Some(destination) = terminal_session(args) else {
         return Plan::Plain;
     };
     let Some(target) = resolve(args) else {

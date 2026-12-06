@@ -1149,6 +1149,7 @@ Whether `ssh` in your shell picks the `TERM` of each session while [`term`](#ter
 - `false` leaves `TERM` as it is: every session has `TERM=xterm-lokyr`, whatever the host holds, and `ssh` prints nothing.
 - With the default `term`, `"xterm-256color"`, `ssh` works as it always does.
 - `ssh` with a remote command, such as `ssh host ls`, with `-T`, `-N` or `-W`, or with its input redirected, works as it always does. So does your own `ssh` function. An `ssh` alias runs as you wrote it, and the `ssh` that it calls picks the `TERM`.
+- A remote command with a terminal that you ask for on the command line, such as `ssh -t host vim notes`, picks its `TERM` as a session does.
 - It works in zsh, bash and fish, through the [shell integration](#shell-integration). A change applies to the next `ssh`, in any shell. [ssh sessions](shell-integration.md#ssh-sessions) explains the install.
 
 ### `ssh-hosts-ignored`
