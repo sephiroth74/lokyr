@@ -48,9 +48,13 @@ const MOST_HOSTS: usize = 4096;
 /// The command that installs the entry on a host, of its source on the
 /// standard input, run by `sh` whatever the user's shell there: `tic` of
 /// its extended capabilities, into the user's own `~/.terminfo` where the
-/// system's folder is not theirs; where `tic` is not there or fails, a
-/// host that holds the entry already tells it of [`THERE_ALREADY`].
-pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1 && exit 0; \
+/// system's folder is not theirs, and `infocmp` after it, which finds the
+/// entry where the host's programs look for it, as a `tic` that exits of 0
+/// may have written nothing, of an input that it did not take whole;
+/// where `tic` is not there or fails, a host that holds the entry already
+/// tells it of [`THERE_ALREADY`].
+pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1 && \
+     infocmp xterm-lokyr >/dev/null 2>&1 && exit 0; \
      infocmp xterm-lokyr >/dev/null 2>&1 && exit 10; exit 1'";
 
 /// The install's exit status of a host that could not compile the entry
@@ -65,6 +69,11 @@ pub const SSH: &str = "ssh";
 
 /// ssh's options that take an argument, as OpenSSH's have them.
 const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
+
+/// ssh's options that ask for a terminal (`-t`) or forward the agent
+/// (`-A`) or the display (`-X`, `-Y`): a session's, which an install of
+/// its host leaves out, as the last of them would win over its own.
+const TERMINAL_AND_FORWARDS: &str = "tAXY";
 
 /// ssh's options of no interactive session: no command (`-N`), no terminal
 /// (`-T`), a forward of the standard streams (`-W`), the config printed
@@ -330,8 +339,9 @@ struct Line {
 /// What ssh's `args` tell of a session: one destination, after or among
 /// the options, of no option of [`NO_SESSION`] but `-T`, which it tells;
 /// none of any other ssh. An option of [`WITH_ARGUMENT`] takes the rest of
-/// its word, or the next one; `--` ends the options, and so does the first
-/// word of a remote command, whose own words are no options of ssh's.
+/// its word, or the next one, and none of a line that ends without it;
+/// `--` ends the options, and so does the first word of a remote command,
+/// whose own words are no options of ssh's.
 fn line(args: &[String]) -> Option<Line> {
     let mut destination = None;
     let mut command = false;
@@ -361,14 +371,15 @@ fn line(args: &[String]) -> Option<Line> {
                     _ if WITH_ARGUMENT.contains(flag) => {
                         // Its argument, the rest of its word or the next.
                         let rest = &flags[place + flag.len_utf8()..];
+                        // One that lacks it is ssh's error, no session.
                         let value = if rest.is_empty() {
                             at += 1;
-                            args.get(at - 1).map(String::as_str)
+                            args.get(at - 1)?.as_str()
                         } else {
-                            Some(rest)
+                            rest
                         };
                         if flag == 'o' && terminal.is_none() {
-                            terminal = value.and_then(request_tty);
+                            terminal = request_tty(value);
                         }
                         break;
                     }
@@ -646,13 +657,69 @@ pub fn rows(text: &str, columns: u16, widths: Widths) -> usize {
     text.split('\n').map(line).sum()
 }
 
+/// The session's `args` that an install on its host runs ssh of, and
+/// shows: the session's own, of none of the options of
+/// [`TERMINAL_AND_FORWARDS`], which would win over the install's own as
+/// the last of each does, a word of several options keeping the others,
+/// and an option's argument as it is; the remote command's words and those
+/// past `--` as they are.
+pub fn for_install(args: &[String]) -> Vec<String> {
+    let mut kept = Vec::with_capacity(args.len());
+    let (mut options, mut destination) = (true, false);
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let flags = arg
+            .strip_prefix('-')
+            .filter(|flags| options && !flags.is_empty() && arg != "--");
+        let Some(flags) = flags else {
+            // `--`, or the remote command's first word, past which no word
+            // is an option; or the destination.
+            if (options && arg == "--") || destination {
+                options = false;
+            } else {
+                destination = true;
+            }
+            kept.push(arg.clone());
+            continue;
+        };
+        let mut word = String::from("-");
+        let mut takes_next = false;
+        for (place, flag) in flags.char_indices() {
+            if WITH_ARGUMENT.contains(flag) {
+                word.push_str(&flags[place..]);
+                takes_next = place + flag.len_utf8() == flags.len();
+                break;
+            }
+            if !TERMINAL_AND_FORWARDS.contains(flag) {
+                word.push(flag);
+            }
+        }
+        if word.len() > 1 {
+            kept.push(word);
+        }
+        if takes_next && let Some(value) = words.next() {
+            kept.push(value.clone());
+        }
+    }
+    kept
+}
+
 /// The arguments of the ssh that installs the entry, of the session's
-/// `args`: no terminal, no forwarding of the config's nor of the
-/// arguments', which the session holds already, none of the config's
-/// remote commands, and [`INSTALL_COMMAND`] as its command. The options
-/// before the session's win, as ssh takes the first value of each.
+/// `args`: a session whatever the session's own options make of it, of an
+/// input, in front and of a command (`-n`, `-f` and `-N` of `-o`); no
+/// terminal, no forwarding of the config's nor of the arguments', which
+/// the session holds already, none of the config's remote commands; the
+/// session's own of [`for_install`], and [`INSTALL_COMMAND`] as its
+/// command. The options before the session's win, as ssh takes the first
+/// value of each.
 pub fn install_args(args: &[String]) -> Vec<String> {
     let mut install: Vec<String> = [
+        "-o",
+        "StdinNull=no",
+        "-o",
+        "ForkAfterAuthentication=no",
+        "-o",
+        "SessionType=default",
         "-T",
         "-a",
         "-x",
@@ -664,7 +731,7 @@ pub fn install_args(args: &[String]) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    install.extend(args.iter().cloned());
+    install.extend(for_install(args));
     install.push(INSTALL_COMMAND.to_owned());
     install
 }

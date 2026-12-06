@@ -192,6 +192,93 @@ fn every_option_of_ssh_takes_its_argument_or_none() {
         assert_eq!(session(&args(&format!("-{flag} host"))), Some(1), "{flag}");
         assert_eq!(session(&args(&format!("-{flag} host ls"))), None, "{flag}");
     }
+    // One that the line ends without its argument is ssh's error, no
+    // session, after the destination as before it, apart or after other
+    // options; a remote command's own words are never ssh's.
+    for flag in "BbcDEeFIiJLlmOoPpQRSWw".chars() {
+        for line in [
+            format!("host -{flag}"),
+            format!("-v{flag}"),
+            format!("-p 22 host -A{flag}"),
+            format!("-{flag}"),
+        ] {
+            assert_eq!(session(&args(&line)), None, "{line}");
+            assert_eq!(terminal_session(&args(&line)), None, "{line}");
+        }
+        let commanded = format!("-t host vim -{flag}");
+        assert_eq!(terminal_session(&args(&commanded)), Some(1), "{commanded}");
+    }
+}
+
+#[test]
+fn the_install_leaves_out_the_session_s_terminal_and_forwards_and_keeps_the_rest() {
+    for (line, kept) in [
+        ("host", "host"),
+        ("-t host", "host"),
+        ("-tt host", "host"),
+        ("-A host", "host"),
+        ("-X host", "host"),
+        ("-Y host", "host"),
+        ("-t -t -A -X -Y host", "host"),
+        ("-ttAXY host", "host"),
+        ("host -tt -A", "host"),
+        // Each word's other options kept, in their order.
+        ("-vtA -4 host", "-v -4 host"),
+        ("-tvAqX host", "-vq host"),
+        // An option's argument is its own, whatever its letters.
+        ("-tp 22 host", "-p 22 host"),
+        ("-Atp22 host", "-p22 host"),
+        ("-p 22 host -A", "-p 22 host"),
+        ("-p22 -A host", "-p22 host"),
+        ("-l -tA host -X", "-l -tA host"),
+        ("-l tAXY host", "-l tAXY host"),
+        ("-ltAXY host", "-ltAXY host"),
+        ("-i ~/.ssh/tAXY -t host", "-i ~/.ssh/tAXY host"),
+        ("-o ForwardAgent=yes -A host", "-o ForwardAgent=yes host"),
+        ("-L 8080:localhost:80 -X host", "-L 8080:localhost:80 host"),
+        ("-J jump -Y host", "-J jump host"),
+        // The options' end, and what follows it.
+        ("-t -- host", "-- host"),
+        ("-- -t", "-- -t"),
+        // The others, whatever they are.
+        ("-a -x -T -K -k -C host", "-a -x -T -K -k -C host"),
+        ("-", "-"),
+    ] {
+        assert_eq!(for_install(&args(line)), args(kept), "{line}");
+    }
+    // What a remote command after the destination holds is its own.
+    assert_eq!(
+        for_install(&args("-t host vim -t -A")),
+        args("host vim -t -A")
+    );
+    // An option of no argument, at the line's end: as it is.
+    assert_eq!(for_install(&args("host -tp")), args("host -p"));
+    // Words of no letter of an option, and of any character, as they are.
+    let odd = vec![
+        "-F".to_owned(),
+        "my config".to_owned(),
+        "-o".to_owned(),
+        "ProxyCommand=sh -c 't'".to_owned(),
+        "\u{202e}host".to_owned(),
+    ];
+    assert_eq!(for_install(&odd), odd);
+    // Leaving them out leaves a session a session, of the same
+    // destination's word.
+    for line in [
+        "-t host",
+        "-tt -A -X -Y me@host",
+        "-vtA -p 22 host",
+        "host -A -X",
+        "-- host",
+    ] {
+        let kept = for_install(&args(line));
+        let destination = session(&args(line)).map(|at| args(line)[at].clone());
+        assert_eq!(
+            session(&kept).map(|at| kept[at].clone()),
+            destination,
+            "{line}"
+        );
+    }
 }
 
 #[test]
@@ -845,28 +932,71 @@ fn a_text_s_rows_are_counted_as_a_terminal_wraps_its_lines() {
 
 #[test]
 fn the_install_s_ssh_has_no_terminal_no_forwarding_nor_the_config_s_command_and_runs_tic() {
+    // A session whatever its own options make of it first, then no
+    // terminal, no forwarding nor the config's command, then the session's
+    // own, of none of its letters that ask for a terminal or a forward.
+    let first = [
+        "-o",
+        "StdinNull=no",
+        "-o",
+        "ForkAfterAuthentication=no",
+        "-o",
+        "SessionType=default",
+        "-T",
+        "-a",
+        "-x",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "ClearAllForwardings=yes",
+    ];
+    let of = |own: &[&str]| {
+        let mut all: Vec<String> = first.iter().map(|word| (*word).to_owned()).collect();
+        all.extend(own.iter().map(|word| (*word).to_owned()));
+        all.push(INSTALL_COMMAND.to_owned());
+        all
+    };
     assert_eq!(
         install_args(&args("-p 2222 -L 8080:localhost:80 build")),
-        [
-            "-T",
-            "-a",
-            "-x",
-            "-o",
-            "RemoteCommand=none",
-            "-o",
-            "ClearAllForwardings=yes",
-            "-p",
-            "2222",
-            "-L",
-            "8080:localhost:80",
-            "build",
-            INSTALL_COMMAND
-        ]
+        of(&["-p", "2222", "-L", "8080:localhost:80", "build"])
     );
-    // The host's `sh` compiles the entry, and tells one that it holds
-    // already where it cannot, by the entry's first name.
-    assert!(INSTALL_COMMAND.starts_with("sh -c 'tic -x - "));
-    assert!(INSTALL_COMMAND.contains(&format!("infocmp {} ", OWN_TERMS[0])));
+    for line in [
+        "-tt build",
+        "-A build",
+        "-X build",
+        "-Y build",
+        "-ttAXY build",
+        "build -t -Y",
+    ] {
+        assert_eq!(install_args(&args(line)), of(&["build"]), "{line}");
+    }
+    assert_eq!(
+        install_args(&args(
+            "-o StdinNull=yes -o ForkAfterAuthentication=yes -o SessionType=none -vA build"
+        )),
+        of(&[
+            "-o",
+            "StdinNull=yes",
+            "-o",
+            "ForkAfterAuthentication=yes",
+            "-o",
+            "SessionType=none",
+            "-v",
+            "build"
+        ])
+    );
+    // The host's `sh` compiles the entry and looks that it is where the
+    // host's programs find it, by the entry's first name, before it tells
+    // that it took it; and tells one that it holds already where it
+    // cannot.
+    assert_eq!(
+        INSTALL_COMMAND,
+        format!(
+            "sh -c 'tic -x - >/dev/null 2>&1 && infocmp {own} >/dev/null 2>&1 && exit 0; \
+             infocmp {own} >/dev/null 2>&1 && exit 10; exit 1'",
+            own = OWN_TERMS[0]
+        )
+    );
     assert!(!INSTALL_COMMAND.contains('\n'));
     // The host's exit code tells the end: the entry compiled of 0, held
     // already of the command's own code, nothing known of a connection

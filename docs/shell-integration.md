@@ -103,7 +103,7 @@ A host that your ssh config reaches through a jump host, or knows by a host key 
 1. Open a session to the host, such as `ssh me@build.example.com`.
 2. Choose Shell › Install Lokyr Integration on Host…, or right-click the pane and choose it there.
 3. A floating pane shows the `ssh` command that the install runs: the path of the session's own `ssh`, its arguments, and the folder that they belong to. Nothing runs until you press Return. Esc closes the pane.
-4. `ssh` connects once more, and asks what it asks for a session, such as a password. Lokyr compiles its entry on the host with `tic`, into `~/.terminfo`, and the pane reports how it ended. Press a key to close it.
+4. `ssh` connects once more, and asks what it asks for a session, such as a password. Lokyr compiles its entry on the host with `tic`, into `~/.terminfo`, checks that the host finds it there, and the pane reports how it ended. Press a key to close it.
 
 Lokyr remembers the host: your next sessions there have `TERM=xterm-lokyr`. The session that is open keeps the `TERM` that it started with. To change it, run this in the session:
 
@@ -129,6 +129,8 @@ ssh-hosts-ignored = ["*.example.com", "shared-box"]
 - **A host that Lokyr remembers as holding the entry** gets no connection: the install says that there's nothing to do. To install the entry there again, make Lokyr forget the host first.
 - **A host that can't take the entry**, such as a host without `tic`: the install reports it, and the host's sessions keep `TERM=xterm-256color`. Run the install again once the host can.
 - **A failed install** keeps its pane open until you press a key, so that you can read what `ssh` said. Lokyr remembers nothing of a host that it didn't reach.
+- **The install from the menu runs from your login shell**, so `ssh` gets what your shell's login files set, such as your `PATH` and your agent's socket in `~/.zprofile`. It doesn't read the files of an interactive shell, such as `~/.zshrc`, nor take anything from the `ssh` in the pane but its arguments. When the session connects and the install doesn't, run `lokyr +ssh-install` in the session's own shell, with the same arguments: it connects with that shell's environment. With csh, tcsh or a shell of another language, the install runs without your login files.
+- **The install has no terminal and forwards nothing**: it leaves out the session's `-t`, `-A`, `-X` and `-Y`, and the command that it shows is the one that runs.
 - **The exit status of `lokyr +ssh-install`** is `0` when the host holds the entry, `1` when the host can't take it, and `255` when `ssh` didn't connect, as `ssh`'s own.
 - **The install from the menu runs the session's own `ssh`**, by its path, with the session's arguments, in the session's folder. `lokyr +ssh-install` runs the `ssh` of your `PATH`. To run another, give its path: `lokyr +ssh-install --ssh /opt/homebrew/bin/ssh -- host`.
 - **The hosts that [`ssh-hosts-ignored`](CONFIGURATION.md#ssh-hosts-ignored) names** get `TERM=xterm-256color`, whatever they hold, and no line before their first session. An install on one puts the entry there all the same, and says that its sessions keep `xterm-256color`.

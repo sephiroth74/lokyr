@@ -171,7 +171,9 @@ fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, boo
 /// session's would: the host told first, how it ended after, and the host
 /// remembered in the state's folder; a host remembered as up to date is
 /// told so, of no connection. The ssh is `program`, a file, the one that a
-/// session runs, or the one that the system finds.
+/// session runs, or the one that the system finds. The session's options
+/// that ask for a terminal or a forward are left out of what it shows and
+/// runs.
 ///
 /// Where it `asks`, as the app's own pane does of the session that it
 /// found in a pane, it first shows the command whole and waits: nothing
@@ -205,6 +207,9 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
     if ssh::session(&args).is_none() {
         return no_session();
     }
+    // The session's own, of no terminal nor forwarding asked, which the
+    // install shows and runs.
+    let args = ssh::for_install(&args);
     if asks {
         match confirmed(&texts, &config.terminal, program, &args) {
             Some(true) => {}
@@ -236,6 +241,11 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
         Install::Failed => eprintln!("{}", told("ssh-install-failed", "host", &host)),
         Install::NoConnection => {
             eprintln!("{}", told("ssh-install-no-connection", "host", &host));
+            if asks {
+                // The app's pane runs of the environment of the login
+                // files, which may lack what the session's shell set.
+                eprintln!("{}", texts.text("ssh-install-from-shell"));
+            }
         }
     }
     if asks && end.status() == 0 {

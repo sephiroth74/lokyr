@@ -432,7 +432,7 @@ tools-failed-detail = { $value }
 # folder; the host that it found; how the install ended; what comes next;
 # and why it runs nothing.
 ssh-install-ask = Install Lokyr's integration on the host of this ssh session?
-ssh-install-ask-detail = It puts Lokyr's terminfo entry there, so that the programs on the host know what the terminal does. Lokyr runs this ssh again, with the session's own arguments: once for the host's name, then to connect and install. ssh may ask what it asks at a login.
+ssh-install-ask-detail = It puts Lokyr's terminfo entry there, so that the programs on the host know what the terminal does. Lokyr runs this command: once for the host's name, then to connect and install, with no terminal and nothing forwarded. ssh may ask what it asks at a login.
 ssh-install-ask-folder = in { $folder }
 ssh-install-ask-keys = Nothing runs until you press Return. Esc cancels.
 ssh-install-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the entry.
@@ -448,6 +448,7 @@ ssh-install-installed = Installed: { $host } holds the entry of xterm-lokyr.
 ssh-install-there-already = { $host } cannot compile the entry and holds one already, kept as it is.
 ssh-install-failed = Not installed: { $host } cannot take the entry, of no tic or no folder of yours to write it in.
 ssh-install-no-connection = Not installed: ssh did not connect to { $host }.
+ssh-install-from-shell = If this session's ssh connects from its own shell, run lokyr +ssh-install -- there, with the arguments that you give ssh: it connects with that shell's environment, such as an agent that the shell's startup files set.
 ssh-install-next = The next sessions to this host get TERM={ $term }. In a session that is open, run:
 ssh-install-next-ignored = ssh-hosts-ignored names this host, so its next sessions keep TERM={ $term }. To use the entry in a session, run there:
 ssh-install-next-term = The next sessions to this host keep TERM={ $term }, as term under [terminal] is not "xterm-lokyr". To use the entry in a session, run there:

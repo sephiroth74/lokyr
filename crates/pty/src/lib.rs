@@ -94,6 +94,20 @@ pub enum Program {
         /// The command, which the shell reads as it reads its own.
         command: OsString,
     },
+    /// A program run by the user's shell, started as
+    /// [`Program::LoginShell`] is, of the files that it reads at a login,
+    /// for a program that needs the environment that they set, as the
+    /// user's `PATH` and their agent's socket. The program and its
+    /// arguments go to the shell as the arguments of a command of its own
+    /// that runs them, so that the shell reads none of them as its words.
+    /// A shell whose language this does not know reads no files: the
+    /// program runs of the app's environment, as [`Program::Command`].
+    LoginProgram {
+        /// The program, by its path.
+        program: PathBuf,
+        /// Its arguments.
+        args: Vec<OsString>,
+    },
     /// A program, found as a shell finds it, and its arguments.
     Command {
         /// The program.
@@ -102,6 +116,11 @@ pub enum Program {
         args: Vec<OsString>,
     },
 }
+
+/// The command that a shell of the POSIX language, given a program and
+/// its arguments after its `-c` and this command, runs that program of: of
+/// its arguments, which it reads nothing of.
+pub const RUN_ARGUMENTS: &str = "exec \"$0\" \"$@\"";
 
 impl Program {
     /// `program`, with `args`.

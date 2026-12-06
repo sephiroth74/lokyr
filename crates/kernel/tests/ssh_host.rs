@@ -140,6 +140,33 @@ impl Host {
         } else {
             format!(" PATH={folder}/programs")
         };
+        self.serves(&path);
+    }
+
+    /// The host's sessions, from the next on, find a `tic` that reads the
+    /// entry and writes nothing, and ends of 0, as one that did not take
+    /// its input whole; and a shell and `infocmp`.
+    fn tic_writes_nothing(&self) {
+        use std::os::unix::fs::PermissionsExt;
+        let lying = self.folder.join("lying");
+        if !lying.exists() {
+            std::fs::create_dir(&lying).unwrap();
+            for program in ["sh", "infocmp"] {
+                let real = std::fs::read_link(self.folder.join("programs").join(program)).unwrap();
+                std::os::unix::fs::symlink(real, lying.join(program)).unwrap();
+            }
+            let tic = lying.join("tic");
+            std::fs::write(&tic, "#!/bin/sh\ncat >/dev/null\nexit 0\n").unwrap();
+            std::fs::set_permissions(&tic, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::os::unix::fs::symlink("/bin/cat", lying.join("cat")).unwrap();
+        }
+        self.serves(&format!(" PATH={}", lying.display()));
+    }
+
+    /// The host's server's config, of the variables that its sessions
+    /// get past the entries' folder, `path`.
+    fn serves(&self, path: &str) {
+        let folder = self.folder.display();
         let config = format!(
             "HostKey {folder}/host_key\n\
              AuthorizedKeysFile {folder}/authorized_keys\n\
@@ -368,4 +395,58 @@ fn a_connection_that_fails_and_a_host_that_does_not_resolve_are_not_remembered()
     assert_eq!(host.term(&command), OWN);
     assert_eq!(host.connections(), before);
     assert!(!host.entries().exists());
+}
+
+#[test]
+fn an_install_looks_that_the_host_holds_the_entry_whatever_tic_answers() {
+    let Some(host) = Host::of("looks") else {
+        return;
+    };
+    let args = host.args("host");
+    // A `tic` that ends of 0 and writes nothing: no entry there, which the
+    // install finds, a host that cannot take it, remembered so.
+    host.tic_writes_nothing();
+    assert_eq!(host.install(&args), Install::Failed);
+    assert!(!host.entries().exists());
+    assert_eq!(ssh::hosts(&host.hosts()), [(Kept::Failed, host.key())]);
+    // Of the entry there already, the same `tic`: the host holds it.
+    host.takes_entries(true);
+    assert_eq!(host.install(&args), Install::Installed);
+    host.tic_writes_nothing();
+    std::fs::remove_file(host.hosts()).unwrap();
+    assert_eq!(host.install(&args), Install::Installed);
+    assert!(host.knows_the_terminal());
+}
+
+#[test]
+fn an_install_is_a_session_of_its_own_whatever_the_session_s_options() {
+    let Some(host) = Host::of("options") else {
+        return;
+    };
+    // A session's options of no input, of no command, of the background
+    // after the login, which ssh takes of no command alone, as `-o` gives
+    // them, and its terminal and forwards:
+    // each install puts the entry there, over one connection, of no
+    // terminal.
+    for options in [
+        &["-o", "StdinNull=yes"][..],
+        &["-o", "SessionType=none"],
+        &[
+            "-o",
+            "SessionType=none",
+            "-o",
+            "ForkAfterAuthentication=yes",
+        ],
+        &["-tt", "-A"],
+        &["-o", "RequestTTY=force", "-o", "ForwardAgent=yes"],
+    ] {
+        let _ = std::fs::remove_dir_all(host.entries());
+        let _ = std::fs::remove_file(host.hosts());
+        let mut args: Vec<String> = options.iter().map(|word| (*word).to_owned()).collect();
+        args.extend(host.args("host"));
+        let before = host.connections();
+        assert_eq!(host.install(&args), Install::Installed, "{options:?}");
+        assert_eq!(host.connections(), before + 1, "{options:?}");
+        assert!(host.knows_the_terminal(), "{options:?}");
+    }
 }

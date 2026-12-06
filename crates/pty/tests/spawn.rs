@@ -337,6 +337,30 @@ fn a_login_command_s_program_is_its_command_s_and_not_login_s() {
 }
 
 #[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn a_login_program_is_its_own_and_not_login_s_nor_its_shell_s() {
+    // A program of the login shell, by its arguments, in `login`'s own
+    // group: the program's, whatever its arguments say.
+    let program = Program::LoginProgram {
+        program: "/bin/sleep".into(),
+        args: vec!["30".into()],
+    };
+    let pty = spawn(&Options::new(program, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    while pty.foreground_program().as_deref() != Some("sleep") {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pty.foreground_program()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(pty.foreground_program().as_deref(), Some("sleep"));
+}
+
+#[test]
 fn a_resize_reaches_the_program() {
     let script = r#"trap 'echo "winch $(stty size)"' WINCH; echo "ready $(stty size)"; while :; do sleep 0.05; done"#;
     let pty = spawn(&Options::new(sh(script), "xterm-256color")).unwrap();

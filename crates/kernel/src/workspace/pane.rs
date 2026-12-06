@@ -1968,7 +1968,10 @@ const SHELLS: [&str; 19] = [
 /// Whether `program` starts through `login`, whose own status tells
 /// nothing, as the login shell does, a command too.
 fn through_login(program: &Program) -> bool {
-    matches!(program, Program::LoginShell | Program::LoginCommand { .. })
+    matches!(
+        program,
+        Program::LoginShell | Program::LoginCommand { .. } | Program::LoginProgram { .. }
+    )
 }
 
 /// The status of a program that ended: its own, which `exit` gives; or, for
@@ -2107,6 +2110,10 @@ mod tests {
         assert!(through_login(&Program::LoginShell));
         assert!(through_login(&Program::LoginCommand {
             command: "exec man -- ls".into()
+        }));
+        assert!(through_login(&Program::LoginProgram {
+            program: "/bin/echo".into(),
+            args: vec!["it".into()],
         }));
         assert!(!through_login(&Program::command("/bin/sh", ["-c", "true"])));
     }

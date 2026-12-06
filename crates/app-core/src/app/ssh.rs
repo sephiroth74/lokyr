@@ -10,14 +10,12 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
+use super::{App, INSTALL_HOST, spawn};
+use crate::drawing::Backend;
 use lokyr_kernel::ssh::{self, Seen};
 use lokyr_kernel::workspace::{FloatingFrame, PaneId};
 use lokyr_platform_core::Platform;
-use lokyr_pty::Program;
-
-use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
-use super::{App, INSTALL_HOST};
-use crate::drawing::Backend;
 
 impl<B: Backend> App<B> {
     /// Looks at the ssh of `pane`, whose foreground's program is
@@ -87,7 +85,10 @@ impl<B: Backend> App<B> {
     /// session's ssh and waits for a key before it runs anything: its
     /// arguments are the session's own, each an argument of the program,
     /// which no shell reads, and its folder the session's, which the
-    /// paths among them are of. The ssh is the session's own, by its path,
+    /// paths among them are of. The login shell runs it, so that ssh has
+    /// the user's own environment, as their `PATH` and their agent's
+    /// socket, of their login files; nothing of the environment of the
+    /// program in front, which is its own choice. The ssh is the session's own, by its path,
     /// while that is a file still, and the one that the system finds
     /// otherwise. The popup's header tells what it is in the app's own
     /// words, rather than by the session's folder.
@@ -104,7 +105,7 @@ impl<B: Backend> App<B> {
         }
         args.push("--".into());
         args.extend(seen.args.into_iter().map(OsString::from));
-        let program = Program::command(lokyr, args);
+        let program = spawn::login_program(self.popup_shell.as_deref(), lokyr, args);
         let folder = seen.directory.as_deref().and_then(Path::to_str);
         let opened = self.float_new(platform, Some(&program), folder, Some(None), |_| {
             FloatingFrame::centered(POPUP_WIDTH, POPUP_HEIGHT)
