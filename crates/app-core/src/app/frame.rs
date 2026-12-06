@@ -1349,19 +1349,30 @@ impl<B: Backend> App<B> {
             }
             // A floating pane's under the boxes in front of it alone, as a
             // popup that waits for the keyboard comes in front of the one
-            // that keeps it; a split pane's under any.
+            // that keeps it; a split pane's under any. Those that go count
+            // until they are gone, each over the pane that it showed right
+            // over, or over the splits alone.
             let in_front = state
                 .floating_rooms
                 .iter()
                 .position(|&(pane, _)| pane == active)
                 .map_or(0, |at| at + 1);
-            !state.floating_rooms[in_front..].iter().any(|(_, room)| {
-                let outer = room.outer;
+            let front = &state.floating_rooms[in_front..];
+            let covers = |outer: Rect| {
                 cell_x + cell.width as i32 > outer.x
                     && cell_x < outer.x + outer.width as i32
                     && cell_y + cell.height as i32 > outer.y
                     && cell_y < outer.y + outer.height as i32
-            })
+            };
+            let over_it = |over: Option<PaneId>| match over {
+                None => in_front == 0,
+                Some(under) => under == active || front.iter().any(|&(pane, _)| pane == under),
+            };
+            !front.iter().any(|(_, room)| covers(room.outer))
+                && !state
+                    .pane_motions
+                    .going()
+                    .any(|(outer, over)| over_it(over) && covers(outer))
         });
         let selected = snapshot.selection();
         let contains =
@@ -2305,9 +2316,10 @@ impl<B: Backend> App<B> {
             }
         }
         // The views of the splits' panes at rest under the floating panes,
-        // with their cards' edges; of a tab of none, after the splits'
-        // other drawings, where the surface keeps them for a pane's going.
-        let over_splits = if floating.is_empty() {
+        // those that go among them until they are gone, with their cards'
+        // edges; of a tab of none, after the splits' other drawings, where
+        // the surface keeps them for a pane's going.
+        let over_splits = if floating.is_empty() && state.pane_motions.going().next().is_none() {
             std::mem::take(&mut under)
         } else {
             Vec::new()

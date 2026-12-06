@@ -817,6 +817,14 @@ impl Motions {
             .filter_map(|gone| Some((gone.pane, gone.lands?)))
     }
 
+    /// The floating panes that go, from the back to the front, each its
+    /// box as it showed at rest and the floating pane that it shows right
+    /// over, `None` under them all: they count among the floating panes,
+    /// over the splits, until their animation ends.
+    pub(crate) fn going(&self) -> impl Iterator<Item = (Rect, Option<PaneId>)> + '_ {
+        self.gone.iter().map(|gone| (gone.room.outer, gone.over))
+    }
+
     /// Whether a pane animates, so that the next refresh takes a frame.
     pub(crate) fn moving(&self) -> bool {
         !self.running.is_empty() || !self.slides.is_empty() || !self.closed.is_empty()
