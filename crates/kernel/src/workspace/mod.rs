@@ -608,6 +608,9 @@ pub struct Workspace {
     /// The session that a plugin switched to or made as the user typed,
     /// which shows at the pause.
     waiting_session: Option<WaitingSession>,
+    /// Whether a plugin's view waits for the keyboard too, which the app
+    /// keeps.
+    waiting_view: bool,
     /// The windows that a plugin opened as the user typed, which leave the
     /// focus to the window that has it as they show.
     held_windows: Vec<WindowId>,
@@ -678,12 +681,20 @@ impl Workspace {
     }
 
     /// Marks the quick window `window` hidden or shown, as the app hides it
-    /// or shows it; whether it is open.
+    /// or shows it; whether it is open. Hidden, it takes no keyboard: its
+    /// panes that waited for it wait no more.
     pub fn set_window_hidden(&mut self, window: WindowId, hidden: bool) -> bool {
         let Some(shown) = self.windows.get_mut(&window) else {
             return false;
         };
         shown.hidden = hidden;
+        if hidden {
+            let (tab_of, tabs) = (&self.tab_of, &self.tabs);
+            self.waiting_keyboard.retain(|pane| {
+                let tab = tab_of.get(pane).and_then(|tab| tabs.get(tab));
+                tab.is_none_or(|tab| tab.window != window)
+            });
+        }
         true
     }
 

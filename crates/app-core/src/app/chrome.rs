@@ -70,6 +70,21 @@ pub(crate) struct PanelPlace {
     pub(crate) pointer: (f32, f32),
 }
 
+/// What a view takes of the keyboard once the user pauses, as a plugin
+/// other than Lokyr's own asked for it while a pane had the keyboard and
+/// the user typed into it, or it hid its input: until then the pane keeps
+/// the focus, and the keys that the view's panel would hold back go to the
+/// pane's program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Waits {
+    /// The keys that its panel holds back, alone.
+    Keys,
+    /// The focus on its first node that takes it, as its panel opens.
+    First,
+    /// The focus on the node of a key, which its plugin named.
+    Node(NodeKey),
+}
+
 /// A view of a plugin's that a window shows in one of its slots, or as one
 /// of its panels: its surface, the number of the render that the surface
 /// holds, and where it shows, once laid out.
@@ -103,6 +118,9 @@ pub(crate) struct SlotView {
     /// The node that its plugin gave the keyboard's focus to, by its key, of
     /// the tree that the same call rendered, which the next tree takes.
     pub(crate) focus: Option<NodeKey>,
+    /// What it takes of the keyboard once the user pauses; `None` of a view
+    /// that waits for nothing.
+    pub(crate) waits: Option<Waits>,
     /// The faces' generation that its text was measured of.
     pub(crate) faces: u64,
 }
@@ -161,6 +179,7 @@ impl SlotView {
             reveal: None,
             select: None,
             focus: None,
+            waits: None,
             faces: 0,
         }
     }
@@ -487,6 +506,7 @@ impl<B: Backend> App<B> {
                         reveal: None,
                         select: None,
                         focus: None,
+                        waits: None,
                         faces: 0,
                     }
                 }
@@ -555,12 +575,16 @@ impl<B: Backend> App<B> {
                 // A panel's first tree: a menu of menu items alone shows as
                 // the platform's own, and draws nothing; one that takes the
                 // keyboard, a menu's or a dialog's, takes the focus.
+                // One that waits for the keyboard takes the focus at the
+                // user's pause; the platform's menu waits for none, as it
+                // tells its plugin a choice and no key.
                 if first && let Some(placed) = &slot.placed {
                     let role = placed.options.role;
                     if role == Role::Menu && panel::native_menu(&slot.surface.tree).is_some() {
+                        slot.waits = None;
                         state.panels.close(slot.id);
                         state.native_due.push(slot.id);
-                    } else if role.takes_focus() {
+                    } else if role.takes_focus() && slot.waits.is_none() {
                         state.focus.first(slot.id, &slot.surface.tree);
                     }
                 }

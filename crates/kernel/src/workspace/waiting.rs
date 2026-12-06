@@ -1,10 +1,10 @@
 //! What waits for the user's keyboard: a pane that a plugin's call moved
 //! the keyboard to, a plugin's popup among them, a window that it opened,
-//! or a session that it made or switched to, while the user typed, while
-//! the pane with the keyboard hid its input, as at a password's prompt, or
-//! while the user was away, the app behind another. The keyboard stays
-//! with the user's pane, and goes to the pane that waits as the user
-//! pauses, or as the user clicks it; the session shows at the pause.
+//! a view of its own, or a session that it made or switched to, while the
+//! user typed, while the pane with the keyboard hid its input, as at a
+//! password's prompt, or while the user was away, the app behind another.
+//! The keyboard stays with the user's pane, and goes to what waits as the
+//! user pauses, or as the user clicks it; the session shows at the pause.
 
 use std::time::{Duration, Instant};
 
@@ -152,13 +152,25 @@ impl Workspace {
         Some(returned + POPUP_PAUSE).filter(|&end| end > now)
     }
 
+    /// Notes whether a plugin's view waits for the keyboard too, which the
+    /// app keeps, as a panel of a plugin's that took the focus while the
+    /// user typed: [`Workspace::popups_due`] looks for it as for a pane
+    /// that waits, one that begins to wait soon.
+    pub fn set_view_waiting(&mut self, waiting: bool) {
+        if waiting && !self.waiting_view {
+            self.popups_looked = 0;
+        }
+        self.waiting_view = waiting;
+    }
+
     /// When what waits for the keyboard looks again, as of `now`: at the
     /// pause after the user's last key, or after the user came back, or,
     /// as the input hides, a while after `now`, each look in vain later
     /// than the last; none while nothing waits, nor while the user is away,
     /// which the next window to take the focus ends.
     pub fn popups_due(&self, now: Instant) -> Option<Instant> {
-        if self.waiting_keyboard.is_empty() && self.waiting_session.is_none() {
+        if self.waiting_keyboard.is_empty() && self.waiting_session.is_none() && !self.waiting_view
+        {
             return None;
         }
         if self.left_window().is_some() {
@@ -189,6 +201,16 @@ impl Workspace {
                 || self.typing(now).is_some(),
                 |tab| self.keyboard_busy(tab, now),
             )
+    }
+
+    /// Whether the keyboard of `window` may go from its pane at `now` to
+    /// a plugin's view that waited for it: the user neither types nor is
+    /// away or just back, and neither its pane nor the pane of the window
+    /// with the focus hides its input.
+    pub fn keyboard_free(&self, window: WindowId, now: Instant) -> bool {
+        self.windows
+            .get(&window)
+            .is_some_and(|shown| !self.user_busy(Some(shown.active), now))
     }
 
     /// The panes that waited for the keyboard and may take it at `now`,

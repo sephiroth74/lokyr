@@ -67,6 +67,7 @@ pub(crate) mod dividers;
 mod floating;
 mod folders;
 pub(crate) mod frame;
+mod held_views;
 pub(crate) mod images;
 mod inline_images;
 mod input;
@@ -4256,15 +4257,28 @@ impl<B: Backend> App<B> {
                     self.open_quick(platform, window, quick::host_place(&place), folder);
                     self.leave_focus(platform, holding);
                 }
-                Request::ShowQuickWindow { window, place } => {
+                // One that shows takes the focus: of `held`, it leaves it
+                // to the window that the user types into, as one that
+                // opens does.
+                Request::ShowQuickWindow {
+                    window,
+                    place,
+                    held,
+                } => {
                     let shown = self
                         .windows
                         .iter()
                         .find(|(_, state)| state.window == window)
                         .map(|(&shown, _)| shown);
                     if let Some(shown) = shown {
+                        let holding = self.holding(platform, held);
                         let place = place.as_ref().map(quick::host_place);
                         self.show_quick(platform, shown, place);
+                        if let Some((front, _)) = holding
+                            && front != shown
+                        {
+                            self.leave_focus_of(platform, front, vec![shown]);
+                        }
                     }
                 }
                 // A plugin's new session's first window, in that session,
@@ -4337,7 +4351,8 @@ impl<B: Backend> App<B> {
                     id,
                     window,
                     options,
-                } => self.open_panel(platform, (plugin, id), window, options),
+                    held,
+                } => self.open_panel(platform, (plugin, id), window, options, held),
                 Request::ClosePanel { plugin, id } => self.panel_gone(platform, &plugin, &id),
                 Request::CloseAsked(closing, keep) => {
                     if let plugins::Closing::Tab(tab) = closing {
@@ -4518,8 +4533,15 @@ impl<B: Backend> App<B> {
                 Request::Reveal { plugin, view, key } => {
                     self.reveal_node(platform, (&plugin, &view), key);
                 }
-                Request::FocusNode { plugin, view, key } => {
-                    self.focus_node(platform, (&plugin, &view), &key);
+                Request::FocusNode {
+                    plugin,
+                    view,
+                    key,
+                    held,
+                } => {
+                    if !self.hold_node(platform, (&plugin, &view), &key, held) {
+                        self.focus_node(platform, (&plugin, &view), &key);
+                    }
                 }
                 Request::PlaceWindow { window, at } => {
                     self.place_window(platform, window, ScreenPoint { x: at.x, y: at.y });
@@ -4743,7 +4765,8 @@ impl<B: Backend> App<B> {
     /// Gives the keyboard to the panes that waited for it, the plugins'
     /// popups and the panes that a plugin moved it to, as the user paused
     /// and the pane that has it hides no input, each in its window, which
-    /// takes the focus, and its tab; the others wait on, and so do those
+    /// takes the focus, and its tab, and then to the plugins' views that
+    /// waited for it; the others wait on, and so do those
     /// of a window whose keyboard a panel, a sheet, a selection that the
     /// mouse holds or a composition under way holds, or of the window in
     /// front so held, and all of them while no window of the app's has the
@@ -4774,6 +4797,7 @@ impl<B: Backend> App<B> {
             self.focus_pane(platform, window, pane);
             platform.request_frame(window);
         }
+        self.give_views_keyboard(platform);
         let taken = platform
             .focused_window()
             .is_some_and(|front| self.keyboard_taken(front));
@@ -4876,10 +4900,24 @@ impl<B: Backend> App<B> {
             .copied()
             .filter(|window| !windows.contains(window))
             .collect();
-        if opened.is_empty() || !self.windows.contains_key(&front) {
+        self.leave_focus_of(platform, front, opened);
+    }
+
+    /// Gives the focus back to `front`, the user's window, from `shown`,
+    /// the windows that a plugin opened or showed while the user typed,
+    /// each of whose pane with the keyboard waits for the pause; nothing of
+    /// none shown, nor of a `front` that closed. While no window of the
+    /// app's has the focus, none takes it.
+    fn leave_focus_of(
+        &mut self,
+        platform: &mut dyn Platform,
+        front: WindowId,
+        shown: Vec<WindowId>,
+    ) {
+        if shown.is_empty() || !self.windows.contains_key(&front) {
             return;
         }
-        for window in opened {
+        for window in shown {
             let pane = self
                 .windows
                 .get(&window)

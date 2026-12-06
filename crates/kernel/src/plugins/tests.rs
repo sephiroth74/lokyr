@@ -4254,6 +4254,7 @@ fn a_plugin_opens_and_closes_a_panel_which_tells_it_as_it_closes() {
                 view: view.clone(),
                 key: Key::from("go"),
             }),
+            held: false,
         }
     );
     // Its render as it opens.
@@ -6567,6 +6568,142 @@ fn a_third_party_s_moves_wait_while_the_user_is_away_and_lokyr_s_own_move_at_onc
     let ours = PaneId::of(opened.borrow()[2].0);
     assert_eq!(app.workspace.active_pane(window), Some(ours));
     assert!(!app.workspace.waits_for_keyboard(ours));
+}
+
+#[test]
+fn a_third_party_s_panel_its_node_s_focus_and_its_quick_window_shown_are_held_as_the_user_types() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let user = app.workspace.focused(window).unwrap().id();
+    assert!(app.workspace.set_window_focused(window, true));
+    let mut plugins = Plugins::new();
+    let theirs: Rc<RefCell<Vec<Act>>> = Rc::default();
+    let ours: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &theirs)))
+        .unwrap();
+    plugins
+        .add("tabs", Box::new(acting("tabs", &ours)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // A quick window of each, as the app opens it.
+    let mut quick = Vec::new();
+    for by in [("mover", &theirs), ("tabs", &ours)] {
+        let made: Rc<RefCell<Option<host::WindowId>>> = Rc::default();
+        let makes = Rc::clone(&made);
+        act_as(&mut plugins, &mut app, by, move |cx| {
+            *makes.borrow_mut() = Some(cx.open_quick_window(host::QuickPlace::default(), None)?);
+            Ok(())
+        });
+        let id = made.borrow().unwrap();
+        let pane = Pane::spawn(
+            &Program::command("/bin/sh", ["-c", "sleep 30"]),
+            &Environment::default(),
+            &Settings::default(),
+            GRID,
+            &Colors::default(),
+            &Texts::new("en", &crate::l10n::KERNEL),
+            || {},
+        );
+        app.workspace.open_quick_window(pane, WindowId::of(id.0));
+        quick.push(id);
+    }
+    plugins.take_requests();
+    // What a call asks of the keyboard: a panel, the focus on a node of
+    // it, its quick window shown, and hidden; and whether each is held.
+    let asks = move |cx: &mut Cx<'_>, quick: host::WindowId, id: &str| {
+        cx.open_panel(
+            id,
+            PanelOptions {
+                anchor: Anchor::Pointer(window.into()),
+                role: lokyr_plugin_sdk::ui::Role::Dialog,
+                close_outside: true,
+                close_escape: true,
+                takes_keys: true,
+                close_typing: false,
+            },
+        )?;
+        cx.request_render(ViewId::Panel(PanelId::from(id)))?;
+        cx.focus_node(ViewId::Panel(PanelId::from(id)), "field")?;
+        cx.show_quick_window(quick, Some(host::QuickPlace::default()))?;
+        cx.show_quick_window(quick, None)
+    };
+    let held = |plugins: &mut Plugins| -> Vec<(&'static str, bool)> {
+        plugins
+            .take_requests()
+            .iter()
+            .filter_map(|request| match request {
+                Request::OpenPanel { held, .. } => Some(("panel", *held)),
+                Request::FocusNode { held, .. } => Some(("node", *held)),
+                Request::ShowQuickWindow {
+                    place: Some(_),
+                    held,
+                    ..
+                } => Some(("shown", *held)),
+                Request::ShowQuickWindow {
+                    place: None, held, ..
+                } => Some(("hidden", *held)),
+                _ => None,
+            })
+            .collect()
+    };
+    let (their_quick, our_quick) = (quick[0], quick[1]);
+    // Of no key typed, a third party's take the keyboard at once.
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        asks(cx, their_quick, "first")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", false),
+            ("node", false),
+            ("shown", false),
+            ("hidden", false)
+        ]
+    );
+    // As the user types, each waits, but the quick window that hides,
+    // which takes no keyboard.
+    app.workspace.typed(user);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        asks(cx, their_quick, "second")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", true),
+            ("node", true),
+            ("shown", true),
+            ("hidden", false)
+        ]
+    );
+    // Lokyr's own take it at once, as of the user's keys.
+    act_as(&mut plugins, &mut app, ("tabs", &ours), move |cx| {
+        asks(cx, our_quick, "third")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", false),
+            ("node", false),
+            ("shown", false),
+            ("hidden", false)
+        ]
+    );
+    // A command that the user ran since the key is the user's ask: a third
+    // party's take it at once again.
+    app.workspace.commanded();
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        asks(cx, their_quick, "fourth")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", false),
+            ("node", false),
+            ("shown", false),
+            ("hidden", false)
+        ]
+    );
 }
 
 #[test]
