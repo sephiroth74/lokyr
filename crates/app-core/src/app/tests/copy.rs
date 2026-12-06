@@ -198,6 +198,53 @@ fn the_copy_mode_s_keys_copy_a_line_of_the_scrollback_and_type_nothing() {
 }
 
 #[test]
+fn a_key_held_as_its_command_ends_the_copy_mode_types_nothing_at_the_prompt() {
+    let program = shell(
+        "for n in $(seq 1 200); do echo \"line $n\"; done; printf 'ready $ '; read typed; echo \"got:$typed\"; sleep 30",
+    );
+    let mut fake = Fake::default();
+    let mut app = app(unpadded(), program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready $"));
+    let press = |fake: &mut Fake, app: &mut App, code: KeyCode, plain: &str, mods: Modifiers| {
+        fake.send(app, window, key_event(code, plain, mods, true));
+        fake.send(app, window, key_event(code, plain, mods, false));
+    };
+    let cmd_shift = Modifiers { shift: true, ..CMD };
+    press(&mut fake, &mut app, KeyCode::KeyC, "c", cmd_shift);
+    run_until(&mut fake, &mut app, |_, app| badge_shows(app, window));
+    press(&mut fake, &mut app, KeyCode::KeyK, "k", Modifiers::NONE);
+    press(&mut fake, &mut app, KeyCode::KeyV, "v", SHIFT);
+    // The key that copies, which ends the mode, held: its press was the
+    // mode's, and its repeats, which the mode binds no more, are not the
+    // program's.
+    let copy = key_event(KeyCode::KeyY, "y", Modifiers::NONE, true);
+    fake.send(&mut app, window, copy.clone());
+    run_until(&mut fake, &mut app, |fake, app| {
+        fake.clipboard_text().as_deref() == Some("line 200") && !badge_shows(app, window)
+    });
+    for _ in 0..3 {
+        fake.send(&mut app, window, repeated(copy.clone()));
+    }
+    let released = key_event(KeyCode::KeyY, "y", Modifiers::NONE, false);
+    fake.send(&mut app, window, released);
+    // Pressed again, it types, as any key.
+    press(&mut fake, &mut app, KeyCode::KeyY, "y", Modifiers::NONE);
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "got:"));
+    assert!(got_alone(&app, window, "y"), "{:?}", screen(&app, window));
+}
+
+/// Whether `window`'s screen tells that its program read `typed` alone.
+fn got_alone(app: &App, window: WindowId, typed: &str) -> bool {
+    screen(app, window)
+        .iter()
+        .any(|row| row.trim_end() == format!("got:{typed}"))
+}
+
+#[test]
 fn the_copy_mode_of_a_tab_behind_holds_no_key_of_the_tab_in_front() {
     let program = shell("printf 'ready $ '; read typed; echo \"got:$typed\"; sleep 30");
     let mut fake = Fake::default();

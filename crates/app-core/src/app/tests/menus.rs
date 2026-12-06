@@ -893,6 +893,18 @@ fn the_man_page_of_the_selection_opens_in_a_window_of_its_own() {
     fake.send(&mut app, page, typed(KeyCode::ArrowDown, "", false));
     fake.send(&mut app, page, WindowEvent::Frame);
     assert_eq!(row(&app, page, 0), "line 1");
+    // The key held scrolls on at each repeat; released, a repeat of it
+    // that no press came before, as of a key that went down elsewhere,
+    // scrolls nothing.
+    let held = || repeated(typed(KeyCode::ArrowDown, "", false));
+    fake.send(&mut app, page, held());
+    fake.send(&mut app, page, WindowEvent::Frame);
+    assert_eq!(row(&app, page, 0), "line 2");
+    let released = key_event(KeyCode::ArrowDown, "", none, false);
+    fake.send(&mut app, page, released);
+    fake.send(&mut app, page, held());
+    fake.send(&mut app, page, WindowEvent::Frame);
+    assert_eq!(row(&app, page, 0), "line 2");
     fake.send(&mut app, page, typed(KeyCode::KeyQ, "q", false));
     fake.send(&mut app, page, typed(KeyCode::End, "", false));
     fake.send(&mut app, page, WindowEvent::Frame);

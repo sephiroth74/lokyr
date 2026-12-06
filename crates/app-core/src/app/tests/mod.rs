@@ -2409,6 +2409,17 @@ fn key() -> WindowEvent {
     typed(lokyr_platform_core::KeyCode::KeyA, "a", false)
 }
 
+/// `event`, a key's press, as the system repeats it.
+fn repeated(event: WindowEvent) -> WindowEvent {
+    let WindowEvent::Key(key) = event else {
+        unreachable!("a key");
+    };
+    WindowEvent::Key(KeyEvent {
+        state: KeyState::Repeated,
+        ..key
+    })
+}
+
 /// A key, of `code`, that types `text`, with Command held or not.
 fn typed(code: lokyr_platform_core::KeyCode, text: &str, command: bool) -> WindowEvent {
     WindowEvent::Key(lokyr_platform_core::KeyEvent {

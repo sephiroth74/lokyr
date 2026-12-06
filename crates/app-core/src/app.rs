@@ -6367,7 +6367,8 @@ impl<B: Backend> App<B> {
             }
             // The focus, and a key, start the cursor blinking again, on.
             // A window that loses the focus forgets the keys that the keymap
-            // took, whose releases go elsewhere.
+            // took, whose releases go elsewhere, and the panes that took
+            // the keys that are down, whose repeats it takes no more.
             // A window that takes the focus loses its bell's mark.
             WindowEvent::Focused(focused) => {
                 // Command's release, out of the window, comes to another,
@@ -6395,6 +6396,7 @@ impl<B: Backend> App<B> {
                         state.blink.restart(Instant::now());
                     } else {
                         state.taken.clear();
+                        state.key_panes.clear();
                     }
                     platform.request_frame(window);
                     // Its title takes the lock, or leaves it, and its bell's
