@@ -15,7 +15,9 @@ mod volumes;
 pub use volumes::{Volumes, may_wait};
 
 #[cfg(unix)]
-pub use unix::{Batch, Keys, Next, Pty, PtyReader, PtyWriter, ReadAhead, host_name, spawn};
+pub use unix::{
+    Batch, Keys, Next, Pty, PtyReader, PtyWriter, ReadAhead, host_name, output_size, spawn,
+};
 
 /// The size of a terminal, in cells and in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

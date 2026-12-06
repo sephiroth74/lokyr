@@ -109,9 +109,9 @@ impl Session {
     }
 
     /// A command in the session's folder to stand for the app's own, which
-    /// tells the folder that it runs in and its arguments, a line each, in
-    /// the file that it gives, then waits for the session's end and ends
-    /// of 0. A file just written is busy while another test's fork holds
+    /// gives its terminal a title, tells the folder that it runs in and
+    /// its arguments, a line each, in the file that it gives, then waits
+    /// for the session's end and ends of 0. A file just written is busy while another test's fork holds
     /// it open: it is started, of the argument `ready` that ends it at
     /// once, until the system runs it.
     fn lokyr(&self) -> (PathBuf, PathBuf) {
@@ -120,9 +120,10 @@ impl Session {
         std::fs::write(
             &lokyr,
             format!(
-                "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\n{{ pwd; printf '%s\\n' \"$@\"; }} > \
-                 '{asked}.new'\nmv '{asked}.new' '{asked}'\ni=0\nwhile [ ! -e '{over}' ] && [ $i \
-                 -lt 600 ]; do\n  sleep 0.05\n  i=$((i+1))\ndone\nexit 0\n",
+                "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\nprintf '\\033]2;Theirs\\007'\n{{ pwd; \
+                 printf '%s\\n' \"$@\"; }} > '{asked}.new'\nmv '{asked}.new' '{asked}'\ni=0\nwhile \
+                 [ ! -e '{over}' ] && [ $i -lt 600 ]; do\n  sleep 0.05\n  i=$((i+1))\ndone\nexit \
+                 0\n",
                 asked = asked.display(),
                 over = self.over().display()
             ),
@@ -370,6 +371,16 @@ fn the_install_on_a_host_opens_a_popup_of_the_app_s_command_of_the_session_s_ssh
     let tab = app.workspace.tab_of(pane).unwrap();
     assert!(app.workspace.tab(tab).unwrap().is_popup(popup));
     assert_eq!(app.focused(window), Some(popup));
+    // Its header tells what it is in the app's own words from the first,
+    // by nothing of the session's folder nor of the command in it, and
+    // keeps them as that command gives its terminal a title.
+    let header =
+        |app: &App| super::super::frame::plain_header_title(app.workspace.pane(popup).unwrap());
+    assert_eq!(header(&app), "Install Lokyr Integration on Host");
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(popup).unwrap().label().title.as_deref() == Some("Theirs")
+    });
+    assert_eq!(header(&app), "Install Lokyr Integration on Host");
     run_until(&mut fake, &mut app, |_, _| asked.exists());
     let told = std::fs::read_to_string(&asked).unwrap();
     let ssh = seen.program.to_str().unwrap();

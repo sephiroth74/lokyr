@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lokyr_vt_core::TERMINFO_SOURCE;
+use lokyr_vt_core::unicode::Widths;
 
 use crate::config::TerminalConfig;
 
@@ -71,8 +72,9 @@ const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 /// terminal, a subsystem (`-s`) and a query (`-Q`).
 const NO_SESSION: &str = "NTWGVOfnsQ";
 
-/// The most characters of a session's command that [`shown`] gives, which
-/// a pane of a popup's size shows whole, with what is told around it.
+/// The most characters of a session's command, as [`shown`] gives it, that
+/// an install asks of, whatever the terminal's size: a line that a person
+/// reads whole.
 pub const MOST_SHOWN: usize = 1000;
 
 /// What a shell's `ssh` does.
@@ -399,23 +401,79 @@ pub fn next(args: &[String], terminal: &TerminalConfig, target: &Target) -> Next
 /// digits and the marks of a path, a host or an option alone, and any
 /// other in quotes, of its control characters and of those that a
 /// terminal draws nothing of, or the line's direction by, as escapes; so
-/// that the line draws nothing but itself, and reads as what runs.
+/// that the line draws nothing but itself, and reads as what runs, each
+/// of its characters a cell or two that show.
 pub fn shown(program: &Path, args: &[String]) -> String {
+    use std::fmt::Write as _;
     let word = |text: &str| {
         let plain = !text.is_empty()
             && text
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "_-./=:@,+%".contains(c));
         if plain {
-            text.to_owned()
-        } else {
-            format!("{text:?}")
+            return text.to_owned();
         }
+        // What the quoted word leaves as it is, and a terminal draws blank.
+        let mut word = String::new();
+        for c in format!("{text:?}").chars() {
+            if blank(c) {
+                let _ = write!(word, "\\u{{{:x}}}", u32::from(c));
+            } else {
+                word.push(c);
+            }
+        }
+        word
     };
     std::iter::once(word(&program.to_string_lossy()))
         .chain(args.iter().map(|arg| word(arg)))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Whether a terminal draws nothing of `c`, a character that prints: one
+/// of no cell of its own, which joins the one before it, as a vowel of a
+/// Hangul syllable; or one that shows blank in its cells, as the Hangul
+/// fillers, the braille pattern of no dot, the object's replacement and
+/// the note head of nothing.
+fn blank(c: char) -> bool {
+    Widths::default().char_width(c) == 0
+        || matches!(
+            c,
+            '\u{115f}'
+                | '\u{1160}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{ffa0}'
+                | '\u{fffc}'
+                | '\u{1d159}'
+        )
+}
+
+/// The rows that `text` takes in a terminal of `columns`, of the terminal's
+/// `widths`, the row that the cursor is left on among them: each line
+/// wraps as it fills the columns, a character of two cells that finds one
+/// left going to the next row whole. It counts each character on its own,
+/// so that it never counts less than the terminal draws: an emoji's
+/// selector as the cell that it may widen its character by.
+pub fn rows(text: &str, columns: u16, widths: Widths) -> usize {
+    let columns = usize::from(columns.max(1));
+    let line = |line: &str| {
+        let (mut rows, mut column) = (1, 0);
+        for c in line.chars() {
+            let cells = match widths.char_width(c) {
+                0 if c == '\u{fe0f}' => 1,
+                cells => usize::from(cells),
+            };
+            if column + cells > columns {
+                rows += 1;
+                column = cells;
+            } else {
+                column += cells;
+            }
+        }
+        rows
+    };
+    text.split('\n').map(line).sum()
 }
 
 /// The arguments of the ssh that installs the entry, of the session's

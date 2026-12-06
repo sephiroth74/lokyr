@@ -330,6 +330,115 @@ fn a_session_s_command_shows_in_a_line_that_draws_nothing_but_itself() {
         ),
         "ssh \"a\\u{1b}[31mb\" \"c\\nd\\re\" \"f\\u{202e}g\\u{200b}h\" \"università\""
     );
+    // The characters that print and show nothing, as escapes too: the
+    // braille pattern of no dot, the Hangul fillers, a vowel that joins the
+    // consonant before it, a hyphen that shows at a line's break alone, a
+    // space that is not the space, an emoji's selector, the object's
+    // replacement and the note head of nothing.
+    assert_eq!(
+        shown_of(
+            "ssh",
+            &[
+                "a\u{2800}b",
+                "\u{3164}\u{115f}\u{1160}\u{ffa0}",
+                "\u{1100}\u{1161}",
+                "c\u{ad}d\u{a0}e\u{3000}f",
+                "\u{2603}\u{fe0f}",
+                "\u{fffc}\u{1d159}",
+            ]
+        ),
+        "ssh \"a\\u{2800}b\" \"\\u{3164}\\u{115f}\\u{1160}\\u{ffa0}\" \"\u{1100}\\u{1161}\" \
+         \"c\\u{ad}d\\u{a0}e\\u{3000}f\" \"\u{2603}\\u{fe0f}\" \"\\u{fffc}\\u{1d159}\""
+    );
+    // One of two cells that shows, a letter, a symbol and an emoji, as it
+    // is.
+    assert_eq!(
+        shown_of("ssh", &["\u{6f22}\u{5b57}", "\u{1f600}", "\u{2603}"]),
+        "ssh \"\u{6f22}\u{5b57}\" \"\u{1f600}\" \"\u{2603}\""
+    );
+}
+
+#[test]
+fn every_character_that_a_session_s_command_shows_takes_a_cell_and_draws() {
+    use lokyr_vt_core::unicode::Tables;
+    // Each character of Unicode, among letters: what shows of it is the
+    // space, or a character of a cell or two, by either of the widths'
+    // tables, that is no blank of the fillers'.
+    let fillers = [
+        '\u{115f}',
+        '\u{1160}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{ffa0}',
+        '\u{fffc}',
+        '\u{1d159}',
+    ];
+    let tables = [Tables::Current, Tables::Unicode8].map(|tables| Widths {
+        tables,
+        ..Widths::default()
+    });
+    let all: Vec<char> = ('\0'..=char::MAX).collect();
+    for block in all.chunks(512) {
+        let word: String = block.iter().flat_map(|&c| ['a', c]).collect();
+        let shown = shown(Path::new("ssh"), &[word]);
+        for c in shown.chars() {
+            assert!(
+                tables.iter().all(|widths| widths.char_width(c) > 0),
+                "{:x} of {:x}",
+                u32::from(c),
+                u32::from(block[0])
+            );
+            assert!(!fillers.contains(&c), "{:x}", u32::from(c));
+            assert!(c == ' ' || !c.is_whitespace(), "{:x}", u32::from(c));
+        }
+    }
+}
+
+#[test]
+fn a_text_s_rows_are_counted_as_a_terminal_wraps_its_lines() {
+    let widths = Widths::default();
+    // A line of the columns' cells is a row, and a cell more a second;
+    // nothing is a row, the cursor's.
+    assert_eq!(rows("", 10, widths), 1);
+    assert_eq!(rows("abcdefghij", 10, widths), 1);
+    assert_eq!(rows("abcdefghijk", 10, widths), 2);
+    assert_eq!(rows(&"a".repeat(30), 10, widths), 3);
+    assert_eq!(rows(&"a".repeat(31), 10, widths), 4);
+    // Each line's end begins a row, the cursor's own after the last.
+    assert_eq!(rows("a\n", 10, widths), 2);
+    assert_eq!(rows("abcdefghij\n", 10, widths), 2);
+    assert_eq!(rows("a\n\nb\n", 10, widths), 4);
+    assert_eq!(rows(&format!("{}\n\nb", "a".repeat(11)), 10, widths), 4);
+    // A character of two cells: five of them fill ten columns, and one
+    // that finds a cell left goes to the next row whole.
+    let wide = |count: usize| "\u{6f22}".repeat(count);
+    assert_eq!(rows(&wide(5), 10, widths), 1);
+    assert_eq!(rows(&wide(6), 10, widths), 2);
+    assert_eq!(rows(&format!("a{}b", wide(4)), 10, widths), 1);
+    assert_eq!(rows(&format!("a{}", wide(5)), 10, widths), 2);
+    // In nine columns each row holds four, a cell lost: nine take three
+    // rows, where their eighteen cells alone would fill two.
+    assert_eq!(rows(&wide(8), 9, widths), 2);
+    assert_eq!(rows(&wide(9), 9, widths), 3);
+    // A mark that joins the letter before it takes no cell; an emoji's
+    // selector counts as the cell that it widens its character by.
+    assert_eq!(rows(&"e\u{301}".repeat(5), 5, widths), 1);
+    assert_eq!(rows(&"e\u{301}".repeat(6), 5, widths), 2);
+    assert_eq!(
+        rows("\u{2603}\u{fe0f}\u{2603}\u{fe0f}\u{2603}", 5, widths),
+        1
+    );
+    assert_eq!(rows(&"\u{2603}\u{fe0f}".repeat(3), 5, widths), 2);
+    // By the terminal's widths: a letter that is wide where the config
+    // says so.
+    let ambiguous = Widths {
+        ambiguous_wide: true,
+        ..widths
+    };
+    assert_eq!(rows(&"\u{e0}".repeat(10), 10, widths), 1);
+    assert_eq!(rows(&"\u{e0}".repeat(10), 10, ambiguous), 2);
+    // A terminal of no column counts as one of one.
+    assert_eq!(rows("abc", 0, widths), 3);
 }
 
 #[test]

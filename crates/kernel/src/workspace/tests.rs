@@ -1806,6 +1806,44 @@ fn a_pane_s_header_is_told_as_its_title_or_its_place_changes_and_not_of_the_same
 }
 
 #[test]
+fn a_pane_s_header_shows_the_title_that_the_app_gave_it_whatever_its_program_s_and_its_places() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(
+        r#"cd /tmp; read line; printf '\033]2;Theirs\007'; exec sleep 30"#,
+    ));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    let told = Change::PaneChanged {
+        pane: id.into(),
+        tab: tab.into(),
+    };
+    let header = |workspace: &Workspace, places| workspace.pane(id).unwrap().header_title(places);
+    // The app's own title, in place of its folder and its program, told
+    // as the workspace looks, with its places and without.
+    workspace.look_at_headers(&[id]);
+    changes(&mut workspace);
+    workspace.pane_mut(id).unwrap().set_own_title("Ours");
+    workspace.look_at_headers(&[id]);
+    assert!(changes(&mut workspace).contains(&told));
+    assert_eq!(workspace.pane(id).unwrap().kept_header(), Some("Ours"));
+    assert_eq!(header(&workspace, true).as_deref(), Some("Ours"));
+    assert_eq!(header(&workspace, false).as_deref(), Some("Ours"));
+    // Its program gives it a title, which its label tells: its header
+    // keeps the app's.
+    workspace.pane(id).unwrap().text("\n");
+    let start = Instant::now();
+    while workspace.pane(id).unwrap().label().title.as_deref() != Some("Theirs") {
+        assert!(start.elapsed() < Duration::from_secs(10), "no title");
+        workspace.collect(&workspace.pane_ids(), Instant::now());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    workspace.look_at_headers(&[id]);
+    assert_eq!(workspace.pane(id).unwrap().kept_header(), Some("Ours"));
+    assert_eq!(header(&workspace, true).as_deref(), Some("Ours"));
+    assert_eq!(header(&workspace, false).as_deref(), Some("Ours"));
+}
+
+#[test]
 fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_changes() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane(concat!(

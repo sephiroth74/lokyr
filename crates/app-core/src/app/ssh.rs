@@ -89,7 +89,8 @@ impl<B: Backend> App<B> {
     /// which no shell reads, and its folder the session's, which the
     /// paths among them are of. The ssh is the session's own, by its path,
     /// while that is a file still, and the one that the system finds
-    /// otherwise.
+    /// otherwise. The popup's header tells what it is in the app's own
+    /// words, rather than by the session's folder.
     pub(super) fn install_on_host(&mut self, platform: &mut dyn Platform) {
         let Some(seen) = self.acting_ssh(platform) else {
             return;
@@ -105,9 +106,16 @@ impl<B: Backend> App<B> {
         args.extend(seen.args.into_iter().map(OsString::from));
         let program = Program::command(lokyr, args);
         let folder = seen.directory.as_deref().and_then(Path::to_str);
-        self.float_new(platform, Some(&program), folder, Some(None), |_| {
+        let opened = self.float_new(platform, Some(&program), folder, Some(None), |_| {
             FloatingFrame::centered(POPUP_WIDTH, POPUP_HEIGHT)
         });
+        if let Some(pane) = opened {
+            let title = self.texts.text("ssh-install-title");
+            if let Some(shown) = self.workspace.pane_mut(pane) {
+                shown.set_own_title(&title);
+            }
+            self.workspace.look_at_headers(&[pane]);
+        }
     }
 
     /// Enables the menus' item of the install on a host while the pane

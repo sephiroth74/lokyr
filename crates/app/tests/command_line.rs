@@ -32,11 +32,34 @@ fn lokyr_of(config_home: &Path, args: &[&str], variables: &[(&str, &str)]) -> Ou
     lokyr_typed(config_home, args, variables, None)
 }
 
+/// The size of the terminal that [`lokyr_typed`] gives the app that reads
+/// keys, its columns and its rows: one that shows whole all that the asked
+/// install tells in these tests, its longest command too.
+const ROOMY: (u16, u16) = (200, 60);
+
 /// Runs the app as [`lokyr_of`] does: of the `keys` that its input holds,
-/// then its end, in the folder `config_home`; or of the test's own input
-/// and folder for none. Its texts are English's, of a locale that names no
-/// language, unless `variables` name one.
+/// then its end, in the folder `config_home`, in a terminal of [`ROOMY`],
+/// as [`lokyr_sized`] does; or of the test's own input and folder, and of
+/// no terminal, for none. Its texts are English's, of a locale that names
+/// no language, unless `variables` name one.
 fn lokyr_typed(
+    config_home: &Path,
+    args: &[&str],
+    variables: &[(&str, &str)],
+    keys: Option<&[u8]>,
+) -> Output {
+    match keys {
+        Some(keys) => lokyr_sized(config_home, args, variables, keys, ROOMY),
+        None => lokyr_piped(config_home, args, variables, None),
+    }
+}
+
+/// Runs the app with `args`, its config in `config_home`, of the
+/// environment's `variables` too, for [`DEADLINE`] at most, of no terminal:
+/// its output and its errors are pipes, and its input the `keys`, then its
+/// end, in the folder `config_home`, or the test's own input and folder for
+/// none.
+fn lokyr_piped(
     config_home: &Path,
     args: &[&str],
     variables: &[(&str, &str)],
@@ -76,6 +99,74 @@ fn lokyr_typed(
         status,
         stdout: stdout.join().unwrap(),
         stderr: stderr.join().unwrap(),
+    }
+}
+
+/// Runs the app as [`lokyr_piped`] does, in the folder `config_home`, in a
+/// terminal of `size`, its columns and its rows: its output is what the
+/// terminal took, each line's end as the app wrote it; its input is the
+/// `keys`, then its end, as a file gives them, so that the app reads them
+/// as they are; and its errors are apart.
+fn lokyr_sized(
+    config_home: &Path,
+    args: &[&str],
+    variables: &[(&str, &str)],
+    keys: &[u8],
+    size: (u16, u16),
+) -> Output {
+    use std::os::unix::process::ExitStatusExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use lokyr_pty::{Options, Program, Size, spawn};
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let files = std::env::temp_dir().join(format!(
+        "lokyr-command-line-typed-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&files);
+    fs::create_dir_all(&files).unwrap();
+    let (typed, errors) = (files.join("keys"), files.join("errors"));
+    fs::write(&typed, keys).unwrap();
+    // A shell gives the app its input and takes its errors, then tells how
+    // it ended between two marks that no text of the app's holds.
+    let mut words = vec![
+        "-c",
+        "keys=$0; errors=$1; shift; \"$@\" < \"$keys\" 2> \"$errors\"; printf '\\036%s\\037' \"$?\"",
+        typed.to_str().unwrap(),
+        errors.to_str().unwrap(),
+        env!("CARGO_BIN_EXE_lokyr"),
+    ];
+    words.extend_from_slice(args);
+    let mut options = Options::new(Program::command("/bin/sh", words), "xterm-256color");
+    options.working_directory = Some(config_home.to_owned());
+    options.size = Size {
+        cols: size.0,
+        rows: size.1,
+        width: 0,
+        height: 0,
+    };
+    options.env = vec![
+        ("XDG_CONFIG_HOME".into(), config_home.into()),
+        ("LC_ALL".into(), "C".into()),
+    ];
+    options.env.extend(
+        variables
+            .iter()
+            .map(|&(name, value)| (name.into(), value.into())),
+    );
+    let mut pty = spawn(&options).unwrap();
+    let mut screen = Screen::new(pty.reader().unwrap());
+    let told = screen.until("\u{1f}").replace("\r\n", "\n");
+    let (stdout, end) = told.split_once('\u{1e}').unwrap();
+    let code: i32 = end.trim_end_matches('\u{1f}').parse().unwrap();
+    let _ = ended(&mut pty);
+    let stderr = fs::read(&errors).unwrap();
+    fs::remove_dir_all(&files).unwrap();
+    Output {
+        status: std::process::ExitStatus::from_raw(code << 8),
+        stdout: stdout.as_bytes().to_vec(),
+        stderr,
     }
 }
 
@@ -749,6 +840,273 @@ fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
     fs::remove_dir_all(home).unwrap();
 }
 
+/// What the asked install tells of a command that its terminal, of
+/// `columns` and `rows`, does not show whole.
+fn no_room(columns: u16, rows: u16) -> String {
+    format!(
+        "The command does not fit in a window of {columns} columns and {rows} rows, so it cannot \
+         show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install -- \
+         with the arguments that you give ssh installs the entry.\n"
+    )
+}
+
+/// The rows that the lines of `text` of letters of a cell each take in a
+/// terminal of `columns`, each line wrapped as it fills them, the row
+/// after its last line's end among them.
+fn plain_rows(text: &str, columns: u16) -> u16 {
+    let rows = text
+        .split('\n')
+        .filter(|line| line.is_ascii())
+        .map(|line| line.len().div_ceil(columns.into()).max(1))
+        .sum::<usize>();
+    u16::try_from(rows).unwrap()
+}
+
+#[test]
+fn the_asked_install_asks_of_what_its_terminal_shows_whole_and_tells_what_it_does_not() {
+    let home = fs::canonicalize(directory("ssh-ask-fit")).unwrap();
+    let data = home.join("data");
+    let variables = [("LOKYR_DATA_HOME", data.to_str().unwrap())];
+    // An ssh of the test's, which tells each run of it.
+    let (named, ran) = (home.join("ssh"), home.join("ran"));
+    script(
+        &named,
+        &format!("echo \"$1\" >> '{}'\nexec ssh \"$@\"\n", ran.display()),
+    );
+    let named = named.to_str().unwrap();
+    let install = |folder: &Path, host: &str, keys: &[u8], size: (u16, u16)| {
+        let args = [
+            "+ssh-install",
+            "--ask",
+            "--ssh",
+            named,
+            "--",
+            "-F",
+            "/dev/null",
+            host,
+        ];
+        lokyr_sized(folder, &args, &variables, keys, size)
+    };
+    // What is asked of shows whole, and nothing runs of an Escape; what is
+    // told in its place is told alone, nothing shown nor run, of a Return
+    // too.
+    let asks = |asked: &Output, shown: &str| {
+        assert_eq!(asked.status.code(), Some(0));
+        assert_eq!(text(&asked.stdout), shown);
+        assert_eq!(text(&asked.stderr), "");
+        assert!(!ran.exists());
+    };
+    let tells = |told: &Output, why: &str| {
+        assert_eq!(told.status.code(), Some(2));
+        assert_eq!(text(&told.stdout), "");
+        assert_eq!(text(&told.stderr), why);
+        assert!(!ran.exists());
+    };
+    // A host's name that ends the command's line at a row's last cell, in
+    // a terminal of as many rows as the question takes, the one that the
+    // cursor is left on among them: asked.
+    const COLUMNS: u16 = 60;
+    let columns = usize::from(COLUMNS);
+    let before = "  ".len() + named.len() + " -F /dev/null ".len();
+    let host = "h".repeat(2 * columns - before % columns);
+    let shown = asked(&format!("{named} -F /dev/null {host}"), &home);
+    assert_eq!(shown.split('\n').nth(2).unwrap().len() % columns, 0);
+    let rows = plain_rows(&shown, COLUMNS);
+    asks(&install(&home, &host, b"\x1b", (COLUMNS, rows)), &shown);
+    // A row less, and the question's first line would leave the view: told
+    // before any key is read. A column less, and the command's line takes a
+    // row more.
+    let row_less = install(&home, &host, b"\r", (COLUMNS, rows - 1));
+    tells(&row_less, &no_room(COLUMNS, rows - 1));
+    let column_less = install(&home, &host, b"\r", (COLUMNS - 1, rows));
+    tells(&column_less, &no_room(COLUMNS - 1, rows));
+    // A letter more in the host's name takes a row more: told in that
+    // terminal, and asked in one of a row more.
+    let longer = format!("{host}h");
+    tells(
+        &install(&home, &longer, b"\r", (COLUMNS, rows)),
+        &no_room(COLUMNS, rows),
+    );
+    let shown = asked(&format!("{named} -F /dev/null {longer}"), &home);
+    asks(
+        &install(&home, &longer, b"\x1b", (COLUMNS, rows + 1)),
+        &shown,
+    );
+    // Characters of two cells each, from a row's start, in a terminal of an
+    // odd number of columns: each row holds ten and loses a cell, so that
+    // 220 of them take 22 rows, the quote that ends the word after the
+    // last, where their cells alone would fill 21.
+    const ODD: u16 = 21;
+    let odd = usize::from(ODD);
+    let before = "  ".len() + named.len() + " -F /dev/null \"".len();
+    let pad = "h".repeat(odd - before % odd);
+    let wide = format!("{pad}{}", "\u{6f22}".repeat(220));
+    let shown = asked(&format!("{named} -F /dev/null \"{wide}\""), &home);
+    let rows = plain_rows(&shown, ODD) + u16::try_from((before + pad.len()) / odd).unwrap() + 22;
+    asks(&install(&home, &wide, b"\x1b", (ODD, rows)), &shown);
+    tells(
+        &install(&home, &wide, b"\r", (ODD, rows - 1)),
+        &no_room(ODD, rows - 1),
+    );
+    // A long folder's line wraps as the command's does, and counts as it.
+    let deep = home.join("d".repeat(200));
+    fs::create_dir(&deep).unwrap();
+    let shown = asked(&format!("{named} -F /dev/null me@other"), &deep);
+    let rows = plain_rows(&shown, COLUMNS);
+    asks(
+        &install(&deep, "me@other", b"\x1b", (COLUMNS, rows)),
+        &shown,
+    );
+    tells(
+        &install(&deep, "me@other", b"\r", (COLUMNS, rows - 1)),
+        &no_room(COLUMNS, rows - 1),
+    );
+    // The cells are the terminal's own, by its config: of letters that
+    // take two cells there, sixty from a row's start fill two rows and
+    // leave the quote that ends the word a third, where a cell each would
+    // leave it the second.
+    fs::create_dir_all(home.join("lokyr")).unwrap();
+    fs::write(
+        home.join("lokyr/config.toml"),
+        "[terminal]\nambiguous-width = 2\n",
+    )
+    .unwrap();
+    let before = "  ".len() + named.len() + " -F /dev/null \"".len();
+    let pad = "h".repeat(columns - before % columns);
+    let ambiguous = format!("{pad}{}", "\u{e0}".repeat(columns));
+    let shown = asked(&format!("{named} -F /dev/null \"{ambiguous}\""), &home);
+    let rows =
+        plain_rows(&shown, COLUMNS) + u16::try_from((before + pad.len()) / columns).unwrap() + 3;
+    asks(
+        &install(&home, &ambiguous, b"\x1b", (COLUMNS, rows)),
+        &shown,
+    );
+    tells(
+        &install(&home, &ambiguous, b"\r", (COLUMNS, rows - 1)),
+        &no_room(COLUMNS, rows - 1),
+    );
+    fs::remove_file(home.join("lokyr/config.toml")).unwrap();
+    // A character that prints and shows blank, as an escape, which the
+    // rows count as it shows.
+    let blank = install(&home, "a\u{2800}b\u{3164}c", b"\x1b", ROOMY);
+    asks(
+        &blank,
+        &asked(
+            &format!("{named} -F /dev/null \"a\\u{{2800}}b\\u{{3164}}c\""),
+            &home,
+        ),
+    );
+    // An output that is no terminal, and a terminal that tells no size, of
+    // no columns or of no rows: told, as nobody reads the question there.
+    const NO_TERMINAL: &str = "lokyr: +ssh-install --ask asks in a terminal, and its output is \
+                               none, or one that tells no size: nothing ran\n";
+    let args = ["+ssh-install", "--ask", "--ssh", named, "--", "me@other"];
+    tells(
+        &lokyr_piped(&home, &args, &variables, Some(b"\r")),
+        NO_TERMINAL,
+    );
+    for size in [(0, 0), (0, 24), (80, 0)] {
+        tells(&install(&home, "me@other", b"\r", size), NO_TERMINAL);
+    }
+    assert!(!data.join("state").exists());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn the_asked_install_shows_again_in_a_terminal_of_another_size_before_a_return_confirms() {
+    use lokyr_pty::{Exit, Options, Program, Size, spawn};
+    let home = fs::canonicalize(directory("ssh-ask-resized")).unwrap();
+    let data = home.join("data");
+    // An ssh of the test's that prints the session's config as the system's
+    // does, tells each run, and ends its install of 0.
+    let (ending, ran) = (home.join("ending-ssh"), home.join("ran"));
+    script(
+        &ending,
+        &format!(
+            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nexit 0\n",
+            ran.display()
+        ),
+    );
+    let args = [
+        "+ssh-install",
+        "--ask",
+        "--ssh",
+        ending.to_str().unwrap(),
+        "--",
+        "-F",
+        "/dev/null",
+        "me@resized",
+    ];
+    let size = |cols: u16, rows: u16| Size {
+        cols,
+        rows,
+        width: 0,
+        height: 0,
+    };
+    // The command, in a terminal of 100 columns and 30 rows, once it asked.
+    let asked = || {
+        let program = Program::command(env!("CARGO_BIN_EXE_lokyr"), args);
+        let mut options = Options::new(program, "xterm-256color");
+        options.working_directory = Some(home.clone());
+        options.size = size(100, 30);
+        options.env = vec![
+            ("XDG_CONFIG_HOME".into(), home.clone().into()),
+            ("LOKYR_DATA_HOME".into(), data.clone().into()),
+            ("LC_ALL".into(), "C".into()),
+        ];
+        let pty = spawn(&options).unwrap();
+        let mut screen = Screen::new(pty.reader().unwrap());
+        screen.until(KEYS);
+        (pty, screen)
+    };
+    const KEYS: &str = "Nothing runs until you press Return. Esc cancels.\r\n";
+    const AGAIN: &str = "Esc cancels.\r\n\r\nInstall Lokyr's integration";
+    const RUNS: &str = "Installing Lokyr's terminfo entry";
+    // A Return in a terminal of other columns, or of other rows, than the
+    // question showed in, as a pane that took its place since, confirms
+    // nothing: what it showed may have left the view. The question shows
+    // again, below, and waits again, of no ssh run.
+    for other in [size(90, 30), size(100, 29), size(120, 40)] {
+        let (mut pty, mut screen) = asked();
+        pty.resize(other).unwrap();
+        let mut writer = pty.writer().unwrap();
+        writer.write_all(b"\r").unwrap();
+        let told = screen.until_times(&[AGAIN, RUNS], 1).to_owned();
+        assert!(!told.contains(RUNS), "{other:?}: {told:?}");
+        screen.until_times(&[KEYS], 2);
+        assert!(!ran.exists(), "{other:?}");
+        // A Return in the terminal as it is now confirms.
+        writer.write_all(b"\r").unwrap();
+        screen.until("Press a key to close.\r\n");
+        assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-T\n", "{other:?}");
+        writer.write_all(b"q").unwrap();
+        assert_eq!(ended(&mut pty), Exit::Code(0), "{other:?}");
+        // The next finds no host remembered.
+        fs::remove_file(&ran).unwrap();
+        fs::remove_dir_all(&data).unwrap();
+    }
+    // In a terminal too small for the question since, the Return is told
+    // so, and nothing runs.
+    let (mut pty, mut screen) = asked();
+    pty.resize(size(100, 5)).unwrap();
+    pty.writer().unwrap().write_all(b"\r").unwrap();
+    assert_eq!(ended(&mut pty), Exit::Code(2));
+    let told = screen.until("installs the entry.\r\n").to_owned();
+    assert!(
+        told.ends_with(&no_room(100, 5).replace('\n', "\r\n")),
+        "{told:?}"
+    );
+    assert!(!ran.exists());
+    // An Escape ends it of nothing run, whatever the size since.
+    let (mut pty, _screen) = asked();
+    pty.resize(size(90, 30)).unwrap();
+    pty.writer().unwrap().write_all(b"\x1b").unwrap();
+    assert_eq!(ended(&mut pty), Exit::Code(0));
+    assert!(!ran.exists());
+    drop(pty);
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
     let home = fs::canonicalize(directory("ssh-ask-end")).unwrap();
@@ -984,10 +1342,19 @@ impl Screen {
 
     /// Everything written until `needle` came.
     fn until(&mut self, needle: &str) -> &str {
-        while !self.text.contains(needle) {
+        self.until_times(&[needle], 1)
+    }
+
+    /// Everything written until those of `needles` came `times` in all.
+    fn until_times(&mut self, needles: &[&str], times: usize) -> &str {
+        let came = |text: &str| {
+            let found = |needle: &&str| text.matches(*needle).count();
+            needles.iter().map(found).sum::<usize>() >= times
+        };
+        while !came(&self.text) {
             match self.chunks.recv_timeout(DEADLINE) {
                 Ok(chunk) => self.text.push_str(&String::from_utf8_lossy(&chunk)),
-                Err(_) => panic!("{needle:?} never came, after {:?}", self.text),
+                Err(_) => panic!("{needles:?} never came, after {:?}", self.text),
             }
         }
         &self.text

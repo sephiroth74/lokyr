@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
-pub use keys::Keys;
+pub use keys::{Keys, output_size};
 
 use crate::{Error, Exit, Options, Program, Size};
 
