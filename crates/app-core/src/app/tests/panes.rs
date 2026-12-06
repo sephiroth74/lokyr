@@ -62,7 +62,7 @@ fn click_in(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId) {
 /// `window` of two panes side by side, the first running `first`, the
 /// second `second`, of the keyboard and the focus, once both showed
 /// `ready-` and their names, `a` and `b`.
-fn two_panes(first: Program, second: &Program) -> (Fake, App, WindowId, PaneId, PaneId) {
+pub(super) fn two_panes(first: Program, second: &Program) -> (Fake, App, WindowId, PaneId, PaneId) {
     two_panes_of(unpadded(), first, second, false)
 }
 

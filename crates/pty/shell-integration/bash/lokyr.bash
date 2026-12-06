@@ -147,13 +147,14 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         _lokyr_trapped=1
     fi
 
-    # ssh, of the terminal's own TERM, which a host lacks until it has the
-    # terminal's terminfo entry: the session's TERM as the app tells it,
-    # which installs the entry on the host first, or one that every host
-    # knows; an install that cannot connect, which ssh told of, ends as ssh
-    # would. Of a terminal for its input alone, as ssh asks the host for
-    # none otherwise. A user's own function stays theirs; an alias of
-    # theirs runs as they wrote it, and the ssh that it calls is this one.
+    # ssh, of the terminal's own TERM, which a host lacks until the
+    # terminal's terminfo entry is installed there: the session's TERM as
+    # the app tells it, of no connection, the terminal's own toward a host
+    # that holds the entry, or one that every host knows; the shell's own
+    # where the app tells none. Of a terminal for its input alone, as ssh
+    # asks the host for none otherwise. A user's own function stays
+    # theirs; an alias of theirs runs as they wrote it, and the ssh that it
+    # calls is this one.
     # The name comes after `function`, which no alias expands.
     if ! builtin declare -F ssh >/dev/null; then
         function ssh {
@@ -161,12 +162,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             lokyr="${lokyr%/*}/MacOS/lokyr"
             if [[ ( "${TERM-}" == xterm-lokyr || "${TERM-}" == lokyr ) && -t 0 &&
                 -n "${LOKYR_RESOURCES_DIR-}" && -x "$lokyr" ]]; then
-                term="$("$lokyr" +ssh-term -- "$@")"
-                case $? in
-                    0) [ -n "$term" ] || term="${TERM-}" ;;
-                    255) builtin return 255 ;;
-                    *) term="${TERM-}" ;;
-                esac
+                term="$("$lokyr" +ssh-term -- "$@")" && [ -n "$term" ] || term="${TERM-}"
             fi
             TERM="$term" command ssh "$@"
         }

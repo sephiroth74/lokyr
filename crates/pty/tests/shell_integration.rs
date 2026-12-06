@@ -568,9 +568,10 @@ fn another_shell_or_a_shell_of_arguments_loads_nothing() {
 /// this machine's `tic` cannot compile the terminal's entry: the entry in
 /// `terminfo`; the app's command, `app/MacOS/lokyr`, a script that tells
 /// its arguments and answers the session's `TERM` as the app does,
-/// `xterm-256color` of the host `old`, a failed connection of `down`, and
-/// the shell's own otherwise; and an `ssh` in `bin` that tells the `TERM`
-/// that it ran of and each of its arguments.
+/// `xterm-256color` of the host `old` and the shell's own otherwise, but
+/// of the host `down`, where it fails after a word, and of `mute`, where
+/// it tells nothing; and an `ssh` in `bin` that tells the `TERM` that it
+/// ran of and each of its arguments.
 fn ssh_home(test: &str, files: &[(&str, &str)]) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let lokyr = "#!/bin/sh\n\
@@ -578,7 +579,8 @@ fn ssh_home(test: &str, files: &[(&str, &str)]) -> Option<PathBuf> {
         for last; do :; done\n\
         case \"$last\" in\n\
         old) echo xterm-256color ;;\n\
-        down) echo 'ssh: down' >&2; exit 255 ;;\n\
+        down) echo wrong; exit 3 ;;\n\
+        mute) ;;\n\
         *) echo \"$TERM\" ;;\n\
         esac\n";
     let ssh = "#!/bin/sh\n\
@@ -609,22 +611,22 @@ fn ssh_home(test: &str, files: &[(&str, &str)]) -> Option<PathBuf> {
 
 /// The shell's `ssh` of the terminal's own `TERM` runs ssh of the `TERM`
 /// that the app tells, of the arguments as typed, the shell's own `TERM`
-/// kept; an install that cannot connect ends of ssh's code, of no session
-/// after it; an ssh whose input is no terminal, which asks the host for
-/// none, runs as it is, the app not asked. `status` is the shell's
-/// variable of the last status.
-fn ssh_runs_of_the_app_s_term(shell: &mut Shell, status: &str) {
+/// kept; of the shell's own where the app's command fails, whatever it
+/// printed, or tells nothing; an ssh whose input is no terminal, which
+/// asks the host for none, runs as it is, the app not asked.
+fn ssh_runs_of_the_app_s_term(shell: &mut Shell) {
     shell.run("ssh -p 2222 'my host'");
     shell.until("lokyr-asked:+ssh-term -- -p 2222 my host");
     shell.through("ssh-ran:TERM=xterm-lokyr:[-p][2222][my host]");
     shell.run("ssh old");
     shell.through("ssh-ran:TERM=xterm-256color:[old]");
-    shell.run(&format!(
-        "ssh down; echo \"code=${status}\"; echo \"term=$TERM\""
-    ));
-    let text = shell.through("term=xterm-lokyr");
-    assert!(text.contains("code=255"), "{text:?}");
-    assert!(!text.contains("ssh-ran"), "{text:?}");
+    for host in ["down", "mute"] {
+        shell.run(&format!("ssh {host}; echo \"term-{host}=$TERM\""));
+        let text = shell.through(&format!("term-{host}=xterm-lokyr"));
+        let ran = format!("ssh-ran:TERM=xterm-lokyr:[{host}]");
+        assert!(text.contains(&ran), "{text:?}");
+        assert!(text.contains("lokyr-asked"), "{text:?}");
+    }
     shell.run("ssh old </dev/null; echo \"redirected=$TERM\"");
     let text = shell.through("redirected=xterm-lokyr");
     assert!(text.contains("ssh-ran:TERM=xterm-lokyr:[old]"), "{text:?}");
@@ -656,7 +658,7 @@ fn zsh_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
     };
     let mut shell = Shell::of_ssh(&zsh, &home);
     shell.until("zsh> ");
-    ssh_runs_of_the_app_s_term(&mut shell, "?");
+    ssh_runs_of_the_app_s_term(&mut shell);
     let rc = "PS1='zsh> '\nalias ssh='ssh -p 2222'\n";
     let Some(home) = ssh_home("zsh-ssh-alias", &[(".zshrc", rc)]) else {
         return;
@@ -688,7 +690,7 @@ fn bash_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
     };
     let mut shell = Shell::of_ssh(&bash, &home);
     shell.until("bash> ");
-    ssh_runs_of_the_app_s_term(&mut shell, "?");
+    ssh_runs_of_the_app_s_term(&mut shell);
     let rc = "PS1='bash> '\nalias ssh='ssh -p 2222'\n";
     let Some(home) = ssh_home("bash-ssh-alias", &[(".bashrc", rc)]) else {
         return;
@@ -725,7 +727,7 @@ fn fish_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
     };
     let mut shell = Shell::of_ssh(&fish, &home);
     shell.until("fish> ");
-    ssh_runs_of_the_app_s_term(&mut shell, "status");
+    ssh_runs_of_the_app_s_term(&mut shell);
     // The user's own function, of their functions' folder, stays theirs.
     let Some(home) = ssh_home(
         "fish-ssh-own",

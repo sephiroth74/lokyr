@@ -29,7 +29,8 @@ Usage: lokyr [--version | --api-version]
        lokyr +show-config [--default] [--docs]
        lokyr +validate-config [path]
        lokyr +list-fonts [--monospace] [--styles] [--family <name>]
-       lokyr +ssh-term -- <ssh's arguments>";
+       lokyr +ssh-term -- <ssh's arguments>
+       lokyr +ssh-install [--ssh <program>] -- <ssh's arguments>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -78,9 +79,11 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        // The `TERM` of an ssh session of the shells' `ssh`, the terminal's
-        // entry installed on its host first.
+        // The `TERM` of an ssh session of the shells' `ssh`.
         ["+ssh-term", "--", ssh @ ..] => ssh_term(ssh),
+        // The terminal's entry installed on the host of an ssh session.
+        ["+ssh-install", "--", ssh @ ..] => ssh_install(None, ssh),
+        ["+ssh-install", "--ssh", program, "--", ssh @ ..] => ssh_install(Some(program), ssh),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE
@@ -89,11 +92,10 @@ fn main() -> ExitCode {
 }
 
 /// Prints the `TERM` of the ssh session of `args`, which the shells' `ssh`
-/// runs it of: the shell's own, or one that every host knows, as the
-/// config's `[terminal]` says, read anew, of the defaults where it does
-/// not read; a host that lacks the terminal's entry gets it first, and is
-/// remembered in the state's folder. An install whose connection fails,
-/// which ssh told of, exits of ssh's own code for it.
+/// runs it of: the shell's own toward a host that holds the terminal's
+/// entry, as the state's folder remembers, or one that every host knows,
+/// as the config's `[terminal]` says, read anew, of the defaults where it
+/// does not read. It connects to no host.
 fn ssh_term(args: &[&str]) -> ExitCode {
     use lokyr_kernel::ssh;
     let term = std::env::var("TERM").unwrap_or_default();
@@ -103,13 +105,58 @@ fn ssh_term(args: &[&str]) -> ExitCode {
         .unwrap_or_default();
     let args: Vec<String> = args.iter().map(ToString::to_string).collect();
     let hosts = lokyr_kernel::state::directory().map(|folder| folder.join(ssh::HOSTS_FILE));
-    match ssh::term(&args, &term, &config.terminal, hosts.as_deref()) {
-        Ok(term) => {
-            println!("{term}");
-            ExitCode::SUCCESS
+    println!(
+        "{}",
+        ssh::term(&args, &term, &config.terminal, hosts.as_deref())
+    );
+    ExitCode::SUCCESS
+}
+
+/// Installs the terminal's terminfo entry on the host of the ssh session
+/// of `args`, over a connection of its own, where ssh asks what a
+/// session's would: the host told first, how it ended after, and the host
+/// remembered in the state's folder; a host remembered as up to date is
+/// told so, of no connection. The ssh is `program`, the one that a
+/// session runs, or the one that the system finds. It exits of 0 of a host
+/// that holds the entry, 1 of one that cannot take it, ssh's own 255 of no
+/// connection, and 2 of arguments that are no session of a host.
+fn ssh_install(program: Option<&str>, args: &[&str]) -> ExitCode {
+    use lokyr_kernel::ssh::{self, Install};
+    let program = std::path::Path::new(program.unwrap_or(ssh::SSH));
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    let target = ssh::session(&args).and_then(|_| ssh::target(program, &args));
+    let Some(target) = target else {
+        eprintln!("lokyr: these are not the arguments of an ssh session to a host");
+        return ExitCode::from(2);
+    };
+    let key = target.key();
+    // The host as a terminal shows it, of no control character.
+    let host: String = key.chars().filter(|c| !c.is_control()).collect();
+    println!("Installing Lokyr's terminal entry on {host}");
+    let folder = lokyr_kernel::state::directory();
+    let hosts = folder.map(|folder| folder.join(ssh::HOSTS_FILE));
+    let end = ssh::install(program, &args, &key, hosts.as_deref());
+    match end {
+        Install::UpToDate => {
+            println!("Nothing to do: Lokyr remembers that {host} holds the entry.");
+            if let Some(hosts) = &hosts {
+                println!(
+                    "To install it again, remove the host's line from {}",
+                    hosts.display()
+                );
+            }
         }
-        Err(ssh::ConnectionFailed) => ExitCode::from(ssh::CONNECTION_FAILED as u8),
+        Install::Installed => println!("Installed: {host} holds the entry of xterm-lokyr."),
+        Install::ThereAlready => {
+            println!("{host} cannot compile the entry and holds one already, kept as it is.");
+        }
+        Install::Failed => eprintln!(
+            "Not installed: {host} cannot take the entry, of no tic or no folder of yours to \
+             write it in."
+        ),
+        Install::NoConnection => eprintln!("Not installed: ssh did not connect to {host}."),
     }
+    ExitCode::from(end.status())
 }
 
 /// What the app measures of itself, and then quits.

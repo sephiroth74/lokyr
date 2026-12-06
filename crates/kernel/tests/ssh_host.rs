@@ -1,14 +1,14 @@
 //! The terminal's entry installed over a real ssh, on a host of the test's
 //! own: an `sshd` that `ssh` starts as its proxy command, of no port, its
-//! keys and its files in a folder of the test's. On Linux alone, where the
-//! host's session runs nothing of the developer's own, and where an `sshd`
-//! is found.
+//! keys and its files in a folder of the test's, each of its connections
+//! counted. On Linux alone, where the host's session runs nothing of the
+//! developer's own, and where an `sshd` is found.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lokyr_kernel::config::TerminalConfig;
-use lokyr_kernel::ssh::{self, ConnectionFailed, Outcome};
+use lokyr_kernel::ssh::{self, INTEGRATION, Install, Kept};
 
 /// The terminal's own `TERM`.
 const OWN: &str = "xterm-lokyr";
@@ -36,7 +36,9 @@ struct Host {
 impl Host {
     /// A host for `test`, which takes the terminal's entry, or none where
     /// this machine runs no such host, which it tells: its ssh config names
-    /// it `host`, and `down` one that no connection reaches.
+    /// it `host`, `commanded` the same of a session that runs a command of
+    /// the config's and forwards a port that it may not take, and `down`
+    /// one that no connection reaches.
     fn of(test: &str) -> Option<Self> {
         if !cfg!(target_os = "linux") {
             eprintln!("a host of the test's on Linux alone");
@@ -57,6 +59,10 @@ impl Host {
             eprintln!("no tic here");
             return None;
         }
+        let Some(infocmp) = output(Command::new("sh").args(["-c", "command -v infocmp"])) else {
+            eprintln!("no infocmp here");
+            return None;
+        };
         let folder =
             std::env::temp_dir().join(format!("lokyr-ssh-host-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
@@ -82,8 +88,19 @@ impl Host {
         if uid == "0" {
             let _ = std::fs::create_dir_all("/run/sshd");
         }
+        // The programs of a host of no `tic`: a shell, and `infocmp`.
+        let programs = host.folder.join("programs");
+        std::fs::create_dir(&programs).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", programs.join("sh")).unwrap();
+        std::os::unix::fs::symlink(infocmp, programs.join("infocmp")).unwrap();
         host.takes_entries(true);
         let folder = host.folder.display();
+        // The host's server, each of its connections told in a file.
+        let proxy = format!(
+            "echo connection >> '{folder}/connections'\nexec '{sshd}' -i -e -f '{folder}/sshd_config'\n",
+            sshd = host.sshd.display(),
+        );
+        std::fs::write(host.folder.join("proxy.sh"), proxy).unwrap();
         let config = format!(
             "Host *\n\
              \x20   User {user}\n\
@@ -94,11 +111,15 @@ impl Host {
              \x20   BatchMode yes\n\
              \x20   LogLevel ERROR\n\
              Host host\n\
-             \x20   ProxyCommand {sshd} -i -e -f {folder}/sshd_config\n\
+             \x20   ProxyCommand /bin/sh {folder}/proxy.sh\n\
+             Host commanded\n\
+             \x20   ProxyCommand /bin/sh {folder}/proxy.sh\n\
+             \x20   RemoteCommand exit 7\n\
+             \x20   LocalForward 127.0.0.1:1 127.0.0.1:1\n\
+             \x20   ExitOnForwardFailure yes\n\
              Host down\n\
              \x20   ProxyCommand false\n",
             user = host.user,
-            sshd = host.sshd.display(),
         );
         std::fs::write(host.folder.join("ssh_config"), config).unwrap();
         if host.session("true").is_none() {
@@ -108,13 +129,17 @@ impl Host {
         Some(host)
     }
 
-    /// Whether the host takes a terminfo entry, from its next session on:
-    /// its `tic` writes into [`Host::entries`], where its programs look
-    /// first, or its sessions find no program at all, as on a host of no
-    /// `tic`.
+    /// Whether the host compiles a terminfo entry, from its next session
+    /// on: its `tic` writes into [`Host::entries`], where its programs
+    /// look first, or its sessions find a shell and `infocmp` alone, as on
+    /// a host of no `tic`.
     fn takes_entries(&self, takes: bool) {
         let folder = self.folder.display();
-        let path = if takes { "" } else { " PATH=/nowhere" };
+        let path = if takes {
+            String::new()
+        } else {
+            format!(" PATH={folder}/programs")
+        };
         let config = format!(
             "HostKey {folder}/host_key\n\
              AuthorizedKeysFile {folder}/authorized_keys\n\
@@ -161,8 +186,30 @@ impl Host {
     }
 
     /// The `TERM` of a session of `args`, of the terminal's own `TERM`.
-    fn term(&self, args: &[String]) -> Result<String, ConnectionFailed> {
+    fn term(&self, args: &[String]) -> String {
         ssh::term(args, OWN, &TerminalConfig::default(), Some(&self.hosts()))
+    }
+
+    /// Installs the entry on the host of the session of `args`, which the
+    /// test's file remembers by the key of ssh's config of them.
+    fn install(&self, args: &[String]) -> Install {
+        let ssh = Path::new(ssh::SSH);
+        let key = ssh::target(ssh, args).unwrap().key();
+        ssh::install(ssh, args, &key, Some(&self.hosts()))
+    }
+
+    /// The connections that the host's server took so far.
+    fn connections(&self) -> usize {
+        std::fs::read_to_string(self.folder.join("connections"))
+            .map_or(0, |told| told.lines().count())
+    }
+
+    /// Whether the host's programs know the terminal, by both its names.
+    fn knows_the_terminal(&self) -> bool {
+        ssh::OWN_TERMS.iter().all(|name| {
+            self.session(&format!("infocmp {name}"))
+                .is_some_and(|entry| entry.contains("xterm-lokyr|lokyr|"))
+        })
     }
 }
 
@@ -173,47 +220,99 @@ impl Drop for Host {
 }
 
 #[test]
-fn a_host_gets_the_entry_at_its_first_session_alone() {
+fn a_host_gets_the_entry_of_an_install_alone_over_one_connection() {
     let Some(host) = Host::of("installs") else {
         return;
     };
+    let args = host.args("host");
+    // A session to a host that nothing is known of: the fallback, of no
+    // connection, and nothing put there.
+    let before = host.connections();
+    assert_eq!(host.term(&args), ssh::FALLBACK_TERM);
+    assert_eq!(host.connections(), before);
     assert!(!host.entries().exists());
-    assert_eq!(host.term(&host.args("host")).as_deref(), Ok(OWN));
-    // The host took the entry, and its programs know the terminal by both
-    // its names.
+    // The install: one connection, the entry compiled there, the host
+    // remembered of this build's integration.
+    assert_eq!(host.install(&args), Install::Installed);
+    assert_eq!(host.connections(), before + 1);
     assert!(host.entries().is_dir());
-    for name in ssh::OWN_TERMS {
-        let entry = host.session(&format!("infocmp {name}"));
-        assert!(entry.is_some_and(|entry| entry.contains("xterm-lokyr|lokyr|")));
-    }
+    assert!(host.knows_the_terminal());
     assert_eq!(
         ssh::hosts(&host.hosts()),
-        [(Outcome::Installed, host.key())]
+        [(Kept::Installed(INTEGRATION), host.key())]
     );
-    // A host that is remembered gets nothing again.
+    // From then on a session is of the terminal's own `TERM`, which asks
+    // the host nothing; nor does an install again, of a host that is up
+    // to date.
+    let before = host.connections();
+    assert_eq!(host.term(&args), OWN);
+    assert_eq!(host.install(&args), Install::UpToDate);
+    assert_eq!(host.connections(), before);
+    // A host of an older integration takes this build's, over one
+    // connection, and is remembered of it, once.
     std::fs::remove_dir_all(host.entries()).unwrap();
-    assert_eq!(host.term(&host.args("host")).as_deref(), Ok(OWN));
-    assert!(!host.entries().exists());
+    ssh::remember(&host.hosts(), &host.key(), Kept::Installed(INTEGRATION - 1)).unwrap();
+    assert_eq!(host.term(&args), OWN);
+    assert_eq!(host.install(&args), Install::Installed);
+    assert_eq!(host.connections(), before + 1);
+    assert!(host.knows_the_terminal());
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(INTEGRATION), host.key())]
+    );
+    // A host whose sessions run a command of the config's and forward a
+    // port: the install runs its own command in its place and forwards
+    // nothing, over one connection.
+    std::fs::remove_dir_all(host.entries()).unwrap();
+    let before = host.connections();
+    assert_eq!(host.install(&host.args("commanded")), Install::Installed);
+    assert_eq!(host.connections(), before + 1);
+    assert!(host.knows_the_terminal());
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [
+            (Kept::Installed(INTEGRATION), host.key()),
+            (
+                Kept::Installed(INTEGRATION),
+                format!("{}@commanded:22", host.user)
+            )
+        ]
+    );
 }
 
 #[test]
-fn a_host_that_cannot_take_the_entry_gets_a_term_that_it_knows_and_is_not_asked_again() {
+fn a_host_of_no_tic_fails_unless_it_holds_the_entry_already() {
     let Some(host) = Host::of("fails") else {
         return;
     };
+    let args = host.args("host");
+    // No `tic` and no entry: the install fails, the host remembered so,
+    // and its sessions of a `TERM` that it knows.
     host.takes_entries(false);
-    assert_eq!(
-        host.term(&host.args("host")).as_deref(),
-        Ok(ssh::FALLBACK_TERM)
-    );
-    assert_eq!(ssh::hosts(&host.hosts()), [(Outcome::Failed, host.key())]);
-    // It could take it now, and is not asked.
-    host.takes_entries(true);
-    assert_eq!(
-        host.term(&host.args("host")).as_deref(),
-        Ok(ssh::FALLBACK_TERM)
-    );
+    assert_eq!(host.install(&args), Install::Failed);
     assert!(!host.entries().exists());
+    assert_eq!(ssh::hosts(&host.hosts()), [(Kept::Failed, host.key())]);
+    assert_eq!(host.term(&args), ssh::FALLBACK_TERM);
+    // It can take it now: an install on ask puts it there, and the host is
+    // remembered anew.
+    host.takes_entries(true);
+    assert_eq!(host.term(&args), ssh::FALLBACK_TERM);
+    assert_eq!(host.install(&args), Install::Installed);
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(INTEGRATION), host.key())]
+    );
+    // No `tic` again, of an entry that is there: kept as it is, which is
+    // no failure.
+    host.takes_entries(false);
+    std::fs::remove_file(host.hosts()).unwrap();
+    assert_eq!(host.install(&args), Install::ThereAlready);
+    assert_eq!(Install::ThereAlready.status(), 0);
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(INTEGRATION), host.key())]
+    );
+    assert_eq!(host.term(&args), OWN);
 }
 
 #[test]
@@ -221,17 +320,24 @@ fn a_connection_that_fails_and_a_host_that_does_not_resolve_are_not_remembered()
     let Some(host) = Host::of("down") else {
         return;
     };
-    assert_eq!(host.term(&host.args("down")), Err(ConnectionFailed));
+    // No connection: told so, of ssh's own status, and nothing remembered
+    // of a host that may take the entry the next time.
+    assert_eq!(host.install(&host.args("down")), Install::NoConnection);
+    assert_eq!(Install::NoConnection.status(), 255);
+    assert!(ssh::hosts(&host.hosts()).is_empty());
+    assert_eq!(host.term(&host.args("down")), ssh::FALLBACK_TERM);
     // An option that ssh does not know: its config does not print, and the
     // session, which ssh refuses, goes of the fallback.
     let mut unknown = vec!["-o".to_owned(), "NoSuchOption=1".to_owned()];
     unknown.extend(host.args("host"));
-    assert_eq!(host.term(&unknown).as_deref(), Ok(ssh::FALLBACK_TERM));
+    assert_eq!(host.term(&unknown), ssh::FALLBACK_TERM);
     assert!(ssh::hosts(&host.hosts()).is_empty());
     assert!(!host.entries().exists());
-    // A session of a command asks the host nothing.
+    // A session of a command asks nothing, of ssh nor of the host.
+    let before = host.connections();
     let mut command = host.args("host");
     command.push("true".to_owned());
-    assert_eq!(host.term(&command).as_deref(), Ok(OWN));
+    assert_eq!(host.term(&command), OWN);
+    assert_eq!(host.connections(), before);
     assert!(!host.entries().exists());
 }

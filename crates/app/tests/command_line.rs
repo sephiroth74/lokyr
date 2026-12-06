@@ -188,7 +188,7 @@ fn a_missing_file_fails_only_when_named() {
 }
 
 #[test]
-fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_shell_s_own() {
+fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_entry() {
     let home = directory("ssh-term");
     fs::create_dir_all(home.join("lokyr")).unwrap();
     let file = home.join("lokyr/config.toml");
@@ -205,21 +205,248 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_shell_s_own() {
     // shell's own TERM, of no host asked.
     assert_eq!(term("xterm-256color", &["build"]), "xterm-256color\n");
     assert_eq!(term("xterm-lokyr", &["build", "ls"]), "xterm-lokyr\n");
-    // A host that the config leaves out gets a TERM that every host knows,
-    // of no connection: ssh prints its config alone, of no file of the
-    // machine's. With the integration off, the shell's own.
+    // A host that nothing is known of gets a TERM that every host knows,
+    // of no connection, which would run its proxy command: ssh prints its
+    // config alone, of no file of the machine's.
+    let reached = home.join("reached");
+    let proxy = format!("ProxyCommand=touch {}", reached.display());
+    let session = ["-F", "/dev/null", "-o", &proxy, "me@build-3"];
+    assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    assert!(!reached.exists());
+    // Nothing remembered of it.
+    assert!(!data.join("state").exists());
+    // A host that holds the entry, as the state's folder remembers: the
+    // shell's own, of no connection either.
+    fs::create_dir_all(data.join("state")).unwrap();
+    let hosts = data.join("state/ssh-hosts");
+    fs::write(&hosts, "installed 1 me@build-3:22\n").unwrap();
+    assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
+    assert_eq!(term("lokyr", &session), "lokyr\n");
+    assert!(!reached.exists());
+    // One that could not take it: the TERM that every host knows.
+    fs::write(&hosts, "failed me@build-3:22\n").unwrap();
+    assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    // A host that the config leaves out, though it holds the entry: the
+    // TERM that every host knows. With the integration off, the shell's
+    // own.
+    fs::write(&hosts, "installed 1 me@build-3:22\n").unwrap();
     let ignored = "[terminal]\nssh-hosts-ignored = [\"build*\"]\n";
     fs::write(&file, ignored).unwrap();
-    let session = ["-F", "/dev/null", "build-3"];
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
     fs::write(&file, format!("{ignored}ssh-integration = false\n")).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
-    // Nothing remembered of them.
-    assert!(!data.join("state").exists());
+    assert!(!reached.exists());
     // ssh's arguments come after `--`.
     let failed = lokyr(&home, &["+ssh-term", "build"]);
     assert_eq!(failed.status.code(), Some(1));
     assert!(text(&failed.stderr).starts_with("Usage: lokyr"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+/// Writes at `path` a script of `sh` that runs `body`, once the system
+/// runs it: a file just written is busy while another test's fork holds it
+/// open, so that it is started, of the argument `ready` that ends it at
+/// once, until it starts.
+fn script(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(
+        path,
+        format!("#!/bin/sh\n[ \"$1\" = ready ] && exit 0\n{body}"),
+    )
+    .unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    let start = Instant::now();
+    while let Err(error) = Command::new(path).arg("ready").status() {
+        assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert!(start.elapsed() < Duration::from_secs(10));
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_did_not_reach() {
+    let home = directory("ssh-install");
+    let data = home.join("data");
+    let install = |ssh: &[&str]| {
+        let mut args = vec!["+ssh-install", "--"];
+        args.extend_from_slice(ssh);
+        lokyr_of(&home, &args, &[("LOKYR_DATA_HOME", data.to_str().unwrap())])
+    };
+    // A connection that fails, as its proxy command does: the host told
+    // first, by its user, its name and its port, then that ssh did not
+    // connect, of ssh's own code, and nothing remembered.
+    let unreached = install(&["-F", "/dev/null", "-o", "ProxyCommand=false", "me@build-3"]);
+    assert_eq!(unreached.status.code(), Some(255));
+    assert_eq!(
+        text(&unreached.stdout),
+        "Installing Lokyr's terminal entry on me@build-3:22\n"
+    );
+    assert!(
+        text(&unreached.stderr).ends_with("Not installed: ssh did not connect to me@build-3:22.\n"),
+        "{}",
+        text(&unreached.stderr)
+    );
+    assert!(!data.join("state").exists());
+    // An ssh of a remote command, or of no host, is no session to install
+    // for: told, of a code of its own, and no ssh run.
+    for ssh in [&["me@build-3", "ls"][..], &["-p", "22"], &[]] {
+        let refused = install(ssh);
+        assert_eq!(refused.status.code(), Some(2), "{ssh:?}");
+        assert!(text(&refused.stdout).is_empty(), "{ssh:?}");
+        assert!(text(&refused.stderr).starts_with("lokyr: these are not the arguments"));
+    }
+    // ssh's arguments come after `--`.
+    let failed = lokyr(&home, &["+ssh-install", "build"]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(text(&failed.stderr).starts_with("Usage: lokyr"));
+    // A host that Lokyr remembers as up to date: told so, with the file to
+    // edit, and no connection, which would run its proxy command.
+    let (hosts, reached) = (data.join("state/ssh-hosts"), home.join("reached"));
+    fs::create_dir_all(data.join("state")).unwrap();
+    let number = lokyr_kernel::ssh::INTEGRATION;
+    fs::write(&hosts, format!("installed {number} me@build-3:22\n")).unwrap();
+    let proxy = format!("ProxyCommand=touch {}", reached.display());
+    let known = install(&["-F", "/dev/null", "-o", &proxy, "me@build-3"]);
+    assert_eq!(known.status.code(), Some(0), "{}", text(&known.stderr));
+    assert_eq!(
+        text(&known.stdout),
+        format!(
+            "Installing Lokyr's terminal entry on me@build-3:22\nNothing to do: Lokyr remembers \
+             that me@build-3:22 holds the entry.\nTo install it again, remove the host's line \
+             from {}\n",
+            hosts.display()
+        )
+    );
+    assert!(!reached.exists());
+    // An older integration there: the install connects, and the file keeps
+    // its line of a connection that fails.
+    let older = format!("installed {} me@build-3:22\n", number - 1);
+    fs::write(&hosts, &older).unwrap();
+    let again = install(&["-F", "/dev/null", "-o", "ProxyCommand=false", "me@build-3"]);
+    assert_eq!(again.status.code(), Some(255));
+    assert_eq!(fs::read_to_string(&hosts).unwrap(), older);
+    // The ssh that `--ssh` names prints the session's config and runs the
+    // install: one of the test's, which tells its arguments and runs the
+    // system's.
+    let (named, ran) = (home.join("ssh"), home.join("ran"));
+    script(
+        &named,
+        &format!("echo \"$1\" >> '{}'\nexec ssh \"$@\"\n", ran.display()),
+    );
+    let by_name = lokyr_of(
+        &home,
+        &[
+            "+ssh-install",
+            "--ssh",
+            named.to_str().unwrap(),
+            "--",
+            "-F",
+            "/dev/null",
+            "-o",
+            "ProxyCommand=false",
+            "me@other",
+        ],
+        &[("LOKYR_DATA_HOME", data.to_str().unwrap())],
+    );
+    assert_eq!(by_name.status.code(), Some(255));
+    assert_eq!(
+        text(&by_name.stdout),
+        "Installing Lokyr's terminal entry on me@other:22\n"
+    );
+    assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-T\n");
+    // The install's end, of an ssh of the test's that prints the session's
+    // config as the system's does and ends its install of the code that a
+    // file holds: told, of its status, and remembered of what the host
+    // took.
+    let (ending, code) = (home.join("ending-ssh"), home.join("code"));
+    script(
+        &ending,
+        &format!(
+            "[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nexit \"$(cat '{}')\"\n",
+            code.display()
+        ),
+    );
+    let ended = |host: &str, status: &str| {
+        fs::write(&code, status).unwrap();
+        lokyr_of(
+            &home,
+            &[
+                "+ssh-install",
+                "--ssh",
+                ending.to_str().unwrap(),
+                "--",
+                "-F",
+                "/dev/null",
+                host,
+            ],
+            &[("LOKYR_DATA_HOME", data.to_str().unwrap())],
+        )
+    };
+    let installed = ended("me@new", "0");
+    assert_eq!(installed.status.code(), Some(0));
+    assert_eq!(
+        text(&installed.stdout),
+        "Installing Lokyr's terminal entry on me@new:22\nInstalled: me@new:22 holds the entry of \
+         xterm-lokyr.\n"
+    );
+    let there = ended("me@there", "10");
+    assert_eq!(there.status.code(), Some(0));
+    assert_eq!(
+        text(&there.stdout),
+        "Installing Lokyr's terminal entry on me@there:22\nme@there:22 cannot compile the entry \
+         and holds one already, kept as it is.\n"
+    );
+    let cannot = ended("me@old", "1");
+    assert_eq!(cannot.status.code(), Some(1));
+    assert_eq!(
+        text(&cannot.stdout),
+        "Installing Lokyr's terminal entry on me@old:22\n"
+    );
+    assert_eq!(
+        text(&cannot.stderr),
+        "Not installed: me@old:22 cannot take the entry, of no tic or no folder of yours to write \
+         it in.\n"
+    );
+    {
+        use lokyr_kernel::ssh::Kept;
+        assert_eq!(
+            lokyr_kernel::ssh::hosts(&hosts),
+            [
+                (Kept::Installed(number - 1), "me@build-3:22".to_owned()),
+                (Kept::Installed(number), "me@new:22".to_owned()),
+                (Kept::Installed(number), "me@there:22".to_owned()),
+                (Kept::Failed, "me@old:22".to_owned()),
+            ]
+        );
+    }
+    // A host whose name holds control characters, as an ssh of the test's
+    // prints it: shown without them, so that a name draws nothing.
+    let odd = home.join("odd-ssh");
+    script(
+        &odd,
+        "[ \"$1\" = -G ] && printf 'user me\\nhostname a\\033[31mb\\nport 22\\n' && exit 0\nexit 255\n",
+    );
+    let shown = lokyr_of(
+        &home,
+        &["+ssh-install", "--ssh", odd.to_str().unwrap(), "--", "host"],
+        &[("LOKYR_DATA_HOME", data.to_str().unwrap())],
+    );
+    assert_eq!(shown.status.code(), Some(255));
+    assert_eq!(
+        text(&shown.stdout),
+        "Installing Lokyr's terminal entry on me@a[31mb:22\n"
+    );
+    assert_eq!(
+        text(&shown.stderr),
+        "Not installed: ssh did not connect to me@a[31mb:22.\n"
+    );
+    // One that prints no config is no ssh to install with.
+    let none = lokyr(
+        &home,
+        &["+ssh-install", "--ssh", "/usr/bin/false", "--", "me@other"],
+    );
+    assert_eq!(none.status.code(), Some(2));
+    assert!(text(&none.stdout).is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 

@@ -85,6 +85,7 @@ pub(crate) mod scrollbars;
 mod sessions;
 mod settings_tab;
 mod spawn;
+mod ssh;
 mod surfaces;
 mod tab_drag;
 #[cfg(test)]
@@ -895,6 +896,9 @@ pub struct App<B: Backend> {
     /// The foreground's group of each pane, and its program, at the last
     /// look at its agent, which looks again once another runs there.
     agent_groups: BTreeMap<PaneId, (Option<u32>, String)>,
+    /// The foreground's group of each pane, and its program, at the last
+    /// look at its ssh session, likewise.
+    ssh_groups: BTreeMap<PaneId, (Option<u32>, String)>,
     /// The count of the agents that wait, as the Dock's badge shows it.
     badge: usize,
     /// The panes of the latest notifications, a program's or the app's of
@@ -1257,6 +1261,7 @@ impl<B: Backend> App<B> {
             command_looks: BTreeMap::new(),
             title_look: Some(TITLE_LOOK),
             agent_groups: BTreeMap::new(),
+            ssh_groups: BTreeMap::new(),
             badge: 0,
             notified: std::collections::VecDeque::new(),
             notified_last: 0,
@@ -3482,6 +3487,7 @@ impl<B: Backend> App<B> {
     fn forget_panes(&mut self, panes: &[PaneId]) {
         self.forget_input(panes);
         self.forget_agents(panes);
+        self.forget_ssh(panes);
         for &pane in panes {
             self.pane_wakes.remove(&pane);
             self.scripts.remove(&pane);
@@ -5507,6 +5513,7 @@ impl<B: Backend> App<B> {
         let program = state.place.1.clone();
         self.workspace.set_pane_running(id, running, alternate);
         self.look_at_agent(id, &program);
+        self.look_at_ssh(id, &program);
         if let Some(tab) = self.workspace.tab_of(id) {
             self.workspace.set_tab_place(tab, Some(place));
         }
@@ -5532,6 +5539,7 @@ impl<B: Backend> App<B> {
         self.workspace
             .set_pane_running(pane, runs_other_than_shell(&program), alternate);
         self.look_at_agent(pane, &program);
+        self.look_at_ssh(pane, &program);
         let Some(tab) = self.workspace.tab_of(pane) else {
             return;
         };

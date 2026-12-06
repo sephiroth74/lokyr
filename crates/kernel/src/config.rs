@@ -380,12 +380,12 @@ pub struct TerminalConfig {
     /// Whether the user's shell, zsh, bash or fish, loads the shells'
     /// integration, which tells the prompts' marks and the folder.
     pub shell_integration: bool,
-    /// Whether the shells' integration installs the terminal's own terminfo
-    /// entry on a host before an interactive ssh session of `xterm-lokyr`,
-    /// once a host, or gives the session `xterm-256color`.
+    /// Whether the shells' integration picks the `TERM` of an interactive
+    /// ssh session of `xterm-lokyr`: the terminal's own toward a host that
+    /// holds its terminfo entry, `xterm-256color` toward any other.
     pub ssh_integration: bool,
-    /// The hosts where the integration installs nothing, by patterns of `*`
-    /// and `?`, whose sessions of `xterm-lokyr` go of `xterm-256color`.
+    /// The hosts whose sessions of `xterm-lokyr` always go of
+    /// `xterm-256color`, whatever they hold, by patterns of `*` and `?`.
     pub ssh_hosts_ignored: Vec<String>,
     /// The memory that a pane's inline images take at most, none showing
     /// of 0.

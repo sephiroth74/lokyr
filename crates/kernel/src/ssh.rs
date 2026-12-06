@@ -1,16 +1,22 @@
-//! The ssh sessions that the shells' integration wraps. Of the terminal's
-//! own `TERM`, `xterm-lokyr`, which a host lacks until its terminfo entry is
-//! installed there, an interactive session of a host that has not got it
-//! yet installs it first, of `tic` on the host, and the host is remembered
-//! in the state's folder, as one that got it or one where `tic` failed; a
-//! session of a host where it failed, that the config leaves out, or that
-//! does not resolve, goes of `xterm-256color`, which every host knows. Any
-//! other ssh, of another `TERM`, of a remote command or of no terminal,
-//! goes as it is. The shells' `ssh` asks `lokyr +ssh-term` the `TERM` of
-//! its session, which [`term`] tells.
+//! The ssh sessions of the panes, and the hosts that hold the terminal's
+//! integration. A host lacks the terminal's own `TERM`, `xterm-lokyr`,
+//! until its terminfo entry is installed there, which nothing does but on
+//! the user's ask: [`install`] puts it on a host, of `tic` there, over a
+//! connection of its own, and the host is remembered in the state's folder
+//! with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
+//! of its session, which [`term`] tells of that file alone, of no
+//! connection: the terminal's own toward a host that holds the entry,
+//! `xterm-256color`, which every host knows, toward any other. An ssh of
+//! another `TERM`, of a remote command or of no terminal goes as it is.
+//!
+//! [`seen`] tells the session of the `ssh` in a pane's foreground, of its
+//! arguments alone, which a pane holds as a [`Seen`] while that ssh runs.
+//! The app runs no ssh of what it sees there: ssh's config, which may run
+//! commands, is read where the user asked for it, in the shell's `ssh`
+//! and in an install.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lokyr_vt_core::TERMINFO_SOURCE;
@@ -23,22 +29,36 @@ pub const OWN_TERMS: [&str; 2] = ["xterm-lokyr", "lokyr"];
 /// The `TERM` of a session of a host that lacks the terminal's own entry.
 pub const FALLBACK_TERM: &str = "xterm-256color";
 
-/// The file of the hosts that got the entry or where it failed, in the
-/// state's folder, a line each: the [`Outcome`]'s word and the host's
+/// The file of the hosts, in the state's folder, a line each: what the
+/// host took, as [`Kept`]'s words write it, and the host's
 /// [`Target::key`].
-pub const HOSTS_FILE: &str = "ssh-terminfo-hosts";
+pub const HOSTS_FILE: &str = "ssh-hosts";
+
+/// The number of what an install puts on a host, which a host's line
+/// keeps: raised as the entry changes, so that a host of a lower number is
+/// one to update.
+pub const INTEGRATION: u32 = 1;
 
 /// The most hosts that the file keeps, past which the oldest go.
 const MOST_HOSTS: usize = 4096;
 
 /// The command that installs the entry on a host, of its source on the
-/// standard input: `tic` of its extended capabilities, into the user's
-/// own `~/.terminfo` where the system's folder is not theirs, run by `sh`
-/// whatever the user's shell there.
-pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1'";
+/// standard input, run by `sh` whatever the user's shell there: `tic` of
+/// its extended capabilities, into the user's own `~/.terminfo` where the
+/// system's folder is not theirs; where `tic` is not there or fails, a
+/// host that holds the entry already tells it of [`THERE_ALREADY`].
+pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1 && exit 0; \
+     infocmp xterm-lokyr >/dev/null 2>&1 && exit 10; exit 1'";
+
+/// The install's exit status of a host that could not compile the entry
+/// and holds one already.
+const THERE_ALREADY: i32 = 10;
 
 /// ssh's exit status of a connection that failed, or of an error of its own.
 pub const CONNECTION_FAILED: i32 = 255;
+
+/// The `ssh` that the system finds, by its name.
+pub const SSH: &str = "ssh";
 
 /// ssh's options that take an argument, as OpenSSH's have them.
 const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
@@ -51,55 +71,108 @@ const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 const NO_SESSION: &str = "NTWGVOfnsQ";
 
 /// What a shell's `ssh` does.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plan {
     /// ssh as it is.
     Plain,
     /// ssh of [`FALLBACK_TERM`].
     Fallback,
-    /// The entry installed on the host of the key, then ssh as it is; of
-    /// [`FALLBACK_TERM`] if the install fails.
-    Install(String),
 }
 
-/// How the install of the entry on a host went, which the file of the
-/// hosts keeps.
+/// What the file of the hosts keeps of a host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// The host got the entry.
-    Installed,
-    /// The host could not take it, as of no `tic` or no folder to write:
-    /// its sessions go of [`FALLBACK_TERM`].
+pub enum Kept {
+    /// The host took the integration of this number.
+    Installed(u32),
+    /// The host could not take it, as of no `tic` or no folder to write.
     Failed,
+    /// The host has none, and its user was told so.
+    Told,
 }
 
-impl Outcome {
-    /// The word of its line in the file of the hosts.
-    fn word(self) -> &'static str {
+impl Kept {
+    /// Whether the host holds the terminal's entry, of any number.
+    pub fn holds_entry(self) -> bool {
+        matches!(self, Self::Installed(_))
+    }
+
+    /// Whether the host holds what this build installs, or more.
+    pub fn up_to_date(self) -> bool {
+        matches!(self, Self::Installed(number) if number >= INTEGRATION)
+    }
+
+    /// Its line's words in the file of the hosts.
+    fn words(self) -> String {
         match self {
-            Self::Installed => "installed",
-            Self::Failed => "failed",
+            Self::Installed(number) => format!("installed {number}"),
+            Self::Failed => "failed".to_owned(),
+            Self::Told => "told".to_owned(),
         }
     }
 
-    /// The outcome of the word `word`.
-    fn of_word(word: &str) -> Option<Self> {
-        match word {
-            "installed" => Some(Self::Installed),
-            "failed" => Some(Self::Failed),
-            _ => None,
+    /// What a `line` of the file keeps, and of which host; none of a line
+    /// of another form.
+    fn of_line(line: &str) -> Option<(Self, &str)> {
+        let (word, rest) = line.split_once(' ')?;
+        let (kept, key) = match word {
+            "installed" => {
+                let (number, key) = rest.split_once(' ')?;
+                (Self::Installed(number.parse().ok()?), key)
+            }
+            "failed" => (Self::Failed, rest),
+            "told" => (Self::Told, rest),
+            _ => return None,
+        };
+        (!key.is_empty()).then_some((kept, key))
+    }
+}
+
+/// How an install on a host ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Install {
+    /// The file of the hosts keeps the host as up to date: nothing was
+    /// asked of it.
+    UpToDate,
+    /// The host compiled the entry.
+    Installed,
+    /// The host could not compile it, and holds one already.
+    ThereAlready,
+    /// The host could not take it.
+    Failed,
+    /// ssh did not connect, which it told of, or was interrupted: nothing
+    /// is known of the host.
+    NoConnection,
+}
+
+impl Install {
+    /// The end of the install's ssh that ended of `status`, its exit code,
+    /// or none of a signal.
+    pub fn of_status(status: Option<i32>) -> Self {
+        match status {
+            Some(0) => Self::Installed,
+            Some(THERE_ALREADY) => Self::ThereAlready,
+            Some(CONNECTION_FAILED) | None => Self::NoConnection,
+            Some(_) => Self::Failed,
         }
     }
 
-    /// The outcome of the install's ssh that ended of `status`, its exit
-    /// code, or none of a signal: the host got the entry of 0; none of a
-    /// connection that failed or a signal, which tells nothing of the host;
-    /// else the host could not take it.
-    pub fn of_status(status: Option<i32>) -> Option<Self> {
-        match status? {
-            0 => Some(Self::Installed),
-            CONNECTION_FAILED => None,
-            _ => Some(Self::Failed),
+    /// What the file of the hosts keeps of it; nothing new of a host that
+    /// was up to date, nor of no connection.
+    pub fn kept(self) -> Option<Kept> {
+        match self {
+            Self::Installed | Self::ThereAlready => Some(Kept::Installed(INTEGRATION)),
+            Self::Failed => Some(Kept::Failed),
+            Self::UpToDate | Self::NoConnection => None,
+        }
+    }
+
+    /// The exit status of the command that ran it: 0 of a host that holds
+    /// the entry, 1 of one that cannot take it, ssh's own of no connection.
+    pub fn status(self) -> u8 {
+        match self {
+            Self::UpToDate | Self::Installed | Self::ThereAlready => 0,
+            Self::Failed => 1,
+            Self::NoConnection => 255,
         }
     }
 }
@@ -137,6 +210,20 @@ impl Target {
             port: value("port").filter(|port| !port.is_empty())?,
         })
     }
+}
+
+/// The ssh session in a terminal's foreground, as the system tells its
+/// process: what an install on its host runs again, on the user's ask.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    /// The ssh that runs it, by its executable's path, or [`SSH`] where
+    /// the system does not tell it.
+    pub program: PathBuf,
+    /// ssh's arguments, past its name.
+    pub args: Vec<String>,
+    /// The folder that ssh runs in, which the relative paths among its
+    /// arguments are of.
+    pub directory: Option<PathBuf>,
 }
 
 /// The index in ssh's `args` of the destination of an interactive session,
@@ -215,19 +302,31 @@ pub fn matches(pattern: &str, text: &str) -> bool {
     pattern[p..].iter().all(|&c| c == '*')
 }
 
+/// The session of the `ssh` in a terminal's foreground: its arguments
+/// past its name, where the foreground's `program` is `ssh` and its
+/// `arguments`, which start with that name, a path's too, open an
+/// interactive session, as [`session`] tells; none of any other program
+/// nor ssh, nor of the arguments of another program, which a look that the
+/// foreground changed under reads.
+pub fn seen(program: &str, arguments: &[String]) -> Option<Vec<String>> {
+    let (name, args) = arguments.split_first()?;
+    let named = Path::new(name).file_name().is_some_and(|name| name == SSH);
+    (program == SSH && named && session(args).is_some()).then(|| args.to_vec())
+}
+
 /// What a shell's `ssh` of `args` does, of the `TERM` that its session
 /// has, `term`, and the config's `terminal`: as it is, unless the
 /// integration is on, `term` is one of [`OWN_TERMS`] and `args` open an
-/// interactive session; then of [`FALLBACK_TERM`] for a host that
-/// `resolve` does not resolve, that `ssh-hosts-ignored` names, by the
-/// destination as typed or its host's name, or where the install failed,
-/// as `outcome` tells; as it is for a host that got the entry; else the
-/// entry installed first.
+/// interactive session; then as it is toward a host that holds the entry,
+/// as `kept` tells of its key, and of [`FALLBACK_TERM`] toward any other:
+/// one that `resolve` does not resolve, that `ssh-hosts-ignored` names, by
+/// the destination as typed or its host's name, or that the file knows
+/// nothing of, or no entry.
 pub fn plan(
     args: &[String],
     term: &str,
     terminal: &TerminalConfig,
-    outcome: impl Fn(&str) -> Option<Outcome>,
+    kept: impl Fn(&str) -> Option<Kept>,
     resolve: impl FnOnce(&[String]) -> Option<Target>,
 ) -> Plan {
     if !terminal.ssh_integration || !OWN_TERMS.contains(&term) {
@@ -250,116 +349,105 @@ pub fn plan(
     if ignored {
         return Plan::Fallback;
     }
-    let key = target.key();
-    match outcome(&key) {
-        Some(Outcome::Installed) => Plan::Plain,
-        Some(Outcome::Failed) => Plan::Fallback,
-        None => Plan::Install(key),
+    match kept(&target.key()) {
+        Some(kept) if kept.holds_entry() => Plan::Plain,
+        _ => Plan::Fallback,
     }
 }
 
 /// The arguments of the ssh that installs the entry, of the session's
-/// `args`: no terminal, none of the config's remote commands, and
-/// [`INSTALL_COMMAND`] as its command. The options before the session's
-/// win, as ssh takes the first value of each.
+/// `args`: no terminal, no forwarding of the config's nor of the
+/// arguments', which the session holds already, none of the config's
+/// remote commands, and [`INSTALL_COMMAND`] as its command. The options
+/// before the session's win, as ssh takes the first value of each.
 pub fn install_args(args: &[String]) -> Vec<String> {
-    let mut install: Vec<String> = ["-T", "-o", "RemoteCommand=none"]
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let mut install: Vec<String> = [
+        "-T",
+        "-a",
+        "-x",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "ClearAllForwardings=yes",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
     install.extend(args.iter().cloned());
     install.push(INSTALL_COMMAND.to_owned());
     install
 }
 
-/// The hosts of the file `path`, each of its outcome, in the file's order;
-/// none of a file that does not read, and no line of another form.
-pub fn hosts(path: &Path) -> Vec<(Outcome, String)> {
+/// The hosts of the file `path`, each of what it keeps, in the file's
+/// order; none of a file that does not read, and no line of another form.
+pub fn hosts(path: &Path) -> Vec<(Kept, String)> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
     text.lines()
         .filter_map(|line| {
-            let (word, key) = line.split_once(' ')?;
-            Some((Outcome::of_word(word)?, key.to_owned()))
+            let (kept, key) = Kept::of_line(line)?;
+            Some((kept, key.to_owned()))
         })
         .collect()
 }
 
-/// The outcome that the file `path` keeps of the host of `key`.
-pub fn outcome(path: &Path, key: &str) -> Option<Outcome> {
+/// What the file `path` keeps of the host of `key`.
+pub fn kept(path: &Path, key: &str) -> Option<Kept> {
     hosts(path)
         .into_iter()
-        .find_map(|(outcome, kept)| (kept == key).then_some(outcome))
+        .find_map(|(kept, host)| (host == key).then_some(kept))
 }
 
-/// Remembers `outcome` of the host of `key` in the file `path`, its folder
+/// Remembers `kept` of the host of `key` in the file `path`, its folder
 /// made, written whole: in place of what it kept of that host, of a key of
 /// no line break, [`MOST_HOSTS`] at most, the oldest going.
-pub fn remember(path: &Path, key: &str, outcome: Outcome) -> std::io::Result<()> {
+pub fn remember(path: &Path, key: &str, kept: Kept) -> std::io::Result<()> {
     if key.is_empty() || key.contains(['\n', '\r']) {
         return Ok(());
     }
     let mut hosts = hosts(path);
-    hosts.retain(|(_, kept)| kept != key);
-    hosts.push((outcome, key.to_owned()));
+    hosts.retain(|(_, host)| host != key);
+    hosts.push((kept, key.to_owned()));
     let from = hosts.len().saturating_sub(MOST_HOSTS);
     let text: String = hosts[from..]
         .iter()
-        .map(|(outcome, key)| format!("{} {key}\n", outcome.word()))
+        .map(|(kept, key)| format!("{} {key}\n", kept.words()))
         .collect();
     crate::state::write_whole(path, text.as_bytes())
 }
 
-/// The install's ssh failed to connect: it told why, and the session would
-/// fail as it did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ConnectionFailed;
-
 /// The `TERM` of the session of ssh's `args`, of the `TERM` that the shell
 /// has, `term`, the config's `terminal` and the file of the hosts, `hosts`:
-/// `term`, or [`FALLBACK_TERM`], as [`plan`] tells; a host to install on
-/// gets the terminal's entry first, through `ssh` of [`install_args`],
-/// which asks for a password or a host's key on the terminal as a session
-/// does, and its outcome remembered. A connection that fails is
-/// [`ConnectionFailed`].
+/// `term`, or [`FALLBACK_TERM`], as [`plan`] tells. It connects to no
+/// host: ssh prints the config of a session of the terminal's own `TERM`,
+/// and nothing runs of any other.
 pub fn term(
     args: &[String],
     term: &str,
     terminal: &TerminalConfig,
     hosts: Option<&Path>,
-) -> Result<String, ConnectionFailed> {
+) -> String {
     let plan = plan(
         args,
         term,
         terminal,
-        |key| hosts.and_then(|path| outcome(path, key)),
-        resolve,
+        |key| hosts.and_then(|path| kept(path, key)),
+        |args| target(Path::new(SSH), args),
     );
-    let fallback = || Ok(FALLBACK_TERM.to_owned());
     match plan {
-        Plan::Plain => Ok(term.to_owned()),
-        Plan::Fallback => fallback(),
-        Plan::Install(key) => match Outcome::of_status(install(args, TERMINFO_SOURCE)) {
-            None => Err(ConnectionFailed),
-            Some(outcome) => {
-                if let Some(path) = hosts {
-                    // A file that cannot be written asks again next time.
-                    let _ = remember(path, &key, outcome);
-                }
-                match outcome {
-                    Outcome::Installed => Ok(term.to_owned()),
-                    Outcome::Failed => fallback(),
-                }
-            }
-        },
+        Plan::Plain => term.to_owned(),
+        Plan::Fallback => FALLBACK_TERM.to_owned(),
     }
 }
 
-/// The host of ssh's `args`, as `ssh -G` prints its config; none of an ssh
-/// that refuses them, which prints no config.
-fn resolve(args: &[String]) -> Option<Target> {
-    let output = Command::new("ssh")
+/// The host of ssh's `args`, as `ssh -G` prints its config, of the ssh at
+/// `ssh`, of no connection; none of an ssh that refuses them, which prints
+/// no config. ssh's config may run commands as it is read: this is for the
+/// shell's `ssh` and an install, which the user asked for, never for the
+/// arguments of a program that the app found running.
+pub fn target(ssh: &Path, args: &[String]) -> Option<Target> {
+    let output = Command::new(ssh)
         .arg("-G")
         .args(args)
         .stdin(Stdio::null())
@@ -369,11 +457,31 @@ fn resolve(args: &[String]) -> Option<Target> {
     Target::of_config(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// Installs the entry of `source` on the host of `args`: the exit code of
-/// its ssh, none of a signal, or the connection's failure of an ssh that
-/// does not start. Its errors go to the terminal, its output nowhere.
-fn install(args: &[String], source: &str) -> Option<i32> {
-    let child = Command::new("ssh")
+/// Installs the terminal's entry on the host of the session of `args`,
+/// whose key is `key`, of the ssh at `ssh`, over one connection of its
+/// own, where ssh asks on the terminal what a session's would; what the
+/// host took is remembered in the file `hosts`, nothing of a connection
+/// that failed. A host that the file keeps as up to date is asked
+/// nothing, of no connection. ssh's errors go to the terminal, its output
+/// nowhere.
+pub fn install(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> Install {
+    let known = hosts.and_then(|path| kept(path, key));
+    if known.is_some_and(Kept::up_to_date) {
+        return Install::UpToDate;
+    }
+    let end = Install::of_status(install_status(ssh, args, TERMINFO_SOURCE));
+    if let (Some(path), Some(kept)) = (hosts, end.kept()) {
+        // A file that cannot be written leaves the host to install again.
+        let _ = remember(path, key, kept);
+    }
+    end
+}
+
+/// The exit code of the ssh at `ssh` that installs the entry of `source`
+/// on the host of `args`, none of a signal, or the connection's failure of
+/// an ssh that does not start.
+fn install_status(ssh: &Path, args: &[String], source: &str) -> Option<i32> {
+    let child = Command::new(ssh)
         .args(install_args(args))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

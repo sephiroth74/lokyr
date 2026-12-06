@@ -58,6 +58,7 @@ mod saves;
 mod scrollbars;
 mod sessions;
 mod settings_tab;
+mod ssh;
 mod surfaces;
 #[cfg(feature = "plugin-tabs")]
 mod tabs;
