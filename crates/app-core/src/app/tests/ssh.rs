@@ -62,6 +62,26 @@ impl Session {
         session
     }
 
+    /// The file where the command that stands for the app's own tells
+    /// its variables.
+    fn environment(&self) -> PathBuf {
+        self.folder.join("environment")
+    }
+
+    /// A shell in the session's folder to stand for the login shell, which
+    /// sets a variable as the login files do, then runs its command line.
+    fn login_shell(&self) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let shell = self.folder.join("login-shell");
+        std::fs::write(
+            &shell,
+            "#!/bin/sh\nexport LOKYR_TEST_LOGIN=yes\nexec /bin/sh \"$@\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+        shell
+    }
+
     /// The file that tells each read of the config.
     fn read(&self) -> PathBuf {
         self.folder.join("read")
@@ -91,26 +111,34 @@ impl Session {
     fn script_of(&self, ready: &str, echoes: bool, command: &str) -> String {
         let echo = if echoes { "" } else { "stty -echo; " };
         format!(
-            "set -m; {echo}cd '{}'; echo {ready}; read go; ssh -F config -p 2222 build \
-             {command}; echo back; read line",
+            "set -m; {echo}cd '{}'; echo {ready}; read go; LOKYR_TEST_SESSION=theirs ssh -F \
+             config -p 2222 build {command}; echo back; read line",
             self.folder.display()
         )
     }
 
     /// The script of [`Session::script`], whose ssh starts of itself, of no
-    /// line read and no word, a while after the shell told `ready`: past
-    /// the frame of that output, and before the looks that follow it end.
+    /// line read and no word, once [`Session::go`] is there: after the
+    /// output that the shell told `ready` of, and its looks.
     fn late(&self) -> String {
         format!(
-            "set -m; stty -echo; cd '{}'; echo ready; sleep 0.3; ssh -F config -p 2222 build; \
-             echo back; read line",
-            self.folder.display()
+            "set -m; stty -echo; cd '{}'; echo ready; while [ ! -e '{}' ]; do sleep 0.02; done; \
+             ssh -F config -p 2222 build; echo back; read line",
+            self.folder.display(),
+            self.go().display()
         )
     }
 
+    /// The file that starts the ssh of [`Session::late`].
+    fn go(&self) -> PathBuf {
+        self.folder.join("go")
+    }
+
     /// A command in the session's folder to stand for the app's own, which
-    /// tells the folder that it runs in and its arguments, a line each, in
-    /// the file that it gives, then waits for the session's end and ends
+    /// gives its terminal a title, tells the folder that it runs in and
+    /// its arguments, a line each, in the file that it gives, and the
+    /// variables of the tests' login shell and of the session's ssh in
+    /// [`Session::environment`], then waits for the session's end and ends
     /// of 0. A file just written is busy while another test's fork holds
     /// it open: it is started, of the argument `ready` that ends it at
     /// once, until the system runs it.
@@ -120,10 +148,13 @@ impl Session {
         std::fs::write(
             &lokyr,
             format!(
-                "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\n{{ pwd; printf '%s\\n' \"$@\"; }} > \
-                 '{asked}.new'\nmv '{asked}.new' '{asked}'\ni=0\nwhile [ ! -e '{over}' ] && [ $i \
-                 -lt 600 ]; do\n  sleep 0.05\n  i=$((i+1))\ndone\nexit 0\n",
+                "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\nprintf '\\033]2;Theirs\\007'\nprintf \
+                 'login=%s session=%s\\n' \"${{LOKYR_TEST_LOGIN-}}\" \"${{LOKYR_TEST_SESSION-}}\" > \
+                 '{environment}'\n{{ pwd; printf '%s\\n' \"$@\"; }} > '{asked}.new'\nmv '{asked}.new' \
+                 '{asked}'\ni=0\nwhile [ ! -e '{over}' ] && [ $i -lt 600 ]; do\n  sleep 0.05\n  \
+                 i=$((i+1))\ndone\nexit 0\n",
                 asked = asked.display(),
+                environment = self.environment().display(),
                 over = self.over().display()
             ),
         )
@@ -356,6 +387,7 @@ fn the_install_on_a_host_opens_a_popup_of_the_app_s_command_of_the_session_s_ssh
     let pane = app.focused(window).unwrap();
     let (lokyr, asked) = session.lokyr();
     app.lokyr = Some(lokyr);
+    app.popup_shell = Some(session.login_shell());
     app.workspace.pane(pane).unwrap().send_text("\n");
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
     let seen = ssh_in(&app, pane).unwrap();
@@ -370,6 +402,16 @@ fn the_install_on_a_host_opens_a_popup_of_the_app_s_command_of_the_session_s_ssh
     let tab = app.workspace.tab_of(pane).unwrap();
     assert!(app.workspace.tab(tab).unwrap().is_popup(popup));
     assert_eq!(app.focused(window), Some(popup));
+    // Its header tells what it is in the app's own words from the first,
+    // by nothing of the session's folder nor of the command in it, and
+    // keeps them as that command gives its terminal a title.
+    let header =
+        |app: &App| super::super::frame::plain_header_title(app.workspace.pane(popup).unwrap());
+    assert_eq!(header(&app), "Install Lokyr Integration on Host");
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(popup).unwrap().label().title.as_deref() == Some("Theirs")
+    });
+    assert_eq!(header(&app), "Install Lokyr Integration on Host");
     run_until(&mut fake, &mut app, |_, _| asked.exists());
     let told = std::fs::read_to_string(&asked).unwrap();
     let ssh = seen.program.to_str().unwrap();
@@ -391,6 +433,13 @@ fn the_install_on_a_host_opens_a_popup_of_the_app_s_command_of_the_session_s_ssh
             "build"
         ]
     );
+    // It ran of the login shell's environment, the tests' standing for
+    // the user's, through its command of its arguments; of nothing of the
+    // environment of the session's ssh, which chose its own.
+    assert_eq!(
+        std::fs::read_to_string(session.environment()).unwrap(),
+        "login=yes session=\n"
+    );
     // The popup has the keyboard, of no session of its own: the item dims,
     // and the command opens no second popup over it.
     run_until(&mut fake, &mut app, |fake, _| {
@@ -409,12 +458,41 @@ fn the_install_on_a_host_opens_a_popup_of_the_app_s_command_of_the_session_s_ssh
 }
 
 #[test]
+fn the_install_s_program_is_the_login_shell_s_of_its_arguments_never_of_its_line() {
+    // The login shell runs the app's command, of its path and arguments as
+    // they are; a shell of the tests', of its command of its arguments.
+    let args: Vec<std::ffi::OsString> = ["+ssh-install", "--", "it's $(x)", ""]
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    let lokyr = PathBuf::from("/Applications/Lokyr.app/Contents/MacOS/lokyr");
+    assert_eq!(
+        super::super::spawn::login_program(None, lokyr.clone(), args.clone()),
+        Program::LoginProgram {
+            program: lokyr.clone(),
+            args: args.clone(),
+        }
+    );
+    let mut all: Vec<std::ffi::OsString> = vec![
+        "-c".into(),
+        "exec \"$0\" \"$@\"".into(),
+        lokyr.clone().into(),
+    ];
+    all.extend(args.iter().cloned());
+    assert_eq!(
+        super::super::spawn::login_program(Some(std::path::Path::new("/bin/sh")), lokyr, args),
+        Program::command("/bin/sh", all)
+    );
+}
+
+#[test]
 fn the_install_on_a_host_runs_the_ssh_that_the_system_finds_where_the_session_s_is_no_file() {
     let session = Session::new("ssh-no-file", true);
     let (mut fake, mut app, window) = focused_with(shell(&session.script("ready", true)));
     let pane = app.focused(window).unwrap();
     let (lokyr, asked) = session.lokyr();
     app.lokyr = Some(lokyr);
+    app.popup_shell = Some(PathBuf::from("/bin/sh"));
     app.workspace.pane(pane).unwrap().send_text("\n");
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
     // A session whose program is no file, as one that the system told no
@@ -498,6 +576,7 @@ fn an_ssh_that_started_without_a_word_is_found_as_the_install_is_asked() {
     let pane = app.focused(window).unwrap();
     let (lokyr, asked) = session.lokyr();
     app.lokyr = Some(lokyr);
+    app.popup_shell = Some(PathBuf::from("/bin/sh"));
     // The shell echoes nothing of the line, and ssh tells nothing while
     // its host's command waits: no output brings a look at the pane, which
     // keeps no session, its item dimmed.
@@ -548,25 +627,54 @@ fn a_kept_screen_s_ssh_is_no_session_to_install_for() {
 
 #[test]
 fn an_ssh_that_starts_without_a_word_enables_the_item_at_the_looks_after_the_output() {
+    // No plugin, whose views would bring frames: past the frame of the
+    // shell's output, the looks alone settle the item, of the titles'
+    // timer that the test fires at its time, and of no frame.
     let session = Session::new("ssh-looked", false);
     let mut fake = Fake::default();
-    let mut app = app(unpadded(), shell(&session.late()));
+    let mut app = app(Config::without_plugins(), shell(&session.late()));
     app.title_look = Some(TITLE_LOOK);
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
     fake.send(&mut app, window, WindowEvent::Focused(true));
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
     let pane = app.focused(window).unwrap();
-    // The frame of the shell's output found no ssh, which starts after it,
-    // of no word. The looks that follow the output find the session, and
-    // the frame that its tab's new program brings enables the item.
-    run_until(&mut fake, &mut app, |fake, _| {
-        fake.command_enabled(INSTALL_HOST)
-    });
-    let seen = ssh_in(&app, pane).unwrap();
-    assert!(session.is(&seen), "{seen:?}");
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    // The app's events alone, of no frame and no timer.
+    let until = |fake: &mut Fake, app: &mut App, done: &dyn Fn(&App) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !done(app) {
+            assert!(Instant::now() < deadline, "not done in time");
+            fake.deliver_wake(app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let foreground = |app: &App| app.workspace.pane(pane).unwrap().foreground_program();
+    // The titles' looks at their times, until `found` of the pane's ssh.
+    let look = |fake: &mut Fake, app: &mut App, found: &dyn Fn(Option<Seen>) -> bool| {
+        while !found(ssh_in(app, pane)) {
+            let (_, at) = app.title_timer.expect("a look to come");
+            fake.fire_timers(app, at);
+        }
+    };
+    // The ssh starts of no word, once the test tells it: its frame of
+    // output came before it, and found no session.
+    std::fs::write(session.go(), "").unwrap();
+    until(&mut fake, &mut app, &|_| session.started().exists());
+    assert_eq!(foreground(&app).as_deref(), Some("ssh"));
+    assert_eq!(ssh_in(&app, pane), None);
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    // A look after the output finds the session, and enables the item.
+    look(&mut fake, &mut app, &|seen| seen.is_some());
+    assert!(session.is(&ssh_in(&app, pane).unwrap()));
+    assert!(fake.command_enabled(INSTALL_HOST));
+    // Its end, which a later look finds, dims it.
     std::fs::write(session.over(), "").unwrap();
-    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_none());
+    until(&mut fake, &mut app, &|app| {
+        foreground(app).as_deref() != Some("ssh")
+    });
+    look(&mut fake, &mut app, &|seen| seen.is_none());
+    assert!(!fake.command_enabled(INSTALL_HOST));
     assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
 }
 

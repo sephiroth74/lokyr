@@ -2935,3 +2935,215 @@ fn the_headers_of_the_splits_panes_draw_under_a_floating_pane_and_after_the_rest
     assert!(shown.views.start >= shown.splits);
     assert_eq!(texts(&shown.items[..shown.splits]), 0);
 }
+
+#[test]
+fn the_headers_of_the_splits_panes_stay_under_the_last_floating_pane_until_it_is_gone() {
+    // Two panes in the splits, each its header, and a floating pane over
+    // them, at rest; then the animations on.
+    let (mut fake, mut app, window, _, _, started) = floating(Config::default());
+    app.animates = false;
+    super::floating::command(&mut fake, &mut app, DOCK_PANE);
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let pane = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, pane, "ready");
+    headed(&mut fake, &mut app, window);
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    let texts = |items: &[Item]| {
+        let texts = items.iter();
+        texts.filter(|item| matches!(item, Item::Glyphs(_))).count()
+    };
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    let headers = texts(&shown.items[..shown.splits]);
+    assert!(headers >= 2, "{headers} texts");
+    // Closed, it goes as its picture, which the window lays out no box
+    // of: the headers stay with the splits' other drawings, under it,
+    // until it is gone.
+    let under = |app: &App| {
+        let shown = app.windows[&window].shown.as_ref().expect("a frame");
+        let picture = shown
+            .items
+            .iter()
+            .position(|item| matches!(item, Item::Picture { .. }));
+        (
+            texts(&shown.items[..shown.splits]),
+            shown.views.is_empty(),
+            picture.is_some_and(|at| at >= shown.splits),
+        )
+    };
+    app.close_pane(&mut fake, window, pane);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(app.windows[&window].floating_rooms.is_empty());
+    assert!(moving(&app, window));
+    assert_eq!(under(&app), (headers, true, true));
+    let end = started + motion::GOES.lasts;
+    frame_at(&mut fake, &mut app, window, end - Duration::from_millis(1));
+    assert_eq!(under(&app), (headers, true, true));
+    // Gone, they draw after the rest, apart, as of no floating pane.
+    frame_at(&mut fake, &mut app, window, end);
+    assert!(!moving(&app, window));
+    assert!(pictures(&app, window).is_empty());
+    let shown = app.windows[&window].shown.as_ref().expect("a frame");
+    assert_eq!(texts(&shown.items[shown.views.clone()]), headers);
+    assert_eq!(texts(&shown.items[..shown.splits]), 0);
+}
+
+/// The place of `window`'s cursor's layer, `None` while it shows not.
+fn cursor_layer(fake: &Fake, window: WindowId) -> Option<lokyr_platform_core::LayerPlace> {
+    let layers = &fake.window(window).unwrap().layers;
+    layers.get(&lokyr_platform_core::Layer::Cursor).copied()
+}
+
+/// Moves the floating pane `pane` of `window` to a box of the whole room,
+/// over every cell.
+fn over_all(app: &mut App, pane: PaneId) {
+    let whole = lokyr_kernel::workspace::FloatingFrame::new(0.0, 0.0, 1.0, 1.0);
+    assert!(app.workspace.move_floating(pane, whole));
+}
+
+/// The app of [`floating`], of no animation until the test turns them on,
+/// its floating pane's box over every cell, and the cursor of a layer of
+/// its own, over the window's surface, once its pane shows its cell.
+fn floating_over_all() -> (Fake, App, WindowId, PaneId, Instant) {
+    let (mut fake, mut app, window, pane, _, started) = floating(Config::default());
+    app.animates = false;
+    over_all(&mut app, pane);
+    let state = app.windows.get_mut(&window).unwrap();
+    state.cursor_layer.surface = Some(crate::fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Frame);
+    run_until(&mut fake, &mut app, |fake, _| {
+        cursor_layer(fake, window).is_some()
+    });
+    frames_until_drawn(&mut fake, &mut app, window);
+    (fake, app, window, pane, started)
+}
+
+#[test]
+fn a_split_pane_s_cursor_shows_not_under_a_floating_pane_that_goes_until_it_is_gone() {
+    let (mut fake, mut app, window, pane, started) = floating_over_all();
+    app.animates = true;
+    assert_eq!(app.focused(window), Some(pane));
+    // Closed, its picture goes over the pane of the splits, which takes
+    // the keyboard, and whose cursor shows not over it until it is gone.
+    app.close_pane(&mut fake, window, pane);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let split = app.focused(window).unwrap();
+    assert_ne!(split, pane);
+    assert!(app.windows[&window].floating_rooms.is_empty());
+    assert!(moving(&app, window));
+    assert_eq!(cursor_layer(&fake, window), None);
+    let end = started + motion::GOES.lasts;
+    frame_at(&mut fake, &mut app, window, end - Duration::from_millis(1));
+    assert_eq!(cursor_layer(&fake, window), None);
+    frame_at(&mut fake, &mut app, window, end);
+    assert!(!moving(&app, window));
+    assert!(cursor_layer(&fake, window).is_some());
+    // Two floating panes again, the one behind away from the cursor, the
+    // one in front over every cell, as the pane of the splits keeps the
+    // keyboard: the one in front goes over the other, and over the
+    // cursor, until it is gone.
+    app.animates = false;
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let behind = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, behind, "ready");
+    let corner = lokyr_kernel::workspace::FloatingFrame::new(0.6, 0.6, 0.4, 0.4);
+    assert!(app.workspace.move_floating(behind, corner));
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let front = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, front, "ready");
+    over_all(&mut app, front);
+    assert!(app.workspace.focus_pane(split));
+    app.keyboard_moved(&mut fake, window);
+    frames_until_drawn(&mut fake, &mut app, window);
+    assert_eq!(app.focused(window), Some(split));
+    let rooms = &app.windows[&window].floating_rooms;
+    assert_eq!(
+        rooms.iter().map(|&(pane, _)| pane).collect::<Vec<_>>(),
+        [behind, front]
+    );
+    assert_eq!(cursor_layer(&fake, window), None);
+    app.animates = true;
+    app.close_pane(&mut fake, window, front);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.focused(window), Some(split));
+    assert!(moving(&app, window));
+    assert_eq!(cursor_layer(&fake, window), None);
+    // Of the clock still at the first one's end.
+    let end = end + motion::GOES.lasts;
+    frame_at(&mut fake, &mut app, window, end - Duration::from_millis(1));
+    assert_eq!(cursor_layer(&fake, window), None);
+    frame_at(&mut fake, &mut app, window, end);
+    assert!(!moving(&app, window));
+    assert!(cursor_layer(&fake, window).is_some());
+}
+
+#[test]
+fn a_floating_pane_s_cursor_shows_over_one_that_goes_under_it_and_not_under_one_that_goes_over() {
+    // Two floating panes over every cell, the second, in front, with the
+    // keyboard: its cursor shows.
+    let (mut fake, mut app, window, back, started) = floating_over_all();
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    let front = app.focused(window).unwrap();
+    until_shown(&mut fake, &mut app, window, front, "ready");
+    over_all(&mut app, front);
+    run_until(&mut fake, &mut app, |fake, _| {
+        cursor_layer(fake, window).is_some()
+    });
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    // The one behind it goes, under it: its cursor shows on.
+    app.close_pane(&mut fake, window, back);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.focused(window), Some(front));
+    assert!(moving(&app, window));
+    assert!(cursor_layer(&fake, window).is_some());
+    let end = started + motion::GOES.lasts;
+    frame_at(&mut fake, &mut app, window, end - Duration::from_millis(1));
+    assert!(cursor_layer(&fake, window).is_some());
+    frame_at(&mut fake, &mut app, window, end);
+    assert!(!moving(&app, window));
+    // Two more in front of it, over every cell, the last with the
+    // keyboard: the middle one goes over the first, under the last, whose
+    // cursor shows on.
+    app.animates = false;
+    let mut opened = Vec::new();
+    for _ in 0..2 {
+        super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+        let pane = app.focused(window).unwrap();
+        until_shown(&mut fake, &mut app, window, pane, "ready");
+        over_all(&mut app, pane);
+        opened.push(pane);
+    }
+    let [middle, over] = opened[..] else {
+        unreachable!()
+    };
+    run_until(&mut fake, &mut app, |fake, _| {
+        cursor_layer(fake, window).is_some()
+    });
+    frames_until_drawn(&mut fake, &mut app, window);
+    app.animates = true;
+    app.close_pane(&mut fake, window, middle);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.focused(window), Some(over));
+    assert!(moving(&app, window));
+    assert!(cursor_layer(&fake, window).is_some());
+    // Of the clock still at the first one's end.
+    let end = end + motion::GOES.lasts;
+    frame_at(&mut fake, &mut app, window, end - Duration::from_millis(1));
+    assert!(cursor_layer(&fake, window).is_some());
+    frame_at(&mut fake, &mut app, window, end);
+    assert!(!moving(&app, window));
+    // The last, closed: the keyboard goes back to the one under it, whose
+    // cursor shows not as the closed one goes over it, until it is gone.
+    app.close_pane(&mut fake, window, over);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(app.focused(window), Some(front));
+    assert!(moving(&app, window));
+    assert_eq!(cursor_layer(&fake, window), None);
+    let end = end + motion::GOES.lasts;
+    frame_at(&mut fake, &mut app, window, end - Duration::from_millis(1));
+    assert_eq!(cursor_layer(&fake, window), None);
+    frame_at(&mut fake, &mut app, window, end);
+    assert!(!moving(&app, window));
+    assert!(cursor_layer(&fake, window).is_some());
+}

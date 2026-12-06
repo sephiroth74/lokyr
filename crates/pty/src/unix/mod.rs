@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
-pub use keys::Keys;
+pub use keys::{Keys, output_size};
 
 use crate::{Error, Exit, Options, Program, Size};
 
@@ -173,7 +173,7 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         login: cfg!(target_os = "macos")
             && matches!(
                 options.program,
-                Program::LoginShell | Program::LoginCommand { .. }
+                Program::LoginShell | Program::LoginCommand { .. } | Program::LoginProgram { .. }
             ),
         tty,
         found: Mutex::new(None),
@@ -1644,6 +1644,23 @@ fn command_line(
         }
         Program::LoginShell => login_shell(account, None, extra),
         Program::LoginCommand { command } => login_shell(account, Some(command), extra),
+        Program::LoginProgram { program, args } => login_program(account, program, args),
+    }
+}
+
+/// The options and the command of the shell named `name` that run a
+/// program of the arguments after them, the program first, as a login
+/// shell, which reads the files that a login does: none of a shell whose
+/// language this does not know, nor of csh's, which loses an argument that
+/// is empty. `-l` makes a login shell of the shells that do not take the
+/// `-` before their name as one when they run a command, as bash.
+fn program_line(name: &OsStr) -> Option<(&'static str, &'static str)> {
+    match name.to_str()? {
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "ksh93" | "mksh" | "oksh" | "yash" | "ash" => {
+            Some(("-l", crate::RUN_ARGUMENTS))
+        }
+        "fish" => Some(("-l", "exec $argv")),
+        _ => None,
     }
 }
 
@@ -1695,6 +1712,73 @@ fn login_shell(
         OsString::from_vec(exec),
     ];
     ("/usr/bin/login".into(), args, None)
+}
+
+/// `program` of `args`, run by the user's login shell, through `login` as
+/// [`login_shell`] starts it: `bash`'s command, which runs the shell, is
+/// of the shell's name and path alone, and the program and its arguments
+/// are `bash`'s own arguments, which it gives the shell as they are, after
+/// the shell's command that runs them; a shell of no such command runs
+/// nothing of its files, and `bash` runs the program itself.
+#[cfg(target_os = "macos")]
+fn login_program(
+    account: &Account,
+    program: &Path,
+    args: &[OsString],
+) -> (PathBuf, Vec<OsString>, Option<OsString>) {
+    let name = account
+        .shell
+        .file_name()
+        .map_or_else(|| OsString::from("sh"), OsStr::to_owned);
+    let mut exec = b"( exec ".to_vec();
+    if let Some((option, line)) = program_line(&name) {
+        exec.extend_from_slice(b"-l -a ");
+        exec.extend(quoted(&name));
+        exec.push(b' ');
+        exec.extend(quoted(account.shell.as_os_str()));
+        exec.push(b' ');
+        exec.extend_from_slice(option.as_bytes());
+        exec.extend_from_slice(b" -c ");
+        exec.extend(quoted(OsStr::new(line)));
+        exec.push(b' ');
+    }
+    exec.extend_from_slice(
+        b"\"$@\" ); status=$?; printf '\\033]133;D;%d\\007' \"$status\"; exit \"$status\"",
+    );
+    let mut all: Vec<OsString> = vec![
+        "-flpq".into(),
+        account.name.clone(),
+        "/bin/bash".into(),
+        "--noprofile".into(),
+        "--norc".into(),
+        "-c".into(),
+        OsString::from_vec(exec),
+        "bash".into(),
+        program.into(),
+    ];
+    all.extend(args.iter().cloned());
+    ("/usr/bin/login".into(), all, None)
+}
+
+/// `program` of `args`, run by the user's login shell, with `-` before its
+/// name: the program and its arguments the shell's own arguments, after
+/// its command that runs them; the program itself, of a shell of no such
+/// command.
+#[cfg(not(target_os = "macos"))]
+fn login_program(
+    account: &Account,
+    program: &Path,
+    args: &[OsString],
+) -> (PathBuf, Vec<OsString>, Option<OsString>) {
+    let name = account.shell.file_name().unwrap_or(OsStr::new("sh"));
+    let Some((option, line)) = program_line(name) else {
+        return (program.to_owned(), args.to_vec(), None);
+    };
+    let mut arg0 = OsString::from("-");
+    arg0.push(name);
+    let mut all: Vec<OsString> = vec![option.into(), "-c".into(), line.into(), program.into()];
+    all.extend(args.iter().cloned());
+    (account.shell.clone(), all, Some(arg0))
 }
 
 /// The user's shell as a login shell, which runs `command` if one: with
@@ -2850,6 +2934,318 @@ mod tests {
             assert_eq!(pty.wait().unwrap(), Exit::Code(0));
         }
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Arguments that a shell would read as its own words, were they in
+    /// its line: blanks, quotes, its expansions, an empty one, a line's
+    /// end and an option's dash.
+    const ODD: [&str; 13] = [
+        "",
+        "a b",
+        "it's",
+        "$(touch it)",
+        "*",
+        "-l",
+        "x\ny",
+        "\"q\"",
+        ";ls",
+        "\\",
+        "!!",
+        "$HOME",
+        "`id`",
+    ];
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_login_program_s_path_and_arguments_are_bash_s_own_never_its_line() {
+        let account = |shell: &str| Account {
+            name: "me".into(),
+            home: "/Users/me".into(),
+            shell: shell.into(),
+        };
+        let program = Program::LoginProgram {
+            program: "/Applications/Lokyr.app/Contents/MacOS/lokyr".into(),
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        let tail =
+            "\"$@\" ); status=$?; printf '\\033]133;D;%d\\007' \"$status\"; exit \"$status\"";
+        for (shell, exec) in [
+            (
+                "/bin/zsh",
+                "( exec -l -a 'zsh' '/bin/zsh' -l -c 'exec \"$0\" \"$@\"' ",
+            ),
+            (
+                "/opt/my shell/bash",
+                "( exec -l -a 'bash' '/opt/my shell/bash' -l -c 'exec \"$0\" \"$@\"' ",
+            ),
+            (
+                "/opt/homebrew/bin/fish",
+                "( exec -l -a 'fish' '/opt/homebrew/bin/fish' -l -c 'exec $argv' ",
+            ),
+            // Shells whose language is another: the program of no shell.
+            ("/bin/tcsh", "( exec "),
+            ("/bin/csh", "( exec "),
+            ("/usr/local/bin/nu", "( exec "),
+            ("/bin/-zsh", "( exec "),
+        ] {
+            let (path, args, arg0) = command_line(&program, &account(shell), &[]);
+            assert_eq!(path, Path::new("/usr/bin/login"), "{shell}");
+            assert_eq!(arg0, None);
+            let mut expected: Vec<OsString> = [
+                "-flpq",
+                "me",
+                "/bin/bash",
+                "--noprofile",
+                "--norc",
+                "-c",
+                &format!("{exec}{tail}"),
+                "bash",
+                "/Applications/Lokyr.app/Contents/MacOS/lokyr",
+            ]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+            expected.extend(ODD.iter().map(OsString::from));
+            assert_eq!(args, expected, "{shell}");
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_login_program_s_path_and_arguments_are_its_shell_s_own_never_its_line() {
+        let account = |shell: &str| Account {
+            name: "me".into(),
+            home: "/home/me".into(),
+            shell: shell.into(),
+        };
+        let program = Program::LoginProgram {
+            program: "/usr/bin/lokyr".into(),
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        for (shell, line) in [
+            ("/usr/bin/zsh", Some("exec \"$0\" \"$@\"")),
+            ("/bin/sh", Some("exec \"$0\" \"$@\"")),
+            ("/usr/bin/fish", Some("exec $argv")),
+            ("/usr/bin/tcsh", None),
+            ("/usr/bin/nu", None),
+        ] {
+            let (path, args, arg0) = command_line(&program, &account(shell), &[]);
+            let odd = ODD.iter().map(OsString::from);
+            match line {
+                Some(line) => {
+                    assert_eq!(path, Path::new(shell));
+                    let name = Path::new(shell).file_name().unwrap();
+                    assert_eq!(
+                        arg0,
+                        Some(OsString::from(format!("-{}", name.to_str().unwrap())))
+                    );
+                    let mut expected: Vec<OsString> = ["-l", "-c", line, "/usr/bin/lokyr"]
+                        .into_iter()
+                        .map(OsString::from)
+                        .collect();
+                    expected.extend(odd);
+                    assert_eq!(args, expected, "{shell}");
+                }
+                None => {
+                    assert_eq!(path, Path::new("/usr/bin/lokyr"), "{shell}");
+                    assert_eq!(arg0, None);
+                    assert_eq!(args, odd.collect::<Vec<_>>(), "{shell}");
+                }
+            }
+        }
+    }
+
+    /// A folder of the test's, which goes with it.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(test: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("lokyr-{test}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        /// An executable script of `text`, named `name`.
+        fn script(&self, name: &str, text: &str) -> PathBuf {
+            use std::os::unix::fs::PermissionsExt;
+            let path = self.0.join(name);
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The program of the tests of a login program: it tells `FROM_LOGIN`
+    /// and each of its arguments, a line each, and exits of `EXIT`.
+    const TELLS: &str = "#!/bin/sh\nprintf 'login=%s\\n' \"${FROM_LOGIN-}\"\nfor arg in \"$@\"; do \
+                         printf '[%s]\\n' \"$arg\"; done\nexit \"${EXIT:-0}\"\n";
+
+    /// What [`TELLS`] writes of `args`, as `from_login` gives its variable.
+    fn told(from_login: &str) -> String {
+        let mut told = format!("login={from_login}\n");
+        for arg in ODD {
+            told.push_str(&format!("[{arg}]\n"));
+        }
+        told
+    }
+
+    #[test]
+    fn a_login_program_runs_of_the_environment_of_each_shell_s_login_files() {
+        // Each shell that this machine has, of a home of the test's whose
+        // login files set a variable: the program gets it, and its own
+        // arguments whole, none of them read by the shell.
+        let folder = Folder::new("login-program-files");
+        let home = folder.0.join("home");
+        std::fs::create_dir_all(home.join(".config/fish")).unwrap();
+        for file in [".zprofile", ".profile", ".bash_profile"] {
+            std::fs::write(home.join(file), "export FROM_LOGIN=yes\n").unwrap();
+        }
+        std::fs::write(
+            home.join(".config/fish/config.fish"),
+            "set -gx FROM_LOGIN yes\n",
+        )
+        .unwrap();
+        let program = folder.script("tells", TELLS);
+        let witness = folder.0.join("it");
+        let mut ran = Vec::new();
+        for shell in [
+            "/bin/sh",
+            "/bin/bash",
+            "/bin/zsh",
+            "/bin/dash",
+            "/bin/ksh",
+            "/usr/bin/zsh",
+            "/usr/bin/dash",
+            "/opt/homebrew/bin/bash",
+            "/opt/homebrew/bin/fish",
+            "/usr/bin/fish",
+        ] {
+            if !Path::new(shell).is_file() {
+                continue;
+            }
+            let account = Account {
+                name: "me".into(),
+                home: home.clone(),
+                shell: shell.into(),
+            };
+            let login = Program::LoginProgram {
+                program: program.clone(),
+                args: ODD.iter().map(OsString::from).collect(),
+            };
+            let (path, args, arg0) = command_line(&login, &account, &[]);
+            // Past `login`, whose home would be the user's own.
+            let (path, args) = if cfg!(target_os = "macos") {
+                (PathBuf::from(&args[2]), args[3..].to_vec())
+            } else {
+                (path, args)
+            };
+            let mut command = std::process::Command::new(&path);
+            if let Some(arg0) = arg0 {
+                std::os::unix::process::CommandExt::arg0(&mut command, arg0);
+            }
+            let output = command
+                .args(&args)
+                .current_dir(&folder.0)
+                .env_clear()
+                .env("HOME", &home)
+                .env("XDG_CONFIG_HOME", home.join(".config"))
+                .env("PATH", "/usr/bin:/bin")
+                .env("EXIT", "7")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            let told = told("yes");
+            // The shell's status: the program's own, and on macOS the line
+            // that tells it through `login`.
+            if cfg!(target_os = "macos") {
+                assert_eq!(text, format!("{told}\x1b]133;D;7\x07"), "{shell}");
+            } else {
+                assert_eq!(text, told, "{shell}");
+            }
+            assert_eq!(output.status.code(), Some(7), "{shell}");
+            assert!(!witness.exists(), "{shell}");
+            ran.push(shell);
+        }
+        assert!(ran.len() >= 2, "{ran:?}");
+    }
+
+    #[test]
+    fn a_login_program_starts_through_login_of_the_shell_s_environment() {
+        use std::io::Read;
+
+        // A shell of the test's, of the POSIX language by its name, which
+        // sets a variable as login files do, and runs its command line.
+        let folder = Folder::new("login-program");
+        let shell = folder.script(
+            "sh",
+            "#!/bin/sh\nexport FROM_LOGIN=yes\nexec /bin/sh \"$@\"\n",
+        );
+        let program = folder.script("tells", TELLS);
+        let account = Account {
+            shell,
+            ..Account::current()
+        };
+        let login = Program::LoginProgram {
+            program,
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        let (path, args, _) = command_line(&login, &account, &[]);
+        let options = Options::new(
+            Program::Command {
+                program: path,
+                args,
+            },
+            "dumb",
+        );
+        let pty = spawn(&options).unwrap();
+        let mut text = String::new();
+        pty.reader().unwrap().read_to_string(&mut text).unwrap();
+        let text = text.replace("\r\n", "\n");
+        assert!(text.contains(&told("yes")), "{text:?}");
+        assert!(!text.contains("Last login"), "{text:?}");
+        if cfg!(target_os = "macos") {
+            assert!(text.contains("\x1b]133;D;0\x07"), "{text:?}");
+        }
+        assert!(!folder.0.join("it").exists());
+    }
+
+    #[test]
+    fn a_login_program_of_a_shell_of_another_language_runs_of_no_shell() {
+        use std::io::Read;
+
+        // A shell that runs nothing, named as one whose language is
+        // another: the program runs, its arguments whole.
+        let folder = Folder::new("login-program-other");
+        let shell = folder.script("nu", "#!/bin/sh\nexit 9\n");
+        let program = folder.script("tells", TELLS);
+        let account = Account {
+            shell,
+            ..Account::current()
+        };
+        let login = Program::LoginProgram {
+            program,
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        let (path, args, _) = command_line(&login, &account, &[]);
+        let options = Options::new(
+            Program::Command {
+                program: path,
+                args,
+            },
+            "dumb",
+        );
+        let pty = spawn(&options).unwrap();
+        let mut text = String::new();
+        pty.reader().unwrap().read_to_string(&mut text).unwrap();
+        let text = text.replace("\r\n", "\n");
+        assert!(text.contains(&told("")), "{text:?}");
     }
 
     #[cfg(not(target_os = "macos"))]

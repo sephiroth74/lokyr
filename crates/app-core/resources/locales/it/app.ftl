@@ -237,7 +237,7 @@ notice-plugin-failed = { $plugin }
 notice-plugin-fault = { $plugin } si è fermato
 notice-repeated = { $title } · { $times } volte
 notice-copy = Copia i dettagli
-notice-plugin-titled = { $title } — { $plugin }
+notice-plugin-titled = { $plugin } — { $title }
 notice-close = Chiudi
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that
@@ -361,10 +361,13 @@ tools-failed-message = Non è stato possibile installare gli strumenti da riga d
 tools-failed-detail = { $value }
 
 ssh-install-ask = Installare l'integrazione di Lokyr sull'host di questa sessione ssh?
-ssh-install-ask-detail = Mette sull'host la voce terminfo di Lokyr, così i programmi lì sanno cosa fa il terminale. Lokyr esegue di nuovo questo ssh, con gli stessi argomenti della sessione: una volta per il nome dell'host, poi per collegarsi e installare. ssh può chiedere quello che chiede a un login.
+ssh-install-ask-detail = Mette sull'host la voce terminfo di Lokyr, così i programmi lì sanno cosa fa il terminale. Lokyr esegue questo comando: una volta per il nome dell'host, poi per collegarsi e installare, senza terminale e senza inoltrare nulla. ssh può chiedere quello che chiede a un login.
 ssh-install-ask-folder = in { $folder }
 ssh-install-ask-keys = Non viene eseguito nulla finché non premi Invio. Esc annulla.
 ssh-install-too-long = Il comando è lungo { $length } caratteri, troppo per mostrarlo intero qui: non è stato eseguito nulla. Da una shell, lokyr +ssh-install -- con gli argomenti che dai a ssh installa la voce.
+ssh-install-no-room = Il comando non entra in una finestra di { $columns } colonne e { $rows } righe, quindi non si può mostrare intero: non è stato eseguito nulla. Prova con una finestra più grande. Oppure, da una shell, lokyr +ssh-install -- con gli argomenti che dai a ssh installa la voce.
+ssh-install-no-terminal = lokyr: +ssh-install --ask chiede in un terminale, e il suo output non lo è, o non dice le sue dimensioni: non è stato eseguito nulla
+ssh-install-title = Installa l'integrazione di Lokyr sull'host
 ssh-install-no-program = lokyr: { $program } non è il file di un programma
 ssh-install-no-session = lokyr: questi non sono gli argomenti di una sessione ssh verso un host
 ssh-install-installing = Installazione della voce terminfo di Lokyr su { $host }
@@ -374,6 +377,7 @@ ssh-install-installed = Installata: { $host } ha la voce di xterm-lokyr.
 ssh-install-there-already = { $host } non può compilare la voce e ne ha già una, lasciata com'è.
 ssh-install-failed = Non installata: { $host } non può ricevere la voce, perché manca tic o una tua cartella in cui scriverla.
 ssh-install-no-connection = Non installata: ssh non si è collegato a { $host }.
+ssh-install-from-shell = Se l'ssh di questa sessione si collega dalla sua shell, esegui lì lokyr +ssh-install -- con gli argomenti che dai a ssh: si collega con l'ambiente di quella shell, come un agent che impostano i suoi file di avvio.
 ssh-install-next = Le prossime sessioni verso questo host avranno TERM={ $term }. In una sessione già aperta, esegui:
 ssh-install-next-ignored = ssh-hosts-ignored nomina questo host, quindi le sue prossime sessioni terranno TERM={ $term }. Per usare la voce in una sessione, esegui lì:
 ssh-install-next-term = Le prossime sessioni verso questo host terranno TERM={ $term }, perché term in [terminal] non è "xterm-lokyr". Per usare la voce in una sessione, esegui lì:

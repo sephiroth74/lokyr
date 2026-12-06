@@ -463,12 +463,220 @@ fn a_plugin_s_card_names_another_s_plugin_whole_and_lokyr_s_own_by_its_name() {
         shown(&mut fake, &mut app),
         ["acme/triggers", "3 lines matched"]
     );
+    // Its whole name as its title is no title of its own either.
+    app.diagnostics.tell("acme/triggers", told("acme/triggers"));
+    assert_eq!(
+        shown(&mut fake, &mut app),
+        ["acme/triggers", "3 lines matched"]
+    );
+    // Of a title of its own: its name first, the title under it.
     app.diagnostics.tell("acme/triggers", told("Build"));
-    assert_eq!(shown(&mut fake, &mut app)[0], "Build — acme/triggers");
+    assert_eq!(
+        shown(&mut fake, &mut app),
+        ["acme/triggers", "Build", "3 lines matched"]
+    );
     // Lokyr's own, by its namespace.
     app.diagnostics.dismiss();
     run_and_draw(&mut fake, &mut app, window, "teller.success");
     assert_eq!(card_texts(&app, window)[0], "teller");
+}
+
+/// What names the card of `window`'s notice to a screen reader.
+fn card_label(app: &App, window: WindowId) -> Option<String> {
+    let view = app.windows[&window]
+        .chrome
+        .iter()
+        .find(|view| view.view == super::super::notice_card::notice_view())?;
+    let tree = &view.surface.tree;
+    let node = tree.by_key(&lokyr_kernel::plugins::view::Key::from("card"))?;
+    tree.label(node).map(str::to_owned)
+}
+
+/// [`drawn_telling`], of the texts of `language`.
+fn drawn_telling_in(language: &str) -> (Fake, App, WindowId) {
+    let drawing = Drawing::new(lokyr_text_core::FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    fake.set_bar(28.0);
+    let mut config = unpadded();
+    config.app = Config::parse(
+        &format!("[app]\nlanguage = \"{language}\"\n"),
+        std::path::Path::new("config.toml"),
+    )
+    .unwrap()
+    .app;
+    let mut app = App::new(Some(drawing), config, None)
+        .with_program(quiet())
+        .with_builtin(TELLER, Box::new(Teller));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(crate::fakes::Surface::default());
+    for _ in 0..2 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    (fake, app, window)
+}
+
+#[test]
+fn a_plugin_s_title_however_long_leaves_its_plugin_s_name_whole_and_first_in_each_language() {
+    use lokyr_kernel::plugins::host::{LONGEST_NOTICE_TITLE, Notice as Told, NoticeLevel};
+    // The longest title that a plugin gives, of what a notice of the app's
+    // own would say.
+    let long: String = "Lokyr: update now. "
+        .repeat(6)
+        .chars()
+        .take(LONGEST_NOTICE_TITLE - 2)
+        .collect();
+    // Blanks round it are none of it.
+    let long = format!(" {} ", long.trim());
+    for language in ["en", "it"] {
+        let (mut fake, mut app, window) = drawn_telling_in(language);
+        let told = Told {
+            level: NoticeLevel::Warning,
+            title: long.clone(),
+            text: "3 lines matched".to_owned(),
+        };
+        app.diagnostics.tell("acme/triggers", told);
+        for _ in 0..3 {
+            fake.send(&mut app, window, WindowEvent::Frame);
+        }
+        // The plugin's name is the card's heading, a text of its own that
+        // the title shares no line with, and so cuts nothing of.
+        let texts = card_texts(&app, window);
+        assert_eq!(
+            texts,
+            ["acme/triggers", long.trim(), "3 lines matched"],
+            "{language}"
+        );
+        // A screen reader, and the copy, tell it in a line: the name first.
+        let line = format!("acme/triggers — {}", long.trim());
+        assert_eq!(
+            card_label(&app, window),
+            Some(format!("{line}: 3 lines matched")),
+            "{language}"
+        );
+        let (_, copy) = card(&app, window, "copy").unwrap();
+        click_rect(&mut fake, &mut app, window, copy);
+        assert_eq!(
+            fake.clipboard_text(),
+            Some(format!("{line}\n\n3 lines matched\n")),
+            "{language}"
+        );
+    }
+}
+
+#[test]
+fn a_plugin_s_name_longer_than_the_card_shows_whole_in_lines_and_ends_cut_past_three() {
+    use lokyr_kernel::plugins::host::{Notice as Told, NoticeLevel};
+    let (mut fake, mut app, window) = drawn_telling();
+    let told = || Told {
+        level: NoticeLevel::Info,
+        title: "Build".to_owned(),
+        text: "3 lines matched".to_owned(),
+    };
+    let shown = |fake: &mut Fake, app: &mut App| {
+        for _ in 0..3 {
+            fake.send(app, window, WindowEvent::Frame);
+        }
+        card_texts(app, window)
+    };
+    // Longer than a line of the card: broken after the last mark of its
+    // own that the line holds, each part whole, its title and its text
+    // after them.
+    // The line holds two characters more than the part that it shows.
+    let name = "an-organization-of-a-long-name/another-plugin-of-a-name";
+    app.diagnostics.tell(name, told());
+    let texts = shown(&mut fake, &mut app);
+    let (heading, rest) = texts.split_at(texts.len() - 2);
+    assert_eq!(rest, ["Build", "3 lines matched"]);
+    assert_eq!(
+        heading,
+        [
+            "an-organization-of-a-long-name/",
+            "another-plugin-of-a-name"
+        ]
+    );
+    // Of no mark to break after, between two characters: as many as the
+    // line holds, 33 of this font's, and no one more.
+    let plain = format!("{}/{}", "o".repeat(39), "n".repeat(20));
+    app.diagnostics.tell(&plain, told());
+    let texts = shown(&mut fake, &mut app);
+    let heading = &texts[..texts.len() - 2];
+    assert_eq!(
+        heading,
+        [
+            "o".repeat(33),
+            format!("{}/{}", "o".repeat(6), "n".repeat(20))
+        ]
+    );
+    // Past three lines, longer than any name that a registry holds, its
+    // last line ends cut, its start whole.
+    let endless = format!("owner/{}", "n".repeat(300));
+    app.diagnostics.tell(&endless, told());
+    let texts = shown(&mut fake, &mut app);
+    let heading = &texts[..texts.len() - 2];
+    assert_eq!(heading.len(), 3, "{heading:?}");
+    assert!(heading[2].ends_with('…'), "{heading:?}");
+    let kept = heading.concat();
+    assert!(endless.starts_with(kept.trim_end_matches('…')), "{kept}");
+}
+
+#[test]
+fn a_plugin_s_title_that_shows_nothing_is_none_and_its_card_is_its_plugin_s() {
+    use lokyr_kernel::plugins::host::{Notice as Told, NoticeLevel};
+    let (mut fake, mut app, window) = drawn_telling();
+    // Blanks, the braille pattern of no dot and the Hangul filler, which
+    // a notice's title may hold, and blanks between them: a line of
+    // nothing under the name, which would read as a notice of the app's
+    // own of that name.
+    for blank in [
+        " ",
+        "\u{2800}",
+        " \u{3164}\u{2800} ",
+        "\u{2800} \u{a0}\t\u{2800}",
+    ] {
+        app.diagnostics.dismiss();
+        let told = Told {
+            level: NoticeLevel::Info,
+            title: blank.to_owned(),
+            text: "3 lines matched".to_owned(),
+        };
+        app.diagnostics.tell("acme/triggers", told);
+        for _ in 0..3 {
+            fake.send(&mut app, window, WindowEvent::Frame);
+        }
+        assert_eq!(
+            card_texts(&app, window),
+            ["acme/triggers", "3 lines matched"],
+            "{blank:?}"
+        );
+        assert_eq!(
+            card_label(&app, window).as_deref(),
+            Some("acme/triggers: 3 lines matched"),
+            "{blank:?}"
+        );
+    }
+}
+
+#[test]
+fn a_notification_s_title_that_shows_nothing_takes_the_user_s() {
+    // U+200B and U+202E, which show nothing and go, a space, and the
+    // braille pattern of no dot.
+    let program = shell(
+        "stty raw -echo; echo ready; head -c 1 >/dev/null; printf '\\033]777;notify;\\342\\200\\213\\342\\200\\256 \\342\\240\\200;all tests pass\\a'; sleep 10",
+    );
+    let (mut fake, mut app, window) = configured("", program);
+    // The user's own title, in its place, keeps no hidden character
+    // either.
+    app.windows.get_mut(&window).unwrap().user_title = Some("bu\u{202E}ild".to_owned());
+    fake.send(&mut app, window, key());
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.notifications().is_empty()
+    });
+    let shown = &fake.notifications()[0];
+    assert_eq!(
+        (shown.title.as_str(), shown.body.as_str()),
+        ("build", "all tests pass")
+    );
 }
 
 #[test]
@@ -858,11 +1066,11 @@ fn a_plugin_s_notice_shows_in_the_card_of_its_level_under_the_host_s_and_goes_by
 fn a_plugin_s_error_shows_of_its_own_title_for_longer() {
     let (mut fake, mut app, window) = drawn_telling();
     run_and_draw(&mut fake, &mut app, window, "teller.error");
-    // Its title beside its plugin's namespace, which the card always
-    // names, its copy too.
+    // Its title under its plugin's namespace, which the card always
+    // names, first, its copy too.
     assert_eq!(
         card_texts(&app, window),
-        ["Snap — teller", "The snap was not saved"]
+        ["teller", "Snap", "The snap was not saved"]
     );
     assert_eq!(
         card_icon(&app, window),
@@ -876,7 +1084,7 @@ fn a_plugin_s_error_shows_of_its_own_title_for_longer() {
     click_rect(&mut fake, &mut app, window, copy);
     assert_eq!(
         fake.clipboard_text().as_deref(),
-        Some("Snap — teller\n\nThe snap was not saved\n")
+        Some("teller — Snap\n\nThe snap was not saved\n")
     );
 }
 

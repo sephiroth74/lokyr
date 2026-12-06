@@ -1,5 +1,6 @@
-//! The keys of the standard input, one at a time, for a command that asks
-//! its user something in the terminal that runs it.
+//! The keys of the standard input, one at a time, and the size of the
+//! standard output's terminal, for a command that asks its user something
+//! in the terminal that runs it.
 
 use std::fmt;
 use std::io;
@@ -64,6 +65,19 @@ impl Iterator for Keys {
             }
         }
     }
+}
+
+/// The size of the terminal that the standard output writes to, its
+/// columns and its rows, as a command that asks its user something
+/// measures what it shows; none of an output that is no terminal, or of a
+/// terminal that tells no size.
+pub fn output_size() -> Option<(u16, u16)> {
+    // SAFETY: the struct is plain data, which zeros make valid.
+    let mut size: libc::winsize = unsafe { std::mem::zeroed() };
+    // SAFETY: the standard output's descriptor, and a struct that the
+    // request fills in; it fails of an output that is no terminal.
+    let told = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &raw mut size) };
+    (told == 0 && size.ws_col > 0 && size.ws_row > 0).then_some((size.ws_col, size.ws_row))
 }
 
 impl Drop for Keys {

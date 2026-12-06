@@ -2224,6 +2224,93 @@ fn the_theme_editor_s_previews_draw_in_the_theme_shown_as_their_golden_images() 
 }
 
 #[test]
+fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
+    // A title as long as a plugin gives one, which ends cut under its
+    // plugin's name; and a name longer than a line, in two, its title and
+    // its text under them.
+    let long = "Lokyr: an update is ready, and it restarts every terminal that is open now";
+    let name = "an-organization-of-a-long-name/a-plugin-of-a-name-that-goes-on";
+    let lines = [
+        "Three lines matched in the last command's".to_owned(),
+        "output, and the build went on.".to_owned(),
+    ];
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let mut card = |plugin: &str, title: &str, look| {
+                let heading = notice_heading_lines(&mut drawing.font, plugin);
+                notice_card(
+                    &NoticeLook {
+                        heading: &heading,
+                        title: Some(title),
+                        lines: &lines,
+                        look,
+                        named: plugin,
+                        buttons: ("Copy the details", "Close"),
+                    },
+                    false,
+                )
+            };
+            let room = |card: Node| {
+                Node::container(vec![card]).layout(Box {
+                    padding: Edges::all(8.0),
+                    ..Box::default()
+                })
+            };
+            let titled = room(card("acme/triggers", long, ("warning", "progress.paused")));
+            let named = room(card(name, "Build", ("info", "accent")));
+            check_tree("notice-title", &titled, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+            check_tree("notice-name", &named, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
+fn a_notice_s_heading_breaks_by_the_width_of_its_own_face_and_leaves_the_font_as_it_was() {
+    use lokyr_plugin_sdk::view::FontWeight;
+    use lokyr_ui_core::tree::Typeset;
+    let Some(mut drawing) = Drawing::new(2.0) else {
+        return;
+    };
+    let font = &mut drawing.font;
+    let width = |font: &mut Font<CoreText>, text: &str| {
+        font.interface_carets(text)
+            .last()
+            .map_or(0.0, |&(_, end)| end)
+    };
+    // The card's room for its heading, in points.
+    let room = 264.0;
+    // The longest name of narrow letters that the regular face holds in
+    // a line: the heading's own face, a heavier one, holds it not.
+    let mut name = "owner/".to_owned();
+    while width(font, &format!("{name}l")) <= room {
+        name.push('l');
+    }
+    let regular = width(font, &name);
+    let lines = lokyr_app_core::notice_heading_lines(font, &name);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines.concat(), name);
+    // The font measures as before it, of the regular face.
+    assert_eq!(width(font, &name), regular);
+    // Each line within the room, of the heading's face.
+    font.set_typeset(Typeset {
+        weight: FontWeight::Semibold,
+        ..Typeset::default()
+    });
+    for line in &lines {
+        assert!(width(font, line) <= room, "{line}");
+    }
+    assert!(width(font, &name) > room);
+}
+
+#[test]
 fn progresses_draw_as_their_golden_images() {
     for dark in [false, true] {
         for scale in [1, 2] {

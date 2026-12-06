@@ -608,6 +608,9 @@ pub struct Workspace {
     /// The session that a plugin switched to or made as the user typed,
     /// which shows at the pause.
     waiting_session: Option<WaitingSession>,
+    /// Whether a plugin's view waits for the keyboard too, which the app
+    /// keeps.
+    waiting_view: bool,
     /// The windows that a plugin opened as the user typed, which leave the
     /// focus to the window that has it as they show.
     held_windows: Vec<WindowId>,
@@ -615,6 +618,17 @@ pub struct Workspace {
     /// pause to wait for, since the last began to wait, which spaces their
     /// looks out.
     popups_looked: u32,
+    /// The terminals' window that the app told last to have the focus.
+    fronted: Option<WindowId>,
+    /// The terminals' window that had the focus last, while none of them
+    /// has it: the app is behind another, or the settings' window is in
+    /// front.
+    left: Option<WindowId>,
+    /// When the user came back to a terminals' window from none.
+    returned_at: Option<Instant>,
+    /// Whether the user ran a command since they left, as of a global key
+    /// or the menu bar: what comes of it is the user's ask.
+    asked_away: bool,
 }
 
 /// The most recent folders that the workspace keeps.
@@ -667,12 +681,20 @@ impl Workspace {
     }
 
     /// Marks the quick window `window` hidden or shown, as the app hides it
-    /// or shows it; whether it is open.
+    /// or shows it; whether it is open. Hidden, it takes no keyboard: its
+    /// panes that waited for it wait no more.
     pub fn set_window_hidden(&mut self, window: WindowId, hidden: bool) -> bool {
         let Some(shown) = self.windows.get_mut(&window) else {
             return false;
         };
         shown.hidden = hidden;
+        if hidden {
+            let (tab_of, tabs) = (&self.tab_of, &self.tabs);
+            self.waiting_keyboard.retain(|pane| {
+                let tab = tab_of.get(pane).and_then(|tab| tabs.get(tab));
+                tab.is_none_or(|tab| tab.window != window)
+            });
+        }
         true
     }
 
@@ -1700,7 +1722,46 @@ impl Workspace {
         if focused {
             self.mark(tab, |marks| marks.bell = false);
         }
+        // The settings' window takes the user from the terminals' as
+        // another app does; a window whose pane waits for the keyboard,
+        // which a plugin opened, is none that the user left or came back
+        // to, as it takes the focus and leaves it to the user's; nor is one
+        // that the app never told to have the focus one that the user left,
+        // as a window that opens behind.
+        let waits = self
+            .active_pane(window)
+            .is_some_and(|pane| self.waits_for_keyboard(pane));
+        if self.settings_window() != Some(window) && !waits {
+            if focused {
+                self.fronted = Some(window);
+                if self.left.take().is_some() {
+                    self.returned_at = Some(Instant::now());
+                }
+            } else if self.fronted == Some(window) && !self.terminal_focused() {
+                self.left = Some(window);
+                self.asked_away = false;
+            }
+        }
         true
+    }
+
+    /// Whether a terminals' window has the keyboard's focus, as the app
+    /// told it.
+    fn terminal_focused(&self) -> bool {
+        let settings = self.settings_window();
+        self.windows
+            .iter()
+            .any(|(&id, window)| window.focused && Some(id) != settings)
+    }
+
+    /// The terminals' window that the user left, while none of them has the
+    /// focus, as the app is behind another or the settings' window is in
+    /// front: its keyboard stays with its pane until the user is back, as
+    /// [`Workspace::popups_ready`] and a plugin's calls hold it. None of
+    /// one that closed, nor before any had the focus.
+    pub fn left_window(&self) -> Option<WindowId> {
+        self.left
+            .filter(|left| self.windows.contains_key(left) && !self.terminal_focused())
     }
 
     /// Gives `window` the title that the app shows in its titlebar, of
@@ -2293,9 +2354,13 @@ impl Workspace {
 
     /// The user ran a command, of a key, a menu or a click on a plugin's
     /// view, rather than typing: a plugin's popup that comes of it takes
-    /// the keyboard at once, as [`Workspace::open_plugin_popup`] tells.
+    /// the keyboard at once, as [`Workspace::open_plugin_popup`] tells,
+    /// while the user is away too, as of a global key, and the pause after
+    /// the user's return ends.
     pub fn commanded(&mut self) {
         self.commanded = true;
+        self.returned_at = None;
+        self.asked_away = true;
     }
 
     /// How many agents wait for the user, of every pane.

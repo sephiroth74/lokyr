@@ -153,6 +153,9 @@ pub enum Request {
         window: WindowId,
         /// Where it shows, or `None` to hide it.
         place: Option<host::QuickPlace>,
+        /// Whether, as it shows, it leaves the focus to the window that
+        /// has it, as a [`Request::OpenQuickWindow`]'s may.
+        held: bool,
     },
     /// Close a window.
     CloseWindow(WindowId),
@@ -264,6 +267,10 @@ pub enum Request {
         view: ViewId,
         /// The node's key.
         key: Key,
+        /// Whether it waits while a pane has the keyboard, as the user
+        /// types into it or it hides its input, of a plugin other than
+        /// Lokyr's own: the node takes the focus at the pause.
+        held: bool,
     },
     /// Scroll the nearest scroll area around a node of a plugin's view as
     /// little as shows it, once the view shows it.
@@ -286,6 +293,10 @@ pub enum Request {
         window: WindowId,
         /// Its anchor, its role and what closes it.
         options: PanelOptions,
+        /// Whether what it takes of the keyboard, the focus as it opens
+        /// and the keys that it holds back, waits while a pane has the
+        /// keyboard, as a [`Request::FocusNode`]'s may.
+        held: bool,
     },
     /// Close a panel of a plugin's, which the plugins' host forgot as its
     /// plugin asked, and whose closing it tells.
@@ -5724,12 +5735,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
 /// The window with the focus and its pane with the keyboard, while the
 /// user types into it, or it hides its input, as at a password's prompt,
 /// as [`Workspace::keyboard_held`] tells, of a call of a plugin other than
-/// Lokyr's own; none otherwise, as Lokyr's own act of the user's keys.
+/// Lokyr's own; of no window with the focus, the one that the user left,
+/// as [`Workspace::left_window`] tells. None otherwise, as Lokyr's own act
+/// of the user's keys.
 fn held_keyboard(context: &Context<'_>, state: &State) -> Option<(WindowId, PaneId)> {
     if is_lokyrs_own(state) {
         return None;
     }
-    let window = context.focused?;
+    let window = context.workspace.left_window().or(context.focused)?;
     let pane = context.workspace.active_pane(window)?;
     context
         .workspace
@@ -7828,9 +7841,13 @@ impl Host<'_, '_> {
                         format!("there is no quick window {}", window.0),
                     ));
                 }
+                // Shown, it takes the focus: of a third party's, not while
+                // the user types, as one that opens.
+                let held = place.is_some() && held_keyboard(self.context, self.state).is_some();
                 Request::ShowQuickWindow {
                     window: WindowId::of(window.0),
                     place,
+                    held,
                 }
             }
             Asked::OpenWindow {
@@ -8136,6 +8153,7 @@ impl Host<'_, '_> {
                     plugin: self.state.name.clone(),
                     view,
                     key,
+                    held: held_keyboard(self.context, self.state).is_some(),
                 }
             }
             Asked::Reveal { view, key } => {
@@ -8177,6 +8195,7 @@ impl Host<'_, '_> {
                     id,
                     window,
                     options,
+                    held: held_keyboard(self.context, self.state).is_some(),
                 }
             }
             Asked::ClosePanel(id) => {

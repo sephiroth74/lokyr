@@ -1,6 +1,7 @@
 //! The tests of the windows' input: keys, the input method's
 //! composition, the mouse's gestures and the selection, and drops.
 
+use super::floating::{pane_row, pane_rows, popup_of};
 use super::*;
 
 /// Return, for the program's next numbers, and their drawing.
@@ -19,15 +20,136 @@ fn wheel(delta: ScrollDelta, mods: Modifiers) -> WindowEvent {
     }
 }
 
-/// `event`, a key's press, as the system repeats it.
-fn repeated(event: WindowEvent) -> WindowEvent {
-    let WindowEvent::Key(key) = event else {
-        unreachable!("a key");
-    };
-    WindowEvent::Key(KeyEvent {
-        state: KeyState::Repeated,
-        ..key
-    })
+#[test]
+fn a_held_key_s_repeats_go_to_the_pane_that_took_its_press_and_to_no_other() {
+    let (mut fake, mut app, window) = focused_with(shell("echo ready; cat"));
+    let first = app.focused(window).unwrap();
+    let down = |code, text: &str| key_event(code, text, Modifiers::NONE, true);
+    let up = |code, text: &str| key_event(code, text, Modifiers::NONE, false);
+    let typed = |app: &App| row_of(app.workspace.pane(first).unwrap(), 1);
+    // A key held in a pane repeats there.
+    let a = down(KeyCode::KeyA, "a");
+    fake.send(&mut app, window, a.clone());
+    for _ in 0..2 {
+        fake.send(&mut app, window, repeated(a.clone()));
+    }
+    run_until(&mut fake, &mut app, |_, app| typed(app) == "aaa");
+    // Released, a repeat of it that no press came before, as of a key
+    // whose press a menu or a dialog of the system's took, types nothing;
+    // a press after it is taken.
+    fake.send(&mut app, window, up(KeyCode::KeyA, "a"));
+    fake.send(&mut app, window, repeated(a));
+    fake.send(&mut app, window, down(KeyCode::KeyB, "b"));
+    run_until(&mut fake, &mut app, |_, app| typed(app).ends_with('b'));
+    assert_eq!(typed(&app), "aaab");
+    // A window that loses the focus forgets the key that is down: as it
+    // comes back, its repeats type nothing, until a press.
+    let c = down(KeyCode::KeyC, "c");
+    fake.send(&mut app, window, c.clone());
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, repeated(c));
+    fake.send(&mut app, window, down(KeyCode::KeyD, "d"));
+    run_until(&mut fake, &mut app, |_, app| typed(app).ends_with('d'));
+    assert_eq!(typed(&app), "aaabcd");
+    // A key whose release never came, as to a dialog of the system's, and
+    // that goes down again for a command, the font's size: its repeats
+    // are of that press, and type nothing.
+    let equal = down(KeyCode::Equal, "=");
+    fake.send(&mut app, window, equal.clone());
+    fake.send(&mut app, window, key_event(KeyCode::Equal, "=", CMD, true));
+    fake.send(&mut app, window, repeated(equal));
+    // Nor does a repeat that goes nowhere count as the user's typing,
+    // which what waits for the keyboard, and an agent that waits for an
+    // answer, look at: the command was the last that the user did.
+    let shown = app.windows[&window].window;
+    assert!(!app.workspace.keyboard_held(shown, Instant::now()));
+    fake.send(&mut app, window, down(KeyCode::KeyF, "f"));
+    run_until(&mut fake, &mut app, |_, app| typed(app).ends_with('f'));
+    assert_eq!(typed(&app), "aaabcd=f");
+    // A key held as another pane takes the keyboard, a popup's, types
+    // nothing there: its press went to the first.
+    let e = down(KeyCode::KeyE, "e");
+    fake.send(&mut app, window, e.clone());
+    app.run(&mut fake, POPUP, popup_of("echo ready; cat", &[]));
+    let popup = app.focused(window).unwrap();
+    assert_ne!(popup, first);
+    for _ in 0..3 {
+        fake.send(&mut app, window, repeated(e.clone()));
+    }
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, popup) == ["ready"]
+    });
+    // Released and pressed again, a key types there, and repeats.
+    fake.send(&mut app, window, up(KeyCode::KeyE, "e"));
+    fake.send(&mut app, window, e.clone());
+    fake.send(&mut app, window, repeated(e));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, popup) == ["ready", "ee"]
+    });
+    assert_eq!(typed(&app), "aaabcd=fe");
+}
+
+#[test]
+fn a_return_held_as_it_chooses_a_menu_s_item_types_nothing_into_the_pane_that_opens() {
+    let (mut fake, mut app, window) = focused_with(shell("echo ready; cat"));
+    let first = app.focused(window).unwrap();
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    // The menu bar's item, chosen by Return: the system's menu takes the
+    // key's press, which the app never sees, and gives the item's command.
+    let item = AppEvent::Command(NEW_FLOATING.to_owned());
+    fake.send_app(&mut app, item);
+    let floating = app.focused(window).unwrap();
+    assert_ne!(floating, first);
+    // The key held still, its repeats come to the window, whose keyboard
+    // the new pane has: they type nothing there.
+    let enter = key_event(KeyCode::Enter, "\r", Modifiers::NONE, true);
+    for _ in 0..3 {
+        fake.send(&mut app, window, repeated(enter.clone()));
+    }
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating) == ["ready"]
+    });
+    // Released, a key typed there is typed on the line after its
+    // program's own, of no line that the held key left before it.
+    let released = key_event(KeyCode::Enter, "\r", Modifiers::NONE, false);
+    fake.send(&mut app, window, released);
+    let x = key_event(KeyCode::KeyX, "x", Modifiers::NONE, true);
+    fake.send(&mut app, window, x);
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating).iter().any(|row| row == "x")
+    });
+    assert_eq!(pane_row(&app, floating, 0), "ready");
+    assert_eq!(pane_row(&app, floating, 1), "x");
+}
+
+#[test]
+fn a_pane_kept_at_its_program_s_end_closes_of_a_key_s_press_and_of_no_repeat() {
+    let (mut fake, mut app, window) = focused_with(shell("echo ready; cat"));
+    let first = app.focused(window).unwrap();
+    let enter = key_event(KeyCode::Enter, "\r", Modifiers::NONE, true);
+    // A popup whose command fails as Return ends its read, the key held
+    // still: it keeps its screen under the key's repeats, which would
+    // close what the user has not read.
+    app.run(&mut fake, POPUP, popup_of("read line; exit 3", &[]));
+    let failed = app.focused(window).unwrap();
+    assert_ne!(failed, first);
+    fake.send(&mut app, window, enter.clone());
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(failed).is_some_and(Pane::is_kept)
+    });
+    for _ in 0..3 {
+        fake.send(&mut app, window, repeated(enter.clone()));
+    }
+    assert!(app.workspace.pane(failed).is_some_and(Pane::is_kept));
+    assert_eq!(app.focused(window), Some(failed));
+    // The key released, a press closes it.
+    let released = key_event(KeyCode::Enter, "\r", Modifiers::NONE, false);
+    fake.send(&mut app, window, released);
+    assert!(app.workspace.pane(failed).is_some());
+    fake.send(&mut app, window, enter);
+    assert!(app.workspace.pane(failed).is_none());
+    assert_eq!(app.focused(window), Some(first));
 }
 
 #[test]

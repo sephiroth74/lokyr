@@ -8,7 +8,8 @@
 //! connection: the terminal's own toward a host that holds the entry,
 //! `xterm-256color`, which every host knows, toward any other, and a host
 //! that the file has no line of is one to tell its user of, once. An ssh
-//! of another `TERM`, of a remote command or of no terminal goes as it is.
+//! of another `TERM`, or of no terminal, as of a remote command that
+//! asks for none, goes as it is.
 //!
 //! [`seen`] tells the session of the `ssh` in a pane's foreground, of its
 //! arguments alone, which a pane holds as a [`Seen`] while that ssh runs.
@@ -21,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lokyr_vt_core::TERMINFO_SOURCE;
+use lokyr_vt_core::unicode::Widths;
 
 use crate::config::TerminalConfig;
 
@@ -46,9 +48,13 @@ const MOST_HOSTS: usize = 4096;
 /// The command that installs the entry on a host, of its source on the
 /// standard input, run by `sh` whatever the user's shell there: `tic` of
 /// its extended capabilities, into the user's own `~/.terminfo` where the
-/// system's folder is not theirs; where `tic` is not there or fails, a
-/// host that holds the entry already tells it of [`THERE_ALREADY`].
-pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1 && exit 0; \
+/// system's folder is not theirs, and `infocmp` after it, which finds the
+/// entry where the host's programs look for it, as a `tic` that exits of 0
+/// may have written nothing, of an input that it did not take whole;
+/// where `tic` is not there or fails, a host that holds the entry already
+/// tells it of [`THERE_ALREADY`].
+pub const INSTALL_COMMAND: &str = "sh -c 'tic -x - >/dev/null 2>&1 && \
+     infocmp xterm-lokyr >/dev/null 2>&1 && exit 0; \
      infocmp xterm-lokyr >/dev/null 2>&1 && exit 10; exit 1'";
 
 /// The install's exit status of a host that could not compile the entry
@@ -64,6 +70,11 @@ pub const SSH: &str = "ssh";
 /// ssh's options that take an argument, as OpenSSH's have them.
 const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 
+/// ssh's options that ask for a terminal (`-t`) or forward the agent
+/// (`-A`) or the display (`-X`, `-Y`): a session's, which an install of
+/// its host leaves out, as the last of them would win over its own.
+const TERMINAL_AND_FORWARDS: &str = "tAXY";
+
 /// ssh's options of no interactive session: no command (`-N`), no terminal
 /// (`-T`), a forward of the standard streams (`-W`), the config printed
 /// (`-G`), the version (`-V`), a control command (`-O`), the background
@@ -71,8 +82,9 @@ const WITH_ARGUMENT: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 /// terminal, a subsystem (`-s`) and a query (`-Q`).
 const NO_SESSION: &str = "NTWGVOfnsQ";
 
-/// The most characters of a session's command that [`shown`] gives, which
-/// a pane of a popup's size shows whole, with what is told around it.
+/// The most characters of a session's command, as [`shown`] gives it, that
+/// an install asks of, whatever the terminal's size: a line that a person
+/// reads whole.
 pub const MOST_SHOWN: usize = 1000;
 
 /// What a shell's `ssh` does.
@@ -185,7 +197,9 @@ impl Install {
     }
 }
 
-/// A host as ssh's config resolves it: its name, its user and its port.
+/// A host as ssh's config resolves it: its name, its user and its port,
+/// and what the config reaches it through or knows it by, which tells two
+/// hosts of one address apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     /// The host's name, as `HostName` gives it.
@@ -194,30 +208,101 @@ pub struct Target {
     pub user: String,
     /// The port.
     pub port: String,
+    /// The hosts that ssh jumps through to reach it, as `ProxyJump` or
+    /// `-J` names them, if any.
+    pub jump: Option<String>,
+    /// The command that connects to it, as `ProxyCommand` gives it, if
+    /// any; none of a host that ssh jumps to.
+    pub proxy: Option<String>,
+    /// The name that its key is kept by, as `HostKeyAlias` gives it, if
+    /// any: the config's own way to tell a host from another of its
+    /// address.
+    pub alias: Option<String>,
 }
 
 impl Target {
-    /// The key that the file of the hosts keeps it by: `user@host:port`.
+    /// The key that the file of the hosts keeps it by, and that names it
+    /// to its user: `user@host:port`, and after it, where the config sets
+    /// them, by ssh's own keywords, ` HostKeyAlias=` its key's alias,
+    /// ` ProxyJump=` the hosts that ssh jumps through and
+    /// ` ProxyCommand=#` a digest of its proxy command, which may hold
+    /// what its user would not have shown, nor kept in another file; so
+    /// that two hosts of one address behind two jumps are two hosts, and
+    /// a host that ssh reaches by itself is kept as it always was. A line
+    /// of no character that a terminal draws nothing of, or the line's
+    /// direction by, nor any blank within a part, as [`escaped`] gives
+    /// them, so that no part reads as another.
     pub fn key(&self) -> String {
-        format!("{}@{}:{}", self.user, self.hostname, self.port)
+        use std::fmt::Write as _;
+        let mut key = format!(
+            "{}@{}:{}",
+            escaped(&self.user),
+            escaped(&self.hostname),
+            escaped(&self.port)
+        );
+        if let Some(alias) = &self.alias {
+            let _ = write!(key, " HostKeyAlias={}", escaped(alias));
+        }
+        if let Some(jump) = &self.jump {
+            let _ = write!(key, " ProxyJump={}", escaped(jump));
+        }
+        if let Some(proxy) = &self.proxy {
+            let _ = write!(key, " ProxyCommand=#{:016x}", digest(proxy.as_bytes()));
+        }
+        key
     }
 
     /// The host of the printed config of `ssh -G`, `output`: its
-    /// `hostname`, `user` and `port` lines; none of an output that lacks
-    /// one.
+    /// `hostname`, `user` and `port` lines, and its `proxyjump`,
+    /// `proxycommand` and `hostkeyalias` ones, which ssh prints where the
+    /// config sets them; none of an output that lacks one of the first
+    /// three.
     pub fn of_config(output: &str) -> Option<Self> {
         let value = |name: &str| {
-            output.lines().find_map(|line| {
-                let (key, value) = line.split_once(' ')?;
-                (key == name).then(|| value.trim().to_owned())
-            })
+            output
+                .lines()
+                .find_map(|line| {
+                    let (key, value) = line.split_once(' ')?;
+                    (key == name).then(|| value.trim().to_owned())
+                })
+                .filter(|value| !value.is_empty())
         };
         Some(Self {
-            hostname: value("hostname").filter(|name| !name.is_empty())?,
-            user: value("user").filter(|user| !user.is_empty())?,
-            port: value("port").filter(|port| !port.is_empty())?,
+            hostname: value("hostname")?,
+            user: value("user")?,
+            port: value("port")?,
+            jump: value("proxyjump"),
+            proxy: value("proxycommand"),
+            alias: value("hostkeyalias"),
         })
     }
+}
+
+/// `text` as a host's key holds it, in a line that a terminal draws as it
+/// is: its control characters, those that a terminal draws nothing of or
+/// the line's direction by, and its blanks, the space too, as escapes,
+/// its backslashes doubled, so that two texts never read alike.
+fn escaped(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut escaped = String::new();
+    for c in text.chars() {
+        if blank(c) || c == ' ' {
+            let _ = write!(escaped, "\\u{{{:x}}}", u32::from(c));
+        } else if c == '"' || c == '\'' {
+            escaped.push(c);
+        } else {
+            escaped.extend(c.escape_debug());
+        }
+    }
+    escaped
+}
+
+/// A digest of `bytes` that is the same in every build, FNV-1a of 64
+/// bits: it tells two texts apart, of no secret kept by it.
+fn digest(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// The ssh session in a terminal's foreground, as the system tells its
@@ -234,13 +319,34 @@ pub struct Seen {
     pub directory: Option<PathBuf>,
 }
 
-/// The index in ssh's `args` of the destination of an interactive session,
-/// which a terminal shows: one destination, after or among the options, of
-/// no remote command after it nor any of [`NO_SESSION`]; none of any other
-/// ssh. An option of [`WITH_ARGUMENT`] takes the rest of its word, or the
-/// next one; `--` ends the options.
-pub fn session(args: &[String]) -> Option<usize> {
+/// ssh's command line, as far as it tells a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Line {
+    /// The index of its destination among the arguments.
+    destination: usize,
+    /// Whether a remote command follows the destination.
+    command: bool,
+    /// Whether `-T` is among its options.
+    no_terminal: bool,
+    /// Whether its options ask the host for a terminal, as ssh settles
+    /// them, in their order: `-t` asks for one and `-T` for none, wherever
+    /// they stand, the last of them; a `RequestTTY` of `-o` counts where
+    /// none of them nor another one came before it. None of a line that
+    /// says nothing of it.
+    terminal: Option<bool>,
+}
+
+/// What ssh's `args` tell of a session: one destination, after or among
+/// the options, of no option of [`NO_SESSION`] but `-T`, which it tells;
+/// none of any other ssh. An option of [`WITH_ARGUMENT`] takes the rest of
+/// its word, or the next one, and none of a line that ends without it;
+/// `--` ends the options, and so does the first word of a remote command,
+/// whose own words are no options of ssh's.
+fn line(args: &[String]) -> Option<Line> {
     let mut destination = None;
+    let mut command = false;
+    let mut no_terminal = false;
+    let mut terminal = None;
     let mut options = true;
     let mut at = 0;
     while at < args.len() {
@@ -254,28 +360,103 @@ pub fn session(args: &[String]) -> Option<usize> {
             .strip_prefix('-')
             .filter(|flags| options && !flags.is_empty())
         {
-            let flags: Vec<char> = flags.chars().collect();
-            for (place, flag) in flags.iter().enumerate() {
-                if NO_SESSION.contains(*flag) {
-                    return None;
-                }
-                if WITH_ARGUMENT.contains(*flag) {
-                    // Its argument, the rest of its word or the next.
-                    if place + 1 == flags.len() {
-                        at += 1;
+            for (place, flag) in flags.char_indices() {
+                match flag {
+                    't' => terminal = Some(true),
+                    'T' => {
+                        no_terminal = true;
+                        terminal = Some(false);
                     }
-                    break;
+                    _ if NO_SESSION.contains(flag) => return None,
+                    _ if WITH_ARGUMENT.contains(flag) => {
+                        // Its argument, the rest of its word or the next.
+                        let rest = &flags[place + flag.len_utf8()..];
+                        // One that lacks it is ssh's error, no session.
+                        let value = if rest.is_empty() {
+                            at += 1;
+                            args.get(at - 1)?.as_str()
+                        } else {
+                            rest
+                        };
+                        if flag == 'o' && terminal.is_none() {
+                            terminal = request_tty(value);
+                        }
+                        break;
+                    }
+                    _ => {}
                 }
             }
             continue;
         }
-        // A second word past the options is a remote command.
+        // A second word past the options starts a remote command.
         if destination.is_some() {
-            return None;
+            command = true;
+            break;
         }
         destination = Some(at - 1);
     }
-    destination.filter(|&at| !args[at].is_empty())
+    let destination = destination.filter(|&at| !args[at].is_empty())?;
+    Some(Line {
+        destination,
+        command,
+        no_terminal,
+        terminal,
+    })
+}
+
+/// Whether the config line `text`, an `-o` option's, asks the host for a
+/// terminal: a `RequestTTY` of `yes`, `true` or `force`; not, of `no`,
+/// `false` or `auto`, which asks for one of no remote command alone; none
+/// of another keyword. As ssh reads a config's line: the keyword and its
+/// value of any case, blanks or one `=` between them, the value in quotes
+/// or not.
+fn request_tty(text: &str) -> Option<bool> {
+    let text = text.trim_start();
+    let end = text
+        .find(|c: char| c.is_whitespace() || c == '=')
+        .unwrap_or(text.len());
+    let (keyword, rest) = text.split_at(end);
+    if !keyword.eq_ignore_ascii_case("RequestTTY") {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let value = rest.strip_prefix('=').unwrap_or(rest).trim();
+    let value = value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(value);
+    match value.to_ascii_lowercase().as_str() {
+        "yes" | "true" | "force" => Some(true),
+        "no" | "false" | "auto" => Some(false),
+        _ => None,
+    }
+}
+
+/// The index in ssh's `args` of the destination of an interactive session,
+/// which a terminal shows: one destination, after or among the options, of
+/// no remote command after it nor any of [`NO_SESSION`]; none of any other
+/// ssh. An option of [`WITH_ARGUMENT`] takes the rest of its word, or the
+/// next one; `--` ends the options.
+pub fn session(args: &[String]) -> Option<usize> {
+    line(args)
+        .filter(|line| !line.command && !line.no_terminal)
+        .map(|line| line.destination)
+}
+
+/// The index in ssh's `args` of the destination of a session whose host
+/// gives it a terminal, where the host's programs read its `TERM`: an
+/// interactive one, as [`session`] tells, or one of a remote command that
+/// its options ask a terminal for, as `ssh -t host vim notes`, of `-t` or
+/// of a `RequestTTY` of `-o`. What ssh's config file says of a remote
+/// command's terminal is not looked at: no ssh runs to tell it.
+pub fn terminal_session(args: &[String]) -> Option<usize> {
+    let line = line(args)?;
+    let shows = if line.command {
+        line.terminal == Some(true)
+    } else {
+        !line.no_terminal
+    };
+    shows.then_some(line.destination)
 }
 
 /// Whether `text` matches `pattern`, of `*` for any characters and `?` for
@@ -324,12 +505,14 @@ pub fn seen(program: &str, arguments: &[String]) -> Option<Vec<String>> {
 
 /// What a shell's `ssh` of `args` does, of the `TERM` that its session
 /// has, `term`, and the config's `terminal`: as it is, unless the
-/// integration is on, `term` is one of [`OWN_TERMS`] and `args` open an
-/// interactive session; then as it is toward a host that holds the entry,
-/// as `kept` tells of its key, and of [`FALLBACK_TERM`] toward any other:
-/// one that `resolve` does not resolve, that `ssh-hosts-ignored` names, by
-/// the destination as typed or its host's name, or that the file keeps no
-/// entry of; a host that the file has no line of is [`Plan::Unknown`].
+/// integration is on, `term` is one of [`OWN_TERMS`] and `args` open a
+/// session of a terminal, as [`terminal_session`] tells, an interactive
+/// one or a remote command's; then as it is toward a host that holds the
+/// entry, as `kept` tells of its key, and of [`FALLBACK_TERM`] toward any
+/// other: one that `resolve` does not resolve, that `ssh-hosts-ignored`
+/// names, by the destination as typed or its host's name, or that the
+/// file keeps no entry of; a host that the file has no line of is
+/// [`Plan::Unknown`].
 pub fn plan(
     args: &[String],
     term: &str,
@@ -340,7 +523,7 @@ pub fn plan(
     if !terminal.ssh_integration || !OWN_TERMS.contains(&term) {
         return Plan::Plain;
     }
-    let Some(destination) = session(args) else {
+    let Some(destination) = terminal_session(args) else {
         return Plan::Plain;
     };
     let Some(target) = resolve(args) else {
@@ -399,18 +582,28 @@ pub fn next(args: &[String], terminal: &TerminalConfig, target: &Target) -> Next
 /// digits and the marks of a path, a host or an option alone, and any
 /// other in quotes, of its control characters and of those that a
 /// terminal draws nothing of, or the line's direction by, as escapes; so
-/// that the line draws nothing but itself, and reads as what runs.
+/// that the line draws nothing but itself, and reads as what runs, each
+/// of its characters a cell or two that show.
 pub fn shown(program: &Path, args: &[String]) -> String {
+    use std::fmt::Write as _;
     let word = |text: &str| {
         let plain = !text.is_empty()
             && text
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "_-./=:@,+%".contains(c));
         if plain {
-            text.to_owned()
-        } else {
-            format!("{text:?}")
+            return text.to_owned();
         }
+        // What the quoted word leaves as it is, and a terminal draws blank.
+        let mut word = String::new();
+        for c in format!("{text:?}").chars() {
+            if blank(c) {
+                let _ = write!(word, "\\u{{{:x}}}", u32::from(c));
+            } else {
+                word.push(c);
+            }
+        }
+        word
     };
     std::iter::once(word(&program.to_string_lossy()))
         .chain(args.iter().map(|arg| word(arg)))
@@ -418,13 +611,115 @@ pub fn shown(program: &Path, args: &[String]) -> String {
         .join(" ")
 }
 
+/// Whether a terminal draws nothing of `c`, a character that prints: one
+/// of no cell of its own, which joins the one before it, as a vowel of a
+/// Hangul syllable; or one that shows blank in its cells, as the Hangul
+/// fillers, the braille pattern of no dot, the object's replacement and
+/// the note head of nothing.
+fn blank(c: char) -> bool {
+    Widths::default().char_width(c) == 0
+        || matches!(
+            c,
+            '\u{115f}'
+                | '\u{1160}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{ffa0}'
+                | '\u{fffc}'
+                | '\u{1d159}'
+        )
+}
+
+/// The rows that `text` takes in a terminal of `columns`, of the terminal's
+/// `widths`, the row that the cursor is left on among them: each line
+/// wraps as it fills the columns, a character of two cells that finds one
+/// left going to the next row whole. It counts each character on its own,
+/// so that it never counts less than the terminal draws: an emoji's
+/// selector as the cell that it may widen its character by.
+pub fn rows(text: &str, columns: u16, widths: Widths) -> usize {
+    let columns = usize::from(columns.max(1));
+    let line = |line: &str| {
+        let (mut rows, mut column) = (1, 0);
+        for c in line.chars() {
+            let cells = match widths.char_width(c) {
+                0 if c == '\u{fe0f}' => 1,
+                cells => usize::from(cells),
+            };
+            if column + cells > columns {
+                rows += 1;
+                column = cells;
+            } else {
+                column += cells;
+            }
+        }
+        rows
+    };
+    text.split('\n').map(line).sum()
+}
+
+/// The session's `args` that an install on its host runs ssh of, and
+/// shows: the session's own, of none of the options of
+/// [`TERMINAL_AND_FORWARDS`], which would win over the install's own as
+/// the last of each does, a word of several options keeping the others,
+/// and an option's argument as it is; the remote command's words and those
+/// past `--` as they are.
+pub fn for_install(args: &[String]) -> Vec<String> {
+    let mut kept = Vec::with_capacity(args.len());
+    let (mut options, mut destination) = (true, false);
+    let mut words = args.iter();
+    while let Some(arg) = words.next() {
+        let flags = arg
+            .strip_prefix('-')
+            .filter(|flags| options && !flags.is_empty() && arg != "--");
+        let Some(flags) = flags else {
+            // `--`, or the remote command's first word, past which no word
+            // is an option; or the destination.
+            if (options && arg == "--") || destination {
+                options = false;
+            } else {
+                destination = true;
+            }
+            kept.push(arg.clone());
+            continue;
+        };
+        let mut word = String::from("-");
+        let mut takes_next = false;
+        for (place, flag) in flags.char_indices() {
+            if WITH_ARGUMENT.contains(flag) {
+                word.push_str(&flags[place..]);
+                takes_next = place + flag.len_utf8() == flags.len();
+                break;
+            }
+            if !TERMINAL_AND_FORWARDS.contains(flag) {
+                word.push(flag);
+            }
+        }
+        if word.len() > 1 {
+            kept.push(word);
+        }
+        if takes_next && let Some(value) = words.next() {
+            kept.push(value.clone());
+        }
+    }
+    kept
+}
+
 /// The arguments of the ssh that installs the entry, of the session's
-/// `args`: no terminal, no forwarding of the config's nor of the
-/// arguments', which the session holds already, none of the config's
-/// remote commands, and [`INSTALL_COMMAND`] as its command. The options
-/// before the session's win, as ssh takes the first value of each.
+/// `args`: a session whatever the session's own options make of it, of an
+/// input, in front and of a command (`-n`, `-f` and `-N` of `-o`); no
+/// terminal, no forwarding of the config's nor of the arguments', which
+/// the session holds already, none of the config's remote commands; the
+/// session's own of [`for_install`], and [`INSTALL_COMMAND`] as its
+/// command. The options before the session's win, as ssh takes the first
+/// value of each.
 pub fn install_args(args: &[String]) -> Vec<String> {
     let mut install: Vec<String> = [
+        "-o",
+        "StdinNull=no",
+        "-o",
+        "ForkAfterAuthentication=no",
+        "-o",
+        "SessionType=default",
         "-T",
         "-a",
         "-x",
@@ -436,7 +731,7 @@ pub fn install_args(args: &[String]) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    install.extend(args.iter().cloned());
+    install.extend(for_install(args));
     install.push(INSTALL_COMMAND.to_owned());
     install
 }

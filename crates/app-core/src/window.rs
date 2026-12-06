@@ -10,7 +10,7 @@ use lokyr_kernel::keymap::Resolver;
 use lokyr_kernel::plugins::view::{Key as NodeKey, UiEventKind};
 use lokyr_kernel::workspace::{self, Grid, PaneId};
 use lokyr_platform_core::{
-    Appearance, Backdrop, ContentRect, Fill, KeyCode, KeyEvent, LayerPlace, MouseButton,
+    Appearance, Backdrop, ContentRect, Fill, KeyCode, KeyEvent, KeyState, LayerPlace, MouseButton,
     PointerArea, PointerShape, Sweep, Titlebar,
 };
 use lokyr_render_core::{CellBatch, Color, Item, Rect, Surface as _};
@@ -240,6 +240,10 @@ pub(crate) struct Window<B: Backend> {
     /// The keys whose presses the keymap took, whose releases go nowhere,
     /// each once.
     pub(crate) taken: Vec<KeyCode>,
+    /// The pane that took the press of each key that is down, of those
+    /// that went to a pane: its repeats go there, and nowhere else. A
+    /// key's goes as the key goes down again, or up.
+    pub(crate) key_panes: Vec<(KeyCode, PaneId)>,
     /// The selection that the mouse makes, or made last, which Shift's click
     /// extends.
     pub(crate) selecting: Option<Selecting>,
@@ -514,6 +518,7 @@ impl<B: Backend> Window<B> {
             resolver: Resolver::new(),
             held_back: Vec::new(),
             taken: Vec::new(),
+            key_panes: Vec::new(),
             selecting: None,
             column_drag: None,
             dividers: Vec::new(),
@@ -586,6 +591,23 @@ impl<B: Backend> Window<B> {
     pub(crate) fn take(&mut self, code: KeyCode) {
         if !self.taken.contains(&code) {
             self.taken.push(code);
+        }
+    }
+
+    /// Whether `pane` takes `key`, which would go to it, to its program
+    /// or to what scrolls it: a key that goes down is its, and so is one
+    /// that the system repeats while it is held, of a press that went to
+    /// it. A repeat of a press that went elsewhere, to a view, a command, a
+    /// menu or another pane, is not: a key held goes on where it went
+    /// down. A release goes as it did.
+    pub(crate) fn pane_takes(&mut self, key: &KeyEvent, pane: PaneId) -> bool {
+        match key.state {
+            KeyState::Pressed => {
+                self.key_panes.push((key.code, pane));
+                true
+            }
+            KeyState::Repeated => self.key_panes.contains(&(key.code, pane)),
+            KeyState::Released => true,
         }
     }
 

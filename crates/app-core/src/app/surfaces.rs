@@ -1032,6 +1032,21 @@ impl<B: Backend> App<B> {
         platform.request_frame(window);
     }
 
+    /// Gives the keyboard's focus to the first node that takes it of the
+    /// view `id` of `window`, a field before the others, as a panel that
+    /// takes the focus does as it opens, of one that waited for it.
+    pub(super) fn focus_first(&mut self, platform: &mut dyn Platform, window: WindowId, id: u32) {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let before = state.focus.target();
+        let Some(shown) = state.chrome.iter().find(|shown| shown.id == id) else {
+            return;
+        };
+        state.focus.first(id, &shown.surface.tree);
+        self.focus_moved(platform, window, before);
+    }
+
     /// The window that shows `plugin`'s view `view`, and its surface.
     fn shown_view(&mut self, plugin: &str, view: &ViewId) -> Option<(WindowId, &mut SlotView)> {
         self.windows.iter_mut().find_map(|(&window, state)| {

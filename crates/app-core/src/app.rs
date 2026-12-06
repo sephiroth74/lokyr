@@ -67,13 +67,14 @@ pub(crate) mod dividers;
 mod floating;
 mod folders;
 pub(crate) mod frame;
+mod held_views;
 pub(crate) mod images;
 mod inline_images;
 mod input;
 mod installed;
 mod installs;
 mod menus;
-mod notice_card;
+pub(crate) mod notice_card;
 mod notices;
 mod opens;
 mod packages;
@@ -906,6 +907,10 @@ pub struct App<B: Backend> {
     /// The foreground's group of each pane, and its program, at the last
     /// look at its ssh session, likewise.
     ssh_groups: BTreeMap<PaneId, (Option<u32>, String)>,
+    /// Whether a look changed a pane's ssh session since the menus' item
+    /// of the install on a host last settled, which the turn's end settles
+    /// then, as a look may bring no frame.
+    ssh_changed: bool,
     /// The count of the agents that wait, as the Dock's badge shows it.
     badge: usize,
     /// The panes of the latest notifications, a program's or the app's of
@@ -1270,6 +1275,7 @@ impl<B: Backend> App<B> {
             title_look: Some(TITLE_LOOK),
             agent_groups: BTreeMap::new(),
             ssh_groups: BTreeMap::new(),
+            ssh_changed: false,
             badge: 0,
             notified: std::collections::VecDeque::new(),
             notified_last: 0,
@@ -4256,15 +4262,28 @@ impl<B: Backend> App<B> {
                     self.open_quick(platform, window, quick::host_place(&place), folder);
                     self.leave_focus(platform, holding);
                 }
-                Request::ShowQuickWindow { window, place } => {
+                // One that shows takes the focus: of `held`, it leaves it
+                // to the window that the user types into, as one that
+                // opens does.
+                Request::ShowQuickWindow {
+                    window,
+                    place,
+                    held,
+                } => {
                     let shown = self
                         .windows
                         .iter()
                         .find(|(_, state)| state.window == window)
                         .map(|(&shown, _)| shown);
                     if let Some(shown) = shown {
+                        let holding = self.holding(platform, held);
                         let place = place.as_ref().map(quick::host_place);
                         self.show_quick(platform, shown, place);
+                        if let Some((front, _)) = holding
+                            && front != shown
+                        {
+                            self.leave_focus_of(platform, front, vec![shown]);
+                        }
                     }
                 }
                 // A plugin's new session's first window, in that session,
@@ -4337,7 +4356,8 @@ impl<B: Backend> App<B> {
                     id,
                     window,
                     options,
-                } => self.open_panel(platform, (plugin, id), window, options),
+                    held,
+                } => self.open_panel(platform, (plugin, id), window, options, held),
                 Request::ClosePanel { plugin, id } => self.panel_gone(platform, &plugin, &id),
                 Request::CloseAsked(closing, keep) => {
                     if let plugins::Closing::Tab(tab) = closing {
@@ -4518,8 +4538,15 @@ impl<B: Backend> App<B> {
                 Request::Reveal { plugin, view, key } => {
                     self.reveal_node(platform, (&plugin, &view), key);
                 }
-                Request::FocusNode { plugin, view, key } => {
-                    self.focus_node(platform, (&plugin, &view), &key);
+                Request::FocusNode {
+                    plugin,
+                    view,
+                    key,
+                    held,
+                } => {
+                    if !self.hold_node(platform, (&plugin, &view), &key, held) {
+                        self.focus_node(platform, (&plugin, &view), &key);
+                    }
                 }
                 Request::PlaceWindow { window, at } => {
                     self.place_window(platform, window, ScreenPoint { x: at.x, y: at.y });
@@ -4743,21 +4770,25 @@ impl<B: Backend> App<B> {
     /// Gives the keyboard to the panes that waited for it, the plugins'
     /// popups and the panes that a plugin moved it to, as the user paused
     /// and the pane that has it hides no input, each in its window, which
-    /// takes the focus, and its tab; the others wait on, and so do those
+    /// takes the focus, and its tab, and then to the plugins' views that
+    /// waited for it; the others wait on, and so do those
     /// of a window whose keyboard a panel, a sheet, a selection that the
     /// mouse holds or a composition under way holds, or of the window in
-    /// front so held. A session that a plugin switched to or made as the
-    /// user typed shows then, its first window opening.
+    /// front so held, and all of them while no window of the app's has the
+    /// focus, which none of them brings forward. A session that a plugin
+    /// switched to or made as the user typed shows then, its first window
+    /// opening.
     fn give_popups_keyboard(&mut self, platform: &mut dyn Platform) {
         for pane in self.workspace.popups_ready(Instant::now()) {
             let Some(window) = self.window_of(pane) else {
                 continue;
             };
             let front = platform.focused_window();
-            let held = [Some(window), front]
-                .into_iter()
-                .flatten()
-                .any(|window| self.keyboard_taken(window));
+            let held = front.is_none()
+                || [Some(window), front]
+                    .into_iter()
+                    .flatten()
+                    .any(|window| self.keyboard_taken(window));
             if held {
                 self.workspace.wait_for_keyboard(pane);
                 continue;
@@ -4771,6 +4802,7 @@ impl<B: Backend> App<B> {
             self.focus_pane(platform, window, pane);
             platform.request_frame(window);
         }
+        self.give_views_keyboard(platform);
         let taken = platform
             .focused_window()
             .is_some_and(|front| self.keyboard_taken(front));
@@ -4796,12 +4828,13 @@ impl<B: Backend> App<B> {
     /// The window in front and its pane with the keyboard, and the windows
     /// that show, while a command that `plugin` runs may move the keyboard
     /// that the user types into, as the plugin is not one of Lokyr's own;
-    /// none otherwise.
+    /// of no terminals' window in front, the one that the user left, whose
+    /// keyboard stays where the user left it. None otherwise.
     fn held_keyboard(&self, platform: &dyn Platform, plugin: &str) -> Option<HeldKeyboard> {
         if !self.plugins.is_third_party(plugin) {
             return None;
         }
-        let front = platform.focused_window()?;
+        let front = self.user_window(platform)?;
         let shown = self.windows.get(&front)?.window;
         let pane = self.workspace.active_pane(shown)?;
         self.workspace
@@ -4828,21 +4861,36 @@ impl<B: Backend> App<B> {
         self.leave_focus(platform, Some((held.front, held.windows)));
     }
 
-    /// The window in front and the windows that show, before a window that
-    /// leaves the focus to it opens, as `held` says; none otherwise.
+    /// The terminals' window that the user left, while none of them has
+    /// the focus, as the workspace tells, or else the window with the
+    /// focus.
+    fn user_window(&self, platform: &dyn Platform) -> Option<WindowId> {
+        let left = self.workspace.left_window().and_then(|left| {
+            self.windows
+                .iter()
+                .find(|(_, state)| state.window == left)
+                .map(|(&window, _)| window)
+        });
+        left.or_else(|| platform.focused_window())
+    }
+
+    /// The window in front, or the one that the user left, and the windows
+    /// that show, before a window that leaves the focus to it opens, as
+    /// `held` says; none otherwise.
     fn holding(
         &self,
         platform: &dyn Platform,
         held: bool,
     ) -> Option<(WindowId, BTreeSet<WindowId>)> {
-        let front = platform.focused_window().filter(|_| held)?;
+        let front = self.user_window(platform).filter(|_| held)?;
         Some((front, self.windows.keys().copied().collect()))
     }
 
     /// Gives the focus back to the window in front, of `holding`, if
     /// windows opened since that are none of its windows, each of whose
     /// pane with the keyboard waits for the pause, as a plugin opened them
-    /// while the user typed.
+    /// while the user typed. While no window of the app's has the focus,
+    /// the app behind another, none takes it: the app stays behind.
     fn leave_focus(
         &mut self,
         platform: &mut dyn Platform,
@@ -4857,10 +4905,24 @@ impl<B: Backend> App<B> {
             .copied()
             .filter(|window| !windows.contains(window))
             .collect();
-        if opened.is_empty() || !self.windows.contains_key(&front) {
+        self.leave_focus_of(platform, front, opened);
+    }
+
+    /// Gives the focus back to `front`, the user's window, from `shown`,
+    /// the windows that a plugin opened or showed while the user typed,
+    /// each of whose pane with the keyboard waits for the pause; nothing of
+    /// none shown, nor of a `front` that closed. While no window of the
+    /// app's has the focus, none takes it.
+    fn leave_focus_of(
+        &mut self,
+        platform: &mut dyn Platform,
+        front: WindowId,
+        shown: Vec<WindowId>,
+    ) {
+        if shown.is_empty() || !self.windows.contains_key(&front) {
             return;
         }
-        for window in opened {
+        for window in shown {
             let pane = self
                 .windows
                 .get(&window)
@@ -4869,7 +4931,9 @@ impl<B: Backend> App<B> {
                 self.workspace.begin_waiting_for_keyboard(pane);
             }
         }
-        platform.focus_window(front);
+        if platform.focused_window().is_some() {
+            platform.focus_window(front);
+        }
         self.arm_popup_timer(platform);
     }
 
@@ -4956,6 +5020,11 @@ impl<B: Backend> App<B> {
     /// without events costs nothing.
     fn end_turn(&mut self, platform: &mut dyn Platform) {
         self.events(platform);
+        // The install's item, of a look that found a pane's ssh session, or
+        // its end, as no frame may come of it.
+        if std::mem::take(&mut self.ssh_changed) {
+            self.settle_host_item(platform);
+        }
         // The settings tab's page that shows now, for its plugin.
         self.settle_page();
         // The lines and the ends of the packages' jobs, for their plugins.
@@ -6308,7 +6377,8 @@ impl<B: Backend> App<B> {
             }
             // The focus, and a key, start the cursor blinking again, on.
             // A window that loses the focus forgets the keys that the keymap
-            // took, whose releases go elsewhere.
+            // took, whose releases go elsewhere, and the panes that took
+            // the keys that are down, whose repeats it takes no more.
             // A window that takes the focus loses its bell's mark.
             WindowEvent::Focused(focused) => {
                 // Command's release, out of the window, comes to another,
@@ -6336,6 +6406,7 @@ impl<B: Backend> App<B> {
                         state.blink.restart(Instant::now());
                     } else {
                         state.taken.clear();
+                        state.key_panes.clear();
                     }
                     platform.request_frame(window);
                     // Its title takes the lock, or leaves it, and its bell's

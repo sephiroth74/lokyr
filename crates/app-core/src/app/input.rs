@@ -82,6 +82,12 @@ impl<B: Backend> App<B> {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
+        // A key that goes down or up is no pane's any more, wherever its
+        // last press went: one whose release never came, as to a dialog of
+        // the system's, goes down anew.
+        if key.state != KeyState::Repeated {
+            state.key_panes.retain(|&(code, _)| code != key.code);
+        }
         // A window of no pane, as of the settings tab, gives its keys to its
         // views' nodes and to the keymap alone.
         let pane = self.workspace.focused(state.window);
@@ -90,14 +96,19 @@ impl<B: Backend> App<B> {
             // A man page's keys scroll it, and close nothing, but in a mode
             // of the keyboard's, whose keys they are.
             if pane_keys && pane.is_kept() && state.page.is_some() && !held_back {
-                if pressed && let Some(scroll) = page_scroll(key) {
+                if pressed
+                    && let Some(scroll) = page_scroll(key)
+                    && state.pane_takes(key, pane.id())
+                {
                     pane.scroll(scroll);
                     platform.request_frame(window);
                 }
                 return;
             }
             if pane_keys && pane.is_kept() && !held_back {
-                if pressed && closes(key) {
+                // A key that goes down closes it: never one held since
+                // before, whose repeats would close what just ended.
+                if key.state == KeyState::Pressed && closes(key) {
                     let id = pane.id();
                     self.close_pane(platform, window, id);
                 }
@@ -121,9 +132,20 @@ impl<B: Backend> App<B> {
             Taken::Program(keys) => {
                 // A node of a slot's view that has the focus takes them,
                 // and a mode of the keyboard's holds them back.
-                let keys = self.surface_keys(platform, window, keys);
+                let mut keys = self.surface_keys(platform, window, keys);
                 if keys.is_empty() || self.keys_held_back(window) {
                     return;
+                }
+                // The pane takes them, but the repeats of a key whose press
+                // went elsewhere, as one that chose a command in a view or
+                // in a menu and is held still.
+                if let Some(state) = self.windows.get_mut(&window)
+                    && let Some(taker) = self.workspace.focused(state.window).map(Pane::id)
+                {
+                    keys.retain(|key| state.pane_takes(key, taker));
+                    if keys.is_empty() {
+                        return;
+                    }
                 }
                 if pressed {
                     self.close_typing_panels(platform, window);

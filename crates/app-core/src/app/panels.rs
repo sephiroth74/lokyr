@@ -22,7 +22,7 @@ use lokyr_ui_core::layout::Frame;
 use lokyr_ui_core::panel::{self, Anchor, Corner, Dismiss, MenuEntry, Options, Role};
 
 use super::App;
-use super::chrome::{PanelPlace, SlotView, ui_event};
+use super::chrome::{PanelPlace, SlotView, Waits, ui_event};
 use super::input::shown_number;
 use super::surfaces;
 use crate::drawing::Backend;
@@ -48,9 +48,12 @@ impl<B: Backend> App<B> {
             .workspace
             .focused(state.window)
             .map(workspace::Pane::id);
+        // A panel that waits for the keyboard holds none back until the
+        // user's pause.
         state
             .chrome
             .iter()
+            .filter(|view| view.waits.is_none())
             .filter_map(|view| view.placed.as_ref())
             .any(|placed| {
                 let anchor = &placed.options.anchor;
@@ -93,13 +96,16 @@ impl<B: Backend> App<B> {
     /// `shown`, of `options`, over the panels open before it, its anchor
     /// taken anew at each layout, the pointer's place as it opens kept;
     /// the plugins' host renders it. A window that shows none closes it at
-    /// once, as its plugin hears.
+    /// once, as its plugin hears. Of `held`, while the window's pane has
+    /// the keyboard, what the panel takes of it waits for the user's
+    /// pause: the focus as it opens, and the keys that it holds back.
     pub(super) fn open_panel(
         &mut self,
         platform: &mut dyn Platform,
         (plugin, id): (String, PanelId),
         shown: workspace::WindowId,
         options: PanelOptions,
+        held: bool,
     ) {
         let found = self
             .windows
@@ -131,13 +137,26 @@ impl<B: Backend> App<B> {
                 },
             },
         );
-        state.chrome.push(SlotView::panel(
+        let waits = if !held || !state.pane_has_focus() {
+            None
+        } else if options.role.takes_focus() {
+            Some(Waits::First)
+        } else {
+            options.takes_keys.then_some(Waits::Keys)
+        };
+        let mut panel = SlotView::panel(
             (view, access),
             (plugin, id),
             scale as f32,
             PanelPlace { options, pointer },
-        ));
+        );
+        panel.waits = waits;
+        let waiting = panel.waits.is_some();
+        state.chrome.push(panel);
         platform.request_frame(window);
+        if waiting {
+            self.view_waits(platform);
+        }
     }
 
     /// `plugin`'s panel `id` closed as its plugin asked, which the plugins'

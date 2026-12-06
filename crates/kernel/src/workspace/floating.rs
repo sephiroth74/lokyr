@@ -122,10 +122,11 @@ impl Workspace {
     /// [`Workspace::open_popup`] floats one, but for the keyboard: while the
     /// pane with the tab's keyboard hides its input, or within
     /// [`POPUP_PAUSE`](super::POPUP_PAUSE) of the user's last key at `now`, typed since the
-    /// user last ran a command ([`Workspace::commanded`]), the popup shows
-    /// of no keyboard, which it takes as the user clicks it, or at the
-    /// next pause, as [`Workspace::popups_ready`] finds it; never as a
-    /// plugin asks for it.
+    /// user last ran a command ([`Workspace::commanded`]), or while the
+    /// user is away from the tab's window, which had the focus last, the
+    /// popup shows of no keyboard, which it takes as the user clicks it,
+    /// or at the next pause, as [`Workspace::popups_ready`] finds it; never
+    /// as a plugin asks for it.
     pub fn open_plugin_popup(
         &mut self,
         tab: TabId,

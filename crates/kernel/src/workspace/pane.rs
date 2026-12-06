@@ -253,6 +253,9 @@ pub struct Pane {
     /// goes, whatever of it that output still holds, as a program stopped
     /// before it told its end, as a build's Ctrl-C, leaves its last.
     program_gone: bool,
+    /// The title that the app gave its header, in place of its program's
+    /// and of its places.
+    own_title: Option<String>,
     /// The title that its header showed as the workspace last looked, of
     /// [`Pane::header_title`], and its label, of [`Pane::label`], whose
     /// change tells `pane-changed`.
@@ -450,6 +453,7 @@ impl Pane {
             program_title: None,
             program_left: false,
             program_gone: false,
+            own_title: None,
             header: None,
             label: lokyr_plugin_sdk::host::PaneLabel::default(),
             selection_touched: AtomicBool::new(false),
@@ -1471,10 +1475,21 @@ impl Pane {
         self.opener.as_deref()
     }
 
-    /// Its title as its header shows it: its program's; or, of `places`,
-    /// its folder and the program in its foreground, as a tab without a
-    /// title shows them; none without either.
+    /// Gives its header `title`, a text of the app's own, in place of its
+    /// program's title and of its places: a pane of the app's that asks
+    /// its user something tells what it is by nothing that the program in
+    /// it, or the folder that it runs in, names.
+    pub fn set_own_title(&mut self, title: &str) {
+        self.own_title = Some(title.to_owned());
+    }
+
+    /// Its title as its header shows it: the one that the app gave it; or
+    /// its program's; or, of `places`, its folder and the program in its
+    /// foreground, as a tab without a title shows them; none without any.
     pub fn header_title(&self, places: bool) -> Option<String> {
+        if let Some(own) = &self.own_title {
+            return Some(own.clone());
+        }
         if !self.title.is_empty() {
             return Some(self.title.clone());
         }
@@ -1953,7 +1968,10 @@ const SHELLS: [&str; 19] = [
 /// Whether `program` starts through `login`, whose own status tells
 /// nothing, as the login shell does, a command too.
 fn through_login(program: &Program) -> bool {
-    matches!(program, Program::LoginShell | Program::LoginCommand { .. })
+    matches!(
+        program,
+        Program::LoginShell | Program::LoginCommand { .. } | Program::LoginProgram { .. }
+    )
 }
 
 /// The status of a program that ended: its own, which `exit` gives; or, for
@@ -2092,6 +2110,10 @@ mod tests {
         assert!(through_login(&Program::LoginShell));
         assert!(through_login(&Program::LoginCommand {
             command: "exec man -- ls".into()
+        }));
+        assert!(through_login(&Program::LoginProgram {
+            program: "/bin/echo".into(),
+            args: vec!["it".into()],
         }));
         assert!(!through_login(&Program::command("/bin/sh", ["-c", "true"])));
     }

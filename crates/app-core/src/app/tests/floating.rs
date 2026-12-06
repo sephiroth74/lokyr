@@ -179,6 +179,14 @@ pub(super) fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
     args
 }
 
+/// The text of the row numbered `row` of `pane`'s screen, empty of a row
+/// that shows none.
+pub(super) fn pane_row(app: &App, pane: PaneId, row: i64) -> String {
+    let pane = app.workspace.pane(pane).unwrap();
+    pane.line_text(row, 0)
+        .map_or_else(String::new, |(text, _)| text.trim_end().to_owned())
+}
+
 /// The text of the rows of `pane`'s screen that show some.
 pub(super) fn pane_rows(app: &App, pane: PaneId) -> Vec<String> {
     let pane = app.workspace.pane(pane).unwrap();

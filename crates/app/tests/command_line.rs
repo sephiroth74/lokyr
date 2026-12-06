@@ -32,11 +32,34 @@ fn lokyr_of(config_home: &Path, args: &[&str], variables: &[(&str, &str)]) -> Ou
     lokyr_typed(config_home, args, variables, None)
 }
 
+/// The size of the terminal that [`lokyr_typed`] gives the app that reads
+/// keys, its columns and its rows: one that shows whole all that the asked
+/// install tells in these tests, its longest command too.
+const ROOMY: (u16, u16) = (200, 60);
+
 /// Runs the app as [`lokyr_of`] does: of the `keys` that its input holds,
-/// then its end, in the folder `config_home`; or of the test's own input
-/// and folder for none. Its texts are English's, of a locale that names no
-/// language, unless `variables` name one.
+/// then its end, in the folder `config_home`, in a terminal of [`ROOMY`],
+/// as [`lokyr_sized`] does; or of the test's own input and folder, and of
+/// no terminal, for none. Its texts are English's, of a locale that names
+/// no language, unless `variables` name one.
 fn lokyr_typed(
+    config_home: &Path,
+    args: &[&str],
+    variables: &[(&str, &str)],
+    keys: Option<&[u8]>,
+) -> Output {
+    match keys {
+        Some(keys) => lokyr_sized(config_home, args, variables, keys, ROOMY),
+        None => lokyr_piped(config_home, args, variables, None),
+    }
+}
+
+/// Runs the app with `args`, its config in `config_home`, of the
+/// environment's `variables` too, for [`DEADLINE`] at most, of no terminal:
+/// its output and its errors are pipes, and its input the `keys`, then its
+/// end, in the folder `config_home`, or the test's own input and folder for
+/// none.
+fn lokyr_piped(
     config_home: &Path,
     args: &[&str],
     variables: &[(&str, &str)],
@@ -76,6 +99,74 @@ fn lokyr_typed(
         status,
         stdout: stdout.join().unwrap(),
         stderr: stderr.join().unwrap(),
+    }
+}
+
+/// Runs the app as [`lokyr_piped`] does, in the folder `config_home`, in a
+/// terminal of `size`, its columns and its rows: its output is what the
+/// terminal took, each line's end as the app wrote it; its input is the
+/// `keys`, then its end, as a file gives them, so that the app reads them
+/// as they are; and its errors are apart.
+fn lokyr_sized(
+    config_home: &Path,
+    args: &[&str],
+    variables: &[(&str, &str)],
+    keys: &[u8],
+    size: (u16, u16),
+) -> Output {
+    use std::os::unix::process::ExitStatusExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use lokyr_pty::{Options, Program, Size, spawn};
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let files = std::env::temp_dir().join(format!(
+        "lokyr-command-line-typed-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&files);
+    fs::create_dir_all(&files).unwrap();
+    let (typed, errors) = (files.join("keys"), files.join("errors"));
+    fs::write(&typed, keys).unwrap();
+    // A shell gives the app its input and takes its errors, then tells how
+    // it ended between two marks that no text of the app's holds.
+    let mut words = vec![
+        "-c",
+        "keys=$0; errors=$1; shift; \"$@\" < \"$keys\" 2> \"$errors\"; printf '\\036%s\\037' \"$?\"",
+        typed.to_str().unwrap(),
+        errors.to_str().unwrap(),
+        env!("CARGO_BIN_EXE_lokyr"),
+    ];
+    words.extend_from_slice(args);
+    let mut options = Options::new(Program::command("/bin/sh", words), "xterm-256color");
+    options.working_directory = Some(config_home.to_owned());
+    options.size = Size {
+        cols: size.0,
+        rows: size.1,
+        width: 0,
+        height: 0,
+    };
+    options.env = vec![
+        ("XDG_CONFIG_HOME".into(), config_home.into()),
+        ("LC_ALL".into(), "C".into()),
+    ];
+    options.env.extend(
+        variables
+            .iter()
+            .map(|&(name, value)| (name.into(), value.into())),
+    );
+    let mut pty = spawn(&options).unwrap();
+    let mut screen = Screen::new(pty.reader().unwrap());
+    let told = screen.until("\u{1f}").replace("\r\n", "\n");
+    let (stdout, end) = told.split_once('\u{1e}').unwrap();
+    let code: i32 = end.trim_end_matches('\u{1f}').parse().unwrap();
+    let _ = ended(&mut pty);
+    let stderr = fs::read(&errors).unwrap();
+    fs::remove_dir_all(&files).unwrap();
+    Output {
+        status: std::process::ExitStatus::from_raw(code << 8),
+        stdout: stdout.as_bytes().to_vec(),
+        stderr,
     }
 }
 
@@ -241,24 +332,63 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     // config alone, of no file of the machine's. Its user is told so, on
     // the error output, with the menu's item that installs the entry, once:
     // the state's folder remembers that the host was told of.
+    // Its key names what ssh reaches it through, the command by a digest,
+    // never as it is.
     let reached = home.join("reached");
     let proxy = format!("ProxyCommand=touch {}", reached.display());
     let session = ["-F", "/dev/null", "-o", &proxy, "me@build-3"];
     let hosts = data.join("state/ssh-hosts");
+    let (told_term, told) = told_of("xterm-lokyr", &session, &[]);
+    assert_eq!(told_term, "xterm-256color\n");
+    let key = told
+        .strip_prefix("lokyr: ")
+        .and_then(|told| told.split_once(" lacks "))
+        .map(|(key, _)| key.to_owned())
+        .unwrap();
+    let digest = key.strip_prefix("me@build-3:22 ProxyCommand=#").unwrap();
+    assert!(
+        digest.len() == 16 && digest.chars().all(|c| c.is_ascii_hexdigit()),
+        "{key}"
+    );
     assert_eq!(
-        told_of("xterm-lokyr", &session, &[]),
-        (
-            "xterm-256color\n".to_owned(),
-            "lokyr: me@build-3:22 lacks Lokyr's terminfo entry, so this session's TERM is \
+        told,
+        format!(
+            "lokyr: {key} lacks Lokyr's terminfo entry, so this session's TERM is \
              xterm-256color. To install it, choose Shell › Install Lokyr Integration on Host… \
              while the session is open. This is told once for each host.\n"
-                .to_owned()
         )
     );
-    assert_eq!(fs::read_to_string(&hosts).unwrap(), "told me@build-3:22\n");
+    assert!(!told.contains("touch"), "{told}");
+    assert_eq!(fs::read_to_string(&hosts).unwrap(), format!("told {key}\n"));
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
     assert_eq!(term("lokyr", &session), "xterm-256color\n");
-    assert_eq!(fs::read_to_string(&hosts).unwrap(), "told me@build-3:22\n");
+    assert_eq!(fs::read_to_string(&hosts).unwrap(), format!("told {key}\n"));
+    assert!(!reached.exists());
+    // A remote command that asks for a terminal, where the host's
+    // programs read the TERM, is a session as any other; one that asks
+    // for none keeps the shell's own, of no host asked.
+    let of_terminal = |asking: &[&'static str]| {
+        let mut line = asking.to_vec();
+        line.extend_from_slice(&session);
+        line.extend_from_slice(&["vim", "notes"]);
+        line
+    };
+    let asking: [&[&str]; 3] = [&["-t"], &["-tt"], &["-o", "RequestTTY=force"]];
+    for asking in asking {
+        assert_eq!(
+            term("xterm-lokyr", &of_terminal(asking)),
+            "xterm-256color\n",
+            "{asking:?}"
+        );
+    }
+    let asking: [&[&str]; 3] = [&[], &["-t", "-T"], &["-o", "RequestTTY=no"]];
+    for asking in asking {
+        assert_eq!(
+            term("xterm-lokyr", &of_terminal(asking)),
+            "xterm-lokyr\n",
+            "{asking:?}"
+        );
+    }
     assert!(!reached.exists());
     // In the language of the locale: the first that is set of `LC_ALL`,
     // `LC_MESSAGES` and `LANG`, where Lokyr has it, and English otherwise;
@@ -271,13 +401,14 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
              detto una volta per ogni host.\n"
         )
     };
-    let english = |host: &str| {
+    let lacking = |key: &str| {
         format!(
-            "lokyr: {host}:22 lacks Lokyr's terminfo entry, so this session's TERM is \
+            "lokyr: {key} lacks Lokyr's terminfo entry, so this session's TERM is \
              xterm-256color. To install it, choose Shell › Install Lokyr Integration on Host… \
              while the session is open. This is told once for each host.\n"
         )
     };
+    let english = |host: &str| lacking(&format!("{host}:22"));
     type Locale<'a> = &'a [(&'a str, &'a str)];
     let locales: [(&str, Locale, bool); 7] = [
         ("me@it-1", &[("LC_ALL", "it_IT.UTF-8"), ("LANG", "C")], true),
@@ -312,6 +443,37 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
             false,
         ),
     ];
+    // Two hosts of one address behind two jumps are two hosts, each told
+    // of; the one that ssh reaches by itself, a third.
+    for (jump, host) in [
+        (&["-J", "jump-a"][..], "me@10.0.0.5:22 ProxyJump=jump-a"),
+        (
+            &["-J", "me@jump-b:2200"],
+            "me@10.0.0.5:22 ProxyJump=me@jump-b:2200",
+        ),
+        (&[], "me@10.0.0.5:22"),
+        (
+            &["-o", "HostKeyAlias=web-1"],
+            "me@10.0.0.5:22 HostKeyAlias=web-1",
+        ),
+    ] {
+        let mut line = jump.to_vec();
+        line.extend_from_slice(&["-F", "/dev/null", "me@10.0.0.5"]);
+        let (_, told) = told_of("xterm-lokyr", &line, &[("LC_ALL", "C")]);
+        assert_eq!(told, lacking(host), "{jump:?}");
+        assert_eq!(term("xterm-lokyr", &line), "xterm-256color\n");
+    }
+    // The first session to a host is told of, a remote command's of a
+    // terminal too.
+    let (term_told, told) = told_of(
+        "xterm-lokyr",
+        &["-t", "-F", "/dev/null", "me@build-9", "tmux", "attach"],
+        &[("LC_ALL", "C")],
+    );
+    assert_eq!(
+        (term_told.as_str(), told),
+        ("xterm-256color\n", english("me@build-9"))
+    );
     for (host, locale, in_italian) in locales {
         let (_, told) = told_of("xterm-lokyr", &["-F", "/dev/null", host], locale);
         let expected = if in_italian {
@@ -331,28 +493,49 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     fs::remove_file(&file).unwrap();
     // A host that holds the entry, as the state's folder remembers: the
     // shell's own, of no connection either.
-    fs::write(&hosts, "installed 1 me@build-3:22\n").unwrap();
+    fs::write(&hosts, format!("installed 1 {key}\n")).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
     assert_eq!(term("lokyr", &session), "lokyr\n");
+    assert_eq!(term("xterm-lokyr", &of_terminal(&["-t"])), "xterm-lokyr\n");
     assert!(!reached.exists());
     // One that could not take it: the TERM that every host knows.
-    fs::write(&hosts, "failed me@build-3:22\n").unwrap();
+    fs::write(&hosts, format!("failed {key}\n")).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
     // A host that the config leaves out, though it holds the entry: the
     // TERM that every host knows. With the integration off, the shell's
     // own.
-    fs::write(&hosts, "installed 1 me@build-3:22\n").unwrap();
+    fs::write(&hosts, format!("installed 1 {key}\n")).unwrap();
     let ignored = "[terminal]\nssh-hosts-ignored = [\"build*\"]\n";
     fs::write(&file, ignored).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    for asking in [&["-t"][..], &["-tt"], &["-o", "RequestTTY=force"]] {
+        assert_eq!(
+            term("xterm-lokyr", &of_terminal(asking)),
+            "xterm-256color\n",
+            "{asking:?}"
+        );
+    }
+    assert_eq!(term("xterm-lokyr", &of_terminal(&[])), "xterm-lokyr\n");
     fs::write(&file, format!("{ignored}ssh-integration = false\n")).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-lokyr\n");
+    assert_eq!(term("xterm-lokyr", &of_terminal(&["-t"])), "xterm-lokyr\n");
     assert!(!reached.exists());
     // ssh's arguments come after `--`.
     let failed = lokyr(&home, &["+ssh-term", "build"]);
     assert_eq!(failed.status.code(), Some(1));
     assert!(text(&failed.stderr).starts_with("Usage: lokyr"));
     fs::remove_dir_all(home).unwrap();
+}
+
+/// What a host's key holds of its proxy command, `command`: its digest, of
+/// FNV-1a of 64 bits, the same in every build.
+fn proxied(command: &str) -> String {
+    let digest = command
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    format!(" ProxyCommand=#{digest:016x}")
 }
 
 /// Writes at `path` a script of `sh` that runs `body`, once the system
@@ -385,23 +568,34 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
         lokyr_of(&home, &args, &[("LOKYR_DATA_HOME", data.to_str().unwrap())])
     };
     // A connection that fails, as its proxy command does: the host told
-    // first, by its user, its name and its port, then that ssh did not
-    // connect, of ssh's own code, and nothing remembered.
+    // first, by its user, its name, its port and the digest of that
+    // command, then that ssh did not connect, of ssh's own code, and
+    // nothing remembered.
+    let build = format!("me@build-3:22{}", proxied("false"));
+    assert_eq!(build, "me@build-3:22 ProxyCommand=#b5fae2c14238b978");
     let unreached = install(&["-F", "/dev/null", "-o", "ProxyCommand=false", "me@build-3"]);
     assert_eq!(unreached.status.code(), Some(255));
     assert_eq!(
         text(&unreached.stdout),
-        "Installing Lokyr's terminfo entry on me@build-3:22\n"
+        format!("Installing Lokyr's terminfo entry on {build}\n")
     );
     assert!(
-        text(&unreached.stderr).ends_with("Not installed: ssh did not connect to me@build-3:22.\n"),
+        text(&unreached.stderr)
+            .ends_with(&format!("Not installed: ssh did not connect to {build}.\n")),
         "{}",
         text(&unreached.stderr)
     );
     assert!(!data.join("state").exists());
-    // An ssh of a remote command, or of no host, is no session to install
-    // for: told, of a code of its own, and no ssh run.
-    for ssh in [&["me@build-3", "ls"][..], &["-p", "22"], &[]] {
+    // An ssh of a remote command, of no host, or of an option that lacks
+    // its argument, is no session to install for: told, of a code of its
+    // own, and no ssh run.
+    for ssh in [
+        &["me@build-3", "ls"][..],
+        &["-p", "22"],
+        &[],
+        &["me@build-3", "-E"],
+        &["-v", "me@build-3", "-o"],
+    ] {
         let refused = install(ssh);
         assert_eq!(refused.status.code(), Some(2), "{ssh:?}");
         assert!(text(&refused.stdout).is_empty(), "{ssh:?}");
@@ -416,15 +610,17 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     let (hosts, reached) = (data.join("state/ssh-hosts"), home.join("reached"));
     fs::create_dir_all(data.join("state")).unwrap();
     let number = lokyr_kernel::ssh::INTEGRATION;
-    fs::write(&hosts, format!("installed {number} me@build-3:22\n")).unwrap();
-    let proxy = format!("ProxyCommand=touch {}", reached.display());
+    let touch = format!("touch {}", reached.display());
+    let touched = format!("me@build-3:22{}", proxied(&touch));
+    fs::write(&hosts, format!("installed {number} {touched}\n")).unwrap();
+    let proxy = format!("ProxyCommand={touch}");
     let known = install(&["-F", "/dev/null", "-o", &proxy, "me@build-3"]);
     assert_eq!(known.status.code(), Some(0), "{}", text(&known.stderr));
     assert_eq!(
         text(&known.stdout),
         format!(
-            "Installing Lokyr's terminfo entry on me@build-3:22\nNothing to do: Lokyr remembers \
-             that me@build-3:22 holds the entry.\nTo install it again, remove the host's line \
+            "Installing Lokyr's terminfo entry on {touched}\nNothing to do: Lokyr remembers \
+             that {touched} holds the entry.\nTo install it again, remove the host's line \
              from {}\n",
             hosts.display()
         )
@@ -432,7 +628,7 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert!(!reached.exists());
     // An older integration there: the install connects, and the file keeps
     // its line of a connection that fails.
-    let older = format!("installed {} me@build-3:22\n", number - 1);
+    let older = format!("installed {} {build}\n", number - 1);
     fs::write(&hosts, &older).unwrap();
     let again = install(&["-F", "/dev/null", "-o", "ProxyCommand=false", "me@build-3"]);
     assert_eq!(again.status.code(), Some(255));
@@ -463,9 +659,12 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(by_name.status.code(), Some(255));
     assert_eq!(
         text(&by_name.stdout),
-        "Installing Lokyr's terminfo entry on me@other:22\n"
+        format!(
+            "Installing Lokyr's terminfo entry on me@other:22{}\n",
+            proxied("false")
+        )
     );
-    assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-T\n");
+    assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-o\n");
     // The install's end, of an ssh of the test's that prints the session's
     // config as the system's does and ends its install of the code that a
     // file holds: told, of its status, and remembered of what the host
@@ -524,7 +723,7 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
         assert_eq!(
             lokyr_kernel::ssh::hosts(&hosts),
             [
-                (Kept::Installed(number - 1), "me@build-3:22".to_owned()),
+                (Kept::Installed(number - 1), build.clone()),
                 (Kept::Installed(number), "me@new:22".to_owned()),
                 (Kept::Installed(number), "me@there:22".to_owned()),
                 (Kept::Failed, "me@old:22".to_owned()),
@@ -532,7 +731,8 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
         );
     }
     // A host whose name holds control characters, as an ssh of the test's
-    // prints it: shown without them, so that a name draws nothing.
+    // prints it: shown of their escapes, so that a name draws nothing but
+    // itself.
     let odd = home.join("odd-ssh");
     script(
         &odd,
@@ -546,11 +746,11 @@ fn the_install_on_a_host_tells_the_host_and_its_end_and_remembers_none_that_it_d
     assert_eq!(shown.status.code(), Some(255));
     assert_eq!(
         text(&shown.stdout),
-        "Installing Lokyr's terminfo entry on me@a[31mb:22\n"
+        "Installing Lokyr's terminfo entry on me@a\\u{1b}[31mb:22\n"
     );
     assert_eq!(
         text(&shown.stderr),
-        "Not installed: ssh did not connect to me@a[31mb:22.\n"
+        "Not installed: ssh did not connect to me@a\\u{1b}[31mb:22.\n"
     );
     // One that prints no config is no ssh to install with.
     let none = lokyr(
@@ -573,11 +773,17 @@ fn asked_in(command: &str, folder: &str) -> String {
     format!(
         "Install Lokyr's integration on the host of this ssh session?\n\n  {command}\n  in \
          {folder}\n\nIt puts Lokyr's terminfo entry there, so that the programs on the host \
-         know what the terminal does. Lokyr runs this ssh again, with the session's own \
-         arguments: once for the host's name, then to connect and install. ssh may ask what it \
+         know what the terminal does. Lokyr runs this command: once for the host's name, then \
+         to connect and install, with no terminal and nothing forwarded. ssh may ask what it \
          asks at a login.\n\nNothing runs until you press Return. Esc cancels.\n"
     )
 }
+
+/// What the asked install tells after a connection that failed.
+const FROM_SHELL: &str = "If this session's ssh connects from its own shell, run lokyr \
+                          +ssh-install -- there, with the arguments that you give ssh: it \
+                          connects with that shell's environment, such as an agent that the \
+                          shell's startup files set.\n";
 
 /// What the asked install tells after one that left the entry on its host.
 const NEXT: &str = "\nThe next sessions to this host get TERM=xterm-lokyr. In a session that is \
@@ -626,15 +832,21 @@ fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
         assert_eq!(asked.status.code(), Some(255), "{keys:?}");
         assert_eq!(
             text(&asked.stdout),
-            format!("{shown}Installing Lokyr's terminfo entry on me@other:22\n"),
+            format!(
+                "{shown}Installing Lokyr's terminfo entry on me@other:22{}\n",
+                proxied("false")
+            ),
             "{keys:?}"
         );
         assert!(
-            text(&asked.stderr).ends_with("Not installed: ssh did not connect to me@other:22.\n"),
+            text(&asked.stderr).ends_with(&format!(
+                "Not installed: ssh did not connect to me@other:22{}.\n{FROM_SHELL}",
+                proxied("false")
+            )),
             "{}",
             text(&asked.stderr)
         );
-        assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-T\n", "{keys:?}");
+        assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-o\n", "{keys:?}");
         fs::remove_file(&ran).unwrap();
     }
     // A word that is more than a path's, a host's or an option's shows in
@@ -651,6 +863,28 @@ fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
         text(&left.stdout),
         asked(
             &format!("{named} -F /dev/null -o \"ProxyCommand=sh -c 'exit 1'\" \"a\\u{{1b}}[2Jb\""),
+            &home
+        )
+    );
+    assert!(!ran.exists());
+    // The session's options that ask for a terminal or forward the agent
+    // or the display are none of the install's, which shows what it runs.
+    let forwarding = [
+        "-ttAv",
+        "-F",
+        "/dev/null",
+        "-X",
+        "-o",
+        "ProxyCommand=false",
+        "-Yp",
+        "22",
+        "me@other",
+    ];
+    let left = install(&forwarding, b"\x1b");
+    assert_eq!(
+        text(&left.stdout),
+        asked(
+            &format!("{named} -v -F /dev/null -o ProxyCommand=false -p 22 me@other"),
             &home
         )
     );
@@ -749,6 +983,273 @@ fn the_asked_install_shows_its_command_and_runs_nothing_before_return() {
     fs::remove_dir_all(home).unwrap();
 }
 
+/// What the asked install tells of a command that its terminal, of
+/// `columns` and `rows`, does not show whole.
+fn no_room(columns: u16, rows: u16) -> String {
+    format!(
+        "The command does not fit in a window of {columns} columns and {rows} rows, so it cannot \
+         show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install -- \
+         with the arguments that you give ssh installs the entry.\n"
+    )
+}
+
+/// The rows that the lines of `text` of letters of a cell each take in a
+/// terminal of `columns`, each line wrapped as it fills them, the row
+/// after its last line's end among them.
+fn plain_rows(text: &str, columns: u16) -> u16 {
+    let rows = text
+        .split('\n')
+        .filter(|line| line.is_ascii())
+        .map(|line| line.len().div_ceil(columns.into()).max(1))
+        .sum::<usize>();
+    u16::try_from(rows).unwrap()
+}
+
+#[test]
+fn the_asked_install_asks_of_what_its_terminal_shows_whole_and_tells_what_it_does_not() {
+    let home = fs::canonicalize(directory("ssh-ask-fit")).unwrap();
+    let data = home.join("data");
+    let variables = [("LOKYR_DATA_HOME", data.to_str().unwrap())];
+    // An ssh of the test's, which tells each run of it.
+    let (named, ran) = (home.join("ssh"), home.join("ran"));
+    script(
+        &named,
+        &format!("echo \"$1\" >> '{}'\nexec ssh \"$@\"\n", ran.display()),
+    );
+    let named = named.to_str().unwrap();
+    let install = |folder: &Path, host: &str, keys: &[u8], size: (u16, u16)| {
+        let args = [
+            "+ssh-install",
+            "--ask",
+            "--ssh",
+            named,
+            "--",
+            "-F",
+            "/dev/null",
+            host,
+        ];
+        lokyr_sized(folder, &args, &variables, keys, size)
+    };
+    // What is asked of shows whole, and nothing runs of an Escape; what is
+    // told in its place is told alone, nothing shown nor run, of a Return
+    // too.
+    let asks = |asked: &Output, shown: &str| {
+        assert_eq!(asked.status.code(), Some(0));
+        assert_eq!(text(&asked.stdout), shown);
+        assert_eq!(text(&asked.stderr), "");
+        assert!(!ran.exists());
+    };
+    let tells = |told: &Output, why: &str| {
+        assert_eq!(told.status.code(), Some(2));
+        assert_eq!(text(&told.stdout), "");
+        assert_eq!(text(&told.stderr), why);
+        assert!(!ran.exists());
+    };
+    // A host's name that ends the command's line at a row's last cell, in
+    // a terminal of as many rows as the question takes, the one that the
+    // cursor is left on among them: asked.
+    const COLUMNS: u16 = 60;
+    let columns = usize::from(COLUMNS);
+    let before = "  ".len() + named.len() + " -F /dev/null ".len();
+    let host = "h".repeat(2 * columns - before % columns);
+    let shown = asked(&format!("{named} -F /dev/null {host}"), &home);
+    assert_eq!(shown.split('\n').nth(2).unwrap().len() % columns, 0);
+    let rows = plain_rows(&shown, COLUMNS);
+    asks(&install(&home, &host, b"\x1b", (COLUMNS, rows)), &shown);
+    // A row less, and the question's first line would leave the view: told
+    // before any key is read. A column less, and the command's line takes a
+    // row more.
+    let row_less = install(&home, &host, b"\r", (COLUMNS, rows - 1));
+    tells(&row_less, &no_room(COLUMNS, rows - 1));
+    let column_less = install(&home, &host, b"\r", (COLUMNS - 1, rows));
+    tells(&column_less, &no_room(COLUMNS - 1, rows));
+    // A letter more in the host's name takes a row more: told in that
+    // terminal, and asked in one of a row more.
+    let longer = format!("{host}h");
+    tells(
+        &install(&home, &longer, b"\r", (COLUMNS, rows)),
+        &no_room(COLUMNS, rows),
+    );
+    let shown = asked(&format!("{named} -F /dev/null {longer}"), &home);
+    asks(
+        &install(&home, &longer, b"\x1b", (COLUMNS, rows + 1)),
+        &shown,
+    );
+    // Characters of two cells each, from a row's start, in a terminal of an
+    // odd number of columns: each row holds ten and loses a cell, so that
+    // 220 of them take 22 rows, the quote that ends the word after the
+    // last, where their cells alone would fill 21.
+    const ODD: u16 = 21;
+    let odd = usize::from(ODD);
+    let before = "  ".len() + named.len() + " -F /dev/null \"".len();
+    let pad = "h".repeat(odd - before % odd);
+    let wide = format!("{pad}{}", "\u{6f22}".repeat(220));
+    let shown = asked(&format!("{named} -F /dev/null \"{wide}\""), &home);
+    let rows = plain_rows(&shown, ODD) + u16::try_from((before + pad.len()) / odd).unwrap() + 22;
+    asks(&install(&home, &wide, b"\x1b", (ODD, rows)), &shown);
+    tells(
+        &install(&home, &wide, b"\r", (ODD, rows - 1)),
+        &no_room(ODD, rows - 1),
+    );
+    // A long folder's line wraps as the command's does, and counts as it.
+    let deep = home.join("d".repeat(200));
+    fs::create_dir(&deep).unwrap();
+    let shown = asked(&format!("{named} -F /dev/null me@other"), &deep);
+    let rows = plain_rows(&shown, COLUMNS);
+    asks(
+        &install(&deep, "me@other", b"\x1b", (COLUMNS, rows)),
+        &shown,
+    );
+    tells(
+        &install(&deep, "me@other", b"\r", (COLUMNS, rows - 1)),
+        &no_room(COLUMNS, rows - 1),
+    );
+    // The cells are the terminal's own, by its config: of letters that
+    // take two cells there, sixty from a row's start fill two rows and
+    // leave the quote that ends the word a third, where a cell each would
+    // leave it the second.
+    fs::create_dir_all(home.join("lokyr")).unwrap();
+    fs::write(
+        home.join("lokyr/config.toml"),
+        "[terminal]\nambiguous-width = 2\n",
+    )
+    .unwrap();
+    let before = "  ".len() + named.len() + " -F /dev/null \"".len();
+    let pad = "h".repeat(columns - before % columns);
+    let ambiguous = format!("{pad}{}", "\u{e0}".repeat(columns));
+    let shown = asked(&format!("{named} -F /dev/null \"{ambiguous}\""), &home);
+    let rows =
+        plain_rows(&shown, COLUMNS) + u16::try_from((before + pad.len()) / columns).unwrap() + 3;
+    asks(
+        &install(&home, &ambiguous, b"\x1b", (COLUMNS, rows)),
+        &shown,
+    );
+    tells(
+        &install(&home, &ambiguous, b"\r", (COLUMNS, rows - 1)),
+        &no_room(COLUMNS, rows - 1),
+    );
+    fs::remove_file(home.join("lokyr/config.toml")).unwrap();
+    // A character that prints and shows blank, as an escape, which the
+    // rows count as it shows.
+    let blank = install(&home, "a\u{2800}b\u{3164}c", b"\x1b", ROOMY);
+    asks(
+        &blank,
+        &asked(
+            &format!("{named} -F /dev/null \"a\\u{{2800}}b\\u{{3164}}c\""),
+            &home,
+        ),
+    );
+    // An output that is no terminal, and a terminal that tells no size, of
+    // no columns or of no rows: told, as nobody reads the question there.
+    const NO_TERMINAL: &str = "lokyr: +ssh-install --ask asks in a terminal, and its output is \
+                               none, or one that tells no size: nothing ran\n";
+    let args = ["+ssh-install", "--ask", "--ssh", named, "--", "me@other"];
+    tells(
+        &lokyr_piped(&home, &args, &variables, Some(b"\r")),
+        NO_TERMINAL,
+    );
+    for size in [(0, 0), (0, 24), (80, 0)] {
+        tells(&install(&home, "me@other", b"\r", size), NO_TERMINAL);
+    }
+    assert!(!data.join("state").exists());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn the_asked_install_shows_again_in_a_terminal_of_another_size_before_a_return_confirms() {
+    use lokyr_pty::{Exit, Options, Program, Size, spawn};
+    let home = fs::canonicalize(directory("ssh-ask-resized")).unwrap();
+    let data = home.join("data");
+    // An ssh of the test's that prints the session's config as the system's
+    // does, tells each run, and ends its install of 0.
+    let (ending, ran) = (home.join("ending-ssh"), home.join("ran"));
+    script(
+        &ending,
+        &format!(
+            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\nexit 0\n",
+            ran.display()
+        ),
+    );
+    let args = [
+        "+ssh-install",
+        "--ask",
+        "--ssh",
+        ending.to_str().unwrap(),
+        "--",
+        "-F",
+        "/dev/null",
+        "me@resized",
+    ];
+    let size = |cols: u16, rows: u16| Size {
+        cols,
+        rows,
+        width: 0,
+        height: 0,
+    };
+    // The command, in a terminal of 100 columns and 30 rows, once it asked.
+    let asked = || {
+        let program = Program::command(env!("CARGO_BIN_EXE_lokyr"), args);
+        let mut options = Options::new(program, "xterm-256color");
+        options.working_directory = Some(home.clone());
+        options.size = size(100, 30);
+        options.env = vec![
+            ("XDG_CONFIG_HOME".into(), home.clone().into()),
+            ("LOKYR_DATA_HOME".into(), data.clone().into()),
+            ("LC_ALL".into(), "C".into()),
+        ];
+        let pty = spawn(&options).unwrap();
+        let mut screen = Screen::new(pty.reader().unwrap());
+        screen.until(KEYS);
+        (pty, screen)
+    };
+    const KEYS: &str = "Nothing runs until you press Return. Esc cancels.\r\n";
+    const AGAIN: &str = "Esc cancels.\r\n\r\nInstall Lokyr's integration";
+    const RUNS: &str = "Installing Lokyr's terminfo entry";
+    // A Return in a terminal of other columns, or of other rows, than the
+    // question showed in, as a pane that took its place since, confirms
+    // nothing: what it showed may have left the view. The question shows
+    // again, below, and waits again, of no ssh run.
+    for other in [size(90, 30), size(100, 29), size(120, 40)] {
+        let (mut pty, mut screen) = asked();
+        pty.resize(other).unwrap();
+        let mut writer = pty.writer().unwrap();
+        writer.write_all(b"\r").unwrap();
+        let told = screen.until_times(&[AGAIN, RUNS], 1).to_owned();
+        assert!(!told.contains(RUNS), "{other:?}: {told:?}");
+        screen.until_times(&[KEYS], 2);
+        assert!(!ran.exists(), "{other:?}");
+        // A Return in the terminal as it is now confirms.
+        writer.write_all(b"\r").unwrap();
+        screen.until("Press a key to close.\r\n");
+        assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-o\n", "{other:?}");
+        writer.write_all(b"q").unwrap();
+        assert_eq!(ended(&mut pty), Exit::Code(0), "{other:?}");
+        // The next finds no host remembered.
+        fs::remove_file(&ran).unwrap();
+        fs::remove_dir_all(&data).unwrap();
+    }
+    // In a terminal too small for the question since, the Return is told
+    // so, and nothing runs.
+    let (mut pty, mut screen) = asked();
+    pty.resize(size(100, 5)).unwrap();
+    pty.writer().unwrap().write_all(b"\r").unwrap();
+    assert_eq!(ended(&mut pty), Exit::Code(2));
+    let told = screen.until("installs the entry.\r\n").to_owned();
+    assert!(
+        told.ends_with(&no_room(100, 5).replace('\n', "\r\n")),
+        "{told:?}"
+    );
+    assert!(!ran.exists());
+    // An Escape ends it of nothing run, whatever the size since.
+    let (mut pty, _screen) = asked();
+    pty.resize(size(90, 30)).unwrap();
+    pty.writer().unwrap().write_all(b"\x1b").unwrap();
+    assert_eq!(ended(&mut pty), Exit::Code(0));
+    assert!(!ran.exists());
+    drop(pty);
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
     let home = fs::canonicalize(directory("ssh-ask-end")).unwrap();
@@ -800,7 +1301,7 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
             "{keys:?}"
         );
         assert_eq!(text(&installed.stderr), "", "{keys:?}");
-        assert_eq!(runs, "-G\n-T\n", "{keys:?}");
+        assert_eq!(runs, "-G\n-o\n", "{keys:?}");
         fs::remove_file(data.join("state/ssh-hosts")).unwrap();
     }
     let (there, _) = install(true, "me@there", "10", b"\r");
@@ -942,9 +1443,9 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
         format!(
             "Installare l'integrazione di Lokyr sull'host di questa sessione ssh?\n\n  {ending} \
              -F /dev/null me@plain\n  in {}\n\nMette sull'host la voce terminfo di Lokyr, così i \
-             programmi lì sanno cosa fa il terminale. Lokyr esegue di nuovo questo ssh, con gli \
-             stessi argomenti della sessione: una volta per il nome dell'host, poi per \
-             collegarsi e installare. ssh può chiedere quello che chiede a un login.\n\nNon \
+             programmi lì sanno cosa fa il terminale. Lokyr esegue questo comando: una volta \
+             per il nome dell'host, poi per collegarsi e installare, senza terminale e senza \
+             inoltrare nulla. ssh può chiedere quello che chiede a un login.\n\nNon \
              viene eseguito nulla finché non premi Invio. Esc annulla.\nInstallazione della \
              voce terminfo di Lokyr su me@plain:22\nNiente da fare: Lokyr ricorda che \
              me@plain:22 ha la voce.\nPer installarla di nuovo, togli la riga dell'host da \
@@ -959,10 +1460,12 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
 }
 
 /// What a program writes in its terminal, read on a thread of its own, so
-/// that a test gives up rather than hang.
+/// that a test gives up rather than hang: as text, of the bytes of a
+/// character that two reads split kept for the next.
 struct Screen {
     chunks: std::sync::mpsc::Receiver<Vec<u8>>,
     text: String,
+    pending: Vec<u8>,
 }
 
 impl Screen {
@@ -979,15 +1482,36 @@ impl Screen {
         Self {
             chunks,
             text: String::new(),
+            pending: Vec::new(),
         }
     }
 
     /// Everything written until `needle` came.
     fn until(&mut self, needle: &str) -> &str {
-        while !self.text.contains(needle) {
+        self.until_times(&[needle], 1)
+    }
+
+    /// Everything written until those of `needles` came `times` in all.
+    fn until_times(&mut self, needles: &[&str], times: usize) -> &str {
+        let came = |text: &str| {
+            let found = |needle: &&str| text.matches(*needle).count();
+            needles.iter().map(found).sum::<usize>() >= times
+        };
+        while !came(&self.text) {
             match self.chunks.recv_timeout(DEADLINE) {
-                Ok(chunk) => self.text.push_str(&String::from_utf8_lossy(&chunk)),
-                Err(_) => panic!("{needle:?} never came, after {:?}", self.text),
+                Ok(chunk) => {
+                    self.pending.extend_from_slice(&chunk);
+                    // A character's bytes that the next read ends.
+                    let whole = match std::str::from_utf8(&self.pending) {
+                        Ok(_) => self.pending.len(),
+                        Err(error) if error.error_len().is_none() => error.valid_up_to(),
+                        Err(_) => self.pending.len(),
+                    };
+                    let rest = self.pending.split_off(whole);
+                    self.text.push_str(&String::from_utf8_lossy(&self.pending));
+                    self.pending = rest;
+                }
+                Err(_) => panic!("{needles:?} never came, after {:?}", self.text),
             }
         }
         &self.text
@@ -1122,7 +1646,7 @@ fn the_asked_install_takes_its_keys_as_they_are_typed_in_a_terminal() {
         ),
         "{told:?}"
     );
-    assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-T\n");
+    assert_eq!(fs::read_to_string(&ran).unwrap(), "-G\n-o\n");
     // ssh found the terminal as a shell leaves it: lines, their echo, and
     // the keys of the signals.
     let modes = fs::read_to_string(&modes).unwrap();

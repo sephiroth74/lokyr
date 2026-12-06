@@ -18,6 +18,9 @@ fn target(hostname: &str) -> Target {
         hostname: hostname.to_owned(),
         user: "me".to_owned(),
         port: "22".to_owned(),
+        jump: None,
+        proxy: None,
+        alias: None,
     }
 }
 
@@ -74,6 +77,99 @@ fn an_interactive_session_is_one_destination_of_no_command_nor_option_of_no_term
 }
 
 #[test]
+fn a_remote_command_is_a_session_of_a_terminal_where_its_options_ask_for_one() {
+    let words = |words: &[&str]| -> Vec<String> { words.iter().map(|&w| w.to_owned()).collect() };
+    // Of no remote command: as an interactive session, whatever its
+    // options say of the terminal but `-T`.
+    for (line, destination) in [
+        ("host", Some(0)),
+        ("-t host", Some(1)),
+        ("-p 2222 me@host", Some(2)),
+        ("-o RequestTTY=no host", Some(2)),
+        ("-T host", None),
+        ("-T -t host", None),
+        ("-N host", None),
+        ("", None),
+    ] {
+        let line = args(line);
+        assert_eq!(terminal_session(&line), destination, "{line:?}");
+        assert_eq!(terminal_session(&line), session(&line), "{line:?}");
+    }
+    // A remote command that the options ask a terminal for: `-t`, once or
+    // twice, alone or among others, before the destination or after it;
+    // `RequestTTY` of `-o`, in a word or two, of `=` or a blank, whatever
+    // its case, in quotes or not.
+    for (line, destination) in [
+        (args("-t host vim notes"), 1),
+        (args("-tt host tmux attach"), 1),
+        (args("-t -t host tmux attach"), 2),
+        (args("-vt host vim"), 1),
+        (args("-tp 2222 host vim"), 2),
+        (args("host -t vim"), 0),
+        (args("-t -- host vim -T"), 2),
+        (args("-t host vim -T notes"), 1),
+        (args("-o RequestTTY=force host vim"), 2),
+        (args("-oRequestTTY=yes host vim"), 1),
+        (args("-o requesttty=TRUE host vim"), 2),
+        (words(&["-o", "RequestTTY force", "host", "vim"]), 2),
+        (words(&["-o", " RequestTTY = \"yes\"", "host", "vim"]), 2),
+        (args("-vo RequestTTY=force host vim"), 2),
+        (args("host -o RequestTTY=force vim"), 0),
+        // The last of `-t` and `-T`; a `RequestTTY` after either tells
+        // nothing, and the first of two is the one that counts.
+        (args("-T -t host vim"), 2),
+        (args("-Tt host vim"), 1),
+        (args("-o RequestTTY=no -t host vim"), 3),
+        (args("-t -o RequestTTY=no host vim"), 3),
+        (args("-to RequestTTY=no host vim"), 2),
+        (args("-o RequestTTY=yes -o RequestTTY=no host ls"), 4),
+        // Another option of `-o` before it leaves it to tell.
+        (args("-o Compression=yes -o RequestTTY=yes host ls"), 4),
+    ] {
+        assert_eq!(terminal_session(&line), Some(destination), "{line:?}");
+        assert_eq!(session(&line), None, "{line:?}");
+    }
+    // A remote command of no terminal asked: no option of it; one of the
+    // command's own; `-T` last; a `RequestTTY` of no terminal, or of one
+    // for no command alone, or after one that asks for none; another
+    // keyword, another value, another option's argument, an option that
+    // lacks its own; and, whatever asks for a terminal, an option of no
+    // session.
+    for line in [
+        args("host ls"),
+        args("host -- ls"),
+        args("host vim -t"),
+        args("-- host -t"),
+        args("-- host -t vim"),
+        args("-t -T host vim"),
+        args("-tT host vim"),
+        args("-o RequestTTY=force -T host vim"),
+        args("-o RequestTTY=no host vim"),
+        args("-o RequestTTY=false host vim"),
+        args("-o RequestTTY=auto host vim"),
+        args("-o RequestTTY=no -o RequestTTY=force host ls"),
+        args("-o RequestTTY=auto -o RequestTTY=force host ls"),
+        args("-o RequestTTY=false -o RequestTTY=force host ls"),
+        args("-o RequestTTYs=force host vim"),
+        args("-o TTY=force host vim"),
+        args("-o RequestTTY=maybe host vim"),
+        args("-o RequestTTY host vim"),
+        args("-o ServerAliveInterval=30 host vim"),
+        args("-i RequestTTY=force host vim"),
+        args("-l RequestTTY=force host vim"),
+        args("-t -N host vim"),
+        args("-tn host vim"),
+        args("-t -f host vim"),
+        args("-t -W localhost:22 jump vim"),
+        args("-o RequestTTY=force -G host vim"),
+        words(&["-t", "", "vim"]),
+    ] {
+        assert_eq!(terminal_session(&line), None, "{line:?}");
+        assert_eq!(session(&line), None, "{line:?}");
+    }
+}
+
+#[test]
 fn every_option_of_ssh_takes_its_argument_or_none() {
     // OpenSSH's options, as its `getopt` has them: those that take an
     // argument, apart or in their own word, and those that take none; but
@@ -96,6 +192,93 @@ fn every_option_of_ssh_takes_its_argument_or_none() {
         assert_eq!(session(&args(&format!("-{flag} host"))), Some(1), "{flag}");
         assert_eq!(session(&args(&format!("-{flag} host ls"))), None, "{flag}");
     }
+    // One that the line ends without its argument is ssh's error, no
+    // session, after the destination as before it, apart or after other
+    // options; a remote command's own words are never ssh's.
+    for flag in "BbcDEeFIiJLlmOoPpQRSWw".chars() {
+        for line in [
+            format!("host -{flag}"),
+            format!("-v{flag}"),
+            format!("-p 22 host -A{flag}"),
+            format!("-{flag}"),
+        ] {
+            assert_eq!(session(&args(&line)), None, "{line}");
+            assert_eq!(terminal_session(&args(&line)), None, "{line}");
+        }
+        let commanded = format!("-t host vim -{flag}");
+        assert_eq!(terminal_session(&args(&commanded)), Some(1), "{commanded}");
+    }
+}
+
+#[test]
+fn the_install_leaves_out_the_session_s_terminal_and_forwards_and_keeps_the_rest() {
+    for (line, kept) in [
+        ("host", "host"),
+        ("-t host", "host"),
+        ("-tt host", "host"),
+        ("-A host", "host"),
+        ("-X host", "host"),
+        ("-Y host", "host"),
+        ("-t -t -A -X -Y host", "host"),
+        ("-ttAXY host", "host"),
+        ("host -tt -A", "host"),
+        // Each word's other options kept, in their order.
+        ("-vtA -4 host", "-v -4 host"),
+        ("-tvAqX host", "-vq host"),
+        // An option's argument is its own, whatever its letters.
+        ("-tp 22 host", "-p 22 host"),
+        ("-Atp22 host", "-p22 host"),
+        ("-p 22 host -A", "-p 22 host"),
+        ("-p22 -A host", "-p22 host"),
+        ("-l -tA host -X", "-l -tA host"),
+        ("-l tAXY host", "-l tAXY host"),
+        ("-ltAXY host", "-ltAXY host"),
+        ("-i ~/.ssh/tAXY -t host", "-i ~/.ssh/tAXY host"),
+        ("-o ForwardAgent=yes -A host", "-o ForwardAgent=yes host"),
+        ("-L 8080:localhost:80 -X host", "-L 8080:localhost:80 host"),
+        ("-J jump -Y host", "-J jump host"),
+        // The options' end, and what follows it.
+        ("-t -- host", "-- host"),
+        ("-- -t", "-- -t"),
+        // The others, whatever they are.
+        ("-a -x -T -K -k -C host", "-a -x -T -K -k -C host"),
+        ("-", "-"),
+    ] {
+        assert_eq!(for_install(&args(line)), args(kept), "{line}");
+    }
+    // What a remote command after the destination holds is its own.
+    assert_eq!(
+        for_install(&args("-t host vim -t -A")),
+        args("host vim -t -A")
+    );
+    // An option of no argument, at the line's end: as it is.
+    assert_eq!(for_install(&args("host -tp")), args("host -p"));
+    // Words of no letter of an option, and of any character, as they are.
+    let odd = vec![
+        "-F".to_owned(),
+        "my config".to_owned(),
+        "-o".to_owned(),
+        "ProxyCommand=sh -c 't'".to_owned(),
+        "\u{202e}host".to_owned(),
+    ];
+    assert_eq!(for_install(&odd), odd);
+    // Leaving them out leaves a session a session, of the same
+    // destination's word.
+    for line in [
+        "-t host",
+        "-tt -A -X -Y me@host",
+        "-vtA -p 22 host",
+        "host -A -X",
+        "-- host",
+    ] {
+        let kept = for_install(&args(line));
+        let destination = session(&args(line)).map(|at| args(line)[at].clone());
+        assert_eq!(
+            session(&kept).map(|at| kept[at].clone()),
+            destination,
+            "{line}"
+        );
+    }
 }
 
 #[test]
@@ -103,6 +286,32 @@ fn a_host_resolves_of_its_printed_config() {
     let output = "user me\nhostname build.example.com\nport 2222\nidentityfile ~/.ssh/id\n";
     let target = Target::of_config(output).unwrap();
     assert_eq!(target.key(), "me@build.example.com:2222");
+    assert_eq!(
+        (&target.jump, &target.proxy, &target.alias),
+        (&None, &None, &None)
+    );
+    // What the config reaches it through, and the name of its key, where
+    // ssh prints them: a line of no value is none.
+    let output = "user me\nhostname 10.0.0.5\nport 22\nproxyusefdpass no\nproxyjump me@bastion:2200,inner\nhostkeyalias web-1\nproxycommand \n";
+    let target = Target::of_config(output).unwrap();
+    assert_eq!(
+        (
+            target.jump.as_deref(),
+            target.proxy.as_deref(),
+            target.alias.as_deref()
+        ),
+        (Some("me@bastion:2200,inner"), None, Some("web-1"))
+    );
+    let output = "user me\nhostname 10.0.0.5\nport 22\nproxycommand  nc -X 5 %h %p \n";
+    let target = Target::of_config(output).unwrap();
+    assert_eq!(
+        (
+            target.jump.as_deref(),
+            target.proxy.as_deref(),
+            target.alias.as_deref()
+        ),
+        (None, Some("nc -X 5 %h %p"), None)
+    );
     // A config that lacks one of the three, or has it of no value.
     for output in [
         "user me\nport 22\n",
@@ -115,6 +324,232 @@ fn a_host_resolves_of_its_printed_config() {
     ] {
         assert_eq!(Target::of_config(output), None, "{output:?}");
     }
+}
+
+#[test]
+fn two_hosts_of_one_address_are_told_apart_by_what_reaches_them() {
+    const OWN: &str = "xterm-lokyr";
+    let behind = |jump: Option<&str>, proxy: Option<&str>, alias: Option<&str>| Target {
+        jump: jump.map(str::to_owned),
+        proxy: proxy.map(str::to_owned),
+        alias: alias.map(str::to_owned),
+        ..target("10.0.0.5")
+    };
+    // A host that ssh reaches by itself: its key as it always was.
+    assert_eq!(behind(None, None, None).key(), "me@10.0.0.5:22");
+    // Behind a jump, under a key's alias: each in the key, after the
+    // address, by ssh's keyword; a proxy command by its digest, the same
+    // in every build, and never as it is.
+    assert_eq!(
+        behind(Some("bastion-a"), None, None).key(),
+        "me@10.0.0.5:22 ProxyJump=bastion-a"
+    );
+    assert_eq!(
+        behind(None, None, Some("web-1")).key(),
+        "me@10.0.0.5:22 HostKeyAlias=web-1"
+    );
+    assert_eq!(
+        behind(Some("me@bastion:2200,inner"), None, Some("web-1")).key(),
+        "me@10.0.0.5:22 HostKeyAlias=web-1 ProxyJump=me@bastion:2200,inner"
+    );
+    assert_eq!(
+        behind(None, Some("nc -X 5 -x proxy-a:1080 %h %p"), None).key(),
+        "me@10.0.0.5:22 ProxyCommand=#6805331b466a7848"
+    );
+    assert_eq!(
+        behind(None, Some("nc -X 5 -x proxy-b:1080 %h %p"), Some("web-1")).key(),
+        "me@10.0.0.5:22 HostKeyAlias=web-1 ProxyCommand=#504abeba5c3753ff"
+    );
+    // Sixteen digits, whatever the digest.
+    assert_eq!(
+        behind(None, Some("nc -x proxy-4:1080 %h %p"), None).key(),
+        "me@10.0.0.5:22 ProxyCommand=#0d5e6f52a36c0a5f"
+    );
+    let secret = behind(None, Some("sshpass -p hunter2 ssh -W %h:%p gate"), None).key();
+    assert!(
+        !secret.contains("hunter2") && !secret.contains("sshpass"),
+        "{secret}"
+    );
+    // Two hosts of one address, behind two jumps, two proxy commands, two
+    // aliases, and the one that ssh reaches by itself: no two alike.
+    let hosts = [
+        behind(None, None, None),
+        behind(Some("bastion-a"), None, None),
+        behind(Some("bastion-b"), None, None),
+        behind(None, Some("nc -x proxy-a:1080 %h %p"), None),
+        behind(None, Some("nc -x proxy-b:1080 %h %p"), None),
+        behind(None, None, Some("web-1")),
+        behind(None, None, Some("web-2")),
+        behind(Some("bastion-a"), None, Some("web-1")),
+        behind(Some("bastion-a"), Some("nc %h %p"), None),
+        // A part that reads as another's: a jump named as an alias, an
+        // alias that ends as a jump would, and a name as either.
+        behind(None, None, Some("bastion-a")),
+        behind(None, None, Some("x ProxyJump=y")),
+        behind(Some("y"), None, Some("x")),
+        behind(Some("y HostKeyAlias=x"), None, None),
+        target("10.0.0.5:22 ProxyJump=bastion-a"),
+        Target {
+            port: "22 ProxyJump=bastion-a".to_owned(),
+            ..target("10.0.0.5")
+        },
+    ];
+    for (at, host) in hosts.iter().enumerate() {
+        for other in &hosts[at + 1..] {
+            assert_ne!(host.key(), other.key(), "{host:?} {other:?}");
+        }
+    }
+    // The file keeps each on its own: what one host took tells nothing of
+    // the other, which is told of in its turn; and the sessions of each
+    // go by its own line.
+    let folder = folder("behind");
+    let file = folder.join("state").join(HOSTS_FILE);
+    let on = terminal(true, &[]);
+    let pairs = [
+        (
+            behind(Some("bastion-a"), None, None),
+            behind(Some("bastion-b"), None, None),
+        ),
+        (
+            behind(None, Some("nc -X 5 -x proxy-a:1080 %h %p"), None),
+            behind(None, Some("nc -X 5 -x proxy-b:1080 %h %p"), None),
+        ),
+        (
+            behind(None, None, Some("web-1")),
+            behind(None, None, Some("web-2")),
+        ),
+    ];
+    for (first, second) in &pairs {
+        remember(&file, &first.key(), Kept::Installed(INTEGRATION)).unwrap();
+        let of = |target: &Target| {
+            let target = target.clone();
+            let resolved = move |_: &[String]| Some(target);
+            term_of(&args("web"), OWN, &on, Some(&file), resolved)
+        };
+        assert_eq!(of(first), (OWN.to_owned(), None));
+        assert_eq!(of(second), (FALLBACK_TERM.to_owned(), Some(second.key())));
+        assert_eq!(of(second), (FALLBACK_TERM.to_owned(), None));
+        assert_eq!(of(first), (OWN.to_owned(), None));
+    }
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "installed 1 me@10.0.0.5:22 ProxyJump=bastion-a\n\
+         told me@10.0.0.5:22 ProxyJump=bastion-b\n\
+         installed 1 me@10.0.0.5:22 ProxyCommand=#6805331b466a7848\n\
+         told me@10.0.0.5:22 ProxyCommand=#504abeba5c3753ff\n\
+         installed 1 me@10.0.0.5:22 HostKeyAlias=web-1\n\
+         told me@10.0.0.5:22 HostKeyAlias=web-2\n"
+    );
+    // The host that ssh reaches by itself is none of them, nor they it: a
+    // line of the address alone, as a host behind a jump was kept before,
+    // tells nothing of a host behind one.
+    assert_eq!(kept(&file, "me@10.0.0.5:22"), None);
+    remember(&file, "me@10.0.0.5:22", Kept::Installed(INTEGRATION)).unwrap();
+    let third = behind(Some("bastion-c"), None, None);
+    let resolved = move |_: &[String]| Some(third);
+    assert_eq!(
+        term_of(&args("web"), OWN, &on, Some(&file), resolved),
+        (
+            FALLBACK_TERM.to_owned(),
+            Some("me@10.0.0.5:22 ProxyJump=bastion-c".to_owned())
+        )
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_host_s_key_is_a_line_that_draws_nothing_but_itself() {
+    use lokyr_vt_core::unicode::Tables;
+    let of = |user: &str, hostname: &str, jump: Option<&str>| {
+        Target {
+            user: user.to_owned(),
+            jump: jump.map(str::to_owned),
+            alias: jump.map(str::to_owned),
+            proxy: jump.map(str::to_owned),
+            ..target(hostname)
+        }
+        .key()
+    };
+    // The marks that turn a line's direction, the characters of no width
+    // and the control ones, as escapes; a backslash doubled, so that an
+    // escape as typed is no escape; the quotes as they are.
+    assert_eq!(
+        of("me\u{202e}", "bu\u{200b}ild", None),
+        "me\\u{202e}@bu\\u{200b}ild:22"
+    );
+    assert_eq!(
+        of("me", "a\rb\nc\td\u{1b}", None),
+        "me@a\\u{d}b\\u{a}c\\u{9}d\\u{1b}:22"
+    );
+    assert_eq!(of("me", "a\\u{202e}b", None), "me@a\\\\u{202e}b:22");
+    assert_ne!(of("me", "a\\u{202e}b", None), of("me", "a\u{202e}b", None));
+    assert_eq!(of("me", "it's\"so\"", None), "me@it's\"so\":22");
+    // A blank, the space too, anywhere: no address reads as a host behind
+    // something.
+    assert_eq!(
+        of("me", "a\u{a0}b\u{3000}c", None),
+        "me@a\\u{a0}b\\u{3000}c:22"
+    );
+    assert_eq!(of("me", "h ProxyJump=x", None), "me@h\\u{20}ProxyJump=x:22");
+    // In the jump and the alias as in the address.
+    assert_eq!(
+        of("me", "h", Some("a\u{2066} b")),
+        "me@h:22 HostKeyAlias=a\\u{2066}\\u{20}b ProxyJump=a\\u{2066}\\u{20}b \
+         ProxyCommand=#a83f4805cc01b457"
+    );
+    // A letter of any script, as it is.
+    assert_eq!(of("josé", "bücher.example", None), "josé@bücher.example:22");
+    // Each character of Unicode, in every part: what the key holds of it
+    // takes a cell or two, by either of the widths' tables, is no filler,
+    // no control character, and no blank but the three spaces between the
+    // parts; and the file keeps the key, in a line.
+    let fillers = [
+        '\u{115f}',
+        '\u{1160}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{ffa0}',
+        '\u{fffc}',
+        '\u{1d159}',
+    ];
+    let tables = [Tables::Current, Tables::Unicode8].map(|tables| Widths {
+        tables,
+        ..Widths::default()
+    });
+    let all: Vec<char> = ('\0'..=char::MAX).collect();
+    for block in all.chunks(512) {
+        let word: String = block.iter().flat_map(|&c| ['a', c]).collect();
+        let key = of(&word, &word, Some(&word));
+        assert!(keeps(&key), "{:x}", u32::from(block[0]));
+        let parts: Vec<&str> = key.split(' ').collect();
+        assert_eq!(parts.len(), 4, "{:x}", u32::from(block[0]));
+        assert!(parts[1].starts_with("HostKeyAlias=a"), "{}", parts[1]);
+        assert!(parts[2].starts_with("ProxyJump=a"), "{}", parts[2]);
+        assert!(parts[3].starts_with("ProxyCommand=#"), "{}", parts[3]);
+        for c in key.chars() {
+            assert!(
+                tables.iter().all(|widths| widths.char_width(c) > 0),
+                "{:x} of {:x}",
+                u32::from(c),
+                u32::from(block[0])
+            );
+            assert!(!fillers.contains(&c), "{:x}", u32::from(c));
+            assert!(c == ' ' || !c.is_whitespace(), "{:x}", u32::from(c));
+            assert!(!c.is_control(), "{:x}", u32::from(c));
+        }
+    }
+    // A key of such characters is kept, and found again, as any other.
+    let folder = folder("escaped");
+    let file = folder.join(HOSTS_FILE);
+    let odd = of("me\u{202e}", "a\rb", None);
+    remember(&file, &odd, Kept::Told).unwrap();
+    remember(&file, "me@other:22", Kept::Failed).unwrap();
+    assert_eq!(kept(&file, &odd), Some(Kept::Told));
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "told me\\u{202e}@a\\u{d}b:22\nfailed me@other:22\n"
+    );
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]
@@ -165,17 +600,23 @@ fn the_plan_is_the_shell_s_term_toward_a_host_of_the_entry_alone() {
         plan(&args("build"), OWN, &on, other, resolved),
         Plan::Unknown(KEY.to_owned())
     );
-    // Another TERM, a remote command, the integration off: as it is.
+    // Another TERM, a remote command, the integration off: as it is, of
+    // no host resolved.
+    let unasked = |_: &[String]| -> Option<Target> { panic!("no host is resolved") };
     assert_eq!(
-        plan(&args("build"), "xterm-256color", &on, none, resolved),
+        plan(&args("build"), "xterm-256color", &on, none, unasked),
         Plan::Plain
     );
     assert_eq!(
-        plan(&args("build ls"), OWN, &on, none, resolved),
+        plan(&args("build ls"), OWN, &on, none, unasked),
         Plan::Plain
     );
     let off = terminal(false, &[]);
-    assert_eq!(plan(&args("build"), OWN, &off, none, resolved), Plan::Plain);
+    assert_eq!(plan(&args("build"), OWN, &off, none, unasked), Plan::Plain);
+    assert_eq!(
+        plan(&args("-t build vim notes"), OWN, &off, none, unasked),
+        Plan::Plain
+    );
     // A host that does not resolve, or that the config leaves out, by its
     // name or as typed, though it holds the entry: of the fallback's TERM;
     // and nothing to tell of one that the file has no line of.
@@ -198,6 +639,44 @@ fn the_plan_is_the_shell_s_term_toward_a_host_of_the_entry_alone() {
         assert_eq!(
             plan(&args("me@build"), OWN, &typed, kept, resolved),
             Plan::Fallback
+        );
+    }
+    // A remote command that asks for a terminal, whose programs read the
+    // TERM on the host, is a session as any other: told of toward a host
+    // that the file has no line of, of the fallback's toward one that
+    // could not take the entry or that the config leaves out, as typed
+    // too, though it holds the entry, and as it is toward one that holds
+    // it.
+    for line in [
+        "-t build vim notes",
+        "-tt build tmux attach",
+        "-o RequestTTY=force build vim notes",
+    ] {
+        assert_eq!(
+            plan(&args(line), OWN, &on, none, resolved),
+            Plan::Unknown(KEY.to_owned()),
+            "{line}"
+        );
+        let failed = |key: &str| (key == KEY).then_some(Kept::Failed);
+        assert_eq!(
+            plan(&args(line), OWN, &on, failed, resolved),
+            Plan::Fallback,
+            "{line}"
+        );
+        assert_eq!(
+            plan(&args(line), OWN, &ignored, got, resolved),
+            Plan::Fallback,
+            "{line}"
+        );
+        assert_eq!(
+            plan(&args(line), OWN, &typed, got, resolved),
+            Plan::Fallback,
+            "{line}"
+        );
+        assert_eq!(
+            plan(&args(line), OWN, &on, got, resolved),
+            Plan::Plain,
+            "{line}"
         );
     }
 }
@@ -246,9 +725,9 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
         term_of(&args("build"), OWN, &on, Some(&file), resolved),
         (OWN.to_owned(), None)
     );
-    // No file of the hosts, one that cannot be written, as a folder is
-    // none, and a host whose key the file keeps no line of: the fallback's
-    // TERM, and nothing told, as nothing would remember that it was.
+    // No file of the hosts, and one that cannot be written, as a folder
+    // is none: the fallback's TERM, and nothing told, as nothing would
+    // remember that it was.
     let new = |_: &[String]| Some(target("new"));
     assert_eq!(
         term_of(&args("new"), OWN, &on, None, new),
@@ -258,13 +737,23 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
         term_of(&args("new"), OWN, &on, Some(&folder), new),
         (fallback(), None)
     );
-    let odd = |_: &[String]| Some(target("a\rb"));
+    // A host whose name holds a line's break: its key holds it as an
+    // escape, a line as any other's, told of once and kept.
+    let odd = |_: &[String]| Some(target("a\rb\nc"));
     let before = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        term_of(&args("odd"), OWN, &on, Some(&file), odd),
+        (fallback(), Some("me@a\\u{d}b\\u{a}c:22".to_owned()))
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("{before}told me@a\\u{{d}}b\\u{{a}}c:22\n")
+    );
     assert_eq!(
         term_of(&args("odd"), OWN, &on, Some(&file), odd),
         (fallback(), None)
     );
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    let before = std::fs::read_to_string(&file).unwrap();
     // Nothing of a session that goes as it is, nor of a host that the
     // config leaves out, nor of one that does not resolve.
     let ignored = terminal(true, &["new"]);
@@ -330,32 +819,184 @@ fn a_session_s_command_shows_in_a_line_that_draws_nothing_but_itself() {
         ),
         "ssh \"a\\u{1b}[31mb\" \"c\\nd\\re\" \"f\\u{202e}g\\u{200b}h\" \"università\""
     );
+    // The characters that print and show nothing, as escapes too: the
+    // braille pattern of no dot, the Hangul fillers, a vowel that joins the
+    // consonant before it, a hyphen that shows at a line's break alone, a
+    // space that is not the space, an emoji's selector, the object's
+    // replacement and the note head of nothing.
+    assert_eq!(
+        shown_of(
+            "ssh",
+            &[
+                "a\u{2800}b",
+                "\u{3164}\u{115f}\u{1160}\u{ffa0}",
+                "\u{1100}\u{1161}",
+                "c\u{ad}d\u{a0}e\u{3000}f",
+                "\u{2603}\u{fe0f}",
+                "\u{fffc}\u{1d159}",
+            ]
+        ),
+        "ssh \"a\\u{2800}b\" \"\\u{3164}\\u{115f}\\u{1160}\\u{ffa0}\" \"\u{1100}\\u{1161}\" \
+         \"c\\u{ad}d\\u{a0}e\\u{3000}f\" \"\u{2603}\\u{fe0f}\" \"\\u{fffc}\\u{1d159}\""
+    );
+    // One of two cells that shows, a letter, a symbol and an emoji, as it
+    // is.
+    assert_eq!(
+        shown_of("ssh", &["\u{6f22}\u{5b57}", "\u{1f600}", "\u{2603}"]),
+        "ssh \"\u{6f22}\u{5b57}\" \"\u{1f600}\" \"\u{2603}\""
+    );
+}
+
+#[test]
+fn every_character_that_a_session_s_command_shows_takes_a_cell_and_draws() {
+    use lokyr_vt_core::unicode::Tables;
+    // Each character of Unicode, among letters: what shows of it is the
+    // space, or a character of a cell or two, by either of the widths'
+    // tables, that is no blank of the fillers'.
+    let fillers = [
+        '\u{115f}',
+        '\u{1160}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{ffa0}',
+        '\u{fffc}',
+        '\u{1d159}',
+    ];
+    let tables = [Tables::Current, Tables::Unicode8].map(|tables| Widths {
+        tables,
+        ..Widths::default()
+    });
+    let all: Vec<char> = ('\0'..=char::MAX).collect();
+    for block in all.chunks(512) {
+        let word: String = block.iter().flat_map(|&c| ['a', c]).collect();
+        let shown = shown(Path::new("ssh"), &[word]);
+        for c in shown.chars() {
+            assert!(
+                tables.iter().all(|widths| widths.char_width(c) > 0),
+                "{:x} of {:x}",
+                u32::from(c),
+                u32::from(block[0])
+            );
+            assert!(!fillers.contains(&c), "{:x}", u32::from(c));
+            assert!(c == ' ' || !c.is_whitespace(), "{:x}", u32::from(c));
+        }
+    }
+}
+
+#[test]
+fn a_text_s_rows_are_counted_as_a_terminal_wraps_its_lines() {
+    let widths = Widths::default();
+    // A line of the columns' cells is a row, and a cell more a second;
+    // nothing is a row, the cursor's.
+    assert_eq!(rows("", 10, widths), 1);
+    assert_eq!(rows("abcdefghij", 10, widths), 1);
+    assert_eq!(rows("abcdefghijk", 10, widths), 2);
+    assert_eq!(rows(&"a".repeat(30), 10, widths), 3);
+    assert_eq!(rows(&"a".repeat(31), 10, widths), 4);
+    // Each line's end begins a row, the cursor's own after the last.
+    assert_eq!(rows("a\n", 10, widths), 2);
+    assert_eq!(rows("abcdefghij\n", 10, widths), 2);
+    assert_eq!(rows("a\n\nb\n", 10, widths), 4);
+    assert_eq!(rows(&format!("{}\n\nb", "a".repeat(11)), 10, widths), 4);
+    // A character of two cells: five of them fill ten columns, and one
+    // that finds a cell left goes to the next row whole.
+    let wide = |count: usize| "\u{6f22}".repeat(count);
+    assert_eq!(rows(&wide(5), 10, widths), 1);
+    assert_eq!(rows(&wide(6), 10, widths), 2);
+    assert_eq!(rows(&format!("a{}b", wide(4)), 10, widths), 1);
+    assert_eq!(rows(&format!("a{}", wide(5)), 10, widths), 2);
+    // In nine columns each row holds four, a cell lost: nine take three
+    // rows, where their eighteen cells alone would fill two.
+    assert_eq!(rows(&wide(8), 9, widths), 2);
+    assert_eq!(rows(&wide(9), 9, widths), 3);
+    // A mark that joins the letter before it takes no cell; an emoji's
+    // selector counts as the cell that it widens its character by.
+    assert_eq!(rows(&"e\u{301}".repeat(5), 5, widths), 1);
+    assert_eq!(rows(&"e\u{301}".repeat(6), 5, widths), 2);
+    assert_eq!(
+        rows("\u{2603}\u{fe0f}\u{2603}\u{fe0f}\u{2603}", 5, widths),
+        1
+    );
+    assert_eq!(rows(&"\u{2603}\u{fe0f}".repeat(3), 5, widths), 2);
+    // By the terminal's widths: a letter that is wide where the config
+    // says so.
+    let ambiguous = Widths {
+        ambiguous_wide: true,
+        ..widths
+    };
+    assert_eq!(rows(&"\u{e0}".repeat(10), 10, widths), 1);
+    assert_eq!(rows(&"\u{e0}".repeat(10), 10, ambiguous), 2);
+    // A terminal of no column counts as one of one.
+    assert_eq!(rows("abc", 0, widths), 3);
 }
 
 #[test]
 fn the_install_s_ssh_has_no_terminal_no_forwarding_nor_the_config_s_command_and_runs_tic() {
+    // A session whatever its own options make of it first, then no
+    // terminal, no forwarding nor the config's command, then the session's
+    // own, of none of its letters that ask for a terminal or a forward.
+    let first = [
+        "-o",
+        "StdinNull=no",
+        "-o",
+        "ForkAfterAuthentication=no",
+        "-o",
+        "SessionType=default",
+        "-T",
+        "-a",
+        "-x",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "ClearAllForwardings=yes",
+    ];
+    let of = |own: &[&str]| {
+        let mut all: Vec<String> = first.iter().map(|word| (*word).to_owned()).collect();
+        all.extend(own.iter().map(|word| (*word).to_owned()));
+        all.push(INSTALL_COMMAND.to_owned());
+        all
+    };
     assert_eq!(
         install_args(&args("-p 2222 -L 8080:localhost:80 build")),
-        [
-            "-T",
-            "-a",
-            "-x",
-            "-o",
-            "RemoteCommand=none",
-            "-o",
-            "ClearAllForwardings=yes",
-            "-p",
-            "2222",
-            "-L",
-            "8080:localhost:80",
-            "build",
-            INSTALL_COMMAND
-        ]
+        of(&["-p", "2222", "-L", "8080:localhost:80", "build"])
     );
-    // The host's `sh` compiles the entry, and tells one that it holds
-    // already where it cannot, by the entry's first name.
-    assert!(INSTALL_COMMAND.starts_with("sh -c 'tic -x - "));
-    assert!(INSTALL_COMMAND.contains(&format!("infocmp {} ", OWN_TERMS[0])));
+    for line in [
+        "-tt build",
+        "-A build",
+        "-X build",
+        "-Y build",
+        "-ttAXY build",
+        "build -t -Y",
+    ] {
+        assert_eq!(install_args(&args(line)), of(&["build"]), "{line}");
+    }
+    assert_eq!(
+        install_args(&args(
+            "-o StdinNull=yes -o ForkAfterAuthentication=yes -o SessionType=none -vA build"
+        )),
+        of(&[
+            "-o",
+            "StdinNull=yes",
+            "-o",
+            "ForkAfterAuthentication=yes",
+            "-o",
+            "SessionType=none",
+            "-v",
+            "build"
+        ])
+    );
+    // The host's `sh` compiles the entry and looks that it is where the
+    // host's programs find it, by the entry's first name, before it tells
+    // that it took it; and tells one that it holds already where it
+    // cannot.
+    assert_eq!(
+        INSTALL_COMMAND,
+        format!(
+            "sh -c 'tic -x - >/dev/null 2>&1 && infocmp {own} >/dev/null 2>&1 && exit 0; \
+             infocmp {own} >/dev/null 2>&1 && exit 10; exit 1'",
+            own = OWN_TERMS[0]
+        )
+    );
     assert!(!INSTALL_COMMAND.contains('\n'));
     // The host's exit code tells the end: the entry compiled of 0, held
     // already of the command's own code, nothing known of a connection
@@ -543,6 +1184,48 @@ fn a_session_s_host_is_of_the_config_that_the_named_ssh_prints() {
         super::target(Path::new(SSH), &session).map(|target| target.key()),
         Some("me@build-3.example:2222".to_owned())
     );
+    // What the config reaches a host through, and the name of its key,
+    // as that ssh prints them: two hosts of one address are two hosts; a
+    // jump of the command line as one of the config.
+    std::fs::write(
+        &config,
+        "Host web-a\n  ProxyJump bastion-a\n\
+         Host web-b\n  ProxyJump me@bastion-b:2200\n\
+         Host web-c\n  ProxyCommand nc -X 5 -x proxy:1080 %h %p\n\
+         Host web-d\n  HostKeyAlias web-d.internal\n\
+         Host web-e\n  ProxyJump none\n  ProxyCommand none\n\
+         Host web-*\n  HostName 10.0.0.5\n  User me\n",
+    )
+    .unwrap();
+    let key_of = |words: &[&str]| {
+        let mut session = vec!["-F".to_owned(), config.display().to_string()];
+        session.extend(words.iter().map(|&word| word.to_owned()));
+        super::target(Path::new(SSH), &session).map(|target| target.key())
+    };
+    for (words, key) in [
+        (&["web-a"][..], "me@10.0.0.5:22 ProxyJump=bastion-a"),
+        (&["web-b"], "me@10.0.0.5:22 ProxyJump=me@bastion-b:2200"),
+        (&["web-c"], "me@10.0.0.5:22 ProxyCommand=#e67197124c708c3a"),
+        (&["web-d"], "me@10.0.0.5:22 HostKeyAlias=web-d.internal"),
+        (&["web-e"], "me@10.0.0.5:22"),
+        (&["web-f"], "me@10.0.0.5:22"),
+        (
+            &["-J", "bastion-a", "web-f"],
+            "me@10.0.0.5:22 ProxyJump=bastion-a",
+        ),
+        (
+            &[
+                "-o",
+                "HostKeyAlias=web-f.internal",
+                "-J",
+                "bastion-a",
+                "web-f",
+            ],
+            "me@10.0.0.5:22 HostKeyAlias=web-f.internal ProxyJump=bastion-a",
+        ),
+    ] {
+        assert_eq!(key_of(words).as_deref(), Some(key), "{words:?}");
+    }
     // An ssh that is not there, and arguments that ssh refuses: none.
     assert_eq!(super::target(&folder.join("ssh"), &session), None);
     let mut refused = vec!["-o".to_owned(), "NoSuchOption=1".to_owned()];

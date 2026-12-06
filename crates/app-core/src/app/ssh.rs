@@ -10,14 +10,12 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
+use super::{App, INSTALL_HOST, spawn};
+use crate::drawing::Backend;
 use lokyr_kernel::ssh::{self, Seen};
 use lokyr_kernel::workspace::{FloatingFrame, PaneId};
 use lokyr_platform_core::Platform;
-use lokyr_pty::Program;
-
-use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
-use super::{App, INSTALL_HOST};
-use crate::drawing::Backend;
 
 impl<B: Backend> App<B> {
     /// Looks at the ssh of `pane`, whose foreground's program is
@@ -26,7 +24,8 @@ impl<B: Backend> App<B> {
     /// an `ssh` there, its executable and its folder, some microseconds;
     /// the pane keeps the session that they open, and none of any other
     /// program. Nothing otherwise, as the place's look comes at each
-    /// output.
+    /// output. A change of the pane's session settles the menus' item of
+    /// the install at the turn's end.
     pub(super) fn look_at_ssh(&mut self, pane: PaneId, program: &str) {
         let Some(shown) = self.workspace.pane(pane) else {
             return;
@@ -46,7 +45,9 @@ impl<B: Backend> App<B> {
                 directory: shown.working_directory(),
             });
         self.ssh_groups.insert(pane, group);
-        self.workspace.set_pane_ssh(pane, seen);
+        if self.workspace.set_pane_ssh(pane, seen) {
+            self.ssh_changed = true;
+        }
     }
 
     /// Forgets the looks at the ssh of `panes`, which closed.
@@ -87,9 +88,13 @@ impl<B: Backend> App<B> {
     /// session's ssh and waits for a key before it runs anything: its
     /// arguments are the session's own, each an argument of the program,
     /// which no shell reads, and its folder the session's, which the
-    /// paths among them are of. The ssh is the session's own, by its path,
+    /// paths among them are of. The login shell runs it, so that ssh has
+    /// the user's own environment, as their `PATH` and their agent's
+    /// socket, of their login files; nothing of the environment of the
+    /// program in front, which is its own choice. The ssh is the session's own, by its path,
     /// while that is a file still, and the one that the system finds
-    /// otherwise.
+    /// otherwise. The popup's header tells what it is in the app's own
+    /// words, rather than by the session's folder.
     pub(super) fn install_on_host(&mut self, platform: &mut dyn Platform) {
         let Some(seen) = self.acting_ssh(platform) else {
             return;
@@ -103,11 +108,18 @@ impl<B: Backend> App<B> {
         }
         args.push("--".into());
         args.extend(seen.args.into_iter().map(OsString::from));
-        let program = Program::command(lokyr, args);
+        let program = spawn::login_program(self.popup_shell.as_deref(), lokyr, args);
         let folder = seen.directory.as_deref().and_then(Path::to_str);
-        self.float_new(platform, Some(&program), folder, Some(None), |_| {
+        let opened = self.float_new(platform, Some(&program), folder, Some(None), |_| {
             FloatingFrame::centered(POPUP_WIDTH, POPUP_HEIGHT)
         });
+        if let Some(pane) = opened {
+            let title = self.texts.text("ssh-install-title");
+            if let Some(shown) = self.workspace.pane_mut(pane) {
+                shown.set_own_title(&title);
+            }
+            self.workspace.look_at_headers(&[pane]);
+        }
     }
 
     /// Enables the menus' item of the install on a host while the pane

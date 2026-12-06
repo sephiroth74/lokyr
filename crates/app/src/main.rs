@@ -171,7 +171,9 @@ fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, boo
 /// session's would: the host told first, how it ended after, and the host
 /// remembered in the state's folder; a host remembered as up to date is
 /// told so, of no connection. The ssh is `program`, a file, the one that a
-/// session runs, or the one that the system finds.
+/// session runs, or the one that the system finds. The session's options
+/// that ask for a terminal or a forward are left out of what it shows and
+/// runs.
 ///
 /// Where it `asks`, as the app's own pane does of the session that it
 /// found in a pane, it first shows the command whole and waits: nothing
@@ -205,8 +207,11 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
     if ssh::session(&args).is_none() {
         return no_session();
     }
+    // The session's own, of no terminal nor forwarding asked, which the
+    // install shows and runs.
+    let args = ssh::for_install(&args);
     if asks {
-        match confirmed(&texts, program, &args) {
+        match confirmed(&texts, &config.terminal, program, &args) {
             Some(true) => {}
             Some(false) => return ExitCode::SUCCESS,
             None => return ExitCode::from(2),
@@ -236,6 +241,11 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
         Install::Failed => eprintln!("{}", told("ssh-install-failed", "host", &host)),
         Install::NoConnection => {
             eprintln!("{}", told("ssh-install-no-connection", "host", &host));
+            if asks {
+                // The app's pane runs of the environment of the login
+                // files, which may lack what the session's shell set.
+                eprintln!("{}", texts.text("ssh-install-from-shell"));
+            }
         }
     }
     if asks && end.status() == 0 {
@@ -265,9 +275,23 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
 /// Shows the command of the install of the ssh at `program` and the
 /// session's `args`, with the folder that it runs in, and waits for a key
 /// of the standard input: whether Return confirmed it, rather than Escape,
-/// an interrupt or the input's end; none of a command too long to show
-/// whole, which it tells. It runs nothing.
-fn confirmed(texts: &Texts, program: &std::path::Path, args: &[String]) -> Option<bool> {
+/// an interrupt or the input's end. It runs nothing.
+///
+/// What it shows, it shows whole: it first measures it in the columns and
+/// rows of the output's terminal, of the widths of `terminal`, and tells
+/// what does not fit, or what is too long for any, or an output that is no
+/// terminal or tells no size, in place of asking, none of it confirmed. A
+/// Return in a terminal of another size than it showed in, as a pane that
+/// took its place since, confirms nothing either: it shows again, and
+/// waits again.
+fn confirmed(
+    texts: &Texts,
+    terminal: &config::TerminalConfig,
+    program: &std::path::Path,
+    args: &[String],
+) -> Option<bool> {
+    use std::io::Write as _;
+
     use lokyr_kernel::ssh;
     let command = ssh::shown(program, args);
     let length = command.chars().count();
@@ -279,26 +303,50 @@ fn confirmed(texts: &Texts, program: &std::path::Path, args: &[String]) -> Optio
         );
         return None;
     }
-    // The keys from here on: one typed before the command shows, as
-    // before this pane opened, confirms nothing.
-    let mut keys = lokyr_pty::Keys::of_input();
-    println!("{}\n", texts.text("ssh-install-ask"));
-    println!("  {command}");
+    let mut asked = format!("{}\n\n  {command}\n", texts.text("ssh-install-ask"));
     if let Ok(folder) = std::env::current_dir() {
         let folder = ssh::shown(&folder, &[]);
         let line = texts.text_with("ssh-install-ask-folder", &[("folder", Arg::Text(&folder))]);
-        println!("  {line}");
+        asked.push_str(&format!("  {line}\n"));
     }
-    println!("\n{}\n", texts.text("ssh-install-ask-detail"));
-    println!("{}", texts.text("ssh-install-ask-keys"));
-    let confirmed = keys.find_map(|key| match key {
-        b'\r' | b'\n' => Some(true),
-        // Escape, an interrupt and the input's end, as their keys give them.
-        0x1b | 0x03 | 0x04 => Some(false),
-        _ => None,
-    });
-    // An input that ends of no key confirms nothing.
-    Some(confirmed.unwrap_or(false))
+    asked.push_str(&format!(
+        "\n{}\n\n{}\n",
+        texts.text("ssh-install-ask-detail"),
+        texts.text("ssh-install-ask-keys")
+    ));
+    loop {
+        let Some(size) = lokyr_pty::output_size() else {
+            eprintln!("{}", texts.text("ssh-install-no-terminal"));
+            return None;
+        };
+        let (columns, rows) = size;
+        if ssh::rows(&asked, columns, terminal.widths()) > usize::from(rows) {
+            let room = [
+                ("columns", Arg::Number(i64::from(columns))),
+                ("rows", Arg::Number(i64::from(rows))),
+            ];
+            eprintln!("{}", texts.text_with("ssh-install-no-room", &room));
+            return None;
+        }
+        // The keys from here on: one typed before the command shows, as
+        // before this pane opened, confirms nothing.
+        let mut keys = lokyr_pty::Keys::of_input();
+        print!("{asked}");
+        let _ = std::io::stdout().flush();
+        let confirmed = keys.find_map(|key| match key {
+            b'\r' | b'\n' => Some(true),
+            // Escape, an interrupt and the input's end, as their keys give them.
+            0x1b | 0x03 | 0x04 => Some(false),
+            _ => None,
+        });
+        if confirmed == Some(true) && lokyr_pty::output_size() != Some(size) {
+            // What it showed may have left the view with the size.
+            println!();
+            continue;
+        }
+        // An input that ends of no key confirms nothing.
+        return Some(confirmed.unwrap_or(false));
+    }
 }
 
 /// What the app measures of itself, and then quits.
