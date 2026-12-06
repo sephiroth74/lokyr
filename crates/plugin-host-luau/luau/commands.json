@@ -754,6 +754,17 @@
   },
   {
     "capabilities": [
+      "user-commands"
+    ],
+    "category": "panes",
+    "name": "pane.install-host-integration",
+    "params": [],
+    "plugin": null,
+    "title": "Install Lokyr Integration on Host…",
+    "when": null
+  },
+  {
+    "capabilities": [
       "workspace-write",
       "pty-write"
     ],

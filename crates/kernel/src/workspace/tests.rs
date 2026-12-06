@@ -2073,6 +2073,55 @@ fn an_agent_works_is_done_and_waits_as_its_program_and_the_user_tell() {
 }
 
 #[test]
+fn a_pane_keeps_the_ssh_session_of_its_foreground_until_it_leaves() {
+    use crate::ssh::Seen;
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("read line"));
+    let id = workspace.active_pane(window).unwrap();
+    let seen = |line: &str| Seen {
+        program: "/usr/bin/ssh".into(),
+        args: line.split(' ').map(str::to_owned).collect(),
+        directory: Some("/tmp".into()),
+    };
+    let kept = |workspace: &Workspace| workspace.pane(id).unwrap().ssh().cloned();
+    assert_eq!(kept(&workspace), None);
+    // The session that the app finds, told once.
+    assert!(workspace.set_pane_ssh(id, Some(seen("-p 2222 me@build"))));
+    assert!(!workspace.set_pane_ssh(id, Some(seen("-p 2222 me@build"))));
+    assert_eq!(kept(&workspace), Some(seen("-p 2222 me@build")));
+    // Another session takes its place.
+    assert!(workspace.set_pane_ssh(id, Some(seen("me@other"))));
+    assert_eq!(kept(&workspace), Some(seen("me@other")));
+    // Gone from the foreground: none.
+    assert!(workspace.set_pane_ssh(id, None));
+    assert!(!workspace.set_pane_ssh(id, None));
+    assert_eq!(kept(&workspace), None);
+    // A pane that closed keeps nothing.
+    assert!(workspace.close_window(window));
+    assert!(!workspace.set_pane_ssh(id, Some(seen("me@build"))));
+    // Nor does one that keeps the screen of a program that ended, as an
+    // ssh that was the pane's own program and failed: its foreground holds
+    // nothing.
+    let texts = Texts::new("en", &crate::l10n::KERNEL);
+    let mut ended = pane("exit 3");
+    ended.ssh = Some(seen("me@build"));
+    assert_eq!(ended.ssh(), Some(&seen("me@build")));
+    let start = Instant::now();
+    while ended
+        .exited(crate::config::CloseOnExit::Clean, Instant::now(), &texts)
+        .is_none()
+    {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the program ends"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(ended.is_kept());
+    assert_eq!(ended.ssh(), None);
+}
+
+#[test]
 fn a_tab_shows_its_most_urgent_agent_and_its_done_agents_are_seen_as_it_shows() {
     use sdk::AgentState::{Done, Waiting};
     let mut workspace = Workspace::new();

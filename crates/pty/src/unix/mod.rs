@@ -4,6 +4,7 @@
 mod ahead;
 mod closing;
 mod io;
+mod keys;
 mod wake;
 
 use std::collections::BTreeMap;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
+pub use keys::Keys;
 
 use crate::{Error, Exit, Options, Program, Size};
 
@@ -386,6 +388,31 @@ impl Pty {
         names
     }
 
+    /// The executable of the program in the terminal's foreground, by its
+    /// path: [`Pty::foreground_process`]'s, as the system tells it, none
+    /// where it does not, as of another user's.
+    pub fn foreground_executable(&self) -> Option<PathBuf> {
+        program_path(self.foreground_process()?)
+    }
+
+    /// The arguments of the program in the terminal's foreground, its name
+    /// first, as it was started: [`Pty::foreground_process`]'s, whole, as
+    /// those of an `ssh` tell its host. None of a program of more than
+    /// [`MOST_FOREGROUND_ARGUMENTS`], whose rest would go unread, nor
+    /// where [`Pty::foreground_program`] has none. Some microseconds: a
+    /// look as the foreground's program changes, rather than at each
+    /// output.
+    pub fn foreground_arguments(&self) -> Vec<String> {
+        let Some(process) = self.foreground_process() else {
+            return Vec::new();
+        };
+        let arguments = arguments_of(process, MOST_FOREGROUND_ARGUMENTS + 1);
+        if arguments.len() > MOST_FOREGROUND_ARGUMENTS {
+            return Vec::new();
+        }
+        arguments
+    }
+
     /// The names that each process of the terminal's foreground's group
     /// goes by, a list a process, the group's first first, then by their
     /// ids: its executable's file name, its first argument's, as a link
@@ -444,6 +471,17 @@ const MOST_NAMED: usize = 16;
 /// name, and those of an interpreter before its script's.
 const MOST_ARGUMENTS: usize = 8;
 
+/// The most arguments of a program that [`Pty::foreground_arguments`]
+/// reads.
+const MOST_FOREGROUND_ARGUMENTS: usize = 256;
+
+/// The first arguments of the process `pid`, its program's name first, as
+/// it was started, [`MOST_ARGUMENTS`] at most: none of another user's, or
+/// one that ended.
+fn arguments(pid: u32) -> Vec<String> {
+    arguments_of(pid, MOST_ARGUMENTS)
+}
+
 /// The file name of `path`, a program's or a script's, as `gemini` of
 /// `/opt/homebrew/bin/gemini`; none of an empty one.
 fn file_name(path: &str) -> Option<String> {
@@ -500,16 +538,16 @@ fn script_of(arguments: &[String]) -> Option<&str> {
 }
 
 /// The first arguments of the process `pid`, its program's name first, as
-/// it was started, [`MOST_ARGUMENTS`] at most: none of another user's, or
-/// one that ended.
+/// it was started, `most` at most: none of another user's, or one that
+/// ended.
 #[cfg(target_os = "macos")]
-fn arguments(pid: u32) -> Vec<String> {
+fn arguments_of(pid: u32, most: usize) -> Vec<String> {
     use std::sync::OnceLock;
 
     // The most bytes of a process's arguments and environment, which the
     // system bounds.
-    static MOST: OnceLock<usize> = OnceLock::new();
-    let most = *MOST.get_or_init(|| {
+    static ROOM: OnceLock<usize> = OnceLock::new();
+    let room = *ROOM.get_or_init(|| {
         let mut name = [libc::CTL_KERN, libc::KERN_ARGMAX];
         let mut most: libc::c_int = 0;
         let mut size = std::mem::size_of::<libc::c_int>();
@@ -534,7 +572,7 @@ fn arguments(pid: u32) -> Vec<String> {
         return Vec::new();
     };
     let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut buffer = vec![0u8; most];
+    let mut buffer = vec![0u8; room];
     let mut size = buffer.len();
     // SAFETY: `sysctl` writes at most `size` bytes into `buffer`, of that
     // size, and sets `size` to how many it wrote.
@@ -552,14 +590,14 @@ fn arguments(pid: u32) -> Vec<String> {
         return Vec::new();
     }
     buffer.truncate(size);
-    parse_procargs(&buffer)
+    parse_procargs(&buffer, most)
 }
 
 /// The arguments of `KERN_PROCARGS2`'s `buffer`: their count, a native
 /// integer, then the executable's path, the room after it of zeros, and
-/// the arguments, each ended by a zero; [`MOST_ARGUMENTS`] at most.
+/// the arguments, each ended by a zero; `most` at most.
 #[cfg(any(target_os = "macos", test))]
-fn parse_procargs(buffer: &[u8]) -> Vec<String> {
+fn parse_procargs(buffer: &[u8], most: usize) -> Vec<String> {
     const COUNT: usize = std::mem::size_of::<libc::c_int>();
     let Some(count) = buffer
         .get(..COUNT)
@@ -579,22 +617,26 @@ fn parse_procargs(buffer: &[u8]) -> Vec<String> {
     };
     rest[path_end + start..]
         .split(|&byte| byte == 0)
-        .take(count.min(MOST_ARGUMENTS))
+        .take(count.min(most))
         .map(|argument| String::from_utf8_lossy(argument).into_owned())
         .collect()
 }
 
 /// The first arguments of the process `pid`, its program's name first, as
-/// it was started, [`MOST_ARGUMENTS`] at most, from `/proc`: none of one
-/// that ended.
+/// it was started, `most` at most, from `/proc`: none of one that ended.
 #[cfg(not(target_os = "macos"))]
-fn arguments(pid: u32) -> Vec<String> {
+fn arguments_of(pid: u32, most: usize) -> Vec<String> {
     let Ok(line) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
         return Vec::new();
     };
+    // Each argument ends with a zero, an empty one too; a process of no
+    // arguments, as one that ended, has none.
+    let line = line.strip_suffix(&[0]).unwrap_or(&line);
+    if line.is_empty() {
+        return Vec::new();
+    }
     line.split(|&byte| byte == 0)
-        .filter(|argument| !argument.is_empty())
-        .take(MOST_ARGUMENTS)
+        .take(most)
         .map(|argument| String::from_utf8_lossy(argument).into_owned())
         .collect()
 }
@@ -848,17 +890,36 @@ fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
-/// The file name of the executable of the process `pid`.
+/// The path of the executable of the process `pid`.
 #[cfg(target_os = "macos")]
-fn program_name(pid: u32) -> Option<String> {
+fn program_path(pid: u32) -> Option<PathBuf> {
     let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     let pid = libc::c_int::try_from(pid).ok()?;
     // SAFETY: `proc_pidpath` writes at most the buffer's size into it, and
     // returns how many bytes it wrote, or 0 on failure.
     let length = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
     path.truncate(usize::try_from(length).ok().filter(|&length| length > 0)?);
-    let path = PathBuf::from(OsString::from_vec(path));
-    Some(path.file_name()?.to_string_lossy().into_owned())
+    Some(PathBuf::from(OsString::from_vec(path)))
+}
+
+/// The path of the executable of the process `pid`, none of one that
+/// ended, of another user's, or whose file is gone.
+#[cfg(not(target_os = "macos"))]
+fn program_path(pid: u32) -> Option<PathBuf> {
+    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    // A file that was removed or replaced reads as its old path and a mark.
+    (!path.as_os_str().as_bytes().ends_with(b" (deleted)")).then_some(path)
+}
+
+/// The file name of the executable of the process `pid`.
+#[cfg(target_os = "macos")]
+fn program_name(pid: u32) -> Option<String> {
+    Some(
+        program_path(pid)?
+            .file_name()?
+            .to_string_lossy()
+            .into_owned(),
+    )
 }
 
 /// The name of the process `pid`, as the kernel keeps it: its executable's
@@ -1906,12 +1967,17 @@ mod tests {
         let mut buffer = 3i32.to_ne_bytes().to_vec();
         buffer.extend_from_slice(b"/opt/homebrew/bin/node\0\0\0\0node\0/opt/homebrew/bin/gemini\0--yolo\0HOME=/Users/x\0");
         assert_eq!(
-            parse_procargs(&buffer),
+            parse_procargs(&buffer, MOST_ARGUMENTS),
             ["node", "/opt/homebrew/bin/gemini", "--yolo"]
         );
+        // The first of them alone, where fewer are asked.
+        assert_eq!(
+            parse_procargs(&buffer, 2),
+            ["node", "/opt/homebrew/bin/gemini"]
+        );
         // Cut short, or of nothing.
-        assert!(parse_procargs(&buffer[..2]).is_empty());
-        assert!(parse_procargs(&3i32.to_ne_bytes()).is_empty());
+        assert!(parse_procargs(&buffer[..2], MOST_ARGUMENTS).is_empty());
+        assert!(parse_procargs(&3i32.to_ne_bytes(), MOST_ARGUMENTS).is_empty());
     }
 
     #[test]

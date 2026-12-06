@@ -1,0 +1,128 @@
+//! The ssh sessions in the panes: the app finds the `ssh` in a pane's
+//! foreground at the looks that find its agent, once another group or
+//! program holds it, and the pane keeps the session until it leaves: its
+//! program, its arguments and its folder, as the system tells them of the
+//! process. The app runs nothing of them: an ssh of those arguments would
+//! read their config, which may run commands, and comes of the user's ask
+//! alone, the install on the session's host, whose popup shows the
+//! command and runs nothing before a key.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use lokyr_kernel::ssh::{self, Seen};
+use lokyr_kernel::workspace::{FloatingFrame, PaneId};
+use lokyr_platform_core::Platform;
+use lokyr_pty::Program;
+
+use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
+use super::{App, INSTALL_HOST};
+use crate::drawing::Backend;
+
+impl<B: Backend> App<B> {
+    /// Looks at the ssh of `pane`, whose foreground's program is
+    /// `program`, as its place's look finds it: once the foreground's group
+    /// or its program is another than at the last look, the arguments of
+    /// an `ssh` there, its executable and its folder, some microseconds;
+    /// the pane keeps the session that they open, and none of any other
+    /// program. Nothing otherwise, as the place's look comes at each
+    /// output.
+    pub(super) fn look_at_ssh(&mut self, pane: PaneId, program: &str) {
+        let Some(shown) = self.workspace.pane(pane) else {
+            return;
+        };
+        let group = (shown.foreground_group(), program.to_owned());
+        if self.ssh_groups.get(&pane) == Some(&group) {
+            return;
+        }
+        let seen = (program == ssh::SSH)
+            .then(|| ssh::seen(program, &shown.foreground_arguments()))
+            .flatten()
+            .map(|args| Seen {
+                program: shown
+                    .foreground_executable()
+                    .unwrap_or_else(|| PathBuf::from(ssh::SSH)),
+                args,
+                directory: shown.working_directory(),
+            });
+        self.ssh_groups.insert(pane, group);
+        self.workspace.set_pane_ssh(pane, seen);
+    }
+
+    /// Forgets the looks at the ssh of `panes`, which closed.
+    pub(super) fn forget_ssh(&mut self, panes: &[PaneId]) {
+        for pane in panes {
+            self.ssh_groups.remove(pane);
+        }
+    }
+
+    /// The ssh session of the pane with the keyboard, of the window that
+    /// acts, or has the focus, as [`App::ssh_in`] finds it.
+    fn acting_ssh(&mut self, platform: &dyn Platform) -> Option<Seen> {
+        let window = self.acting.or_else(|| platform.focused_window())?;
+        self.ssh_in(window)
+    }
+
+    /// The ssh session of the pane with the keyboard of `window`, as a
+    /// look at its foreground finds it now: a command's ask comes long
+    /// after the last look, and of a program that may have started without
+    /// a word.
+    pub(super) fn ssh_in(&mut self, window: lokyr_platform_core::WindowId) -> Option<Seen> {
+        let shown = self.windows.get(&window)?.window;
+        let pane = self.workspace.focused(shown)?;
+        let (id, program) = (pane.id(), pane.foreground_program().unwrap_or_default());
+        self.look_at_ssh(id, &program);
+        self.workspace.pane(id)?.ssh().cloned()
+    }
+
+    /// Whether the install on a host has a session to install for: the
+    /// pane with the keyboard keeps one, as a look finds now.
+    pub(super) fn host_install_applies(&mut self, platform: &dyn Platform) -> bool {
+        self.acting_ssh(platform).is_some()
+    }
+
+    /// Opens the popup of the install on the host of the ssh session of
+    /// the pane with the keyboard, over its tab; nothing of a pane of no
+    /// session. The popup runs the app's own command, which shows the
+    /// session's ssh and waits for a key before it runs anything: its
+    /// arguments are the session's own, each an argument of the program,
+    /// which no shell reads, and its folder the session's, which the
+    /// paths among them are of. The ssh is the session's own, by its path,
+    /// while that is a file still, and the one that the system finds
+    /// otherwise.
+    pub(super) fn install_on_host(&mut self, platform: &mut dyn Platform) {
+        let Some(seen) = self.acting_ssh(platform) else {
+            return;
+        };
+        let Some(lokyr) = self.lokyr.clone().or_else(|| std::env::current_exe().ok()) else {
+            return;
+        };
+        let mut args: Vec<OsString> = vec!["+ssh-install".into(), "--ask".into()];
+        if seen.program.is_absolute() && seen.program.is_file() {
+            args.extend(["--ssh".into(), seen.program.into_os_string()]);
+        }
+        args.push("--".into());
+        args.extend(seen.args.into_iter().map(OsString::from));
+        let program = Program::command(lokyr, args);
+        let folder = seen.directory.as_deref().and_then(Path::to_str);
+        self.float_new(platform, Some(&program), folder, Some(None), |_| {
+            FloatingFrame::centered(POPUP_WIDTH, POPUP_HEIGHT)
+        });
+    }
+
+    /// Enables the menus' item of the install on a host while the pane
+    /// with the keyboard, of the window in front, keeps an ssh session, as
+    /// the last look found, and dims it otherwise: only a change reaches
+    /// the platform.
+    pub(super) fn settle_host_item(&mut self, platform: &mut dyn Platform) {
+        let enabled = platform
+            .focused_window()
+            .and_then(|window| self.windows.get(&window))
+            .and_then(|state| self.workspace.focused(state.window))
+            .is_some_and(|pane| pane.ssh().is_some());
+        if self.menu_enabled.get(INSTALL_HOST) != Some(&enabled) {
+            platform.set_command_enabled(INSTALL_HOST, enabled);
+            self.menu_enabled.insert(INSTALL_HOST.to_owned(), enabled);
+        }
+    }
+}

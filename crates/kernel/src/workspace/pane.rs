@@ -282,6 +282,8 @@ pub struct Pane {
     /// The AI agent that runs in its foreground, as the app finds it, and
     /// its state.
     pub(super) agent: Option<Agent>,
+    /// The ssh session that runs in its foreground, as the app finds it.
+    pub(super) ssh: Option<crate::ssh::Seen>,
     /// The status that its program told of its session, OSC 21337's.
     pub(super) session_status: Option<terminal::SessionStatus>,
     /// Whether it is left out of its window's broadcast of the typed input,
@@ -462,6 +464,7 @@ impl Pane {
             command_started: None,
             commands_told: false,
             agent: None,
+            ssh: None,
             session_status: None,
             broadcast_left: false,
             opener: None,
@@ -535,6 +538,14 @@ impl Pane {
     /// its state.
     pub fn agent(&self) -> Option<&Agent> {
         self.agent.as_ref()
+    }
+
+    /// The ssh session that runs in its foreground, as the app finds it:
+    /// its program, its arguments and its folder; none of a pane that
+    /// keeps the screen of a program that ended, whose foreground holds
+    /// nothing.
+    pub fn ssh(&self) -> Option<&crate::ssh::Seen> {
+        self.ssh.as_ref().filter(|_| !self.kept)
     }
 
     /// When its program last printed of its own, as its session tells it.
@@ -1381,6 +1392,24 @@ impl Pane {
             .as_ref()
             .filter(|_| self.ended.is_none())
             .map_or_default(Session::foreground_names)
+    }
+
+    /// The executable of the program in the terminal's foreground, by its
+    /// path, as [`lokyr_session::Session::foreground_executable`] gives
+    /// it: none before the program runs, nor once it ended.
+    pub fn foreground_executable(&self) -> Option<PathBuf> {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session.foreground_executable()
+    }
+
+    /// The arguments of the program in the terminal's foreground, its name
+    /// first, as [`lokyr_session::Session::foreground_arguments`] gives
+    /// them: none before the program runs, nor once it ended.
+    pub fn foreground_arguments(&self) -> Vec<String> {
+        self.session
+            .as_ref()
+            .filter(|_| self.ended.is_none())
+            .map_or_default(Session::foreground_arguments)
     }
 
     /// Whether a shell is in the terminal's foreground, whose line editor

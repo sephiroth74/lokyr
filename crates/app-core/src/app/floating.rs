@@ -271,7 +271,7 @@ impl<B: Backend> App<B> {
     /// that `frame` gives of how many floating panes the tab has; whether
     /// it opened. A popup of a plugin, as `popup` names it, is that
     /// plugin's, which takes the keyboard as the user pauses.
-    fn float_new(
+    pub(super) fn float_new(
         &mut self,
         platform: &mut dyn Platform,
         program: Option<&Program>,

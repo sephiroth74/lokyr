@@ -29,6 +29,28 @@ end
 
 status is-interactive; or exit 0
 
+# At the first prompt, once the user's config has loaded, unless the user
+# has an ssh of their own, which `functions -q` loads of their functions'
+# folder: ssh, of the terminal's own TERM, which a host lacks until the
+# terminal's terminfo entry is installed there, the session's TERM as the
+# app tells it, of no connection, the terminal's own toward a host that
+# holds the entry, or one that every host knows; the shell's own where the
+# app tells none. Of a terminal for its input alone, as ssh asks the host
+# for none otherwise.
+function __lokyr_wrap_ssh --on-event fish_prompt
+    functions -e __lokyr_wrap_ssh
+    functions -q ssh; and return
+    function ssh
+        set -l lokyr (string replace -r '/[^/]*$' '' -- "$LOKYR_RESOURCES_DIR")/MacOS/lokyr
+        set -l term $TERM
+        if contains -- "$TERM" xterm-lokyr lokyr; and test -t 0; and set -q LOKYR_RESOURCES_DIR[1]; and test -x $lokyr
+            set term ($lokyr +ssh-term -- $argv); or set term $TERM
+            test -n "$term"; or set term $TERM
+        end
+        TERM=$term command ssh $argv
+    end
+end
+
 # fish 4 and later tell the marks and the folder themselves.
 if test (string split . -- $version)[1] -ge 4
     exit 0

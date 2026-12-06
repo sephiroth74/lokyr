@@ -23,11 +23,11 @@ use lokyr_vt_core::terminal::{SelectionShape, SelectionUnit};
 use super::{
     ABOUT, APPEARANCES, App, BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW, BROADCASTS,
     CHECK_UPDATES, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DOCK_PANE, FLOAT_ON_TOP, FLOAT_PANE,
-    IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_TOOLS, JOIN_BROADCAST, LEAVE_BROADCAST, LOOK_UP,
-    LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH, MAN_SECTION, NEW_THEME,
-    NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS, PREVIOUS_WINDOW, REPORT_ISSUE,
-    SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS, SETTINGS_TAB, SHOW_TIP, context, show_selection,
-    shown_number,
+    IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST,
+    LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH,
+    MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
+    PREVIOUS_WINDOW, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS, SETTINGS_TAB,
+    SHOW_TIP, context, show_selection, shown_number,
 };
 use crate::drawing::Backend;
 use crate::mouse;
@@ -174,6 +174,9 @@ impl<B: Backend> App<B> {
         if let Some(name) = placed {
             groups.push(self.commands.get(name).map(of).into_iter().collect());
         }
+        // Of a pane that keeps an ssh session, the install on its host,
+        // last, after the plugins' items.
+        let installs = self.ssh_in(window).is_some();
         let mut last = None;
         for (at, entry) in self.menu_items.iter().enumerate() {
             let Some(command) = self
@@ -199,6 +202,15 @@ impl<B: Backend> App<B> {
             if let Some(group) = groups.last_mut() {
                 group.push((item_id(at), command.clone(), args));
             }
+        }
+        if installs {
+            groups.push(
+                self.commands
+                    .get(INSTALL_HOST)
+                    .map(of)
+                    .into_iter()
+                    .collect(),
+            );
         }
         self.acting = Some(window);
         let dimmed = groups
@@ -290,6 +302,7 @@ impl<B: Backend> App<B> {
             }
             // The tabs' close closes the settings' window in front.
             CLOSE_TAB if self.settings_in_front(platform) => return true,
+            INSTALL_HOST => return self.host_install_applies(platform),
             _ => {}
         }
         if !self.plugins.owns(&command.name) {
@@ -538,6 +551,7 @@ impl<B: Backend> App<B> {
         let front = platform.focused_window();
         self.show_opacity(platform, front);
         self.show_broadcast(platform, front);
+        self.settle_host_item(platform);
         self.menu_contexts = menu_contexts(&self.commands, &self.menu_items);
         // The plugins' items of the menu bar ticked as their plugins say,
         // each, as the items' places change with the menu.
@@ -738,6 +752,7 @@ pub(super) fn main_menu(
                     && command.name != JOIN_BROADCAST
                     && command.name != FLOAT_PANE
                     && command.name != DOCK_PANE
+                    && command.name != INSTALL_HOST
                     && !CONTEXT_ONLY.contains(&command.name.as_str())
                     && !taken.contains(&command.name.as_str())
             })
@@ -1035,6 +1050,15 @@ pub(super) fn main_menu(
             items: broadcast_items,
             role: None,
         }));
+    }
+    // The install on an ssh session's host last, after a line.
+    if let Some(command) = commands.get(INSTALL_HOST) {
+        shell.push(MenuItem::Separator);
+        shell.push(MenuItem::Command {
+            title: command.title.clone(),
+            command: INSTALL_HOST.to_owned(),
+            shortcut: keymap.shortcut(INSTALL_HOST).and_then(shortcut),
+        });
     }
     let mut main = MainMenu {
         menus: vec![

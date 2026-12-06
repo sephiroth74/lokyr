@@ -97,6 +97,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
 | `pane.float` | Float Pane |  |  |
+| `pane.install-host-integration` | Install Lokyr Integration on Host… |  | · not released yet |
 | `pane.join-broadcast` | Join Broadcast |  |  |
 | `pane.leave-broadcast` | Leave Broadcast |  |  |
 | `pane.move-into-splits` | Move Pane into Splits |  |  |

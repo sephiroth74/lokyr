@@ -85,6 +85,7 @@ pub(crate) mod scrollbars;
 mod sessions;
 mod settings_tab;
 mod spawn;
+mod ssh;
 mod surfaces;
 mod tab_drag;
 #[cfg(test)]
@@ -255,6 +256,10 @@ const DOCK_PANE: &str = "pane.move-into-splits";
 /// The command that opens a popup of its `command` over the active tab's
 /// panes, which closes as the command ends.
 const POPUP: &str = "pane.popup";
+/// The command that installs the terminal's integration on the host of the
+/// ssh session of the pane with the keyboard, in a popup that shows what
+/// it runs and waits for a key first.
+const INSTALL_HOST: &str = "pane.install-host-integration";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -690,6 +695,9 @@ pub struct App<B: Backend> {
     /// The shell that runs a popup's command, of its `-c`, in place of the
     /// login shell, as the tests give one.
     popup_shell: Option<PathBuf>,
+    /// The app's own command, which the install on a host runs in its
+    /// popup, in place of the app's executable, as the tests give one.
+    lokyr: Option<PathBuf>,
     /// The config in force.
     config: Config,
     /// The file of the config, if it has one.
@@ -895,6 +903,9 @@ pub struct App<B: Backend> {
     /// The foreground's group of each pane, and its program, at the last
     /// look at its agent, which looks again once another runs there.
     agent_groups: BTreeMap<PaneId, (Option<u32>, String)>,
+    /// The foreground's group of each pane, and its program, at the last
+    /// look at its ssh session, likewise.
+    ssh_groups: BTreeMap<PaneId, (Option<u32>, String)>,
     /// The count of the agents that wait, as the Dock's badge shows it.
     badge: usize,
     /// The panes of the latest notifications, a program's or the app's of
@@ -1187,6 +1198,7 @@ impl<B: Backend> App<B> {
             man: None,
             ssh: PathBuf::from("ssh"),
             popup_shell: None,
+            lokyr: None,
             config,
             config_file: path.map(|path| ConfigFile {
                 path,
@@ -1257,6 +1269,7 @@ impl<B: Backend> App<B> {
             command_looks: BTreeMap::new(),
             title_look: Some(TITLE_LOOK),
             agent_groups: BTreeMap::new(),
+            ssh_groups: BTreeMap::new(),
             badge: 0,
             notified: std::collections::VecDeque::new(),
             notified_last: 0,
@@ -3482,6 +3495,7 @@ impl<B: Backend> App<B> {
     fn forget_panes(&mut self, panes: &[PaneId]) {
         self.forget_input(panes);
         self.forget_agents(panes);
+        self.forget_ssh(panes);
         for &pane in panes {
             self.pane_wakes.remove(&pane);
             self.scripts.remove(&pane);
@@ -3613,7 +3627,14 @@ impl<B: Backend> App<B> {
     /// and the plugins' runs' [`plugins::host::MOST_PANES_A_SECOND`], as
     /// a plugin's own panes do.
     fn may_open_panes(&mut self, command: &str) -> bool {
-        const OPENS_PANES: [&str; 5] = [NEW_WINDOW, NEW_SESSION, NEW_FLOATING, POPUP, OPEN_LAYOUT];
+        const OPENS_PANES: [&str; 6] = [
+            NEW_WINDOW,
+            NEW_SESSION,
+            NEW_FLOATING,
+            POPUP,
+            INSTALL_HOST,
+            OPEN_LAYOUT,
+        ];
         let Some(&chain) = self.chains.1.last() else {
             return true;
         };
@@ -3829,6 +3850,10 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 POPUP => self.open_popup(platform, &args),
+                INSTALL_HOST => {
+                    self.install_on_host(platform);
+                    Ok(())
+                }
                 FLOAT_ON_TOP => {
                     if let Some(window) = self.acting.or_else(|| platform.focused_window())
                         && !self.quick.contains_key(&window)
@@ -5507,6 +5532,7 @@ impl<B: Backend> App<B> {
         let program = state.place.1.clone();
         self.workspace.set_pane_running(id, running, alternate);
         self.look_at_agent(id, &program);
+        self.look_at_ssh(id, &program);
         if let Some(tab) = self.workspace.tab_of(id) {
             self.workspace.set_tab_place(tab, Some(place));
         }
@@ -5532,6 +5558,7 @@ impl<B: Backend> App<B> {
         self.workspace
             .set_pane_running(pane, runs_other_than_shell(&program), alternate);
         self.look_at_agent(pane, &program);
+        self.look_at_ssh(pane, &program);
         let Some(tab) = self.workspace.tab_of(pane) else {
             return;
         };
@@ -6328,6 +6355,7 @@ impl<B: Backend> App<B> {
                     self.show_title(platform, window);
                 }
                 self.settle_recording(platform);
+                self.settle_host_item(platform);
                 if focused {
                     self.session_focused(platform, window);
                     self.show_floating(platform, Some(window));
@@ -6576,6 +6604,17 @@ fn texts(chosen: &str, preferred: &[String]) -> Texts {
     Texts::new(&language, &CATALOGS)
 }
 
+/// The texts that the app's command line tells, of the app's catalogs: in
+/// the language `chosen`, as the config names it, or of the first of the
+/// locales `preferred`, as the environment's, that the catalogs have; the
+/// source's otherwise, and of a language that they lack, of which it tells
+/// nothing.
+pub fn command_line_texts(chosen: &str, preferred: &[String]) -> Texts {
+    let available = l10n::languages(&CATALOGS);
+    let (language, _) = l10n::choose(chosen, preferred, &available);
+    Texts::new(&language, &CATALOGS)
+}
+
 /// The app's commands, which it runs itself, with their titles in `texts`,
 /// and the active plugins'.
 fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
@@ -6639,6 +6678,11 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         (FLOAT_PANE, "pane-float", Category::Panes),
         (DOCK_PANE, "pane-move-into-splits", Category::Panes),
         (POPUP, "pane-popup", Category::Panes),
+        (
+            INSTALL_HOST,
+            "pane-install-host-integration",
+            Category::Panes,
+        ),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -6795,7 +6839,8 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         NEW_THEME | IMPORT_THEMES => vec![Config],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],
-        DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | SECURE_INPUT | CHECK_UPDATES => {
+        DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | SECURE_INPUT
+        | CHECK_UPDATES => {
             vec![UserCommands]
         }
         _ => Vec::new(),

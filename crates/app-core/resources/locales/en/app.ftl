@@ -28,6 +28,7 @@ command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
 command-pane-move-into-splits = Move Pane into Splits
 command-pane-popup = Open Popup
+command-pane-install-host-integration = Install Lokyr Integration on Host…
 command-app-about = About Lokyr
 command-app-quit = Quit Lokyr
 command-app-check-for-updates = Check for Updates…
@@ -423,3 +424,30 @@ tools-temporary-message = Move Lokyr to the Applications folder first
 tools-temporary-detail = Lokyr runs from its disk image, or from a copy that macOS keeps aside until it is moved: the links would lead nowhere once it goes. Move Lokyr to the Applications folder, open it from there, then install the command line tools.
 tools-failed-message = The command line tools could not be installed
 tools-failed-detail = { $value }
+
+# The lines of the install of Lokyr's terminfo entry on the host of an ssh
+# session, `lokyr +ssh-install`, which the menus' item runs in a floating
+# pane: what it asks before anything runs, over the command and its
+# folder; the host that it found; how the install ended; what comes next;
+# and why it runs nothing.
+ssh-install-ask = Install Lokyr's integration on the host of this ssh session?
+ssh-install-ask-detail = It puts Lokyr's terminfo entry there, so that the programs on the host know what the terminal does. Lokyr runs this ssh again, with the session's own arguments: once for the host's name, then to connect and install. ssh may ask what it asks at a login.
+ssh-install-ask-folder = in { $folder }
+ssh-install-ask-keys = Nothing runs until you press Return. Esc cancels.
+ssh-install-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the entry.
+ssh-install-no-program = lokyr: { $program } is not a program's file
+ssh-install-no-session = lokyr: these are not the arguments of an ssh session to a host
+ssh-install-installing = Installing Lokyr's terminfo entry on { $host }
+ssh-install-up-to-date = Nothing to do: Lokyr remembers that { $host } holds the entry.
+ssh-install-again = To install it again, remove the host's line from { $path }
+ssh-install-installed = Installed: { $host } holds the entry of xterm-lokyr.
+ssh-install-there-already = { $host } cannot compile the entry and holds one already, kept as it is.
+ssh-install-failed = Not installed: { $host } cannot take the entry, of no tic or no folder of yours to write it in.
+ssh-install-no-connection = Not installed: ssh did not connect to { $host }.
+ssh-install-next = The next sessions to this host get TERM={ $term }. In a session that is open, run:
+ssh-install-next-ignored = ssh-hosts-ignored names this host, so its next sessions keep TERM={ $term }. To use the entry in a session, run there:
+ssh-install-next-term = The next sessions to this host keep TERM={ $term }, as term under [terminal] is not "xterm-lokyr". To use the entry in a session, run there:
+ssh-install-close = Press a key to close.
+# The line that the shells' ssh tells before a session to a host that lacks
+# the entry, once a host.
+ssh-term-fallback = lokyr: { $host } lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color. To install it, choose { menu-shell } › { command-pane-install-host-integration } while the session is open. This is told once for each host.

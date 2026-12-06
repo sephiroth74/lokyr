@@ -1,0 +1,665 @@
+use super::*;
+
+fn args(text: &str) -> Vec<String> {
+    text.split_whitespace().map(str::to_owned).collect()
+}
+
+/// The config of the integration on, of `ignored` hosts.
+fn terminal(on: bool, ignored: &[&str]) -> TerminalConfig {
+    TerminalConfig {
+        ssh_integration: on,
+        ssh_hosts_ignored: ignored.iter().map(|&host| host.to_owned()).collect(),
+        ..TerminalConfig::default()
+    }
+}
+
+fn target(hostname: &str) -> Target {
+    Target {
+        hostname: hostname.to_owned(),
+        user: "me".to_owned(),
+        port: "22".to_owned(),
+    }
+}
+
+#[test]
+fn an_interactive_session_is_one_destination_of_no_command_nor_option_of_no_terminal() {
+    for (line, destination) in [
+        ("host", Some(0)),
+        ("me@host", Some(0)),
+        ("-p 2222 host", Some(2)),
+        ("-p2222 host", Some(1)),
+        ("-i ~/.ssh/key -o ServerAliveInterval=30 host", Some(4)),
+        ("-4Av host", Some(1)),
+        ("-t host", Some(1)),
+        ("-J jump host", Some(2)),
+        ("host -p 2222", Some(0)),
+        ("-L 8080:localhost:80 host", Some(2)),
+        ("-- host", Some(1)),
+    ] {
+        assert_eq!(session(&args(line)), destination, "{line}");
+    }
+    // A remote command, no terminal, a forward, the config, a query, a
+    // control command, the background, no input, a subsystem, no
+    // destination.
+    for line in [
+        "host ls",
+        "host -- ls",
+        "-- host -v",
+        "-t host vim notes",
+        "-T host",
+        "-N -L 8080:localhost:80 host",
+        "-W localhost:22 jump",
+        "-G host",
+        "-V",
+        "-Q cipher",
+        "-O exit host",
+        "-f host",
+        "-n host",
+        "-s host sftp",
+        "-s host",
+        "-V host",
+        "-Q cipher host",
+        "-p 2222",
+        "",
+        "-vT host",
+    ] {
+        assert_eq!(session(&args(line)), None, "{line}");
+    }
+    // A destination of no name.
+    assert_eq!(session(&[String::new()]), None);
+    assert_eq!(
+        session(&["-p".to_owned(), "22".to_owned(), String::new()]),
+        None
+    );
+}
+
+#[test]
+fn every_option_of_ssh_takes_its_argument_or_none() {
+    // OpenSSH's options, as its `getopt` has them: those that take an
+    // argument, apart or in their own word, and those that take none; but
+    // those of no session, whatever follows them.
+    for flag in "BbcDEeFIiJLlmOoPpQRSWw".chars() {
+        let session_of = |line: String| session(&args(&line));
+        if "OQW".contains(flag) {
+            assert_eq!(session_of(format!("-{flag} value host")), None, "{flag}");
+            continue;
+        }
+        assert_eq!(session_of(format!("-{flag} value host")), Some(2), "{flag}");
+        assert_eq!(session_of(format!("-{flag}value host")), Some(1), "{flag}");
+        assert_eq!(
+            session_of(format!("-v{flag} value host")),
+            Some(2),
+            "{flag}"
+        );
+    }
+    for flag in "46AaCgKkMqtvXxYy".chars() {
+        assert_eq!(session(&args(&format!("-{flag} host"))), Some(1), "{flag}");
+        assert_eq!(session(&args(&format!("-{flag} host ls"))), None, "{flag}");
+    }
+}
+
+#[test]
+fn a_host_resolves_of_its_printed_config() {
+    let output = "user me\nhostname build.example.com\nport 2222\nidentityfile ~/.ssh/id\n";
+    let target = Target::of_config(output).unwrap();
+    assert_eq!(target.key(), "me@build.example.com:2222");
+    // A config that lacks one of the three, or has it of no value.
+    for output in [
+        "user me\nport 22\n",
+        "hostname build\nport 22\n",
+        "user me\nhostname build\n",
+        "user me\nhostname \nport 22\n",
+        "user \nhostname build\nport 22\n",
+        "user me\nhostname build\nport \n",
+        "username me\nhostname build\nport 22\n",
+    ] {
+        assert_eq!(Target::of_config(output), None, "{output:?}");
+    }
+}
+
+#[test]
+fn a_host_s_pattern_matches_of_stars_and_question_marks_whatever_its_case() {
+    assert!(matches("*.example.com", "Build.EXAMPLE.com"));
+    assert!(matches("build-?", "build-3"));
+    assert!(matches("*", "anything"));
+    assert!(matches("pi*", "pi"));
+    assert!(matches("a*b*c", "aXXbYYc"));
+    // A star that takes one character more at each mismatch after it.
+    assert!(matches("*ab", "aab"));
+    assert!(matches("*-db", "a--db"));
+    assert!(!matches("*.example.com", "example.com"));
+    assert!(!matches("build-?", "build-10"));
+    assert!(!matches("a*b*c", "aXXbYY"));
+}
+
+#[test]
+fn the_plan_is_the_shell_s_term_toward_a_host_of_the_entry_alone() {
+    const OWN: &str = "xterm-lokyr";
+    const KEY: &str = "me@build.example.com:22";
+    let none = |_: &str| None;
+    let resolved = |_: &[String]| Some(target("build.example.com"));
+    let on = terminal(true, &[]);
+    // Of the terminal's own TERM, either of its names, a host that the
+    // file has no line of: of the fallback's, and one to tell of, by its
+    // key; and so, of nothing to tell, one that could not take the entry,
+    // and one that was told of.
+    assert_eq!(OWN_TERMS, ["xterm-lokyr", "lokyr"]);
+    for term in OWN_TERMS {
+        assert_eq!(
+            plan(&args("build"), term, &on, none, resolved),
+            Plan::Unknown(KEY.to_owned())
+        );
+    }
+    for kept in [Kept::Failed, Kept::Told] {
+        let of = |key: &str| (key == KEY).then_some(kept);
+        assert_eq!(plan(&args("build"), OWN, &on, of, resolved), Plan::Fallback);
+    }
+    // A host that holds the entry, of this number or an older one: as it
+    // is; another host's line tells nothing of it.
+    for number in [INTEGRATION, 0] {
+        let got = |key: &str| (key == KEY).then_some(Kept::Installed(number));
+        assert_eq!(plan(&args("build"), OWN, &on, got, resolved), Plan::Plain);
+    }
+    let other = |key: &str| (key == "me@other:22").then_some(Kept::Installed(INTEGRATION));
+    assert_eq!(
+        plan(&args("build"), OWN, &on, other, resolved),
+        Plan::Unknown(KEY.to_owned())
+    );
+    // Another TERM, a remote command, the integration off: as it is.
+    assert_eq!(
+        plan(&args("build"), "xterm-256color", &on, none, resolved),
+        Plan::Plain
+    );
+    assert_eq!(
+        plan(&args("build ls"), OWN, &on, none, resolved),
+        Plan::Plain
+    );
+    let off = terminal(false, &[]);
+    assert_eq!(plan(&args("build"), OWN, &off, none, resolved), Plan::Plain);
+    // A host that does not resolve, or that the config leaves out, by its
+    // name or as typed, though it holds the entry: of the fallback's TERM;
+    // and nothing to tell of one that the file has no line of.
+    let got = |_: &str| Some(Kept::Installed(INTEGRATION));
+    assert_eq!(
+        plan(&args("build"), OWN, &on, got, |_: &[String]| None),
+        Plan::Fallback
+    );
+    assert_eq!(
+        plan(&args("build"), OWN, &on, none, |_: &[String]| None),
+        Plan::Fallback
+    );
+    let ignored = terminal(true, &["*.example.com"]);
+    let typed = terminal(true, &["build"]);
+    for kept in [got, none] {
+        assert_eq!(
+            plan(&args("build"), OWN, &ignored, kept, resolved),
+            Plan::Fallback
+        );
+        assert_eq!(
+            plan(&args("me@build"), OWN, &typed, kept, resolved),
+            Plan::Fallback
+        );
+    }
+}
+
+#[test]
+fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
+    const OWN: &str = "xterm-lokyr";
+    const KEY: &str = "me@build.example.com:22";
+    let folder = folder("told");
+    let file = folder.join("state").join(HOSTS_FILE);
+    let on = terminal(true, &[]);
+    let resolved = |_: &[String]| Some(target("build.example.com"));
+    let fallback = || FALLBACK_TERM.to_owned();
+    // A host that the file has no line of: the fallback's TERM, and the
+    // host to tell of, which the file keeps as told.
+    assert_eq!(
+        term_of(&args("build"), OWN, &on, Some(&file), resolved),
+        (fallback(), Some(KEY.to_owned()))
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("told {KEY}\n")
+    );
+    // The same again: nothing to tell, and the file as it is.
+    assert_eq!(
+        term_of(&args("build"), OWN, &on, Some(&file), resolved),
+        (fallback(), None)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("told {KEY}\n")
+    );
+    // Another host: told of in its turn, after the first.
+    let other = |_: &[String]| Some(target("other"));
+    assert_eq!(
+        term_of(&args("other"), OWN, &on, Some(&file), other),
+        (fallback(), Some("me@other:22".to_owned()))
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("told {KEY}\ntold me@other:22\n")
+    );
+    // A host that holds the entry: the shell's own TERM, nothing to tell.
+    remember(&file, KEY, Kept::Installed(INTEGRATION)).unwrap();
+    assert_eq!(
+        term_of(&args("build"), OWN, &on, Some(&file), resolved),
+        (OWN.to_owned(), None)
+    );
+    // No file of the hosts, one that cannot be written, as a folder is
+    // none, and a host whose key the file keeps no line of: the fallback's
+    // TERM, and nothing told, as nothing would remember that it was.
+    let new = |_: &[String]| Some(target("new"));
+    assert_eq!(
+        term_of(&args("new"), OWN, &on, None, new),
+        (fallback(), None)
+    );
+    assert_eq!(
+        term_of(&args("new"), OWN, &on, Some(&folder), new),
+        (fallback(), None)
+    );
+    let odd = |_: &[String]| Some(target("a\rb"));
+    let before = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        term_of(&args("odd"), OWN, &on, Some(&file), odd),
+        (fallback(), None)
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    // Nothing of a session that goes as it is, nor of a host that the
+    // config leaves out, nor of one that does not resolve.
+    let ignored = terminal(true, &["new"]);
+    for (line, term, terminal) in [
+        ("new ls", OWN, &on),
+        ("new", "xterm-256color", &on),
+        ("new", OWN, &terminal(false, &[])),
+        ("new", OWN, &ignored),
+    ] {
+        let (_, told) = term_of(&args(line), term, terminal, Some(&file), new);
+        assert_eq!(told, None, "{line} {term}");
+    }
+    let (_, told) = term_of(&args("new"), OWN, &on, Some(&file), |_: &[String]| None);
+    assert_eq!(told, None);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_session_s_command_shows_in_a_line_that_draws_nothing_but_itself() {
+    let shown_of = |program: &str, words: &[&str]| {
+        let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
+        shown(Path::new(program), &words)
+    };
+    // Plain words as they are: letters, digits, and the marks of a path, a
+    // host and an option.
+    assert_eq!(
+        shown_of(
+            "/usr/bin/ssh",
+            &["-F", "config", "-p", "2222", "me@build-3.example"]
+        ),
+        "/usr/bin/ssh -F config -p 2222 me@build-3.example"
+    );
+    assert_eq!(
+        shown_of("ssh", &["-o", "User=me,you", "-i", "~x/a_b+c%d:e"]),
+        "ssh -o User=me,you -i \"~x/a_b+c%d:e\""
+    );
+    // Any other word in quotes, its own quotes and backslashes escaped: a
+    // quote alone, a space, a command's marks, a word of nothing.
+    assert_eq!(
+        shown_of("ssh", &["it's", "a\"b", "c\\d", "~", "e f"]),
+        "ssh \"it's\" \"a\\\"b\" \"c\\\\d\" \"~\" \"e f\""
+    );
+    assert_eq!(
+        shown_of(
+            "/opt/my ssh",
+            &["-o", "ProxyCommand=sh -c 'a \"b\" \\'", "", "h;rm"]
+        ),
+        "\"/opt/my ssh\" -o \"ProxyCommand=sh -c 'a \\\"b\\\" \\\\'\" \"\" \"h;rm\""
+    );
+    // Control characters, a line's break among them, and the characters
+    // that turn a line's direction or draw nothing, as escapes; a letter
+    // of another script as it is.
+    assert_eq!(
+        shown_of(
+            "ssh",
+            &[
+                "a\u{1b}[31mb",
+                "c\nd\re",
+                "f\u{202e}g\u{200b}h",
+                "università"
+            ]
+        ),
+        "ssh \"a\\u{1b}[31mb\" \"c\\nd\\re\" \"f\\u{202e}g\\u{200b}h\" \"università\""
+    );
+}
+
+#[test]
+fn the_install_s_ssh_has_no_terminal_no_forwarding_nor_the_config_s_command_and_runs_tic() {
+    assert_eq!(
+        install_args(&args("-p 2222 -L 8080:localhost:80 build")),
+        [
+            "-T",
+            "-a",
+            "-x",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "ClearAllForwardings=yes",
+            "-p",
+            "2222",
+            "-L",
+            "8080:localhost:80",
+            "build",
+            INSTALL_COMMAND
+        ]
+    );
+    // The host's `sh` compiles the entry, and tells one that it holds
+    // already where it cannot, by the entry's first name.
+    assert!(INSTALL_COMMAND.starts_with("sh -c 'tic -x - "));
+    assert!(INSTALL_COMMAND.contains(&format!("infocmp {} ", OWN_TERMS[0])));
+    assert!(!INSTALL_COMMAND.contains('\n'));
+    // The host's exit code tells the end: the entry compiled of 0, held
+    // already of the command's own code, nothing known of a connection
+    // that failed or a signal, any other a host that cannot take it.
+    assert_eq!(Install::of_status(Some(0)), Install::Installed);
+    assert_eq!(Install::of_status(Some(10)), Install::ThereAlready);
+    assert_eq!(
+        Install::of_status(Some(CONNECTION_FAILED)),
+        Install::NoConnection
+    );
+    assert_eq!(Install::of_status(None), Install::NoConnection);
+    assert_eq!(Install::of_status(Some(127)), Install::Failed);
+    assert_eq!(Install::of_status(Some(1)), Install::Failed);
+    // What the file keeps of each, and the command's own exit status.
+    let ends = [
+        (Install::Installed, Some(Kept::Installed(INTEGRATION)), 0),
+        (Install::ThereAlready, Some(Kept::Installed(INTEGRATION)), 0),
+        (Install::Failed, Some(Kept::Failed), 1),
+        (Install::NoConnection, None, 255),
+    ];
+    for (end, kept, status) in ends {
+        assert_eq!((end.kept(), end.status()), (kept, status), "{end:?}");
+    }
+}
+
+#[test]
+fn a_host_is_up_to_date_of_this_build_s_number_or_more() {
+    assert!(Kept::Installed(INTEGRATION).up_to_date());
+    assert!(Kept::Installed(INTEGRATION + 1).up_to_date());
+    assert!(!Kept::Installed(INTEGRATION - 1).up_to_date());
+    assert!(Kept::Installed(INTEGRATION - 1).holds_entry());
+    for kept in [Kept::Failed, Kept::Told] {
+        assert!(!kept.up_to_date() && !kept.holds_entry(), "{kept:?}");
+    }
+}
+
+/// The digest of the entry that [`INTEGRATION`] numbers.
+const ENTRY_DIGEST: u64 = 0x38ba_6502_0f20_ec3c;
+
+/// FNV-1a of `bytes`, 64 bits.
+fn digest(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+#[test]
+fn the_integration_s_number_goes_with_what_an_install_puts_on_a_host() {
+    // The entry without its comments, which a host does not read. A change
+    // of it is one for the hosts to take: raise `INTEGRATION`, then write
+    // the new digest here.
+    let entry: String = TERMINFO_SOURCE
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    assert_eq!(
+        (INTEGRATION, digest(entry.as_bytes())),
+        (1, ENTRY_DIGEST),
+        "the entry changed: raise INTEGRATION, and write its digest in this test"
+    );
+}
+
+#[test]
+fn what_a_host_took_is_remembered_once_in_its_file() {
+    let folder = std::env::temp_dir().join(format!("lokyr-ssh-hosts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let file = folder.join("state").join(HOSTS_FILE);
+    assert!(hosts(&file).is_empty());
+    remember(&file, "me@a:22", Kept::Failed).unwrap();
+    remember(&file, "me@b:22", Kept::Installed(3)).unwrap();
+    remember(&file, "me@c:22", Kept::Told).unwrap();
+    remember(&file, "me@a:22", Kept::Installed(1)).unwrap();
+    remember(&file, "bad\nkey", Kept::Installed(1)).unwrap();
+    assert_eq!(
+        hosts(&file),
+        [
+            (Kept::Installed(3), "me@b:22".to_owned()),
+            (Kept::Told, "me@c:22".to_owned()),
+            (Kept::Installed(1), "me@a:22".to_owned())
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "installed 3 me@b:22\ntold me@c:22\ninstalled 1 me@a:22\n"
+    );
+    assert_eq!(kept(&file, "me@a:22"), Some(Kept::Installed(1)));
+    assert_eq!(kept(&file, "me@c:22"), Some(Kept::Told));
+    assert_eq!(kept(&file, "me@d:22"), None);
+    // A line of another form is left out: another word, an install of no
+    // number or of what is none, a line of no host.
+    let lines = "failed me@a:22\nsomething else\ninstalled me@b:22\ninstalled two me@e:22\n\
+                 installed -1 me@f:22\ninstalled 2 \ntold\n";
+    std::fs::write(&file, lines).unwrap();
+    assert_eq!(hosts(&file), [(Kept::Failed, "me@a:22".to_owned())]);
+    // A key of no text is not kept, and the file stays as it is.
+    remember(&file, "", Kept::Installed(1)).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), lines);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn the_file_of_the_hosts_keeps_the_latest_of_its_most() {
+    let folder = std::env::temp_dir().join(format!("lokyr-ssh-most-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join(HOSTS_FILE);
+    let full: String = (0..MOST_HOSTS)
+        .map(|host| format!("installed 1 me@host-{host}:22\n"))
+        .collect();
+    std::fs::write(&file, full).unwrap();
+    remember(&file, "me@new:22", Kept::Failed).unwrap();
+    let kept = hosts(&file);
+    assert_eq!(kept.len(), MOST_HOSTS);
+    assert_eq!(kept[0].1, "me@host-1:22");
+    assert_eq!(kept[MOST_HOSTS - 1], (Kept::Failed, "me@new:22".to_owned()));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_session_of_the_shell_s_term_goes_as_it_is_without_asking_ssh() {
+    // Another TERM, a remote command: the TERM as it is, of no ssh run.
+    let on = terminal(true, &[]);
+    assert_eq!(
+        term(&args("build"), "xterm-256color", &on, None),
+        ("xterm-256color".to_owned(), None)
+    );
+    assert_eq!(
+        term(&args("build ls"), "xterm-lokyr", &on, None),
+        ("xterm-lokyr".to_owned(), None)
+    );
+}
+
+#[test]
+fn the_ssh_in_a_foreground_is_seen_of_an_interactive_session_alone() {
+    let seen_of = |program: &str, line: &str| seen(program, &args(line));
+    assert_eq!(
+        seen_of("ssh", "ssh -p 2222 me@build"),
+        Some(args("-p 2222 me@build"))
+    );
+    // Its name as it was started, a path too: the program's own tells it.
+    assert_eq!(seen_of("ssh", "/usr/bin/ssh build"), Some(args("build")));
+    // A remote command, no destination, an option of no session, no
+    // argument at all: none.
+    assert_eq!(seen_of("ssh", "ssh build ls"), None);
+    assert_eq!(seen_of("ssh", "ssh -p 2222"), None);
+    assert_eq!(seen_of("ssh", "ssh -N build"), None);
+    assert_eq!(seen_of("ssh", "ssh"), None);
+    assert_eq!(seen("ssh", &[]), None);
+    // Another program of those arguments: none.
+    assert_eq!(seen_of("mosh", "ssh build"), None);
+    assert_eq!(seen_of("zsh", "zsh build"), None);
+    // The arguments of another program, read as the foreground changed
+    // under the look that found ssh: none, a path that ends otherwise too.
+    assert_eq!(seen_of("ssh", "vim build"), None);
+    assert_eq!(seen_of("ssh", "/opt/ssh/vim build"), None);
+    assert_eq!(seen_of("ssh", "-zsh"), None);
+}
+
+/// A folder of the test's own, empty.
+fn folder(test: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!("lokyr-ssh-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[test]
+fn a_session_s_host_is_of_the_config_that_the_named_ssh_prints() {
+    let folder = folder("target");
+    let config = folder.join("config");
+    std::fs::write(
+        &config,
+        "Host build\n  HostName build-3.example\n  User me\n  Port 2222\n",
+    )
+    .unwrap();
+    let session = vec![
+        "-F".to_owned(),
+        config.display().to_string(),
+        "build".to_owned(),
+    ];
+    // The system's ssh, by its name: the host by the config's name, user
+    // and port.
+    assert_eq!(
+        super::target(Path::new(SSH), &session).map(|target| target.key()),
+        Some("me@build-3.example:2222".to_owned())
+    );
+    // An ssh that is not there, and arguments that ssh refuses: none.
+    assert_eq!(super::target(&folder.join("ssh"), &session), None);
+    let mut refused = vec!["-o".to_owned(), "NoSuchOption=1".to_owned()];
+    refused.extend(session);
+    assert_eq!(super::target(Path::new(SSH), &refused), None);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_install_asks_nothing_of_a_host_that_the_file_keeps_as_up_to_date() {
+    let folder = folder("up-to-date");
+    let (hosts, ran) = (folder.join("hosts"), folder.join("ran"));
+    // An ssh of the test's, which tells the arguments that it ran of and
+    // that no connection came of it.
+    let ssh = folder.join("ssh");
+    let body = format!(
+        "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\nprintf '%s\\n' \"$*\" >> '{}'\nexit 255\n",
+        ran.display()
+    );
+    std::fs::write(&ssh, body).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = std::time::Instant::now();
+    while let Err(error) = Command::new(&ssh).arg("ready").status() {
+        assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let runs = || std::fs::read_to_string(&ran).map_or(0, |told| told.lines().count());
+    // A session that reaches no host, whichever ssh runs it.
+    let session = args("-o ProxyCommand=false me@build");
+    let key = "me@build:22";
+    // A host of this build's integration, or of a later one: no ssh runs,
+    // and the file stays as it is.
+    for number in [INTEGRATION, INTEGRATION + 1] {
+        remember(&hosts, key, Kept::Installed(number)).unwrap();
+        assert_eq!(
+            install(&ssh, &session, key, Some(&hosts)),
+            Install::UpToDate
+        );
+        assert_eq!(runs(), 0);
+        assert_eq!(kept(&hosts, key), Some(Kept::Installed(number)));
+    }
+    assert_eq!(
+        (Install::UpToDate.kept(), Install::UpToDate.status()),
+        (None, 0)
+    );
+    // An older one, a host that failed, one that was told of, another
+    // host's line, no file: the install's ssh runs, once each, which here
+    // does not connect, and nothing changes of what the file kept.
+    let mut ran_so_far = 0;
+    for older in [Kept::Installed(INTEGRATION - 1), Kept::Failed, Kept::Told] {
+        remember(&hosts, key, older).unwrap();
+        assert_eq!(
+            install(&ssh, &session, key, Some(&hosts)),
+            Install::NoConnection
+        );
+        ran_so_far += 1;
+        assert_eq!(runs(), ran_so_far, "{older:?}");
+        assert_eq!(kept(&hosts, key), Some(older));
+    }
+    assert_eq!(
+        install(&ssh, &session, "me@other:22", Some(&hosts)),
+        Install::NoConnection
+    );
+    assert_eq!(install(&ssh, &session, key, None), Install::NoConnection);
+    assert_eq!(runs(), ran_so_far + 2);
+    // Each of the install's own arguments around the session's, of no
+    // terminal, no forwarding and no command of the config's.
+    let told = std::fs::read_to_string(&ran).unwrap();
+    assert!(
+        told.lines()
+            .all(|line| line == install_args(&session).join(" ")),
+        "{told}"
+    );
+    // An ssh that is not there is no connection either.
+    assert_eq!(
+        install(&folder.join("none"), &session, "me@other:22", Some(&hosts)),
+        Install::NoConnection
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_sessions_after_an_install_get_what_the_config_tells_of_their_host() {
+    let of = |term: &str, on: bool, ignored: &[&str], line: &str| {
+        let terminal = TerminalConfig {
+            term: term.to_owned().try_into().unwrap(),
+            ..terminal(on, ignored)
+        };
+        next(&args(line), &terminal, &target("build-3.example.com"))
+    };
+    // The terminal's own names, whether the shells' ssh picks or leaves
+    // the session's.
+    for term in OWN_TERMS {
+        assert_eq!(of(term, true, &[], "build"), Next::Own, "{term}");
+        assert_eq!(of(term, false, &[], "build"), Next::Own, "{term}");
+        assert_eq!(of(term, true, &["other"], "build"), Next::Own, "{term}");
+        // A host that the config ignores, as typed or by its name, keeps
+        // the fallback, while the shells' ssh picks.
+        for (ignored, line) in [
+            ("build", "me@build"),
+            ("*.example.com", "-p 2222 build"),
+            ("BUILD-?.example.com", "build"),
+        ] {
+            assert_eq!(of(term, true, &[ignored], line), Next::Ignored, "{line}");
+            assert_eq!(of(term, false, &[ignored], line), Next::Own, "{line}");
+        }
+    }
+    // Any other name is the sessions', whatever the host holds.
+    for term in [FALLBACK_TERM, "xterm", "xterm-lokyr-2", "vt220"] {
+        assert_eq!(of(term, true, &[], "build"), Next::OtherTerm, "{term}");
+        assert_eq!(of(term, true, &["build"], "build"), Next::OtherTerm);
+        assert_eq!(of(term, false, &[], "build"), Next::OtherTerm, "{term}");
+    }
+}

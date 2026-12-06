@@ -146,4 +146,25 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         builtin trap '_lokyr_debug "$_"' DEBUG
         _lokyr_trapped=1
     fi
+
+    # ssh, of the terminal's own TERM, which a host lacks until the
+    # terminal's terminfo entry is installed there: the session's TERM as
+    # the app tells it, of no connection, the terminal's own toward a host
+    # that holds the entry, or one that every host knows; the shell's own
+    # where the app tells none. Of a terminal for its input alone, as ssh
+    # asks the host for none otherwise. A user's own function stays
+    # theirs; an alias of theirs runs as they wrote it, and the ssh that it
+    # calls is this one.
+    # The name comes after `function`, which no alias expands.
+    if ! builtin declare -F ssh >/dev/null; then
+        function ssh {
+            builtin local lokyr="${LOKYR_RESOURCES_DIR-}" term="${TERM-}"
+            lokyr="${lokyr%/*}/MacOS/lokyr"
+            if [[ ( "${TERM-}" == xterm-lokyr || "${TERM-}" == lokyr ) && -t 0 &&
+                -n "${LOKYR_RESOURCES_DIR-}" && -x "$lokyr" ]]; then
+                term="$("$lokyr" +ssh-term -- "$@")" && [ -n "$term" ] || term="${TERM-}"
+            fi
+            TERM="$term" command ssh "$@"
+        }
+    fi
 fi

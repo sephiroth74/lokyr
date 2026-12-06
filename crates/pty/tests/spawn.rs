@@ -596,6 +596,97 @@ fn each_process_of_the_foreground_has_its_own_names() {
 }
 
 #[test]
+fn the_program_in_the_foreground_has_its_executable_s_path() {
+    // The program itself, the group's first process: its file, as the
+    // system names it, its links resolved.
+    let cat = Program::command("/bin/cat", [] as [&str; 0]);
+    let pty = spawn(&Options::new(cat, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let wanted = std::fs::canonicalize("/bin/cat").unwrap();
+    let start = std::time::Instant::now();
+    // Once the child ran its program, which the fork was not yet.
+    while pty.foreground_program().as_deref() != Some("cat") {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let executable = pty.foreground_executable().unwrap();
+    assert_eq!(std::fs::canonicalize(executable).unwrap(), wanted);
+}
+
+/// A program whose file was removed as it ran has no path to run again:
+/// the system tells its old path with a mark, which is no file's.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_program_in_the_foreground_has_no_path_once_its_file_is_gone() {
+    let folder = std::fs::canonicalize(temp_dir("removed-program")).unwrap();
+    let copy = folder.join("cat");
+    std::fs::copy("/bin/cat", &copy).unwrap();
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = std::time::Instant::now();
+    let pty = loop {
+        let cat = Program::command(copy.to_str().unwrap(), [] as [&str; 0]);
+        match spawn(&Options::new(cat, "xterm-256color")) {
+            Ok(pty) => break pty,
+            Err(error) => {
+                assert!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "the copy never ran: {error:?}"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    };
+    let _idle = pty.reader().unwrap();
+    // Once the child ran its program, which the fork was not yet.
+    while pty.foreground_executable().as_deref() != Some(copy.as_path()) {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::fs::remove_file(&copy).unwrap();
+    assert_eq!(pty.foreground_program().as_deref(), Some("cat"));
+    assert_eq!(pty.foreground_executable(), None);
+    // Nor of a file of another content at that path.
+    std::fs::write(&copy, "another").unwrap();
+    assert_eq!(pty.foreground_executable(), None);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_program_in_the_foreground_has_its_arguments_whole() {
+    // A shell that waits for the program that it forked, the group's first
+    // process: its arguments, more than a program's names take, an empty
+    // one among them.
+    let arguments_of = |count: usize| {
+        let mut arguments = vec!["-c".to_owned(), "cat; true".to_owned()];
+        arguments.extend((0..count).map(|at| match at {
+            3 => String::new(),
+            _ => format!("argument {at}"),
+        }));
+        arguments
+    };
+    let started = |count: usize| {
+        let sh = Program::command("/bin/sh", arguments_of(count));
+        let pty = spawn(&Options::new(sh, "xterm-256color")).unwrap();
+        let idle = pty.reader().unwrap();
+        // Once the shell runs its command, another process beside it.
+        let start = std::time::Instant::now();
+        while pty.foreground_process_names().len() < 2 {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        (pty, idle)
+    };
+    let (pty, _idle) = started(20);
+    let arguments = pty.foreground_arguments();
+    assert!(arguments[0].ends_with("sh"), "{arguments:?}");
+    assert_eq!(arguments[1..], arguments_of(20), "{arguments:?}");
+    // A program of more than the most reads as none, rather than cut.
+    let (pty, _idle) = started(300);
+    assert!(pty.foreground_arguments().is_empty());
+}
+
+#[test]
 fn the_program_in_the_foreground_has_its_directory() {
     // The shell, and then, after a line, a job of its own group, in
     // another directory.

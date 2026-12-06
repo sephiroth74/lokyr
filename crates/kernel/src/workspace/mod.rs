@@ -2204,6 +2204,18 @@ impl Workspace {
         self.agents = settings;
     }
 
+    /// Keeps the ssh session that runs in the foreground of `pane`, as the
+    /// app finds it, `seen`, or none as it leaves; whether the pane is open
+    /// and held another.
+    pub fn set_pane_ssh(&mut self, pane: PaneId, seen: Option<crate::ssh::Seen>) -> bool {
+        let Some(shown) = self.panes.get_mut(&pane) else {
+            return false;
+        };
+        let changed = shown.ssh != seen;
+        shown.ssh = seen;
+        changed
+    }
+
     /// Marks `pane` of the AI agent of the program `name` that runs in its
     /// foreground, as the app finds it, or of none: an agent of another
     /// name starts anew, of no state; whether the pane is open.
