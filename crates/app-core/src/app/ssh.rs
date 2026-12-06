@@ -24,7 +24,8 @@ impl<B: Backend> App<B> {
     /// an `ssh` there, its executable and its folder, some microseconds;
     /// the pane keeps the session that they open, and none of any other
     /// program. Nothing otherwise, as the place's look comes at each
-    /// output.
+    /// output. A change of the pane's session settles the menus' item of
+    /// the install at the turn's end.
     pub(super) fn look_at_ssh(&mut self, pane: PaneId, program: &str) {
         let Some(shown) = self.workspace.pane(pane) else {
             return;
@@ -44,7 +45,9 @@ impl<B: Backend> App<B> {
                 directory: shown.working_directory(),
             });
         self.ssh_groups.insert(pane, group);
-        self.workspace.set_pane_ssh(pane, seen);
+        if self.workspace.set_pane_ssh(pane, seen) {
+            self.ssh_changed = true;
+        }
     }
 
     /// Forgets the looks at the ssh of `panes`, which closed.

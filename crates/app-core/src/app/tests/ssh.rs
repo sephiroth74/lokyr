@@ -118,14 +118,20 @@ impl Session {
     }
 
     /// The script of [`Session::script`], whose ssh starts of itself, of no
-    /// line read and no word, a while after the shell told `ready`: past
-    /// the frame of that output, and before the looks that follow it end.
+    /// line read and no word, once [`Session::go`] is there: after the
+    /// output that the shell told `ready` of, and its looks.
     fn late(&self) -> String {
         format!(
-            "set -m; stty -echo; cd '{}'; echo ready; sleep 0.3; ssh -F config -p 2222 build; \
-             echo back; read line",
-            self.folder.display()
+            "set -m; stty -echo; cd '{}'; echo ready; while [ ! -e '{}' ]; do sleep 0.02; done; \
+             ssh -F config -p 2222 build; echo back; read line",
+            self.folder.display(),
+            self.go().display()
         )
+    }
+
+    /// The file that starts the ssh of [`Session::late`].
+    fn go(&self) -> PathBuf {
+        self.folder.join("go")
     }
 
     /// A command in the session's folder to stand for the app's own, which
@@ -621,25 +627,54 @@ fn a_kept_screen_s_ssh_is_no_session_to_install_for() {
 
 #[test]
 fn an_ssh_that_starts_without_a_word_enables_the_item_at_the_looks_after_the_output() {
+    // No plugin, whose views would bring frames: past the frame of the
+    // shell's output, the looks alone settle the item, of the titles'
+    // timer that the test fires at its time, and of no frame.
     let session = Session::new("ssh-looked", false);
     let mut fake = Fake::default();
-    let mut app = app(unpadded(), shell(&session.late()));
+    let mut app = app(Config::without_plugins(), shell(&session.late()));
     app.title_look = Some(TITLE_LOOK);
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
     fake.send(&mut app, window, WindowEvent::Focused(true));
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
     let pane = app.focused(window).unwrap();
-    // The frame of the shell's output found no ssh, which starts after it,
-    // of no word. The looks that follow the output find the session, and
-    // the frame that its tab's new program brings enables the item.
-    run_until(&mut fake, &mut app, |fake, _| {
-        fake.command_enabled(INSTALL_HOST)
-    });
-    let seen = ssh_in(&app, pane).unwrap();
-    assert!(session.is(&seen), "{seen:?}");
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    // The app's events alone, of no frame and no timer.
+    let until = |fake: &mut Fake, app: &mut App, done: &dyn Fn(&App) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !done(app) {
+            assert!(Instant::now() < deadline, "not done in time");
+            fake.deliver_wake(app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let foreground = |app: &App| app.workspace.pane(pane).unwrap().foreground_program();
+    // The titles' looks at their times, until `found` of the pane's ssh.
+    let look = |fake: &mut Fake, app: &mut App, found: &dyn Fn(Option<Seen>) -> bool| {
+        while !found(ssh_in(app, pane)) {
+            let (_, at) = app.title_timer.expect("a look to come");
+            fake.fire_timers(app, at);
+        }
+    };
+    // The ssh starts of no word, once the test tells it: its frame of
+    // output came before it, and found no session.
+    std::fs::write(session.go(), "").unwrap();
+    until(&mut fake, &mut app, &|_| session.started().exists());
+    assert_eq!(foreground(&app).as_deref(), Some("ssh"));
+    assert_eq!(ssh_in(&app, pane), None);
+    assert!(!fake.command_enabled(INSTALL_HOST));
+    // A look after the output finds the session, and enables the item.
+    look(&mut fake, &mut app, &|seen| seen.is_some());
+    assert!(session.is(&ssh_in(&app, pane).unwrap()));
+    assert!(fake.command_enabled(INSTALL_HOST));
+    // Its end, which a later look finds, dims it.
     std::fs::write(session.over(), "").unwrap();
-    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_none());
+    until(&mut fake, &mut app, &|app| {
+        foreground(app).as_deref() != Some("ssh")
+    });
+    look(&mut fake, &mut app, &|seen| seen.is_none());
+    assert!(!fake.command_enabled(INSTALL_HOST));
     assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
 }
 

@@ -907,6 +907,10 @@ pub struct App<B: Backend> {
     /// The foreground's group of each pane, and its program, at the last
     /// look at its ssh session, likewise.
     ssh_groups: BTreeMap<PaneId, (Option<u32>, String)>,
+    /// Whether a look changed a pane's ssh session since the menus' item
+    /// of the install on a host last settled, which the turn's end settles
+    /// then, as a look may bring no frame.
+    ssh_changed: bool,
     /// The count of the agents that wait, as the Dock's badge shows it.
     badge: usize,
     /// The panes of the latest notifications, a program's or the app's of
@@ -1271,6 +1275,7 @@ impl<B: Backend> App<B> {
             title_look: Some(TITLE_LOOK),
             agent_groups: BTreeMap::new(),
             ssh_groups: BTreeMap::new(),
+            ssh_changed: false,
             badge: 0,
             notified: std::collections::VecDeque::new(),
             notified_last: 0,
@@ -5015,6 +5020,11 @@ impl<B: Backend> App<B> {
     /// without events costs nothing.
     fn end_turn(&mut self, platform: &mut dyn Platform) {
         self.events(platform);
+        // The install's item, of a look that found a pane's ssh session, or
+        // its end, as no frame may come of it.
+        if std::mem::take(&mut self.ssh_changed) {
+            self.settle_host_item(platform);
+        }
         // The settings tab's page that shows now, for its plugin.
         self.settle_page();
         // The lines and the ends of the packages' jobs, for their plugins.
