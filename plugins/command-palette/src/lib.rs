@@ -947,12 +947,22 @@ impl Palette {
                 cx.open_window()?;
                 None
             }
+            // The new pane takes the keyboard, and the new tab shows, as
+            // a split's and a new tab's of the user's own.
             Opening::Split => match cx.focused_pane() {
-                Some(pane) => Some(cx.split(pane, SplitDirection::Horizontal, Side::Second)?),
+                Some(pane) => {
+                    let new = cx.split(pane, SplitDirection::Horizontal, Side::Second)?;
+                    cx.focus_pane(new)?;
+                    Some(new)
+                }
                 None => return Ok(()),
             },
             Opening::Tab => match cx.focused_window() {
-                Some(window) => Some(cx.new_tab(window, None)?.1),
+                Some(window) => {
+                    let (tab, new) = cx.new_tab(window, None)?;
+                    cx.activate_tab(tab)?;
+                    Some(new)
+                }
                 None => return Ok(()),
             },
         };
