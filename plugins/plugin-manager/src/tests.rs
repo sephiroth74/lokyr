@@ -653,6 +653,7 @@ fn the_registry_is_read_as_its_part_shows_or_at_return_whatever_the_page_heard()
             kind: UiEventKind::Submit {
                 text: "notes".to_owned(),
                 shift: false,
+                alt: false,
             },
         },
     )

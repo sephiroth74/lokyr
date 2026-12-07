@@ -1684,6 +1684,9 @@ fn sessions(world: &World) -> Scenario {
                     Request::TailnetHosts,
                     Response::TailnetHosts(Box::default()),
                 ),
+                // Of no ssh folder of the kernel's host, nor hosts of the
+                // fake's.
+                (Request::SshHosts, Response::SshHosts(Vec::new())),
             ]),
             // The hidden session's last window closed: it goes, the one that
             // shows staying.

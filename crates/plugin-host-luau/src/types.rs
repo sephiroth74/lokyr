@@ -646,6 +646,7 @@ fn ui_kinds() -> Vec<UiEventKind> {
         UiEventKind::Submit {
             text: String::new(),
             shift: false,
+            alt: false,
         },
         UiEventKind::Toggle { on: false },
         UiEventKind::Select { item: 0 },

@@ -274,6 +274,11 @@ pub enum Request {
     /// tells them: the host's last look at once, a look anew on a thread
     /// of its own where the last is older than two seconds, none at rest.
     TailnetHosts,
+    /// The hosts that the user's ssh config names, of
+    /// `fs-read:~/.ssh/config` ([`crate::host::SSH_CONFIG`]): each `Host`
+    /// line's names but its patterns, in the file's order, of the files
+    /// that its `Include`s name under `~/.ssh` too, each name once.
+    SshHosts,
     /// The plugins, built in and installed, in the order of their
     /// activation: each one's state and its capabilities' decisions. Of
     /// the capability `packages`, Lokyr's own plugins' alone.
@@ -1555,6 +1560,7 @@ impl Request {
             | Self::PaneLabel(_)
             | Self::GitBranch { .. } => Some(Capability::ProcessRead),
             Self::TailnetHosts => Some(Capability::TailnetRead),
+            Self::SshHosts => Some(Capability::FsRead(crate::host::SSH_CONFIG.to_owned())),
             // The commands that the shell ran, as their marks tell them.
             Self::ShellCommands { .. }
             | Self::CommandLine { .. }
@@ -1764,6 +1770,7 @@ impl Request {
             | Self::Agents
             | Self::SessionFolders
             | Self::TailnetHosts
+            | Self::SshHosts
             | Self::Plugins
             | Self::Settings
             | Self::FontStyles(_)
@@ -1937,6 +1944,8 @@ pub enum Response {
     SessionFolders(crate::host::SessionFolders),
     /// The tailnet's hosts.
     TailnetHosts(Box<crate::host::Tailnet>),
+    /// The hosts that the user's ssh config names.
+    SshHosts(Vec<String>),
     /// A pane's title of its parts.
     PaneLabel(Box<crate::host::PaneLabel>),
     /// The plugins, built in and installed.
@@ -2583,6 +2592,7 @@ impl Request {
             Self::Agents { .. } => "agents",
             Self::SessionFolders => "session-folders",
             Self::TailnetHosts => "tailnet-hosts",
+            Self::SshHosts => "ssh-hosts",
             Self::PaneLabel { .. } => "pane-label",
             Self::Plugins { .. } => "plugins",
             Self::Settings { .. } => "settings",

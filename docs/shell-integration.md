@@ -88,6 +88,10 @@ So `ssh` in your shell picks the `TERM` of each session: `xterm-lokyr` toward a 
 
 A remote shell's commands get no marks either, until you install Lokyr's integration on its host: the install that puts the entry there also puts the shell integration of zsh, bash and fish, so that a remote shell's commands get their [blocks](blocks.md), their gutter's marks and the jumps between prompts, as your own shell's do.
 
+### Connect to a host
+
+Choose Shell › Connect to Host…, or press ⇧⌘K. The [palette](plugins/command-palette.md#the-hosts-picker) lists your tailnet's hosts while Tailscale runs, those online first, then the hosts that your `~/.ssh/config` names. Type part of a name, and press Return: a new tab opens, and Lokyr types `ssh` and the host at its shell's first prompt, so that the session takes the `TERM` above, with your config, keys and agent. Option-Return opens a split instead, and Shift-Return a new window. · not released yet
+
 ### Your first session to a host
 
 Your first session to a host has `TERM=xterm-256color`, and works as it does in any terminal. Before it starts, Lokyr prints a line that names the host, as `user@host:port`, and the menu's item that installs the entry:

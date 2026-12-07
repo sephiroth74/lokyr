@@ -378,6 +378,7 @@ fn a_view_s_event_is_a_flat_table_of_its_view_its_key_its_kind_and_its_fields() 
         UiEventKind::Submit {
             text: "ab".to_owned(),
             shift: true,
+            alt: true,
         },
         UiEventKind::Toggle { on: true },
         UiEventKind::Select { item: 4 },
@@ -413,6 +414,7 @@ fn a_view_s_event_is_a_flat_table_of_its_view_its_key_its_kind_and_its_fields() 
         kind: UiEventKind::Submit {
             text: "x".to_owned(),
             shift: true,
+            alt: false,
         },
     };
     lua.globals()

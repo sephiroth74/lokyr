@@ -668,6 +668,8 @@ pub struct FakeHost {
     /// The tailnet's hosts, as the test gave them: of a state `unknown`
     /// by default, as the app's before its first look.
     tailnet: host::Tailnet,
+    /// The hosts of the user's ssh config, as the test gave them.
+    ssh_hosts: Vec<String>,
     /// The keys of commands of their arguments, as the test gave them.
     keys: Vec<(String, Args, String)>,
     /// The registry's commands of the app's and of other plugins', before
@@ -867,6 +869,7 @@ impl FakeHost {
                 ..SessionFolders::default()
             },
             tailnet: host::Tailnet::default(),
+            ssh_hosts: Vec::new(),
             active_session: FIRST_SESSION,
             session_uses: 0,
             window_sessions: BTreeMap::new(),
@@ -1401,6 +1404,13 @@ impl FakeHost {
     /// Gives the tailnet's hosts, which a read of them tells.
     pub fn set_tailnet(&mut self, tailnet: host::Tailnet) -> &mut Self {
         self.tailnet = tailnet;
+        self
+    }
+
+    /// Gives the hosts of the user's ssh config, which a read of them
+    /// tells.
+    pub fn set_ssh_hosts(&mut self, hosts: &[&str]) -> &mut Self {
+        self.ssh_hosts = hosts.iter().map(|&host| host.to_owned()).collect();
         self
     }
 
@@ -5048,6 +5058,7 @@ impl Calling<'_> {
                 })
             }
             Request::TailnetHosts => Response::TailnetHosts(Box::new(host.tailnet.clone())),
+            Request::SshHosts => Response::SshHosts(host.ssh_hosts.clone()),
             Request::Plugins => Response::Plugins(host.plugins.clone()),
             Request::MenuBarItems => Response::MenuBarItems(host.menu_bar.clone()),
             Request::Settings => Response::Settings(host.settings.clone()),

@@ -105,6 +105,7 @@ impl App {
             layouts: &Vec::new,
             session_folders: &self.folders,
             tailnet: &self.tailnet,
+            ssh_folder: None,
             menu_bar: &Vec::new,
             plugins: &[],
             config: &self.config,

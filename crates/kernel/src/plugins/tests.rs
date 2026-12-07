@@ -223,6 +223,8 @@ pub(super) struct App {
     pub(super) folders: crate::session_folders::Cache,
     /// The tailnet's hosts.
     pub(super) tailnet: crate::tailnet::Cache,
+    /// The user's ssh folder of the tests, none by default.
+    pub(super) ssh_folder: Option<std::path::PathBuf>,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -272,6 +274,7 @@ impl App {
             layouts: &Vec::new,
             session_folders: &self.folders,
             tailnet: &self.tailnet,
+            ssh_folder: self.ssh_folder.as_deref(),
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -2340,6 +2343,63 @@ fn the_tailnet_s_hosts_take_tailnet_read_and_are_the_cache_s_of_a_look_on_ask_al
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(looks.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_ssh_config_s_hosts_take_fs_read_of_the_ssh_folder_and_are_its_host_lines() {
+    let folder = std::env::temp_dir().join(format!("lokyr-ssh-hosts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("config"), "Host pi *.lan\nHost build\n").unwrap();
+    let mut app = App {
+        ssh_folder: Some(folder.clone()),
+        ..App::default()
+    };
+    let mut plugins = Plugins::new();
+    let asks = Rc::new(RefCell::new(Vec::new()));
+    for (name, capabilities) in [
+        ("acme/blind", ""),
+        ("acme/config", "fs-read = [\"~/.config\"]\n"),
+        ("acme/ssh", "fs-read = [\"~/.ssh\"]\n"),
+        ("acme/file", "fs-read = [\"~/.ssh/config\"]\n"),
+    ] {
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+        ))
+        .unwrap();
+        let go = format!("{}.go", name.split_once('/').unwrap().1);
+        let seen = Rc::clone(&asks);
+        plugins
+            .add_declared(
+                manifest,
+                scripted(
+                    move |cx| cx.register_command(command(&go)),
+                    move |cx, _, _| {
+                        let asked = cx.ssh_hosts();
+                        seen.borrow_mut().push(asked.map_err(|error| error.code));
+                        Ok(())
+                    },
+                ),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    for (go, answer) in [
+        ("blind.go", Err(Code::MissingCapability)),
+        ("config.go", Err(Code::MissingCapability)),
+        ("ssh.go", Ok(vec!["pi".to_owned(), "build".to_owned()])),
+        ("file.go", Ok(vec!["pi".to_owned(), "build".to_owned()])),
+    ] {
+        plugins.run(go, Args::new(), &mut app.context()).unwrap();
+        assert_eq!(asks.borrow_mut().pop(), Some(answer), "{go}");
+    }
+    // No home: none.
+    app.ssh_folder = None;
+    plugins
+        .run("ssh.go", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(asks.borrow_mut().pop(), Some(Ok(Vec::new())));
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

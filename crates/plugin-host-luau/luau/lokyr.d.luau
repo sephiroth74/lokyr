@@ -47,6 +47,7 @@ export type Cx = {
     agents: () -> ({ AgentInfo }?, string?, number?),
     session_folders: () -> (SessionFolders?, string?, number?),
     tailnet_hosts: () -> (Tailnet?, string?, number?),
+    ssh_hosts: () -> ({ string }?, string?, number?),
     plugins: () -> ({ PluginInfo }?, string?, number?),
     settings: () -> (Settings?, string?, number?),
     font_styles: (text: string) -> ({ string }?, string?, number?),
@@ -264,7 +265,7 @@ export type UiEvent =
     | { view: ViewId, key: string, kind: "blur" }
     | { view: ViewId, key: string, kind: "set-value", value: string }
     | { view: ViewId, key: string, kind: "input-changed", text: string, revision: number }
-    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean }
+    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean, alt: boolean }
     | { view: ViewId, key: string, kind: "toggle", on: boolean }
     | { view: ViewId, key: string, kind: "select", item: number }
     | { view: ViewId, key: string, kind: "activate", item: number }

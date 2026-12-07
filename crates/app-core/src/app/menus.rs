@@ -604,6 +604,10 @@ const SHOW_AGENTS: &str = "command-palette.agents";
 /// shows first.
 const SWITCH_SESSION: &str = "command-palette.sessions";
 
+/// The palette's hosts' picker, which the Shell menu shows first of its
+/// hosts' items.
+const CONNECT_HOST: &str = "command-palette.hosts";
+
 /// The quick terminal's show and hide, for keys and shortcuts, which the
 /// Shell menu leaves out beside its toggle.
 const SHOW_QUICK_TERMINAL: &str = "window.show-quick-terminal";
@@ -751,6 +755,7 @@ pub(super) fn main_menu(
                     && command.name != JOIN_BROADCAST
                     && command.name != FLOAT_PANE
                     && command.name != DOCK_PANE
+                    && command.name != CONNECT_HOST
                     && command.name != INSTALL_HOST
                     && command.name != REMOVE_HOST
                     && !CONTEXT_ONLY.contains(&command.name.as_str())
@@ -1051,9 +1056,9 @@ pub(super) fn main_menu(
             role: None,
         }));
     }
-    // The install on an ssh session's host and its removal last, after a
-    // line.
-    let hosts: Vec<MenuItem> = [INSTALL_HOST, REMOVE_HOST]
+    // The hosts' picker, the install on an ssh session's host and its
+    // removal last, after a line.
+    let hosts: Vec<MenuItem> = [CONNECT_HOST, INSTALL_HOST, REMOVE_HOST]
         .into_iter()
         .filter_map(|name| {
             let command = commands.get(name)?;

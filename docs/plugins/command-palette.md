@@ -32,6 +32,15 @@ A panel near the top of the window that lists Lokyr's commands, the plugins' too
 - **As you type**, it finds the sessions by their names, the layouts by theirs, and the folders by their names and paths, the best match first: `ui` finds the folder `ui` before Untitled Session. When two match as well, the sessions come first, then the layouts, then the folders.
 - **Return**, or a click, switches to the session you chose. A folder opens a session there, named after it, its first window's shell in the folder; a folder that a session was opened in already switches to that session instead, and doesn't show among the folders.
 
+## The hosts' picker
+
+- **Shell › Connect to Host…**, ⇧⌘K, opens the palette of the hosts that you can reach with `ssh`: your tailnet's hosts first, while Tailscale runs, those online at the top, then the hosts that your `~/.ssh/config` names. · not released yet
+- **Each** shows its system's icon and its name, and at its end where it comes from: Tailscale SSH for a tailnet's host that takes it, Tailnet for another, SSH Config for your config's. A tailnet's host that is offline tells when it was seen last, as "Seen 3 h ago".
+- **Your config's hosts** are the names of its `Host` lines, and of the files that its `Include` lines name in `~/.ssh`, but the patterns, as `*.example.com`, and the negations, as `!bastion`. Lokyr reads the names alone: it runs none of the config's lines.
+- **As you type**, it finds a host by its name, and a tailnet's host by its MagicDNS name, its addresses and its system too: `linux` finds your Linux hosts.
+- **Return**, or a click, opens a new tab that connects to the host you chose; **Option-Return** opens a split beside the pane, and **Shift-Return** a new window. Lokyr types `ssh` and the host at the new shell's first prompt, a tailnet's host by its MagicDNS name, so that your shell's `ssh` runs, with your config, keys and agent.
+- **With no host**, the line under the field tells why when Tailscale has none to give: stopped, logged out, or not answering.
+
 ## Commands
 
 <!-- commands: lokyr/command-palette -->
@@ -42,6 +51,7 @@ A panel near the top of the window that lists Lokyr's commands, the plugins' too
 | `command-palette.theme` | View › Choose Theme… | | Opens the theme picker, of the themes of the appearance in force |
 | `command-palette.agents` | Window › Show Agents… | ⌥⇧⌘A | Opens the agents' list, of every window's AI agents, the most urgent first |
 | `command-palette.sessions` | Window › Sessions › Switch Session… | ⌃⌘S | Opens the sessions' switcher, of the sessions open, then the folders of your config and your shells · Since 1.5 |
+| `command-palette.hosts` | Shell › Connect to Host… | ⇧⌘K | Opens the hosts' picker, of your tailnet's hosts and your ssh config's, and connects to the one chosen in a new tab, a split or a new window · not released yet |
 | `command-palette.move` | — | ↑, ↓ while `command-palette.focused` | Moves the list's selection, by its argument `delta`, a whole number of items |
 
 <!-- commands end -->
@@ -57,4 +67,4 @@ The palette and its commands go, with their keys: ⇧⌘P then does nothing in L
 
 ## Permissions
 
-It runs any command as yours, as the menus and the keys do, and reads the whole list of the commands, with each one's plugin, keys and context, and the menu bar's items: the capability `user-commands`, of a very high risk, as running any command can type into the shell. A palette of a third party would ask for it when you install it. Its theme picker previews and names a theme, of `appearance-write`. Its agents' list reads the agents of the panes, which tell the programs that run, of `process-read`, and brings a pane, its tab and its window forward, of `workspace-write`. Its sessions' switcher reads the folders where your shells worked, of `process-read`, and switches sessions or opens one, of `workspace-write`.
+It runs any command as yours, as the menus and the keys do, and reads the whole list of the commands, with each one's plugin, keys and context, and the menu bar's items: the capability `user-commands`, of a very high risk, as running any command can type into the shell. A palette of a third party would ask for it when you install it. Its theme picker previews and names a theme, of `appearance-write`. Its agents' list reads the agents of the panes, which tell the programs that run, of `process-read`, and brings a pane, its tab and its window forward, of `workspace-write`. Its sessions' switcher reads the folders where your shells worked, of `process-read`, and switches sessions or opens one, of `workspace-write`. Its hosts' picker reads your tailnet's hosts, of `tailnet-read`, and the names of your ssh config's hosts, of `fs-read` of `~/.ssh/config`; it opens the tab, the split or the window, of `workspace-write`, looks at the new shell's command line, of `terminal-read`, and types `ssh` there, of `pty-write`.

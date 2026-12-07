@@ -1046,6 +1046,7 @@ fn each_kind_of_key_is_written_from_the_settings_page_into_the_file_its_comments
     let submit = |text: &str| UiEventKind::Submit {
         text: text.to_owned(),
         shift: false,
+        alt: false,
     };
     settings_event(&mut fake, &mut app, own, None, "field:size", submit("16"));
     settings_event(
@@ -1366,6 +1367,7 @@ fn a_style_is_picked_from_the_family_s_and_a_file_of_an_error_is_written_over_by
     let submit = UiEventKind::Submit {
         text: "16".to_owned(),
         shift: false,
+        alt: false,
     };
     settings_event(&mut fake, &mut app, own, None, "field:size", submit);
     assert_eq!(read(), "# mine\n[font]\nsise = 14\n");
@@ -1475,6 +1477,7 @@ fn a_list_s_value_is_added_and_taken_away_in_the_file_and_its_default_given_back
     let submit = UiEventKind::Submit {
         text: "aider".to_owned(),
         shift: false,
+        alt: false,
     };
     settings_event(&mut fake, &mut app, own, None, "add:programs", submit);
     assert_eq!(
@@ -1571,6 +1574,7 @@ fn a_map_s_entries_are_written_from_the_settings_page_each_a_table_of_the_file()
         UiEventKind::Submit {
             text: "https://jira.example.com/b/$0".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert_eq!(

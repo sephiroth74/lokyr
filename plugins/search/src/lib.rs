@@ -899,7 +899,7 @@ impl Plugin for Search {
                 find.revision = *revision;
                 self.search(cx)
             }
-            (UiEventKind::Submit { text, shift }, FIELD) => {
+            (UiEventKind::Submit { text, shift, .. }, FIELD) => {
                 let text = text.clone();
                 self.remember(cx, &text);
                 self.step(cx, if *shift { Step::Down } else { Step::Up })

@@ -68,7 +68,7 @@ fn every_event_view_s_event_and_node_s_kind_is_of_its_flat_shape() {
         "    | { kind: \"keys-changed\" }",
         "    | { kind: \"panel-closed\", id: PanelId }",
         "    | { kind: \"custom\", name: string, schema: string, value: Data }",
-        "    | { view: ViewId, key: string, kind: \"submit\", text: string, shift: boolean }",
+        "    | { view: ViewId, key: string, kind: \"submit\", text: string, shift: boolean, alt: boolean }",
         "    | { view: ViewId, key: string, kind: \"drop-on-pane\", pane: PaneId, edge: Edge }",
     ] {
         assert!(made.contains(kind), "{kind}");

@@ -88,6 +88,7 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "-",
             "Broadcast Input",
             "-",
+            "Connect to Host… shift+cmd+k",
             "Install Lokyr Integration on Host…",
             "Remove Lokyr Integration from Host…"
         ]
@@ -224,6 +225,7 @@ fn the_menus_follow_the_keys_of_the_config() {
             "-",
             "Broadcast Input",
             "-",
+            "Connect to Host… shift+cmd+k",
             "Install Lokyr Integration on Host…",
             "Remove Lokyr Integration from Host…"
         ]
@@ -336,7 +338,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 148);
+    assert_eq!(app.keymap.bindings().len(), 149);
 }
 
 #[test]

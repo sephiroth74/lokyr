@@ -13,3 +13,9 @@ appearance-write = true
 # that run, and the pane of the one chosen brought forward.
 process-read = true
 workspace-write = true
+# The hosts' picker: the tailnet's hosts, the ssh config's names, and
+# `ssh` run in the new pane's shell once its prompt shows.
+tailnet-read = true
+fs-read = ["~/.ssh/config"]
+terminal-read = true
+pty-write = true

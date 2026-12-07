@@ -2829,3 +2829,30 @@ fn a_smart_case_counts_a_regex_s_capital_letters_alone_as_the_app_s_host() {
     assert!(has_capital(r"\S", false));
     assert!(!has_capital("error", false));
 }
+
+#[test]
+fn the_fake_s_ssh_hosts_take_fs_read_of_the_ssh_config_and_are_the_test_s() {
+    let read = Rc::new(RefCell::new(None));
+    let seen = Rc::clone(&read);
+    let mut probe = Probe::new(move |cx, _| {
+        *seen.borrow_mut() = Some(cx.ssh_hosts().map_err(|error| error.code));
+        Ok(())
+    });
+    // Of the config's folder: none by default, then the test's.
+    let mut host = FakeHost::new("acme/probe")
+        .with_capabilities(vec![Capability::FsRead("~/.ssh".to_owned())]);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(read.borrow_mut().take(), Some(Ok(Vec::new())));
+    host.set_ssh_hosts(&["build", "pi"]);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        read.borrow_mut().take(),
+        Some(Ok(vec!["build".to_owned(), "pi".to_owned()]))
+    );
+    // Of another folder, or none: refused.
+    for granted in [vec![Capability::FsRead("~/.config".to_owned())], Vec::new()] {
+        let mut host = FakeHost::new("acme/probe").with_capabilities(granted);
+        let _ = host.command(&mut probe, "probe.go", Args::new());
+        assert_eq!(read.borrow_mut().take(), Some(Err(Code::MissingCapability)));
+    }
+}

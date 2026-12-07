@@ -395,6 +395,7 @@ fn submit(key: &str, text: &str) -> UiEvent {
         UiEventKind::Submit {
             text: text.to_owned(),
             shift: false,
+            alt: false,
         },
     )
 }

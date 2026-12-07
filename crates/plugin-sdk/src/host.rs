@@ -448,6 +448,10 @@ pub struct SessionFolders {
     pub layouts: Vec<String>,
 }
 
+/// The user's ssh config, as a path from `~`, which `fs-read` of it or of
+/// its folder lets a plugin read the hosts of.
+pub const SSH_CONFIG: &str = "~/.ssh/config";
+
 /// The tailnet's hosts, as Tailscale's command line tells them: its state
 /// on this machine, this machine's own node, and the others, online first,
 /// then by their names.
