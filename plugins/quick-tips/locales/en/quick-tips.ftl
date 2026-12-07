@@ -78,6 +78,7 @@ tip-broadcast = Press { $keys } to type into every pane of the tab at once, or {
 tip-smooth-scroll = Set smooth-scroll = true under [window] in the config, and the trackpad scrolls the text by pixels, gliding on as you lift your fingers; a mouse wheel's step glides too.
 tip-animations = Split panes slide into place, and floating panes and popups fade in and out. Set animations = false under [window] in the config, and they show and hide at once, as the tab bar, the find bar and the notices do then.
 tip-cursor-guide = Press { $keys }, or View › Show Cursor Guide, for a band across the cursor's row that shows where it is.
+tip-password-lock = At a password's prompt, such as sudo's, the cursor shows a lock: what you type stays hidden, and other apps can't read your keys until the prompt is done.
 tip-transparency = Press { $keys }, or View › Use Transparency, to show a translucent window opaque while you read, and again to see through it; your config stays as it is.
 tip-sleip = Plugins come from the registry: `sleip search` lists them, and `sleip add` installs one.
 tip-settings-window = Lokyr › Open Settings Window shows every setting by its section, the plugins' too, with what it does, and changes it in your config file, its comments kept.

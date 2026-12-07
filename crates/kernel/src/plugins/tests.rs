@@ -3260,10 +3260,15 @@ fn a_plugin_s_cursor_goes_as_the_plugin_stops() {
             .held_cursor()
     };
     assert_eq!(held(&app), Some((2, 0)));
+    // The plugins tell that they hold the pane's cursor, and no other's.
+    let id = host::PaneId(pane.get());
+    assert!(plugins.holds_cursor(id));
+    assert!(!plugins.holds_cursor(host::PaneId(pane.get() + 1)));
     // A panic disables the plugin, whose cursor goes.
     let _ = plugins.run("pointer.panic", Args::new(), &mut app.context());
     assert_eq!(plugins.status("pointer"), Some(Status::Disabled));
     assert_eq!(held(&app), None);
+    assert!(!plugins.holds_cursor(id));
 }
 
 #[test]

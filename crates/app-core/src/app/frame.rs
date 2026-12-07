@@ -1469,8 +1469,26 @@ impl<B: Backend> App<B> {
         if let Some(preedit) = &state.preedit {
             cells::preedit(&mut batch, snapshot, &cell, preedit, font);
         }
+        // While the pane with the keyboard hides what is typed, as at a
+        // password's prompt, its cursor shows a lock in place of its shape,
+        // as its window has the focus, unless a plugin holds the cursor, as
+        // the copy mode does.
+        let locked = state.focused
+            && !self
+                .plugins
+                .holds_cursor(lokyr_kernel::plugins::host::PaneId(active.get()))
+            && pane.hides_input();
+        state.cursor_locked = locked;
+        if locked {
+            cells::lock_cursor(&mut batch, &cell, font);
+        }
         let cursor_cells = cursor.filter(|_| apart).and_then(|look| {
-            cells::cursor_cells(&batch, snapshot, look, &cell, state.preedit.as_ref())
+            let mut apart =
+                cells::cursor_cells(&batch, snapshot, look, &cell, state.preedit.as_ref())?;
+            if locked {
+                cells::lock_cursor(&mut apart.2, &cell, font);
+            }
+            Some(apart)
         });
         // The text that blinks, which its layer shows, as the grid hides it.
         let preedit = state.preedit.as_ref();
@@ -2704,6 +2722,12 @@ impl<B: Backend> App<B> {
         let cursor_cells = cursor_cells.map(|(column, row, mut cells)| {
             if let (Some(factor), Some(cursor)) = (hdr, cells.cursor.as_mut()) {
                 cursor.color = brighter(cursor.color, factor);
+            }
+            // A lock in its place, the layer's one glyph, alike.
+            if let Some(factor) = hdr.filter(|_| locked) {
+                for glyph in &mut cells.glyphs {
+                    glyph.color = brighter(glyph.color, factor);
+                }
             }
             (column, row, cells)
         });

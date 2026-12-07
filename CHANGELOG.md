@@ -19,6 +19,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Shell › Remove Lokyr Integration from Host…, beside the install's item and in the pane's menu, takes Lokyr's integration away from the host of the pane's ssh session: the terminfo entry in your folders, the shell integration's files, fish's file, and the lines that an install added to your startup files, each with the blank line before it, your own lines as they were. A floating pane shows the `ssh` command first and runs nothing until you press Return, as the install's does, then reports each part, or that the host holds nothing of Lokyr's. The host's next sessions have `TERM=xterm-256color`. `lokyr +ssh-install --remove -- host`, with the arguments that you give `ssh`, removes it from a command line.
 - A pane whose `ssh` session runs on a host that holds Lokyr's shell integration names the host and the remote shell's folder: its tab and the window's title show the host's name and the folder's last part, such as `build: src`, and its card's header shows the folder after the host, such as `build: /…/src`. When the session ends, they show your Mac's folder again. A new tab or a split of that pane starts on your Mac, in the folder where you started `ssh`.
 
+- At a password's prompt, such as `sudo`'s, the cursor shows a lock in its cell, in its color and blinking as it does, while what you type stays hidden, then its shape again once the prompt is done. It shows in the window you type in; one in the background keeps its hollow block, and copy mode its own cursor.
+
 ### Changed
 
 - A tab dragged along its bar leaves it 24 points past the window's edge, as it does 24 points past the bar: before, it left as soon as the pointer left the window.

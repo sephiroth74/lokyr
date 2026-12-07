@@ -2751,6 +2751,14 @@ impl Plugins {
         (strongest, names)
     }
 
+    /// Whether a plugin holds `pane`'s cursor, as the copy mode does, which
+    /// shows the plugin's cursor in place of the program's.
+    pub fn holds_cursor(&self, pane: host::PaneId) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.state.held_cursors.contains(&pane))
+    }
+
     /// The fade of the panes that have not their tab's keyboard, toward their
     /// background, from 0 to 1: the most that the active plugins asked for.
     pub fn inactive_dim(&self) -> f32 {

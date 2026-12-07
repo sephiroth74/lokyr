@@ -1574,6 +1574,52 @@ fn the_cursor_s_shapes_draw_as_their_golden_image() {
 }
 
 #[test]
+fn the_cursor_s_lock_draws_as_its_golden_image() {
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        // A password's prompt, whose block shows the lock in its place.
+        let scene = Scene {
+            name: "cursor-lock",
+            columns: 13,
+            rows: 1,
+            text: "Password: ".to_owned(),
+            cursor: Some(CursorShape::Block),
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (mut batch, background) = drawing.batch(&scene, origin);
+        let cell = *drawing.font.cell();
+        cells::lock_cursor(&mut batch, &cell, &mut drawing.font);
+        assert!(batch.cursor.is_none(), "the font has no lock");
+        let width = u32::from(scene.columns) * batch.cell_width + 2 * MARGIN;
+        let height = u32::from(scene.rows) * batch.cell_height + 2 * MARGIN;
+        let list = DisplayList {
+            background,
+            items: vec![Item::Cells(batch)],
+            frame: drawing.font.atlas_frame(),
+        };
+        let updates = drawing.font.texture_updates();
+        drawing.renderer.update_textures(&updates).unwrap();
+        let pixels = drawing
+            .renderer
+            .draw_offscreen(&list, width, height)
+            .unwrap();
+        let most = (f64::from(width * height) * SHARE) as usize;
+        compare(
+            &format!("{}-{scale}x", scene.name),
+            (width, height, &pixels),
+            most,
+        );
+    }
+}
+
+#[test]
 fn the_shapes_draw_as_their_golden_image() {
     for scale in [1, 2] {
         check(&shapes(), scale);
