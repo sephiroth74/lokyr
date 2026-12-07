@@ -26,8 +26,8 @@ use super::{
     IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST,
     LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH,
     MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
-    PREVIOUS_WINDOW, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS, SETTINGS_TAB,
-    SHOW_TIP, context, show_selection, shown_number,
+    PREVIOUS_WINDOW, REMOVE_HOST, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS,
+    SETTINGS_TAB, SHOW_TIP, context, show_selection, shown_number,
 };
 use crate::drawing::Backend;
 use crate::mouse;
@@ -205,10 +205,9 @@ impl<B: Backend> App<B> {
         }
         if installs {
             groups.push(
-                self.commands
-                    .get(INSTALL_HOST)
-                    .map(of)
+                [INSTALL_HOST, REMOVE_HOST]
                     .into_iter()
+                    .filter_map(|name| self.commands.get(name).map(of))
                     .collect(),
             );
         }
@@ -302,7 +301,7 @@ impl<B: Backend> App<B> {
             }
             // The tabs' close closes the settings' window in front.
             CLOSE_TAB if self.settings_in_front(platform) => return true,
-            INSTALL_HOST => return self.host_install_applies(platform),
+            INSTALL_HOST | REMOVE_HOST => return self.host_install_applies(platform),
             _ => {}
         }
         if !self.plugins.owns(&command.name) {
@@ -753,6 +752,7 @@ pub(super) fn main_menu(
                     && command.name != FLOAT_PANE
                     && command.name != DOCK_PANE
                     && command.name != INSTALL_HOST
+                    && command.name != REMOVE_HOST
                     && !CONTEXT_ONLY.contains(&command.name.as_str())
                     && !taken.contains(&command.name.as_str())
             })
@@ -1051,14 +1051,22 @@ pub(super) fn main_menu(
             role: None,
         }));
     }
-    // The install on an ssh session's host last, after a line.
-    if let Some(command) = commands.get(INSTALL_HOST) {
+    // The install on an ssh session's host and its removal last, after a
+    // line.
+    let hosts: Vec<MenuItem> = [INSTALL_HOST, REMOVE_HOST]
+        .into_iter()
+        .filter_map(|name| {
+            let command = commands.get(name)?;
+            Some(MenuItem::Command {
+                title: command.title.clone(),
+                command: name.to_owned(),
+                shortcut: keymap.shortcut(name).and_then(shortcut),
+            })
+        })
+        .collect();
+    if !hosts.is_empty() {
         shell.push(MenuItem::Separator);
-        shell.push(MenuItem::Command {
-            title: command.title.clone(),
-            command: INSTALL_HOST.to_owned(),
-            shortcut: keymap.shortcut(INSTALL_HOST).and_then(shortcut),
-        });
+        shell.extend(hosts);
     }
     let mut main = MainMenu {
         menus: vec![

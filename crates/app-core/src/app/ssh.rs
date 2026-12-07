@@ -4,14 +4,14 @@
 //! program, its arguments and its folder, as the system tells them of the
 //! process. The app runs nothing of them: an ssh of those arguments would
 //! read their config, which may run commands, and comes of the user's ask
-//! alone, the install on the session's host, whose popup shows the
-//! command and runs nothing before a key.
+//! alone, the install on the session's host or its removal, whose popup
+//! shows the command and runs nothing before a key.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
-use super::{App, INSTALL_HOST, spawn};
+use super::{App, INSTALL_HOST, REMOVE_HOST, spawn};
 use crate::drawing::Backend;
 use lokyr_kernel::ssh::{self, Seen};
 use lokyr_kernel::workspace::{FloatingFrame, PaneId};
@@ -76,15 +76,17 @@ impl<B: Backend> App<B> {
         self.workspace.pane(id)?.ssh().cloned()
     }
 
-    /// Whether the install on a host has a session to install for: the
-    /// pane with the keyboard keeps one, as a look finds now.
+    /// Whether the install on a host, or its removal, has a session of a
+    /// host: the pane with the keyboard keeps one, as a look finds now.
+    /// Which host it is, and what it holds, only the session's ssh tells,
+    /// as it reads its config: the popup's, once the user confirms it.
     pub(super) fn host_install_applies(&mut self, platform: &dyn Platform) -> bool {
         self.acting_ssh(platform).is_some()
     }
 
     /// Opens the popup of the install on the host of the ssh session of
-    /// the pane with the keyboard, over its tab; nothing of a pane of no
-    /// session. The popup runs the app's own command, which shows the
+    /// the pane with the keyboard, or of its removal where it `removes`,
+    /// over its tab; nothing of a pane of no session. The popup runs the app's own command, which shows the
     /// session's ssh and waits for a key before it runs anything: its
     /// arguments are the session's own, each an argument of the program,
     /// which no shell reads, and its folder the session's, which the
@@ -95,7 +97,7 @@ impl<B: Backend> App<B> {
     /// while that is a file still, and the one that the system finds
     /// otherwise. The popup's header tells what it is in the app's own
     /// words, rather than by the session's folder.
-    pub(super) fn install_on_host(&mut self, platform: &mut dyn Platform) {
+    pub(super) fn on_host(&mut self, platform: &mut dyn Platform, removes: bool) {
         let Some(seen) = self.acting_ssh(platform) else {
             return;
         };
@@ -103,6 +105,9 @@ impl<B: Backend> App<B> {
             return;
         };
         let mut args: Vec<OsString> = vec!["+ssh-install".into(), "--ask".into()];
+        if removes {
+            args.push("--remove".into());
+        }
         if seen.program.is_absolute() && seen.program.is_file() {
             args.extend(["--ssh".into(), seen.program.into_os_string()]);
         }
@@ -114,7 +119,11 @@ impl<B: Backend> App<B> {
             FloatingFrame::centered(POPUP_WIDTH, POPUP_HEIGHT)
         });
         if let Some(pane) = opened {
-            let title = self.texts.text("ssh-install-title");
+            let title = if removes {
+                self.texts.text("ssh-remove-title")
+            } else {
+                self.texts.text("ssh-install-title")
+            };
             if let Some(shown) = self.workspace.pane_mut(pane) {
                 shown.set_own_title(&title);
             }
@@ -122,19 +131,21 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Enables the menus' item of the install on a host while the pane
-    /// with the keyboard, of the window in front, keeps an ssh session, as
-    /// the last look found, and dims it otherwise: only a change reaches
-    /// the platform.
+    /// Enables the menus' items of the install on a host and its removal
+    /// while the pane with the keyboard, of the window in front, keeps an
+    /// ssh session, as the last look found, and dims them otherwise: only a
+    /// change reaches the platform.
     pub(super) fn settle_host_item(&mut self, platform: &mut dyn Platform) {
         let enabled = platform
             .focused_window()
             .and_then(|window| self.windows.get(&window))
             .and_then(|state| self.workspace.focused(state.window))
             .is_some_and(|pane| pane.ssh().is_some());
-        if self.menu_enabled.get(INSTALL_HOST) != Some(&enabled) {
-            platform.set_command_enabled(INSTALL_HOST, enabled);
-            self.menu_enabled.insert(INSTALL_HOST.to_owned(), enabled);
+        for command in [INSTALL_HOST, REMOVE_HOST] {
+            if self.menu_enabled.get(command) != Some(&enabled) {
+                platform.set_command_enabled(command, enabled);
+                self.menu_enabled.insert(command.to_owned(), enabled);
+            }
         }
     }
 }

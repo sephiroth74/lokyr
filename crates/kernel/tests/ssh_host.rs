@@ -1,5 +1,5 @@
 //! The terminal's entry and the shells' integration installed over a real
-//! ssh, on a host of the test's own: an `sshd` that `ssh` starts as its
+//! ssh, and removed, on a host of the test's own: an `sshd` that `ssh` starts as its
 //! proxy command, of no port, its keys, its files and its sessions' home in
 //! a folder of the test's, each of its connections counted. On Linux
 //! alone, where the host's session runs nothing of the developer's own,
@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lokyr_kernel::config::TerminalConfig;
-use lokyr_kernel::ssh::{self, ENTRY_ALONE, Ended, INTEGRATION, Install, Kept, Shell, Sourcing};
+use lokyr_kernel::ssh::{
+    self, ENTRY_ALONE, Ended, INTEGRATION, Install, Kept, Removal, Removed, Shell, Sourcing,
+};
 
 /// The terminal's own `TERM`.
 const OWN: &str = "xterm-lokyr";
@@ -272,6 +274,14 @@ impl Host {
         let ssh = Path::new(ssh::SSH);
         let key = ssh::target(ssh, args).unwrap().key();
         ssh::install(ssh, args, &key, Some(&self.hosts()))
+    }
+
+    /// Removes the integration from the host of the session of `args`, as
+    /// [`Host::installed`] installs it: how it ended.
+    fn removed(&self, args: &[String]) -> Removed {
+        let ssh = Path::new(ssh::SSH);
+        let key = ssh::target(ssh, args).unwrap().key();
+        ssh::remove(ssh, args, &key, Some(&self.hosts()))
     }
 
     /// The connections that the host's server took so far.
@@ -723,6 +733,78 @@ fn a_startup_file_that_the_host_cannot_write_leaves_it_to_install_again() {
     let end = host.installed(&args);
     assert_eq!(host.connections(), before + 1);
     assert_eq!(end.status(), 0);
+    assert_eq!(
+        ssh::hosts(&host.hosts()),
+        [(Kept::Installed(INTEGRATION), host.key())]
+    );
+}
+
+#[test]
+fn a_removal_takes_the_integration_away_over_one_connection() {
+    let Some(host) = Host::of("remove") else {
+        return;
+    };
+    if host.login_shell() != "bash" {
+        eprintln!("a host of bash's sessions alone");
+        return;
+    }
+    let args = host.args("host");
+    let home = host.home();
+    std::fs::write(home.join(".bashrc"), "alias ll='ls -l'\n").unwrap();
+    assert_eq!(host.installed(&args).status(), 0);
+    assert!(host.knows_the_terminal());
+    // One connection, whatever the file keeps of the host: nothing of
+    // Lokyr's left on it, the user's own lines as they were.
+    let before = host.connections();
+    let end = host.removed(&args);
+    assert_eq!(host.connections(), before + 1);
+    let Removed::Ran(taken) = &end else {
+        panic!("{end:?}");
+    };
+    assert_eq!(
+        (taken.entry, taken.files),
+        (Removal::Removed, Removal::Removed)
+    );
+    assert!(taken.whole() && !taken.nothing(), "{taken:?}");
+    assert_eq!(end.status(), 0);
+    assert!(!host.knows_the_terminal());
+    assert_eq!(host.home_text(".bashrc"), "alias ll='ls -l'\n");
+    for gone in [
+        ".bash_profile",
+        ".local/share/lokyr",
+        ".config/fish/conf.d/lokyr.fish",
+    ] {
+        assert!(!home.join(gone).exists(), "{gone}");
+    }
+    // The file keeps the host as one of none, whose sessions get the
+    // `TERM` that every host knows, and no one is told of it again.
+    assert_eq!(ssh::hosts(&host.hosts()), [(Kept::Told, host.key())]);
+    assert_eq!(
+        host.told(&args),
+        (ssh::FALLBACK_TERM.to_owned(), None::<String>)
+    );
+    // A session of a terminal: no marks.
+    let text = host.terminal_session("xterm-256color", "cd /tmp\nfalse");
+    assert!(
+        !text.contains("\x1b]133;") && !text.contains("\x1b]7;"),
+        "{text:?}"
+    );
+    // Again: a host of nothing, told so, over its own connection.
+    let before = host.connections();
+    let end = host.removed(&args);
+    assert_eq!(host.connections(), before + 1);
+    let Removed::Ran(taken) = &end else {
+        panic!("{end:?}");
+    };
+    assert!(taken.nothing());
+    assert_eq!(end.status(), 0);
+    // A host that no connection reaches: nothing known, nothing kept.
+    let down = host.args("down");
+    assert_eq!(host.removed(&down), Removed::NoConnection);
+    assert_eq!(ssh::hosts(&host.hosts()), [(Kept::Told, host.key())]);
+    // An install puts it all back.
+    assert_eq!(host.installed(&args).status(), 0);
+    assert!(host.knows_the_terminal());
     assert_eq!(
         ssh::hosts(&host.hosts()),
         [(Kept::Installed(INTEGRATION), host.key())]

@@ -31,7 +31,7 @@ Usage: lokyr [--version | --api-version]
        lokyr +validate-config [path]
        lokyr +list-fonts [--monospace] [--styles] [--family <name>]
        lokyr +ssh-term -- <ssh's arguments>
-       lokyr +ssh-install [--ask] [--ssh <program>] -- <ssh's arguments>";
+       lokyr +ssh-install [--ask] [--remove] [--ssh <program>] -- <ssh's arguments>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -82,9 +82,13 @@ fn main() -> ExitCode {
         },
         // The `TERM` of an ssh session of the shells' `ssh`.
         ["+ssh-term", "--", ssh @ ..] => ssh_term(ssh),
-        // The terminal's entry installed on the host of an ssh session.
+        // The terminal's entry installed on the host of an ssh session, or
+        // removed from it.
         ["+ssh-install", options @ ..] => match ssh_install_options(options) {
-            Some((program, asks, ssh)) => ssh_install(program, asks, ssh),
+            Some(options) if options.removes => {
+                ssh_remove(options.program, options.asks, options.ssh)
+            }
+            Some(options) => ssh_install(options.program, options.asks, options.ssh),
             None => {
                 eprintln!("{USAGE}");
                 ExitCode::FAILURE
@@ -144,17 +148,39 @@ fn ssh_term(args: &[&str]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// What `lokyr +ssh-install` takes before ssh's arguments, `words`: the
-/// ssh that `--ssh` names, whether `--ask` asks first, and ssh's own
-/// arguments, past `--`; none of any other word, nor without `--`.
-fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, bool, &'a [&'a str])> {
-    let (mut program, mut asks) = (None, false);
+/// What `lokyr +ssh-install` takes before ssh's arguments.
+struct InstallOptions<'a> {
+    /// The ssh that `--ssh` names.
+    program: Option<&'a str>,
+    /// Whether `--ask` asks first.
+    asks: bool,
+    /// Whether `--remove` removes the integration rather than installs it.
+    removes: bool,
+    /// ssh's own arguments, past `--`.
+    ssh: &'a [&'a str],
+}
+
+/// What `lokyr +ssh-install` takes of `words`; none of any other word
+/// before ssh's arguments, nor without `--`.
+fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<InstallOptions<'a>> {
+    let (mut program, mut asks, mut removes) = (None, false, false);
     let mut rest = words;
     loop {
         match rest {
-            ["--", ssh @ ..] => return Some((program, asks, ssh)),
+            ["--", ssh @ ..] => {
+                return Some(InstallOptions {
+                    program,
+                    asks,
+                    removes,
+                    ssh,
+                });
+            }
             ["--ask", after @ ..] => {
                 asks = true;
+                rest = after;
+            }
+            ["--remove", after @ ..] => {
+                removes = true;
                 rest = after;
             }
             ["--ssh", named, after @ ..] => {
@@ -164,6 +190,32 @@ fn ssh_install_options<'a>(words: &'a [&'a str]) -> Option<(Option<&'a str>, boo
             _ => return None,
         }
     }
+}
+
+/// The ssh of an install or a removal, of the session of `args`: the
+/// program that `program` names, a file, or the one that the system finds,
+/// and the session's own arguments, of no terminal nor forwarding asked,
+/// which it shows and runs; none of what is no program, nor a session of a
+/// host, told.
+fn host_ssh<'a>(
+    texts: &Texts,
+    program: Option<&'a str>,
+    args: &[&str],
+) -> Option<(&'a std::path::Path, Vec<String>)> {
+    use lokyr_kernel::ssh;
+    if let Some(named) = program.filter(|named| !std::path::Path::new(named).is_file()) {
+        let named = printable(named);
+        let line = texts.text_with("ssh-install-no-program", &[("program", Arg::Text(&named))]);
+        eprintln!("{line}");
+        return None;
+    }
+    let program = std::path::Path::new(program.unwrap_or(ssh::SSH));
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    if ssh::session(&args).is_none() {
+        eprintln!("{}", texts.text("ssh-install-no-session"));
+        return None;
+    }
+    Some((program, ssh::for_install(&args)))
 }
 
 /// Installs the terminal's terminfo entry and the shells' integration on
@@ -193,34 +245,19 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
     let config = read_config();
     let texts = texts(&config);
     let told = |id: &str, name: &str, value: &str| texts.text_with(id, &[(name, Arg::Text(value))]);
-    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-    let no_session = || {
-        eprintln!("{}", texts.text("ssh-install-no-session"));
-        ExitCode::from(2)
-    };
-    if let Some(named) = program.filter(|named| !std::path::Path::new(named).is_file()) {
-        eprintln!(
-            "{}",
-            told("ssh-install-no-program", "program", &printable(named))
-        );
+    let Some((program, args)) = host_ssh(&texts, program, args) else {
         return ExitCode::from(2);
-    }
-    let program = std::path::Path::new(program.unwrap_or(ssh::SSH));
-    if ssh::session(&args).is_none() {
-        return no_session();
-    }
-    // The session's own, of no terminal nor forwarding asked, which the
-    // install shows and runs.
-    let args = ssh::for_install(&args);
+    };
     if asks {
-        match confirmed(&texts, &config.terminal, program, &args) {
+        match confirmed(&texts, &config.terminal, &INSTALL_ASKED, program, &args) {
             Some(true) => {}
             Some(false) => return ExitCode::SUCCESS,
             None => return ExitCode::from(2),
         }
     }
     let Some(target) = ssh::target(program, &args) else {
-        return no_session();
+        eprintln!("{}", texts.text("ssh-install-no-session"));
+        return ExitCode::from(2);
     };
     let key = target.key();
     let host = printable(&key);
@@ -293,6 +330,155 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
     ExitCode::from(end.status())
 }
 
+/// Removes the terminal's terminfo entry and the shells' integration from
+/// the host of the ssh session of `args`, as [`ssh_install`] installs
+/// them, over a connection of its own: the host told first, how it ended
+/// after, of the entry, of the shells' files and of each startup file,
+/// and what the host holds after it remembered in the state's folder. The
+/// host is asked whatever the state's folder remembers of it, as it may
+/// hold an install of another Mac's.
+///
+/// Where it `asks`, it first shows the command whole and waits, as an
+/// install does; then it tells what a session that is open does to forget
+/// what it had, and waits for a key once more.
+///
+/// It exits of 0 of a host that holds nothing of the integration after it,
+/// and of a removal that was not confirmed; 1 of one that still holds a
+/// part, or whose removal did not run to its end, ssh's own 255 of no
+/// connection, and 2 of what is no session of a host, no program, or a
+/// command too long to show.
+fn ssh_remove(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
+    use lokyr_kernel::ssh::{self, Removal, Removed, Unload};
+    let config = read_config();
+    let texts = texts(&config);
+    let told = |id: &str, name: &str, value: &str| texts.text_with(id, &[(name, Arg::Text(value))]);
+    let Some((program, args)) = host_ssh(&texts, program, args) else {
+        return ExitCode::from(2);
+    };
+    if asks {
+        match confirmed(&texts, &config.terminal, &REMOVE_ASKED, program, &args) {
+            Some(true) => {}
+            Some(false) => return ExitCode::SUCCESS,
+            None => return ExitCode::from(2),
+        }
+    }
+    let Some(target) = ssh::target(program, &args) else {
+        eprintln!("{}", texts.text("ssh-install-no-session"));
+        return ExitCode::from(2);
+    };
+    let key = target.key();
+    let host = printable(&key);
+    println!("{}", told("ssh-remove-removing", "host", &host));
+    let hosts = lokyr_kernel::state::directory().map(|folder| folder.join(ssh::HOSTS_FILE));
+    let end = ssh::remove(program, &args, &key, hosts.as_deref());
+    match &end {
+        Removed::Ran(taken) if taken.nothing() => {
+            println!("{}", told("ssh-remove-nothing", "host", &host));
+        }
+        Removed::Ran(taken) => {
+            if taken.whole() {
+                println!("{}", told("ssh-remove-removed", "host", &host));
+            } else {
+                eprintln!("{}", told("ssh-remove-part", "host", &host));
+            }
+            tell_taken(&texts, taken);
+        }
+        Removed::Failed => eprintln!("{}", told("ssh-remove-not-run", "host", &host)),
+        Removed::NoConnection => {
+            eprintln!("{}", told("ssh-remove-no-connection", "host", &host));
+            if asks {
+                // The app's pane runs of the environment of the login
+                // files, which may lack what the session's shell set.
+                eprintln!("{}", texts.text("ssh-remove-from-shell"));
+            }
+        }
+    }
+    if let (true, Removed::Ran(taken)) = (asks, &end) {
+        // What a session that is open does: a `TERM` that the host knows,
+        // and its shell started again, of no integration.
+        if taken.entry == Removal::Removed {
+            println!("\n{}\n", texts.text("ssh-remove-next"));
+            println!("  export TERM={}\n", ssh::FALLBACK_TERM);
+        }
+        if taken
+            .startups
+            .iter()
+            .any(|startup| startup.end == Unload::Removed)
+        {
+            println!("{}\n", texts.text("ssh-remove-shells-open"));
+            println!("  exec \"$SHELL\" -l\n");
+        }
+    }
+    if asks && end.status() == 0 {
+        // The keys from here on, so that what was typed while ssh ran
+        // closes nothing; a failure's pane keeps its screen until a key of
+        // its own.
+        let mut keys = lokyr_pty::Keys::of_input();
+        println!("{}", texts.text("ssh-install-close"));
+        let _ = keys.next();
+    }
+    ExitCode::from(end.status())
+}
+
+/// Tells what a removal took away of a host, `taken`, which held a part of
+/// the integration: the entry, the shells' files, each startup file's line
+/// and fish's file, what stays on the error output. What the host told of
+/// its paths is shown as a word that draws nothing but itself.
+fn tell_taken(texts: &Texts, taken: &lokyr_kernel::ssh::Taken) {
+    use lokyr_kernel::ssh::{self, Removal, Shell, Unload};
+    let shown = |path: &str| ssh::shown(std::path::Path::new(path), &[]);
+    match taken.entry {
+        Removal::Removed => println!("{}", texts.text("ssh-remove-entry-removed")),
+        Removal::Failed => eprintln!("{}", texts.text("ssh-remove-entry-kept")),
+        Removal::Absent => {}
+    }
+    let folder = taken.folder.as_deref().map(shown);
+    match (taken.files, folder) {
+        (Removal::Absent, _) => {}
+        (Removal::Removed, Some(folder)) => {
+            let folder = Arg::Text(&folder);
+            println!(
+                "{}",
+                texts.text_with("ssh-remove-files-removed", &[("folder", folder)])
+            );
+        }
+        (_, Some(folder)) => {
+            let folder = Arg::Text(&folder);
+            eprintln!(
+                "{}",
+                texts.text_with("ssh-remove-files-failed", &[("folder", folder)])
+            );
+        }
+        (_, None) => eprintln!("{}", texts.text("ssh-remove-files-unnamed")),
+    }
+    for startup in &taken.startups {
+        let fish = startup.shell == Shell::Fish;
+        let shell = Arg::Text(startup.shell.name());
+        let Some(file) = startup.file.as_deref().map(shown) else {
+            let id = if fish {
+                "ssh-remove-fish-unnamed"
+            } else {
+                "ssh-remove-shell-unnamed"
+            };
+            eprintln!("{}", texts.text_with(id, &[("shell", shell)]));
+            continue;
+        };
+        let id = match (startup.end, fish) {
+            (Unload::Removed, true) => "ssh-remove-fish-removed",
+            (Unload::Removed, false) => "ssh-remove-shell-removed",
+            (_, true) => "ssh-remove-fish-failed",
+            (Unload::Kept, false) => "ssh-remove-shell-unwritable",
+            (Unload::Cut, false) => "ssh-remove-shell-cut",
+        };
+        let line = texts.text_with(id, &[("shell", shell), ("file", Arg::Text(&file))]);
+        if startup.end == Unload::Removed {
+            println!("{line}");
+        } else {
+            eprintln!("{line}");
+        }
+    }
+}
+
 /// Tells what an install did of the shells' integration on a host,
 /// `shells`: its files that could not be written, each startup file of the
 /// shells that the host has and fish's own file, a failure on the error
@@ -343,10 +529,37 @@ fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
     }
 }
 
-/// Shows the command of the install of the ssh at `program` and the
-/// session's `args`, with the folder that it runs in, and waits for a key
-/// of the standard input: whether Return confirmed it, rather than Escape,
-/// an interrupt or the input's end. It runs nothing.
+/// The texts that ask before an install or a removal, by their ids: the
+/// question, what it does, and why it asks nothing, of a command too long
+/// for any terminal or for this one.
+struct Asked {
+    ask: &'static str,
+    detail: &'static str,
+    too_long: &'static str,
+    no_room: &'static str,
+}
+
+/// What asks before an install.
+const INSTALL_ASKED: Asked = Asked {
+    ask: "ssh-install-ask",
+    detail: "ssh-install-ask-detail",
+    too_long: "ssh-install-too-long",
+    no_room: "ssh-install-no-room",
+};
+
+/// What asks before a removal.
+const REMOVE_ASKED: Asked = Asked {
+    ask: "ssh-remove-ask",
+    detail: "ssh-remove-ask-detail",
+    too_long: "ssh-remove-too-long",
+    no_room: "ssh-remove-no-room",
+};
+
+/// Shows the command of the install, or the removal, of the ssh at
+/// `program` and the session's `args`, with the folder that it runs in, of
+/// the texts of `ids`, and waits for a key of the standard input:
+/// whether Return confirmed it, rather than Escape, an interrupt or the
+/// input's end. It runs nothing.
 ///
 /// What it shows, it shows whole: it first measures it in the columns and
 /// rows of the output's terminal, of the widths of `terminal`, and tells
@@ -358,6 +571,7 @@ fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
 fn confirmed(
     texts: &Texts,
     terminal: &config::TerminalConfig,
+    ids: &Asked,
     program: &std::path::Path,
     args: &[String],
 ) -> Option<bool> {
@@ -370,11 +584,11 @@ fn confirmed(
         let length = i64::try_from(length).unwrap_or(i64::MAX);
         eprintln!(
             "{}",
-            texts.text_with("ssh-install-too-long", &[("length", Arg::Number(length))])
+            texts.text_with(ids.too_long, &[("length", Arg::Number(length))])
         );
         return None;
     }
-    let mut asked = format!("{}\n\n  {command}\n", texts.text("ssh-install-ask"));
+    let mut asked = format!("{}\n\n  {command}\n", texts.text(ids.ask));
     if let Ok(folder) = std::env::current_dir() {
         let folder = ssh::shown(&folder, &[]);
         let line = texts.text_with("ssh-install-ask-folder", &[("folder", Arg::Text(&folder))]);
@@ -382,7 +596,7 @@ fn confirmed(
     }
     asked.push_str(&format!(
         "\n{}\n\n{}\n",
-        texts.text("ssh-install-ask-detail"),
+        texts.text(ids.detail),
         texts.text("ssh-install-ask-keys")
     ));
     loop {
@@ -396,7 +610,7 @@ fn confirmed(
                 ("columns", Arg::Number(i64::from(columns))),
                 ("rows", Arg::Number(i64::from(rows))),
             ];
-            eprintln!("{}", texts.text_with("ssh-install-no-room", &room));
+            eprintln!("{}", texts.text_with(ids.no_room, &room));
             return None;
         }
         // The keys from here on: one typed before the command shows, as

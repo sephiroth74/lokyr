@@ -910,6 +910,17 @@
     "when": "pane.focused"
   },
   {
+    "capabilities": [
+      "user-commands"
+    ],
+    "category": "panes",
+    "name": "pane.remove-host-integration",
+    "params": [],
+    "plugin": null,
+    "title": "Remove Lokyr Integration from Host…",
+    "when": null
+  },
+  {
     "capabilities": [],
     "category": "view",
     "name": "pane.scroll-bottom",

@@ -1192,6 +1192,171 @@ fn an_install_s_end_is_what_its_script_tells_on_its_output() {
     assert!(!Install::Failed.holds_entry() && !Install::NoConnection.holds_entry());
 }
 
+fn unloaded(shell: Shell, file: &str, end: Unload) -> Unloaded {
+    Unloaded {
+        shell,
+        file: Some(file.to_owned()),
+        end,
+    }
+}
+
+#[test]
+fn a_removal_s_end_is_what_its_script_tells_on_its_output() {
+    // No connection, of ssh's own code or a signal, whatever the output:
+    // nothing new of the host.
+    for status in [Some(CONNECTION_FAILED), None] {
+        let end = Removed::of(
+            status,
+            "lokyr-remove entry removed\nlokyr-remove files absent /f\nlokyr-remove done\n",
+        );
+        assert_eq!(end, Removed::NoConnection);
+        assert_eq!((end.kept(), end.status()), (None, 255));
+    }
+    // A script that did not run to its end, or that found no home, or
+    // that told no entry or no files, as of another script's: not known,
+    // and a host of none from now on, which an install puts back whole.
+    for output in [
+        "",
+        "sh: not found\n",
+        "lokyr-remove entry removed\nlokyr-remove files removed /f\n",
+        "lokyr-remove entry removed\nlokyr-remove files removed /f\nlokyr-remove done now\n",
+        "lokyr-remove home failed\nlokyr-remove done\n",
+        "lokyr-remove entry removed\nlokyr-remove home failed\nlokyr-remove files absent /f\n\
+         lokyr-remove done\n",
+        "lokyr-remove entry removed\nlokyr-remove done\n",
+        "lokyr-remove files removed /f\nlokyr-remove done\n",
+        "lokyr-install entry installed\nlokyr-install files written /f\nlokyr-install done\n",
+    ] {
+        let end = Removed::of(Some(0), output);
+        assert_eq!(end, Removed::Failed, "{output:?}");
+        assert_eq!((end.kept(), end.status()), (Some(Kept::Told), 1));
+    }
+    // A whole removal, among the lines of a startup file of the host's
+    // that prints: the entry, the files and each line, fish's file.
+    let whole = "Welcome\nmotd: entry failed\nlokyr-remove entry removed\n\
+        lokyr-remove zsh removed /home/me/.zshrc\nlokyr-remove bash removed /home/me/.bashrc\n\
+        lokyr-remove bash removed /home/me/my profile\n\
+        lokyr-remove files removed /home/me/.local/share/lokyr/shell-integration\n\
+        lokyr-remove fish removed /home/me/.config/fish/conf.d/lokyr.fish\nlokyr-remove done\n";
+    let end = Removed::of(Some(0), whole);
+    let taken = Taken {
+        entry: Removal::Removed,
+        folder: Some("/home/me/.local/share/lokyr/shell-integration".to_owned()),
+        files: Removal::Removed,
+        startups: vec![
+            unloaded(Shell::Zsh, "/home/me/.zshrc", Unload::Removed),
+            unloaded(Shell::Bash, "/home/me/.bashrc", Unload::Removed),
+            unloaded(Shell::Bash, "/home/me/my profile", Unload::Removed),
+            unloaded(
+                Shell::Fish,
+                "/home/me/.config/fish/conf.d/lokyr.fish",
+                Unload::Removed,
+            ),
+        ],
+    };
+    assert_eq!(end, Removed::Ran(taken.clone()));
+    assert!(taken.whole() && !taken.nothing());
+    assert_eq!((end.kept(), end.status()), (Some(Kept::Told), 0));
+    // A host of nothing of it: whole, and nothing.
+    let none = "lokyr-remove entry absent\nlokyr-remove files absent /f\nlokyr-remove done\n";
+    let end = Removed::of(Some(0), none);
+    let Removed::Ran(taken) = &end else {
+        panic!("{end:?}");
+    };
+    assert!(taken.nothing() && taken.whole());
+    assert_eq!((end.kept(), end.status()), (Some(Kept::Told), 0));
+    // The lines alone, as of files that went by hand: whole, and not
+    // nothing.
+    let lines = "lokyr-remove entry absent\nlokyr-remove files absent /f\n\
+        lokyr-remove bash removed /b\nlokyr-remove done\n";
+    let Removed::Ran(taken) = Removed::of(Some(0), lines) else {
+        panic!("{lines}");
+    };
+    assert!(taken.whole() && !taken.nothing());
+    // A part of it left: a line or fish's file that could not go, or the
+    // files; of a status that tells it, a host of none all the same.
+    for told in [
+        "lokyr-remove files removed /f\nlokyr-remove bash unwritable /b\n",
+        "lokyr-remove files removed /f\nlokyr-remove zsh unwritable\n",
+        "lokyr-remove files removed /f\nlokyr-remove zsh cut /z.12.part\n",
+        "lokyr-remove files absent /f\nlokyr-remove fish failed /c\n",
+        "lokyr-remove files failed /f\n",
+        "lokyr-remove files failed\n",
+    ] {
+        let output = format!("lokyr-remove entry removed\n{told}lokyr-remove done\n");
+        let end = Removed::of(Some(0), &output);
+        let Removed::Ran(taken) = &end else {
+            panic!("{told:?}: {end:?}");
+        };
+        assert!(!taken.whole() && !taken.nothing(), "{told:?}");
+        assert_eq!((end.kept(), end.status()), (Some(Kept::Told), 1));
+    }
+    // What it tells of each startup file: gone, as it was, or cut, of the
+    // file that holds its lines whole.
+    let ends = "lokyr-remove entry removed\nlokyr-remove files removed /f\n\
+        lokyr-remove bash removed /b\nlokyr-remove bash unwritable /p\n\
+        lokyr-remove zsh cut /z.12.part\nlokyr-remove fish failed /c\nlokyr-remove done\n";
+    let Removed::Ran(taken) = Removed::of(Some(0), ends) else {
+        panic!("{ends}");
+    };
+    assert_eq!(
+        taken.startups,
+        [
+            unloaded(Shell::Bash, "/b", Unload::Removed),
+            unloaded(Shell::Bash, "/p", Unload::Kept),
+            unloaded(Shell::Zsh, "/z.12.part", Unload::Cut),
+            unloaded(Shell::Fish, "/c", Unload::Kept),
+        ]
+    );
+    // The entry still there, as of the system's own: a host of the entry
+    // alone, which the next install brings up to date.
+    let kept_entry = "lokyr-remove entry kept\nlokyr-remove files removed /f\nlokyr-remove done\n";
+    let end = Removed::of(Some(0), kept_entry);
+    let Removed::Ran(taken) = &end else {
+        panic!("{end:?}");
+    };
+    assert_eq!(taken.entry, Removal::Failed);
+    assert!(!taken.whole() && !taken.nothing());
+    assert_eq!(
+        (end.kept(), end.status()),
+        (Some(Kept::Installed(ENTRY_ALONE)), 1)
+    );
+    // What it reads of the lines: the first entry and the first files told,
+    // no shell that it does not know, a path within its bound, and its
+    // startup files within theirs.
+    let long = "x".repeat(MOST_PATH + 1);
+    let mut odd = format!(
+        "lokyr-remove entry absent\nlokyr-remove entry kept\nlokyr-remove files absent /f\n\
+         lokyr-remove files failed /g\nlokyr-remove tcsh removed /c\nlokyr-remove zsh removed {long}\n"
+    );
+    for at in 0..MOST_STARTUPS {
+        odd.push_str(&format!("lokyr-remove bash removed /{at}\n"));
+    }
+    odd.push_str("lokyr-remove done\n");
+    let Removed::Ran(taken) = Removed::of(Some(0), &odd) else {
+        panic!("{odd}");
+    };
+    assert_eq!(
+        (taken.entry, taken.files, taken.folder.as_deref()),
+        (Removal::Absent, Removal::Absent, Some("/f"))
+    );
+    assert_eq!(taken.startups.len(), MOST_STARTUPS);
+    assert_eq!(
+        taken.startups[0],
+        Unloaded {
+            shell: Shell::Zsh,
+            file: None,
+            end: Unload::Removed
+        }
+    );
+    assert_eq!(
+        taken.startups[1..],
+        (0..MOST_STARTUPS - 1)
+            .map(|at| unloaded(Shell::Bash, &format!("/{at}"), Unload::Removed))
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn a_host_is_up_to_date_of_this_build_s_number_or_more() {
     assert!(Kept::Installed(INTEGRATION).up_to_date());
@@ -1494,6 +1659,104 @@ fn an_install_asks_nothing_of_a_host_that_the_file_keeps_as_up_to_date() {
     assert_eq!(
         install(&folder.join("none"), &session, "me@other:22", Some(&hosts)).entry,
         Install::NoConnection
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_removal_asks_the_host_whatever_its_file_keeps_and_keeps_what_is_left() {
+    let folder = folder("remove");
+    let (hosts, ran, script, answer) = (
+        folder.join("hosts"),
+        folder.join("ran"),
+        folder.join("script"),
+        folder.join("answer"),
+    );
+    // An ssh of the test's, which keeps the arguments that it ran of and
+    // the script that it read, then tells what the test's answer holds,
+    // of the status of its first line.
+    let ssh = folder.join("ssh");
+    let body = format!(
+        "#!/bin/sh\n[ \"$1\" = ready ] && exit 0\nprintf '%s\\n' \"$*\" >> '{ran}'\n\
+         cat > '{script}'\n{{ read -r status; cat; }} < '{answer}'\nexit \"$status\"\n",
+        ran = ran.display(),
+        script = script.display(),
+        answer = answer.display()
+    );
+    std::fs::write(&ssh, body).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = std::time::Instant::now();
+    while let Err(error) = Command::new(&ssh).arg("ready").status() {
+        assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let runs = || std::fs::read_to_string(&ran).map_or(0, |told| told.lines().count());
+    let session = args("-p 2222 me@build");
+    let key = "me@build:2222";
+    let whole = "0\nlokyr-remove entry removed\nlokyr-remove files removed /f\nlokyr-remove done\n";
+    // Whatever the file keeps of the host, up to date too, or nothing: the
+    // host is asked, of the removal's script, and kept as one of none.
+    let mut ran_so_far = 0;
+    for before in [
+        Some(Kept::Installed(INTEGRATION)),
+        Some(Kept::Installed(ENTRY_ALONE)),
+        Some(Kept::Failed),
+        None,
+    ] {
+        std::fs::write(&hosts, "").unwrap();
+        if let Some(before) = before {
+            remember(&hosts, key, before).unwrap();
+        }
+        remember(&hosts, "me@other:22", Kept::Installed(INTEGRATION)).unwrap();
+        std::fs::write(&answer, whole).unwrap();
+        let end = remove(&ssh, &session, key, Some(&hosts));
+        assert_eq!(end.status(), 0, "{before:?}");
+        ran_so_far += 1;
+        assert_eq!(runs(), ran_so_far, "{before:?}");
+        assert_eq!(std::fs::read_to_string(&script).unwrap(), REMOVE_SCRIPT);
+        assert_eq!(kept(&hosts, key), Some(Kept::Told), "{before:?}");
+        // Another host's line as it was.
+        assert_eq!(
+            kept(&hosts, "me@other:22"),
+            Some(Kept::Installed(INTEGRATION))
+        );
+    }
+    // The entry still there: a host of the entry alone.
+    std::fs::write(
+        &answer,
+        "0\nlokyr-remove entry kept\nlokyr-remove files removed /f\nlokyr-remove done\n",
+    )
+    .unwrap();
+    assert_eq!(remove(&ssh, &session, key, Some(&hosts)).status(), 1);
+    assert_eq!(kept(&hosts, key), Some(Kept::Installed(ENTRY_ALONE)));
+    // No connection: the file as it was; no file, nothing written.
+    std::fs::write(&answer, "255\n").unwrap();
+    assert_eq!(
+        remove(&ssh, &session, key, Some(&hosts)),
+        Removed::NoConnection
+    );
+    assert_eq!(kept(&hosts, key), Some(Kept::Installed(ENTRY_ALONE)));
+    std::fs::write(&answer, whole).unwrap();
+    assert_eq!(remove(&ssh, &session, key, None).status(), 0);
+    assert_eq!(kept(&hosts, key), Some(Kept::Installed(ENTRY_ALONE)));
+    // Each of the install's own arguments around the session's.
+    let told = std::fs::read_to_string(&ran).unwrap();
+    assert_eq!(told.lines().count(), ran_so_far + 3);
+    assert!(
+        told.lines()
+            .all(|line| line == install_args(&session).join(" ")),
+        "{told}"
+    );
+    // An ssh that is not there is no connection either.
+    assert_eq!(
+        remove(&folder.join("none"), &session, key, Some(&hosts)),
+        Removed::NoConnection
     );
     std::fs::remove_dir_all(folder).unwrap();
 }

@@ -44,6 +44,7 @@ tip-copy-output = Press { $keys } to copy the output of the last command, withou
 tip-editor-line = Set editor under [links] to "vscode", "cursor" or "zed", and ⌘-click on src/main.rs:42 opens your editor at line 42.
 tip-ssh-terminfo = Set term under [terminal] to "xterm-lokyr" for styled underlines and 24-bit color in the programs that read terminfo. Over ssh, a host needs Lokyr's terminfo entry first: with a session open, choose Shell › Install Lokyr Integration on Host….
 tip-ssh-shells = Commands in zsh, bash and fish over ssh get their marks, and jumps between their prompts, once their host has Lokyr's integration: with a session open, choose Shell › Install Lokyr Integration on Host….
+tip-ssh-remove = To take Lokyr's integration off a host, choose Shell › Remove Lokyr Integration from Host… with a session open there: your own lines in its startup files stay as they were.
 tip-block-header = Scrolled up through a long output? The command's prompt stays at the pane's top: click it to go back to the command.
 tip-block-copy = Right-click a command's output and open Block to copy the command, its output or both, or to select its output or its whole block. Right-click its pinned rows at the top for the same menu.
 tip-block-details = Right-click a command's output and choose Block › Block Details to see its exit status, when it started, how long it ran and the folder where it ran.

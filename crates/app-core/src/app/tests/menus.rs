@@ -88,7 +88,8 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "-",
             "Broadcast Input",
             "-",
-            "Install Lokyr Integration on Host…"
+            "Install Lokyr Integration on Host…",
+            "Remove Lokyr Integration from Host…"
         ]
     );
     assert_eq!(
@@ -223,7 +224,8 @@ fn the_menus_follow_the_keys_of_the_config() {
             "-",
             "Broadcast Input",
             "-",
-            "Install Lokyr Integration on Host…"
+            "Install Lokyr Integration on Host…",
+            "Remove Lokyr Integration from Host…"
         ]
     );
     assert_eq!(
@@ -367,6 +369,7 @@ fn the_app_s_commands_take_the_capabilities_of_what_they_do_of_a_plugin() {
         "app.install-command-line-tools",
         "pane.search-web",
         "pane.install-host-integration",
+        "pane.remove-host-integration",
         "app.about",
     ]);
     let run = |name: &str, granted: &[Capability]| {
@@ -407,7 +410,11 @@ fn the_app_s_commands_take_the_capabilities_of_what_they_do_of_a_plugin() {
         Capability::Open,
         Capability::Config,
     ];
-    for name in ["app.make-default-terminal", "pane.install-host-integration"] {
+    for name in [
+        "app.make-default-terminal",
+        "pane.install-host-integration",
+        "pane.remove-host-integration",
+    ] {
         assert!(run(name, &[]).is_err(), "{name}");
         assert!(run(name, &all).is_err(), "{name}");
         assert!(run(name, &[Capability::UserCommands]).is_ok(), "{name}");
@@ -493,6 +500,11 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("pane.new-floating", "New Floating Pane", Category::Panes),
             ("pane.popup", "Open Popup", Category::Panes),
+            (
+                "pane.remove-host-integration",
+                "Remove Lokyr Integration from Host…",
+                Category::Panes
+            ),
             ("pane.search-web", "Search the Web", Category::Edit),
             (
                 "pane.toggle-floating",
@@ -579,7 +591,8 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             "Set Title…",
             "New Floating Pane",
             "Show or Hide Floating Panes",
-            "Install Lokyr Integration on Host…"
+            "Install Lokyr Integration on Host…",
+            "Remove Lokyr Integration from Host…"
         ]
     );
     // A command that takes no argument rejects one, and does nothing.

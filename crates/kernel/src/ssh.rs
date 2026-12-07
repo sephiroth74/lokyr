@@ -6,7 +6,8 @@
 //! and the shells' files in the user's folder, which a line of each
 //! shell's startup files loads, and fish's in its own `conf.d`, over a
 //! connection of its own, and the host is remembered in the state's folder
-//! with what it took. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
+//! with what it took; [`remove`] takes both away again, the user's own
+//! lines of the startup files as they were. The shells' `ssh` asks `lokyr +ssh-term` the `TERM`
 //! of its session, which [`term`] tells of that file alone, of no
 //! connection: the terminal's own toward a host that holds the entry,
 //! `xterm-256color`, which every host knows, toward any other, and a host
@@ -54,9 +55,10 @@ pub const ENTRY_ALONE: u32 = 1;
 /// The most hosts that the file keeps, past which the oldest go.
 const MOST_HOSTS: usize = 4096;
 
-/// The command of the install's connection, which the user's shell on the
-/// host runs, whatever it is: `sh`, which reads the install's script, as
-/// [`install_script`] gives it, on its standard input.
+/// The command of the install's connection, and the removal's, which the
+/// user's shell on the host runs, whatever it is: `sh`, which reads the
+/// install's script, as [`install_script`] gives it, or the removal's, on
+/// its standard input.
 pub const INSTALL_COMMAND: &str = "sh";
 
 /// The install's script, of its parts' places: the entry's source, and
@@ -77,8 +79,15 @@ const CARRIED: [(&str, &str); 4] = [
 /// host's that prints, is left out.
 const REPORT: &str = "lokyr-install ";
 
-/// The most bytes of the install's output that it reads, past which it
-/// reads no more.
+/// The removal's script, which the host's `sh` reads, as the install's.
+const REMOVE_SCRIPT: &str = include_str!("ssh/remove.sh");
+
+/// The first word of the lines that the removal's script tells what it
+/// did of.
+const REMOVE_REPORT: &str = "lokyr-remove ";
+
+/// The most bytes of the install's or the removal's output that it reads,
+/// past which it reads no more.
 const MOST_REPORT: u64 = 64 * 1024;
 
 /// The most startup files of the install's that it keeps, and the most
@@ -312,15 +321,7 @@ impl Ended {
             };
         }
         let (mut entry, mut shells, mut done) = (None, None::<Shells>, false);
-        for line in output.lines() {
-            let Some(told) = line.strip_prefix(REPORT) else {
-                continue;
-            };
-            let mut words = told.splitn(3, ' ');
-            let (part, what, path) = (words.next(), words.next(), words.next());
-            let path = path
-                .filter(|path| path.len() <= MOST_PATH)
-                .map(str::to_owned);
+        for (part, what, path) in reports(output, REPORT) {
             match (part, what) {
                 (Some("done"), None) => done = true,
                 (Some("entry"), Some(what)) if entry.is_none() => {
@@ -411,6 +412,189 @@ impl Ended {
             Install::Installed | Install::ThereAlready if self.shells_whole() => 0,
             Install::Installed | Install::ThereAlready | Install::Failed => 1,
             Install::NoConnection => 255,
+        }
+    }
+}
+
+/// The lines of `output` that a host's script told what it did of, which
+/// begin with `report`, its first word: of each, the part, what it did of
+/// it, and the file, of [`MOST_PATH`] bytes at most.
+fn reports<'a>(
+    output: &'a str,
+    report: &'a str,
+) -> impl Iterator<Item = (Option<&'a str>, Option<&'a str>, Option<String>)> + 'a {
+    output.lines().filter_map(move |line| {
+        let mut words = line.strip_prefix(report)?.splitn(3, ' ');
+        let (part, what, path) = (words.next(), words.next(), words.next());
+        let path = path
+            .filter(|path| path.len() <= MOST_PATH)
+            .map(str::to_owned);
+        Some((part, what, path))
+    })
+}
+
+/// What a removal did of a part of the integration on a host.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Removal {
+    /// The host held none of it.
+    #[default]
+    Absent,
+    /// It took it away.
+    Removed,
+    /// It could not take it all away; of the entry, the host holds one
+    /// still, as of a folder of the system's.
+    Failed,
+}
+
+/// What a removal did of a startup file, or of fish's file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unload {
+    /// Its line, or fish's file, is gone.
+    Removed,
+    /// It stays as it was: its user may not write it, or fish's file could
+    /// not go.
+    Kept,
+    /// Its write failed, which may have cut it: its lines, without the one
+    /// that loads the integration, are whole in the file beside it that
+    /// [`Unloaded::file`] names.
+    Cut,
+}
+
+/// A shell's startup file on a host that held the line that loads the
+/// integration, or fish's own file, as a removal told it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unloaded {
+    /// The shell that read it.
+    pub shell: Shell,
+    /// Its path on the host, as the host told it, or that of the file that
+    /// holds its lines whole, of one cut; none of one that holds a line
+    /// feed, which the host does not tell.
+    pub file: Option<String>,
+    /// What the removal did of it.
+    pub end: Unload,
+}
+
+/// What a removal took away of a host, as its script ran to its end.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// The terminal's entry, of the user's own folders.
+    pub entry: Removal,
+    /// The folder of the shells' files on the host, as the host told it;
+    /// none of one that holds a line feed.
+    pub folder: Option<String>,
+    /// The shells' files there.
+    pub files: Removal,
+    /// The startup files that held a line of the integration, and fish's
+    /// file, in the order that the host told them.
+    pub startups: Vec<Unloaded>,
+}
+
+impl Taken {
+    /// Whether the host held nothing of the integration.
+    pub fn nothing(&self) -> bool {
+        self.entry == Removal::Absent && self.files == Removal::Absent && self.startups.is_empty()
+    }
+
+    /// Whether nothing of it is left on the host.
+    pub fn whole(&self) -> bool {
+        self.entry != Removal::Failed
+            && self.files != Removal::Failed
+            && self
+                .startups
+                .iter()
+                .all(|startup| startup.end == Unload::Removed)
+    }
+}
+
+/// How a removal of the integration from a host ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Removed {
+    /// Its script ran to its end, of what it took away.
+    Ran(Taken),
+    /// Its script did not run to its end, or found no home on the host,
+    /// which no absolute path names: what the host holds is not known.
+    Failed,
+    /// ssh did not connect, which it told of, or was interrupted: nothing
+    /// is known of the host.
+    NoConnection,
+}
+
+impl Removed {
+    /// The end of the removal's ssh that ended of `status`, its exit code,
+    /// or none of a signal, and wrote `output`, as [`Ended::of`] reads an
+    /// install's.
+    pub fn of(status: Option<i32>, output: &str) -> Self {
+        if matches!(status, Some(CONNECTION_FAILED) | None) {
+            return Self::NoConnection;
+        }
+        let (mut taken, mut told, mut done) = (Taken::default(), [false; 2], false);
+        let removal = |what: &str| match what {
+            "removed" => Removal::Removed,
+            "absent" => Removal::Absent,
+            _ => Removal::Failed,
+        };
+        for (part, what, path) in reports(output, REMOVE_REPORT) {
+            match (part, what) {
+                (Some("done"), None) => done = true,
+                (Some("home"), Some(_)) => return Self::Failed,
+                (Some("entry"), Some(what)) if !told[0] => {
+                    told[0] = true;
+                    taken.entry = removal(what);
+                }
+                (Some("files"), Some(what)) if !told[1] => {
+                    told[1] = true;
+                    taken.files = removal(what);
+                    taken.folder = path;
+                }
+                (Some(name), Some(what)) => {
+                    let Some(shell) = Shell::of_name(name) else {
+                        continue;
+                    };
+                    if taken.startups.len() < MOST_STARTUPS {
+                        taken.startups.push(Unloaded {
+                            shell,
+                            file: path,
+                            end: match what {
+                                "removed" => Unload::Removed,
+                                "cut" => Unload::Cut,
+                                _ => Unload::Kept,
+                            },
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        if done && told == [true; 2] {
+            Self::Ran(taken)
+        } else {
+            Self::Failed
+        }
+    }
+
+    /// What the file of the hosts keeps of it: a host of the entry alone
+    /// where the entry is still there, so that the next install puts the
+    /// rest back; one of none, whose user knows it, otherwise, so that its
+    /// sessions get the `TERM` that every host knows, and no one is told
+    /// of it again; nothing new of no connection.
+    pub fn kept(&self) -> Option<Kept> {
+        match self {
+            Self::Ran(taken) if taken.entry == Removal::Failed => {
+                Some(Kept::Installed(ENTRY_ALONE))
+            }
+            Self::Ran(_) | Self::Failed => Some(Kept::Told),
+            Self::NoConnection => None,
+        }
+    }
+
+    /// The exit status of the command that ran it: 0 of a host that holds
+    /// nothing of the integration after it, 1 of one that still holds a
+    /// part, or that is not known, ssh's own of no connection.
+    pub fn status(&self) -> u8 {
+        match self {
+            Self::Ran(taken) if taken.whole() => 0,
+            Self::Ran(_) | Self::Failed => 1,
+            Self::NoConnection => 255,
         }
     }
 }
@@ -922,8 +1106,8 @@ pub fn for_install(args: &[String]) -> Vec<String> {
     kept
 }
 
-/// The arguments of the ssh that installs the integration, of the
-/// session's `args`: a session whatever the session's own options make of it, of an
+/// The arguments of the ssh that installs the integration, or removes it,
+/// of the session's `args`: a session whatever the session's own options make of it, of an
 /// input, in front and of a command (`-n`, `-f` and `-N` of `-o`); no
 /// terminal, no forwarding of the config's nor of the arguments', which
 /// the session holds already, none of the config's remote commands; the
@@ -1082,6 +1266,11 @@ pub fn install_script() -> String {
     script
 }
 
+/// The removal's script, which the host's `sh` reads.
+pub fn remove_script() -> &'static str {
+    REMOVE_SCRIPT
+}
+
 /// Installs the terminal's entry and the shells' integration on the host
 /// of the session of `args`, whose key is `key`, of the ssh at `ssh`, over
 /// one connection of its own, where ssh asks on the terminal what a
@@ -1094,7 +1283,7 @@ pub fn install(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> 
     if known.is_some_and(Kept::up_to_date) {
         return Ended::UP_TO_DATE;
     }
-    let (status, output) = install_run(ssh, args, &install_script());
+    let (status, output) = host_run(ssh, args, &install_script());
     let end = Ended::of(status, &output);
     if let (Some(path), Some(kept)) = (hosts, end.kept()) {
         // A file that cannot be written leaves the host to install again.
@@ -1103,12 +1292,31 @@ pub fn install(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> 
     end
 }
 
-/// The exit code of the ssh at `ssh` that runs the install's `script` on
-/// the host of `args`, none of a signal, or the connection's failure of an
-/// ssh that does not start; and its output, of [`MOST_REPORT`] bytes at
-/// most, which the script is written beside, so that neither waits on the
-/// other.
-fn install_run(ssh: &Path, args: &[String], script: &str) -> (Option<i32>, String) {
+/// Takes the terminal's entry and the shells' integration away from the
+/// host of the session of `args`, whose key is `key`, of the ssh at `ssh`,
+/// over one connection of its own, as [`install`] puts them there: the
+/// entry of the user's own folders, the shells' files, fish's file, and
+/// the lines of the startup files that an install added, the others as
+/// they were. The file `hosts` keeps what the host holds after it, as
+/// [`Removed::kept`] tells, nothing new of a connection that failed. The
+/// host is asked whatever the file keeps of it, as it may hold an install
+/// of another Mac's.
+pub fn remove(ssh: &Path, args: &[String], key: &str, hosts: Option<&Path>) -> Removed {
+    let (status, output) = host_run(ssh, args, REMOVE_SCRIPT);
+    let end = Removed::of(status, &output);
+    if let (Some(path), Some(kept)) = (hosts, end.kept()) {
+        // A file that cannot be written keeps what it kept.
+        let _ = remember(path, key, kept);
+    }
+    end
+}
+
+/// The exit code of the ssh at `ssh` that runs the install's or the
+/// removal's `script` on the host of `args`, none of a signal, or the
+/// connection's failure of an ssh that does not start; and its output, of
+/// [`MOST_REPORT`] bytes at most, which the script is written beside, so
+/// that neither waits on the other.
+fn host_run(ssh: &Path, args: &[String], script: &str) -> (Option<i32>, String) {
     let child = Command::new(ssh)
         .args(install_args(args))
         .stdin(Stdio::piped())

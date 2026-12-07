@@ -1801,6 +1801,293 @@ fn the_asked_install_takes_its_keys_as_they_are_typed_in_a_terminal() {
     fs::remove_dir_all(home).unwrap();
 }
 
+/// What an ssh of the test's tells of its removal, of the end that the
+/// file `code` names, as the host's script does: a whole one, `whole`; a
+/// host of nothing, `nothing`; the entry kept, a startup file that cannot
+/// be written and fish's file that cannot go, `partial`; a removal that
+/// did not run to its end, `cut`; no connection, of ssh's own code, `down`.
+fn removing(code: &Path) -> String {
+    format!(
+        "case \"$(cat '{}')\" in\n\
+         whole) printf 'lokyr-remove entry removed\\nlokyr-remove bash removed /h/.bashrc\\n\
+         lokyr-remove files removed /h/lokyr\\nlokyr-remove fish removed /h/c/lokyr.fish\\n\
+         lokyr-remove done\\n' ;;\n\
+         nothing) printf 'lokyr-remove entry absent\\nlokyr-remove files absent /h/lokyr\\n\
+         lokyr-remove done\\n' ;;\n\
+         partial) printf 'lokyr-remove entry kept\\nlokyr-remove bash unwritable /h/my rc\\n\
+         lokyr-remove zsh cut /h/.zshrc.12.part\\n\
+         lokyr-remove files removed /h/lokyr\\nlokyr-remove fish failed /h/c/lokyr.fish\\n\
+         lokyr-remove done\\n' ;;\n\
+         cut) printf 'lokyr-remove entry removed\\n' ;;\n\
+         down) exit 255 ;;\n\
+         esac\n",
+        code.display()
+    )
+}
+
+/// What a removal tells of the host of [`removing`]'s `whole`.
+const REMOVED: &str = "The terminfo entry of xterm-lokyr is gone from your folders on the \
+                       host.\nThe files of Lokyr's shell integration are gone from /h/lokyr.\n\
+                       /h/.bashrc no longer loads Lokyr's shell integration for bash: its line \
+                       is gone.\nfish no longer loads Lokyr's shell integration: /h/c/lokyr.fish \
+                       is gone.\n";
+
+#[test]
+fn the_removal_from_a_host_tells_what_it_took_and_keeps_the_host_as_one_of_none() {
+    use lokyr_kernel::ssh::{ENTRY_ALONE, INTEGRATION, Kept};
+    let home = directory("ssh-remove");
+    let data = home.join("data");
+    let variables = [("LOKYR_DATA_HOME", data.to_str().unwrap())];
+    let hosts = data.join("state/ssh-hosts");
+    // A connection that fails: the host told first, then that ssh did not
+    // connect, of ssh's own code, and nothing remembered.
+    let build = format!("me@build-3:22{}", proxied("false"));
+    let unreached = lokyr_of(
+        &home,
+        &[
+            "+ssh-install",
+            "--remove",
+            "--",
+            "-F",
+            "/dev/null",
+            "-o",
+            "ProxyCommand=false",
+            "me@build-3",
+        ],
+        &variables,
+    );
+    assert_eq!(unreached.status.code(), Some(255));
+    assert_eq!(
+        text(&unreached.stdout),
+        format!("Removing Lokyr's integration from {build}\n")
+    );
+    assert!(
+        text(&unreached.stderr)
+            .ends_with(&format!("Not removed: ssh did not connect to {build}.\n")),
+        "{}",
+        text(&unreached.stderr)
+    );
+    assert!(!data.join("state").exists());
+    // What is no session of a host: told, of a code of its own.
+    let refused = lokyr_of(
+        &home,
+        &["+ssh-install", "--remove", "--", "me@build-3", "ls"],
+        &variables,
+    );
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(text(&refused.stderr).starts_with("lokyr: these are not the arguments"));
+    // The removal's end, of an ssh of the test's that prints the session's
+    // config as the system's does and tells its removal of the end that a
+    // file names, of the options in either order: told, of its status, and
+    // what the host holds remembered.
+    let (ending, code) = (home.join("ending-ssh"), home.join("code"));
+    script(
+        &ending,
+        &format!(
+            "[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\n{}",
+            removing(&code)
+        ),
+    );
+    let ending = ending.to_str().unwrap();
+    let ended = |host: &str, status: &str, first: bool| {
+        fs::write(&code, status).unwrap();
+        let options: [&str; 3] = if first {
+            ["--remove", "--ssh", ending]
+        } else {
+            ["--ssh", ending, "--remove"]
+        };
+        let mut args = vec!["+ssh-install"];
+        args.extend_from_slice(&options);
+        args.extend_from_slice(&["--", "-F", "/dev/null", host]);
+        lokyr_of(&home, &args, &variables)
+    };
+    // A host that Lokyr remembers as up to date is asked all the same.
+    fs::create_dir_all(data.join("state")).unwrap();
+    fs::write(&hosts, format!("installed {INTEGRATION} me@new:22\n")).unwrap();
+    let removed = ended("me@new", "whole", true);
+    assert_eq!(removed.status.code(), Some(0), "{}", text(&removed.stderr));
+    assert_eq!(
+        text(&removed.stdout),
+        format!(
+            "Removing Lokyr's integration from me@new:22\nRemoved: nothing of Lokyr's \
+             integration is left on me@new:22.\n{REMOVED}"
+        )
+    );
+    assert_eq!(text(&removed.stderr), "");
+    let nothing = ended("me@none", "nothing", false);
+    assert_eq!(nothing.status.code(), Some(0));
+    assert_eq!(
+        text(&nothing.stdout),
+        "Removing Lokyr's integration from me@none:22\nNothing to remove: me@none:22 holds \
+         nothing of Lokyr's integration.\n"
+    );
+    // What stays, on the error output, by its name as a word that draws
+    // nothing but itself; the rest on the output, of a status that tells it.
+    let partial = ended("me@partial", "partial", true);
+    assert_eq!(partial.status.code(), Some(1));
+    assert_eq!(
+        text(&partial.stdout),
+        "Removing Lokyr's integration from me@partial:22\nThe files of Lokyr's shell \
+         integration are gone from /h/lokyr.\n"
+    );
+    assert_eq!(
+        text(&partial.stderr),
+        "Part of Lokyr's integration stays on me@partial:22:\nThe host still holds an entry of \
+         xterm-lokyr, in a folder that the removal can't change or doesn't touch, such as the \
+         system's.\n\"/h/my rc\" can't be written, so its line that loads Lokyr's shell \
+         integration for bash stays. Make it writable, then remove again.\nA write of a startup \
+         file of zsh failed and may have cut it. Its lines, without the one that loads Lokyr's \
+         shell integration, are whole in /h/.zshrc.12.part: give that file back the name before \
+         its number.\n/h/c/lokyr.fish \
+         can't be removed, so fish still loads Lokyr's shell integration.\n"
+    );
+    let cut = ended("me@cut", "cut", false);
+    assert_eq!(cut.status.code(), Some(1));
+    assert_eq!(
+        text(&cut.stderr),
+        "Not removed: the removal did not run to its end on me@cut:22, or found no home there. \
+         Its next sessions get TERM=xterm-256color.\n"
+    );
+    assert_eq!(
+        lokyr_kernel::ssh::hosts(&hosts),
+        [
+            (Kept::Told, "me@new:22".to_owned()),
+            (Kept::Told, "me@none:22".to_owned()),
+            (Kept::Installed(ENTRY_ALONE), "me@partial:22".to_owned()),
+            (Kept::Told, "me@cut:22".to_owned()),
+        ]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+/// The lines that the asked removal shows before it runs anything, of the
+/// `command` as it shows it, in `folder`, whose path is a plain word.
+fn asked_removal(command: &str, folder: &Path) -> String {
+    format!(
+        "Remove Lokyr's integration from the host of this ssh session?\n\n  {command}\n  in \
+         {}\n\nIt takes away what an install put there: Lokyr's terminfo entry in your \
+         folders, the files of the shell integration, fish's file, and the lines that load it \
+         from the startup files of zsh and bash, your own lines as they were. Lokyr runs this \
+         command: once for the host's name, then to connect and remove, with no terminal and \
+         nothing forwarded. ssh may ask what it asks at a login.\n\nNothing runs until you \
+         press Return. Esc cancels.\n",
+        folder.display()
+    )
+}
+
+#[test]
+fn the_asked_removal_shows_its_command_and_tells_what_a_session_that_is_open_does() {
+    let home = fs::canonicalize(directory("ssh-ask-remove")).unwrap();
+    let data = home.join("data");
+    let variables = [("LOKYR_DATA_HOME", data.to_str().unwrap())];
+    let (ending, code, ran) = (home.join("ending-ssh"), home.join("code"), home.join("ran"));
+    script(
+        &ending,
+        &format!(
+            "echo \"$1\" >> '{}'\n[ \"$1\" = -G ] && exec ssh \"$@\"\ncat > /dev/null\n{}",
+            ran.display(),
+            removing(&code)
+        ),
+    );
+    let ending = ending.to_str().unwrap();
+    let remove = |ssh: &[&str], status: &str, keys: &[u8]| {
+        fs::write(&code, status).unwrap();
+        let _ = fs::remove_file(&ran);
+        let mut args = vec!["+ssh-install", "--ask", "--remove", "--ssh", ending, "--"];
+        args.extend_from_slice(ssh);
+        let ended = lokyr_typed(&home, &args, &variables, Some(keys));
+        let runs = fs::read_to_string(&ran).unwrap_or_default();
+        (ended, runs)
+    };
+    let session = ["-F", "/dev/null", "me@new"];
+    let shown = asked_removal(&format!("{ending} -F /dev/null me@new"), &home);
+    // Escape, or the input's end: the command shown whole, an end of 0,
+    // and no ssh run.
+    for keys in [&b"\x1b"[..], b""] {
+        let (left, runs) = remove(&session, "whole", keys);
+        assert_eq!(left.status.code(), Some(0), "{keys:?}");
+        assert_eq!(text(&left.stdout), shown, "{keys:?}");
+        assert_eq!(text(&left.stderr), "", "{keys:?}");
+        assert_eq!(runs, "", "{keys:?}");
+    }
+    // Return: removed, then what a session that is open does, of the entry
+    // and of a line gone, and a key to close.
+    let (removed, runs) = remove(&session, "whole", b"\r");
+    assert_eq!(removed.status.code(), Some(0), "{}", text(&removed.stderr));
+    assert_eq!(
+        text(&removed.stdout),
+        format!(
+            "{shown}Removing Lokyr's integration from me@new:22\nRemoved: nothing of Lokyr's \
+             integration is left on me@new:22.\n{REMOVED}\nThe next sessions to this host get \
+             TERM=xterm-256color. In a session that is open, run:\n\n  export \
+             TERM=xterm-256color\n\nA session that is open keeps the shell integration until \
+             its shell starts again:\n\n  exec \"$SHELL\" -l\n\nPress a key to close.\n"
+        )
+    );
+    assert_eq!(runs, "-G\n-o\n");
+    // A host of nothing: nothing for a session to do; a key to close.
+    let (nothing, _) = remove(&session, "nothing", b"\r");
+    assert_eq!(nothing.status.code(), Some(0));
+    assert_eq!(
+        text(&nothing.stdout),
+        format!(
+            "{shown}Removing Lokyr's integration from me@new:22\nNothing to remove: me@new:22 \
+             holds nothing of Lokyr's integration.\nPress a key to close.\n"
+        )
+    );
+    // What stays: told at once, of its code, the entry still there, so
+    // that a session keeps its TERM, and no line gone.
+    let (partial, _) = remove(&session, "partial", b"\r");
+    assert_eq!(partial.status.code(), Some(1));
+    assert!(
+        !text(&partial.stdout).contains("export TERM")
+            && !text(&partial.stdout).contains("exec ")
+            && !text(&partial.stdout).contains("Press a key"),
+        "{}",
+        text(&partial.stdout)
+    );
+    // A connection that fails: told, and the way of the session's own
+    // shell.
+    let (unreached, _) = remove(&session, "down", b"\r");
+    assert_eq!(unreached.status.code(), Some(255));
+    assert!(
+        text(&unreached.stderr).ends_with(
+            "If this session's ssh connects from its own shell, run lokyr +ssh-install --remove \
+             -- there, with the arguments that you give ssh: it connects with that shell's \
+             environment, such as an agent that the shell's startup files set.\n"
+        ),
+        "{}",
+        text(&unreached.stderr)
+    );
+    // A command too long to show whole: told in the removal's words.
+    let most = lokyr_kernel::ssh::MOST_SHOWN;
+    let host = "h".repeat(most + 1 - (ending.len() + " -F /dev/null ".len()));
+    let (long, runs) = remove(&["-F", "/dev/null", &host], "whole", b"\r");
+    assert_eq!(long.status.code(), Some(2));
+    assert_eq!(
+        text(&long.stderr),
+        format!(
+            "The command is {} characters long, too long to show whole here: nothing ran. From \
+             a shell, lokyr +ssh-install --remove -- with the arguments that you give ssh \
+             removes the integration.\n",
+            most + 1
+        )
+    );
+    assert_eq!(runs, "");
+    // One that does not fit its terminal: told in the removal's words.
+    let mut args = vec!["+ssh-install", "--ask", "--remove", "--ssh", ending, "--"];
+    args.extend_from_slice(&session);
+    let small = lokyr_sized(&home, &args, &variables, b"\r", (40, 10));
+    assert_eq!(small.status.code(), Some(2));
+    assert_eq!(
+        text(&small.stderr),
+        "The command does not fit in a window of 40 columns and 10 rows, so it cannot show \
+         whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install --remove \
+         -- with the arguments that you give ssh removes the integration.\n"
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn a_wrong_command_line_tells_the_usage() {
     let home = directory("usage");
@@ -1819,6 +2106,9 @@ fn a_wrong_command_line_tells_the_usage() {
         &["+ssh-install", "--ssh", "--", "me@host"],
         &["+ssh-install", "--other", "--", "me@host"],
         &["+ssh-install", "me@host", "--"],
+        &["+ssh-install", "--remove"],
+        &["+ssh-install", "--remove", "me@host"],
+        &["+ssh-install", "--remove", "--ssh", "--", "me@host"],
     ] {
         let failed = lokyr(&home, args);
         assert_eq!(failed.status.code(), Some(1), "{args:?}");
