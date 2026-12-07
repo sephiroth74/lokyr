@@ -280,16 +280,24 @@ impl Terminal {
         }
         if mark == Mark::Prompt || commands.list.is_empty() {
             // The commands whose prompts and ends left the list go, as
-            // every row of theirs did, and the oldest past the most kept.
+            // every row of theirs did, and the oldest past the most kept;
+            // but one that still runs, of no end, stays, as an `ssh` whose
+            // remote shell marks its own commands.
             let gone = |rows: &PageList, pin: Option<PinId>| {
                 pin.is_none_or(|pin| rows.pin_position(pin).is_none())
             };
-            while commands
-                .list
-                .front()
-                .is_some_and(|oldest| gone(rows, oldest.prompt) && gone(rows, oldest.end))
-                || commands.list.len() >= MOST_COMMANDS
-            {
+            let mut at = 0;
+            while let Some(oldest) = commands.list.get(at) {
+                if !gone(rows, oldest.prompt) || !gone(rows, oldest.end) {
+                    break;
+                }
+                if oldest.output.is_some() && oldest.end.is_none() {
+                    at += 1;
+                } else if let Some(gone) = commands.list.remove(at) {
+                    let_go(rows, &mut self.events, &gone);
+                }
+            }
+            while commands.list.len() >= MOST_COMMANDS {
                 if let Some(gone) = commands.list.pop_front() {
                     let_go(rows, &mut self.events, &gone);
                 }
@@ -380,18 +388,23 @@ impl Terminal {
         let row_of = |pin: Option<PinId>| cell(pin).map(|(_, row)| row);
         let first_row = |marked: &Marked| first_row_of(marked, row_of, first, rows);
         // The commands are in their first rows' order, those that left the
-        // list first: a binary search finds the first that meets the rows.
+        // list first, at its first row: a binary search finds the first
+        // that meets the rows. One whose every row left, of no first row,
+        // was above that row too, though it may come after one whose rows
+        // left in part, as a command that a nested shell ran, over `ssh`,
+        // after the `ssh` that still runs: it counts as of the list's first
+        // row, and meets no rows.
         let list = &self.commands.list;
-        let after = list.partition_point(|marked| first_row(marked).is_none_or(|row| row <= top));
-        let begin = after
-            .checked_sub(1)
-            .filter(|&at| first_row(&list[at]).is_some())
+        let after = list.partition_point(|marked| first_row(marked).unwrap_or(first) <= top);
+        let begin = list
+            .range(..after)
+            .rposition(|marked| first_row(marked).is_some())
             .unwrap_or(after);
         list.range(begin..)
-            .map_while(|marked| {
-                first_row(marked).filter(|&row| row < bottom)?;
-                Some(CommandMarks::of(marked, cell))
-            })
+            .map(|marked| (marked, first_row(marked)))
+            .take_while(|(_, row)| row.is_none_or(|row| row < bottom))
+            .filter(|(_, row)| row.is_some())
+            .map(|(marked, _)| CommandMarks::of(marked, cell))
             .collect()
     }
 

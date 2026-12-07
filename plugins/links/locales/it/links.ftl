@@ -18,3 +18,7 @@ hints-url-refused = L'etichetta `{ $name }` ha un URL che non si apre, `{ $url }
 hints-alphabet-refused = L'alfabeto delle etichette `{ $alphabet }` non è fatto di lettere minuscole e cifre, ognuna una volta sola: le etichette usano quello predefinito
 
 hints-pick-failed = Impossibile usare l'etichetta `{ $hint }`: { $error }
+
+# L'avviso di un percorso su cui si fa clic in un pannello la cui shell è su
+# un'altra macchina, come via ssh, col percorso e il nome della macchina.
+path-elsewhere = `{ $path }` è su { $host }, non su questo Mac: Lokyr apre solo i file di questo Mac

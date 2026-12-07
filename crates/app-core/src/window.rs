@@ -292,8 +292,12 @@ pub(crate) struct Window<B: Backend> {
     /// has ended.
     pub(crate) page: Option<String>,
     /// The last part of the directory of the program in its foreground, as
-    /// `lokyr`, and that program's name, as `zsh`, which its title shows.
+    /// `lokyr`, or its place on another machine, as `box: src`, and that
+    /// program's name, as `zsh`, which its title shows.
     pub(crate) place: (String, String),
+    /// Whether that place is on another machine, as a shell over `ssh`
+    /// told it, whose title names no program after it.
+    pub(crate) remote: bool,
     /// That directory, whole, as the title last looked, which stays once
     /// the program ended.
     pub(crate) directory: Option<PathBuf>,
@@ -538,6 +542,7 @@ impl<B: Backend> Window<B> {
             cursor_steady: None,
             page: None,
             place: (String::new(), String::new()),
+            remote: false,
             directory: None,
             live_resize: false,
             drawn_at: None,

@@ -2623,9 +2623,26 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
             program: Some("vim".to_owned()),
             title: Some("notes.md".to_owned()),
             folder: Some("~/src".to_owned()),
+            host: None,
         }))
     );
     assert_eq!(host.pane_look(), crate::host::PaneLook::Plain);
+    // Of a folder on another machine: its whole path there, and the host.
+    let pane = host.pane(PaneId(1));
+    pane.program = Some("ssh".to_owned());
+    pane.title = None;
+    pane.directory = Some("/Users/me/src".to_owned());
+    pane.host = Some("box".to_owned());
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        label.borrow_mut().take(),
+        Some(Ok(crate::host::PaneLabel {
+            program: Some("ssh".to_owned()),
+            title: None,
+            folder: Some("/Users/me/src".to_owned()),
+            host: Some("box".to_owned()),
+        }))
+    );
     // Of neither: refused, the panes as cards.
     let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
     host.pane(PaneId(1));

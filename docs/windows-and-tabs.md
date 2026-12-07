@@ -142,7 +142,7 @@ Press Escape during a drag to put the tab back where it was: its picture slides 
 
 ## Name and color tabs
 
-A tab shows the title that its program sets, such as vim or your prompt, or else its folder and the program that runs in it, such as `src — vim`. A title set by a program other than the shell goes when the shell is back in front, such as when `ssh` ends.
+A tab shows the title that its program sets, such as vim or your prompt, or else its folder and the program that runs in it, such as `src — vim`. A title set by a program other than the shell goes when the shell is back in front, such as when `ssh` ends. A pane whose `ssh` session runs on a host that holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows) shows the host's name and its folder there, such as `build: src`. · not released yet
 
 - **Rename a tab**: double-click it, or choose Shell › Rename Tab…, and type its title. An empty title gives the tab its own back.
 - **Color a tab**: right-click it and choose a color under Color, or No Color. A program can color its tab too, with [OSC 6;1](https://iterm2.com/documentation-escape-codes.html); the color you choose goes before the program's.

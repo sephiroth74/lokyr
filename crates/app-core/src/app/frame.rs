@@ -1948,10 +1948,7 @@ impl<B: Backend> App<B> {
                     .or(label.program.as_deref())
                     .map_or_default(cleaned);
                 let title = opened_by(shown, title);
-                let folder = label
-                    .folder
-                    .as_deref()
-                    .map(|folder| cleaned(&lokyr_kernel::plugins::host::short_folder(folder)));
+                let folder = card_folder(label);
                 let header = lokyr_ui_core::floating::Header {
                     icon: &icon,
                     title: &title,
@@ -3761,6 +3758,16 @@ pub(super) fn plain_header_title(shown: &Pane) -> String {
         .kept_header()
         .map_or_default(|title| lokyr_kernel::plugins::text::cleaned(title, HEADER_TEXT, false));
     opened_by(shown, title)
+}
+
+/// The folder of a floating card's header, of its pane's label: as the
+/// label shows it, after the name of the other machine that it is on, of no
+/// character that hides or moves the text around it and of
+/// [`HEADER_TEXT`] at most; none of no folder.
+pub(super) fn card_folder(label: &lokyr_kernel::plugins::host::PaneLabel) -> Option<String> {
+    label
+        .shown_folder()
+        .map(|folder| lokyr_kernel::plugins::text::cleaned(&folder, HEADER_TEXT, false))
 }
 
 /// `title`, of a floating pane's header, of the plugin that opened it, a

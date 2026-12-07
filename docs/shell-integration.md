@@ -148,6 +148,12 @@ To remove from a command line instead, add `--remove`:
 lokyr +ssh-install --remove -- me@build.example.com
 ```
 
+### What a remote pane shows
+
+Once a host holds the integration, a pane whose `ssh` session runs there names the host and the remote shell's folder, rather than the folder on your Mac: its tab and the window's title show the host's name and the folder's last part, such as `build: src`, and a pane's card, in a split or floating, shows the folder after the host, such as `build: /…/src`. A title that the remote shell or its program sets comes first, as in any pane. When the session ends and your own shell is back in front, they show your Mac's folder again.
+
+The paths that a remote pane shows are files on the host: ⌘-click on one opens nothing on your Mac, even where your Mac has a file of the same path, and a notice names the host. [Links](links.md) tells the rest. A new tab or a split of a remote pane starts on your Mac, in the folder where you started `ssh`, or as [`new-directory`](CONFIGURATION.md#new-directory) says.
+
 ### What goes on a host
 
 - **The terminfo entry**, which `tic` compiles into `~/.terminfo`. The install checks that the host finds it there.
@@ -181,13 +187,14 @@ The integration on a host marks the commands of an interactive shell in a termin
 - **To remove the integration by hand**, such as from the host itself, remove the entry's files there: `~/.terminfo/x/xterm-lokyr` and `~/.terminfo/l/lokyr` on a Linux host, `~/.terminfo/78/xterm-lokyr` and `~/.terminfo/6c/lokyr` on a Mac. Then remove the lines that end with `# lokyr-shell-integration` from your startup files, the folder `~/.local/share/lokyr/shell-integration` and fish's file, `~/.config/fish/conf.d/lokyr.fish`, and make Lokyr forget the host. [`shell-integration`](CONFIGURATION.md#shell-integration) and [`ssh-integration`](CONFIGURATION.md#ssh-integration) don't reach a host: its shells load what its files say.
 - **To make Lokyr forget a host**, remove its line from `~/Library/Application Support/lokyr/state/ssh-hosts`. The host's next session has `TERM=xterm-256color`, and Lokyr prints its line again.
 - **To turn it off**, set [`ssh-integration`](CONFIGURATION.md#ssh-integration) to `false`: `ssh` then leaves `TERM` as it is, and prints nothing. The change applies to the next `ssh`, in any shell.
+- **A shell on your Mac without the integration**, such as macOS's `/bin/bash`, reports no folder of its own after an `ssh` session ends: while a program runs in it afterwards, its tab and its title may keep the host's name, and its paths don't open, until a shell reports a folder again or you open a new tab.
 
 ## How it works
 
 At each prompt and around each command, your shell prints escape codes that Lokyr reads and never shows:
 
 - **OSC 133**, [semantic prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md): `A` where the prompt starts, `B` where your input starts, `C` where the command's output starts, and `D` with the exit status where it ends. zsh and fish 4 add the command line as you typed it to `C`, so that the header and the notification show it without a right prompt's text.
-- **OSC 7**: the shell's folder, as a `file` URL of this Mac.
+- **OSC 7**: the shell's folder, as a `file` URL of this Mac, or of the host's name for a shell on a host.
 
 In bash 4.4 and later, the output's mark comes from `PS0`, so the integration sets no trap: your own DEBUG trap, `$_` and the commands that your keys run through `bind -x`, such as fzf's, stay as they are. An older bash marks the output from a DEBUG trap, unless you have one of your own.
 
@@ -267,7 +274,7 @@ TERM=xterm-256color ssh host
 
 ### New tabs open in your home folder
 
-**Why**: the shell doesn't report its folder, because it has no integration, or the folder belongs to another machine, such as over `ssh`.
+**Why**: the shell doesn't report its folder, because it has no integration.
 
 **Fix**: as for [commands that get no marks](#commands-get-no-marks).
 

@@ -217,7 +217,7 @@ Hints read the screen's lines once, when you press ⇧⌘E, and cost nothing whi
 
 - **macOS's own `ls` prints no links**: GNU's does, with `--hyperlink`, such as Homebrew's `gls`.
 - **A URL that a program cuts with its own line breaks** opens only the part you click. Lokyr joins only the rows that a line wraps over.
-- **A path on another machine**, such as one that a program prints over `ssh`, doesn't open: Lokyr looks for it on this Mac.
+- **A path on another machine**, such as one that a program prints over `ssh`, doesn't open: Lokyr looks for it on this Mac. Once the host holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows), Lokyr knows that the pane's paths are the host's: ⌘-click on one opens nothing on your Mac, even where a file of the same path is there, and a notice names the host. Open Link, Copy Link Address, New Window at Folder and New Tab at Folder leave it out, and its hint copies it, whatever the hints' action. URLs open as they do in any pane. · not released yet
 - **Hints label the screen**, not the scrollback above it: scroll to bring a link into view first. · Since 1.3
 - **Patterns open only** `http`, `https`, `mailto` and `file` URLs and paths, not other schemes such as `vscode:`. · Since 1.3
 
@@ -225,7 +225,7 @@ Hints read the screen's lines once, when you press ⇧⌘E, and cost nothing whi
 
 ### ⌘-click on a path does nothing
 
-**Why**: the path doesn't exist on this Mac, or it's relative to a folder other than the one of the program in front, such as a path that `make` prints from a subfolder.
+**Why**: the path doesn't exist on this Mac, or it's relative to a folder other than the one of the program in front, such as a path that `make` prints from a subfolder. In a pane whose shell runs on another machine, such as over `ssh`, a notice tells you that the path is on that machine.
 
 **Fix**: run the command from the folder that the paths start from, or ⌘-click a path from `/`.
 

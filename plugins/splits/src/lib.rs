@@ -876,10 +876,7 @@ impl CardTitle {
         Self {
             icon: icon.to_owned(),
             title,
-            folder: label
-                .folder
-                .as_deref()
-                .map(|folder| cleaned(&short_folder(folder))),
+            folder: label.shown_folder().as_deref().map(cleaned),
         }
     }
 }

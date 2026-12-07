@@ -1848,7 +1848,8 @@ fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_cha
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane(concat!(
         r#"printf '\033]2;Build\007\033]7;file://localhost/tmp/one\007'; read line; "#,
-        r#"printf '\033]7;file://far.example/srv\007'; cd /; exec sleep 30"#,
+        r#"printf '\033]7;file://far.example/srv\007'; cd /; read line; "#,
+        r#"printf '\033]2;\007'; exec sleep 30"#,
     )));
     let tab = workspace.window(window).unwrap().active_tab();
     let id = workspace.tab(tab).unwrap().active_pane();
@@ -1871,33 +1872,79 @@ fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_cha
     }
     workspace.look_at_headers(&[id]);
     changes(&mut workspace);
-    // A folder of another host's: the one that the system tells, and the
-    // program in the foreground, told as they change though its header's
+    // A folder of another host's while the shell is in front: the one that
+    // the system tells, of no host, told as it changes though its header's
     // title, its program's, stays.
-    workspace.pane(id).unwrap().text("\n");
-    let start = Instant::now();
-    let mut seen = Vec::new();
-    loop {
-        let now = label(&workspace);
-        if now.folder.as_deref() == Some("/") && now.program.as_deref() == Some("sleep") {
-            break;
+    let until = |workspace: &mut Workspace,
+                 folder: &str,
+                 program: fn(&str) -> bool,
+                 title: Option<&str>| {
+        let start = Instant::now();
+        let mut seen = Vec::new();
+        loop {
+            let now = workspace.pane(id).unwrap().label();
+            if now.folder.as_deref() == Some(folder)
+                && now.program.as_deref().is_some_and(program)
+                && now.title.as_deref() == title
+            {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "{now:?}");
+            workspace.collect(&workspace.pane_ids(), Instant::now());
+            workspace.look_at_headers(&[id]);
+            seen.extend(changes(workspace));
+            std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(start.elapsed() < Duration::from_secs(10), "{now:?}");
-        workspace.collect(&workspace.pane_ids(), Instant::now());
         workspace.look_at_headers(&[id]);
-        seen.extend(changes(&mut workspace));
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    workspace.look_at_headers(&[id]);
-    seen.extend(changes(&mut workspace));
+        seen.extend(changes(workspace));
+        seen
+    };
+    workspace.pane(id).unwrap().text("\n");
+    let seen = until(&mut workspace, "/", is_shell, Some("Build"));
+    assert_eq!(label(&workspace).host, None);
     assert_eq!(
         workspace.pane(id).unwrap().header_title(true).as_deref(),
         Some("Build")
     );
     assert!(seen.contains(&told), "{seen:?}");
+    let here = lokyr_pty::host_name();
+    assert_eq!(workspace.pane(id).unwrap().told_host(&here, "bash"), None);
+    // While a program other than a shell runs, as `ssh`, the place on that
+    // host, its whole path, which its header names of no title.
+    workspace.pane(id).unwrap().text("\n");
+    let seen = until(&mut workspace, "/srv", |program| program == "sleep", None);
+    assert_eq!(label(&workspace).host.as_deref(), Some("far.example"));
+    assert_eq!(
+        workspace.pane(id).unwrap().header_title(true).as_deref(),
+        Some("far.example: srv")
+    );
+    assert!(seen.contains(&told), "{seen:?}");
+    let remote = workspace.pane(id).unwrap().told_host(&here, "sleep");
+    assert_eq!(
+        remote
+            .as_ref()
+            .map(|remote| (remote.host.as_str(), remote.path.as_str())),
+        Some(("far.example", "/srv"))
+    );
+    // Of this machine by its name, or of no program that the system names,
+    // none.
+    for (here, program) in [("far.example", "sleep"), (here.as_str(), "")] {
+        assert_eq!(workspace.pane(id).unwrap().told_host(here, program), None);
+    }
     // Looked at again, the same, it tells nothing.
     workspace.look_at_headers(&[id]);
     assert!(!changes(&mut workspace).contains(&told));
+}
+
+#[test]
+fn a_place_on_another_machine_is_titled_of_its_host_and_its_folder_s_last_part() {
+    let place = |host: &str, path: &str| RemotePlace {
+        host: host.to_owned(),
+        path: path.to_owned(),
+    };
+    assert_eq!(place("box", "/home/me/src").title(), "box: src");
+    assert_eq!(place("box", "/home/me/src/").title(), "box: src");
+    assert_eq!(place("box.lan", "/").title(), "box.lan: /");
 }
 
 #[test]

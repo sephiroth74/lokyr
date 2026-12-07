@@ -74,7 +74,7 @@ static CATALOGS: [(&str, &str); 2] = [
 
 /// The English of the messages that the plugin shows, where the host gives
 /// none, as English's catalog has them.
-const ENGLISH: [(&str, &str); 9] = [
+const ENGLISH: [(&str, &str); 10] = [
     ("hints-placeholder", "Type a hint"),
     ("hints-action-open", "Open"),
     ("hints-action-copy", "Copy"),
@@ -95,6 +95,10 @@ const ENGLISH: [(&str, &str); 9] = [
     (
         "hints-pick-failed",
         "Couldn't use the hint `{ $hint }`: { $error }",
+    ),
+    (
+        "path-elsewhere",
+        "`{ $path }` is on { $host }, not on this Mac: Lokyr opens the files of this Mac alone",
     ),
 ];
 
@@ -351,10 +355,16 @@ impl Plugin for Links {
     fn on_command(&mut self, cx: &mut Cx<'_>, name: &str, args: Args) -> Result<(), Error> {
         match name {
             // A path's line opens in the editor at it.
-            OPEN => match target(cx, &args)? {
-                Some((target, Some(place))) => cx.open_at(&target, place.line, place.column),
-                Some((target, None)) => cx.open(&target),
-                None => Ok(()),
+            OPEN => match aimed(cx, &args)? {
+                Aimed::Opens(target, Some(place)) => cx.open_at(&target, place.line, place.column),
+                Aimed::Opens(target, None) => cx.open(&target),
+                // A path of another machine's opens nothing here: told.
+                Aimed::Elsewhere(path, host) => {
+                    let text = message(cx, "path-elsewhere", &[("path", &path), ("host", &host)]);
+                    let _ = cx.notify(&notice_text(&text), NoticeLevel::Info, None);
+                    Ok(())
+                }
+                Aimed::Nothing => Ok(()),
             },
             COPY => match opening(cx, &args)? {
                 Some(target) => cx.set_clipboard_text(&target),
@@ -842,6 +852,10 @@ fn screen_hints(
     let reach = usize::from(view.rows).clamp(1, MOST_REACH);
     let mut found: Vec<(Span, String, Opens)> = Vec::new();
     let mut directory: Option<Option<String>> = None;
+    // Of a shell on another machine, as over `ssh`, a path names a file
+    // there: its hint copies it, as one of a hash, whether or not it is
+    // there.
+    let remote = remote_host(cx, pane).is_some();
     // Each run of the rows that the view shows apart, the folds between
     // them, whose rows show no hint.
     for (top, bottom) in view.shown_runs() {
@@ -903,9 +917,15 @@ fn screen_hints(
                 // A path that is there, from the working directory of a
                 // relative one.
                 let opens = match &hint.kind {
+                    hints::Kind::Link(Found::Url(url)) | hints::Kind::Pattern(Some(url))
+                        if remote && file_host(url).is_some() =>
+                    {
+                        Opens::Nothing
+                    }
                     hints::Kind::Link(Found::Url(url)) | hints::Kind::Pattern(Some(url)) => {
                         Opens::Url(url.clone())
                     }
+                    hints::Kind::Link(Found::Path(..)) if remote => Opens::Nothing,
                     hints::Kind::Link(Found::Path(path, place)) => {
                         let target =
                             if path.starts_with('/') || path == "~" || path.starts_with("~/") {
@@ -954,6 +974,29 @@ fn screen_hints(
 /// column after a path; of the text between quotes and the word around
 /// it, the first that is there, else the word's; `None` for nothing.
 fn target(cx: &mut Cx<'_>, args: &Args) -> Result<Option<(String, Option<Place>)>, Error> {
+    Ok(match aimed(cx, args)? {
+        Aimed::Opens(target, place) => Some((target, place)),
+        Aimed::Elsewhere(..) | Aimed::Nothing => None,
+    })
+}
+
+/// What a click on the cell of `args` aims at, as [`aimed`] finds it.
+enum Aimed {
+    /// What it opens, a URL or a path, and the line and the column after
+    /// a path.
+    Opens(String, Option<Place>),
+    /// A path, as the pane shows it, of a file on another machine, of its
+    /// name, whose shell the pane shows, as over `ssh`: none opens here.
+    Elsewhere(String, String),
+    /// Nothing.
+    Nothing,
+}
+
+/// What a click on the cell of `args` aims at, as [`target`] tells what
+/// it opens: in a pane whose shell is on another machine, as over `ssh`,
+/// a path, or a `file:` URL, names a file there, which opens nothing
+/// here, unless a URL is there too.
+fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
     // The registry checked that both are there, whole numbers; a row that
     // the pane no longer holds finds nothing.
     let number = |name| match args.get(name) {
@@ -962,21 +1005,49 @@ fn target(cx: &mut Cx<'_>, args: &Args) -> Result<Option<(String, Option<Place>)
     };
     let column = number("column").and_then(|column| u16::try_from(column).ok());
     let (Some(column), Some(row)) = (column, number("row")) else {
-        return Ok(None);
+        return Ok(Aimed::Nothing);
     };
     let Some(pane) = cx.focused_pane() else {
-        return Ok(None);
+        return Ok(Aimed::Nothing);
     };
-    let mut candidates = candidates(cx, pane, (column, row))?;
+    let remote = remote_host(cx, pane);
+    let mut candidates = candidates(cx, pane, (column, row), remote.is_some())?;
+    if let Some(host) = remote {
+        let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
+            .into_iter()
+            .partition(|(target, ..)| names_file(target));
+        if others.is_empty() {
+            return Ok(files
+                .into_iter()
+                .next()
+                .map_or(Aimed::Nothing, |(path, ..)| Aimed::Elsewhere(path, host)));
+        }
+        candidates = others;
+    }
     // An OSC 8 link, alone; else the word's, the last, which a click tries
     // even when it is not there.
     let last = candidates.pop();
     for (target, _, place) in candidates {
         if cx.opens(&target).unwrap_or(false) {
-            return Ok(Some((target, place)));
+            return Ok(Aimed::Opens(target, place));
         }
     }
-    Ok(last.map(|(target, _, place)| (target, place)))
+    Ok(last.map_or(Aimed::Nothing, |(target, _, place)| {
+        Aimed::Opens(target, place)
+    }))
+}
+
+/// The other machine that the shell in `pane` is on, as over `ssh`, by
+/// its name, as it told it; none of this machine's, nor of a pane whose
+/// label the host does not give.
+fn remote_host(cx: &mut Cx<'_>, pane: PaneId) -> Option<String> {
+    cx.pane_label(pane).ok()?.host
+}
+
+/// Whether `target`, of a click's candidates, names a file: a path, or a
+/// `file:` URL.
+fn names_file(target: &str) -> bool {
+    file_host(target).is_some() || url_scheme(target).is_none()
 }
 
 /// What the cell of `args` holds that opens, as [`target`] finds it, if
@@ -1035,7 +1106,13 @@ fn decoded(text: &str) -> Option<String> {
 /// The link that the cell `at` of `pane` holds and that opens, which
 /// Command underlines: the cells of its text; `None` for none.
 fn hovered(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Option<Span>, Error> {
-    for (target, span, _) in candidates(cx, pane, at)? {
+    // A pane whose shell is on another machine underlines no path, which
+    // names a file there.
+    let remote = remote_host(cx, pane).is_some();
+    for (target, span, _) in candidates(cx, pane, at, remote)? {
+        if remote && names_file(&target) {
+            continue;
+        }
         if cx.opens(&target)? {
             return Ok(span);
         }
@@ -1048,8 +1125,14 @@ fn hovered(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Option<Span>
 /// and the line and the column after a path: the cell's OSC 8 link alone;
 /// else the URLs and the paths around it, of the text between quotes and
 /// of the word, the word's last, with the working directory before a
-/// relative one.
-fn candidates(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Vec<Candidate>, Error> {
+/// relative one, but of a pane whose shell is on another machine, of
+/// `remote`, whose relative path is as the line holds it.
+fn candidates(
+    cx: &mut Cx<'_>,
+    pane: PaneId,
+    at: (u16, i64),
+    remote: bool,
+) -> Result<Vec<Candidate>, Error> {
     let (column, row) = at;
     let Some(line) = cx.line_text(pane, row, REACH)? else {
         return Ok(Vec::new());
@@ -1069,9 +1152,10 @@ fn candidates(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Vec<Candi
     }
     let found = find(&line.text, index);
     let relative = |path: &str| !(path.starts_with('/') || path == "~" || path.starts_with("~/"));
-    let directory = if found
-        .iter()
-        .any(|found| matches!(found, Found::Path(path, _) if relative(path)))
+    let directory = if !remote
+        && found
+            .iter()
+            .any(|found| matches!(found, Found::Path(path, _) if relative(path)))
     {
         cx.working_directory(pane)?
     } else {
@@ -1082,6 +1166,9 @@ fn candidates(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Vec<Candi
         .filter_map(|found| {
             let (text, target, place) = match found {
                 Found::Url(url) => (url.clone(), url, None),
+                Found::Path(path, place) if remote && relative(&path) => {
+                    (path.clone(), path, place)
+                }
                 Found::Path(path, place) if relative(&path) => {
                     let directory = directory.as_ref()?;
                     let target = normal(&format!("{directory}/{path}"));

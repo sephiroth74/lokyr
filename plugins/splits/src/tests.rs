@@ -723,11 +723,22 @@ fn a_card_s_title_and_folder_hold_no_hidden_character_and_a_header_s_room() {
         program: Some("vim".to_owned()),
         title: Some(format!("a\u{202E}b\u{200B}c{}", "x".repeat(1000))),
         folder: Some("~/src/ev\u{202E}il".to_owned()),
+        host: None,
     };
     let shown = CardTitle::of(&label, "vim");
     assert!(shown.title.starts_with("abcx"), "{}", shown.title);
     assert_eq!(shown.title.chars().count(), 256);
     assert_eq!(shown.folder.as_deref(), Some("~/…/evil"));
+    // A folder on another machine after its name, of none of them either.
+    let remote = PaneLabel {
+        program: Some("ssh".to_owned()),
+        title: None,
+        folder: Some("/home/me/src".to_owned()),
+        host: Some("b\u{202E}ox".to_owned()),
+    };
+    let shown = CardTitle::of(&remote, "ssh");
+    assert_eq!(shown.title, "ssh");
+    assert_eq!(shown.folder.as_deref(), Some("box: /…/src"));
 }
 
 #[test]

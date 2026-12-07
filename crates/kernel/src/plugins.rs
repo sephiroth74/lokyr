@@ -7196,7 +7196,7 @@ impl Host<'_, '_> {
                 }
                 Response::Text(title)
             }
-            Asked::PaneLabel(pane) => Response::PaneLabel(self.pane(pane)?.label()),
+            Asked::PaneLabel(pane) => Response::PaneLabel(Box::new(self.pane(pane)?.label())),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
             other => {

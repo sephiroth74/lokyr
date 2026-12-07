@@ -952,6 +952,7 @@ export type PaneLabel = {
     program: string?,
     title: string?,
     folder: string?,
+    host: string?,
 }
 
 export type PaneLook =

@@ -2049,6 +2049,69 @@ fn a_kept_screen_keeps_its_title_s_place() {
 }
 
 #[test]
+fn a_window_and_its_tab_name_a_place_on_another_machine_while_its_session_runs() {
+    // A folder told of another host, as a shell over `ssh` tells it, then
+    // a program other than a shell in front, as `ssh`.
+    let mut fake = Fake::default();
+    let mut app = app(
+        unpadded(),
+        shell(
+            "cd /usr; printf '\\033]7;file://far.example/srv/www\\a'; echo ready; read line; exec sleep 30",
+        ),
+    );
+    app.title_look = Some(TITLE_LOOK);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let pane = app.focused(window).unwrap();
+    let title = |fake: &Fake| fake.window(window).unwrap().title.clone();
+    let label = |app: &App| {
+        let tab = app.workspace.tab_of(pane).unwrap();
+        app.workspace.tab(tab).unwrap().label().to_owned()
+    };
+    // The shell in front: its folder here, and its name.
+    run_until(&mut fake, &mut app, |fake, _| {
+        title(fake).starts_with("usr — ")
+    });
+    assert!(label(&app).starts_with("usr — "), "{}", label(&app));
+    // The program in front: the host and the folder's last part, of no
+    // program after them, the folder here kept for a new window.
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).and_then(Pane::running).as_deref() == Some("sleep")
+    });
+    app.look_at_place(window);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(label(&app), "far.example: www");
+    let shown = title(&fake);
+    assert!(
+        shown == "far.example: www"
+            || shown.starts_with("far.example: www — ") && !shown.contains("sleep"),
+        "{shown}"
+    );
+    assert_eq!(
+        app.directory_of(window).as_deref(),
+        Some(std::path::Path::new("/usr"))
+    );
+    // The tab's own look, as its pane's output comes, names it alike.
+    let tab = app.workspace.tab_of(pane).unwrap();
+    app.workspace
+        .set_tab_place(tab, Some("elsewhere".to_owned()));
+    assert_eq!(label(&app), "elsewhere");
+    app.look_at_tab_place(pane);
+    assert_eq!(label(&app), "far.example: www");
+    // A new tab or a split starts here too, in the folder of the program
+    // in front, not in the one on the other machine.
+    assert_eq!(
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .new_pane_directory()
+            .as_deref(),
+        Some(std::path::Path::new("/usr"))
+    );
+}
+
+#[test]
 fn a_window_takes_its_program_s_title() {
     let program = shell(
         "stty raw -echo; printf '\\033]2;x\\a'; echo ready; head -c 1 >/dev/null; printf '\\033]2;\\a'; sleep 10",
