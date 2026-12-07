@@ -5409,10 +5409,26 @@ impl<B: Backend> App<B> {
             .iter()
             .find(|(_, state)| state.focused)
             .map(|(&window, state)| (window, state.window));
-        let hides = focused
-            .and_then(|(_, shown)| self.workspace.focused(shown))
-            .is_some_and(Pane::hides_input);
+        let keyboard = focused.and_then(|(_, shown)| self.workspace.focused(shown));
+        let hides = keyboard.is_some_and(Pane::hides_input);
         let on = focused.is_some() && (self.secure_chosen || hides);
+        // Its cursor shows a lock while it hides what is typed, as the frame
+        // draws it: a frame where that changed and no output told it, as at
+        // a key after a silent `stty -echo`.
+        let locked = keyboard.is_some_and(|pane| {
+            hides
+                && !self
+                    .plugins
+                    .holds_cursor(lokyr_kernel::plugins::host::PaneId(pane.id().get()))
+        });
+        if let Some((window, _)) = focused
+            && self
+                .windows
+                .get(&window)
+                .is_some_and(|state| state.cursor_locked != locked)
+        {
+            platform.request_frame(window);
+        }
         if on != self.secure_on {
             platform.set_secure_input(on);
             self.secure_on = on;

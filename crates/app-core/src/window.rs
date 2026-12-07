@@ -192,6 +192,9 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) blink: Blink,
     /// Whether its cursor blinked at its last frame.
     pub(crate) blinking: bool,
+    /// Whether its cursor showed a lock at its last frame, as its pane with
+    /// the keyboard hid what is typed.
+    pub(crate) cursor_locked: bool,
     /// Until when it flashes for its bell.
     pub(crate) flash_until: Option<Instant>,
     /// Whether its panes changed since its accessibility tree went last,
@@ -503,6 +506,7 @@ impl<B: Backend> Window<B> {
             focused,
             blink: Blink::new(now),
             blinking: false,
+            cursor_locked: false,
             flash_until: None,
             access_changed: false,
             access_focus: None,

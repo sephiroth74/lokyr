@@ -252,7 +252,7 @@
           "enum": ["block", "bar", "underline", "hollow"],
           "description": "The shape of the cursor.",
           "x-platforms": ["macos"],
-          "x-guide": "The shape of the cursor.\n\n| Values | Default |\n|---|---|\n| `\"block\"`, `\"bar\"`, `\"underline\"`, `\"hollow\"` | `\"block\"` |\n\n- `\"block\"` covers the cell, and the text under it takes the cell's background.\n- `\"bar\"` is a vertical line at the cell's left edge.\n- `\"underline\"` is a line at the cell's bottom edge.\n- `\"hollow\"` is a block of its edges alone. A window without the focus always shows a hollow block, whatever the shape.\n\nPrograms can choose among the first three alone, as DECSCUSR has no hollow block.",
+          "x-guide": "The shape of the cursor.\n\n| Values | Default |\n|---|---|\n| `\"block\"`, `\"bar\"`, `\"underline\"`, `\"hollow\"` | `\"block\"` |\n\n- `\"block\"` covers the cell, and the text under it takes the cell's background.\n- `\"bar\"` is a vertical line at the cell's left edge.\n- `\"underline\"` is a line at the cell's bottom edge.\n- `\"hollow\"` is a block of its edges alone. A window without the focus always shows a hollow block, whatever the shape.\n\nPrograms can choose among the first three alone, as DECSCUSR has no hollow block.\n\nWhile the program in the pane hides what you type, such as at a password's prompt of `sudo`, the cursor shows a lock in its cell in place of its shape, in its color, blinking as it does, until what you type shows again · not released yet.",
           "x-example": "\"bar\"",
           "x-example-comment": "block | bar | underline | hollow"
         },

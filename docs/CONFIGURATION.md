@@ -555,6 +555,8 @@ The shape of the cursor.
 
 Programs can choose among the first three alone, as DECSCUSR has no hollow block.
 
+While the program in the pane hides what you type, such as at a password's prompt of `sudo`, the cursor shows a lock in its cell in place of its shape, in its color, blinking as it does, until what you type shows again · not released yet.
+
 ### `blink`
 
 <sub>Platforms: macOS</sub>

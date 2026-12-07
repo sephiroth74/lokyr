@@ -52,6 +52,7 @@ mod packages;
 mod panels;
 mod panes;
 mod parts;
+mod password_lock;
 mod reloads;
 mod restore;
 mod saves;
