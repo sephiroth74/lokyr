@@ -98,6 +98,9 @@ pub struct FakePane {
     /// of its label gives it, of `directory` its path there; none of this
     /// machine's.
     pub host: Option<String>,
+    /// The host of the `ssh` in its foreground, its destination as typed,
+    /// as a read of its label gives it.
+    pub ssh_host: Option<String>,
     /// The name of its program in the foreground, as a read of its label
     /// gives it.
     pub program: Option<String>,
@@ -326,6 +329,7 @@ impl Default for FakePane {
             selection: None,
             directory: None,
             host: None,
+            ssh_host: None,
             program: None,
             title: None,
             commands: Vec::new(),
@@ -4798,6 +4802,7 @@ impl Calling<'_> {
                         None => host::folder_label(folder, home),
                     }),
                     host: held.host.clone(),
+                    ssh_host: held.ssh_host.clone(),
                 }))
             }
             Request::SelectionText(pane) => Response::Text(host.held(*pane)?.selection.clone()),

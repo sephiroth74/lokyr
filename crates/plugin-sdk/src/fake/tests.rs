@@ -2624,6 +2624,7 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
             title: Some("notes.md".to_owned()),
             folder: Some("~/src".to_owned()),
             host: None,
+            ssh_host: None,
         }))
     );
     assert_eq!(host.pane_look(), crate::host::PaneLook::Plain);
@@ -2633,6 +2634,7 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
     pane.title = None;
     pane.directory = Some("/Users/me/src".to_owned());
     pane.host = Some("box".to_owned());
+    pane.ssh_host = Some("build".to_owned());
     host.command(&mut probe, "probe.go", Args::new()).unwrap();
     assert_eq!(
         label.borrow_mut().take(),
@@ -2641,6 +2643,7 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
             title: None,
             folder: Some("/Users/me/src".to_owned()),
             host: Some("box".to_owned()),
+            ssh_host: Some("build".to_owned()),
         }))
     );
     // Of neither: refused, the panes as cards.

@@ -1514,17 +1514,20 @@ impl Pane {
     /// disk, or else the one that the system tells its program works in;
     /// its home as `~`. Of its place on another machine, as
     /// [`Pane::told_host`] finds it, the folder's whole path there and the
-    /// machine's name.
+    /// machine's name; of the `ssh` in its foreground, its destination's
+    /// host as typed.
     pub fn label(&self) -> lokyr_plugin_sdk::host::PaneLabel {
         let program = self.foreground_program();
         let here = lokyr_pty::host_name();
         let title = (!self.title.is_empty()).then(|| self.title.clone());
+        let ssh_host = self.ssh_destination().map(|destination| destination.host);
         if let Some(remote) = self.told_host(&here, program.as_deref().unwrap_or_default()) {
             return lokyr_plugin_sdk::host::PaneLabel {
                 program,
                 title,
                 folder: Some(remote.path),
                 host: Some(remote.host),
+                ssh_host,
             };
         }
         let session = self.session.as_ref().filter(|_| self.ended.is_none());
@@ -1545,6 +1548,7 @@ impl Pane {
             title,
             folder: folder.map(|folder| lokyr_plugin_sdk::host::folder_label(&folder, home)),
             host: None,
+            ssh_host,
         }
     }
 
@@ -1608,6 +1612,28 @@ impl Pane {
             host: told.host,
             path: told.path,
         })
+    }
+
+    /// Its remote host, of two names, none of either: the one that a shell
+    /// on another machine told last, of OSC 7, while a program other than
+    /// a shell runs here, as [`Pane::told_host`] finds it, and the
+    /// destination of the `ssh` in its foreground as typed, as
+    /// [`Pane::ssh`] keeps it. Through nested sessions they may name two
+    /// machines: ssh's the first, the told one the last whose shell told
+    /// its folder.
+    pub fn remote(&self) -> Option<RemoteHost> {
+        let program = self.foreground_program().unwrap_or_default();
+        let told = self
+            .told_host(&lokyr_pty::host_name(), &program)
+            .map(|place| place.host);
+        let ssh = self.ssh_destination();
+        (told.is_some() || ssh.is_some()).then_some(RemoteHost { told, ssh })
+    }
+
+    /// The destination of the `ssh` in its foreground, as [`Pane::ssh`]
+    /// keeps it, of its arguments as typed.
+    fn ssh_destination(&self) -> Option<crate::ssh::Destination> {
+        crate::ssh::destination(&self.ssh()?.args)
     }
 
     /// The directory that a pane opened from it starts in, or that its
@@ -2037,6 +2063,32 @@ pub fn place_label(name: &str, program: &str) -> String {
         name.to_owned()
     } else {
         format!("{name}{TITLE_DASH}{program}")
+    }
+}
+
+/// A pane's remote host, as [`Pane::remote`] finds it: the names that a
+/// profile of a host matches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteHost {
+    /// The machine's name as a shell there told it last, of OSC 7, as
+    /// [`Pane::told_host`] finds it.
+    pub told: Option<String>,
+    /// The destination of the `ssh` in its foreground, as typed: an alias
+    /// of ssh's config as it is, its user apart.
+    pub ssh: Option<crate::ssh::Destination>,
+}
+
+impl RemoteHost {
+    /// Its names, the told one first, then ssh's where it is another, of
+    /// any case.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        let told = self.told.as_deref();
+        let ssh = self
+            .ssh
+            .as_ref()
+            .map(|destination| destination.host.as_str())
+            .filter(|host| !told.is_some_and(|told| told.eq_ignore_ascii_case(host)));
+        told.into_iter().chain(ssh)
     }
 }
 

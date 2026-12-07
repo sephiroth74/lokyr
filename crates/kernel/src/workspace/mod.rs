@@ -46,8 +46,8 @@ pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::TriggerMatch;
 pub use pane::{
-    ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemotePlace, Restored,
-    Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
+    ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
+    Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
 pub use waiting::{POPUP_PAUSE, WaitingSession};
