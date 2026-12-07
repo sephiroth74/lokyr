@@ -21,4 +21,4 @@ hints-pick-failed = Impossibile usare l'etichetta `{ $hint }`: { $error }
 
 # L'avviso di un percorso su cui si fa clic in un pannello la cui shell è su
 # un'altra macchina, come via ssh, col percorso e il nome della macchina.
-path-elsewhere = `{ $path }` è su { $host }, non su questo Mac: Lokyr apre solo i file di questo Mac
+path-elsewhere = `{ $path }` è su { $host }, non su questo Mac. La riga di un file si apre lì in un editor che lo raggiunge via ssh, come VS Code, quando `[links] editor` lo nomina

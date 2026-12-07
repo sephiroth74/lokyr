@@ -1278,11 +1278,13 @@ fn kind(request: &Request) -> usize {
         Request::SetProgramIcons(_) => 171,
         Request::TailnetHosts => 172,
         Request::SshHosts => 173,
+        Request::OpensRemote(_) => 174,
+        Request::OpenRemoteAt { .. } => 175,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 174;
+const KINDS: usize = 176;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

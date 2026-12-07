@@ -101,6 +101,10 @@ pub struct FakePane {
     /// The host of the `ssh` in its foreground, its destination as typed,
     /// as a read of its label gives it.
     pub ssh_host: Option<String>,
+    /// The user that the `ssh` in its foreground logs in as, where its
+    /// command line names one, which an editor's address of a file there
+    /// takes.
+    pub ssh_user: Option<String>,
     /// The name of its program in the foreground, as a read of its label
     /// gives it.
     pub program: Option<String>,
@@ -330,6 +334,7 @@ impl Default for FakePane {
             directory: None,
             host: None,
             ssh_host: None,
+            ssh_user: None,
             program: None,
             title: None,
             commands: Vec::new(),
@@ -670,6 +675,9 @@ pub struct FakeHost {
     tailnet: host::Tailnet,
     /// The hosts of the user's ssh config, as the test gave them.
     ssh_hosts: Vec<String>,
+    /// Whether the editor that the config names opens a file of another
+    /// machine, as the test said: none by default, as the system's.
+    editor_opens_remote: bool,
     /// The keys of commands of their arguments, as the test gave them.
     keys: Vec<(String, Args, String)>,
     /// The registry's commands of the app's and of other plugins', before
@@ -870,6 +878,7 @@ impl FakeHost {
             },
             tailnet: host::Tailnet::default(),
             ssh_hosts: Vec::new(),
+            editor_opens_remote: false,
             active_session: FIRST_SESSION,
             session_uses: 0,
             window_sessions: BTreeMap::new(),
@@ -1412,6 +1421,25 @@ impl FakeHost {
     pub fn set_ssh_hosts(&mut self, hosts: &[&str]) -> &mut Self {
         self.ssh_hosts = hosts.iter().map(|&host| host.to_owned()).collect();
         self
+    }
+
+    /// Says whether the editor that the config names opens a file of
+    /// another machine, over the ssh of a pane's foreground, as an editor
+    /// of a name whose address takes a host does.
+    pub fn set_editor_opens_remote(&mut self, opens: bool) -> &mut Self {
+        self.editor_opens_remote = opens;
+        self
+    }
+
+    /// Whether a file of `pane`'s opens in the config's editor over the
+    /// ssh of its foreground, as the app's host tells it: of an editor
+    /// that opens one, and an ssh of a destination of plain names.
+    fn opens_remote(&self, pane: PaneId) -> Result<bool, Error> {
+        let held = self.held(pane)?;
+        let plain = crate::host::plain_name;
+        Ok(self.editor_opens_remote
+            && held.ssh_host.as_deref().is_some_and(plain)
+            && held.ssh_user.as_deref().is_none_or(plain))
     }
 
     /// Gives `tab` its floating panes, which a read of them tells, as the
@@ -5007,6 +5035,7 @@ impl Calling<'_> {
             Request::Opens(target) => {
                 Response::Boolean(opening(target).is_ok() && !host.missing.contains(target))
             }
+            Request::OpensRemote(pane) => Response::Boolean(host.opens_remote(*pane)?),
             Request::FontSize => Response::FontSize(host.font_size),
             Request::TabBarPlace => Response::TabBarPlace(host.bar_place),
             Request::Themes => Response::Themes(host.themes.clone()),
@@ -6060,6 +6089,20 @@ impl Calling<'_> {
             }
             Request::OpenAt { target, line, .. } => {
                 opening_at(target, *line).map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
+            Request::OpenRemoteAt {
+                pane, path, line, ..
+            } => {
+                crate::host::check_remote_file(path, *line)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                if !self.host.opens_remote(*pane)? {
+                    return Err(Error::new(
+                        Code::Failed,
+                        "the pane's file opens in no editor: no ssh of a plain destination \
+                         runs in it, or the config's editor opens no remote file",
+                    ));
+                }
                 Response::Done
             }
             Request::NewTab {

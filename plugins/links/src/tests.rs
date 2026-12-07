@@ -95,6 +95,16 @@ fn opened(host: &mut FakeHost) -> Vec<String> {
                 Some(column) => format!("{target}:{line}:{column}"),
                 None => format!("{target}:{line}"),
             }),
+            // A remote file, of its pane's host.
+            Request::OpenRemoteAt {
+                pane,
+                path,
+                line,
+                column,
+            } => Some(match column {
+                Some(column) => format!("{} {path}:{line}:{column}", pane.0),
+                None => format!("{} {path}:{line}", pane.0),
+            }),
             _ => None,
         })
         .collect()
@@ -419,6 +429,129 @@ fn a_path_in_a_pane_of_another_machine_s_shell_opens_nothing_here_and_is_told() 
     assert_eq!(
         picked(&mut host, Args::new(), 0, "a"),
         [Request::SetClipboardText("file:///etc/hosts".to_owned())]
+    );
+}
+
+#[test]
+fn a_file_s_line_in_a_pane_of_another_machine_s_shell_opens_there_in_the_editor() {
+    // `/etc/hosts:3` from the cell 4, `src/main.rs:3:9` from 17,
+    // `~/x.rs:4` from 33, `/etc/hosts` from 42, the URL from 53.
+    let line = "see /etc/hosts:3 src/main.rs:3:9 ~/x.rs:4 /etc/hosts https://lokyr.dev/x";
+    let remote = |lines: &[&str]| {
+        let mut host = screen(lines);
+        host.set_editor_opens_remote(true);
+        let pane = host.pane(PANE);
+        pane.program = Some("ssh".to_owned());
+        pane.host = Some("box".to_owned());
+        pane.directory = Some("/home/me/app".to_owned());
+        pane.ssh_host = Some("box.lan".to_owned());
+        pane.ssh_user = Some("me".to_owned());
+        host
+    };
+    let pane = PANE.0;
+    // A file's line opens there, absolute or of the shell's folder there,
+    // of no look whether it is there.
+    let mut host = remote(&[line]);
+    assert!(applies(&mut host, 6, 0) && applies(&mut host, 20, 0));
+    // Its address is no link to copy, and its folder is the host's.
+    for command in [COPY, NEW_WINDOW, NEW_TAB] {
+        for column in [6, 20] {
+            assert!(!host.applies(&mut Links::default(), command, &cell(column, 0)));
+        }
+    }
+    click(&mut host, 6, 0).unwrap();
+    click(&mut host, 20, 0).unwrap();
+    assert_eq!(
+        opened(&mut host),
+        [
+            format!("{pane} /etc/hosts:3"),
+            format!("{pane} /home/me/app/src/main.rs:3:9")
+        ]
+    );
+    assert!(host.notices().is_empty());
+    // Command underlines them, their place with them.
+    let mut links = Links::default();
+    for (column, span) in [(6, ((4, 0), (15, 0))), (20, ((17, 0), (31, 0)))] {
+        host.events(&mut links, &[pointer(Some((column, 0)), true)])
+            .unwrap();
+        assert_eq!(underlined(&host), [span]);
+    }
+    // A path from `~`, whose home there is unknown, and one of no line,
+    // which the editor would open as a folder, are told, as before;
+    // underlined neither.
+    for (column, path) in [(35, "`~/x.rs`"), (45, "`/etc/hosts`")] {
+        let mut host = remote(&[line]);
+        assert!(!applies(&mut host, column, 0));
+        click(&mut host, column, 0).unwrap();
+        assert_eq!(opened(&mut host), Vec::<String>::new());
+        let told = &host.notices().last().expect("the click's notice").text;
+        assert!(told.contains(path) && told.contains("box"), "{told}");
+        let mut links = Links::default();
+        let at = u16::try_from(column).unwrap();
+        host.events(&mut links, &[pointer(Some((at, 0)), true)])
+            .unwrap();
+        assert!(underlined(&host).is_empty());
+    }
+    // Where the editor opens no remote file, or no ssh of a plain
+    // destination runs in the pane, or a relative path has no folder
+    // there, the line is told too.
+    let told = |host: &mut FakeHost, column: i64| {
+        assert!(!applies(host, column, 0));
+        click(host, column, 0).unwrap();
+        assert_eq!(opened(host), Vec::<String>::new());
+        assert_eq!(host.notices().len(), 1);
+    };
+    let mut host = remote(&[line]);
+    host.set_editor_opens_remote(false);
+    told(&mut host, 6);
+    let mut host = remote(&[line]);
+    host.pane(PANE).ssh_host = None;
+    told(&mut host, 6);
+    let mut host = remote(&[line]);
+    host.pane(PANE).ssh_user = Some("-oProxyCommand=x".to_owned());
+    told(&mut host, 6);
+    for folder in [None, Some("app".to_owned())] {
+        let mut host = remote(&[line]);
+        host.pane(PANE).directory = folder;
+        told(&mut host, 20);
+        assert!(applies(&mut host, 6, 0));
+    }
+    // The URL opens here still.
+    let mut host = remote(&[line]);
+    click(&mut host, 55, 0).unwrap();
+    assert_eq!(opened(&mut host), ["https://lokyr.dev/x"]);
+    // A hint of a file's line opens it there; one of a path of no line
+    // copies it, as before.
+    let mut host = remote(&["see /etc/hosts:3 ok"]);
+    assert_eq!(
+        picked(&mut host, Args::new(), 0, "a"),
+        [Request::OpenRemoteAt {
+            pane: PANE,
+            path: "/etc/hosts".to_owned(),
+            line: 3,
+            column: None,
+        }]
+    );
+    let mut host = remote(&["see src/main.rs:3:9 ok"]);
+    assert_eq!(
+        picked(&mut host, Args::new(), 0, "a"),
+        [Request::OpenRemoteAt {
+            pane: PANE,
+            path: "/home/me/app/src/main.rs".to_owned(),
+            line: 3,
+            column: Some(9),
+        }]
+    );
+    let mut host = remote(&["see /etc/hosts ok"]);
+    assert_eq!(
+        picked(&mut host, Args::new(), 0, "a"),
+        [Request::SetClipboardText("/etc/hosts".to_owned())]
+    );
+    let mut host = remote(&["see /etc/hosts:3 ok"]);
+    host.set_editor_opens_remote(false);
+    assert_eq!(
+        picked(&mut host, Args::new(), 0, "a"),
+        [Request::SetClipboardText("/etc/hosts:3".to_owned())]
     );
 }
 

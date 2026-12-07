@@ -28,4 +28,4 @@ hints-pick-failed = Couldn't use the hint `{ $hint }`: { $error }
 
 # The notice of a path that a click aims at in a pane whose shell is on
 # another machine, such as over ssh, of the path and the machine's name.
-path-elsewhere = `{ $path }` is on { $host }, not on this Mac: Lokyr opens the files of this Mac alone
+path-elsewhere = `{ $path }` is on { $host }, not on this Mac. A file's line opens there in an editor that reaches it over ssh, such as VS Code, when `[links] editor` names it

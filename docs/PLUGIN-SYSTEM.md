@@ -1361,6 +1361,15 @@ type Cx = {
     -- Opens the file `target`, a path or a `file` URL, at its `line` and `column`, from 1, in the editor that the config's
     -- `[links] editor` names, of the editor's address, or as `open` does where it names none; of `open`.
     open_at: (target: string, line: number, column: number?) -> (boolean, Error?),
+    -- Whether `open_remote_at` would open a file of the pane's: an `ssh` runs in its foreground, of a destination of
+    -- plain names, letters, digits and `.`, `_` and `-`, and the editor that `[links] editor` names opens a file on
+    -- another machine, as VS Code, VS Code Insiders, Cursor and Zed do; of `open` and `process-read` · not released yet.
+    opens_remote: (pane: PaneId) -> (boolean, Error?),
+    -- Opens the file at the absolute `path` on the host that the pane's `ssh` logged into, at its `line` and `column`,
+    -- from 1, in the editor that `[links] editor` names, through the editor's own connection to the destination that
+    -- the `ssh` command line named, as a link opens, which `[links] urls` asks first by default; it fails where
+    -- `opens_remote` says no; of `open` and `process-read` · not released yet.
+    open_remote_at: (pane: PaneId, path: string, line: number, column: number?) -> (boolean, Error?),
     -- Require `clipboard-read` and `clipboard-write`.
     clipboard_text: () -> (string?, Error?),
     set_clipboard_text: (text: string) -> (boolean, Error?),

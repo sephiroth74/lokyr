@@ -103,6 +103,8 @@ export type Cx = {
     open: (target: string) -> (true?, string?, number?),
     open_at: (target: string, line: number, column: number?) -> (true?, string?, number?),
     opens: (target: string) -> (boolean?, string?, number?),
+    opens_remote: (pane: PaneId) -> (boolean?, string?, number?),
+    open_remote_at: (pane: PaneId, path: string, line: number, column: number?) -> (true?, string?, number?),
     select_all: (pane: PaneId) -> (true?, string?, number?),
     clear_scrollback: (pane: PaneId) -> (true?, string?, number?),
     clear: (pane: PaneId) -> (true?, string?, number?),

@@ -203,7 +203,7 @@ fn card(app: &App, window: WindowId, key: &str) -> Option<(Rect, Rect)> {
 }
 
 /// The texts of the card's nodes, in their order.
-fn card_texts(app: &App, window: WindowId) -> Vec<String> {
+pub(super) fn card_texts(app: &App, window: WindowId) -> Vec<String> {
     let Some(view) = app.windows[&window]
         .chrome
         .iter()

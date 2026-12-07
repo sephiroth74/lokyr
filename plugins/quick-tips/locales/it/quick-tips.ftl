@@ -37,6 +37,7 @@ tip-links = Tieni premuto ⌘ su un link per sottolinearlo, poi fai clic per apr
 tip-prompt-click = Fai clic nella riga di comando per spostarci il cursore, in zsh, bash e fish; selezionane una parte e premi Backspace, o scrivi, per sostituirla.
 tip-copy-output = Premi { $keys } per copiare l'output dell'ultimo comando, senza il prompt; il menu contestuale copia quello di qualsiasi comando.
 tip-editor-line = Imposta editor in [links] a "vscode", "cursor" o "zed", e ⌘-clic su src/main.rs:42 apre il tuo editor alla riga 42.
+tip-remote-editor-line = In un pannello via ssh, ⌘-clic su src/main.rs:42 apre il file dell'host alla riga 42 in VS Code, Cursor o Zed, se editor in [links] lo nomina.
 tip-connect-to-host = Premi { $keys } per connetterti a un host della tua tailnet o del tuo ~/.ssh/config in un nuovo tab: Opzione-Invio lo apre in uno split, Maiuscole-Invio in una nuova finestra.
 tip-ssh-terminfo = Imposta term in [terminal] a "xterm-lokyr" per le sottolineature ondulate e i colori a 24 bit nei programmi che leggono terminfo. Via ssh, un host deve prima avere la voce terminfo di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
 tip-ssh-shells = I comandi di zsh, bash e fish via ssh hanno i loro segni, e i salti tra i loro prompt, quando il loro host ha l'integrazione di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….

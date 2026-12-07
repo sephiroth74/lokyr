@@ -709,6 +709,28 @@ pub enum Request {
     },
     /// Whether [`Request::Open`] would open the target.
     Opens(String),
+    /// Whether [`Request::OpenRemoteAt`] would open a file of the pane's:
+    /// whether ssh runs in its foreground, of a destination of a plain
+    /// name, and the editor that the user's config names opens a file of
+    /// another machine.
+    OpensRemote(PaneId),
+    /// Opens a file of the machine that the pane's ssh logged into, the
+    /// absolute `path` there, at its `line`, from 1, and `column`, from 1,
+    /// in the editor that the user's config names, of the editor's own
+    /// address of the host as ssh's command line names it, which its own
+    /// ssh connects to; as [`Request::Open`] opens a URL, as the config
+    /// says. Fails where [`Request::OpensRemote`] says no.
+    OpenRemoteAt {
+        /// The pane whose ssh names the host.
+        pane: PaneId,
+        /// The file's absolute path on the host.
+        path: String,
+        /// Its line, from 1.
+        line: u32,
+        /// Its column, from 1, if one is known.
+        #[serde(default)]
+        column: Option<u32>,
+    },
     /// Selects everything of a pane: its scrollback and its screen.
     SelectAll(PaneId),
     /// Clears a pane's scrollback.
@@ -1495,6 +1517,10 @@ impl Request {
             {
                 vec![Capability::WorkspaceWrite, Capability::PtyWrite]
             }
+            // A file opened, of the host that the pane's process names.
+            Self::OpensRemote(_) | Self::OpenRemoteAt { .. } => {
+                vec![Capability::Open, Capability::ProcessRead]
+            }
             _ => self.capability().into_iter().collect(),
         }
     }
@@ -1581,7 +1607,11 @@ impl Request {
             Self::Bind(binding) if binding.keys.starts_with(crate::keys::GLOBAL) => {
                 Some(Capability::GlobalHotkey)
             }
-            Self::Open(_) | Self::OpenAt { .. } | Self::Opens(_) => Some(Capability::Open),
+            Self::Open(_)
+            | Self::OpenAt { .. }
+            | Self::Opens(_)
+            | Self::OpensRemote(_)
+            | Self::OpenRemoteAt { .. } => Some(Capability::Open),
             Self::Paste { .. }
             | Self::PasteBroadcast { .. }
             | Self::SendTextBroadcast { .. }
@@ -1739,6 +1769,7 @@ impl Request {
             | Self::CursorCell(_)
             | Self::Styles { .. }
             | Self::Opens(_)
+            | Self::OpensRemote(_)
             | Self::FontSize
             | Self::Windows
             | Self::Tabs(_)
@@ -1849,6 +1880,7 @@ impl Request {
             Self::RunCommand { .. }
             | Self::Open(_)
             | Self::OpenAt { .. }
+            | Self::OpenRemoteAt { .. }
             | Self::SetFontSize(_)
             | Self::OpenWindow { .. }
             | Self::OpenQuickWindow { .. }
@@ -2519,6 +2551,7 @@ impl Request {
             | Self::UnmarkGutter { .. }
             | Self::Open { .. }
             | Self::OpenAt { .. }
+            | Self::OpenRemoteAt { .. }
             | Self::SelectAll { .. }
             | Self::ClearScrollback { .. }
             | Self::Clear { .. }
@@ -2626,7 +2659,9 @@ impl Request {
                 "cells"
             }
             Self::Decorate { .. } | Self::MarkGutter { .. } => "decoration",
-            Self::Opens { .. } | Self::NoticeShows | Self::KeepsState => "boolean",
+            Self::Opens { .. } | Self::OpensRemote(_) | Self::NoticeShows | Self::KeepsState => {
+                "boolean"
+            }
             Self::FontSize { .. } => "font-size",
             Self::Windows { .. } => "windows",
             Self::Tabs { .. } | Self::RecentTabs { .. } => "tabs",
@@ -3078,6 +3113,46 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&look).unwrap(),
             r#"{"set-pane-look":"plain"}"#
+        );
+        // A remote file opened in the editor, of `open` and of
+        // `process-read`, as its host is the one that the pane's process
+        // names: a read of whether it opens, and the app's opening.
+        let opens = Request::OpensRemote(pane);
+        assert_eq!(
+            opens.capabilities(),
+            [Capability::Open, Capability::ProcessRead]
+        );
+        assert_eq!((opens.effect(), opens.answer()), (Effect::Read, "boolean"));
+        let open = Request::OpenRemoteAt {
+            pane,
+            path: "/srv/a.rs".to_owned(),
+            line: 3,
+            column: None,
+        };
+        assert_eq!(
+            open.capabilities(),
+            [Capability::Open, Capability::ProcessRead]
+        );
+        assert_eq!((open.effect(), open.answer()), (Effect::App, "done"));
+        assert_eq!(
+            open.lacking(&[Capability::Open]),
+            Some(Capability::ProcessRead)
+        );
+        assert_eq!(
+            open.lacking(&[Capability::ProcessRead]),
+            Some(Capability::Open)
+        );
+        assert_eq!(
+            serde_json::from_str::<Request>(
+                r#"{"open-remote-at":{"pane":7,"path":"/srv/a.rs","line":3}}"#
+            )
+            .unwrap(),
+            Request::OpenRemoteAt {
+                pane: PaneId(7),
+                path: "/srv/a.rs".to_owned(),
+                line: 3,
+                column: None,
+            }
         );
         // The programs' icons of a plugin's own, of `pane-view`.
         let icons = Request::SetProgramIcons(BTreeMap::from([(
