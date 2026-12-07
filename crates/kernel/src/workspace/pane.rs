@@ -1632,7 +1632,7 @@ impl Pane {
 
     /// The destination of the `ssh` in its foreground, as [`Pane::ssh`]
     /// keeps it, of its arguments as typed.
-    fn ssh_destination(&self) -> Option<crate::ssh::Destination> {
+    pub fn ssh_destination(&self) -> Option<crate::ssh::Destination> {
         crate::ssh::destination(&self.ssh()?.args)
     }
 

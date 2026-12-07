@@ -1365,6 +1365,7 @@ The editor that a path's line opens in, as compilers, tests and AI agents print 
 - [`files`](#files) still decides first: `"ask"` asks before the editor opens, and `"reveal"` shows the file in the Finder.
 - A file whose own application is a terminal, as a source file that a terminal claims, or a script, opens in the editor too, as text, since nothing runs; with `"system"` it shows in the Finder, never running.
 - Where the editor is not installed, the file opens in its application, as `"system"` does; a folder always opens in the Finder.
+- In a pane where `ssh` runs, a file's line that the remote shell shows opens on that host, in `"vscode"`, `"vscode-insiders"`, `"cursor"` or `"zed"`, through the editor's own connection over ssh, of the destination that the `ssh` command named, as `vscode://vscode-remote/ssh-remote+<destination><path>:<line>:<column>`. A relative path is of the remote shell's folder, when the shell reports it. [`urls`](#urls) decides first, as this address is a link. A port or another option that only the `ssh` command line gives is not passed on: name the host in your ssh config instead. The other editors open no remote file, and a click tells where the file is.
 - It applies as you save the file.
 
 ## `[bell]`

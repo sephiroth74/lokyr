@@ -1190,6 +1190,38 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Whether [`open_remote_at`](Self::open_remote_at) would open a file
+    /// of `pane`'s: ssh runs in its foreground, of a destination of plain
+    /// names, and the editor that the user's config names opens a file of
+    /// another machine.
+    pub fn opens_remote(&mut self, pane: PaneId) -> Result<bool, Error> {
+        match self.request(Request::OpensRemote(pane)) {
+            Response::Boolean(opens) => Ok(opens),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Opens the file at the absolute `path` of the machine that `pane`'s
+    /// ssh logged into, at its `line` and `column`, from 1, in the editor
+    /// that the user's config names, of its address of the host as ssh's
+    /// command line names it, once this call returns; as the user's config
+    /// says, the address asks the user first, as a URL does. Fails where
+    /// [`opens_remote`](Self::opens_remote) says no.
+    pub fn open_remote_at(
+        &mut self,
+        pane: PaneId,
+        path: &str,
+        line: u32,
+        column: Option<u32>,
+    ) -> Result<(), Error> {
+        self.done(Request::OpenRemoteAt {
+            pane,
+            path: path.to_owned(),
+            line,
+            column,
+        })
+    }
+
     /// Selects everything of `pane`, its scrollback and its screen, as
     /// this call returns.
     pub fn select_all(&mut self, pane: PaneId) -> Result<(), Error> {

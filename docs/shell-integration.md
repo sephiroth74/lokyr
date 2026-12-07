@@ -156,7 +156,7 @@ lokyr +ssh-install --remove -- me@build.example.com
 
 Once a host holds the integration, a pane whose `ssh` session runs there names the host and the remote shell's folder, rather than the folder on your Mac: its tab and the window's title show the host's name and the folder's last part, such as `build: src`, and a pane's card, in a split or floating, shows the folder after the host, such as `build: /…/src`. A title that the remote shell or its program sets comes first, as in any pane. When the session ends and your own shell is back in front, they show your Mac's folder again.
 
-The paths that a remote pane shows are files on the host: ⌘-click on one opens nothing on your Mac, even where your Mac has a file of the same path, and a notice names the host. [Links](links.md) tells the rest. A new tab or a split of a remote pane starts on your Mac, in the folder where you started `ssh`, or as [`new-directory`](CONFIGURATION.md#new-directory) says.
+The paths that a remote pane shows are files on the host: ⌘-click on one opens nothing on your Mac, even where your Mac has a file of the same path, and a notice names the host. A path with its line opens on the host in an editor that connects over ssh, such as VS Code, when [`[links] editor`](CONFIGURATION.md#editor) names it · not released yet. [Links](links.md#open-a-file-on-an-ssh-host) tells the rest. A new tab or a split of a remote pane starts on your Mac, in the folder where you started `ssh`, or as [`new-directory`](CONFIGURATION.md#new-directory) says.
 
 ### What goes on a host
 

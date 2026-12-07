@@ -838,3 +838,88 @@ fn a_plugin_s_item_of_the_install_on_a_host_dims_in_a_pane_of_no_session() {
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_none());
     assert_eq!(items(&mut fake, &mut app), (true, false));
 }
+
+/// A session of `test`, whose host's command tells, as a shell there
+/// would through ssh's output, its folder on the host `box`, of OSC 7, and
+/// a line of two files' lines, `/srv/a.rs:42:7` from the column 4 and
+/// `src/main.rs:3` from 19; the app of the config `text` in its window,
+/// focused, the session's ssh found and the line shown, and the line's
+/// row.
+fn remote_files(test: &str, text: &str) -> (Session, Fake, App, WindowId, u16) {
+    let session = Session::new(test, true);
+    std::fs::write(
+        session.folder.join("proxy.sh"),
+        format!(
+            "printf '\\033]7;file://box/home/me/app\\007see /srv/a.rs:42:7 src/main.rs:3\\n' >&2\n\
+             i=0\nwhile [ ! -e '{}' ] && [ $i -lt 600 ]; do\n  sleep 0.05\n  i=$((i+1))\ndone\n",
+            session.over().display()
+        ),
+    )
+    .unwrap();
+    let (mut fake, mut app, window, _) = pasting(test, text, shell(&session.script("ready", true)));
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| {
+        let pane = app.workspace.pane(pane).unwrap();
+        ssh_in(app, pane.id()).is_some()
+            && pane.remote().and_then(|remote| remote.told).as_deref() == Some("box")
+            && shows(app, window, "src/main.rs:3")
+    });
+    let row = screen(&app, window)
+        .iter()
+        .position(|line| line.contains("src/main.rs:3"))
+        .unwrap();
+    (session, fake, app, window, u16::try_from(row).unwrap())
+}
+
+/// Opens with Command-click what `window` shows at `col` of `row`.
+fn cmd_click_at(fake: &mut Fake, app: &mut App, window: WindowId, (col, row): (u16, u16)) {
+    fake.send(app, window, click(true, cell(col, row), CMD, 1));
+    fake.send(app, window, click(false, cell(col, row), CMD, 1));
+    resolved(fake, app);
+}
+
+#[test]
+fn a_file_s_line_that_a_session_s_host_shows_opens_there_in_the_editor_that_reaches_it() {
+    // An editor that reaches a file over ssh: its address of ssh's
+    // destination, as its command line names it, which the editor's own
+    // ssh takes with the config; a relative path of the shell's folder
+    // there.
+    let text = "[links]\neditor = \"vscode\"\nurls = \"open\"\n";
+    let (session, mut fake, mut app, window, row) = remote_files("ssh-editor", text);
+    cmd_click_at(&mut fake, &mut app, window, (6, row));
+    cmd_click_at(&mut fake, &mut app, window, (21, row));
+    assert_eq!(
+        fake.opened(),
+        [
+            "vscode://vscode-remote/ssh-remote+build/srv/a.rs:42:7",
+            "vscode://vscode-remote/ssh-remote+build/home/me/app/src/main.rs:3:1",
+        ]
+    );
+    assert!(fake.alerts().is_empty());
+    std::fs::write(session.over(), "").unwrap();
+    // As a URL, asked first by default, of the address in full.
+    let text = "[links]\neditor = \"zed\"\n";
+    let (session, mut fake, mut app, window, row) = remote_files("ssh-editor-asked", text);
+    cmd_click_at(&mut fake, &mut app, window, (6, row));
+    assert!(fake.opened().is_empty());
+    let asked = fake.alerts().last().expect("a question");
+    assert_eq!(asked.alert.message, "Open this link?");
+    assert_eq!(asked.alert.detail, "zed://ssh/build/srv/a.rs:42:7");
+    fake.answer_alert(&mut app, asked.id, 0);
+    resolved(&mut fake, &mut app);
+    assert_eq!(fake.opened(), ["zed://ssh/build/srv/a.rs:42:7"]);
+    std::fs::write(session.over(), "").unwrap();
+    // The system's editor, which opens no file of another machine: told,
+    // of the host's name, nothing opened.
+    let (session, mut fake, mut app, window, row) =
+        remote_files("ssh-editor-told", "[links]\nurls = \"open\"\n");
+    cmd_click_at(&mut fake, &mut app, window, (6, row));
+    run_until(&mut fake, &mut app, |_, app| {
+        !super::notices::card_texts(app, window).is_empty()
+    });
+    let told = super::notices::card_texts(&app, window).join(" ");
+    assert!(told.contains("/srv/a.rs") && told.contains("box"), "{told}");
+    assert!(fake.opened().is_empty() && fake.alerts().is_empty());
+    std::fs::write(session.over(), "").unwrap();
+}

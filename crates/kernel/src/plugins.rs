@@ -6171,6 +6171,26 @@ fn opening(target: &str) -> Result<String, String> {
     }
 }
 
+/// The address that opens the file `path` of the host that `pane`'s ssh
+/// logged into, at its `line` and `column`, in `editor`, as
+/// [`Editor::remote_url`](crate::config::Editor::remote_url) makes it of
+/// the destination of the ssh in the pane's foreground, as its command
+/// line names it; none of a pane of no ssh, nor of an editor or a
+/// destination of none.
+fn remote_address(
+    editor: &crate::config::Editor,
+    pane: &Pane,
+    (path, line, column): (&str, u32, Option<u32>),
+) -> Option<String> {
+    let destination = pane.ssh_destination()?;
+    editor.remote_url(
+        (destination.user.as_deref(), &destination.host),
+        path,
+        line,
+        column,
+    )
+}
+
 /// Whether opening `target` would open something: a URL of one of
 /// [`host::OPEN_SCHEMES`], or a path, absolute or from `~`, that is there, as a link
 /// that leads somewhere. A path on a volume whose file system may not
@@ -6835,6 +6855,14 @@ impl Host<'_, '_> {
                 }))
             }
             Asked::Opens(target) => Response::Boolean(opens(&target)),
+            Asked::OpensRemote(pane) => Response::Boolean(
+                remote_address(
+                    &self.context.config.links.editor,
+                    self.pane(pane)?,
+                    ("/", 1, None),
+                )
+                .is_some(),
+            ),
             Asked::FontSize => Response::FontSize(self.context.font_size),
             Asked::KeysOf { command, args } => Response::Text((self.context.keys)(&command, &args)),
             Asked::Message { id, args } => {
@@ -7812,6 +7840,29 @@ impl Host<'_, '_> {
                     line,
                     column,
                 }
+            }
+            Asked::OpenRemoteAt {
+                pane,
+                path,
+                line,
+                column,
+            } => {
+                host::check_remote_file(&path, line)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                let address = remote_address(
+                    &self.context.config.links.editor,
+                    self.pane(pane)?,
+                    (&path, line, column),
+                )
+                .ok_or_else(|| {
+                    Error::new(
+                        Code::Failed,
+                        "the pane's file opens in no editor: no ssh of a plain destination \
+                         runs in it, or the config's editor opens no remote file",
+                    )
+                })?;
+                // The editor's address, as a URL opens.
+                Request::Open(address)
             }
             Asked::SetFontSize(size) => {
                 if let Some(size) = size {

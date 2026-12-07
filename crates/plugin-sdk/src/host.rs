@@ -2211,6 +2211,44 @@ pub fn check_directory(directory: &str) -> Result<(), String> {
     }
 }
 
+/// The longest path of a file on another machine that a host opens.
+pub const MOST_REMOTE_PATH: usize = 4096;
+
+/// The longest user's or host's name of an ssh destination that a host
+/// opens a file of.
+pub const MOST_REMOTE_NAME: usize = 255;
+
+/// Checks the file `path` of another machine and its `line`, which an
+/// editor opens there, as a host takes them: an absolute path, of
+/// [`MOST_REMOTE_PATH`] bytes at most and of no control character, at a
+/// line from 1.
+pub fn check_remote_file(path: &str, line: u32) -> Result<(), String> {
+    if !path.starts_with('/') || path.len() > MOST_REMOTE_PATH || path.chars().any(char::is_control)
+    {
+        return Err(format!(
+            "a remote file's path is absolute, of {MOST_REMOTE_PATH} bytes at most and of no \
+             control character"
+        ));
+    }
+    if line == 0 {
+        return Err("a remote file's line counts from 1".to_owned());
+    }
+    Ok(())
+}
+
+/// Whether `name`, a user's or a host's of an ssh destination, is one that
+/// an editor's address of a file there takes: of letters, digits and `.`,
+/// `_` and `-`, of ASCII, that start with a letter or a digit, of
+/// [`MOST_REMOTE_NAME`] at most; no IPv6 address, nor one that the
+/// editor's ssh would read as an option.
+pub fn plain_name(name: &str) -> bool {
+    name.len() <= MOST_REMOTE_NAME
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+}
+
 impl BarPlace {
     /// Whether the place is one that a host takes: a column's width from
     /// [`COLUMN_WIDTHS`]'s narrowest to its widest; why not otherwise.

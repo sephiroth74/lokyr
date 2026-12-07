@@ -1328,6 +1328,154 @@ fn only_urls_of_the_schemes_and_paths_from_the_root_or_home_open() {
     }
 }
 
+/// What a plugin of the manifest's `capabilities` met of `pane`'s remote
+/// files in `app`: whether they open, then the error's code of each of
+/// `opened`'s files, as `(path, line)`, or none of one that opened; and the
+/// app's requests that it made.
+fn remote_files_of(
+    app: &mut App,
+    capabilities: &str,
+    pane: Option<host::PaneId>,
+    opened: &[(&str, u32)],
+) -> (Result<bool, Code>, Vec<Option<Code>>, Vec<Request>) {
+    let opened: Vec<(String, u32)> = opened
+        .iter()
+        .map(|&(path, line)| (path.to_owned(), line))
+        .collect();
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new((Err(Code::Failed), Vec::new())));
+    let seen = Rc::clone(&log);
+    let manifest = Manifest::parse(&format!(
+        "[plugin]\nname = \"acme/remote\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+    ))
+    .unwrap();
+    plugins
+        .add_declared(
+            manifest,
+            scripted(
+                |cx| cx.register_command(command("remote.go")),
+                move |cx, _, _| {
+                    let pane = pane.unwrap_or_else(|| cx.focused_pane().unwrap());
+                    let mut seen = seen.borrow_mut();
+                    seen.0 = cx.opens_remote(pane).map_err(|error| error.code);
+                    for (path, line) in &opened {
+                        let done = cx.open_remote_at(pane, path, *line, Some(7));
+                        seen.1.push(done.err().map(|error| error.code));
+                    }
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("remote.go", Args::new(), &mut app.context())
+        .unwrap();
+    let (opens, codes) = log.borrow().clone();
+    (opens, codes, plugins.take_requests())
+}
+
+#[test]
+fn a_remote_file_opens_in_the_editor_of_the_host_that_the_pane_s_ssh_names() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 10");
+    let pane = app.workspace.active_pane(window).unwrap();
+    let both = "open = true\nprocess-read = true\n";
+    let file: &[(&str, u32)] = &[("/srv/My App/a.rs", 42)];
+    let ssh = |args: &str| crate::ssh::Seen {
+        program: "/usr/bin/ssh".into(),
+        args: args.split(' ').map(str::to_owned).collect(),
+        directory: Some("/tmp".into()),
+    };
+    // Of the system's editor, or of no ssh, none opens.
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (Ok(false), vec![Some(Code::Failed)], Vec::new())
+    );
+    app.config.links.editor = crate::config::Editor::try_from("vscode".to_owned()).unwrap();
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (Ok(false), vec![Some(Code::Failed)], Vec::new())
+    );
+    // Of the ssh's destination, its user and its host, as its command
+    // line names them, the editor's address opens as a URL does.
+    assert!(
+        app.workspace
+            .set_pane_ssh(pane, Some(ssh("-p 2222 me@build")))
+    );
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (
+            Ok(true),
+            vec![None],
+            vec![Request::Open(
+                "vscode://vscode-remote/ssh-remote+me@build/srv/My%20App/a.rs:42:7".to_owned()
+            )]
+        )
+    );
+    assert!(
+        app.workspace
+            .set_pane_ssh(pane, Some(ssh("-l deploy build.example.org")))
+    );
+    let (_, _, requests) = remote_files_of(&mut app, both, None, file);
+    assert_eq!(
+        requests,
+        [Request::Open(
+            "vscode://vscode-remote/ssh-remote+deploy@build.example.org/srv/My%20App/a.rs:42:7"
+                .to_owned()
+        )]
+    );
+    // A relative path, a line of none, a control character and a path
+    // longer than a host takes fail, as their call goes on.
+    let long = format!("/{}", "a".repeat(host::MOST_REMOTE_PATH));
+    let wrong = [
+        ("src/a.rs", 3),
+        ("/a.rs", 0),
+        ("/a\n.rs", 3),
+        (long.as_str(), 3),
+        ("/a.rs", 3),
+    ];
+    let (opens, codes, requests) = remote_files_of(&mut app, both, None, &wrong);
+    assert_eq!(opens, Ok(true));
+    assert_eq!(
+        codes,
+        [
+            Some(Code::Failed),
+            Some(Code::Failed),
+            Some(Code::Failed),
+            Some(Code::Failed),
+            None
+        ]
+    );
+    assert_eq!(requests.len(), 1);
+    // A destination of no plain name, as an IPv6 address, opens none.
+    assert!(app.workspace.set_pane_ssh(pane, Some(ssh("me@fe80::1"))));
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (Ok(false), vec![Some(Code::Failed)], Vec::new())
+    );
+    // A pane that is not there is not found.
+    assert!(app.workspace.set_pane_ssh(pane, Some(ssh("build"))));
+    let missing = Some(host::PaneId(u64::MAX));
+    assert_eq!(
+        remote_files_of(&mut app, both, missing, file),
+        (Err(Code::NotFound), vec![Some(Code::NotFound)], Vec::new())
+    );
+    // Each of `open` and `process-read` is needed, as the file's host is
+    // the one that the pane's process names.
+    for one in ["open = true\n", "process-read = true\n", ""] {
+        assert_eq!(
+            remote_files_of(&mut app, one, None, file),
+            (
+                Err(Code::MissingCapability),
+                vec![Some(Code::MissingCapability)],
+                Vec::new()
+            ),
+            "{one}"
+        );
+    }
+}
+
 #[test]
 fn a_plugin_s_writes_apply_in_their_order_as_its_call_returns() {
     let mut app = App::default();

@@ -98,7 +98,8 @@ const ENGLISH: [(&str, &str); 10] = [
     ),
     (
         "path-elsewhere",
-        "`{ $path }` is on { $host }, not on this Mac: Lokyr opens the files of this Mac alone",
+        "`{ $path }` is on { $host }, not on this Mac. A file's line opens there in an editor \
+         that reaches it over ssh, such as VS Code, when `[links] editor` names it",
     ),
 ];
 
@@ -182,13 +183,15 @@ struct Hint {
     decoration: Option<u64>,
 }
 
-/// What a hint opens: a URL, of a pattern's template too, or a path that
-/// is there and its place; nothing, as a hash or an address, which its
-/// opening copies.
+/// What a hint opens: a URL, of a pattern's template too, a path that is
+/// there and its place, or a file of another machine at its place, by its
+/// absolute path there, which the editor opens over ssh; nothing, as a
+/// hash or an address, which its opening copies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Opens {
     Url(String),
     Path(String, Option<Place>),
+    Remote(String, Place),
     Nothing,
 }
 
@@ -358,7 +361,12 @@ impl Plugin for Links {
             OPEN => match aimed(cx, &args)? {
                 Aimed::Opens(target, Some(place)) => cx.open_at(&target, place.line, place.column),
                 Aimed::Opens(target, None) => cx.open(&target),
-                // A path of another machine's opens nothing here: told.
+                // A file's line of another machine's opens there, in an
+                // editor that reaches it over ssh.
+                Aimed::Remote(pane, path, place) => {
+                    cx.open_remote_at(pane, &path, place.line, place.column)
+                }
+                // A path of another machine's that opens nothing: told.
                 Aimed::Elsewhere(path, host) => {
                     let text = message(cx, "path-elsewhere", &[("path", &path), ("host", &host)]);
                     let _ = cx.notify(&notice_text(&text), NoticeLevel::Info, None);
@@ -416,7 +424,12 @@ impl Plugin for Links {
     /// file, which a window or a tab opens in.
     fn applies(&mut self, cx: &mut Cx<'_>, name: &str, args: &Args) -> bool {
         match name {
-            OPEN | COPY => opening(cx, args).ok().flatten().is_some(),
+            OPEN => match aimed(cx, args) {
+                Ok(Aimed::Opens(target, _)) => cx.opens(&target).unwrap_or(false),
+                Ok(Aimed::Remote(..)) => true,
+                _ => false,
+            },
+            COPY => opening(cx, args).ok().flatten().is_some(),
             NEW_WINDOW | NEW_TAB => folder(cx, args).ok().flatten().is_some(),
             HINTS => cx.focused_pane().is_some(),
             HINTS_ACTION => self.hints.is_some(),
@@ -770,6 +783,9 @@ fn pick(cx: &mut Cx<'_>, pane: PaneId, hint: &Hint, action: Action) -> Result<()
             cx.open_at(target, place.line, place.column)
         }
         (Action::Open, Opens::Path(target, None)) => cx.open(target),
+        (Action::Open, Opens::Remote(path, place)) => {
+            cx.open_remote_at(pane, path, place.line, place.column)
+        }
         (Action::Open, Opens::Nothing) | (Action::Copy, _) => cx.set_clipboard_text(&hint.text),
         (Action::Type, _) => cx.send_text(pane, &hint.text),
         (Action::Select, _) => cx.select_cells(pane, hint.span.0, hint.span.1),
@@ -853,9 +869,9 @@ fn screen_hints(
     let mut found: Vec<(Span, String, Opens)> = Vec::new();
     let mut directory: Option<Option<String>> = None;
     // Of a shell on another machine, as over `ssh`, a path names a file
-    // there: its hint copies it, as one of a hash, whether or not it is
-    // there.
-    let remote = remote_host(cx, pane).is_some();
+    // there: its hint opens its line there, where the editor reaches it,
+    // else copies it, as one of a hash, whether or not it is there.
+    let remote = remote_of(cx, pane);
     // Each run of the rows that the view shows apart, the folds between
     // them, whose rows show no hint.
     for (top, bottom) in view.shown_runs() {
@@ -918,14 +934,19 @@ fn screen_hints(
                 // relative one.
                 let opens = match &hint.kind {
                     hints::Kind::Link(Found::Url(url)) | hints::Kind::Pattern(Some(url))
-                        if remote && file_host(url).is_some() =>
+                        if remote.is_some() && file_host(url).is_some() =>
                     {
                         Opens::Nothing
                     }
                     hints::Kind::Link(Found::Url(url)) | hints::Kind::Pattern(Some(url)) => {
                         Opens::Url(url.clone())
                     }
-                    hints::Kind::Link(Found::Path(..)) if remote => Opens::Nothing,
+                    hints::Kind::Link(Found::Path(path, place)) if let Some(remote) = &remote => {
+                        match remote_file(cx, pane, remote, path, place.clone())? {
+                            Some((path, place)) => Opens::Remote(path, place),
+                            None => Opens::Nothing,
+                        }
+                    }
                     hints::Kind::Link(Found::Path(path, place)) => {
                         let target =
                             if path.starts_with('/') || path == "~" || path.starts_with("~/") {
@@ -976,7 +997,7 @@ fn screen_hints(
 fn target(cx: &mut Cx<'_>, args: &Args) -> Result<Option<(String, Option<Place>)>, Error> {
     Ok(match aimed(cx, args)? {
         Aimed::Opens(target, place) => Some((target, place)),
-        Aimed::Elsewhere(..) | Aimed::Nothing => None,
+        Aimed::Remote(..) | Aimed::Elsewhere(..) | Aimed::Nothing => None,
     })
 }
 
@@ -985,8 +1006,13 @@ enum Aimed {
     /// What it opens, a URL or a path, and the line and the column after
     /// a path.
     Opens(String, Option<Place>),
+    /// A file's line on the other machine that the pane's shell is on, as
+    /// over `ssh`, of the pane, its absolute path there and its place,
+    /// which the editor opens there.
+    Remote(PaneId, String, Place),
     /// A path, as the pane shows it, of a file on another machine, of its
-    /// name, whose shell the pane shows, as over `ssh`: none opens here.
+    /// name, whose shell the pane shows, as over `ssh`: none opens here,
+    /// nor there.
     Elsewhere(String, String),
     /// Nothing.
     Nothing,
@@ -995,7 +1021,8 @@ enum Aimed {
 /// What a click on the cell of `args` aims at, as [`target`] tells what
 /// it opens: in a pane whose shell is on another machine, as over `ssh`,
 /// a path, or a `file:` URL, names a file there, which opens nothing
-/// here, unless a URL is there too.
+/// here, unless a URL is there too; its line opens there, as
+/// [`remote_file`] finds it.
 fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
     // The registry checked that both are there, whole numbers; a row that
     // the pane no longer holds finds nothing.
@@ -1010,17 +1037,20 @@ fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
     let Some(pane) = cx.focused_pane() else {
         return Ok(Aimed::Nothing);
     };
-    let remote = remote_host(cx, pane);
+    let remote = remote_of(cx, pane);
     let mut candidates = candidates(cx, pane, (column, row), remote.is_some())?;
-    if let Some(host) = remote {
+    if let Some(remote) = remote {
         let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
             .into_iter()
             .partition(|(target, ..)| names_file(target));
         if others.is_empty() {
-            return Ok(files
-                .into_iter()
-                .next()
-                .map_or(Aimed::Nothing, |(path, ..)| Aimed::Elsewhere(path, host)));
+            let Some((path, _, place)) = files.into_iter().next() else {
+                return Ok(Aimed::Nothing);
+            };
+            return Ok(match remote_file(cx, pane, &remote, &path, place)? {
+                Some((file, place)) => Aimed::Remote(pane, file, place),
+                None => Aimed::Elsewhere(path, remote.host),
+            });
         }
         candidates = others;
     }
@@ -1037,11 +1067,60 @@ fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
     }))
 }
 
-/// The other machine that the shell in `pane` is on, as over `ssh`, by
-/// its name, as it told it; none of this machine's, nor of a pane whose
-/// label the host does not give.
-fn remote_host(cx: &mut Cx<'_>, pane: PaneId) -> Option<String> {
-    cx.pane_label(pane).ok()?.host
+/// The other machine that a pane's shell is on, as over `ssh`.
+struct Remote {
+    /// Its name, as the shell told it.
+    host: String,
+    /// The shell's folder there, as it told it, a whole path.
+    folder: Option<String>,
+}
+
+/// The other machine that the shell in `pane` is on, as over `ssh`, as
+/// [`Remote`] tells it; none of this machine's, nor of a pane whose label
+/// the host does not give.
+fn remote_of(cx: &mut Cx<'_>, pane: PaneId) -> Option<Remote> {
+    let label = cx.pane_label(pane).ok()?;
+    Some(Remote {
+        host: label.host?,
+        folder: label.folder,
+    })
+}
+
+/// The absolute path on `remote` of `target`, a path that a pane on it
+/// shows: itself, absolute, or of the shell's folder there, relative.
+/// None of a path from `~`, whose home there is not known, nor of a
+/// relative one of no folder there.
+fn remote_path(remote: &Remote, target: &str) -> Option<String> {
+    if target.starts_with('/') {
+        return Some(normal(target));
+    }
+    if target == "~" || target.starts_with("~/") {
+        return None;
+    }
+    let folder = remote
+        .folder
+        .as_deref()
+        .filter(|folder| folder.starts_with('/'))?;
+    Some(normal(&format!("{folder}/{target}")))
+}
+
+/// The file of `remote`, `target` of a click's candidates at its `place`,
+/// that opens there in the editor, over the ssh of `pane`'s foreground:
+/// its absolute path there, as [`remote_path`] finds it, and its place;
+/// none of no place, as the editor opens a file at its line, which a
+/// `file:` URL never has, nor where the host tells that the editor opens
+/// none of the pane's.
+fn remote_file(
+    cx: &mut Cx<'_>,
+    pane: PaneId,
+    remote: &Remote,
+    target: &str,
+    place: Option<Place>,
+) -> Result<Option<(String, Place)>, Error> {
+    let (Some(path), Some(place)) = (remote_path(remote, target), place) else {
+        return Ok(None);
+    };
+    Ok(cx.opens_remote(pane)?.then_some((path, place)))
 }
 
 /// Whether `target`, of a click's candidates, names a file: a path, or a
@@ -1106,11 +1185,16 @@ fn decoded(text: &str) -> Option<String> {
 /// The link that the cell `at` of `pane` holds and that opens, which
 /// Command underlines: the cells of its text; `None` for none.
 fn hovered(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Option<Span>, Error> {
-    // A pane whose shell is on another machine underlines no path, which
-    // names a file there.
-    let remote = remote_host(cx, pane).is_some();
-    for (target, span, _) in candidates(cx, pane, at, remote)? {
-        if remote && names_file(&target) {
+    // A pane whose shell is on another machine underlines a path, which
+    // names a file there, where its line opens there.
+    let remote = remote_of(cx, pane);
+    for (target, span, place) in candidates(cx, pane, at, remote.is_some())? {
+        if let Some(remote) = &remote
+            && names_file(&target)
+        {
+            if remote_file(cx, pane, remote, &target, place)?.is_some() {
+                return Ok(span);
+            }
             continue;
         }
         if cx.opens(&target)? {

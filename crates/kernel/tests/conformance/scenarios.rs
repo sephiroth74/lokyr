@@ -2593,6 +2593,35 @@ fn links(world: &World) -> Scenario {
                     Request::Open("https://lokyr.dev/x".to_owned()),
                     Response::Done,
                 ),
+                // A remote file of the pane's, which opens of no ssh in it,
+                // and a path that is not absolute, which never opens.
+                (Request::OpensRemote(pane), Response::Boolean(false)),
+                (
+                    Request::OpenRemoteAt {
+                        pane,
+                        path: "/srv/a.rs".to_owned(),
+                        line: 3,
+                        column: Some(2),
+                    },
+                    failed(
+                        Code::Failed,
+                        "the pane's file opens in no editor: no ssh of a plain destination runs \
+                         in it, or the config's editor opens no remote file",
+                    ),
+                ),
+                (
+                    Request::OpenRemoteAt {
+                        pane,
+                        path: "src/a.rs".to_owned(),
+                        line: 3,
+                        column: None,
+                    },
+                    failed(
+                        Code::Failed,
+                        "a remote file's path is absolute, of 4096 bytes at most and of no \
+                         control character",
+                    ),
+                ),
                 (
                     Request::Decorate {
                         pane,
