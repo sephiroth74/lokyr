@@ -1229,6 +1229,8 @@ fn return_connects_in_a_new_tab_once_its_shell_shows_its_prompt() {
     assert!(plugin.open.is_none());
     let pane = connecting(&plugin).expect("the new tab's pane");
     assert_ne!(pane, PANE);
+    // The new tab shows, its pane of the keyboard, as a new tab's.
+    assert_eq!(host.keyboard(), Some(pane));
     // Its shell starts: no prompt yet, nothing typed.
     host.pane(pane).edited_line = None;
     host.take_done();
@@ -1265,6 +1267,7 @@ fn return_connects_in_a_new_tab_once_its_shell_shows_its_prompt() {
         "{requests:?}"
     );
     let pane = connecting(&plugin).unwrap();
+    assert_eq!(host.keyboard(), Some(pane));
     host.pane(pane).edited_line = Some(String::new());
     host.take_done();
     host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
@@ -1300,6 +1303,8 @@ fn option_return_connects_in_a_split_and_shift_return_in_a_new_window() {
             .any(|request| matches!(request, Request::NewTab { .. }))
     );
     let split = connecting(&plugin).expect("the split's pane");
+    // The split's new pane takes the keyboard, as a split's.
+    assert_eq!(host.keyboard(), Some(split));
     host.pane(split).edited_line = Some(String::new());
     host.take_done();
     host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
@@ -1310,7 +1315,10 @@ fn option_return_connects_in_a_split_and_shift_return_in_a_new_window() {
             line: "ssh build".to_owned(),
         }]
     );
-    // Shift-Return: a new window, whose pane connects once it opens.
+    // Shift-Return: a new window, whose pane connects once it opens; the
+    // focus back on the first pane, the window of the test stands for the
+    // new one of a single pane.
+    host.focus(Some(PANE));
     run(&mut host, &mut plugin, HOSTS, Args::new());
     let requests = submit_of(&mut host, &mut plugin, true, false);
     assert!(
