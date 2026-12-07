@@ -221,6 +221,8 @@ pub(super) struct App {
     pub(super) config_error: Option<host::ConfigProblem>,
     /// The switcher's folders.
     pub(super) folders: crate::session_folders::Cache,
+    /// The tailnet's hosts.
+    pub(super) tailnet: crate::tailnet::Cache,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -269,6 +271,7 @@ impl App {
             font_styles: &lokyr_plugin_sdk::fake::font_styles,
             layouts: &Vec::new,
             session_folders: &self.folders,
+            tailnet: &self.tailnet,
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -2266,6 +2269,77 @@ fn a_pane_s_label_takes_process_read_and_the_panes_look_pane_view() {
         icons,
         BTreeMap::from([("mytool".to_owned(), "docker".to_owned())])
     );
+}
+
+#[test]
+fn the_tailnet_s_hosts_take_tailnet_read_and_are_the_cache_s_of_a_look_on_ask_alone() {
+    let looks = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&looks);
+    let mut app = App {
+        tailnet: crate::tailnet::Cache::with_reader(move || {
+            counting.fetch_add(1, Ordering::SeqCst);
+            host::Tailnet {
+                state: host::TailnetState::Running,
+                this: None,
+                hosts: vec![host::TailnetHost {
+                    name: "pi".to_owned(),
+                    online: true,
+                    ..host::TailnetHost::default()
+                }],
+            }
+        }),
+        ..App::default()
+    };
+    let mut plugins = Plugins::new();
+    let asks = Rc::new(RefCell::new(Vec::new()));
+    for (name, capabilities) in [
+        ("acme/blind", ""),
+        ("acme/tailnet", "tailnet-read = true\n"),
+    ] {
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+        ))
+        .unwrap();
+        let go = format!("{}.go", name.split_once('/').unwrap().1);
+        let seen = Rc::clone(&asks);
+        plugins
+            .add_declared(
+                manifest,
+                scripted(
+                    move |cx| cx.register_command(command(&go)),
+                    move |cx, _, _| {
+                        let asked = cx.tailnet_hosts();
+                        seen.borrow_mut().push(asked.map_err(|error| error.code));
+                        Ok(())
+                    },
+                ),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // Nothing looks at the tailnet before an ask, nor of a refused one.
+    plugins
+        .run("blind.go", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(asks.borrow_mut().pop(), Some(Err(Code::MissingCapability)));
+    assert_eq!(looks.load(Ordering::SeqCst), 0);
+    // Of the capability, the cache's hosts, as its thread looked at them;
+    // of a state `unknown` until the first look ends.
+    let start = Instant::now();
+    loop {
+        plugins
+            .run("tailnet.go", Args::new(), &mut app.context())
+            .unwrap();
+        let asked = asks.borrow_mut().pop().unwrap().unwrap();
+        if asked.state == host::TailnetState::Running {
+            assert_eq!(asked.hosts[0].name, "pi");
+            break;
+        }
+        assert_eq!(asked, host::Tailnet::default());
+        assert!(start.elapsed() < Duration::from_secs(10), "{asked:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(looks.load(Ordering::SeqCst), 1);
 }
 
 #[test]

@@ -673,6 +673,9 @@ pub struct App<B: Backend> {
     /// The folders that the sessions' switcher lists, as a thread of their
     /// own lists them.
     session_folders: lokyr_kernel::session_folders::Cache,
+    /// The tailnet's hosts, as a thread of their own looks at them on a
+    /// plugin's ask.
+    tailnet: lokyr_kernel::tailnet::Cache,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -1197,6 +1200,7 @@ impl<B: Backend> App<B> {
             theme_parts: BTreeSet::new(),
             theme_parts_new: false,
             session_folders: lokyr_kernel::session_folders::Cache::default(),
+            tailnet: lokyr_kernel::tailnet::Cache::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -4171,6 +4175,7 @@ impl<B: Backend> App<B> {
             font_styles: &font_styles,
             layouts: &layouts,
             session_folders: &self.session_folders,
+            tailnet: &self.tailnet,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,

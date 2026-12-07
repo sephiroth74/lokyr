@@ -46,6 +46,7 @@ export type Cx = {
     git_branch: (folder: string) -> (string?, string?, number?),
     agents: () -> ({ AgentInfo }?, string?, number?),
     session_folders: () -> (SessionFolders?, string?, number?),
+    tailnet_hosts: () -> (Tailnet?, string?, number?),
     plugins: () -> ({ PluginInfo }?, string?, number?),
     settings: () -> (Settings?, string?, number?),
     font_styles: (text: string) -> ({ string }?, string?, number?),
@@ -1283,6 +1284,31 @@ export type TabStatus = {
     color: Color?,
     detail: string?,
 }
+
+export type Tailnet = {
+    state: TailnetState?,
+    this: TailnetHost?,
+    hosts: { TailnetHost }?,
+}
+
+export type TailnetHost = {
+    name: string,
+    dns_name: string?,
+    addresses: { string }?,
+    os: string?,
+    online: boolean?,
+    last_seen: number?,
+    ssh: boolean?,
+    tags: { string }?,
+}
+
+export type TailnetState =
+    | "unknown"
+    | "running"
+    | "missing"
+    | "stopped"
+    | "logged-out"
+    | "failed"
 
 export type TextSize =
     | "regular"

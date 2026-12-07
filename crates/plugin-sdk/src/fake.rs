@@ -665,6 +665,9 @@ pub struct FakeHost {
     /// The folders that the sessions' switcher lists, as the test gave
     /// them.
     session_folders: SessionFolders,
+    /// The tailnet's hosts, as the test gave them: of a state `unknown`
+    /// by default, as the app's before its first look.
+    tailnet: host::Tailnet,
     /// The keys of commands of their arguments, as the test gave them.
     keys: Vec<(String, Args, String)>,
     /// The registry's commands of the app's and of other plugins', before
@@ -863,6 +866,7 @@ impl FakeHost {
                 home: std::env::home_dir().map(|home| home.to_string_lossy().into_owned()),
                 ..SessionFolders::default()
             },
+            tailnet: host::Tailnet::default(),
             active_session: FIRST_SESSION,
             session_uses: 0,
             window_sessions: BTreeMap::new(),
@@ -1391,6 +1395,12 @@ impl FakeHost {
     /// them tells.
     pub fn set_session_folders(&mut self, folders: SessionFolders) -> &mut Self {
         self.session_folders = folders;
+        self
+    }
+
+    /// Gives the tailnet's hosts, which a read of them tells.
+    pub fn set_tailnet(&mut self, tailnet: host::Tailnet) -> &mut Self {
+        self.tailnet = tailnet;
         self
     }
 
@@ -5037,6 +5047,7 @@ impl Calling<'_> {
                     ..folders.clone()
                 })
             }
+            Request::TailnetHosts => Response::TailnetHosts(Box::new(host.tailnet.clone())),
             Request::Plugins => Response::Plugins(host.plugins.clone()),
             Request::MenuBarItems => Response::MenuBarItems(host.menu_bar.clone()),
             Request::Settings => Response::Settings(host.settings.clone()),

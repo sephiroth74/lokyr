@@ -448,6 +448,72 @@ pub struct SessionFolders {
     pub layouts: Vec<String>,
 }
 
+/// The tailnet's hosts, as Tailscale's command line tells them: its state
+/// on this machine, this machine's own node, and the others, online first,
+/// then by their names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tailnet {
+    /// Tailscale's state on this machine; no host but where it runs.
+    #[serde(default)]
+    pub state: TailnetState,
+    /// This machine's own node, while Tailscale runs.
+    #[serde(default)]
+    pub this: Option<TailnetHost>,
+    /// The tailnet's other hosts.
+    #[serde(default)]
+    pub hosts: Vec<TailnetHost>,
+}
+
+/// Tailscale's state on this machine, as its command line tells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TailnetState {
+    /// Not looked at yet: the host looks, and a later ask has the hosts.
+    #[default]
+    Unknown,
+    /// It runs, logged in.
+    Running,
+    /// No command line of Tailscale's found: it is not installed.
+    Missing,
+    /// It is installed, and stopped.
+    Stopped,
+    /// It runs logged out, or was never logged in.
+    LoggedOut,
+    /// Its command line failed, as of a daemon that does not answer or
+    /// that starts.
+    Failed,
+}
+
+/// A host of the tailnet, as Tailscale's command line tells it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TailnetHost {
+    /// Its name, as the machine calls itself.
+    pub name: String,
+    /// Its MagicDNS name, of no dot at its end, as `box.tail1234.ts.net`,
+    /// where the tailnet has one.
+    #[serde(default)]
+    pub dns_name: Option<String>,
+    /// Its Tailscale addresses, as `100.64.0.2`.
+    #[serde(default)]
+    pub addresses: Vec<String>,
+    /// Its operating system, as `linux` or `macOS`.
+    #[serde(default)]
+    pub os: Option<String>,
+    /// Whether it is online.
+    #[serde(default)]
+    pub online: bool,
+    /// When it was seen last, in milliseconds since 1970-01-01 in UTC, of
+    /// one that is offline, if it ever was online.
+    #[serde(default)]
+    pub last_seen: Option<u64>,
+    /// Whether it runs Tailscale SSH, as it tells its SSH host keys.
+    #[serde(default)]
+    pub ssh: bool,
+    /// Its tags, as `tag:server`.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
 /// Whether a group's `name` and `color` are a group's: a name of
 /// [`MOST_GROUP_NAME`] characters at most and of no control character, and
 /// an RGB color; why not otherwise.

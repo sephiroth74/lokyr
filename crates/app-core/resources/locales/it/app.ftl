@@ -100,6 +100,7 @@ consent-capability-pane-view = scorrere e selezionare nei pannelli, cancellarli,
 consent-capability-decorate = disegnare sopra il testo dei pannelli
 consent-capability-pointer-read = vedere dove si trova il puntatore sui pannelli
 consent-capability-keep-awake = tenere svegli il Mac e lo schermo, il che impedisce il blocco dello schermo e consuma la batteria
+consent-capability-tailnet-read = vedere gli host della tua rete Tailscale, i loro nomi, indirizzi e sistemi, e quali sono online
 consent-capability-appearance-write = mostrare in anteprima temi e famiglie di font, e indicare quelli scelti nel file di configurazione
 consent-capability-packages = installare, aggiornare e rimuovere plugin, che eseguono codice proprio
 consent-capability-automation = rispondere alle richieste di script e comandi rapidi di altre app, che eseguono comandi e leggono il testo dei pannelli

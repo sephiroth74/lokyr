@@ -846,6 +846,17 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// The tailnet's hosts, of `tailnet-read`, as Tailscale's command line
+    /// tells them: Tailscale's state on this machine, this machine's node
+    /// and the others; of a state `unknown` while the host's first look
+    /// runs, which a later ask has.
+    pub fn tailnet_hosts(&mut self) -> Result<crate::host::Tailnet, Error> {
+        match self.request(Request::TailnetHosts) {
+            Response::TailnetHosts(tailnet) => Ok(*tailnet),
+            other => Err(failed(other)),
+        }
+    }
+
     /// The day of the system's clock, in days since 1970-01-01, in UTC.
     pub fn day(&mut self) -> Result<u64, Error> {
         match self.request(Request::Day) {

@@ -66,6 +66,7 @@ struct App {
     images: Blank,
     config: lokyr_kernel::config::Config,
     folders: lokyr_kernel::session_folders::Cache,
+    tailnet: lokyr_kernel::tailnet::Cache,
 }
 
 impl App {
@@ -78,6 +79,9 @@ impl App {
             images: Blank(0),
             config: lokyr_kernel::config::Config::default(),
             folders: lokyr_kernel::session_folders::Cache::default(),
+            // Of no look of the machine's, a state `unknown` whatever the
+            // look's time.
+            tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
         }
     }
 
@@ -100,6 +104,7 @@ impl App {
             font_styles: &|_| Vec::new(),
             layouts: &Vec::new,
             session_folders: &self.folders,
+            tailnet: &self.tailnet,
             menu_bar: &Vec::new,
             plugins: &[],
             config: &self.config,
