@@ -1149,6 +1149,18 @@ impl Pane {
         self.shell_in_front().then_some(edited)
     }
 
+    /// The command line that a shell on another machine edits at its
+    /// prompt, as the terminal's marks tell it, while the pane's
+    /// foreground reaches that machine, as [`Pane::remote`] tells it: the
+    /// host's own word, which no process of this machine confirms, so that
+    /// a line typed of it is the user's ask's, of a text that the app
+    /// fixed, never a plugin's.
+    pub fn remote_edited_command_line(&self) -> Option<String> {
+        self.remote()?;
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session.lock().edited_command_line()
+    }
+
     /// The command line of the command of the id `command`, as
     /// [`Terminal::command_line`] gives it.
     pub fn command_line(&self, command: u64) -> Option<String> {

@@ -124,7 +124,8 @@ impl Diagnostic {
     }
 }
 
-/// What a notice shows: something that went wrong, or a plugin's own.
+/// What a notice shows: something that went wrong, a plugin's own, or
+/// Lokyr's own of something under way or done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
     /// Something that went wrong.
@@ -137,6 +138,34 @@ pub enum Notice {
         /// The notice.
         notice: lokyr_plugin_sdk::host::Notice,
     },
+    /// Lokyr's own notice, as of a send of files under way.
+    Own(OwnNotice),
+}
+
+/// Lokyr's own notice of something under way or done: by its key, which
+/// its next takes the place of, where it stands; its level, title and
+/// text; the button of an action, if it has one; and whether it stays
+/// until its next or a click, as one of something under way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnNotice {
+    /// What tells it apart from another, its next's too.
+    pub key: String,
+    /// Its level, title and text.
+    pub notice: lokyr_plugin_sdk::host::Notice,
+    /// Its action's button.
+    pub action: Option<NoticeAction>,
+    /// Whether it stays rather than going by itself.
+    pub stays: bool,
+}
+
+/// The button of a notice's action: what the app does of it, and its
+/// title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoticeAction {
+    /// What the app does as it is clicked.
+    pub id: String,
+    /// Its title.
+    pub title: String,
 }
 
 impl Notice {
@@ -144,7 +173,7 @@ impl Notice {
     pub fn diagnostic(&self) -> Option<&Diagnostic> {
         match self {
             Self::Diagnostic(diagnostic) => Some(diagnostic),
-            Self::Plugin { .. } => None,
+            Self::Plugin { .. } | Self::Own(_) => None,
         }
     }
 
@@ -158,15 +187,17 @@ impl Notice {
     pub fn text(&self) -> &str {
         match self {
             Self::Diagnostic(diagnostic) => &diagnostic.text,
-            Self::Plugin { notice, .. } => &notice.text,
+            Self::Plugin { notice, .. } | Self::Own(OwnNotice { notice, .. }) => &notice.text,
         }
     }
     /// Whether it tells what `other` tells: of a diagnostic the same
     /// whichever times each came, so that a repeat is the notice that
-    /// shows, of a new count.
+    /// shows, of a new count; of Lokyr's own the same key, so that its
+    /// next is the notice that shows, of a new text.
     pub fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Diagnostic(one), Self::Diagnostic(other)) => one.same(other),
+            (Self::Own(one), Self::Own(other)) => one.key == other.key,
             _ => self == other,
         }
     }
@@ -239,6 +270,42 @@ impl Diagnostics {
                 notice,
             },
         );
+    }
+
+    /// Shows Lokyr's own `notice`: in place of the one of its key, where
+    /// one shows, so that it keeps its place among the others; else on top
+    /// of the plugins' and under what went wrong, as a plugin's.
+    pub fn tell_own(&mut self, notice: OwnNotice) {
+        let same = self
+            .notices
+            .iter_mut()
+            .find(|shown| matches!(shown, Notice::Own(own) if own.key == notice.key));
+        if let Some(same) = same {
+            *same = Notice::Own(notice);
+            return;
+        }
+        let under = self
+            .notices
+            .iter()
+            .position(|shown| shown.diagnostic().is_some())
+            .unwrap_or(self.notices.len());
+        self.notices.insert(under, Notice::Own(notice));
+    }
+
+    /// Takes away Lokyr's own notice of `key`. Whether there was one.
+    pub fn forget_own(&mut self, key: &str) -> bool {
+        let before = self.notices.len();
+        self.notices
+            .retain(|shown| !matches!(shown, Notice::Own(own) if own.key == key));
+        self.notices.len() != before
+    }
+
+    /// Lokyr's own notice of `key`, if it shows, on top or under others.
+    pub fn own(&self, key: &str) -> Option<&OwnNotice> {
+        self.notices.iter().find_map(|shown| match shown {
+            Notice::Own(own) if own.key == key => Some(own),
+            _ => None,
+        })
     }
 
     /// Takes away the notice about `about`, as a fix does. Whether there
@@ -355,6 +422,52 @@ mod tests {
         assert!(sink.dismiss());
         assert_eq!(sink.shown().map(Notice::text), Some("again"));
         assert!(sink.shown().unwrap().diagnostic().is_none());
+    }
+
+    #[test]
+    fn lokyr_s_own_notice_takes_its_next_in_place_and_goes_by_its_key() {
+        use lokyr_plugin_sdk::host::{Notice as Told, NoticeLevel};
+        let own = |key: &str, text: &str| OwnNotice {
+            key: key.to_owned(),
+            notice: Told {
+                level: NoticeLevel::Info,
+                title: "Taildrop".to_owned(),
+                text: text.to_owned(),
+            },
+            action: None,
+            stays: true,
+        };
+        let told = |text: &str| Told {
+            level: NoticeLevel::Success,
+            title: "snap".to_owned(),
+            text: text.to_owned(),
+        };
+        let mut sink = Diagnostics::default();
+        assert!(sink.report(Diagnostic::new(Code::Failed, "failed", About::Other)));
+        sink.tell_own(own("send-1", "0 %"));
+        sink.tell("acme/snap", told("copied"));
+        // Its next in its place, under the plugin's that came after it.
+        sink.tell_own(own("send-1", "40 %"));
+        sink.tell_own(own("send-2", "0 %"));
+        let texts: Vec<&str> = sink.notices.iter().map(Notice::text).collect();
+        assert_eq!(texts, ["40 %", "copied", "0 %", "failed"]);
+        assert_eq!(
+            sink.own("send-1").map(|own| own.notice.text.as_str()),
+            Some("40 %")
+        );
+        assert!(sink.own("send-3").is_none());
+        // The same as its next, of another text; not another's.
+        let (first, next) = (
+            Notice::Own(own("send-1", "0 %")),
+            Notice::Own(own("send-1", "9 %")),
+        );
+        assert!(first.same(&next));
+        assert!(!first.same(&Notice::Own(own("send-2", "0 %"))));
+        assert!(first.diagnostic().is_none());
+        assert!(sink.forget_own("send-1"));
+        assert!(!sink.forget_own("send-1"));
+        let texts: Vec<&str> = sink.notices.iter().map(Notice::text).collect();
+        assert_eq!(texts, ["copied", "0 %", "failed"]);
     }
 
     #[test]

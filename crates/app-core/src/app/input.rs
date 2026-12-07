@@ -7,10 +7,10 @@
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::Value;
+use lokyr_kernel::keymap;
 use lokyr_kernel::keymap::{Invocation, Pressed, Resolved, Resolver};
 use lokyr_kernel::plugins;
 use lokyr_kernel::workspace::{Pane, PaneId};
-use lokyr_kernel::{keymap, paste};
 use lokyr_platform_core::{
     Dropped, Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point,
     ScrollDelta, ScrollPhase, WindowId,
@@ -456,24 +456,22 @@ impl<B: Backend> App<B> {
     }
 
     /// A drop on `window`: files paste their paths, as a shell's
-    /// arguments; text pastes as a paste does.
+    /// arguments, or, on a pane whose shell runs on a tailnet host, offer
+    /// to go there with Taildrop; text pastes as a paste does.
     pub(super) fn dropped(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
         dropped: Dropped,
     ) {
-        let text = match dropped {
-            Dropped::Files(paths) => {
-                let paths: Vec<String> = paths
-                    .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .collect();
-                paste::dropped_paths(paths.iter().map(String::as_str))
+        match dropped {
+            Dropped::Files(files) => {
+                if !self.offer_taildrop(platform, window, &files) {
+                    self.paste_dropped(platform, window, &files);
+                }
             }
-            Dropped::Text(text) => text,
-        };
-        self.paste_into(platform, window, text);
+            Dropped::Text(text) => self.paste_into(platform, window, text),
+        }
     }
 
     /// What the keymap does with `key`, in `window`: runs a command, holds

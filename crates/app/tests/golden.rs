@@ -2296,6 +2296,7 @@ fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
                         look,
                         named: plugin,
                         buttons: ("Copy the details", "Close"),
+                        action: None,
                     },
                     false,
                 )
@@ -2312,6 +2313,42 @@ fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
                 (None, None, None, None)
             });
             check_tree("notice-name", &named, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
+fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
+    let lines = [
+        "Sent 2 files to box. Receive Here moves what waits in its".to_owned(),
+        "Taildrop inbox into the pane's folder.".to_owned(),
+    ];
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "Taildrop");
+            let card = notice_card(
+                &NoticeLook {
+                    heading: &heading,
+                    title: None,
+                    lines: &lines,
+                    look: ("check", "text.success"),
+                    named: "Taildrop",
+                    buttons: ("Copy the details", "Close"),
+                    action: Some("Receive Here"),
+                },
+                false,
+            );
+            let room = Node::container(vec![card]).layout(Box {
+                padding: Edges::all(8.0),
+                ..Box::default()
+            });
+            check_tree("notice-action", &room, (dark, scale), |_| {
                 (None, None, None, None)
             });
         }

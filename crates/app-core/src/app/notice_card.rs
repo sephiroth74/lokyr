@@ -1,19 +1,21 @@
-//! The notice of what went wrong, or of a plugin's, as a card that comes
-//! down at the panes' top right, over them, not as wide as the window: an
-//! icon of its kind, its heading, its text in two lines at most, and two
+//! The notice of what went wrong, of a plugin's, or of Lokyr's own, as a
+//! card that comes down at the panes' top right, over them, not as wide as
+//! the window: an icon of its kind, its heading, its text in two lines at
+//! most, the button of its action where Lokyr's own has one, and two
 //! buttons, one that copies its whole text and one that closes it. A
 //! plugin's card is headed by the plugin's name, whole, and the title that
 //! the plugin gave its notice shows under it, so that no plugin's title
 //! reads as the name of who tells it. A failure of an action, a plugin's
 //! or a command's, and a plugin's notice go by themselves after a while
 //! unless the pointer rests on them; one that a fix takes away, as a
-//! config's, stays until the fix or a click.
+//! config's, stays until the fix or a click, and Lokyr's own of something
+//! under way until its next.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::ErrorCategory;
-use lokyr_kernel::diagnostics::{About, Diagnostic, Notice};
+use lokyr_kernel::diagnostics::{About, Diagnostic, Notice, OwnNotice};
 use lokyr_kernel::l10n::Arg;
 use lokyr_kernel::plugins::host::NoticeLevel;
 use lokyr_kernel::plugins::ui::{
@@ -102,12 +104,18 @@ pub(super) fn notice_view() -> ViewId {
 /// action, which no fix takes away, and a plugin's, by its level; `None`
 /// of one that a fix takes away.
 pub(super) fn shows_for(notice: &Notice) -> Option<Duration> {
+    let of_level = |level| match level {
+        NoticeLevel::Info | NoticeLevel::Success => SHOWS_BRIEFLY,
+        NoticeLevel::Warning | NoticeLevel::Error => SHOWS,
+    };
     match notice {
         Notice::Diagnostic(diagnostic) => (diagnostic.about == About::Other).then_some(SHOWS),
-        Notice::Plugin { notice, .. } => Some(match notice.level {
-            NoticeLevel::Info | NoticeLevel::Success => SHOWS_BRIEFLY,
-            NoticeLevel::Warning | NoticeLevel::Error => SHOWS,
-        }),
+        Notice::Plugin { notice, .. } => Some(of_level(notice.level)),
+        // One of an action shows as long as a warning, so that the pointer
+        // has the time to reach it.
+        Notice::Own(own) if own.stays => None,
+        Notice::Own(own) if own.action.is_some() => Some(SHOWS),
+        Notice::Own(own) => Some(of_level(own.notice.level)),
     }
 }
 
@@ -119,7 +127,8 @@ pub(super) fn look_of(notice: &Notice) -> (&'static str, &'static str) {
             ("error", "progress.error")
         }
         Notice::Diagnostic(_) => ("warning", "progress.paused"),
-        Notice::Plugin { notice, .. } => match notice.level {
+        Notice::Plugin { notice, .. } | Notice::Own(OwnNotice { notice, .. }) => match notice.level
+        {
             NoticeLevel::Info => ("info", "accent"),
             NoticeLevel::Success => ("check", "text.success"),
             NoticeLevel::Warning => ("warning", "progress.paused"),
@@ -167,6 +176,8 @@ pub struct NoticeLook<'a> {
     /// The tooltips of its buttons, the one that copies and the one that
     /// closes.
     pub buttons: (&'a str, &'a str),
+    /// The title of its action's button, under its text, if it has one.
+    pub action: Option<&'a str>,
 }
 
 /// `heading`, a card's first text, in the lines that the card's room
@@ -253,6 +264,17 @@ pub fn notice_card(shown: &NoticeLook<'_>, entering: bool) -> Node {
             color: Some(Token::from("text.secondary")),
             ..Style::default()
         }));
+    }
+    if let Some(action) = shown.action {
+        texts.push(
+            Node::container(vec![Node::button(action).key("action")]).layout(Layout {
+                padding: Edges {
+                    top: GAP - 2.0,
+                    ..Edges::default()
+                },
+                ..Layout::default()
+            }),
+        );
     }
     let button = |icon: &str, key: &str, tooltip: &str| {
         Node::icon_button(icon)
@@ -363,6 +385,10 @@ impl<B: Backend> App<B> {
                 look: look_of(&shown),
                 named: &named,
                 buttons: (&copy, &close),
+                action: match &shown {
+                    Notice::Own(own) => own.action.as_ref().map(|action| action.title.as_str()),
+                    Notice::Diagnostic(_) | Notice::Plugin { .. } => None,
+                },
             },
             self.notice.entering,
         ))
@@ -373,7 +399,7 @@ impl<B: Backend> App<B> {
     /// the plugin gave it, if any, which shows under the name.
     fn notice_heading(&self, notice: &Notice) -> (String, Option<String>) {
         match notice {
-            Notice::Diagnostic(_) => (self.notice_title(notice), None),
+            Notice::Diagnostic(_) | Notice::Own(_) => (self.notice_title(notice), None),
             Notice::Plugin {
                 plugin,
                 notice: told,
@@ -401,9 +427,11 @@ impl<B: Backend> App<B> {
     /// tell it: of the catalogs, of what went wrong, the plugin's name of a
     /// plugin's failure, and how many times it came past one; or a
     /// plugin's name, before the title of its own where it gives one, so
-    /// that a notice always names its plugin, first.
+    /// that a notice always names its plugin, first; or the title of
+    /// Lokyr's own.
     fn notice_title(&self, notice: &Notice) -> String {
         match notice {
+            Notice::Own(own) => own.notice.title.clone(),
             Notice::Diagnostic(diagnostic) => {
                 let title = match &diagnostic.plugin {
                     Some(plugin) if diagnostic.category() == ErrorCategory::Fault => self
@@ -571,11 +599,17 @@ impl<B: Backend> App<B> {
     }
 
     /// An event of the card's nodes: its close closes it, its copy puts the
-    /// notice's whole text on the clipboard, of its title, and the pointer
-    /// that rests on it holds a failure's going, which starts again as it
-    /// leaves.
+    /// notice's whole text on the clipboard, of its title, its action's
+    /// button does Lokyr's own notice's action, and the pointer that rests
+    /// on it holds a failure's going, which starts again as it leaves.
     pub(super) fn notice_event(&mut self, platform: &mut dyn Platform, event: &UiEvent) {
         match (&event.kind, event.key.0.as_str()) {
+            (UiEventKind::Click, "action") => {
+                if let Some(Notice::Own(own)) = self.diagnostics.shown() {
+                    let own = own.clone();
+                    self.notice_action(platform, &own);
+                }
+            }
             (UiEventKind::Click, "close") => {
                 self.diagnostics.dismiss();
                 self.request_frames(platform);

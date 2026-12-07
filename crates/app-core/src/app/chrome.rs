@@ -299,7 +299,8 @@ impl<B: Backend> App<B> {
                     | NativeMenu::Closed
                     | NativeMenu::Overflow(_)
                     | NativeMenu::Field(..)
-                    | NativeMenu::PopUp(..) => None,
+                    | NativeMenu::PopUp(..)
+                    | NativeMenu::Drop(_) => None,
                 })
                 .chain(state.native_due.iter().copied())
                 .filter_map(panel)

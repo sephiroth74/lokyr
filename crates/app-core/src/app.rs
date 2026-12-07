@@ -89,6 +89,7 @@ mod spawn;
 mod ssh;
 mod surfaces;
 mod tab_drag;
+pub(crate) mod taildrop;
 #[cfg(test)]
 mod tests;
 mod theme_catalog;
@@ -673,6 +674,8 @@ pub struct App<B: Backend> {
     /// The folders that the sessions' switcher lists, as a thread of their
     /// own lists them.
     session_folders: lokyr_kernel::session_folders::Cache,
+    /// The drops of files on a tailnet host's panes, and Taildrop's sends.
+    taildrop: taildrop::Taildrop,
     /// The tailnet's hosts, as a thread of their own looks at them on a
     /// plugin's ask.
     tailnet: lokyr_kernel::tailnet::Cache,
@@ -1203,6 +1206,7 @@ impl<B: Backend> App<B> {
             theme_parts: BTreeSet::new(),
             theme_parts_new: false,
             session_folders: lokyr_kernel::session_folders::Cache::default(),
+            taildrop: taildrop::Taildrop::default(),
             tailnet: lokyr_kernel::tailnet::Cache::default(),
             ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
             cursor_guide: config.cursor.guide,
@@ -3309,6 +3313,7 @@ impl<B: Backend> App<B> {
         self.keep_windows(platform);
         self.end_latency_bench(platform);
         self.plugins.empty_temporary();
+        self.taildrop.stop_all();
         platform.quit();
     }
 
@@ -6122,6 +6127,9 @@ impl<B: Backend> App<B> {
                     eprintln!("lokyr: {error}");
                 }
                 self.after_plugins(platform);
+            }
+            AppEvent::Timer(timer) if self.taildrop.is_timer(timer) => {
+                self.taildrop_timer(platform, timer);
             }
             AppEvent::Timer(timer) if self.automations.is_timer(timer) => {
                 let now = self.automations.fired_at(Instant::now());

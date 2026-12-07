@@ -500,3 +500,22 @@ ssh-remove-shells-open = A session that is open keeps the shell integration unti
 # The line that the shells' ssh tells before a session to a host that lacks
 # the entry, once a host.
 ssh-term-fallback = lokyr: { $host } lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color. To install it, choose { menu-shell } › { command-pane-install-host-integration } while the session is open. This is told once for each host.
+
+# The menu of files dropped on a pane whose shell runs on a tailnet host.
+drop-paste-paths = Paste Paths
+drop-taildrop = Send with Taildrop to { $host }
+# The notices of a Taildrop send: its files, as the others name them.
+taildrop-files = { $count ->
+    [one] { $name }
+   *[other] { $count } files
+}
+taildrop-sending = Sending { $files } to { $host }… { $percent } %
+taildrop-stop = Stop
+taildrop-sent = Sent { $files } to { $host }.
+taildrop-sent-inbox = Sent { $files } to { $host }. Receive Here moves what waits in its Taildrop inbox into the pane's folder.
+taildrop-receive = Receive Here
+taildrop-stopped = Stopped sending { $files } to { $host }.
+taildrop-failed = Couldn't send { $files } to { $host }: { $reason }
+taildrop-no-cli = Tailscale's command line isn't installed
+taildrop-pane-gone = The pane is closed. To receive the files, run `{ $line }` on the host.
+taildrop-receive-refused = Receive Here types `{ $line }` at the pane's prompt while it's empty and the host's shell has Lokyr's integration. Run it there yourself.
