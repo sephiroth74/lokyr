@@ -923,3 +923,551 @@ fn a_file_s_line_that_a_session_s_host_shows_opens_there_in_the_editor_that_reac
     assert!(fake.opened().is_empty() && fake.alerts().is_empty());
     std::fs::write(session.over(), "").unwrap();
 }
+
+/// The tailnet of one host, `box`, a Linux one, online where `online`.
+fn tailnet_of_box(online: bool) -> lokyr_kernel::plugins::host::Tailnet {
+    use lokyr_kernel::plugins::host::{Tailnet, TailnetHost, TailnetState};
+    Tailnet {
+        state: TailnetState::Running,
+        this: None,
+        hosts: vec![TailnetHost {
+            name: "box".to_owned(),
+            dns_name: Some("box.tail1234.ts.net".to_owned()),
+            addresses: vec!["100.64.0.2".to_owned(), "fd7a:115c::2".to_owned()],
+            os: Some("linux".to_owned()),
+            online,
+            ..TailnetHost::default()
+        }],
+    }
+}
+
+/// A pane whose ssh's host tells that it is `box`, of its folder, and,
+/// where `prompt`, an empty prompt of its shell's marks; the tailnet of
+/// `tailnet`, looked at; Tailscale's command line a script of `body` in the
+/// session's folder, which runs there; and two files to drop, `a.txt` and
+/// `b c.txt`, of six bytes and three.
+fn tailnet_pane(
+    test: &str,
+    prompt: bool,
+    tailnet: lokyr_kernel::plugins::host::Tailnet,
+    body: &str,
+) -> (Session, Fake, App, WindowId, Vec<PathBuf>) {
+    use std::os::unix::fs::PermissionsExt;
+    let session = Session::new(test, true);
+    let marks = if prompt {
+        "\\033]133;A\\007box$ \\033]133;B\\007"
+    } else {
+        "box$ "
+    };
+    std::fs::write(
+        session.folder.join("proxy.sh"),
+        format!(
+            "printf '\\033]7;file://box/home/me\\007{marks}' >&2\n\
+             i=0\nwhile [ ! -e '{}' ] && [ $i -lt 600 ]; do\n  sleep 0.05\n  i=$((i+1))\ndone\n",
+            session.over().display()
+        ),
+    )
+    .unwrap();
+    let cli = session.folder.join("tailscale");
+    std::fs::write(
+        &cli,
+        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{body}\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let files = session.folder.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("a.txt"), "hello\n").unwrap();
+    std::fs::write(files.join("b c.txt"), "bye").unwrap();
+    let (mut fake, mut app, window, _) = pasting(test, "", shell(&session.script("ready", true)));
+    app.tailnet = lokyr_kernel::tailnet::Cache::with_reader(move || tailnet.clone());
+    app.taildrop.cli = Some(cli);
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            let pane = app.workspace.pane(pane).unwrap();
+            ssh_in(app, pane.id()).is_some()
+                && pane.remote().and_then(|remote| remote.told).as_deref() == Some("box")
+                && shows(app, window, "box$")
+                && (!prompt || pane.remote_edited_command_line().as_deref() == Some(""))
+                && app.tailnet.hosts().state != lokyr_kernel::plugins::host::TailnetState::Unknown
+        },
+        |app| {
+            let pane = app.workspace.pane(pane).unwrap();
+            format!(
+                "ssh {:?}, remote {:?}, line {:?}, tailnet {:?}, screen {:?}",
+                ssh_in(app, pane.id()),
+                pane.remote(),
+                pane.remote_edited_command_line(),
+                app.tailnet.hosts().state,
+                screen(app, window)
+            )
+        },
+    );
+    let dropped = vec![files.join("a.txt"), files.join("b c.txt")];
+    (session, fake, app, window, dropped)
+}
+
+/// Drops `files` on `window`, its pointer at `at`.
+fn drop_files(fake: &mut Fake, app: &mut App, window: WindowId, files: &[PathBuf], at: Point) {
+    fake.set_pointer(window, at);
+    fake.send(
+        app,
+        window,
+        WindowEvent::Dropped(lokyr_platform_core::Dropped::Files(files.to_vec())),
+    );
+}
+
+/// Chooses `command` of `window`'s open menu, which closes.
+fn choose(fake: &mut Fake, app: &mut App, window: WindowId, command: &str) {
+    fake.send(app, window, WindowEvent::ContextCommand(command.to_owned()));
+    fake.send(app, window, WindowEvent::ContextMenuClosed);
+}
+
+/// The text of Lokyr's own notice that shows, and its action's title.
+fn own_notice(app: &App) -> Option<(String, Option<String>)> {
+    match app.diagnostics.shown()? {
+        lokyr_kernel::diagnostics::Notice::Own(own) => Some((
+            own.notice.text.clone(),
+            own.action.as_ref().map(|action| action.title.clone()),
+        )),
+        _ => None,
+    }
+}
+
+/// Clicks the action's button of the notice's card, which its card shows
+/// of its title.
+fn click_action(fake: &mut Fake, app: &mut App, window: WindowId) {
+    use lokyr_kernel::plugins::view::{Key, Kind, UiEventKind};
+    frames_until_drawn(fake, app, window);
+    let view = app.windows[&window]
+        .chrome
+        .iter()
+        .find(|view| view.view == super::super::notice_card::notice_view())
+        .expect("a card");
+    let tree = &view.surface.tree;
+    let button = tree
+        .by_key(&Key::from("action"))
+        .expect("an action's button");
+    let titled = matches!(tree.kind(button), Some(Kind::Button(button)) if Some(&button.label)
+        == own_notice(app).and_then(|(_, action)| action).as_ref());
+    assert!(titled, "{:?}", tree.kind(button));
+    let click = lokyr_kernel::plugins::ui::UiEvent {
+        view: super::super::notice_card::notice_view(),
+        key: Key::from("action"),
+        kind: UiEventKind::Click,
+    };
+    app.notice_event(fake, &click);
+}
+
+/// The script of Tailscale's command line that keeps each call's
+/// arguments, a line, and its input, a file of its number.
+const KEEPS: &str = r#"echo "$*" >> calls; cat > "got-$(wc -l < calls | tr -d ' ')""#;
+
+#[test]
+fn files_dropped_on_a_tailnet_host_s_pane_offer_its_taildrop_and_go_there() {
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-send", true, tailnet_of_box(true), KEEPS);
+    // A menu at the drop, of the paths pasted or the files sent.
+    let at = Point { x: 120.0, y: 48.0 };
+    drop_files(&mut fake, &mut app, window, &files, at);
+    let (shown_in, shown_at, menu) = fake.context_menus().last().cloned().expect("a menu");
+    assert_eq!((shown_in, shown_at), (window, at));
+    let titles: Vec<String> = menu
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            lokyr_platform_core::MenuItem::Command { title, .. } => Some(title.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(titles, ["Paste Paths", "Send with Taildrop to box"]);
+    assert!(menu.dimmed.is_empty(), "{:?}", menu.dimmed);
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    // Sent, each file by its name, its notice telling how far it went,
+    // then its end and Receive Here, as its host keeps files in its inbox.
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| own_notice(app).is_some_and(|(text, _)| text.starts_with("Sent ")),
+        |app| format!("{:?}", own_notice(app)),
+    );
+    assert_eq!(
+        own_notice(&app),
+        Some((
+            "Sent 2 files to box. Receive Here moves what waits in its Taildrop inbox into the \
+             pane's folder."
+                .to_owned(),
+            Some("Receive Here".to_owned())
+        ))
+    );
+    assert_eq!(
+        std::fs::read_to_string(session.folder.join("calls")).unwrap(),
+        "file cp --name=a.txt - 100.64.0.2:\nfile cp --name=b c.txt - 100.64.0.2:\n"
+    );
+    assert_eq!(
+        std::fs::read(session.folder.join("got-1")).unwrap(),
+        b"hello\n"
+    );
+    assert_eq!(std::fs::read(session.folder.join("got-2")).unwrap(), b"bye");
+    // Receive Here types the line at the host's empty prompt, and its
+    // notice goes.
+    let card = super::notices::card_texts(&app, window);
+    assert!(card.iter().any(|text| text == "Taildrop"), "{card:?}");
+    click_action(&mut fake, &mut app, window);
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "box$ tailscale file get .")
+    });
+    assert_eq!(own_notice(&app), None);
+    // Run: what comes next starts a row of its own.
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("x");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            screen(app, window)
+                .iter()
+                .any(|line| line.trim_end() == "x")
+        },
+        |app| format!("{:?}", screen(app, window)),
+    );
+    // One file is told by its name; a Mac's of no Receive Here, as it
+    // takes the files itself.
+    let mut mac = tailnet_of_box(true);
+    mac.hosts[0].os = Some("macOS".to_owned());
+    app.tailnet = lokyr_kernel::tailnet::Cache::with_reader(move || mac.clone());
+    run_until(&mut fake, &mut app, |_, app| {
+        app.tailnet.hosts().state != lokyr_kernel::plugins::host::TailnetState::Unknown
+    });
+    drop_files(&mut fake, &mut app, window, &files[..1], at);
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| own_notice(app).is_some_and(|(text, _)| text.starts_with("Sent ")),
+        |app| format!("{:?}", own_notice(app)),
+    );
+    assert_eq!(
+        own_notice(&app),
+        Some(("Sent a.txt to box.".to_owned(), None))
+    );
+    // Paste Paths pastes them as any drop: the terminal echoes them, as ssh
+    // waits for its host.
+    drop_files(&mut fake, &mut app, window, &files, at);
+    choose(&mut fake, &mut app, window, "drop:paste");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| screen(app, window).concat().contains("c.txt'"),
+        |app| format!("{:?}", screen(app, window)),
+    );
+    assert_eq!(
+        std::fs::read_to_string(session.folder.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        3
+    );
+    std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
+fn a_send_tells_how_far_it_went_and_stops_or_fails_of_its_reason() {
+    // A command line that takes its input slowly: the notice tells its
+    // hundredths of a Stop, which stops it.
+    let slow = r#"echo "$*" >> calls; sleep 30 & wait; cat > /dev/null"#;
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-stop", true, tailnet_of_box(true), slow);
+    let at = Point { x: 10.0, y: 10.0 };
+    drop_files(&mut fake, &mut app, window, &files, at);
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until(&mut fake, &mut app, |_, _| {
+        session.folder.join("calls").exists()
+    });
+    let (told, action) = own_notice(&app).expect("a notice");
+    assert!(told.starts_with("Sending 2 files to box… "), "{told}");
+    assert!(told.ends_with(" %"), "{told}");
+    assert_eq!(action.as_deref(), Some("Stop"));
+    let stays = matches!(
+        app.diagnostics.shown(),
+        Some(lokyr_kernel::diagnostics::Notice::Own(own)) if own.stays
+    );
+    assert!(stays, "a notice that stays while the send runs");
+    let pace = app.taildrop.timer.is_some();
+    assert!(pace, "a pace while it runs");
+    click_action(&mut fake, &mut app, window);
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| own_notice(app).is_some_and(|(text, _)| text.starts_with("Stopped")),
+        |app| format!("{:?}", own_notice(app)),
+    );
+    assert_eq!(
+        own_notice(&app),
+        Some(("Stopped sending 2 files to box.".to_owned(), None))
+    );
+    assert_eq!(
+        std::fs::read_to_string(session.folder.join("calls")).unwrap(),
+        "file cp --name=a.txt - 100.64.0.2:\n"
+    );
+    // No pace once none runs.
+    run_until(&mut fake, &mut app, |_, app| app.taildrop.timer.is_none());
+    // Quitting stops a send under way, as its command would take the end
+    // of its input for its file's.
+    let _ = std::fs::remove_file(session.folder.join("calls"));
+    drop_files(&mut fake, &mut app, window, &files, at);
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until(&mut fake, &mut app, |_, _| {
+        session.folder.join("calls").exists()
+    });
+    // Its notice closed: no other comes as it goes on, the first file's
+    // bytes in the command's input, which keeps them.
+    let key = match app.diagnostics.shown() {
+        Some(lokyr_kernel::diagnostics::Notice::Own(own)) if own.stays => own.key.clone(),
+        shown => panic!("{shown:?}"),
+    };
+    assert!(app.diagnostics.forget_own(&key));
+    let sending = app.taildrop.sends.last().unwrap().sending.clone();
+    let start = Instant::now();
+    while sending.sent().bytes == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            sending.sent()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    fake.fire_timers(&mut app, Instant::now() + Duration::from_secs(5));
+    assert!(app.diagnostics.own(&key).is_none());
+    app.quit(&mut fake);
+    let start = Instant::now();
+    while sending.sent().end.is_none() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            sending.sent()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        sending.sent().end,
+        Some(lokyr_kernel::tailnet::taildrop::End::Stopped)
+    );
+    std::fs::write(session.over(), "").unwrap();
+    // A command line that fails tells its last line.
+    let failing = r#"cat > /dev/null; echo "can't send to 100.64.0.2: no such peer" >&2; exit 1"#;
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-fail", true, tailnet_of_box(true), failing);
+    drop_files(&mut fake, &mut app, window, &files[1..], at);
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| own_notice(app).is_some_and(|(text, _)| text.starts_with("Couldn't")),
+        |app| format!("{:?}", own_notice(app)),
+    );
+    assert_eq!(
+        own_notice(&app),
+        Some((
+            "Couldn't send b c.txt to box: can't send to 100.64.0.2: no such peer".to_owned(),
+            None
+        ))
+    );
+    std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
+fn a_drop_pastes_its_paths_where_taildrop_reaches_not() {
+    // No host of the tailnet's: the paths pasted at once, no menu.
+    let mut other = tailnet_of_box(true);
+    other.hosts[0].name = "elsewhere".to_owned();
+    other.hosts[0].dns_name = None;
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-none", true, other, KEEPS);
+    let at = Point { x: 10.0, y: 10.0 };
+    drop_files(&mut fake, &mut app, window, &files, at);
+    assert!(fake.context_menus().is_empty());
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| screen(app, window).concat().contains("c.txt'"),
+        |app| format!("{:?}", screen(app, window)),
+    );
+    std::fs::write(session.over(), "").unwrap();
+    // An offline host, or a folder among the files: the item dimmed.
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-offline", true, tailnet_of_box(false), KEEPS);
+    drop_files(&mut fake, &mut app, window, &files, at);
+    let (_, _, menu) = fake.context_menus().last().cloned().expect("a menu");
+    assert_eq!(menu.dimmed, ["drop:taildrop"]);
+    choose(&mut fake, &mut app, window, "drop:paste");
+    std::fs::write(session.over(), "").unwrap();
+    let (session, mut fake, mut app, window, mut files) =
+        tailnet_pane("taildrop-folder", true, tailnet_of_box(true), KEEPS);
+    files.push(session.folder.join("files"));
+    drop_files(&mut fake, &mut app, window, &files, at);
+    let (_, _, menu) = fake.context_menus().last().cloned().expect("a menu");
+    assert_eq!(menu.dimmed, ["drop:taildrop"]);
+    choose(&mut fake, &mut app, window, "drop:paste");
+    std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
+fn a_drop_waits_for_the_tailnet_s_first_look_a_second_at_most() {
+    use std::sync::{Arc, Mutex, mpsc};
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-wait", true, tailnet_of_box(true), KEEPS);
+    // A first look that ends as the test lets it.
+    let gated = |gate: mpsc::Receiver<()>| {
+        let gate = Arc::new(Mutex::new(gate));
+        lokyr_kernel::tailnet::Cache::with_reader(move || {
+            let _ = gate.lock().unwrap().recv();
+            tailnet_of_box(true)
+        })
+    };
+    let (open, gate) = mpsc::channel();
+    app.tailnet = gated(gate);
+    let at = Point { x: 10.0, y: 10.0 };
+    drop_files(&mut fake, &mut app, window, &files, at);
+    assert!(fake.context_menus().is_empty());
+    // A look again finds none yet: it waits on.
+    let (_, first) = fake
+        .timers()
+        .find(|&(timer, _)| app.taildrop.is_timer(timer))
+        .expect("a look again");
+    fake.fire_timers(&mut app, first);
+    assert!(fake.context_menus().is_empty());
+    assert!(fake.timers().any(|(timer, _)| app.taildrop.is_timer(timer)));
+    open.send(()).unwrap();
+    let start = Instant::now();
+    while app.tailnet.hosts().state == lokyr_kernel::plugins::host::TailnetState::Unknown {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    fake.fire_timers(&mut app, Instant::now() + Duration::from_secs(5));
+    assert_eq!(fake.context_menus().len(), 1);
+    choose(&mut fake, &mut app, window, "drop:paste");
+    // A look that never ends: the paths pasted past a second's looks.
+    let (open, gate) = mpsc::channel();
+    app.tailnet = gated(gate);
+    drop_files(&mut fake, &mut app, window, &files[..1], at);
+    fake.fire_timers(&mut app, Instant::now() + Duration::from_secs(5));
+    assert_eq!(fake.context_menus().len(), 1);
+    assert!(!fake.timers().any(|(timer, _)| app.taildrop.is_timer(timer)));
+    run_until(&mut fake, &mut app, |_, app| {
+        screen(app, window)
+            .iter()
+            .filter(|line| line.contains("a.txt"))
+            .count()
+            >= 1
+    });
+    drop(open);
+    std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
+fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
+    // A host's shell of no marks: told how it runs, the line not typed.
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-unmarked", false, tailnet_of_box(true), KEEPS);
+    drop_files(
+        &mut fake,
+        &mut app,
+        window,
+        &files[..1],
+        Point { x: 10.0, y: 10.0 },
+    );
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until(&mut fake, &mut app, |_, app| {
+        own_notice(app).is_some_and(|(_, action)| action.as_deref() == Some("Receive Here"))
+    });
+    click_action(&mut fake, &mut app, window);
+    let (told, _) = own_notice(&app).expect("a notice of why");
+    assert!(
+        told.starts_with("Receive Here types `tailscale file get .` at the pane's prompt"),
+        "{told}"
+    );
+    assert!(!shows(&app, window, "tailscale file get"));
+    std::fs::write(session.over(), "").unwrap();
+    // Text at the host's prompt, or the pane on another host now: told,
+    // the line not typed.
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-typed", true, tailnet_of_box(true), KEEPS);
+    drop_files(
+        &mut fake,
+        &mut app,
+        window,
+        &files[..1],
+        Point { x: 10.0, y: 10.0 },
+    );
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until(&mut fake, &mut app, |_, app| {
+        own_notice(app).is_some_and(|(_, action)| action.as_deref() == Some("Receive Here"))
+    });
+    let own = match app.diagnostics.shown() {
+        Some(lokyr_kernel::diagnostics::Notice::Own(own)) => own.clone(),
+        _ => unreachable!(),
+    };
+    let refused =
+        |app: &App| own_notice(app).is_some_and(|(text, _)| text.starts_with("Receive Here types"));
+    let names: Vec<Vec<String>> = app
+        .taildrop
+        .sends
+        .iter_mut()
+        .map(|send| std::mem::replace(&mut send.names, vec!["elsewhere".to_owned()]))
+        .collect();
+    app.notice_action(&mut fake, &own);
+    assert!(refused(&app), "{:?}", own_notice(&app));
+    app.diagnostics.forget_own(&format!("{}-receive", own.key));
+    for (send, names) in app.taildrop.sends.iter_mut().zip(names) {
+        send.names = names;
+    }
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("ls");
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .remote_edited_command_line()
+            .as_deref()
+            == Some("ls")
+    });
+    app.notice_action(&mut fake, &own);
+    assert!(refused(&app), "{:?}", own_notice(&app));
+    assert!(!shows(&app, window, "tailscale file get"));
+    std::fs::write(session.over(), "").unwrap();
+    // A pane gone: told how to receive the files.
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-gone", true, tailnet_of_box(true), KEEPS);
+    drop_files(
+        &mut fake,
+        &mut app,
+        window,
+        &files[..1],
+        Point { x: 10.0, y: 10.0 },
+    );
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until(&mut fake, &mut app, |_, app| {
+        own_notice(app).is_some_and(|(_, action)| action.as_deref() == Some("Receive Here"))
+    });
+    let own = match app.diagnostics.shown() {
+        Some(lokyr_kernel::diagnostics::Notice::Own(own)) => own.clone(),
+        _ => unreachable!(),
+    };
+    for send in &mut app.taildrop.sends {
+        send.pane = lokyr_kernel::workspace::PaneId::of(u64::MAX);
+    }
+    app.notice_action(&mut fake, &own);
+    assert_eq!(
+        own_notice(&app).map(|(text, _)| text),
+        Some(
+            "The pane is closed. To receive the files, run `tailscale file get .` on the host."
+                .to_owned()
+        )
+    );
+    std::fs::write(session.over(), "").unwrap();
+}

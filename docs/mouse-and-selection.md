@@ -121,6 +121,8 @@ Drag files from the Finder onto a pane: their paths paste at the cursor, each qu
 
 **Try it**: type `ls -l ` at the prompt, drag a file from the Finder onto the pane, and press Return: `ls` lists the file.
 
+On a pane whose `ssh` session runs on a host of your tailnet, a drop of files opens a menu instead: Paste Paths, or [Send with Taildrop](shell-integration.md#send-files-with-taildrop), which sends the files to the host. · not released yet
+
 ## Settings
 
 ```toml

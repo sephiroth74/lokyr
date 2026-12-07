@@ -534,6 +534,11 @@ impl<B: Backend> App<B> {
                 }
                 true
             }
+            Some(NativeMenu::Drop(choice)) => {
+                let choice = choice.clone();
+                self.drop_chosen(platform, window, choice, command);
+                true
+            }
             Some(NativeMenu::Closed) => true,
             Some(NativeMenu::Window) | None => false,
         }

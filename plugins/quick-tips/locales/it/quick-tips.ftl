@@ -39,6 +39,7 @@ tip-copy-output = Premi { $keys } per copiare l'output dell'ultimo comando, senz
 tip-editor-line = Imposta editor in [links] a "vscode", "cursor" o "zed", e ⌘-clic su src/main.rs:42 apre il tuo editor alla riga 42.
 tip-remote-editor-line = In un pannello via ssh, ⌘-clic su src/main.rs:42 apre il file dell'host alla riga 42 in VS Code, Cursor o Zed, se editor in [links] lo nomina.
 tip-connect-to-host = Premi { $keys } per connetterti a un host della tua tailnet o del tuo ~/.ssh/config in un nuovo tab: Opzione-Invio lo apre in uno split, Maiuscole-Invio in una nuova finestra.
+tip-taildrop = Trascina dei file dal Finder su un pannello via ssh verso un host della tua tailnet e scegli Invia con Taildrop: una notifica dice a che punto è l'invio.
 tip-ssh-terminfo = Imposta term in [terminal] a "xterm-lokyr" per le sottolineature ondulate e i colori a 24 bit nei programmi che leggono terminfo. Via ssh, un host deve prima avere la voce terminfo di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
 tip-ssh-shells = I comandi di zsh, bash e fish via ssh hanno i loro segni, e i salti tra i loro prompt, quando il loro host ha l'integrazione di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
 tip-ssh-remove = Per togliere l'integrazione di Lokyr da un host, scegli Shell › Rimuovi l'integrazione di Lokyr dall'host… con una sessione aperta lì: le tue righe nei suoi file di avvio restano come erano.

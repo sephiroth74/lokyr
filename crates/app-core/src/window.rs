@@ -59,6 +59,9 @@ pub(crate) enum NativeMenu {
     /// A pop-up button's menu, of its view's id and its node's key, whose
     /// items' highlights and choice its plugin hears.
     PopUp(u32, lokyr_kernel::plugins::view::Key),
+    /// The menu of files dropped on a pane of a tailnet host's shell, whose
+    /// choice pastes their paths or sends them there.
+    Drop(crate::app::taildrop::DropChoice),
 }
 
 /// A drag of the edge of a window's tab bar's column: the bar's plugin,

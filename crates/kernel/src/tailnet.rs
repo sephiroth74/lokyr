@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 use lokyr_plugin_sdk::host::{Tailnet, TailnetHost, TailnetState};
 use serde::Deserialize;
 
+pub mod taildrop;
+
 #[cfg(test)]
 mod tests;
 

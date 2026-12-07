@@ -421,3 +421,22 @@ ssh-remove-fish-unnamed = La cartella di configurazione di fish sull'host ha un 
 ssh-remove-next = Le prossime sessioni verso questo host avranno TERM=xterm-256color. In una sessione già aperta, esegui:
 ssh-remove-shells-open = Una sessione già aperta tiene l'integrazione con la shell finché la sua shell non riparte:
 ssh-term-fallback = lokyr: { $host } non ha la voce terminfo di Lokyr, quindi il TERM di questa sessione è xterm-256color. Per installarla, scegli { menu-shell } › { command-pane-install-host-integration } mentre la sessione è aperta. Questo viene detto una volta per ogni host.
+
+# The menu of files dropped on a pane whose shell runs on a tailnet host.
+drop-paste-paths = Incolla i percorsi
+drop-taildrop = Invia con Taildrop a { $host }
+# The notices of a Taildrop send: its files, as the others name them.
+taildrop-files = { $count ->
+    [one] { $name }
+   *[other] { $count } file
+}
+taildrop-sending = Invio di { $files } a { $host }… { $percent } %
+taildrop-stop = Ferma
+taildrop-sent = Invio di { $files } a { $host } completato.
+taildrop-sent-inbox = Invio di { $files } a { $host } completato. Ricevi qui sposta ciò che attende nella sua casella di Taildrop nella cartella del pannello.
+taildrop-receive = Ricevi qui
+taildrop-stopped = Invio di { $files } a { $host } fermato.
+taildrop-failed = Impossibile inviare { $files } a { $host }: { $reason }
+taildrop-no-cli = La riga di comando di Tailscale non è installata
+taildrop-pane-gone = Il pannello è chiuso. Per ricevere i file, esegui `{ $line }` sull'host.
+taildrop-receive-refused = Ricevi qui scrive `{ $line }` al prompt del pannello quando è vuoto e la shell dell'host ha l'integrazione di Lokyr. Eseguilo tu sull'host.

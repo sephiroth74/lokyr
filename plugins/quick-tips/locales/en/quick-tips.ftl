@@ -44,6 +44,7 @@ tip-copy-output = Press { $keys } to copy the output of the last command, withou
 tip-editor-line = Set editor under [links] to "vscode", "cursor" or "zed", and ⌘-click on src/main.rs:42 opens your editor at line 42.
 tip-remote-editor-line = In a pane over ssh, ⌘-click on src/main.rs:42 opens the host's file at line 42 in VS Code, Cursor or Zed, once editor under [links] names it.
 tip-connect-to-host = Press { $keys } to connect to a host of your tailnet or of your ~/.ssh/config in a new tab: Option-Return opens it in a split, Shift-Return in a new window.
+tip-taildrop = Drop files from the Finder on a pane over ssh to a host of your tailnet, and choose Send with Taildrop: a notice tells how far the files have gone.
 tip-ssh-terminfo = Set term under [terminal] to "xterm-lokyr" for styled underlines and 24-bit color in the programs that read terminfo. Over ssh, a host needs Lokyr's terminfo entry first: with a session open, choose Shell › Install Lokyr Integration on Host….
 tip-ssh-shells = Commands in zsh, bash and fish over ssh get their marks, and jumps between their prompts, once their host has Lokyr's integration: with a session open, choose Shell › Install Lokyr Integration on Host….
 tip-ssh-remove = To take Lokyr's integration off a host, choose Shell › Remove Lokyr Integration from Host… with a session open there: your own lines in its startup files stay as they were.

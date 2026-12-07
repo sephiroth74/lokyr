@@ -179,7 +179,7 @@ fn drawn() -> (Fake, App, WindowId) {
 
 /// The card of `window`'s notice, if it shows: its frame, and the frame of
 /// its node of `key`, in the window's pixels.
-fn card(app: &App, window: WindowId, key: &str) -> Option<(Rect, Rect)> {
+pub(super) fn card(app: &App, window: WindowId, key: &str) -> Option<(Rect, Rect)> {
     let view = app.windows[&window]
         .chrome
         .iter()
@@ -224,7 +224,7 @@ pub(super) fn card_texts(app: &App, window: WindowId) -> Vec<String> {
 }
 
 /// Clicks `window` in the middle of `rect`, in its pixels.
-fn click_rect(fake: &mut Fake, app: &mut App, window: WindowId, rect: Rect) {
+pub(super) fn click_rect(fake: &mut Fake, app: &mut App, window: WindowId, rect: Rect) {
     let scale = fake.window(window).unwrap().size.scale;
     let at = Point {
         x: (f64::from(rect.x) + f64::from(rect.width) / 2.0) / scale,
@@ -1128,4 +1128,49 @@ fn each_level_of_a_plugin_s_notice_has_its_icon_its_color_and_its_time() {
     );
     assert_eq!(shows_for(&host(Code::Failed, About::Other)), Some(SHOWS));
     assert_eq!(shows_for(&host(Code::InvalidConfig, About::Config)), None);
+}
+
+#[test]
+fn lokyr_s_own_notice_stays_while_under_way_and_shows_longer_of_an_action() {
+    use super::super::notice_card::{SHOWS, SHOWS_BRIEFLY, look_of, shows_for};
+    use lokyr_kernel::diagnostics::{Notice, NoticeAction, OwnNotice};
+    use lokyr_kernel::plugins::host::{Notice as Told, NoticeLevel};
+    let own = |level, action: bool, stays| {
+        Notice::Own(OwnNotice {
+            key: "x".to_owned(),
+            notice: Told {
+                level,
+                title: "Taildrop".to_owned(),
+                text: "x".to_owned(),
+            },
+            action: action.then(|| NoticeAction {
+                id: "x".to_owned(),
+                title: "Do".to_owned(),
+            }),
+            stays,
+        })
+    };
+    // Of its level, as a plugin's.
+    assert_eq!(
+        look_of(&own(NoticeLevel::Success, false, false)),
+        ("check", "text.success")
+    );
+    assert_eq!(
+        look_of(&own(NoticeLevel::Warning, false, false)),
+        ("warning", "progress.paused")
+    );
+    assert_eq!(
+        shows_for(&own(NoticeLevel::Success, false, false)),
+        Some(SHOWS_BRIEFLY)
+    );
+    assert_eq!(
+        shows_for(&own(NoticeLevel::Error, false, false)),
+        Some(SHOWS)
+    );
+    // An action's, long enough to reach it; one under way, until its next.
+    assert_eq!(
+        shows_for(&own(NoticeLevel::Success, true, false)),
+        Some(SHOWS)
+    );
+    assert_eq!(shows_for(&own(NoticeLevel::Info, true, true)), None);
 }

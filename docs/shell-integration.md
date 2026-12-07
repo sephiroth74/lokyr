@@ -92,6 +92,26 @@ A remote shell's commands get no marks either, until you install Lokyr's integra
 
 Choose Shell › Connect to Host…, or press ⇧⌘K. The [palette](plugins/command-palette.md#the-hosts-picker) lists your tailnet's hosts while Tailscale runs, those online first, then the hosts that your `~/.ssh/config` names. Type part of a name, and press Return: a new tab opens, and Lokyr types `ssh` and the host at its shell's first prompt, so that the session takes the `TERM` above, with your config, keys and agent. Option-Return opens a split instead, and Shift-Return a new window. · not released yet
 
+### Send files with Taildrop
+
+<sub>macOS · a host of your tailnet that holds Lokyr's integration · not released yet</sub>
+
+Drag files from the Finder onto a pane whose `ssh` session runs on a host of your tailnet, once the host holds [Lokyr's integration](#install-the-integration-on-a-host). A menu opens where you drop them:
+
+- **Paste Paths** pastes their paths at the cursor, as any [drop](mouse-and-selection.md#drop-files-and-text) does.
+- **Send with Taildrop** sends the files to the host with [Taildrop](https://tailscale.com/kb/1106/taildrop), through Tailscale's command line on your Mac.
+
+A notice tells how far the send has gone, with a Stop button, then that it's done, or why it failed, in Tailscale's own words. A Mac puts the files in its Downloads folder by itself. A Linux host keeps them in its Taildrop inbox: the notice offers **Receive Here**, which types `tailscale file get .` at the pane's prompt and runs it, so that the files move into the remote shell's folder.
+
+**Try it**: run `ssh` to a Linux host of your tailnet that holds the integration, drag a file from the Finder onto the pane, and choose Send with Taildrop. When the notice says that it's sent, click Receive Here, then run `ls`: the file is there.
+
+- **Send with Taildrop is dimmed** while the host is offline, and when you drop a folder or anything else that isn't a plain file.
+- **Receive Here runs only at the host's own prompt**, while nothing is typed there. When the pane runs a program, or has text at its prompt, or the session has ended, the notice tells you to run `tailscale file get .` on the host yourself.
+- **On a Linux host, `tailscale file get`** may need root. If it says that access is denied, the files stay in the inbox: run `sudo tailscale set --operator=$USER` on the host once, then `tailscale file get .` in the folder where you want them. From then on, Receive Here works as is.
+- **Tailscale's command line** is the one that your `PATH` names, else Homebrew's, else the Tailscale app's. Without it, the notice says that it isn't installed.
+- **Quitting Lokyr stops the sends** that are under way: the file that was going doesn't arrive, nor the files after it. If Lokyr stops on its own during a send, such as in a crash, the host may get that file cut short.
+- **The files go one at a time**, each with its own name. A file that Lokyr can't read stops the send before that file goes out.
+
 ### Your first session to a host
 
 Your first session to a host has `TERM=xterm-256color`, and works as it does in any terminal. Before it starts, Lokyr prints a line that names the host, as `user@host:port`, and the menu's item that installs the entry:
