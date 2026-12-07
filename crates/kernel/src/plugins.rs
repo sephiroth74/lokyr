@@ -624,6 +624,8 @@ pub struct Context<'a> {
     /// The folders that the sessions' switcher lists, as a thread of their
     /// own lists them.
     pub session_folders: &'a crate::session_folders::Cache,
+    /// The tailnet's hosts, as a thread of their own looks at them on ask.
+    pub tailnet: &'a crate::tailnet::Cache,
     /// The items that the plugins added to the menu bar, as the menu bar
     /// shows them now: titled, of their keys, enabled and ticked.
     pub menu_bar: &'a dyn Fn() -> Vec<host::MenuBarItem>,
@@ -7205,6 +7207,9 @@ impl Host<'_, '_> {
                 Response::Text(title)
             }
             Asked::PaneLabel(pane) => Response::PaneLabel(Box::new(self.pane(pane)?.label())),
+            // Tailscale's command line, as the cache's thread ran it last,
+            // run off the main thread.
+            Asked::TailnetHosts => Response::TailnetHosts(Box::new(self.context.tailnet.hosts())),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
             other => {

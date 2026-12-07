@@ -270,6 +270,10 @@ pub enum Request {
     /// The folders that the sessions' switcher lists, of `process-read`, as
     /// the panes' shells told them.
     SessionFolders,
+    /// The tailnet's hosts, of `tailnet-read`, as Tailscale's command line
+    /// tells them: the host's last look at once, a look anew on a thread
+    /// of its own where the last is older than two seconds, none at rest.
+    TailnetHosts,
     /// The plugins, built in and installed, in the order of their
     /// activation: each one's state and its capabilities' decisions. Of
     /// the capability `packages`, Lokyr's own plugins' alone.
@@ -1550,6 +1554,7 @@ impl Request {
             | Self::SessionFolders
             | Self::PaneLabel(_)
             | Self::GitBranch { .. } => Some(Capability::ProcessRead),
+            Self::TailnetHosts => Some(Capability::TailnetRead),
             // The commands that the shell ran, as their marks tell them.
             Self::ShellCommands { .. }
             | Self::CommandLine { .. }
@@ -1758,6 +1763,7 @@ impl Request {
             | Self::GitBranch { .. }
             | Self::Agents
             | Self::SessionFolders
+            | Self::TailnetHosts
             | Self::Plugins
             | Self::Settings
             | Self::FontStyles(_)
@@ -1929,6 +1935,8 @@ pub enum Response {
     Agents(Vec<crate::host::AgentInfo>),
     /// The folders that the sessions' switcher lists.
     SessionFolders(crate::host::SessionFolders),
+    /// The tailnet's hosts.
+    TailnetHosts(Box<crate::host::Tailnet>),
     /// A pane's title of its parts.
     PaneLabel(Box<crate::host::PaneLabel>),
     /// The plugins, built in and installed.
@@ -2574,6 +2582,7 @@ impl Request {
             Self::Now { .. } => "now",
             Self::Agents { .. } => "agents",
             Self::SessionFolders => "session-folders",
+            Self::TailnetHosts => "tailnet-hosts",
             Self::PaneLabel { .. } => "pane-label",
             Self::Plugins { .. } => "plugins",
             Self::Settings { .. } => "settings",

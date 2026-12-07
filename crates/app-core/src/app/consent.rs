@@ -47,6 +47,7 @@ fn risk(capability: &Capability) -> &'static str {
         | Capability::ProcessRead
         | Capability::PaneView
         | Capability::Decorate
+        | Capability::TailnetRead
         | Capability::AppearanceWrite => "consent-risk-medium",
         Capability::Notifications | Capability::PointerRead => "consent-risk-low",
     }

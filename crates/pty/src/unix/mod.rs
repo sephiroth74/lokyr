@@ -1900,6 +1900,21 @@ pub fn host_name() -> String {
     String::from_utf8_lossy(&name[..end]).into_owned()
 }
 
+/// Stops the process group `group` at once, of SIGKILL, as a program that
+/// runs past its deadline: its leader and the children that it left, which
+/// may hold its output open. The caller holds the leader unwaited for, so
+/// that no other group takes its number. Whether the signal went.
+pub fn stop_group(group: u32) -> bool {
+    let Ok(group) = libc::pid_t::try_from(group) else {
+        return false;
+    };
+    if group <= 1 {
+        return false;
+    }
+    // SAFETY: a signal to a process group, which may be gone.
+    unsafe { libc::killpg(group, libc::SIGKILL) == 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3267,6 +3282,42 @@ mod tests {
         assert_eq!(program, Path::new("/usr/bin/fish"));
         assert_eq!(args, ["-c", "exec man -- ls"]);
         assert_eq!(arg0, Some("-fish".into()));
+    }
+
+    #[test]
+    fn stop_group_stops_a_group_whole_and_never_its_caller_s_nor_launchd_s() {
+        // Of no group, which would be the caller's own, nor launchd's.
+        assert!(!stop_group(0));
+        assert!(!stop_group(1));
+        assert!(!stop_group(u32::MAX));
+        // A group's leader and the child that it left, which holds their
+        // output open: both stopped, the output's end read.
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .args(["-c", "sleep 30 & echo ready; exec sleep 30"])
+            .stdout(std::process::Stdio::piped());
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command.spawn().unwrap();
+        let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+        // The child left running first, as the line after it tells.
+        let mut ready = String::new();
+        std::io::BufRead::read_line(&mut stdout, &mut ready).unwrap();
+        assert_eq!(ready, "ready\n");
+        let start = std::time::Instant::now();
+        assert!(stop_group(child.id()));
+        let mut output = Vec::new();
+        std::io::Read::read_to_end(&mut stdout, &mut output).unwrap();
+        // Read to its end long before the child left alone would end it.
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(20),
+            "{:?}",
+            start.elapsed()
+        );
+        let status = child.wait().unwrap();
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(libc::SIGKILL)
+        );
     }
 
     #[test]

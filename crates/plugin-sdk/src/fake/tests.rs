@@ -2658,6 +2658,39 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
 }
 
 #[test]
+fn the_fake_s_tailnet_takes_tailnet_read_and_is_the_test_s() {
+    let read = Rc::new(RefCell::new(None));
+    let seen = Rc::clone(&read);
+    let mut probe = Probe::new(move |cx, _| {
+        *seen.borrow_mut() = Some(cx.tailnet_hosts().map_err(|error| error.code));
+        Ok(())
+    });
+    // Of the capability: a state `unknown` by default, as the app's
+    // before its first look, then the test's.
+    let mut host = FakeHost::new("acme/probe").with_capabilities(vec![Capability::TailnetRead]);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        read.borrow_mut().take(),
+        Some(Ok(crate::host::Tailnet::default()))
+    );
+    let tailnet = crate::host::Tailnet {
+        state: crate::host::TailnetState::Running,
+        this: None,
+        hosts: vec![crate::host::TailnetHost {
+            name: "pi".to_owned(),
+            ..crate::host::TailnetHost::default()
+        }],
+    };
+    host.set_tailnet(tailnet.clone());
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(read.borrow_mut().take(), Some(Ok(tailnet)));
+    // Of none: refused.
+    let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
+    let _ = host.command(&mut probe, "probe.go", Args::new());
+    assert_eq!(read.borrow_mut().take(), Some(Err(Code::MissingCapability)));
+}
+
+#[test]
 fn the_fake_s_moved_panes_and_the_switcher_s_folders_are_the_app_s() {
     let mut host = FakeHost::new("acme/probe").with_capabilities(vec![
         Capability::WorkspaceWrite,

@@ -20,6 +20,7 @@ pub mod plugins;
 pub mod session_folders;
 pub mod ssh;
 pub mod state;
+pub mod tailnet;
 pub mod themes;
 pub mod typed;
 pub mod workspace;

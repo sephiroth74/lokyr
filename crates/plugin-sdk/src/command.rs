@@ -182,6 +182,9 @@ pub enum Capability {
     PointerRead,
     /// Keeping the system, or the system and the display, from idle sleep.
     KeepAwake,
+    /// The tailnet's hosts, as Tailscale's command line tells them: their
+    /// names, addresses, systems and tags, and whether each is online.
+    TailnetRead,
     /// The themes' and the font family's previews, and their choices named
     /// in the config, `[theme]` and `[font] family`.
     AppearanceWrite,
@@ -226,6 +229,7 @@ impl Capability {
             "decorate" => Self::Decorate,
             "pointer-read" => Self::PointerRead,
             "keep-awake" => Self::KeepAwake,
+            "tailnet-read" => Self::TailnetRead,
             "appearance-write" => Self::AppearanceWrite,
             "packages" => Self::Packages,
             "config" => Self::Config,
@@ -346,6 +350,7 @@ impl fmt::Display for Capability {
             Self::Decorate => f.write_str("decorate"),
             Self::PointerRead => f.write_str("pointer-read"),
             Self::KeepAwake => f.write_str("keep-awake"),
+            Self::TailnetRead => f.write_str("tailnet-read"),
             Self::AppearanceWrite => f.write_str("appearance-write"),
             Self::Packages => f.write_str("packages"),
             Self::Config => f.write_str("config"),
@@ -717,6 +722,7 @@ mod tests {
             | Capability::Decorate
             | Capability::PointerRead
             | Capability::KeepAwake
+            | Capability::TailnetRead
             | Capability::AppearanceWrite
             | Capability::Packages
             | Capability::Config
@@ -744,6 +750,7 @@ mod tests {
             Capability::Decorate,
             Capability::PointerRead,
             Capability::KeepAwake,
+            Capability::TailnetRead,
             Capability::AppearanceWrite,
             Capability::Packages,
             Capability::Config,
@@ -868,6 +875,8 @@ mod tests {
         assert_eq!(Capability::Decorate.to_string(), "decorate");
         assert_eq!(Capability::PointerRead.to_string(), "pointer-read");
         assert_eq!(Capability::KeepAwake.to_string(), "keep-awake");
+        assert_eq!(Capability::TailnetRead.to_string(), "tailnet-read");
+        assert!(!Capability::TailnetRead.is_first_party_only());
         assert_eq!(
             Capability::of_name("appearance-write"),
             Some(Capability::AppearanceWrite)
@@ -909,6 +918,8 @@ mod tests {
             Capability::PaneView,
             Capability::Decorate,
             Capability::PointerRead,
+            Capability::KeepAwake,
+            Capability::TailnetRead,
         ];
         for capability in plain {
             assert_eq!(

@@ -971,6 +971,14 @@ type Cx = {
     sessions: () -> ({ SessionInfo }?, Error?),
     -- The folders that the sessions' switcher lists, of `process-read` · Since 1.5.
     session_folders: () -> (SessionFolders?, Error?),
+    -- The tailnet's hosts, of `tailnet-read`, as Tailscale's command line tells them: `state`, Tailscale's state on
+    -- this Mac ("running", "missing" where it is not installed, "stopped", "logged-out" or "failed"), `this`, this
+    -- Mac's own node, and `hosts`, the others, online first, then by their names, each of its `name`, `dns_name`,
+    -- `addresses`, `os`, `online`, `last_seen` in milliseconds since 1970 of one that is offline, `ssh` where it runs
+    -- Tailscale SSH, and `tags`. Lokyr runs the command line on ask alone, on a thread of its own: an ask has the last
+    -- look's hosts at once, and a look starts anew where that is older than two seconds: the first ask's state is
+    -- "unknown", and an ask some 100 ms later has the hosts · not released yet.
+    tailnet_hosts: () -> (Tailnet?, Error?),
     -- A window's broadcast of the typed input · Since 1.5.
     broadcast: (window: WindowId) -> (Broadcast?, Error?),
     -- A tab's floating panes, which a tab's panes list after its layout's while they show · Since 1.5.
@@ -1485,6 +1493,7 @@ type Plugin = {
 | `pane-view` | The panes' scroll and selection, the screen and the scrollback cleared, the font's size, the tabs' titles and colors, the tab bar's place, the inactive panes' fade and the focus that follows the mouse | Medium: a cleared scrollback is lost text, and a selection is what a copy takes |
 | `decorate` | Drawing over a pane: decorations and their labels, the gutter's marks, a search's matches and a held cursor | Medium: a drawing over the text can show what the terminal does not hold |
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held; the `click` event, a plain click on a pane's cell, and the `prompt-rows-menu` event, a context click on a block's pinned prompt rows · Since 1.4 | Low |
+| `tailnet-read` | The tailnet's hosts, as Tailscale's command line tells them, `tailnet_hosts`: their names, MagicDNS names, addresses, systems and tags, which are online, when each was seen last and which run Tailscale SSH; Lokyr runs the command line on ask alone · not released yet | Medium: the machines of the network and their addresses |
 | `keep-awake` | Keeping the system, or the system and the display, from idle sleep, `keep_awake`, of a power assertion that the host holds for every plugin together, the strongest that one asks, and releases as the last lets go, stops, faults or is turned off | High: a display kept awake keeps the screen from locking, and of a battery's cost |
 | `config` | The config in force, the app's keys and every plugin's section with their schemas, `settings`, and their changes, `settings-changed`; its keys written into the file, `set_setting`; a theme copied into the themes folder, `copy_theme`, a new one there, `new_theme`, or an `.itermcolors` one there converted, `convert_theme`, each once its question is answered, and a theme's colors there written, `set_theme_value`, or shown before they are, `preview_theme_value`; Lokyr's own plugins' alone, refused to another's manifest with a notice and by `sleip check` | Very high: a key written can change the program that a pane runs |
 | `packages` | The plugins themselves, through the bundle's Sleip: the installed ones, the registry's search and a plugin's versions, installs, updates and removals, `packages`, of their lines as events, and `cancel_packages`; every plugin's state and capabilities' decisions, `plugins`, and a plugin turned on or off in the config, `set_plugin_enabled`; Lokyr's own plugins' alone, refused to another's manifest with a notice and by `sleip check` | Very high: a plugin that installs another runs code of its choice |

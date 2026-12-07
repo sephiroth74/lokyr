@@ -1679,6 +1679,11 @@ fn sessions(world: &World) -> Scenario {
                         ..SessionFolders::default()
                     }),
                 ),
+                // Of no look at the tailnet yet, as either host's.
+                (
+                    Request::TailnetHosts,
+                    Response::TailnetHosts(Box::default()),
+                ),
             ]),
             // The hidden session's last window closed: it goes, the one that
             // shows staying.
