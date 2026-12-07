@@ -722,7 +722,7 @@ pub struct Seen {
 }
 
 /// ssh's command line, as far as it tells a session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Line {
     /// The index of its destination among the arguments.
     destination: usize,
@@ -736,6 +736,10 @@ struct Line {
     /// none of them nor another one came before it. None of a line that
     /// says nothing of it.
     terminal: Option<bool>,
+    /// The user that its first `-l`, or `User` of `-o`, names, and whether
+    /// it came before the destination, as ssh takes the first of them and
+    /// of the destination's own.
+    login: Option<(String, bool)>,
 }
 
 /// What ssh's `args` tell of a session: one destination, after or among
@@ -749,6 +753,7 @@ fn line(args: &[String]) -> Option<Line> {
     let mut command = false;
     let mut no_terminal = false;
     let mut terminal = None;
+    let mut login = None;
     let mut options = true;
     let mut at = 0;
     while at < args.len() {
@@ -783,6 +788,16 @@ fn line(args: &[String]) -> Option<Line> {
                         if flag == 'o' && terminal.is_none() {
                             terminal = request_tty(value);
                         }
+                        let user = match flag {
+                            'l' => Some(value),
+                            'o' => config_value(value, "User"),
+                            _ => None,
+                        };
+                        if login.is_none()
+                            && let Some(user) = user
+                        {
+                            login = Some((user.to_owned(), destination.is_none()));
+                        }
                         break;
                     }
                     _ => {}
@@ -803,6 +818,7 @@ fn line(args: &[String]) -> Option<Line> {
         command,
         no_terminal,
         terminal,
+        login,
     })
 }
 
@@ -813,25 +829,103 @@ fn line(args: &[String]) -> Option<Line> {
 /// value of any case, blanks or one `=` between them, the value in quotes
 /// or not.
 fn request_tty(text: &str) -> Option<bool> {
-    let text = text.trim_start();
-    let end = text
-        .find(|c: char| c.is_whitespace() || c == '=')
-        .unwrap_or(text.len());
-    let (keyword, rest) = text.split_at(end);
-    if !keyword.eq_ignore_ascii_case("RequestTTY") {
-        return None;
-    }
-    let rest = rest.trim_start();
-    let value = rest.strip_prefix('=').unwrap_or(rest).trim();
-    let value = value
-        .strip_prefix('"')
-        .and_then(|value| value.strip_suffix('"'))
-        .unwrap_or(value);
-    match value.to_ascii_lowercase().as_str() {
+    match config_value(text, "RequestTTY")?
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "yes" | "true" | "force" => Some(true),
         "no" | "false" | "auto" => Some(false),
         _ => None,
     }
+}
+
+/// The value of the config line `text`, an `-o` option's, where its
+/// keyword is `keyword`: as ssh reads a config's line, the keyword of any
+/// case, blanks or one `=` between it and the value, the value in quotes
+/// or not; none of another keyword.
+fn config_value<'a>(text: &'a str, keyword: &str) -> Option<&'a str> {
+    let text = text.trim_start();
+    let end = text
+        .find(|c: char| c.is_whitespace() || c == '=')
+        .unwrap_or(text.len());
+    let (named, rest) = text.split_at(end);
+    if !named.eq_ignore_ascii_case(keyword) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let value = rest.strip_prefix('=').unwrap_or(rest).trim();
+    Some(
+        value
+            .strip_prefix('"')
+            .and_then(|value| value.strip_suffix('"'))
+            .unwrap_or(value),
+    )
+}
+
+/// The most bytes of a host's name as [`destination`] gives it, past which
+/// it gives none: an alias or a name longer than any that ssh resolves.
+const MOST_HOST: usize = 1024;
+
+/// The host of an ssh session as its command line names it, of no config
+/// read nor ssh run: what a profile of a host matches, beside the name
+/// that a shell on the host tells.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Destination {
+    /// The user that it logs in as, where the line names one: the first of
+    /// `-l` and `-o User=` before the destination, else the destination's
+    /// `user@`, else the first of them after it, as ssh takes them.
+    pub user: Option<String>,
+    /// The host as typed: an alias of ssh's config as it is, a name or an
+    /// address, of no user, no port of a URI and no brackets.
+    pub host: String,
+}
+
+/// The host of the session of ssh's `args`, as [`Destination`] tells it:
+/// the destination, `[user@]host` or `ssh://[user@]host[:port]`, past the
+/// options and their values, whether a remote command follows or not;
+/// none of a line of no session, as [`NO_SESSION`]'s options are, nor of a
+/// host of no name, of a control character or longer than [`MOST_HOST`].
+pub fn destination(args: &[String]) -> Option<Destination> {
+    let line = line(args)?;
+    let typed = args[line.destination].as_str();
+    let (user, host) = match typed.strip_prefix("ssh://") {
+        Some(uri) => {
+            let (user, place) = uri
+                .rsplit_once('@')
+                .map_or((None, uri), |(user, place)| (Some(user), place));
+            let place = place.strip_suffix('/').unwrap_or(place);
+            let host = match place.strip_prefix('[') {
+                Some(bracketed) => bracketed.split_once(']')?.0,
+                None => place.split(':').next().unwrap_or(place),
+            };
+            (user, host)
+        }
+        None => {
+            let (user, host) = typed
+                .rsplit_once('@')
+                .map_or((None, typed), |(user, host)| (Some(user), host));
+            // An `@` that names no user is ssh's error, no session.
+            if user == Some("") {
+                return None;
+            }
+            let host = host
+                .strip_prefix('[')
+                .and_then(|host| host.strip_suffix(']'))
+                .unwrap_or(host);
+            (user, host)
+        }
+    };
+    if host.is_empty() || host.len() > MOST_HOST || host.chars().any(char::is_control) {
+        return None;
+    }
+    let user = match line.login {
+        Some((login, true)) => Some(login),
+        later => user.map(str::to_owned).or(later.map(|(login, _)| login)),
+    };
+    Some(Destination {
+        user: user.filter(|user| !user.is_empty() && !user.chars().any(char::is_control)),
+        host: host.to_owned(),
+    })
 }
 
 /// The index in ssh's `args` of the destination of an interactive session,

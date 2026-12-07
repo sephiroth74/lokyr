@@ -2207,6 +2207,146 @@ fn a_pane_keeps_the_ssh_session_of_its_foreground_until_it_leaves() {
 }
 
 #[test]
+fn a_pane_s_remote_host_is_its_ssh_s_destination_and_the_name_its_shell_told_until_each_leaves() {
+    use crate::ssh::{Destination, Seen};
+    let mut workspace = Workspace::new();
+    // A shell, then a program other than a shell that tells a folder of
+    // another machine, as a shell over ssh does, then a shell again.
+    let window = workspace.open_window(pane(concat!(
+        "read line; exec perl -e '$| = 1; ",
+        r#"print "\e]7;file://far.example/srv\a"; <STDIN>; "#,
+        r#"exec "/bin/sh", "-c", "read line"'"#,
+    )));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    let told = Change::PaneChanged {
+        pane: id.into(),
+        tab: tab.into(),
+    };
+    let seen = |line: &str| Seen {
+        program: "/usr/bin/ssh".into(),
+        args: line.split(' ').map(str::to_owned).collect(),
+        directory: Some("/tmp".into()),
+    };
+    let build = || Destination {
+        user: Some("me".to_owned()),
+        host: "build".to_owned(),
+    };
+    let remote = |workspace: &Workspace| workspace.pane(id).unwrap().remote();
+    let names = |workspace: &Workspace| {
+        remote(workspace).map(|remote| remote.names().map(str::to_owned).collect::<Vec<_>>())
+    };
+    // Until `done` holds of the pane, its output read, its label looked at
+    // again; the changes that the looks told.
+    let until = |workspace: &mut Workspace, done: &dyn Fn(&Workspace) -> bool| {
+        let start = Instant::now();
+        let mut changed = Vec::new();
+        while !done(workspace) {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "{:?} {:?}",
+                remote(workspace),
+                workspace.pane(id).unwrap().foreground_program()
+            );
+            workspace.collect(&workspace.pane_ids(), Instant::now());
+            workspace.look_at_headers(&[id]);
+            changed.extend(changes(workspace));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        workspace.look_at_headers(&[id]);
+        changed.extend(changes(workspace));
+        changed
+    };
+    let shell = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .foreground_program()
+            .is_some_and(|program| is_shell(&program))
+    };
+    // A shell here: none.
+    until(&mut workspace, &shell);
+    assert_eq!(remote(&workspace), None);
+    assert_eq!(workspace.pane(id).unwrap().label().ssh_host, None);
+    // Of an ssh in front, its destination as typed, its options' values
+    // skipped, its user apart; its label's ssh host, told as it changes.
+    assert!(workspace.set_pane_ssh(id, Some(seen("-p 2222 -l me build"))));
+    assert_eq!(
+        remote(&workspace),
+        Some(RemoteHost {
+            told: None,
+            ssh: Some(build()),
+        })
+    );
+    assert_eq!(names(&workspace), Some(vec!["build".to_owned()]));
+    workspace.look_at_headers(&[id]);
+    assert!(changes(&mut workspace).contains(&told));
+    let label = workspace.pane(id).unwrap().kept_label().clone();
+    assert_eq!(
+        (label.ssh_host.as_deref(), label.host.as_deref()),
+        (Some("build"), None)
+    );
+    // A shell there tells its name, of OSC 7, while a program other than
+    // a shell runs here: both, the told one first.
+    workspace.pane(id).unwrap().text("\n");
+    let changed = until(&mut workspace, &|workspace| {
+        remote(workspace).is_some_and(|remote| remote.told.is_some())
+    });
+    assert!(changed.contains(&told), "{changed:?}");
+    assert_eq!(
+        remote(&workspace),
+        Some(RemoteHost {
+            told: Some("far.example".to_owned()),
+            ssh: Some(build()),
+        })
+    );
+    assert_eq!(
+        names(&workspace),
+        Some(vec!["far.example".to_owned(), "build".to_owned()])
+    );
+    let label = workspace.pane(id).unwrap().kept_label().clone();
+    assert_eq!(
+        (label.ssh_host.as_deref(), label.host.as_deref()),
+        (Some("build"), Some("far.example"))
+    );
+    // A shell in front again: the told name goes, ssh's stays while the
+    // app finds it.
+    workspace.pane(id).unwrap().text("\n");
+    let changed = until(&mut workspace, &|workspace| {
+        shell(workspace) && remote(workspace).is_some_and(|remote| remote.told.is_none())
+    });
+    assert!(changed.contains(&told), "{changed:?}");
+    assert_eq!(names(&workspace), Some(vec!["build".to_owned()]));
+    // The ssh gone from the foreground: none, told.
+    assert!(workspace.set_pane_ssh(id, None));
+    assert_eq!(remote(&workspace), None);
+    workspace.look_at_headers(&[id]);
+    assert!(changes(&mut workspace).contains(&told));
+    assert_eq!(workspace.pane(id).unwrap().kept_label().ssh_host, None);
+    // An ssh of no session's destination that the pane kept: none.
+    assert!(workspace.set_pane_ssh(id, Some(seen("-p"))));
+    assert_eq!(remote(&workspace), None);
+}
+
+#[test]
+fn a_remote_host_s_names_are_the_told_one_then_ssh_s_where_it_is_another() {
+    use crate::ssh::Destination;
+    let remote = |told: Option<&str>, ssh: Option<&str>| RemoteHost {
+        told: told.map(str::to_owned),
+        ssh: ssh.map(|host| Destination {
+            user: None,
+            host: host.to_owned(),
+        }),
+    };
+    let names = |remote: RemoteHost| remote.names().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(names(remote(Some("box"), Some("prod"))), ["box", "prod"]);
+    assert_eq!(names(remote(Some("box"), None)), ["box"]);
+    assert_eq!(names(remote(None, Some("prod"))), ["prod"]);
+    // The same machine of any case, once.
+    assert_eq!(names(remote(Some("Box.lan"), Some("box.LAN"))), ["Box.lan"]);
+}
+
+#[test]
 fn a_tab_shows_its_most_urgent_agent_and_its_done_agents_are_seen_as_it_shows() {
     use sdk::AgentState::{Done, Waiting};
     let mut workspace = Workspace::new();

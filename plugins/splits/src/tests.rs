@@ -724,6 +724,7 @@ fn a_card_s_title_and_folder_hold_no_hidden_character_and_a_header_s_room() {
         title: Some(format!("a\u{202E}b\u{200B}c{}", "x".repeat(1000))),
         folder: Some("~/src/ev\u{202E}il".to_owned()),
         host: None,
+        ssh_host: None,
     };
     let shown = CardTitle::of(&label, "vim");
     assert!(shown.title.starts_with("abcx"), "{}", shown.title);
@@ -735,6 +736,7 @@ fn a_card_s_title_and_folder_hold_no_hidden_character_and_a_header_s_room() {
         title: None,
         folder: Some("/home/me/src".to_owned()),
         host: Some("b\u{202E}ox".to_owned()),
+        ssh_host: None,
     };
     let shown = CardTitle::of(&remote, "ssh");
     assert_eq!(shown.title, "ssh");

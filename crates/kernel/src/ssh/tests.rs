@@ -211,6 +211,98 @@ fn every_option_of_ssh_takes_its_argument_or_none() {
 }
 
 #[test]
+fn a_session_s_host_is_its_destination_as_typed_and_its_user_as_ssh_takes_it() {
+    let of = |line: &str| destination(&args(line)).map(|found| (found.user, found.host));
+    let host = |user: Option<&str>, host: &str| Some((user.map(str::to_owned), host.to_owned()));
+    for (line, found) in [
+        // An alias as typed, its case kept; a name; an address.
+        ("Prod", host(None, "Prod")),
+        ("build.example.com", host(None, "build.example.com")),
+        ("192.0.2.7", host(None, "192.0.2.7")),
+        // The user of the destination, of `-l` or `-o User`, apart.
+        ("me@build", host(Some("me"), "build")),
+        ("me@corp@build", host(Some("me@corp"), "build")),
+        ("-l me build", host(Some("me"), "build")),
+        ("-lme build", host(Some("me"), "build")),
+        ("-o User=me build", host(Some("me"), "build")),
+        ("-oUser=me build", host(Some("me"), "build")),
+        // The first of them before the destination, else the
+        // destination's, else the first after it.
+        ("-l me you@build", host(Some("me"), "build")),
+        ("-l me -l you build", host(Some("me"), "build")),
+        ("you@build -l me", host(Some("you"), "build")),
+        ("build -l me", host(Some("me"), "build")),
+        ("-o User=me -l you build", host(Some("me"), "build")),
+        // The options' values skipped: a port, a key, a jump, a forward,
+        // a config file, another `-o`.
+        ("-p 2222 me@build", host(Some("me"), "build")),
+        ("-i ~/.ssh/key -J jump@bastion build", host(None, "build")),
+        (
+            "-L 8080:localhost:80 -F ./config build",
+            host(None, "build"),
+        ),
+        ("-o Port=2222 build", host(None, "build")),
+        ("-- build", host(None, "build")),
+        // A URI, of its port and its brackets; an address in brackets.
+        ("ssh://me@build:2222", host(Some("me"), "build")),
+        ("ssh://build/", host(None, "build")),
+        ("ssh://[2001:db8::1]:22", host(None, "2001:db8::1")),
+        ("me@[2001:db8::1]", host(Some("me"), "2001:db8::1")),
+        ("fe80::1", host(None, "fe80::1")),
+        // A remote command after the host, or a terminal asked for it.
+        ("build uptime", host(None, "build")),
+        ("-t me@build vim notes", host(Some("me"), "build")),
+        // A URI's user of nothing is none, taken first as ssh takes it.
+        ("ssh://@build", host(None, "build")),
+        ("ssh://@build -l me", host(None, "build")),
+    ] {
+        assert_eq!(of(line), found, "{line}");
+    }
+    // A config line of `-o` as one word, of a blank, an `=` among blanks
+    // or quotes; a login of nothing, none.
+    let words = |words: &[&str]| {
+        destination(
+            &words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>(),
+        )
+        .map(|found| (found.user, found.host))
+    };
+    for line in [
+        ["-o", "user\tme", "build"],
+        ["-o", "User = me", "build"],
+        ["-o", "USER=\"me\"", "build"],
+    ] {
+        assert_eq!(words(&line), host(Some("me"), "build"), "{line:?}");
+    }
+    assert_eq!(words(&["-l", "", "you@build"]), host(None, "build"));
+    // No session, no destination, a host of nothing, of a control
+    // character or too long: none.
+    let long = format!("me@{}", "h".repeat(MOST_HOST + 1));
+    for line in [
+        "-N build",
+        "-G build",
+        "-p",
+        "",
+        "me@",
+        "@build",
+        "ssh://me@",
+        "ssh://[2001:db8::1",
+        "bu\u{7}ild",
+        long.as_str(),
+    ] {
+        assert_eq!(of(line), None, "{line:?}");
+    }
+    assert_eq!(
+        of(&format!("me@{}", "h".repeat(MOST_HOST))).map(|(_, host)| host.len()),
+        Some(MOST_HOST)
+    );
+    // A user of a control character is none, the host kept.
+    assert_eq!(of("-l m\u{1b}e build"), host(None, "build"));
+}
+
+#[test]
 fn the_install_leaves_out_the_session_s_terminal_and_forwards_and_keeps_the_rest() {
     for (line, kept) in [
         ("host", "host"),

@@ -1156,6 +1156,7 @@ fn a_floating_card_s_folder_names_the_machine_that_it_is_on() {
         title: None,
         folder: folder.map(str::to_owned),
         host: host.map(str::to_owned),
+        ssh_host: None,
     };
     // Of this Mac, its folder alone, shortened.
     assert_eq!(

@@ -953,6 +953,7 @@ export type PaneLabel = {
     title: string?,
     folder: string?,
     host: string?,
+    ssh_host: string?,
 }
 
 export type PaneLook =

@@ -1061,8 +1061,10 @@ type Cx = {
     -- program gave it, of OSC 0 or 2, and its folder, the one that its shell told of this machine, of OSC 7, or else
     -- the system's, its home as `~`; each nil where Lokyr knows it not · Since 1.7. Of a shell on another machine,
     -- as over `ssh`, while a program other than a shell runs in the pane, the folder that it told, its whole path
-    -- there, and `host`, the machine's name, which is nil of this Mac's · not released yet.
-    pane_label: (pane: PaneId) -> ({ program: string?, title: string?, folder: string?, host: string? }?, Error?),
+    -- there, and `host`, the machine's name, which is nil of this Mac's · not released yet. Of an `ssh` in its
+    -- foreground, `ssh_host`, the host that it connects to as typed, an alias of ssh's config as it is, of no user,
+    -- which a shell there may name otherwise in `host` · not released yet.
+    pane_label: (pane: PaneId) -> ({ program: string?, title: string?, folder: string?, host: string?, ssh_host: string? }?, Error?),
     -- The panes that have not their tab's keyboard, of a tab of more than one, faded toward their background by this
     -- share, from 0 to 1, their text, lines and cells' backgrounds, while the plugin runs; the most that the plugins ask.
     set_inactive_dim: (dim: number) -> (boolean, Error?),

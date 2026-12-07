@@ -1171,6 +1171,12 @@ pub struct PaneLabel {
     /// here, as `ssh`; none of this machine's.
     #[serde(default)]
     pub host: Option<String>,
+    /// The host that the `ssh` in its terminal's foreground connects to,
+    /// its destination as typed: an alias of ssh's config as it is, of no
+    /// user; none of no ssh's session. A shell there may tell another
+    /// name, `host`, of nested sessions another machine.
+    #[serde(default)]
+    pub ssh_host: Option<String>,
 }
 
 impl PaneLabel {
