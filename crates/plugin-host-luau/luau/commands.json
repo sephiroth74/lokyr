@@ -389,6 +389,15 @@
   },
   {
     "capabilities": [],
+    "category": "tabs",
+    "name": "command-palette.hosts",
+    "params": [],
+    "plugin": "lokyr/command-palette",
+    "title": "Connect to Host…",
+    "when": null
+  },
+  {
+    "capabilities": [],
     "category": "view",
     "name": "command-palette.move",
     "params": [

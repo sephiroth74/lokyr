@@ -19,7 +19,8 @@
 //! arguments alone, which a pane holds as a [`Seen`] while that ssh runs.
 //! The app runs no ssh of what it sees there: ssh's config, which may run
 //! commands, is read where the user asked for it, in the shell's `ssh`
-//! and in an install.
+//! and in an install. [`config::hosts`] reads the names of its `Host`
+//! lines alone, of no line run.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,8 @@ use lokyr_vt_core::TERMINFO_SOURCE;
 use lokyr_vt_core::unicode::Widths;
 
 use crate::config::TerminalConfig;
+
+pub mod config;
 
 /// The terminal's own `TERM`s, the names of its entry, which a host needs.
 pub const OWN_TERMS: [&str; 2] = ["xterm-lokyr", "lokyr"];

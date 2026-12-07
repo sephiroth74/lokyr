@@ -70,6 +70,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
+| [`command-palette.hosts`](plugins/command-palette.md) | Connect to Host… |  | ⇧⌘K (`cmd+shift+k`) · not released yet |
 | [`links.new-tab`](plugins/links.md) | New Tab at Folder | `column`, whole number; `row`, whole number |  |
 | [`tabs.add-to-group`](plugins/tabs.md) | Add Tab to Group | `group`, whole number, `0` by default |  |
 | [`tabs.close`](plugins/tabs.md) | Close Tab |  | ⌘W (`cmd+w`) |

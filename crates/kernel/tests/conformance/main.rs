@@ -737,6 +737,7 @@ impl Kernel {
             layouts: &Vec::new,
             session_folders: &self.folders,
             tailnet: &self.tailnet,
+            ssh_folder: None,
             menu_bar: &scenarios::menu_bar,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -1276,11 +1277,12 @@ fn kind(request: &Request) -> usize {
         Request::SetPaneLook(_) => 170,
         Request::SetProgramIcons(_) => 171,
         Request::TailnetHosts => 172,
+        Request::SshHosts => 173,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 173;
+const KINDS: usize = 174;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

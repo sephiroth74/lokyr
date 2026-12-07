@@ -19,7 +19,11 @@
 //! then the layouts, then the folders of the config's `[sessions] folders`
 //! and the recent ones, those of no session; Return switches to the
 //! session, opens the layout as a new session, or opens one in the folder,
-//! named after it. Like every built-in plugin, it depends only on the
+//! named after it. Its hosts' picker lists the tailnet's hosts, online
+//! first, then the names of the ssh config's `Host` lines; Return connects
+//! to the host chosen in a new tab, Option-Return in a split and
+//! Shift-Return in a new window, by `ssh` run in the new pane's shell once
+//! its prompt shows. Like every built-in plugin, it depends only on the
 //! plugin SDK.
 
 #![forbid(unsafe_code)]
@@ -29,8 +33,10 @@ mod rank;
 use std::collections::BTreeMap;
 
 use lokyr_plugin_sdk::command::{Args, Category, Command, Error, Kind, Param, Value};
+use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
-    AgentInfo, AgentState, CommandInfo, PaneId, SessionId, TabId, WindowId,
+    AgentInfo, AgentState, CommandInfo, Direction as SplitDirection, PaneId, SessionId, Side,
+    TabId, Tailnet, TailnetHost, TailnetState, WindowId,
 };
 use lokyr_plugin_sdk::message::{Data, Event, THEMES_CHANGED};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
@@ -67,6 +73,22 @@ const FOLDERS_AGAIN: std::time::Duration = std::time::Duration::from_millis(250)
 /// five seconds, as long as a slow disk's listing takes; none after, as a
 /// switcher left open, behind another app too, costs nothing at rest.
 const FOLDERS_ASKS: u32 = 20;
+
+/// Opens the hosts' picker, of the tailnet's hosts and the ssh config's.
+const HOSTS: &str = "command-palette.hosts";
+
+/// How often the hosts' picker asks for the tailnet again while it shows
+/// and Tailscale's state is not known yet, as the host looks at it on a
+/// thread of its own, and how many times at most: five seconds.
+const TAILNET_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
+const TAILNET_ASKS: u32 = 20;
+
+/// How often the command line of a pane that connects to a host is looked
+/// at until its shell shows its prompt, and how many times at most: three
+/// seconds, past which a shell that marks no prompt has the command typed
+/// ahead, and a window that never opened is forgotten.
+const PROMPT_AGAIN: std::time::Duration = std::time::Duration::from_millis(50);
+const PROMPT_LOOKS: u32 = 60;
 
 /// The starts of the names of a switcher's entries: a session's, of its
 /// id, a layout's, of its name, and a folder's, of its path.
@@ -109,7 +131,7 @@ static CATALOGS: [(&str, &str); 2] = [
 ];
 
 /// The palette's texts, in English, where the host gives none.
-const ENGLISH: [(&str, &str); 20] = [
+const ENGLISH: [(&str, &str); 31] = [
     ("palette-placeholder", "Execute Command…"),
     ("palette-none", "No commands"),
     ("palette-commands", "Commands"),
@@ -133,20 +155,48 @@ const ENGLISH: [(&str, &str); 20] = [
     ("palette-session-untitled", "Untitled Session"),
     ("palette-folder-recent", "Recent"),
     ("palette-layout", "Layout"),
+    ("palette-hosts-placeholder", "Connect to a Host…"),
+    ("palette-hosts", "Hosts"),
+    ("palette-hosts-none", "No hosts"),
+    ("palette-hosts-looking", "Looking for hosts…"),
+    ("palette-hosts-stopped", "No hosts: Tailscale is stopped"),
+    (
+        "palette-hosts-logged-out",
+        "No hosts: Tailscale is logged out",
+    ),
+    ("palette-hosts-failed", "No hosts: Tailscale didn't answer"),
+    ("palette-host-tailscale-ssh", "Tailscale SSH"),
+    ("palette-host-tailnet", "Tailnet"),
+    ("palette-host-seen", "Seen { $ago } ago"),
+    ("palette-host-config", "SSH Config"),
 ];
 
 /// The text of the message `id`, in the language shown, or English's where
 /// the host gives none.
 fn message(cx: &mut Cx<'_>, id: &str) -> String {
-    if let Ok(text) = cx.message(id, &[])
+    message_of(cx, id, &[])
+}
+
+/// The text of the message `id` of the texts `args`, by their names, in
+/// the language shown, or English's where the host gives none.
+fn message_of(cx: &mut Cx<'_>, id: &str, args: &[(&str, &str)]) -> String {
+    let given: Vec<(&str, Data)> = args
+        .iter()
+        .map(|(name, value)| (*name, Data::Text((*value).to_owned())))
+        .collect();
+    if let Ok(text) = cx.message(id, &given)
         && text != id
     {
         return text;
     }
-    ENGLISH
+    let mut text = ENGLISH
         .iter()
         .find(|(english, _)| *english == id)
-        .map_or_else(|| id.to_owned(), |(_, text)| (*text).to_owned())
+        .map_or_else(|| id.to_owned(), |(_, text)| (*text).to_owned());
+    for (name, value) in args {
+        text = text.replace(&format!("{{ ${name} }}"), value);
+    }
+    text
 }
 
 /// The palette's view.
@@ -193,6 +243,34 @@ pub struct Palette {
     /// the switcher opened.
     folders_timer: Option<u64>,
     folders_asked: u32,
+    /// The timer that asks for the tailnet again while the hosts' picker
+    /// shows and Tailscale's state is not known yet, and how many times it
+    /// asked since the picker opened.
+    hosts_timer: Option<u64>,
+    hosts_asked: u32,
+    /// The panes that connect to a host once their shells show their
+    /// prompts, and the timer that looks at them while there are some.
+    connecting: Vec<Connecting>,
+    connect_timer: Option<u64>,
+}
+
+/// A pane that connects to a host: its command line, which its shell runs
+/// once it shows its prompt, and how many times it was looked at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Connecting {
+    /// The pane, or none while the window that holds it opens.
+    pane: Option<PaneId>,
+    line: String,
+    looks: u32,
+}
+
+/// Where the hosts' picker connects: in a new tab, of Return, in a split,
+/// of Option-Return, or in a new window, of Shift-Return.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opening {
+    Tab,
+    Split,
+    Window,
 }
 
 /// What an open palette lists: the commands, or the themes of an
@@ -203,6 +281,7 @@ enum Mode {
     Themes(ThemeVariant),
     Agents,
     Sessions,
+    Hosts,
 }
 
 /// An open palette: its commands, as the registry gave them as it opened,
@@ -216,6 +295,9 @@ struct Open {
     calls: BTreeMap<String, Args>,
     /// The agents of the agents' list, each of its entry's place.
     agents: Vec<AgentInfo>,
+    /// Of the hosts' picker, Tailscale's state, which its line of no host
+    /// tells.
+    tailnet: TailnetState,
     query: String,
     ranked: Vec<usize>,
     selected: usize,
@@ -230,6 +312,7 @@ impl Open {
             commands,
             calls: BTreeMap::new(),
             agents: Vec::new(),
+            tailnet: TailnetState::Unknown,
             query: String::new(),
             ranked: Vec::new(),
             selected: 0,
@@ -331,6 +414,17 @@ impl Plugin for Palette {
             when: None,
         })?;
         cx.register_command(Command {
+            name: HOSTS.to_owned(),
+            title: "Connect to Host…".to_owned(),
+            category: Category::Tabs,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })?;
+        // A window that the hosts' picker opened tells its pane once it
+        // opens.
+        cx.subscribe(&["window-opened"])?;
+        cx.register_command(Command {
             name: MOVE.to_owned(),
             title: "Move in the Command Palette".to_owned(),
             category: Category::View,
@@ -355,6 +449,7 @@ impl Plugin for Palette {
             THEME => self.open_themes(cx),
             AGENTS => self.open_agents(cx),
             SESSIONS => self.open_sessions(cx),
+            HOSTS => self.open_hosts(cx),
             MOVE => {
                 let delta = match args.get("delta") {
                     Some(Value::Integer(delta)) => *delta,
@@ -392,6 +487,20 @@ impl Plugin for Palette {
                 none: message(cx, "palette-sessions-none"),
                 commands: message(cx, "palette-sessions"),
             },
+            Mode::Hosts => Texts {
+                placeholder: message(cx, "palette-hosts-placeholder"),
+                none: message(
+                    cx,
+                    match open.tailnet {
+                        TailnetState::Unknown => "palette-hosts-looking",
+                        TailnetState::Stopped => "palette-hosts-stopped",
+                        TailnetState::LoggedOut => "palette-hosts-logged-out",
+                        TailnetState::Failed => "palette-hosts-failed",
+                        TailnetState::Running | TailnetState::Missing => "palette-hosts-none",
+                    },
+                ),
+                commands: message(cx, "palette-hosts"),
+            },
         };
         Some(palette(open, &texts))
     }
@@ -411,7 +520,7 @@ impl Plugin for Palette {
                 open.query.clone_from(text);
                 let recent: &[String] = match open.mode {
                     Mode::Commands => &self.recent,
-                    Mode::Themes(_) | Mode::Agents | Mode::Sessions => &[],
+                    Mode::Themes(_) | Mode::Agents | Mode::Sessions | Mode::Hosts => &[],
                 };
                 open.rank(recent);
                 open.selected = 0;
@@ -421,7 +530,16 @@ impl Plugin for Palette {
                 }
                 self.preview(cx)
             }
-            (UiEventKind::Submit { .. }, FIELD) => self.run(cx),
+            (UiEventKind::Submit { shift, alt, .. }, FIELD) => self.run(
+                cx,
+                if *alt {
+                    Opening::Split
+                } else if *shift {
+                    Opening::Window
+                } else {
+                    Opening::Tab
+                },
+            ),
             // The list's own keys, while it has the keyboard, and a click
             // move the selection, which a theme previews; a click, which
             // leaves the keyboard where it is, Return and a double click run
@@ -432,7 +550,7 @@ impl Plugin for Palette {
             }
             (UiEventKind::Activate { item }, LIST) => {
                 open.selected = (*item).min(open.ranked.len().saturating_sub(1));
-                self.run(cx)
+                self.run(cx, Opening::Tab)
             }
             _ => Ok(()),
         }
@@ -458,6 +576,34 @@ impl Plugin for Palette {
                 && self.folders_timer == Some(*id)
             {
                 self.refresh_sessions(cx)?;
+                continue;
+            }
+            if let Event::Timer { id } = event
+                && self.hosts_timer == Some(*id)
+            {
+                self.refresh_hosts(cx)?;
+                continue;
+            }
+            if let Event::Timer { id } = event
+                && self.connect_timer == Some(*id)
+            {
+                self.look_at_prompts(cx)?;
+                continue;
+            }
+            // A window that the hosts' picker opened: its pane, the first
+            // tab's, whose shell connects.
+            if let Event::Workspace(WorkspaceEvent::WindowOpened { window }) = event
+                && let Some(connecting) = self
+                    .connecting
+                    .iter_mut()
+                    .find(|connecting| connecting.pane.is_none())
+                && let Some(tab) = cx
+                    .tabs(*window)
+                    .ok()
+                    .and_then(|tabs| tabs.into_iter().next())
+            {
+                connecting.pane = Some(tab.focused);
+                connecting.looks = 0;
                 continue;
             }
             if let Event::PanelClosed(id) = event
@@ -521,6 +667,7 @@ impl Palette {
                 keys: item.keys,
                 plugin: Some(item.plugin),
                 id: id.clone(),
+                ..Entry::default()
             });
             calls.insert(id, item.args);
         }
@@ -625,6 +772,12 @@ impl Palette {
             return Ok(());
         }
         let entries = session_entries(cx)?;
+        self.renew(cx, entries)
+    }
+
+    /// Of the switcher or the picker that shows, its list of `entries`, as
+    /// they came anew: its text as typed, its selection on the same entry.
+    fn renew(&mut self, cx: &mut Cx<'_>, entries: Vec<Entry>) -> Result<(), Error> {
         let Some(open) = &mut self.open else {
             return Ok(());
         };
@@ -727,6 +880,249 @@ fn session_entries(cx: &mut Cx<'_>) -> Result<Vec<Entry>, Error> {
 }
 
 impl Palette {
+    /// Opens the hosts' picker: the tailnet's hosts, online first, then the
+    /// ssh config's; open, its field takes the keys again. Of Tailscale's
+    /// state not known yet, as the host looks at it, it asks again while it
+    /// shows.
+    fn open_hosts(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        if self.open.is_some() {
+            return cx.focus_node(panel(), FIELD);
+        }
+        let (tailnet, entries) = host_entries(cx);
+        self.show(cx, Mode::Hosts, entries)?;
+        let Some(open) = &mut self.open else {
+            return Ok(());
+        };
+        open.tailnet = tailnet;
+        self.hosts_asked = 0;
+        if tailnet == TailnetState::Unknown && self.hosts_timer.is_none() {
+            self.hosts_timer = Some(cx.start_timer(TAILNET_AGAIN, true)?);
+        }
+        Ok(())
+    }
+
+    /// Of the hosts' picker that shows, its list anew, as the host's look
+    /// at the tailnet ends; of none that shows, once Tailscale's state is
+    /// known or once it asked [`TAILNET_ASKS`] times, the timer that asks
+    /// stops.
+    fn refresh_hosts(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        self.hosts_asked += 1;
+        let showing = self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.mode == Mode::Hosts);
+        let mut known = false;
+        if showing {
+            let (tailnet, entries) = host_entries(cx);
+            known = tailnet != TailnetState::Unknown;
+            if let Some(open) = &mut self.open
+                && open.tailnet != tailnet
+            {
+                open.tailnet = tailnet;
+                cx.request_render(panel())?;
+            }
+            self.renew(cx, entries)?;
+        }
+        if (!showing || known || self.hosts_asked >= TAILNET_ASKS)
+            && let Some(timer) = self.hosts_timer.take()
+        {
+            cx.cancel_timer(timer)?;
+        }
+        Ok(())
+    }
+
+    /// Connects to `destination` where `opening` says: a new tab of the
+    /// focused window, a split of its focused pane, or a new window, whose
+    /// shell runs `ssh` once it shows its prompt, as the shell's own `ssh`
+    /// takes the terminal's name that the host knows.
+    fn connect(
+        &mut self,
+        cx: &mut Cx<'_>,
+        destination: &str,
+        opening: Opening,
+    ) -> Result<(), Error> {
+        let line = format!("ssh {destination}");
+        let pane = match opening {
+            Opening::Window => {
+                cx.open_window()?;
+                None
+            }
+            Opening::Split => match cx.focused_pane() {
+                Some(pane) => Some(cx.split(pane, SplitDirection::Horizontal, Side::Second)?),
+                None => return Ok(()),
+            },
+            Opening::Tab => match cx.focused_window() {
+                Some(window) => Some(cx.new_tab(window, None)?.1),
+                None => return Ok(()),
+            },
+        };
+        self.connecting.push(Connecting {
+            pane,
+            line,
+            looks: 0,
+        });
+        if self.connect_timer.is_none() {
+            self.connect_timer = Some(cx.start_timer(PROMPT_AGAIN, true)?);
+        }
+        Ok(())
+    }
+
+    /// Looks at the command lines of the panes that connect: a shell that
+    /// edits an empty one runs the pane's `ssh`; past [`PROMPT_LOOKS`], a
+    /// shell that marks no prompt has it typed ahead, one whose line the
+    /// user began, or a pane gone, has it not, and a window that never
+    /// opened is forgotten. Of none left, the timer stops.
+    fn look_at_prompts(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        for mut connecting in std::mem::take(&mut self.connecting) {
+            connecting.looks += 1;
+            let late = connecting.looks >= PROMPT_LOOKS;
+            let Some(pane) = connecting.pane else {
+                if !late {
+                    self.connecting.push(connecting);
+                }
+                continue;
+            };
+            match cx.edited_line(pane) {
+                Ok(Some(edited)) if edited.is_empty() => {
+                    // A shell that left its prompt as this looked: typed
+                    // ahead, as it takes it at the next.
+                    if cx.run_line(pane, &connecting.line).is_err() {
+                        let _ = cx.send_text(pane, &format!("{}\r", connecting.line));
+                    }
+                }
+                _ if !late => self.connecting.push(connecting),
+                Ok(None) => {
+                    let _ = cx.send_text(pane, &format!("{}\r", connecting.line));
+                }
+                _ => {}
+            }
+        }
+        if self.connecting.is_empty()
+            && let Some(timer) = self.connect_timer.take()
+        {
+            cx.cancel_timer(timer)?;
+        }
+        Ok(())
+    }
+}
+
+/// The hosts' picker's entries, and Tailscale's state: the tailnet's
+/// hosts, online first, then by their names, each of its system's icon, a
+/// mark of Tailscale SSH and, offline, when it was seen last; then the ssh
+/// config's hosts. A host whose name a shell would read as more than a
+/// name is left out.
+fn host_entries(cx: &mut Cx<'_>) -> (TailnetState, Vec<Entry>) {
+    let tailnet = cx.tailnet_hosts().unwrap_or_else(|_| Tailnet {
+        state: TailnetState::Missing,
+        ..Tailnet::default()
+    });
+    let configured = cx.ssh_hosts().unwrap_or_default();
+    let now = cx.now().ok().map(|now| now.time);
+    let ssh = message(cx, "palette-host-tailscale-ssh");
+    let plain = message(cx, "palette-host-tailnet");
+    let config = message(cx, "palette-host-config");
+    let mut entries = Vec::new();
+    for host in &tailnet.hosts {
+        let Some(destination) = destination(host) else {
+            continue;
+        };
+        let mut keys = if host.ssh { ssh.clone() } else { plain.clone() };
+        if !host.online
+            && let Some(seen) = host.last_seen
+            && let Some(now) = now
+        {
+            let ago = ago(now.saturating_sub(seen));
+            keys = format!(
+                "{keys} · {}",
+                message_of(cx, "palette-host-seen", &[("ago", &ago)])
+            );
+        }
+        // Its addresses and its system find it too; its destination, its
+        // MagicDNS name of most, finds it as the entry's name.
+        let found: Vec<&str> = host
+            .addresses
+            .iter()
+            .chain(&host.os)
+            .map(String::as_str)
+            .collect();
+        entries.push(Entry {
+            name: destination,
+            title: if host.name.is_empty() {
+                host.dns_name.clone().unwrap_or_default()
+            } else {
+                host.name.clone()
+            },
+            keys: Some(keys),
+            plugin: Some(found.join(" ")),
+            icon: Some(system_icon(host.os.as_deref()).to_owned()),
+            ..Entry::default()
+        });
+    }
+    entries.extend(
+        configured
+            .into_iter()
+            .filter(|alias| is_destination(alias))
+            .map(|alias| Entry {
+                name: alias.clone(),
+                title: alias,
+                keys: Some(config.clone()),
+                icon: Some("remote".to_owned()),
+                ..Entry::default()
+            }),
+    );
+    (tailnet.state, entries)
+}
+
+/// Where `ssh` reaches `host`: its MagicDNS name, or else its first
+/// address, or else its name, of those that [`is_destination`] takes.
+fn destination(host: &TailnetHost) -> Option<String> {
+    host.dns_name
+        .iter()
+        .chain(host.addresses.first())
+        .chain(std::iter::once(&host.name))
+        .find(|name| is_destination(name))
+        .cloned()
+}
+
+/// Whether `name` is a destination that a shell reads as one word of
+/// itself alone, and `ssh` as no option: a letter or a digit, then those,
+/// dots, hyphens, underscores and `@`, `:`, `%`, `+`, `=` and `,`, of an
+/// address of IPv6 or a user's name too; 255 characters at most.
+fn is_destination(name: &str) -> bool {
+    name.len() <= 255
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-@:%+=,".contains(c))
+}
+
+/// The icon of a host of the system `os`, as Tailscale names it.
+fn system_icon(os: Option<&str>) -> &'static str {
+    match os.map(str::to_ascii_lowercase).as_deref() {
+        Some("linux") => "linux",
+        Some("macos" | "ios" | "tvos") => "apple",
+        Some("windows") => "windows",
+        Some("android") => "android",
+        Some("freebsd") => "freebsd",
+        _ => "server",
+    }
+}
+
+/// How long `since` milliseconds are, short: seconds, minutes, hours, and
+/// days past one.
+fn ago(since: u64) -> String {
+    let days = since / 86_400_000;
+    if days > 0 {
+        format!("{days} d")
+    } else {
+        elapsed(since)
+    }
+}
+
+impl Palette {
     /// Opens the palette's panel in the focused window, of `mode` and
     /// `entries`.
     fn show(&mut self, cx: &mut Cx<'_>, mode: Mode, entries: Vec<Entry>) -> Result<(), Error> {
@@ -749,7 +1145,7 @@ impl Palette {
         )?;
         let recent: &[String] = match mode {
             Mode::Commands => &self.recent,
-            Mode::Themes(_) | Mode::Agents | Mode::Sessions => &[],
+            Mode::Themes(_) | Mode::Agents | Mode::Sessions | Mode::Hosts => &[],
         };
         self.open = Some(Open::new(mode, entries, recent));
         Ok(())
@@ -784,8 +1180,9 @@ impl Palette {
     }
 
     /// Runs the selected command as the user's, once the palette closes,
-    /// and puts it first among the recent ones, which the state keeps.
-    fn run(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+    /// and puts it first among the recent ones, which the state keeps; of
+    /// the hosts' picker, connects to the host chosen where `opening` says.
+    fn run(&mut self, cx: &mut Cx<'_>, opening: Opening) -> Result<(), Error> {
         let Some((mode, name, key, args)) = self.open.as_ref().and_then(|open| {
             let chosen = open.chosen()?;
             let args = open.calls.get(&chosen.id).cloned().unwrap_or_default();
@@ -817,6 +1214,11 @@ impl Palette {
         // Of the sessions' switcher, the session, or one of the folder.
         if mode == Mode::Sessions {
             return switch_to(cx, &name);
+        }
+        // Of the hosts' picker, the host, in a new tab, a split or a new
+        // window.
+        if mode == Mode::Hosts {
+            return self.connect(cx, &name, opening);
         }
         self.recent.retain(|kept| *kept != key);
         self.recent.insert(0, key);
@@ -998,9 +1400,20 @@ fn palette(open: &Open, texts: &Texts) -> Node {
             text_size: Some(TextSize::Small),
             ..Style::default()
         }),
-        Mode::Themes(_) | Mode::Agents | Mode::Sessions => secondary(""),
+        Mode::Themes(_) | Mode::Agents | Mode::Sessions | Mode::Hosts => secondary(""),
     };
-    let row = Node::container(vec![Node::text(""), Node::spacer(), end]).layout(Layout {
+    // A host's row, its system's icon before its name.
+    let mut parts = vec![Node::text(""), Node::spacer(), end];
+    if open.mode == Mode::Hosts {
+        parts.insert(
+            0,
+            Node::icon("").style(Style {
+                color: Some(Token::from("text.secondary")),
+                ..Style::default()
+            }),
+        );
+    }
+    let row = Node::container(parts).layout(Layout {
         gap: 8.0,
         align: Align::Center,
         padding: Edges {
@@ -1014,12 +1427,16 @@ fn palette(open: &Open, texts: &Texts) -> Node {
     let items = open
         .ranked
         .iter()
-        .map(|&at| ListItem {
-            texts: vec![
-                open.commands[at].title.clone(),
-                open.commands[at].keys.clone().unwrap_or_default(),
-            ],
-            ..ListItem::default()
+        .map(|&at| {
+            let entry = &open.commands[at];
+            let mut texts = vec![entry.title.clone(), entry.keys.clone().unwrap_or_default()];
+            if open.mode == Mode::Hosts {
+                texts.insert(0, entry.icon.clone().unwrap_or_default());
+            }
+            ListItem {
+                texts,
+                ..ListItem::default()
+            }
         })
         .collect();
     let shown = open.ranked.len().min(MOST_ROWS);

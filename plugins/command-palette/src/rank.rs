@@ -13,8 +13,12 @@ pub(crate) struct Entry {
     pub(crate) title: String,
     /// Its keys, as the platform writes them, if it has some.
     pub(crate) keys: Option<String>,
-    /// The plugin that registered it, if one did.
+    /// The plugin that registered it, if one did; of a switcher's or a
+    /// picker's entry, what else finds it.
     pub(crate) plugin: Option<String>,
+    /// The icon that its row shows before its title, of a picker's whose
+    /// rows have one.
+    pub(crate) icon: Option<String>,
     /// What the recent commands keep of it, of a menu bar's item that runs
     /// its command of arguments: its name and them; empty of the others,
     /// which their names name.

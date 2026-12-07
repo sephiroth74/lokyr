@@ -676,6 +676,9 @@ pub struct App<B: Backend> {
     /// The tailnet's hosts, as a thread of their own looks at them on a
     /// plugin's ask.
     tailnet: lokyr_kernel::tailnet::Cache,
+    /// The user's ssh folder, `~/.ssh`, whose config's hosts a plugin's
+    /// ask reads; none of no home.
+    ssh_folder: Option<std::path::PathBuf>,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -1201,6 +1204,7 @@ impl<B: Backend> App<B> {
             theme_parts_new: false,
             session_folders: lokyr_kernel::session_folders::Cache::default(),
             tailnet: lokyr_kernel::tailnet::Cache::default(),
+            ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -4176,6 +4180,7 @@ impl<B: Backend> App<B> {
             layouts: &layouts,
             session_folders: &self.session_folders,
             tailnet: &self.tailnet,
+            ssh_folder: self.ssh_folder.as_deref(),
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,

@@ -9,6 +9,10 @@ use lokyr_kernel::ssh::Seen;
 use super::floating::command;
 use super::*;
 
+/// The palette's hosts' picker, and its title.
+const CONNECT_HOST: &str = "command-palette.hosts";
+const CONNECT_TITLE: &str = "Connect to Host…";
+
 /// The title of the install on a host, as the menus show it.
 const INSTALL_TITLE: &str = "Install Lokyr Integration on Host…";
 
@@ -324,22 +328,24 @@ fn the_install_on_a_host_and_its_removal_are_offered_while_the_pane_keeps_an_ssh
     let (mut fake, mut app, window) = focused_with(shell(&session.script("ready", true)));
     let pane = app.focused(window).unwrap();
     let titles = [INSTALL_TITLE.to_owned(), REMOVE_TITLE.to_owned()];
-    // The Shell menu's last items, after a line.
+    // The Shell menu's last items, after a line, the hosts' picker first.
     let shell = &fake.main_menu().unwrap().menus[1];
     assert!(
         matches!(
-            &shell.items[shell.items.len() - 3..],
+            &shell.items[shell.items.len() - 4..],
             [
                 MenuItem::Separator,
+                MenuItem::Command { title: connect, command: connects, .. },
                 MenuItem::Command { title: install, command: installs, .. },
                 MenuItem::Command { title: remove, command: removes, .. },
-            ] if install == INSTALL_TITLE && installs == INSTALL_HOST
+            ] if connect == CONNECT_TITLE && connects == CONNECT_HOST
+                && install == INSTALL_TITLE && installs == INSTALL_HOST
                 && remove == REMOVE_TITLE && removes == REMOVE_HOST
         ),
         "{:?}",
         shell.items
     );
-    for name in [INSTALL_HOST, REMOVE_HOST] {
+    for name in [CONNECT_HOST, INSTALL_HOST, REMOVE_HOST] {
         assert_eq!(
             commands_of(&shell.items)
                 .filter(|(_, command)| *command == name)
