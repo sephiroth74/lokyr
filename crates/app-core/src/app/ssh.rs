@@ -24,7 +24,8 @@ impl<B: Backend> App<B> {
     /// an `ssh` there, its executable and its folder, some microseconds;
     /// the pane keeps the session that they open, and none of any other
     /// program. Nothing otherwise, as the place's look comes at each
-    /// output. A change of the pane's session settles the menus' item of
+    /// output; but an `ssh` whose arguments read none, as one caught in
+    /// its `exec`, is looked at again at each look until they do. A change of the pane's session settles the menus' item of
     /// the install at the turn's end.
     pub(super) fn look_at_ssh(&mut self, pane: PaneId, program: &str) {
         let Some(shown) = self.workspace.pane(pane) else {
@@ -34,8 +35,20 @@ impl<B: Backend> App<B> {
         if self.ssh_groups.get(&pane) == Some(&group) {
             return;
         }
+        let arguments = if program == ssh::SSH {
+            shown.foreground_arguments()
+        } else {
+            Vec::new()
+        };
+        // An `ssh` caught in its `exec`, whose name the system already
+        // tells and whose arguments not yet, or whose arguments do not
+        // read: looked at again at the next look, rather than kept as no
+        // session.
+        if program == ssh::SSH && arguments.is_empty() {
+            return;
+        }
         let seen = (program == ssh::SSH)
-            .then(|| ssh::seen(program, &shown.foreground_arguments()))
+            .then(|| ssh::seen(program, &arguments))
             .flatten()
             .map(|args| Seen {
                 program: shown
