@@ -1485,7 +1485,9 @@ impl Pane {
 
     /// Its title as its header shows it: the one that the app gave it; or
     /// its program's; or, of `places`, its folder and the program in its
-    /// foreground, as a tab without a title shows them; none without any.
+    /// foreground, as a tab without a title shows them, or its place on
+    /// another machine, as [`RemotePlace::title`] names it; none without
+    /// any.
     pub fn header_title(&self, places: bool) -> Option<String> {
         if let Some(own) = &self.own_title {
             return Some(own.clone());
@@ -1496,12 +1498,13 @@ impl Pane {
         if !places {
             return None;
         }
+        let program = self.foreground_program().unwrap_or_default();
+        if let Some(remote) = self.told_host(&lokyr_pty::host_name(), &program) {
+            return Some(remote.title());
+        }
         let directory = self.working_directory()?;
         let name = directory_name(&directory, std::env::home_dir().as_deref());
-        Some(place_label(
-            &name,
-            &self.foreground_program().unwrap_or_default(),
-        ))
+        Some(place_label(&name, &program))
     }
 
     /// Its title of its parts, as a plugin that reads the processes reads
@@ -1509,12 +1512,25 @@ impl Pane {
     /// program gave it, and its folder, the one that its shell told last of
     /// this machine, of OSC 7, the path that it named of no look at the
     /// disk, or else the one that the system tells its program works in;
-    /// its home as `~`.
+    /// its home as `~`. Of its place on another machine, as
+    /// [`Pane::told_host`] finds it, the folder's whole path there and the
+    /// machine's name.
     pub fn label(&self) -> lokyr_plugin_sdk::host::PaneLabel {
+        let program = self.foreground_program();
+        let here = lokyr_pty::host_name();
+        let title = (!self.title.is_empty()).then(|| self.title.clone());
+        if let Some(remote) = self.told_host(&here, program.as_deref().unwrap_or_default()) {
+            return lokyr_plugin_sdk::host::PaneLabel {
+                program,
+                title,
+                folder: Some(remote.path),
+                host: Some(remote.host),
+            };
+        }
         let session = self.session.as_ref().filter(|_| self.ended.is_none());
         let told = session.and_then(|session| {
             let told = session.lock().working_directory().cloned()?;
-            lokyr_plugin_sdk::host::is_local_host(&told.host, &lokyr_pty::host_name())
+            lokyr_plugin_sdk::host::is_local_host(&told.host, &here)
                 .then_some(told.path)
                 .filter(|path| path.starts_with('/'))
         });
@@ -1525,9 +1541,10 @@ impl Pane {
         let home = std::env::home_dir();
         let home = home.as_deref().and_then(std::path::Path::to_str);
         lokyr_plugin_sdk::host::PaneLabel {
-            program: self.foreground_program(),
-            title: (!self.title.is_empty()).then(|| self.title.clone()),
+            program,
+            title,
             folder: folder.map(|folder| lokyr_plugin_sdk::host::folder_label(&folder, home)),
+            host: None,
         }
     }
 
@@ -1568,6 +1585,29 @@ impl Pane {
             return None;
         }
         Some(PathBuf::from(told.path)).filter(|path| path.is_dir())
+    }
+
+    /// Its place on another machine, as a shell there told it last, by OSC
+    /// 7, while `program`, the one in its foreground, is not a shell: the
+    /// machine's name and the folder's path there, of a remote shell's, as
+    /// over `ssh`, which its title names, and whose paths are no files of
+    /// this machine, whose name is `here`. None once a shell is in front
+    /// again, as its remote session ended, though a shell of no
+    /// integration tells no folder of its own after it; nor of no program
+    /// that the system names.
+    pub fn told_host(&self, here: &str, program: &str) -> Option<RemotePlace> {
+        if program.is_empty() || is_shell(program) {
+            return None;
+        }
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        let told = session.lock().working_directory().cloned()?;
+        if lokyr_plugin_sdk::host::is_local_host(&told.host, here) || !told.path.starts_with('/') {
+            return None;
+        }
+        Some(RemotePlace {
+            host: told.host,
+            path: told.path,
+        })
     }
 
     /// The directory that a pane opened from it starts in, or that its
@@ -1997,6 +2037,26 @@ pub fn place_label(name: &str, program: &str) -> String {
         name.to_owned()
     } else {
         format!("{name}{TITLE_DASH}{program}")
+    }
+}
+
+/// A pane's place on another machine, as [`Pane::told_host`] finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemotePlace {
+    /// The machine's name, as its shell told it.
+    pub host: String,
+    /// The folder's path there, from `/`.
+    pub path: String,
+}
+
+impl RemotePlace {
+    /// Its title, as a tab, a header and a window name it of no title of
+    /// their program's: the machine's name and the folder's last part,
+    /// `box: src`, or `/` of the root, of no program after them, as the
+    /// one in the foreground here is the session's own, as `ssh`.
+    pub fn title(&self) -> String {
+        let name = directory_name(std::path::Path::new(&self.path), None);
+        format!("{}: {name}", self.host)
     }
 }
 

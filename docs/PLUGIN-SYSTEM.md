@@ -1059,8 +1059,10 @@ type Cx = {
     pane_title: (pane: PaneId) -> (string?, Error?),
     -- A pane's title of its parts, of `process-read`: the name of the program in its foreground, the title that its
     -- program gave it, of OSC 0 or 2, and its folder, the one that its shell told of this machine, of OSC 7, or else
-    -- the system's, its home as `~`; each nil where Lokyr knows it not · Since 1.7.
-    pane_label: (pane: PaneId) -> ({ program: string?, title: string?, folder: string? }?, Error?),
+    -- the system's, its home as `~`; each nil where Lokyr knows it not · Since 1.7. Of a shell on another machine,
+    -- as over `ssh`, while a program other than a shell runs in the pane, the folder that it told, its whole path
+    -- there, and `host`, the machine's name, which is nil of this Mac's · not released yet.
+    pane_label: (pane: PaneId) -> ({ program: string?, title: string?, folder: string?, host: string? }?, Error?),
     -- The panes that have not their tab's keyboard, of a tab of more than one, faded toward their background by this
     -- share, from 0 to 1, their text, lines and cells' backgrounds, while the plugin runs; the most that the plugins ask.
     set_inactive_dim: (dim: number) -> (boolean, Error?),

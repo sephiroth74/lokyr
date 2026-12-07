@@ -1907,7 +1907,7 @@ impl<'a> Cx<'a> {
     /// a plugin that reads the processes (`process-read`).
     pub fn pane_label(&mut self, pane: PaneId) -> Result<crate::host::PaneLabel, Error> {
         match self.request(Request::PaneLabel(pane)) {
-            Response::PaneLabel(label) => Ok(label),
+            Response::PaneLabel(label) => Ok(*label),
             other => Err(failed(other)),
         }
     }

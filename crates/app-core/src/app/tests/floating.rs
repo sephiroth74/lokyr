@@ -1146,3 +1146,27 @@ fn a_floating_pane_s_plain_header_shows_its_kept_title_cleaned_and_bounded() {
     });
     assert_eq!(header(&app), "x".repeat(256));
 }
+
+#[test]
+fn a_floating_card_s_folder_names_the_machine_that_it_is_on() {
+    use lokyr_kernel::plugins::host::PaneLabel;
+    let card_folder = super::super::frame::card_folder;
+    let label = |folder: Option<&str>, host: Option<&str>| PaneLabel {
+        program: Some("ssh".to_owned()),
+        title: None,
+        folder: folder.map(str::to_owned),
+        host: host.map(str::to_owned),
+    };
+    // Of this Mac, its folder alone, shortened.
+    assert_eq!(
+        card_folder(&label(Some("~/projects/lokyr/src"), None)).as_deref(),
+        Some("~/…/src")
+    );
+    // Of another machine, after its name, of no character that moves the
+    // text around it.
+    assert_eq!(
+        card_folder(&label(Some("/srv/www/site"), Some("b\u{202E}ox"))).as_deref(),
+        Some("box: /…/site")
+    );
+    assert_eq!(card_folder(&label(None, Some("box"))), None);
+}

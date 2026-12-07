@@ -25,3 +25,7 @@ hints-alphabet-refused = The hints' alphabet `{ $alphabet }` isn't lowercase let
 
 # The notice of a pick that failed, of the hint's text and the error.
 hints-pick-failed = Couldn't use the hint `{ $hint }`: { $error }
+
+# The notice of a path that a click aims at in a pane whose shell is on
+# another machine, such as over ssh, of the path and the machine's name.
+path-elsewhere = `{ $path }` is on { $host }, not on this Mac: Lokyr opens the files of this Mac alone

@@ -1162,9 +1162,28 @@ pub struct PaneLabel {
     pub title: Option<String>,
     /// Its folder: the one that its shell told last, of OSC 7, of this
     /// machine, or else the one that the system tells that its program
-    /// works in; its home's part as `~`.
+    /// works in; its home's part as `~`. Of a shell on another machine, as
+    /// over `ssh`, the folder that it told, its whole path there.
     #[serde(default)]
     pub folder: Option<String>,
+    /// The other machine that its folder is on, by its name, as its shell
+    /// there told it, of OSC 7, while a program other than a shell runs
+    /// here, as `ssh`; none of this machine's.
+    #[serde(default)]
+    pub host: Option<String>,
+}
+
+impl PaneLabel {
+    /// Its folder as a card's header shows it, as [`short_folder`] gives
+    /// it, after the name of the other machine that it is on, as
+    /// `box: /…/src`; none of no folder.
+    pub fn shown_folder(&self) -> Option<String> {
+        let folder = short_folder(self.folder.as_deref()?);
+        Some(match &self.host {
+            Some(host) => format!("{host}: {folder}"),
+            None => folder,
+        })
+    }
 }
 
 /// `folder`, an absolute path, as a pane's label shows it: its part of
@@ -3343,6 +3362,19 @@ mod tests {
         assert_eq!(short_folder("/tmp"), "/tmp");
         assert_eq!(short_folder("/usr/local/bin"), "/…/bin");
         assert_eq!(short_folder("/"), "/");
+        // A label's, after the other machine that it is on.
+        let label = |folder: Option<&str>, host: Option<&str>| PaneLabel {
+            folder: folder.map(str::to_owned),
+            host: host.map(str::to_owned),
+            ..PaneLabel::default()
+        };
+        let shown = |folder, host| label(folder, host).shown_folder();
+        assert_eq!(shown(Some("~/src/rust"), None).as_deref(), Some("~/…/rust"));
+        assert_eq!(
+            shown(Some("/home/me/src"), Some("box")).as_deref(),
+            Some("box: /…/src")
+        );
+        assert_eq!(shown(None, Some("box")), None);
     }
 
     #[test]

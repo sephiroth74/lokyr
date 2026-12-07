@@ -1930,7 +1930,7 @@ pub enum Response {
     /// The folders that the sessions' switcher lists.
     SessionFolders(crate::host::SessionFolders),
     /// A pane's title of its parts.
-    PaneLabel(crate::host::PaneLabel),
+    PaneLabel(Box<crate::host::PaneLabel>),
     /// The plugins, built in and installed.
     Plugins(Vec<crate::host::PluginInfo>),
     /// The settings, of their sections and keys.

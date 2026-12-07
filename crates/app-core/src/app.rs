@@ -5482,7 +5482,7 @@ impl<B: Backend> App<B> {
         let program = self
             .windows
             .get(&window)
-            .filter(|state| state.page.is_none())
+            .filter(|state| state.page.is_none() && !state.remote)
             .map(|state| state.place.1.as_str())
             .filter(|program| !program.is_empty() && *program != name);
         match program {
@@ -5594,13 +5594,27 @@ impl<B: Backend> App<B> {
             return false;
         }
         // A directory that cannot be read, as a program's of another user,
-        // as `sudo`, keeps the one before.
+        // as `sudo`, keeps the one before; a place on another machine, as
+        // over `ssh`, names that machine's folder, and keeps this one's
+        // directory, which a new window starts in.
+        let program = pane.foreground_program().unwrap_or_default();
+        let remote = pane.told_host(&lokyr_pty::host_name(), &program);
         if let Some(directory) = pane.working_directory() {
-            state.place.0 = directory_name(&directory, std::env::home_dir().as_deref());
+            if remote.is_none() {
+                state.place.0 = directory_name(&directory, std::env::home_dir().as_deref());
+            }
             state.directory = Some(directory);
         }
-        state.place.1 = pane.foreground_program().unwrap_or_default();
-        let (id, place) = (pane.id(), place_label(&state.place.0, &state.place.1));
+        if let Some(remote) = &remote {
+            state.place.0 = remote.title();
+        }
+        state.remote = remote.is_some();
+        state.place.1 = program;
+        let place = match remote {
+            Some(_) => state.place.0.clone(),
+            None => place_label(&state.place.0, &state.place.1),
+        };
+        let id = pane.id();
         let running = runs_other_than_shell(&state.place.1);
         let alternate = pane.is_alternate_screen();
         let program = state.place.1.clone();
@@ -5628,6 +5642,7 @@ impl<B: Backend> App<B> {
         };
         let program = shown.foreground_program().unwrap_or_default();
         let alternate = shown.is_alternate_screen();
+        let remote = shown.told_host(&lokyr_pty::host_name(), &program);
         let directory = shown.working_directory();
         self.workspace
             .set_pane_running(pane, runs_other_than_shell(&program), alternate);
@@ -5641,6 +5656,10 @@ impl<B: Backend> App<B> {
             .tab(tab)
             .is_none_or(|tab| tab.split_active() != pane)
         {
+            return;
+        }
+        if let Some(remote) = remote {
+            self.workspace.set_tab_place(tab, Some(remote.title()));
             return;
         }
         let Some(directory) = directory else {

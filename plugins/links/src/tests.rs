@@ -342,6 +342,86 @@ fn a_local_path_is_a_path_or_a_file_url_s() {
     assert_eq!(local_path("~x"), None);
 }
 
+#[test]
+fn a_path_in_a_pane_of_another_machine_s_shell_opens_nothing_here_and_is_told() {
+    // `/etc/hosts` from the cell 4, `src/main.rs:3` from 15, the URL from
+    // 29, on the row 0.
+    let line = "see /etc/hosts src/main.rs:3 https://lokyr.dev/x";
+    let remote = || {
+        let mut host = screen(&[line]);
+        let pane = host.pane(PANE);
+        pane.program = Some("ssh".to_owned());
+        pane.host = Some("box".to_owned());
+        host
+    };
+    // Of this machine's shell, both paths open, a relative one from its
+    // folder.
+    let mut here = screen(&[line]);
+    assert!(applies(&mut here, 6, 0) && applies(&mut here, 18, 0));
+    for column in [6, 18] {
+        click(&mut here, column, 0).unwrap();
+    }
+    assert_eq!(
+        opened(&mut here),
+        ["/etc/hosts", "/work/lokyr/src/main.rs:3"]
+    );
+    // Of another machine's, neither opens, nor a window or a tab at its
+    // folder, and a click tells where it is; the URL opens.
+    for (column, path) in [(6, "`/etc/hosts`"), (18, "`src/main.rs`")] {
+        let mut host = remote();
+        assert!(!applies(&mut host, column, 0));
+        for command in [COPY, NEW_WINDOW, NEW_TAB] {
+            assert!(!host.applies(&mut Links::default(), command, &cell(column, 0)));
+        }
+        click(&mut host, column, 0).unwrap();
+        assert_eq!(opened(&mut host), Vec::<String>::new());
+        let told = &host.notices().last().expect("the click's notice").text;
+        assert!(told.contains(path) && told.contains("box"), "{told}");
+    }
+    let mut host = remote();
+    assert!(applies(&mut host, 35, 0));
+    click(&mut host, 35, 0).unwrap();
+    assert_eq!(opened(&mut host), ["https://lokyr.dev/x"]);
+    assert!(host.notices().is_empty());
+    // Command underlines the URL alone.
+    let mut links = Links::default();
+    host.events(&mut links, &[pointer(Some((6, 0)), true)])
+        .unwrap();
+    assert!(underlined(&host).is_empty());
+    host.events(&mut links, &[pointer(Some((35, 0)), true)])
+        .unwrap();
+    assert_eq!(underlined(&host), [((29, 0), (47, 0))]);
+    // An OSC 8 link of a file, the host's or of none, opens nothing either.
+    for target in ["file://box/etc/hosts", "file:///etc/hosts"] {
+        let mut host = remote();
+        let pane = host.pane(PANE);
+        for column in 4..14 {
+            pane.links.insert((column, 0), target.to_owned());
+        }
+        click(&mut host, 6, 0).unwrap();
+        assert_eq!(opened(&mut host), Vec::<String>::new());
+        assert!(!host.notices().is_empty());
+    }
+    // A hint of a path copies it, as one of a hash, whatever its action.
+    let open = Args::new();
+    let lines = ["see /etc/hosts ok"];
+    let mut host = screen(&lines);
+    host.pane(PANE).host = Some("box".to_owned());
+    host.pane(PANE).program = Some("ssh".to_owned());
+    assert_eq!(
+        picked(&mut host, open, 0, "a"),
+        [Request::SetClipboardText("/etc/hosts".to_owned())]
+    );
+    // And one of a `file:` URL, which names a file too.
+    let mut host = screen(&["see file:///etc/hosts ok"]);
+    host.pane(PANE).host = Some("box".to_owned());
+    host.pane(PANE).program = Some("ssh".to_owned());
+    assert_eq!(
+        picked(&mut host, Args::new(), 0, "a"),
+        [Request::SetClipboardText("file:///etc/hosts".to_owned())]
+    );
+}
+
 /// The pointer at the cell of `column` and `row`, or out of the pane, with
 /// Command held or not.
 fn pointer(at: Option<(u16, i64)>, command: bool) -> Event {

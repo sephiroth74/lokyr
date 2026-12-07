@@ -7111,6 +7111,125 @@ fn the_commands_that_meet_rows_are_the_one_over_the_first_and_those_below() {
 }
 
 #[test]
+fn a_nested_shell_s_command_whose_rows_left_keeps_the_running_one_before_it() {
+    let limited = || {
+        Term::with(
+            20,
+            3,
+            Options {
+                scrollback: Scrollback {
+                    limit: 0,
+                    ..Scrollback::default()
+                },
+                ..Options::default()
+            },
+        )
+    };
+    let ids = |commands: Vec<CommandMarks>| -> Vec<u64> {
+        commands.iter().map(|command| command.id).collect()
+    };
+    let mut term = limited();
+    // A local shell's `ssh`, which runs; the remote shell's commands, of
+    // marks of their own, the first ended, the second running, whose output
+    // takes every row of the `ssh`'s prompt and of the first away.
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    for at in 0..20_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    assert_eq!(ids(term.terminal.commands()), [1, 3]);
+    assert_eq!(
+        term.terminal.commands_meeting(i64::MIN, i64::MAX),
+        term.terminal.commands()
+    );
+    // The list's first row is the nested one's, the last of those there.
+    let oldest = term.terminal.row_number(0);
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, oldest + 1)), [3]);
+    assert_eq!(
+        term.terminal.command_at(oldest).map(|command| command.id),
+        Some(3)
+    );
+    assert_eq!(ids(term.terminal.commands_meeting(i64::MIN, oldest)), []);
+    // The remote shell's output past the first, of no command, takes its
+    // rows away; the second's prompt stays below the list's first row,
+    // which the `ssh` holds still.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    for at in 0..20_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    let oldest = term.terminal.row_number(0);
+    assert_eq!(ids(term.terminal.commands()), [1, 3]);
+    let seq = term.terminal.commands()[1].prompt.unwrap().1;
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, oldest + 1)), [1]);
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, seq + 1)), [1, 3]);
+    assert_eq!(ids(term.terminal.commands_meeting(seq, seq + 1)), [3]);
+    // And the `ssh` never told an end, as it runs.
+    assert_eq!(
+        command_events(&mut term),
+        [
+            Event::CommandStarted(1),
+            Event::CommandStarted(2),
+            Event::CommandEnded {
+                id: 2,
+                status: Some(0)
+            },
+            Event::CommandStarted(3),
+        ]
+    );
+    // The first's rows gone after the second's prompt, as its output takes
+    // them, and the rows between them in part.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    for at in 0..5_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    for _ in 0..20_000 {
+        if ids(term.terminal.commands()) != [1, 2, 3] {
+            break;
+        }
+        term.feed("x\r\n");
+    }
+    assert_eq!(ids(term.terminal.commands()), [1, 3]);
+    let oldest = term.terminal.row_number(0);
+    let seq = term.terminal.commands()[1].prompt.unwrap().1;
+    assert!(seq > oldest);
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, oldest + 1)), [1]);
+    // More of the remote shell's commands than the terminal keeps, whose
+    // rows left: they go, not the `ssh`, which tells no end.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    for _ in 0..MOST_COMMANDS + 5 {
+        term.feed(marked_command("true", &[], 0));
+    }
+    assert_eq!(ids(term.terminal.commands())[0], 1);
+    assert!(!command_events(&mut term).contains(&Event::CommandEnded {
+        id: 1,
+        status: None
+    }));
+    // An `ssh` from the host to another, both running, before the other's
+    // command whose rows left.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    for at in 0..20_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    assert_eq!(ids(term.terminal.commands()), [1, 2, 4]);
+    assert_eq!(
+        term.terminal.commands_meeting(i64::MIN, i64::MAX),
+        term.terminal.commands()
+    );
+}
+
+#[test]
 fn the_block_under_a_row_is_its_command_s_of_zsh_s_bash_s_and_fish_s_marks() {
     // Each shell's marks, as Lokyr's integrations and fish 4 print them:
     // zsh's prompt, then its output's mark of the line; bash's end before

@@ -94,6 +94,10 @@ pub struct FakePane {
     pub selected_cells: Option<Vec<crate::image::CellRow>>,
     /// The working directory of its program in the foreground.
     pub directory: Option<String>,
+    /// The other machine that a shell there told its folder of, as a read
+    /// of its label gives it, of `directory` its path there; none of this
+    /// machine's.
+    pub host: Option<String>,
     /// The name of its program in the foreground, as a read of its label
     /// gives it.
     pub program: Option<String>,
@@ -321,6 +325,7 @@ impl Default for FakePane {
             styles: BTreeMap::new(),
             selection: None,
             directory: None,
+            host: None,
             program: None,
             title: None,
             commands: Vec::new(),
@@ -4785,14 +4790,15 @@ impl Calling<'_> {
             Request::PaneLabel(pane) => {
                 let held = host.held(*pane)?;
                 let home = host.session_folders.home.as_deref();
-                Response::PaneLabel(host::PaneLabel {
+                Response::PaneLabel(Box::new(host::PaneLabel {
                     program: held.program.clone(),
                     title: held.title.clone().filter(|title| !title.is_empty()),
-                    folder: held
-                        .directory
-                        .as_deref()
-                        .map(|folder| host::folder_label(folder, home)),
-                })
+                    folder: held.directory.as_deref().map(|folder| match held.host {
+                        Some(_) => folder.to_owned(),
+                        None => host::folder_label(folder, home),
+                    }),
+                    host: held.host.clone(),
+                }))
             }
             Request::SelectionText(pane) => Response::Text(host.held(*pane)?.selection.clone()),
             Request::LineText { pane, row, reach } => {
