@@ -2495,7 +2495,8 @@ fn the_tailnet_s_hosts_take_tailnet_read_and_are_the_cache_s_of_a_look_on_ask_al
 
 #[test]
 fn the_ssh_config_s_hosts_take_fs_read_of_the_ssh_folder_and_are_its_host_lines() {
-    let folder = std::env::temp_dir().join(format!("lokyr-ssh-hosts-{}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("lokyr-plugins-ssh-hosts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("config"), "Host pi *.lan\nHost build\n").unwrap();
