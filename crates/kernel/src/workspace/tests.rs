@@ -3970,6 +3970,7 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     // A command that the user runs before leaving ends the typing, which
     // holds nothing from here on.
     workspace.commanded();
+    workspace.turn_ended();
     assert!(workspace.set_window_focused(window, false));
     assert_eq!(workspace.left_window(), Some(window));
     let long_after = typed + POPUP_PAUSE * 100;
@@ -3995,14 +3996,37 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert_eq!(active(&workspace), a);
     assert!(workspace.keyboard_held(window, long_after));
     // A command that the user runs while away, as of a global key, is the
-    // user's ask: what comes of it takes the keyboard; what waited waits
-    // on. The next time that the user leaves, it holds again.
+    // user's ask: what comes of it in its turn takes the keyboard; what
+    // waited waits on. A turn later, what comes waits again: the user is
+    // away still.
     workspace.commanded();
     assert!(!workspace.keyboard_held(window, long_after));
+    let asked = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(!workspace.waits_for_keyboard(asked));
     assert_eq!(workspace.popups_ready(long_after), []);
+    workspace.turn_ended();
+    assert!(workspace.keyboard_held(window, long_after));
+    let later = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(later));
+    assert!(workspace.close_pane(asked));
+    assert!(workspace.close_pane(later));
+    assert!(workspace.focus_pane(a));
+    // The calls of the command's chain keep its ask, as
+    // [`Workspace::set_asked`] gives it them.
+    assert!(!workspace.set_asked(true));
+    assert!(!workspace.keyboard_held(window, long_after));
+    assert!(workspace.set_asked(false));
+    assert!(workspace.keyboard_held(window, long_after));
+    // Back, the user's command takes what waited; the next time that the
+    // user leaves, it holds again.
     assert!(workspace.set_window_focused(window, true));
     workspace.commanded();
     assert_eq!(workspace.popups_ready(long_after), [popup, away]);
+    workspace.turn_ended();
     workspace.wait_for_keyboard(popup);
     workspace.wait_for_keyboard(away);
     assert!(workspace.set_window_focused(window, false));
@@ -4032,6 +4056,7 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert_eq!(workspace.popups_ready(Instant::now()), []);
     workspace.commanded();
     assert_eq!(workspace.popups_ready(Instant::now()), [popup]);
+    workspace.turn_ended();
     // A window whose pane waits for the keyboard, as a plugin opened it,
     // takes the focus and leaves it: the user left the other one.
     assert!(workspace.set_window_focused(window, false));
@@ -4042,9 +4067,70 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert_eq!(workspace.left_window(), None);
     assert!(workspace.set_window_focused(opened, false));
     assert_eq!(workspace.left_window(), Some(window));
-    // The window that the user left closes: none is left.
+    // The window that the user left closes, as a third party may close
+    // it: the user is away still, what waits waiting on, of no look, the
+    // window that is open holding the keyboard for the user.
     assert!(workspace.close_window(window));
+    assert_eq!(workspace.left_window(), Some(opened));
+    let later = Instant::now() + POPUP_PAUSE * 100;
+    assert_eq!(workspace.popups_due(later), None);
+    assert_eq!(workspace.popups_ready(later), []);
+    assert!(workspace.waits_for_keyboard(waiting));
+    let opened_tab = workspace.window(opened).unwrap().active_tab();
+    let popup = workspace
+        .open_plugin_popup(opened_tab, pane("sleep 30"), frame, later)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(popup));
+    assert!(workspace.keyboard_held(opened, later));
+}
+
+#[test]
+fn the_window_left_closed_leaves_the_one_that_had_the_focus_before_it() {
+    let mut workspace = Workspace::new();
+    // A window that never had the focus, opened first.
+    let behind = workspace.open_window(pane("sleep 30"));
+    assert!(workspace.set_window_focused(behind, false));
+    let first = workspace.open_window(pane("sleep 30"));
+    let second = workspace.open_window(pane("sleep 30"));
+    // The user goes from one to the other, many times: each kept once.
+    for _ in 0..10 {
+        assert!(workspace.set_window_focused(second, false));
+        assert!(workspace.set_window_focused(first, true));
+        assert!(workspace.set_window_focused(first, false));
+        assert!(workspace.set_window_focused(second, true));
+    }
+    assert_eq!(workspace.fronted, [first, second]);
+    assert!(workspace.set_window_focused(second, false));
+    assert_eq!(workspace.left_window(), Some(second));
+    // A third party closes the window that the user left: the user is
+    // away still, from the one that they had before it, whose keyboard
+    // stays where they left it.
+    assert!(workspace.close_window(second));
+    assert_eq!(workspace.left_window(), Some(first));
+    let later = Instant::now() + POPUP_PAUSE * 100;
+    assert!(workspace.keyboard_held(first, later));
+    // Back, of the focus of any of them.
+    assert!(workspace.set_window_focused(first, true));
     assert_eq!(workspace.left_window(), None);
+    assert!(!workspace.keyboard_held(first, later));
+}
+
+#[test]
+fn nothing_looks_again_while_no_window_ever_had_the_focus() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    // The app starts behind another: its window, told to have no focus,
+    // is none that the user left, whose pane waits for the keyboard all
+    // the same, of no look until a window has the focus.
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), None);
+    workspace.begin_waiting_for_keyboard(a);
+    let now = Instant::now();
+    assert_eq!(workspace.popups_due(now), None);
+    assert!(workspace.set_window_focused(window, true));
+    assert!(workspace.popups_due(now).is_some());
 }
 
 #[test]

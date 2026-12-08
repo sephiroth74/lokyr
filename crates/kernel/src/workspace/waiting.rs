@@ -39,17 +39,17 @@ pub struct WaitingSession {
 impl Workspace {
     /// Whether the keyboard of `tab` takes the user's keys at `now`: its
     /// pane hides its input, or the user is typing, as [`Workspace::typing`]
-    /// tells; or the user is away, as [`Workspace::left_window`] tells,
-    /// every keyboard staying where the user left it, whose next keys
-    /// there may come unseen, until a command that the user runs from
-    /// where they are.
+    /// tells; or the user is away, as [`Workspace::away`] tells, every
+    /// keyboard staying where the user left it, whose next keys there may
+    /// come unseen, but for what a command that the user runs from where
+    /// they are asks.
     pub(super) fn keyboard_busy(&self, tab: TabId, now: Instant) -> bool {
         let hides = self
             .tabs
             .get(&tab)
             .and_then(|tab| self.panes.get(&tab.active))
             .is_some_and(Pane::hides_input);
-        let away = self.left_window().is_some() && !self.asked_away;
+        let away = self.away() && !self.asked;
         hides || away || self.typing(now).is_some()
     }
 
@@ -166,14 +166,15 @@ impl Workspace {
     /// When what waits for the keyboard looks again, as of `now`: at the
     /// pause after the user's last key, or after the user came back, or,
     /// as the input hides, a while after `now`, each look in vain later
-    /// than the last; none while nothing waits, nor while the user is away,
+    /// than the last; none while nothing waits, nor while no terminals'
+    /// window has the focus, the user away or the app started behind,
     /// which the next window to take the focus ends.
     pub fn popups_due(&self, now: Instant) -> Option<Instant> {
         if self.waiting_keyboard.is_empty() && self.waiting_session.is_none() && !self.waiting_view
         {
             return None;
         }
-        if self.left_window().is_some() {
+        if !self.terminal_focused() {
             return None;
         }
         let look = POPUP_LOOK
@@ -188,7 +189,7 @@ impl Workspace {
     /// or the user is away, of no terminals' window with the focus, or
     /// just back.
     fn user_busy(&self, tab: Option<TabId>, now: Instant) -> bool {
-        if self.left_window().is_some() || self.returning(now).is_some() {
+        if self.away() || self.returning(now).is_some() {
             return true;
         }
         let focused = self

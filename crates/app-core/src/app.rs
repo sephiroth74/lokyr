@@ -4247,6 +4247,11 @@ impl<B: Backend> App<B> {
                             ..chain
                         };
                         self.chains.1.push(chain.id);
+                        // A command of the user's ask, whenever its call
+                        // ended, asks for what it runs too.
+                        let was = self
+                            .workspace
+                            .set_asked(chain.asked || self.workspace.asked());
                         // A plugin other than Lokyr's own moves not the
                         // keyboard that the user types into by a command
                         // either.
@@ -4256,6 +4261,7 @@ impl<B: Backend> App<B> {
                         self.run_deep(platform, &invocation.command, invocation.args, deeper);
                         self.asked_by = asked;
                         self.held_run = holding;
+                        self.workspace.set_asked(was);
                         if let Some(held) = held {
                             self.give_keyboard_back(platform, held);
                         }
@@ -5037,8 +5043,16 @@ impl<B: Backend> App<B> {
     /// then the plugins' events delivered, a batch to each plugin of those
     /// that it subscribed to, whose calls' requests the app then takes, and
     /// whose writes' changes of the workspace the windows follow. A turn
-    /// without events costs nothing.
+    /// without events costs nothing. A command that the user ran in it
+    /// asks for nothing more after it, but in its chain's calls, which
+    /// keep the ask.
     fn end_turn(&mut self, platform: &mut dyn Platform) {
+        self.settle_turn(platform);
+        self.workspace.turn_ended();
+    }
+
+    /// Ends a turn as [`App::end_turn`] does, but for the user's ask.
+    fn settle_turn(&mut self, platform: &mut dyn Platform) {
         self.events(platform);
         // The install's item, of a look that found a pane's ssh session, or
         // its end, as no frame may come of it.
