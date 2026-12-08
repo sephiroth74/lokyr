@@ -156,15 +156,22 @@ impl<B: Backend> App<B> {
                     }
                 }
                 // A read-only pane takes none, a key that goes down ringing
-                // its bell.
+                // its bell, of what its program would have taken: neither a
+                // modifier alone nor a key with Command held that no
+                // binding took, which a writable pane's program takes not
+                // either, but of a program that asked for every key.
                 if let Some(taker) = self
                     .windows
                     .get(&window)
                     .and_then(|state| self.workspace.focused(state.window))
                     .filter(|pane| pane.read_only())
-                    .map(Pane::id)
                 {
-                    if pressed {
+                    let sends = keys.iter().any(|key| {
+                        keys::terminal_key(key)
+                            .is_some_and(|event| taker.sends_key(&event, options))
+                    });
+                    let taker = taker.id();
+                    if pressed && sends {
                         self.refuses_input(platform, taker);
                     }
                     return;

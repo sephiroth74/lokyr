@@ -964,6 +964,16 @@ impl Pane {
         }
     }
 
+    /// Whether [`Pane::key`] would send something of `event` to the
+    /// program, as its modes and keyboard flags have it now, whether the
+    /// pane is read-only or not, sending nothing: a modifier alone sends
+    /// nothing but to a program that asked for every key.
+    pub fn sends_key(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.sends_key(event, options))
+    }
+
     /// Its session, to which input goes, of a pane that is not read-only.
     fn writable(&self) -> Option<&Session> {
         self.session.as_ref().filter(|_| !self.read_only)

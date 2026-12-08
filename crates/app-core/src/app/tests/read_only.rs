@@ -1,6 +1,7 @@
 //! A read-only pane: Read-Only of its context menu and of Shell › Pane,
 //! ticked while it is; the keys, a paste and the input method's text that
-//! it refuses, of a bell once a second at most; the mouse that selects in
+//! it refuses, of a bell once a second at most, but of a modifier alone,
+//! which its program would not have taken; the mouse that selects in
 //! it, its program taking none; and what accessibility calls it.
 
 use std::time::{Duration, Instant};
@@ -78,9 +79,34 @@ fn a_read_only_pane_takes_no_key_paste_nor_composition_and_rings_once_a_second()
     };
     fake.send(&mut app, window, typed(KeyCode::KeyK, "k", false));
     assert!(flashed(&app));
-    // ⌘V too, which pastes nothing.
+    // A modifier alone, which a program that did not ask for every key
+    // takes not, rings none, as Command goes down for Command-T's new tab.
     quiet(&mut app);
     app.refused_at = None;
+    let option = Modifiers {
+        left_alt: true,
+        ..Modifiers::NONE
+    };
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::NONE
+    };
+    for (code, mods) in [
+        (KeyCode::SuperLeft, CMD),
+        (KeyCode::AltLeft, option),
+        (KeyCode::ControlLeft, CTRL),
+        (KeyCode::ShiftLeft, shift),
+    ] {
+        fake.send(&mut app, window, key_event(code, "", mods, true));
+        fake.send(
+            &mut app,
+            window,
+            key_event(code, "", Modifiers::NONE, false),
+        );
+    }
+    assert!(!flashed(&app));
+    assert!(app.refused_at.is_none());
+    // ⌘V does, which pastes nothing.
     fake.set_clipboard_text("pasted");
     fake.send(&mut app, window, command_key(KeyCode::KeyV, "v"));
     assert!(flashed(&app));
