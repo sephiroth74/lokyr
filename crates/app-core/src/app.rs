@@ -534,10 +534,12 @@ fn variant<'a>(variants: &[String], wanted: &'a str) -> &'a str {
 }
 
 /// The window in front and its pane with the keyboard, which a plugin's
-/// command found the user typing into, and the windows that showed then.
+/// command found the user typing into, the window that had the focus then,
+/// the settings' window too, and the windows that showed then.
 struct HeldKeyboard {
     front: WindowId,
     pane: PaneId,
+    focus: WindowId,
     windows: BTreeSet<WindowId>,
 }
 
@@ -4874,6 +4876,7 @@ impl<B: Backend> App<B> {
             .then(|| HeldKeyboard {
                 front,
                 pane,
+                focus: self.focus_holder(platform).unwrap_or(front),
                 windows: self.windows.keys().copied().collect(),
             })
     }
@@ -4881,7 +4884,7 @@ impl<B: Backend> App<B> {
     /// Gives the keyboard of the window in front back to the user's pane,
     /// as [`App::held_keyboard`] found it, if a plugin's command moved it,
     /// the pane that it moved it to waiting for the pause; the windows that
-    /// the command opened leave the focus to it.
+    /// the command opened leave the focus to the window that had it.
     fn give_keyboard_back(&mut self, platform: &mut dyn Platform, held: HeldKeyboard) {
         let shown = self.windows.get(&held.front).map(|state| state.window);
         if let Some(shown) = shown
@@ -4890,7 +4893,7 @@ impl<B: Backend> App<B> {
             self.keyboard_moved(platform, held.front);
             self.show_title(platform, held.front);
         }
-        self.leave_focus(platform, Some((held.front, held.windows)));
+        self.leave_focus(platform, Some((held.focus, held.windows)));
     }
 
     /// The terminals' window that the user left, while none of them has
@@ -4906,16 +4909,28 @@ impl<B: Backend> App<B> {
         left.or_else(|| platform.focused_window())
     }
 
-    /// The window in front, or the one that the user left, and the windows
-    /// that show, before a window that leaves the focus to it opens, as
-    /// `held` says; none otherwise.
+    /// The window with the focus, as [`App::focus_holder`] finds it, and
+    /// the windows that show, before a window that leaves the focus to it
+    /// opens, as `held` says; none otherwise. The focus goes back to the
+    /// window that had it alone: the terminals' window left behind the
+    /// settings' takes none of the keys typed into them.
     fn holding(
         &self,
         platform: &dyn Platform,
         held: bool,
     ) -> Option<(WindowId, BTreeSet<WindowId>)> {
-        let front = self.user_window(platform).filter(|_| held)?;
+        let front = self.focus_holder(platform).filter(|_| held)?;
         Some((front, self.windows.keys().copied().collect()))
+    }
+
+    /// The window with the focus, the settings' window too, or of none the
+    /// terminals' window that the user left: the one that a window that a
+    /// plugin opens or shows as the user types leaves the focus to.
+    fn focus_holder(&self, platform: &dyn Platform) -> Option<WindowId> {
+        platform
+            .focused_window()
+            .filter(|window| self.windows.contains_key(window))
+            .or_else(|| self.user_window(platform))
     }
 
     /// Gives the focus back to the window in front, of `holding`, if
@@ -4940,7 +4955,7 @@ impl<B: Backend> App<B> {
         self.leave_focus_of(platform, front, opened);
     }
 
-    /// Gives the focus back to `front`, the user's window, from `shown`,
+    /// Gives the focus back to `front`, the window that had it, from `shown`,
     /// the windows that a plugin opened or showed while the user typed,
     /// each of whose pane with the keyboard waits for the pause; nothing of
     /// none shown, nor of a `front` that closed. While no window of the

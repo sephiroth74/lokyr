@@ -84,7 +84,7 @@ fn settings_window(app: &App) -> Option<WindowId> {
 
 /// Runs `command`, which opens the settings, and their window, drawn, of
 /// the keyboard's focus.
-fn open(fake: &mut Fake, app: &mut App, command: &str) -> WindowId {
+pub(super) fn open(fake: &mut Fake, app: &mut App, command: &str) -> WindowId {
     fake.send_app(app, AppEvent::Command(command.to_owned()));
     let own = settings_window(app).expect("the settings' window");
     let state = app.windows.get_mut(&own).unwrap();

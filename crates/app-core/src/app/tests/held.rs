@@ -793,3 +793,62 @@ fn a_quick_window_shows_in_front_at_once_of_lokyr_s_own_and_of_the_user_s_ask() 
     assert_eq!(fake.focus_requests().len(), asked_before);
     assert!(!app.workspace.waits_for_keyboard(pane));
 }
+
+/// Types `z` into the window that the app asked the system to bring in
+/// front last, as the system gives it the keys, then `y` into `window`:
+/// whether `z` reached `window`'s pane, which shows `y` once it read both.
+fn keys_reach(fake: &mut Fake, app: &mut App, window: WindowId) -> bool {
+    let front = *fake.focus_requests().last().unwrap();
+    fake.send(app, front, typed(KeyCode::KeyZ, "z", false));
+    fake.send(app, window, typed(KeyCode::KeyY, "y", false));
+    run_until(fake, app, |_, app| shows(app, window, "y"));
+    shows(app, window, "z")
+}
+
+#[test]
+fn a_third_party_s_window_held_behind_the_settings_leaves_them_the_focus_and_the_keys() {
+    for command in ["mover.window", "mover.run-window"] {
+        let (mut fake, mut app, window) = with_mover();
+        // The settings in front: the terminals' window left behind them.
+        fake.send(&mut app, window, WindowEvent::Focused(false));
+        let own = super::settings_tab::open(&mut fake, &mut app, SETTINGS_TAB);
+        let asked = fake.focus_requests().len();
+        // A third party's window opens of no ask of the user's: its pane
+        // waits, the focus back on the settings' window alone.
+        app.run(&mut fake, command, Args::new());
+        let opened = fake
+            .windows()
+            .find(|&shown| shown != window && shown != own)
+            .expect(command);
+        assert!(
+            app.workspace
+                .waits_for_keyboard(app.focused(opened).unwrap()),
+            "{command}"
+        );
+        assert_eq!(fake.focus_requests().last(), Some(&own), "{command}");
+        assert!(
+            !fake.focus_requests()[asked..].contains(&window),
+            "{command}"
+        );
+        // What the user types next goes to no pane.
+        assert!(!keys_reach(&mut fake, &mut app, window), "{command}");
+    }
+    // A third party's quick window, opened and shown again.
+    let (mut fake, mut app, window, _) = with_taker(true, reader(""));
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    let own = super::settings_tab::open(&mut fake, &mut app, SETTINGS_TAB);
+    let asked = fake.focus_requests().len();
+    app.run(&mut fake, "taker.quick", Args::new());
+    let quick = fake
+        .windows()
+        .find(|&shown| shown != window && shown != own)
+        .unwrap();
+    assert_eq!(fake.focus_requests().last(), Some(&own));
+    app.run(&mut fake, "taker.hide", Args::new());
+    assert!(!shown(&fake, quick));
+    app.run(&mut fake, "taker.quick", Args::new());
+    assert!(shown(&fake, quick));
+    assert_eq!(fake.focus_requests().last(), Some(&own));
+    assert!(!fake.focus_requests()[asked..].contains(&window));
+    assert!(!keys_reach(&mut fake, &mut app, window));
+}
