@@ -324,9 +324,10 @@ impl<B: Backend> App<B> {
 
     /// Tells how far each send went, of its notice, as its hundredths
     /// change, then its end: a send whose notice was closed tells its end
-    /// alone. Looks again after [`PACE`] while one runs.
+    /// alone. Looks again after [`PACE`] while one runs; the windows draw
+    /// only as a notice changes.
     fn tell_sends(&mut self, platform: &mut dyn Platform) {
-        let mut told = Vec::new();
+        let mut changed = Vec::new();
         for send in self.taildrop.sends.iter_mut().filter(|send| !send.ended) {
             let sent = send.sending.sent();
             let percent = sent.percent();
@@ -336,7 +337,7 @@ impl<B: Backend> App<B> {
             }
             send.told = Some(percent);
             send.ended = sent.end.is_some();
-            told.push((
+            changed.push((
                 send.key.clone(),
                 send.host.clone(),
                 send.files.clone(),
@@ -344,7 +345,8 @@ impl<B: Backend> App<B> {
                 sent,
             ));
         }
-        for (key, host, (count, name), receives, sent) in told {
+        let told = !changed.is_empty();
+        for (key, host, (count, name), receives, sent) in changed {
             let files = self.texts.text_with(
                 "taildrop-files",
                 &[
@@ -437,7 +439,9 @@ impl<B: Backend> App<B> {
         if self.taildrop.sends.iter().any(|send| !send.ended) && self.taildrop.timer.is_none() {
             self.taildrop.timer = Some(platform.start_timer(Instant::now() + PACE));
         }
-        self.request_frames(platform);
+        if told {
+            self.request_frames(platform);
+        }
     }
 
     /// The action `id` of Lokyr's own notice: a send stopped, or its files

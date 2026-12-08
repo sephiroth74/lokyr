@@ -1062,29 +1062,50 @@ fn own_notice(app: &App) -> Option<(String, Option<String>)> {
     }
 }
 
-/// Clicks the action's button of the notice's card, which its card shows
-/// of its title.
-fn click_action(fake: &mut Fake, app: &mut App, window: WindowId) {
-    use lokyr_kernel::plugins::view::{Key, Kind, UiEventKind};
+/// The key of the action's button of the notice's card, once drawn, which
+/// its card shows of its title.
+fn action_key(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+) -> lokyr_kernel::plugins::view::Key {
+    use lokyr_kernel::plugins::view::{Key, Kind};
     frames_until_drawn(fake, app, window);
+    let id = match app.diagnostics.shown() {
+        Some(lokyr_kernel::diagnostics::Notice::Own(own)) => {
+            own.action.as_ref().expect("an action").id.clone()
+        }
+        shown => panic!("{shown:?}"),
+    };
+    let key = Key::from(format!("action:{id}").as_str());
     let view = app.windows[&window]
         .chrome
         .iter()
         .find(|view| view.view == super::super::notice_card::notice_view())
         .expect("a card");
     let tree = &view.surface.tree;
-    let button = tree
-        .by_key(&Key::from("action"))
-        .expect("an action's button");
+    let button = tree.by_key(&key).expect("an action's button");
     let titled = matches!(tree.kind(button), Some(Kind::Button(button)) if Some(&button.label)
         == own_notice(app).and_then(|(_, action)| action).as_ref());
     assert!(titled, "{:?}", tree.kind(button));
+    key
+}
+
+/// Clicks the button of `key` of the notice's card.
+fn click_key(fake: &mut Fake, app: &mut App, key: lokyr_kernel::plugins::view::Key) {
     let click = lokyr_kernel::plugins::ui::UiEvent {
         view: super::super::notice_card::notice_view(),
-        key: Key::from("action"),
-        kind: UiEventKind::Click,
+        key,
+        kind: lokyr_kernel::plugins::view::UiEventKind::Click,
     };
     app.notice_event(fake, &click);
+}
+
+/// Clicks the action's button of the notice's card, which its card shows
+/// of its title.
+fn click_action(fake: &mut Fake, app: &mut App, window: WindowId) {
+    let key = action_key(fake, app, window);
+    click_key(fake, app, key);
 }
 
 /// The script of Tailscale's command line that keeps each call's
@@ -1300,6 +1321,80 @@ fn a_send_tells_how_far_it_went_and_stops_or_fails_of_its_reason() {
             "Couldn't send b c.txt to box: can't send to 100.64.0.2: no such peer".to_owned(),
             None
         ))
+    );
+    std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
+fn a_tick_of_no_change_draws_nothing_and_a_stop_clicked_once_the_send_ended_does_nothing() {
+    // A command line that takes its input once `go` is there: the file's
+    // bytes wait in its input, the send's hundredths still.
+    let waits = r#"echo "$*" >> calls; while [ ! -e go ]; do sleep 0.02; done; cat > got"#;
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-ticks", true, tailnet_of_box(true), waits);
+    drop_files(
+        &mut fake,
+        &mut app,
+        window,
+        &files[..1],
+        Point { x: 10.0, y: 10.0 },
+    );
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    let sending = app.taildrop.sends.last().unwrap().sending.clone();
+    let start = Instant::now();
+    while sending.sent().bytes < 6 {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            sending.sent()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let tick = |fake: &mut Fake, app: &mut App| {
+        let timer = app.taildrop.timer.expect("a pace while it runs");
+        fake.send_app(app, AppEvent::Timer(timer));
+    };
+    // Its hundredths told, then a tick of the same: no window draws.
+    tick(&mut fake, &mut app);
+    let stop = action_key(&mut fake, &mut app, window);
+    assert_eq!(
+        own_notice(&app).and_then(|(_, action)| action).as_deref(),
+        Some("Stop")
+    );
+    tick(&mut fake, &mut app);
+    assert!(!fake.window(window).unwrap().frame_requested);
+    // The send ends: its tick tells Receive Here, which draws.
+    std::fs::write(session.folder.join("go"), "").unwrap();
+    while sending.sent().end.is_none() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            sending.sent()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    tick(&mut fake, &mut app);
+    assert!(fake.window(window).unwrap().frame_requested);
+    assert_eq!(
+        own_notice(&app).and_then(|(_, action)| action).as_deref(),
+        Some("Receive Here")
+    );
+    // A click on Stop, as the card showed it before it drew Receive Here,
+    // does nothing: the notice stays, nothing typed.
+    click_key(&mut fake, &mut app, stop);
+    assert_eq!(
+        own_notice(&app).and_then(|(_, action)| action).as_deref(),
+        Some("Receive Here")
+    );
+    // Receive Here's own button types its line.
+    click_action(&mut fake, &mut app, window);
+    assert_eq!(own_notice(&app), None);
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "box$ tailscale file get --conflict=rename .")
+    });
+    assert_eq!(
+        std::fs::read(session.folder.join("got")).unwrap(),
+        b"hello\n"
     );
     std::fs::write(session.over(), "").unwrap();
 }
