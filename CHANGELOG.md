@@ -36,6 +36,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A floating pane's close button lights up under the pointer: it showed its hover only while something else followed the pointer's moves there, such as a program in the pane that takes the mouse, or the Command key held.
 - A new floating pane or a popup no longer turns the window black for a frame as it opens, with a theme whose background is not black.
 - ⌘-click on a path in a pane whose `ssh` session runs on a host that holds Lokyr's shell integration no longer opens a file of the same path on your Mac: a notice names the host where the file is. Open Link, Copy Link Address, New Window at Folder and New Tab at Folder leave such a path out, and its hint copies it.
+- In bash 5.2 and older with bash-preexec, which atuin uses, the first command that you run in a new pane reaches its hooks, so that atuin keeps it in its history: it was missed.
 - Blocks keep the block of a running `ssh` session once a long output of the remote shell's own commands pushes the session's first rows out of the scrollback: the rows of its output selected no block, and a plugin that read the pane's commands missed it. At the remote shell's next prompt after such an output, the session no longer ends as if `ssh` had quit, with a notification of a long command's end while the window was in the background.
 
 ## [1.7.1] - 2026-12-04

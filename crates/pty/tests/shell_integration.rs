@@ -836,9 +836,358 @@ fn bash_on_a_host_marks_its_commands_once_of_its_rc_s_line() {
     let home = host_home("bash-host", ".bashrc", "PS1='host> '\n", 2);
     let mut shell = on_host(&bash, &home, "xterm-256color");
     marks_once_on_a_host(&mut shell, "host> ", &home);
-    shell.run("echo \"commands=${PROMPT_COMMAND//$'\\n'/,}\"; type -t ssh || echo no-ssh");
-    shell.until("commands=_lokyr_prompt_start,,_lokyr_prompt_end");
+    // Of bash 5.1, an array whose first entry holds the user's commands.
+    shell.run(
+        "echo \"commands=$(printf '%s|' \"${PROMPT_COMMAND[@]//$'\\n'/,}\")\"; \
+         type -t ssh || echo no-ssh",
+    );
+    shell.until(if runs_arrays(&bash) {
+        "commands=_lokyr_prompt_start,|_lokyr_prompt_end|"
+    } else {
+        "commands=_lokyr_prompt_start,,_lokyr_prompt_end|"
+    });
     shell.until("no-ssh");
+}
+
+/// The bashes of this machine, of 4 or later and macOS's own 3.2, which
+/// a Mac that is a host has.
+fn host_bashes() -> Vec<PathBuf> {
+    let mut bashes: Vec<PathBuf> = modern_bash().into_iter().collect();
+    if cfg!(target_os = "macos") && Path::new("/bin/bash").is_file() {
+        bashes.push(PathBuf::from("/bin/bash"));
+    }
+    bashes
+}
+
+/// Whether the bash at `path` runs each entry of an array of the prompt's
+/// commands, of 5.1 or later.
+fn runs_arrays(path: &Path) -> bool {
+    let output = std::process::Command::new(path)
+        .args([
+            "-c",
+            "((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)))",
+        ])
+        .status()
+        .unwrap();
+    output.success()
+}
+
+/// bash-preexec, of its 0.7's ways: its install at the first prompt; its
+/// first and last commands of the prompt's, which it puts back at the
+/// edges as each prompt comes, the last telling its DEBUG trap that the
+/// next command is the user's, unless a function runs it, and which a
+/// command of the prompt's that runs first uses up. The trap counts the
+/// user's commands that it saw.
+const PREEXEC: &str = r#"__bp_first='__bp_precmd_invoke_cmd "$_"'
+__bp_arrays() { ((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1))); }
+__bp_take() {
+    local i
+    if __bp_arrays; then
+        for i in "${!PROMPT_COMMAND[@]}"; do
+            PROMPT_COMMAND[i]="${PROMPT_COMMAND[i]//"$1"/}"
+            [ -n "${PROMPT_COMMAND[i]}" ] || unset -v 'PROMPT_COMMAND[i]'
+        done
+    else
+        PROMPT_COMMAND="${PROMPT_COMMAND//"$1"/}"
+    fi
+}
+__bp_wrap() {
+    local text
+    if __bp_arrays; then
+        local IFS=$'\n'
+        text="${PROMPT_COMMAND[*]-}"
+        IFS=$' \t\n'
+    else
+        text="${PROMPT_COMMAND-}"
+    fi
+    if [[ "$text" == "$__bp_first"$'\n'* && "$text" == *$'\n'__bp_interactive_mode ]]; then
+        return 0
+    fi
+    __bp_take "$__bp_first"
+    __bp_take __bp_interactive_mode
+    PROMPT_COMMAND="$__bp_first"$'\n'"${PROMPT_COMMAND-}"
+    if __bp_arrays; then
+        PROMPT_COMMAND+=(__bp_interactive_mode)
+    else
+        PROMPT_COMMAND+=$'\n'__bp_interactive_mode
+    fi
+}
+__bp_precmd_invoke_cmd() {
+    local ret=$?
+    __bp_wrap
+    return $ret
+}
+__bp_interactive_mode() {
+    if [[ "${1-}" != force ]] && ((${#FUNCNAME[*]} > 1)); then
+        return 0
+    fi
+    BP_MODE=on
+}
+__bp_debug() {
+    if [ "${BP_MODE-}" = on ]; then
+        BP_MODE=
+        case "$BASH_COMMAND" in
+            _lokyr* | __bp*) ;;
+            *) BP_SEEN=$((${BP_SEEN-0} + 1)) ;;
+        esac
+    fi
+    : "$1"
+}
+__bp_install() {
+    __bp_take __bp_install
+    __bp_wrap
+    trap '__bp_debug "$_"' DEBUG
+    __bp_interactive_mode force
+}
+if __bp_arrays; then
+    PROMPT_COMMAND+=(__bp_install)
+else
+    PROMPT_COMMAND="${PROMPT_COMMAND-}"$'\n'__bp_install
+fi
+"#;
+
+/// What the integration's `_lokyr_edges` makes of each of `texts` in
+/// `bash`, of `script`, which sets the prompt's commands of each and
+/// prints them; the texts in short, as `words` names them.
+fn edges_made(bash: &Path, script: &str, texts: &[&str]) -> Vec<String> {
+    let integration = lokyr_pty::host_integration::bash();
+    let home = home("bash-edges", &[("lokyr.bash", integration.as_str())]);
+    let output = std::process::Command::new(bash)
+        .args(["--norc", "--noprofile", "-i", "-c", script, "bash"])
+        .args(texts.iter().map(|text| words(text)))
+        .env("HOME", &home)
+        .env("TERM", "xterm-256color")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("edges="))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The prompt's commands in short: the integration's first and last,
+/// its copy that does nothing, and bash-preexec's first and last.
+fn words(text: &str) -> String {
+    text.replace('S', "_lokyr_prompt_start")
+        .replace('E', "_lokyr_prompt_end")
+        .replace('I', "_lokyr_inert")
+        .replace('M', "__bp_interactive_mode")
+        .replace('F', "__bp_precmd_invoke_cmd \"$_\"")
+}
+
+#[test]
+fn bash_s_prompt_commands_go_back_to_their_edges() {
+    // Of a bash before 5.1, the prompt's commands are one text, of lines
+    // apart (`|` here): each text, then what the integration made of it.
+    let texts = [
+        ("", "S||E"),
+        ("S|history -a|E", "S|history -a|E"),
+        ("history -a", "S|history -a|E"),
+        ("tool;S|ua|E", "S|tool;I|ua|E"),
+        ("S|ua|E|tool", "S|ua|I|tool|E"),
+        ("S|ua;E|E", "S|ua;I|E"),
+        // bash-preexec's first and last commands, outside the prompt's.
+        ("F|S|ua|E|M", "F|S|ua|E|M"),
+        ("F|S||E|M", "F|S||E|M"),
+        ("F|tool;S|ua|E|M", "F|S|tool;I|ua|E|M"),
+        ("S|ua|E|M|tool", "S|ua|I|M|tool|E"),
+        ("ua|F|S|E", "S|ua|F|I|E"),
+        ("M", "S|M|E"),
+    ];
+    let script = r#". "$HOME/lokyr.bash"
+_lokyr_arrays=0
+for text in "$@"; do
+    PROMPT_COMMAND="${text//|/$'\n'}"
+    _lokyr_edges
+    printf 'edges=%s\n' "${PROMPT_COMMAND//$'\n'/|}"
+done
+"#;
+    // Of bash 5.1, an array, its entries apart (`/` here).
+    let arrays = [
+        ("", "S|/E"),
+        ("S|ua/E", "S|ua/E"),
+        ("S/E", "S/E"),
+        ("history -a/E", "S|history -a/E"),
+        ("tool;S|ua/E", "S|tool;I|ua/E"),
+        ("tool/S|ua/E", "S|tool/ua/E"),
+        ("S|ua/E/tool", "S|ua/tool/E"),
+        ("S|ua;E/E", "S|ua;I/E"),
+        ("S|ua/S/E", "S|ua/E"),
+        ("F|S|ua/E/M", "F|S|ua/E/M"),
+        ("F|tool;S|ua/E/M", "F|S|tool;I|ua/E/M"),
+        ("S|ua/E/M/tool", "S|ua/M/tool/E"),
+    ];
+    let array_script = r#". "$HOME/lokyr.bash"
+for text in "$@"; do
+    IFS=/ read -r -a parts <<<"$text"
+    PROMPT_COMMAND=()
+    for part in "${parts[@]}"; do
+        PROMPT_COMMAND+=("${part//|/$'\n'}")
+    done
+    _lokyr_edges
+    made=$(printf '%s/' "${PROMPT_COMMAND[@]//$'\n'/|}")
+    printf 'edges=%s\n' "${made%/}"
+done
+"#;
+    for bash in host_bashes() {
+        let mut cases = vec![(script, &texts[..])];
+        if runs_arrays(&bash) {
+            cases.push((array_script, &arrays[..]));
+        }
+        for (script, texts) in cases {
+            let given: Vec<&str> = texts.iter().map(|(text, _)| *text).collect();
+            let made = edges_made(&bash, script, &given);
+            let wanted: Vec<String> = texts.iter().map(|(_, made)| words(made)).collect();
+            assert_eq!(made, wanted, "{bash:?}");
+        }
+    }
+}
+
+#[test]
+fn bash_on_a_host_keeps_its_marks_whatever_comes_after_its_line() {
+    let line = host_line("lokyr.bash");
+    let integration = lokyr_pty::host_integration::bash();
+    let file = ".local/share/lokyr/shell-integration/lokyr.bash";
+    // A prompt tool's init after the line, of a status of its own and a
+    // prompt that it sets anew; the prompt's commands that a login file
+    // read after `.bashrc` replaces; a tool put before them; of bash 5.1,
+    // an init that puts its own first in an array of the user's; and, of
+    // bash 4.4, a tool put before them beside a trap of the user's, which
+    // the prompt's commands alone set right; and bash-preexec's install at
+    // the first prompt, after the line or before it, whose first and last
+    // commands stay outside the prompt's.
+    let tool = "tool() { TOOL_RAN=$((${TOOL_RAN-0} + 1)); return 0; }\n";
+    let star = "star() { PS1='star> '; return 0; }\n";
+    let cases = [
+        (
+            "starship",
+            format!(
+                "PS1='plain> '\n{line}{star}\
+                 if [[ \"$(declare -p PROMPT_COMMAND 2>&1)\" == \"declare -a\"* ]]; then\n\
+                 PROMPT_COMMAND=(star \"${{PROMPT_COMMAND[@]}}\")\nelse\n\
+                 PROMPT_COMMAND=\"star;$PROMPT_COMMAND\"\nfi\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "star> ",
+        ),
+        (
+            "history",
+            format!("PS1='host> '\n{line}"),
+            ". \"$HOME/.bashrc\"\nPROMPT_COMMAND='history -a; TOOL_RAN=$((${TOOL_RAN-0} + 1))'\n",
+            "host> ",
+        ),
+        (
+            "tool",
+            format!("PS1='host> '\n{line}{tool}PROMPT_COMMAND=\"tool;$PROMPT_COMMAND\"\n"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "trap",
+            format!(
+                "PS1='host> '\ntrap 'USER_TRAP=yes' DEBUG\n{line}{tool}\
+                 PROMPT_COMMAND=\"tool;$PROMPT_COMMAND\"\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "preexec",
+            format!("PS1='host> '\n{line}{PREEXEC}"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "preexec-first",
+            format!("PS1='host> '\n{PREEXEC}{line}"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "array",
+            format!(
+                "PS1='host> '\nua() {{ :; }}\nPROMPT_COMMAND=(ua)\n{line}{tool}\
+                 PROMPT_COMMAND=(tool \"${{PROMPT_COMMAND[@]}}\")\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+    ];
+    for bash in host_bashes() {
+        let arrays = runs_arrays(&bash);
+        for (name, rc, profile, prompt) in &cases {
+            if (*name == "array" && !arrays)
+                || (matches!(*name, "trap" | "preexec" | "preexec-first") && !modern(&bash))
+            {
+                continue;
+            }
+            let test = format!("bash-after-{name}-{}", arrays);
+            // As an ssh session's, a login shell, whose login file reads
+            // `.bashrc`.
+            let files = [
+                (".bashrc", rc.as_str()),
+                (".bash_profile", profile),
+                (file, integration.as_str()),
+            ];
+            let home = home(&test, &files);
+            let options = Options::new(Program::command(&bash, ["-l"]), "xterm-256color");
+            let mut shell = Shell::of_options(options, &home);
+            let at = format!("{prompt}\x1b]133;B");
+            // The first prompt's marks and folder too.
+            let text = shell.through(&at);
+            for mark in ["\x1b]133;A", "\x1b]7;"] {
+                assert_eq!(text.matches(mark).count(), 1, "{bash:?} {name}: {text:?}");
+            }
+            for (command, status) in [("false", 1), ("true", 0), ("false", 1)] {
+                shell.run(command);
+                let text = shell.through(&at);
+                marks_in_order(&text, status, &url_path(&home));
+                for mark in ["\x1b]133;A", "\x1b]133;C", "\x1b]133;D", "\x1b]7;"] {
+                    assert_eq!(text.matches(mark).count(), 1, "{bash:?} {name}: {text:?}");
+                }
+            }
+            // The user's own commands of the prompt still run, each time;
+            // the trap that waited for the first prompt gone of a bash that
+            // has none of its own past it.
+            shell.run("echo \"ran=${TOOL_RAN-none}= seen=${BP_SEEN-0}= trap=[$(trap -p DEBUG)]\"");
+            let text = shell.through(&at);
+            if !matches!(*name, "starship" | "preexec" | "preexec-first") {
+                assert!(text.contains("ran=4="), "{bash:?} {name}: {text:?}");
+            }
+            if name.starts_with("preexec") {
+                // The three commands and this one.
+                assert!(text.contains("seen=4="), "{bash:?} {name}: {text:?}");
+            }
+            let trap = if *name == "trap" {
+                "trap=[trap -- 'USER_TRAP=yes' DEBUG]"
+            } else if name.starts_with("preexec") {
+                "trap=[trap -- '__bp_debug \"$_\"' DEBUG]"
+            } else if modern(&bash) {
+                "trap=[]"
+            } else {
+                "trap=[trap -- '_lokyr_debug \"$_\"' DEBUG]"
+            };
+            assert!(text.contains(trap), "{bash:?} {name}: {text:?}");
+            // The prompt's commands and the prompt settled: the same at the
+            // next prompt, of one first and one last command of the
+            // integration's.
+            let mut seen = Vec::new();
+            for _ in 0..2 {
+                shell.run("echo \"pc=[${PROMPT_COMMAND[*]//$'\\n'/|} ${#PS1}]\"");
+                let text = shell.through(&at);
+                let commands = text.rsplit("pc=[").next().unwrap();
+                let commands = commands.split(']').next().unwrap().to_owned();
+                for command in ["_lokyr_prompt_start", "_lokyr_prompt_end"] {
+                    let count = commands.matches(command).count();
+                    assert_eq!(count, 1, "{bash:?} {name}: {commands:?}");
+                }
+                seen.push(commands);
+            }
+            assert_eq!(seen[0], seen[1], "{bash:?} {name}");
+        }
+    }
 }
 
 #[test]
