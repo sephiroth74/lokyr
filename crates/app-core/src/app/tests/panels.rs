@@ -379,6 +379,20 @@ fn an_overlay_across_a_pane_s_top_takes_its_width_and_leaves_the_keys_to_the_pan
     run_until(&mut fake, &mut app, |_, app| {
         row(app, window, 1).trim() == "a"
     });
+    // Of a read-only pane, short of its lock at the top right; of its whole
+    // width again once the pane takes input.
+    let scale = fake.window(window).unwrap().size.scale;
+    let lock = lokyr_ui_core::badge::kept_width(rect, scale);
+    assert!(lock > 0);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    for (read_only, width) in [(true, rect.width - lock), (false, rect.width)] {
+        fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
+        let pane = app.focused(window).unwrap();
+        assert_eq!(app.workspace.pane(pane).unwrap().read_only(), read_only);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        let frame = panel_frame(&app, window, "overlay").expect("the overlay");
+        assert_eq!(frame.width, width as f32, "read-only: {read_only}");
+    }
 }
 
 #[test]

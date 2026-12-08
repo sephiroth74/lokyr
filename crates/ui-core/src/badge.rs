@@ -51,6 +51,20 @@ pub fn room(grid: Rect, scale: f64) -> Option<Rect> {
     })
 }
 
+/// The width at the right of `grid` that its badge keeps, in pixels at
+/// `scale`: the badge and its gap on either side, which what lies across
+/// the grid's top, as a header's pill at its right, ends before; none of a
+/// grid too small to hold a badge.
+#[must_use]
+pub fn kept_width(grid: Rect, scale: f64) -> u32 {
+    let Some(rect) = room(grid, scale) else {
+        return 0;
+    };
+    let inset = (INSET * scale).round().max(0.0) as i64;
+    let right = i64::from(grid.x) + i64::from(grid.width);
+    u32::try_from(right - i64::from(rect.x) + inset).unwrap_or(0)
+}
+
 /// The badge of the interface's icon `icon` over the top right corner of
 /// `grid`, in pixels at `scale`, its icon of thin strokes where `dark`:
 /// nothing of a grid too small to hold it.
@@ -110,6 +124,21 @@ mod tests {
                 "{scale}"
             );
         }
+    }
+
+    #[test]
+    fn a_badge_keeps_its_side_and_a_gap_either_side_of_it() {
+        // At a scale of 2: a side of 36 pixels and gaps of 8.
+        assert_eq!(kept_width(grid(800, 600), 2.0), 36 + 2 * 8);
+        assert_eq!(kept_width(grid(800, 600), 1.0), 18 + 2 * 4);
+        // What ends at its left edge leaves a gap before the badge.
+        let room = room(grid(800, 600), 2.0).unwrap();
+        assert_eq!(
+            100 + 800 - kept_width(grid(800, 600), 2.0) as i32,
+            room.x - 8
+        );
+        // None of a grid too small for a badge.
+        assert_eq!(kept_width(grid(51, 600), 2.0), 0);
     }
 
     #[test]
