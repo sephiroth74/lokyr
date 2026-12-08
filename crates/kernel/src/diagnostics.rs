@@ -144,7 +144,7 @@ pub enum Notice {
 
 /// Lokyr's own notice of something under way or done: by its key, which
 /// its next takes the place of, where it stands; its level, title and
-/// text; the button of an action, if it has one; and whether it stays
+/// text; the buttons of its actions, if it has some; and whether it stays
 /// until its next or a click, as one of something under way.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnNotice {
@@ -152,8 +152,8 @@ pub struct OwnNotice {
     pub key: String,
     /// Its level, title and text.
     pub notice: lokyr_plugin_sdk::host::Notice,
-    /// Its action's button.
-    pub action: Option<NoticeAction>,
+    /// Its actions' buttons, in their order.
+    pub actions: Vec<NoticeAction>,
     /// Whether it stays rather than going by itself.
     pub stays: bool,
 }
@@ -434,7 +434,7 @@ mod tests {
                 title: "Taildrop".to_owned(),
                 text: text.to_owned(),
             },
-            action: None,
+            actions: Vec::new(),
             stays: true,
         };
         let told = |text: &str| Told {

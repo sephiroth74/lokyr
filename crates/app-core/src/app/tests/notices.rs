@@ -1143,10 +1143,13 @@ fn lokyr_s_own_notice_stays_while_under_way_and_shows_longer_of_an_action() {
                 title: "Taildrop".to_owned(),
                 text: "x".to_owned(),
             },
-            action: action.then(|| NoticeAction {
-                id: "x".to_owned(),
-                title: "Do".to_owned(),
-            }),
+            actions: action
+                .then(|| NoticeAction {
+                    id: "x".to_owned(),
+                    title: "Do".to_owned(),
+                })
+                .into_iter()
+                .collect(),
             stays,
         })
     };

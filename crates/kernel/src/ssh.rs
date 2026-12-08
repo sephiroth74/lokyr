@@ -11,9 +11,11 @@
 //! of its session, which [`term`] tells of that file alone, of no
 //! connection: the terminal's own toward a host that holds the entry,
 //! `xterm-256color`, which every host knows, toward any other, and a host
-//! that the file has no line of is one to tell its user of, once. An ssh
-//! of another `TERM`, or of no terminal, as of a remote command that
-//! asks for none, goes as it is.
+//! that the file has no line of is one to tell its user of, once: [`tell`]
+//! keeps it for the app by the session's terminal, which the app takes as
+//! it finds that session's `ssh` in the pane of that terminal, and tells
+//! in a notice. An ssh of another `TERM`, or of no terminal, as of a
+//! remote command that asks for none, goes as it is.
 //!
 //! [`seen`] tells the session of the `ssh` in a pane's foreground, of its
 //! arguments alone, which a pane holds as a [`Seen`] while that ssh runs.
@@ -25,6 +27,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime};
 
 use lokyr_pty::host_integration;
 use lokyr_vt_core::TERMINFO_SOURCE;
@@ -1292,6 +1295,55 @@ pub fn remember(path: &Path, key: &str, kept: Kept) -> std::io::Result<()> {
     crate::state::write_whole(path, text.as_bytes())
 }
 
+/// The folder of the state's folder where [`tell`] keeps the hosts to
+/// tell the user of, a file of each session's terminal.
+pub const TOLD_FOLDER: &str = "ssh-told";
+
+/// How long what [`tell`] keeps waits for the app: older, it is of a
+/// session that the app never found, as of an ssh that ended at once.
+pub const TOLD_WAITS: Duration = Duration::from_secs(60);
+
+/// The most bytes of a file of [`tell`]'s that [`take_told`] reads.
+const MOST_TOLD: u64 = 2048;
+
+/// Keeps `host`, as the session's arguments name it, for the app to tell
+/// the user that it lacks the terminal's entry, in the folder `folder`, of
+/// the session's terminal, the device `device`: in place of what it kept
+/// of that terminal, written whole; nothing of a host of a line break.
+/// The app takes it by [`take_told`] as it finds the session's `ssh` in
+/// the pane of that terminal, so that no output of a program, which any
+/// host may send, tells it.
+pub fn tell(folder: &Path, device: u64, host: &str) -> std::io::Result<()> {
+    if !keeps(host) {
+        return Ok(());
+    }
+    let text = format!("{host}\n");
+    crate::state::write_whole(&folder.join(device.to_string()), text.as_bytes())
+}
+
+/// Whether [`tell`] kept `host` in the folder `folder` of the terminal
+/// `device` less than [`TOLD_WAITS`] before `now`. What it kept of that
+/// terminal goes, whatever host it names: of a session that the app
+/// found, the one that it was kept for or another.
+pub fn take_told(folder: &Path, device: u64, host: &str, now: SystemTime) -> bool {
+    let path = folder.join(device.to_string());
+    let Ok(file) = std::fs::File::open(&path) else {
+        return false;
+    };
+    let _ = std::fs::remove_file(&path);
+    let fresh = file
+        .metadata()
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|modified| {
+            now.duration_since(modified)
+                .ok()
+                .is_none_or(|age| age < TOLD_WAITS)
+        });
+    let mut text = String::new();
+    let read = file.take(MOST_TOLD).read_to_string(&mut text);
+    fresh && read.is_ok() && text.lines().next() == Some(host)
+}
+
 /// The `TERM` of the session of ssh's `args`, of the `TERM` that the shell
 /// has, `term`, the config's `terminal` and the file of the hosts, `hosts`:
 /// `term`, or [`FALLBACK_TERM`], as [`plan`] tells. It connects to no
@@ -1299,7 +1351,9 @@ pub fn remember(path: &Path, key: &str, kept: Kept) -> std::io::Result<()> {
 /// and nothing runs of any other. With it, the key of a host to tell its
 /// user of, that it lacks the entry: one that the file had no line of, and
 /// keeps as told from now on, so that each host is told once; none where
-/// the file does not take its line.
+/// the file does not take its line, nor of a remote command's session,
+/// which the app finds not in its pane: the host's first interactive
+/// session tells it.
 pub fn term(
     args: &[String],
     term: &str,
@@ -1331,8 +1385,9 @@ fn term_of(
         Plan::Plain => (term.to_owned(), None),
         Plan::Fallback => (FALLBACK_TERM.to_owned(), None),
         Plan::Unknown(key) => {
-            let told =
-                keeps(&key) && hosts.is_some_and(|path| remember(path, &key, Kept::Told).is_ok());
+            let told = session(args).is_some()
+                && keeps(&key)
+                && hosts.is_some_and(|path| remember(path, &key, Kept::Told).is_ok());
             (FALLBACK_TERM.to_owned(), told.then_some(key))
         }
     }

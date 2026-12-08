@@ -849,9 +849,16 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
     );
     let before = std::fs::read_to_string(&file).unwrap();
     // Nothing of a session that goes as it is, nor of a host that the
-    // config leaves out, nor of one that does not resolve.
+    // config leaves out, nor of one that does not resolve; nor of a remote
+    // command's of a terminal, which gets the fallback's TERM, as the app
+    // finds no session of it: the host's next interactive one tells it.
     let ignored = terminal(true, &["new"]);
+    assert_eq!(
+        term_of(&args("-t new vim notes"), OWN, &on, Some(&file), new),
+        (fallback(), None)
+    );
     for (line, term, terminal) in [
+        ("-t new vim notes", OWN, &on),
         ("new ls", OWN, &on),
         ("new", "xterm-256color", &on),
         ("new", OWN, &terminal(false, &[])),
@@ -1557,6 +1564,48 @@ fn the_file_of_the_hosts_keeps_the_latest_of_its_most() {
     assert_eq!(kept[0].1, "me@host-1:22");
     assert_eq!(kept[MOST_HOSTS - 1], (Kept::Failed, "me@new:22".to_owned()));
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_told_host_is_taken_once_of_its_terminal_while_fresh_and_of_its_name() {
+    let folder = folder("told-terminal");
+    let told = folder.join(TOLD_FOLDER);
+    let now = SystemTime::now;
+    // Nothing kept: nothing told.
+    assert!(!take_told(&told, 7, "build", now()));
+    tell(&told, 7, "build").unwrap();
+    assert_eq!(std::fs::read_to_string(told.join("7")).unwrap(), "build\n");
+    // Another terminal's: nothing, and what the first keeps stays.
+    assert!(!take_told(&told, 8, "build", now()));
+    assert!(told.join("7").exists());
+    // Its own, once.
+    assert!(take_told(&told, 7, "build", now()));
+    assert!(!told.join("7").exists());
+    assert!(!take_told(&told, 7, "build", now()));
+    // Of another host, or of a name that starts as the host's, nothing,
+    // and it goes all the same.
+    for other in ["web", "build-3", "buil", ""] {
+        tell(&told, 7, "build").unwrap();
+        assert!(!take_told(&told, 7, other, now()), "{other}");
+        assert!(!told.join("7").exists(), "{other}");
+    }
+    tell(&told, 7, "build-3").unwrap();
+    assert!(!take_told(&told, 7, "build", now()));
+    // A new one takes the place of the last of its terminal.
+    tell(&told, 7, "web").unwrap();
+    tell(&told, 7, "build").unwrap();
+    assert!(take_told(&told, 7, "build", now()));
+    // One older than it waits: nothing, and it goes.
+    tell(&told, 7, "build").unwrap();
+    let late = now() + TOLD_WAITS + Duration::from_secs(1);
+    assert!(!take_told(&told, 7, "build", late));
+    assert!(!told.join("7").exists());
+    // A host of a line's break, or of no name: nothing kept.
+    for odd in ["a\nb", "a\rb", ""] {
+        tell(&told, 9, odd).unwrap();
+        assert!(!told.join("9").exists(), "{odd:?}");
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

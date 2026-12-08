@@ -131,6 +131,20 @@ impl Session {
         )
     }
 
+    /// The script of a shell of job control, as [`Session::script`]'s,
+    /// that runs the session's ssh twice, once it reads a line each time,
+    /// and tells `back` after the first and `again` after the second; a
+    /// line before the first that reads as the terminal's own words of a
+    /// host, which tells nothing.
+    fn twice(&self) -> String {
+        format!(
+            "set -m; cd '{}'; echo ready; read go; echo \"lokyr: build lacks Lokyr's terminfo \
+             entry\"; printf '\\033]777;notify;lokyr;build\\007'; ssh -F config -p 2222 build; \
+             echo back; read go; ssh -F config -p 2222 build; echo again; read line",
+            self.folder.display()
+        )
+    }
+
     /// The script of [`Session::script`], whose ssh starts of itself, of no
     /// line read and no word, once [`Session::go`] is there: after the
     /// output that the shell told `ready` of, and its looks.
@@ -209,6 +223,54 @@ impl Drop for Session {
     }
 }
 
+/// The app of `session`'s shell of `script`, once it tells `ready`, of a
+/// window of the keyboard and of no padding, of a state's folder and a
+/// config file of its own, which names the hosts that it leaves out: the
+/// folder where the shells' `ssh` keeps a host that lacks the terminal's
+/// entry, by the session's terminal, and the file that Ignore This Host
+/// writes. The folder of the hosts kept, and the config file.
+fn told_app(session: &Session, script: &str) -> (Fake, App, WindowId, PathBuf, PathBuf) {
+    let config = "[window]\npadding-x = 0\npadding-y = 0\ngutter = false\ncolumns = 200\nrows = \
+                  62\n\n[terminal]\nssh-hosts-ignored = [\"*.example.com\"]\n";
+    let test = session
+        .folder
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let (fake, mut app, window, file) = pasting(&test, config, shell(script));
+    let state = session.folder.join("state");
+    app.state = Some(state.clone());
+    (
+        fake,
+        app,
+        window,
+        state.join(lokyr_kernel::ssh::TOLD_FOLDER),
+        file,
+    )
+}
+
+/// The number of the device of the terminal of `pane`.
+fn device_of(app: &App, pane: PaneId) -> u64 {
+    app.workspace.pane(pane).unwrap().terminal_device().unwrap()
+}
+
+/// The title of Lokyr's own notice that shows.
+fn own_title(app: &App) -> Option<String> {
+    match app.diagnostics.shown()? {
+        lokyr_kernel::diagnostics::Notice::Own(own) => Some(own.notice.title.clone()),
+        _ => None,
+    }
+}
+
+/// The text of the notice of a host that lacks the terminal's entry.
+const LACKING: &str =
+    "This host lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color.";
+
+/// The titles of that notice's buttons.
+const LACKING_ACTIONS: [&str; 2] = ["Install on Host", "Ignore This Host"];
+
 /// The ssh session of `pane`.
 fn ssh_in(app: &App, pane: PaneId) -> Option<Seen> {
     app.workspace.pane(pane)?.ssh().cloned()
@@ -257,8 +319,27 @@ fn a_pane_s_ssh_is_found_of_its_output_while_another_pane_has_the_keyboard() {
     assert_eq!(app.focused(window), Some(first));
     // And gone as it leaves, of the shell's output after it.
     std::fs::write(session.over(), "").unwrap();
-    run_until(&mut fake, &mut app, |_, app| ssh_in(app, second).is_none());
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| ssh_in(app, second).is_none(),
+        |app| looked_at(app, window, second),
+    );
     assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
+}
+
+/// What the app last found of the foreground of `pane` and what it holds
+/// now, and `window`'s screen, for a wait on its ssh session that failed.
+fn looked_at(app: &App, window: WindowId, pane: PaneId) -> String {
+    let shown = app.workspace.pane(pane).unwrap();
+    format!(
+        "last look {:?}, now {:?} {:?} {:?}, screen {:?}",
+        app.ssh_groups.get(&pane),
+        shown.foreground_group(),
+        shown.foreground_program(),
+        shown.foreground_arguments(),
+        screen(app, window)
+    )
 }
 
 #[test]
@@ -1051,29 +1132,54 @@ fn choose(fake: &mut Fake, app: &mut App, window: WindowId, command: &str) {
     fake.send(app, window, WindowEvent::ContextMenuClosed);
 }
 
-/// The text of Lokyr's own notice that shows, and its action's title.
+/// The text of Lokyr's own notice that shows, and its first action's
+/// title.
 fn own_notice(app: &App) -> Option<(String, Option<String>)> {
     match app.diagnostics.shown()? {
         lokyr_kernel::diagnostics::Notice::Own(own) => Some((
             own.notice.text.clone(),
-            own.action.as_ref().map(|action| action.title.clone()),
+            own.actions.first().map(|action| action.title.clone()),
         )),
         _ => None,
     }
 }
 
-/// The key of the action's button of the notice's card, once drawn, which
-/// its card shows of its title.
+/// The titles of the actions of Lokyr's own notice that shows, in their
+/// order.
+fn own_actions(app: &App) -> Vec<String> {
+    match app.diagnostics.shown() {
+        Some(lokyr_kernel::diagnostics::Notice::Own(own)) => own
+            .actions
+            .iter()
+            .map(|action| action.title.clone())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The key of the first action's button of the notice's card, once
+/// drawn, which its card shows of its title.
 fn action_key(
     fake: &mut Fake,
     app: &mut App,
     window: WindowId,
 ) -> lokyr_kernel::plugins::view::Key {
+    nth_action_key(fake, app, window, 0)
+}
+
+/// The key of the button of the action `nth` of the notice's card, once
+/// drawn, which its card shows of its title.
+fn nth_action_key(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    nth: usize,
+) -> lokyr_kernel::plugins::view::Key {
     use lokyr_kernel::plugins::view::{Key, Kind};
     frames_until_drawn(fake, app, window);
     let id = match app.diagnostics.shown() {
         Some(lokyr_kernel::diagnostics::Notice::Own(own)) => {
-            own.action.as_ref().expect("an action").id.clone()
+            own.actions.get(nth).expect("an action").id.clone()
         }
         shown => panic!("{shown:?}"),
     };
@@ -1086,7 +1192,7 @@ fn action_key(
     let tree = &view.surface.tree;
     let button = tree.by_key(&key).expect("an action's button");
     let titled = matches!(tree.kind(button), Some(Kind::Button(button)) if Some(&button.label)
-        == own_notice(app).and_then(|(_, action)| action).as_ref());
+        == own_actions(app).get(nth));
     assert!(titled, "{:?}", tree.kind(button));
     key
 }
@@ -1707,7 +1813,7 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
             lokyr_kernel::tailnet::Cache::with_reader(move || moved.clone()),
         );
         looked(&app);
-        app.notice_action(&mut fake, &own);
+        app.notice_action(&mut fake, &own.actions[0].id);
         assert!(refused(&app), "{address}: {:?}", own_notice(&app));
         app.diagnostics.forget_own(&format!("{}-receive", own.key));
         app.tailnet = kept;
@@ -1722,7 +1828,7 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
             .as_deref()
             == Some("ls")
     });
-    app.notice_action(&mut fake, &own);
+    app.notice_action(&mut fake, &own.actions[0].id);
     assert!(refused(&app), "{:?}", own_notice(&app));
     assert!(!shows(&app, window, "tailscale file get"));
     std::fs::write(session.over(), "").unwrap();
@@ -1747,7 +1853,7 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
     for send in &mut app.taildrop.sends {
         send.pane = lokyr_kernel::workspace::PaneId::of(u64::MAX);
     }
-    app.notice_action(&mut fake, &own);
+    app.notice_action(&mut fake, &own.actions[0].id);
     assert_eq!(
         own_notice(&app).map(|(text, _)| text),
         Some(
@@ -1757,4 +1863,162 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
         )
     );
     std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
+fn a_host_that_lacks_the_entry_is_told_in_a_notice_whose_install_opens_on_its_session() {
+    use lokyr_kernel::ssh::tell;
+    let session = Session::new("ssh-told", true);
+    let (mut fake, mut app, window, told, _) = told_app(&session, &session.twice());
+    let pane = app.focused(window).unwrap();
+    let (lokyr, asked) = session.lokyr();
+    app.lokyr = Some(lokyr);
+    app.popup_shell = Some(session.login_shell());
+    // The shells' `ssh` keeps the host by the session's terminal, as it
+    // asks its TERM, before ssh starts.
+    let device = device_of(&app, pane);
+    let kept = told.join(device.to_string());
+    tell(&told, device, "build").unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    // As the app finds the session in the pane: the notice of the host,
+    // of its TERM and of its two buttons, and what was kept goes.
+    assert_eq!(own_title(&app).as_deref(), Some("build"));
+    assert_eq!(
+        own_notice(&app),
+        Some((LACKING.to_owned(), Some(LACKING_ACTIONS[0].to_owned())))
+    );
+    assert_eq!(own_actions(&app), LACKING_ACTIONS);
+    assert!(!kept.exists());
+    let install = action_key(&mut fake, &mut app, window);
+    // The session ends before the click: the install tells it, and opens
+    // nothing.
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "back") && ssh_in(app, pane).is_none()
+    });
+    click_key(&mut fake, &mut app, install);
+    assert_eq!(
+        own_notice(&app),
+        Some((
+            "The session to build has ended. To install Lokyr's integration there, choose Shell › \
+             Install Lokyr Integration on Host… in a session to it."
+                .to_owned(),
+            None
+        ))
+    );
+    assert!(floating_over(&app, pane).is_empty());
+    // A second session told, as of another Mac's install that went: its
+    // notice, while another tab shows and has the keyboard.
+    std::fs::remove_file(session.over()).unwrap();
+    tell(&told, device, "build").unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    assert_eq!(own_actions(&app), LACKING_ACTIONS);
+    let tab = app.workspace.tab_of(pane).unwrap();
+    fake.send_app(&mut app, AppEvent::Command("tabs.new".to_owned()));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window).is_some_and(|focused| focused != pane)
+    });
+    let install = action_key(&mut fake, &mut app, window);
+    click_key(&mut fake, &mut app, install);
+    // Install on Host brings the session's tab forward and opens the
+    // install over it, of the session's arguments, as the menus' item
+    // does; its notice goes.
+    let shown = app.windows[&window].window;
+    assert_eq!(app.workspace.window(shown).unwrap().active_tab(), tab);
+    let [popup] = floating_over(&app, pane)[..] else {
+        panic!("one popup: {:?}", floating_over(&app, pane));
+    };
+    assert_eq!(app.focused(window), Some(popup));
+    assert_eq!(own_notice(&app), None);
+    run_until(&mut fake, &mut app, |_, _| asked.exists());
+    let asked = std::fs::read_to_string(&asked).unwrap();
+    let asked: Vec<&str> = asked.lines().collect();
+    assert_eq!(asked[1..3], ["+ssh-install", "--ask"]);
+    assert_eq!(
+        asked[asked.len() - 6..],
+        ["--", "-F", "config", "-p", "2222", "build"]
+    );
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "again") || floating_over(app, pane).is_empty()
+    });
+}
+
+#[test]
+fn no_output_tells_a_host_but_what_its_session_s_terminal_kept_of_it() {
+    use lokyr_kernel::ssh::tell;
+    let session = Session::new("ssh-told-not", true);
+    let (mut fake, mut app, window, told, _) = told_app(&session, &session.twice());
+    let pane = app.focused(window).unwrap();
+    let device = device_of(&app, pane);
+    // Another host kept by the session's terminal, and the session's host
+    // by another terminal; the shell prints the words of the terminal's
+    // own of a host, and a notification of a program, before ssh starts.
+    tell(&told, device, "web").unwrap();
+    tell(&told, device + 1, "build").unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    frames_until_drawn(&mut fake, &mut app, window);
+    // No notice of the app's own: what the session's terminal kept of
+    // another host goes, and the other terminal's stays.
+    assert_eq!(own_notice(&app), None);
+    assert!(!told.join(device.to_string()).exists());
+    assert!(told.join((device + 1).to_string()).exists());
+    // A session of the same host again, of nothing kept: nothing.
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "back") && ssh_in(app, pane).is_none()
+    });
+    std::fs::remove_file(session.over()).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    frames_until_drawn(&mut fake, &mut app, window);
+    assert_eq!(own_notice(&app), None);
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "again"));
+}
+
+#[test]
+fn ignore_this_host_adds_it_to_the_config_s_hosts_left_out_once() {
+    use lokyr_kernel::ssh::tell;
+    let session = Session::new("ssh-told-ignore", true);
+    let (mut fake, mut app, window, told, file) = told_app(&session, &session.twice());
+    let pane = app.focused(window).unwrap();
+    let device = device_of(&app, pane);
+    let ignored = "Sessions to build keep TERM=xterm-256color, and no notice tells about it \
+                   again. The ssh-hosts-ignored setting names it.";
+    // Twice, as a host told again: the second time finds it there.
+    for (round, end) in [(0, "back"), (1, "again")] {
+        tell(&told, device, "build").unwrap();
+        app.workspace.pane(pane).unwrap().send_text("\n");
+        run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+        assert_eq!(own_actions(&app), LACKING_ACTIONS, "{round}");
+        let ignore = nth_action_key(&mut fake, &mut app, window, 1);
+        click_key(&mut fake, &mut app, ignore);
+        // The config's hosts left out name it after the others, written
+        // as the settings write a key, and applied at once; a notice tells
+        // it.
+        let config = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            config.contains("ssh-hosts-ignored = [\"*.example.com\", \"build\"]"),
+            "{round}: {config}"
+        );
+        assert_eq!(
+            app.config.terminal.ssh_hosts_ignored,
+            ["*.example.com", "build"],
+            "{round}"
+        );
+        assert_eq!(
+            own_notice(&app),
+            Some((ignored.to_owned(), None)),
+            "{round}"
+        );
+        std::fs::write(session.over(), "").unwrap();
+        run_until(&mut fake, &mut app, |_, app| {
+            shows(app, window, end) && ssh_in(app, pane).is_none()
+        });
+        let _ = std::fs::remove_file(session.over());
+    }
 }

@@ -2296,7 +2296,7 @@ fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
                         look,
                         named: plugin,
                         buttons: ("Copy the details", "Close"),
-                        action: None,
+                        actions: &[],
                     },
                     false,
                 )
@@ -2340,7 +2340,7 @@ fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_ima
                     look: ("check", "text.success"),
                     named: "Taildrop",
                     buttons: ("Copy the details", "Close"),
-                    action: Some(("taildrop-receive:taildrop-1", "Receive Here")),
+                    actions: &[("taildrop-receive:taildrop-1", "Receive Here")],
                 },
                 false,
             );
@@ -2349,6 +2349,45 @@ fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_ima
                 ..Box::default()
             });
             check_tree("notice-action", &room, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
+fn lokyr_s_own_notice_draws_its_actions_buttons_in_a_row_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
+    let lines = [
+        "This host lacks Lokyr's terminfo entry, so this".to_owned(),
+        "session's TERM is xterm-256color.".to_owned(),
+    ];
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "build");
+            let card = notice_card(
+                &NoticeLook {
+                    heading: &heading,
+                    title: None,
+                    lines: &lines,
+                    look: ("info", "accent"),
+                    named: "build",
+                    buttons: ("Copy the details", "Close"),
+                    actions: &[
+                        ("ssh-install:1:build", "Install on Host"),
+                        ("ssh-ignore:build", "Ignore This Host"),
+                    ],
+                },
+                false,
+            );
+            let room = Node::container(vec![card]).layout(Box {
+                padding: Edges::all(8.0),
+                ..Box::default()
+            });
+            check_tree("notice-actions", &room, (dark, scale), |_| {
                 (None, None, None, None)
             });
         }
