@@ -1119,7 +1119,7 @@ fn files_dropped_on_a_tailnet_host_s_pane_offer_its_taildrop_and_go_there() {
     assert!(card.iter().any(|text| text == "Taildrop"), "{card:?}");
     click_action(&mut fake, &mut app, window);
     run_until(&mut fake, &mut app, |_, app| {
-        shows(app, window, "box$ tailscale file get .")
+        shows(app, window, "box$ tailscale file get --conflict=rename .")
     });
     assert_eq!(own_notice(&app), None);
     // Run: what comes next starts a row of its own.
@@ -1388,7 +1388,9 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
     click_action(&mut fake, &mut app, window);
     let (told, _) = own_notice(&app).expect("a notice of why");
     assert!(
-        told.starts_with("Receive Here types `tailscale file get .` at the pane's prompt"),
+        told.starts_with(
+            "Receive Here types `tailscale file get --conflict=rename .` at the pane's prompt"
+        ),
         "{told}"
     );
     assert!(!shows(&app, window, "tailscale file get"));
@@ -1465,7 +1467,8 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
     assert_eq!(
         own_notice(&app).map(|(text, _)| text),
         Some(
-            "The pane is closed. To receive the files, run `tailscale file get .` on the host."
+            "The pane is closed. To receive the files, run \
+             `tailscale file get --conflict=rename .` on the host."
                 .to_owned()
         )
     );

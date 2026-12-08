@@ -4,7 +4,7 @@
 //! thread of its own; a notice of how far the send went, its stop, and its
 //! end. A Linux host keeps the files in Tailscale's inbox, which the
 //! notice's Receive Here empties into the pane's folder, of `tailscale
-//! file get .` typed at the pane's empty prompt.
+//! file get` typed at the pane's empty prompt.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -34,8 +34,11 @@ const STOP: &str = "taildrop-stop:";
 /// the host, before its key.
 const RECEIVE: &str = "taildrop-receive:";
 
-/// The line that Receive Here runs at the pane's prompt.
-pub(super) const RECEIVE_LINE: &str = "tailscale file get .";
+/// The line that Receive Here runs at the pane's prompt: every file that
+/// waits in the inbox comes into the folder, one whose name the folder
+/// holds under a name of a number, as `hello (1).txt`, rather than left
+/// in the inbox, where each receive after it would refuse it again.
+pub(super) const RECEIVE_LINE: &str = "tailscale file get --conflict=rename .";
 
 /// How often a send's notice tells how far it went.
 const PACE: Duration = Duration::from_millis(250);
