@@ -179,10 +179,18 @@ impl Terminal {
             b"99" => self.desktop_notification(rest, end),
             b"777" => {
                 let mut fields = rest.splitn(3, |&byte| byte == b';');
-                if fields.next() == Some(b"notify") {
-                    let title = text(fields.next().unwrap_or_default());
-                    let body = text(fields.next().unwrap_or_default());
-                    self.notify(title, body);
+                match fields.next() {
+                    Some(b"notify") => {
+                        let title = text(fields.next().unwrap_or_default());
+                        let body = text(fields.next().unwrap_or_default());
+                        self.notify(title, body);
+                    }
+                    // An annotation's mark of Lokyr's archive, which no
+                    // other output tells.
+                    Some(kind @ (b"lokyr-note-start" | b"lokyr-note-end")) => {
+                        self.read_archived_note(kind, fields);
+                    }
+                    _ => {}
                 }
             }
             _ => {}
@@ -548,7 +556,7 @@ pub(super) fn decimal(digits: &[u8]) -> Option<u32> {
 
 /// `bytes` with each `%` and two hexadecimal digits replaced by the byte
 /// they stand for, as URLs encode them.
-fn percent_decoded(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn percent_decoded(bytes: &[u8]) -> Vec<u8> {
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut rest = bytes;
     while let Some((&byte, after)) = rest.split_first() {

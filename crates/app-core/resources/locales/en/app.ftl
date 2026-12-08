@@ -24,6 +24,9 @@ command-window-broadcast-to-window = Broadcast Input to the Window's Panes
 command-pane-leave-broadcast = Leave Broadcast
 command-pane-join-broadcast = Join Broadcast
 command-pane-toggle-read-only = Read-Only
+command-pane-annotate = Annotate…
+command-pane-edit-annotation = Edit Annotation…
+command-pane-remove-annotation = Remove Annotation
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
@@ -199,6 +202,15 @@ set-title-message = The window's title
 set-title-detail = Leave it empty for the window's own: the program's title, or its folder, then the program that runs.
 set-title-set = Set
 set-title-cancel = Cancel
+
+# The question of an annotation's note, which a field holds, and its
+# buttons, the default one first: Annotate of a new one, Save of one that
+# is there.
+annotate-message = Annotate “{ $text }”
+annotate-detail = The note shows when the pointer rests over the text. Leave it empty to remove the annotation.
+annotate-add = Annotate
+annotate-save = Save
+annotate-cancel = Cancel
 rename-session-message = The session's name
 rename-session-detail = It shows in the titlebar of the session's windows, beside their numbers. Leave it empty for none.
 rename-session-rename = Rename

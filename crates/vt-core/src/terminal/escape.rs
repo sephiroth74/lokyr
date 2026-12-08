@@ -216,6 +216,7 @@ impl Terminal {
             (self.sticky_prompts, self.sticky_while_running);
         let (block_spacing, reading_archive) = (self.block_spacing, self.reading_archive);
         let noting_line_ends = self.noting_line_ends;
+        let next_annotation = self.next_annotation;
         let working_directory = self.working_directory.take();
         // The commands go, and the next one's id follows the last's, the
         // embedder's look at the new ones where it was.
@@ -252,6 +253,7 @@ impl Terminal {
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         (self.block_spacing, self.reading_archive) = (block_spacing, reading_archive);
         self.noting_line_ends = noting_line_ends;
+        self.next_annotation = next_annotation;
         self.synchronized_updates = updates;
         self.working_directory = working_directory;
         (self.commands.last, self.commands.checked) = (last_command, checked);

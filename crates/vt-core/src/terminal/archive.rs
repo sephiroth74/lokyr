@@ -6,7 +6,9 @@
 //!   reflows the line;
 //! - the commands' marks of OSC 133, their exit status, their line, the
 //!   folder where they started of OSC 7, and the times of their start and
-//!   end, of Lokyr's own options.
+//!   end, of Lokyr's own options;
+//! - the annotations' notes, of Lokyr's own OSC 777 marks after their
+//!   first and last cells, which count while the archive is read alone.
 //!
 //! The images are left out, as are the shell's prompt where the user types,
 //! which a new shell draws again, and the empty rows that end the screen;
@@ -32,6 +34,7 @@ impl Terminal {
     pub fn archive(&self, bound: usize) -> Vec<u8> {
         let rows = &self.primary.rows;
         let marks = self.archived_marks();
+        let notes = self.archived_notes();
         // The rows up to the prompt where the user types, and its row's
         // cells and marks before it, as output of no last line break leaves
         // them there; of no such prompt, every row but the empty ones that
@@ -41,14 +44,19 @@ impl Terminal {
         let partial = live.and_then(|(index, col)| {
             let row = row_at(rows, index)?;
             let limit = text_end(row).min(col);
-            let mut own = marks
+            let own: Vec<&ArchivedMark> = marks
                 .iter()
                 .filter(|mark| mark.index == index && mark.col < col)
-                .peekable();
-            if limit == 0 && own.peek().is_none() {
+                .collect();
+            if limit == 0 && own.is_empty() {
                 return None;
             }
-            Some((row_bytes(row, own, true, Some(limit)), col, limit))
+            let own = with_notes(own, &notes, index, |note| note.col <= limit);
+            Some((
+                row_bytes(row, own.into_iter(), true, Some(limit)),
+                col,
+                limit,
+            ))
         });
         if partial.is_none() {
             while end > 0
@@ -73,8 +81,9 @@ impl Terminal {
             };
             let at = marks.partition_point(|mark| mark.index < index);
             let own = marks[at..].iter().take_while(|mark| mark.index == index);
+            let own = with_notes(own.collect(), &notes, index, |_| true);
             let last = index + 1 == end && partial.is_none();
-            let chunk = row_bytes(row, own, last, None);
+            let chunk = row_bytes(row, own.into_iter(), last, None);
             if size + chunk.len() > bound {
                 break;
             }
@@ -150,6 +159,26 @@ impl Terminal {
         bytes.push_str("\x1b[0m");
         bytes.into_bytes()
     }
+}
+
+/// `own`, the commands' marks of the row at `index`, with the marks of
+/// `notes`, the annotations', of that row that `kept` keeps, in the order
+/// of their columns, a command's mark first of one column.
+fn with_notes<'a>(
+    mut own: Vec<&'a ArchivedMark>,
+    notes: &'a [ArchivedMark],
+    index: usize,
+    kept: impl Fn(&ArchivedMark) -> bool,
+) -> Vec<&'a ArchivedMark> {
+    let at = notes.partition_point(|note| note.index < index);
+    own.extend(
+        notes[at..]
+            .iter()
+            .take_while(|note| note.index == index)
+            .filter(|note| kept(note)),
+    );
+    own.sort_by_key(|mark| mark.col);
+    own
 }
 
 /// Whether `row` holds nothing: no character, no background and no style

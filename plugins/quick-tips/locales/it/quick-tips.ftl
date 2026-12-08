@@ -72,6 +72,7 @@ tip-session-switcher = Premi { $keys } per passare a una sessione o aprirne una 
 tip-last-session = Premi { $keys } per passare alla sessione che usavi prima, con le sue finestre dove le avevi lasciate.
 tip-floating = Premi { $keys } per un pannello che fluttua sopra il tab, per esempio una shell di appoggio; trascinane il titolo per spostarlo, e premi { $also } per nasconderlo e mostrarlo di nuovo.
 tip-read-only = Fai clic destro su un pannello e scegli Sola lettura, per esempio per un log che segui, e il suo programma non riceve più i tuoi tasti né ciò che incolli; un lucchetto lo segna, e di nuovo Sola lettura ti fa scrivere ancora.
+tip-annotate = Seleziona del testo, fai clic destro e scegli Annota… per aggiungere una nota, per esempio perché una riga di un log conta: una linea punteggiata segna il testo, e la nota compare quando il puntatore si ferma sopra.
 tip-popup = Associa un tasto a `pane.popup` con un comando, per esempio lazygit, per eseguirlo in un popup sopra il tab che si chiude quando il comando finisce.
 tip-broadcast = Premi { $keys } per scrivere in tutti i pannelli del tab insieme, o { $also } per tutti quelli della finestra, per esempio lo stesso comando su più server; un anello rosso segna ogni pannello, e gli stessi tasti la fermano.
 tip-smooth-scroll = Imposta smooth-scroll = true in [window] nella config, e il trackpad scorre il testo a pixel, continuando a scivolare quando alzi le dita; anche lo scatto della rotella del mouse scivola.

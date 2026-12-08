@@ -1,6 +1,7 @@
 //! The terminal state: the screens with their cursor, the modes, and what
 //! the parser's actions do to them.
 
+mod annotations;
 mod archive;
 mod charsets;
 mod clipboard;
@@ -37,6 +38,7 @@ mod terminfo;
 mod viewport;
 mod window;
 
+pub use annotations::{Annotated, MOST_ANNOTATED_ROWS, MOST_ANNOTATIONS, MOST_NOTE};
 pub use charsets::{Charset, Charsets, Shift};
 pub use clipboard::{ClipboardRequest, ClipboardTarget};
 pub use colors::{ColorScheme, Colors, SPECIAL_COLORS};
@@ -585,6 +587,13 @@ pub struct Terminal {
     held_cursor: Option<selection::CellPin>,
     /// The decorations that the embedder laid over the text.
     decorations: Vec<decorations::Decoration>,
+    /// The annotations of the user's, of the primary screen.
+    annotations: Vec<annotations::Annotation>,
+    /// The next annotation's id, which RIS keeps.
+    next_annotation: u64,
+    /// The annotations' starts that an archive's reading met, waiting for
+    /// their ends.
+    archived_starts: Vec<annotations::ArchivedStart>,
     /// The gutter's marks that the embedder laid.
     gutter: Vec<gutter::Laid>,
     /// Whether it notes the ends of the lines that line feeds end, as an
@@ -747,6 +756,9 @@ impl Terminal {
             cell_mark: None,
             held_cursor: None,
             decorations: Vec::new(),
+            annotations: Vec::new(),
+            next_annotation: 0,
+            archived_starts: Vec::new(),
             gutter: Vec::new(),
             noting_line_ends: false,
             line_ends: Vec::new(),

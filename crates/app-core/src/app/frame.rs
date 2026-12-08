@@ -1202,6 +1202,7 @@ impl<B: Backend> App<B> {
             blink_shown,
             minimum_contrast: self.config.theme.minimum_contrast.value(),
             cursor_guide: None,
+            annotation: self.variant(platform, window).tokens.get("annotation"),
         };
         // The cursor guide, of the pane that has the keyboard alone.
         let guided = TextLook {
@@ -1469,6 +1470,7 @@ impl<B: Backend> App<B> {
         // over the text and their labels, under the composition.
         cells::highlight(&mut batch, snapshot, match_colors);
         cells::decorate(&mut batch, snapshot, &cell);
+        cells::annotate(&mut batch, snapshot, &cell, look.annotation);
         cells::labels(&mut batch, snapshot, &cell, label_colors, font);
         if let Some(preedit) = &state.preedit {
             cells::preedit(&mut batch, snapshot, &cell, preedit, font);
@@ -2514,6 +2516,41 @@ impl<B: Backend> App<B> {
                 height: f64::from(room.close.height) / size.scale,
             },
         }));
+        // The moves over the annotations' text, whose notes show as the
+        // pointer rests there: none of a pane of no annotation.
+        for &(pane, corner) in &pointed {
+            let Some(pane) = self.workspace.pane(pane) else {
+                continue;
+            };
+            let snapshot = pane.snapshot();
+            if snapshot.annotations().is_empty() {
+                continue;
+            }
+            let rows = rows_of(snapshot, corner, pane.id());
+            let (left, top) = rows.corner(corner);
+            let (width, height) = (cell.width, cell.height);
+            for span in snapshot.annotations() {
+                let rect = Rect {
+                    x: left + i32::try_from(u32::from(span.first) * width).unwrap_or(i32::MAX),
+                    y: top + i32::try_from(u32::from(span.row) * height).unwrap_or(i32::MAX),
+                    width: u32::from(span.last.saturating_sub(span.first) + 1) * width,
+                    height,
+                };
+                let Some(rect) = rows.clip.map_or(Some(rect), |band| within(rect, band)) else {
+                    continue;
+                };
+                moving.push(ContentRect {
+                    origin: Point {
+                        x: f64::from(rect.x) / size.scale,
+                        y: f64::from(rect.y) / size.scale,
+                    },
+                    size: Size {
+                        width: f64::from(rect.width) / size.scale,
+                        height: f64::from(rect.height) / size.scale,
+                    },
+                });
+            }
+        }
         // While the keyboard follows the pointer, the moves over the panes
         // that have it not, which the first of gives it them; none wakes
         // the app over the pane that has it.
@@ -2582,6 +2619,19 @@ impl<B: Backend> App<B> {
             let area = (size.pixels.width, size.pixels.height, size.bar_pixels());
             let glyph = |shown: &cells::CellText<'_>| weighed(font, shown);
             items.extend(size_label::label(&text, &cell, area, glyph));
+        }
+        // The note of the annotation that the pointer rests over, over all
+        // but the bell's flash.
+        if let Some(tip) = state.note_tip.as_ref().filter(|tip| tip.shown) {
+            let room = (size.pixels.width as f32, size.pixels.height as f32);
+            let note = note_shown(&tip.note, room.0, size.scale as f32);
+            items.extend(lokyr_ui_core::paint::tooltip(
+                font,
+                tokens,
+                &note,
+                (tip.at, room),
+                (size.scale as f32, chrome_dark),
+            ));
         }
         // A flash of the bell, the default text's color over the window.
         if state
@@ -2878,12 +2928,27 @@ fn other_cells(
             );
             cells::highlight(&mut batch, snapshot, matches);
             cells::decorate(&mut batch, snapshot, cell);
+            cells::annotate(&mut batch, snapshot, cell, look.annotation);
             // Faded toward its background, as the plugins ask of a pane
             // that has not the keyboard.
             cells::fade(&mut batch, cells::background(snapshot), dim);
             batch
         })
         .collect()
+}
+
+/// `note` as its tooltip shows it, of one line within a window `width`
+/// pixels wide at `scale`, cut by an ellipsis where it is longer: a
+/// character takes some 7 points at most of the interface's text.
+fn note_shown(note: &str, width: f32, scale: f32) -> String {
+    let most = (width / scale / 7.0).max(8.0) as usize;
+    if note.chars().count() <= most {
+        return note.to_owned();
+    }
+    let mut shown: String = note.chars().take(most.saturating_sub(1)).collect();
+    shown.truncate(shown.trim_end().len());
+    shown.push('…');
+    shown
 }
 
 /// The glyph of `shown`, of the terminal's font, for a text of the app's

@@ -702,6 +702,17 @@
     "when": null
   },
   {
+    "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.annotate",
+    "params": [],
+    "plugin": null,
+    "title": "Annotate…",
+    "when": "selection && !alternate-screen"
+  },
+  {
     "capabilities": [],
     "category": "edit",
     "name": "pane.clear",
@@ -749,6 +760,28 @@
     "plugin": "lokyr/core-actions",
     "title": "Copy Command Output",
     "when": "pane.focused"
+  },
+  {
+    "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.edit-annotation",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": null,
+    "title": "Edit Annotation…",
+    "when": null
   },
   {
     "capabilities": [
@@ -917,6 +950,28 @@
     "plugin": "lokyr/core-actions",
     "title": "Jump to Previous Prompt",
     "when": "pane.focused"
+  },
+  {
+    "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.remove-annotation",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": null,
+    "title": "Remove Annotation",
+    "when": null
   },
   {
     "capabilities": [

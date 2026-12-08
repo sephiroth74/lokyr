@@ -188,6 +188,7 @@ impl<B: Backend> App<B> {
             let text = (button == 0).then(|| text.unwrap_or_default().to_owned());
             self.plugins.answer(&plugin, id, text);
         }
+        self.note_answered(platform, alert, button, text);
         // The title given, or the window's own, for none.
         if let Some(window) = self.title_asks.remove(&alert)
             && button == 0
@@ -246,6 +247,7 @@ impl<B: Backend> App<B> {
         self.saves.values().any(|save| Some(save.window) == shown)
             || self.close_asks.values().any(|&asked| asked == window)
             || self.title_asks.values().any(|&asked| asked == window)
+            || self.note_asks.values().any(|ask| ask.window == window)
             || self.asks_session_on(window)
             || self.part_asks.values().any(|(asked, _)| *asked == window)
             || self.text_asks.values().any(|(asked, ..)| *asked == window)

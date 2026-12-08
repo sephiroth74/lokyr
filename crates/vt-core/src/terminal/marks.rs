@@ -482,6 +482,9 @@ impl Terminal {
     /// machine's; no other output tells it.
     pub fn set_reading_archive(&mut self, on: bool) {
         self.reading_archive = on;
+        if !on {
+            self.drop_archived_starts();
+        }
     }
 
     /// Marks the last command this machine's, as an archive's mark tells.

@@ -64,6 +64,7 @@ pub(super) const PARTS: [(&str, &str, &[&str]); 14] = [
             "hints.label.fg",
             "trigger.highlight",
             "trigger.mark",
+            "annotation",
         ],
     ),
     (

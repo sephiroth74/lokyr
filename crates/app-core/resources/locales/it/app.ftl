@@ -16,6 +16,9 @@ command-window-broadcast-to-window = Trasmetti l'input ai pannelli della finestr
 command-pane-leave-broadcast = Esci dalla trasmissione
 command-pane-join-broadcast = Unisciti alla trasmissione
 command-pane-toggle-read-only = Sola lettura
+command-pane-annotate = Annota…
+command-pane-edit-annotation = Modifica annotazione…
+command-pane-remove-annotation = Rimuovi annotazione
 command-pane-new-floating = Nuovo pannello flottante
 command-pane-toggle-floating = Mostra o nascondi i pannelli flottanti
 command-pane-float = Rendi flottante il pannello
@@ -178,6 +181,15 @@ set-title-message = Il titolo della finestra
 set-title-detail = Lascialo vuoto per quello della finestra: il titolo del programma, o la sua cartella, poi il programma in esecuzione.
 set-title-set = Imposta
 set-title-cancel = Annulla
+
+# The question of an annotation's note, which a field holds, and its
+# buttons, the default one first: Annotate of a new one, Save of one that
+# is there.
+annotate-message = Annota «{ $text }»
+annotate-detail = La nota appare quando il puntatore resta sul testo. Lasciala vuota per togliere l'annotazione.
+annotate-add = Annota
+annotate-save = Salva
+annotate-cancel = Annulla
 rename-session-message = Il nome della sessione
 rename-session-detail = Compare nella barra del titolo delle finestre della sessione, accanto al loro numero. Lascialo vuoto per non darne.
 rename-session-rename = Rinomina

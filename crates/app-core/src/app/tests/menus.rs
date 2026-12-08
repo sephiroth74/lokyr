@@ -103,6 +103,7 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "Select All cmd+a",
             "Clear cmd+k",
             "Select Command Output shift+cmd+a",
+            "Annotate…",
             "-",
             "Copy Mode shift+cmd+c",
             "-",
@@ -240,6 +241,7 @@ fn the_menus_follow_the_keys_of_the_config() {
             "Select All cmd+w",
             "Clear cmd+k",
             "Select Command Output shift+cmd+a",
+            "Annotate…",
             "-",
             "Copy Mode shift+cmd+c",
             "-",
@@ -480,6 +482,8 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("app.settings", "Settings…", Category::App),
             ("app.settings-window", "Open Settings Window", Category::App),
+            ("pane.annotate", "Annotate…", Category::Edit),
+            ("pane.edit-annotation", "Edit Annotation…", Category::Edit),
             ("pane.float", "Float Pane", Category::Panes),
             (
                 "pane.install-host-integration",
@@ -502,6 +506,11 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("pane.new-floating", "New Floating Pane", Category::Panes),
             ("pane.popup", "Open Popup", Category::Panes),
+            (
+                "pane.remove-annotation",
+                "Remove Annotation",
+                Category::Edit
+            ),
             (
                 "pane.remove-host-integration",
                 "Remove Lokyr Integration from Host…",
@@ -645,6 +654,7 @@ fn the_menus_take_the_config_s_language_and_change_with_it() {
             "Seleziona tutto cmd+a",
             "Cancella cmd+k",
             "Seleziona output del comando shift+cmd+a",
+            "Annota…",
             "-",
             "Modalità copia shift+cmd+c",
             "-",
@@ -721,6 +731,9 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
             "Clear",
             "Select Command Output",
             "Copy Mode",
+            "-",
+            // The selection's annotation, of a cell that holds none.
+            "Annotate…",
             "-",
             // The input's: the pane taken out of what is typed.
             "Read-Only",

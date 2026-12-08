@@ -3,8 +3,9 @@
 
 use super::folds::{FoldMark, ShownRow, ViewMap};
 use super::{
-    BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterKind, GutterMark, Highlighted,
-    InputModes, KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal, ViewRow,
+    Annotated, BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterKind, GutterMark,
+    Highlighted, InputModes, KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal,
+    ViewRow,
 };
 use crate::page::{Cell, Content, ListRow, Page, RowFlag, Style, StyleId};
 
@@ -47,6 +48,8 @@ pub struct Snapshot {
     selection: Option<Selected>,
     /// The decorations' spans that the view shows.
     decorations: Vec<Decorated>,
+    /// The annotations' spans that the view shows.
+    annotations: Vec<Annotated>,
     /// The gutter's marks that the view shows.
     gutter: Vec<GutterMark>,
     /// The commands' blocks that the view shows.
@@ -186,6 +189,12 @@ impl Snapshot {
     /// update found them, row by row.
     pub fn decorations(&self) -> &[Decorated] {
         &self.decorations
+    }
+
+    /// The spans of the annotations that the view shows, as the last
+    /// update found them, row by row.
+    pub fn annotations(&self) -> &[Annotated] {
+        &self.annotations
     }
 
     /// The images' placements that the view shows, as the last update
@@ -691,8 +700,8 @@ impl Terminal {
     }
 
     /// The parts of `snapshot` past its rows, as its view shows them: the
-    /// selection, the decorations, the gutter's marks and the blocks, the
-    /// matches and the images.
+    /// selection, the decorations, the annotations, the gutter's marks and
+    /// the blocks, the matches and the images.
     #[inline]
     fn snapshot_rest(&mut self, snapshot: &mut Snapshot) {
         let top = snapshot.scrollback - snapshot.offset.min(snapshot.scrollback);
@@ -701,6 +710,7 @@ impl Terminal {
         let map = ViewMap::new(self.row_number(0), top, snapshot.lines.len(), &view);
         snapshot.selection = self.selection_in_snapshot(&map, &snapshot.changed);
         snapshot.decorations = self.decorated_view(&map);
+        snapshot.annotations = self.annotated_view(&map);
         (snapshot.gutter, snapshot.blocks) = self.gutter_view(&map);
         self.drop_rewritten_matches(&map);
         snapshot.highlights = self.highlighted_view(&map);
@@ -1028,6 +1038,7 @@ pub(super) fn copy_of(terminal: &Terminal) -> Snapshot {
         colors: terminal.colors().clone(),
         selection: None,
         decorations: Vec::new(),
+        annotations: Vec::new(),
         gutter: Vec::new(),
         blocks: Vec::new(),
         highlights: Vec::new(),
