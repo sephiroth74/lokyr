@@ -1170,8 +1170,18 @@ impl Workspace {
             // The commands' times, from the look that found a command's
             // start to the one that finds its end, without a timer.
             let mut took = Vec::new();
+            let mut told_folder = false;
             for event in &happened.events {
                 match *event {
+                    // A folder told of this machine, of the names that the
+                    // system gave it since the pane started, which it keeps
+                    // the one of now among: the one that the system finds
+                    // the shell working in, among the recent ones.
+                    terminal::Event::WorkingDirectory(ref told) => {
+                        let here = lokyr_pty::host_name();
+                        pane.saw_host(&here);
+                        told_folder |= pane.is_here(&told.host, &here);
+                    }
                     terminal::Event::CommandStarted(command) => {
                         pane.command_started = Some((command, now));
                         pane.commands_told = true;
@@ -1197,7 +1207,6 @@ impl Workspace {
             let before = active.and_then(|tab| self.tabs.get(&tab)).map(Tab::look);
             let mut tab = active.and_then(|tab| self.tabs.get_mut(&tab));
             let mut retitled = false;
-            let mut told_folder = false;
             for event in happened.events {
                 let event = match event {
                     terminal::Event::TitleChanged => {
@@ -1242,15 +1251,6 @@ impl Workspace {
                     }
                     terminal::Event::StatusChanged | terminal::Event::SessionStatusChanged => {
                         continue;
-                    }
-                    // A folder told of this machine: the one that the system
-                    // finds the shell working in, among the recent ones.
-                    terminal::Event::WorkingDirectory(told) => {
-                        told_folder |= sdk::is_local_host(&told.host, &lokyr_pty::host_name());
-                        Event::Terminal {
-                            pane: id,
-                            event: terminal::Event::WorkingDirectory(told),
-                        }
                     }
                     event => Event::Terminal { pane: id, event },
                 };

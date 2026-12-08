@@ -6,6 +6,7 @@ use lokyr_pty::Program;
 use lokyr_vt_core::terminal::Colors;
 
 use super::floating::LEAST_SHARE;
+use super::pane::MOST_HOSTS;
 use super::*;
 use crate::l10n::Texts;
 use lokyr_plugin_sdk::event::WorkspaceEvent as Change;
@@ -1934,6 +1935,119 @@ fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_cha
     // Looked at again, the same, it tells nothing.
     workspace.look_at_headers(&[id]);
     assert!(!changes(&mut workspace).contains(&told));
+}
+
+#[test]
+fn a_folder_told_of_a_name_that_this_mac_had_as_the_pane_started_is_this_mac_s() {
+    // The shell tells the name of its own start, which the system gave the
+    // Mac then, the network changing it since, from `x.fritz.box` to
+    // `x.local`: its folder and a command of its own; then a remote
+    // shell's folder, as over `ssh`.
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        r"cd /tmp; printf '\033]7;file://x.fritz.box/tmp\007\033]133;A\007$ \033]133;B\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007'; read line; ",
+        r"printf '\033]7;file://x.fritz.box/tmp\007'; read line; ",
+        r"printf '\033]7;file://far.example/srv\007'; read line",
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    let here = "x.local";
+    let place = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .told_host(here, "sleep")
+            .map(|place| (place.host, place.path))
+    };
+    let commands = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.remote, command.host))
+            .collect::<Vec<_>>()
+    };
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace).is_some() && commands(workspace).len() == 1
+    });
+    // Of a name that the pane never kept, another machine's.
+    let fritz = || Some("x.fritz.box".to_owned());
+    assert_eq!(
+        place(&workspace),
+        Some((fritz().unwrap(), "/tmp".to_owned()))
+    );
+    assert_eq!(commands(&workspace), [(true, fritz())]);
+    assert!(workspace.recent_folders().is_empty());
+    // Of the name that the system gave the Mac as the pane started, this
+    // Mac's while a program runs, and its command's too.
+    workspace.pane_mut(id).unwrap().saw_host("x.fritz.box");
+    assert_eq!(place(&workspace), None);
+    assert_eq!(
+        workspace.pane(id).unwrap().told_directory(here),
+        Some(std::path::PathBuf::from("/tmp"))
+    );
+    assert_eq!(commands(&workspace), [(false, None)]);
+    // Told again, a recent folder of this Mac's.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        !workspace.recent_folders().is_empty()
+    });
+    let real = |folder: &str| std::fs::canonicalize(folder).unwrap();
+    assert_eq!(workspace.recent_folders().len(), 1);
+    assert_eq!(real(&workspace.recent_folders()[0]), real("/tmp"));
+    // A remote shell's folder, another machine's still.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace).is_some_and(|(host, _)| host == "far.example")
+    });
+    assert_eq!(
+        place(&workspace),
+        Some(("far.example".to_owned(), "/srv".to_owned()))
+    );
+}
+
+#[test]
+fn a_pane_keeps_this_mac_s_names_from_its_start_on() {
+    // The system's name as the pane starts, which its shell tells.
+    let here = lokyr_pty::host_name();
+    if here.is_empty() {
+        return;
+    }
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&format!(
+        r"printf '\033]7;file://{here}/tmp\007'; read line"
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    // Kept as the pane started, before its shell tells anything.
+    assert!(
+        workspace
+            .pane(id)
+            .unwrap()
+            .is_here(&here, "renamed.example")
+    );
+    let place =
+        |workspace: &Workspace, now: &str| workspace.pane(id).unwrap().told_host(now, "sleep");
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace, "renamed.example").is_none()
+            && workspace.pane(id).unwrap().told_directory(&here).is_some()
+    });
+    // Of a name never this Mac's, another machine's.
+    assert!(place(&workspace, "renamed.example").is_none());
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(!pane.is_here("renamed.example", ""));
+    assert!(pane.is_here(&here, "renamed.example"));
+    // The names kept, of a case, at most `MOST_HOSTS`, the first staying.
+    let names: Vec<String> = (0..MOST_HOSTS + 4).map(|n| format!("n{n}")).collect();
+    for name in &names {
+        pane.saw_host(name);
+        pane.saw_host(&name.to_uppercase());
+    }
+    assert!(pane.is_here(&here, ""));
+    let kept = MOST_HOSTS + 4 - (MOST_HOSTS - 1);
+    for (n, name) in names.iter().enumerate() {
+        assert_eq!(pane.is_here(name, ""), n >= kept, "{name}");
+    }
 }
 
 #[test]
