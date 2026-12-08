@@ -1180,15 +1180,19 @@ impl<B: Backend> App<B> {
         let focused = self.windows.get(&window).filter(|state| state.focused);
         let context = focused.and_then(|state| match self.workspace.focused(state.window) {
             Some(_) => self.workspace.pane(active).map(|pane| {
-                let mut context = menu_context(pane.snapshot());
+                let mut context = menu_context(pane.snapshot(), pane.read_only());
                 super::input::hold_selected_blocks(&self.plugins, pane, &mut context);
                 context
             }),
             None => Some(lokyr_kernel::keymap::Context::new(Vec::<&str>::new())),
         });
+        let read_only = focused
+            .and_then(|state| self.workspace.focused(state.window))
+            .is_some_and(Pane::read_only);
         if let Some(context) = context {
             self.settle_menu(platform, &context);
             self.settle_host_item(platform);
+            self.settle_read_only(platform, read_only);
         }
         let shown_cursor = self.cursor(platform, window, Instant::now());
         let (blink_shown, text_blink) = self.text_blink(platform, window, Instant::now());
@@ -1839,6 +1843,30 @@ impl<B: Backend> App<B> {
                     .extend(rows.clipped(pinned));
             } else {
                 items.extend(rows.clipped(pinned));
+            }
+        }
+        // A lock over the top right corner of each read-only pane's grid,
+        // over its rows and under the slots' views.
+        let badge_look = lokyr_ui_core::badge::Look {
+            fill: tokens.get("panel.bg").unwrap_or(Color::CLEAR),
+            border: tokens.get("panel.border").unwrap_or(Color::CLEAR),
+            icon: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
+        };
+        for view in &views {
+            if !self.workspace.pane(view.pane).is_some_and(Pane::read_only) {
+                continue;
+            }
+            let badge = lokyr_ui_core::badge::badge(
+                view.rect,
+                "lock",
+                badge_look,
+                font,
+                (size.scale, chrome_dark),
+            );
+            if layered(view.pane) {
+                floating_extras.entry(view.pane).or_default().extend(badge);
+            } else {
+                items.extend(badge);
             }
         }
         // The dividers between the panes, under the slots' views, of a tab

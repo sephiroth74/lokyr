@@ -23,6 +23,7 @@ command-window-broadcast-to-tab = Broadcast Input to the Tab's Panes
 command-window-broadcast-to-window = Broadcast Input to the Window's Panes
 command-pane-leave-broadcast = Leave Broadcast
 command-pane-join-broadcast = Join Broadcast
+command-pane-toggle-read-only = Read-Only
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
@@ -288,6 +289,7 @@ notice-close = Close
 # takes its window's broadcast of the typed input.
 access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
+access-pane-read-only = Terminal, Read-Only
 
 # The question of a theme's file that the Finder opens with Lokyr, or that
 # is dropped on its icon, and its buttons, the default one first; and the

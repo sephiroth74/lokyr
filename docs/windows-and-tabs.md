@@ -20,6 +20,7 @@ Press ⌘T: the tab bar shows two tabs, the new one in front. Press ⌘1 to show
 - **Your windows**, opened again as Lokyr starts, with their tabs and splits, when you turn it on.
 - **Sessions**, groups of windows that you switch between, the others hidden with their programs running. · Since 1.5
 - **Input broadcast** to every pane of a tab or a window, such as the same command on several servers. · Since 1.5
+- **Read-only panes**, which take none of your input, such as a log that you follow. · not released yet
 - **[Panes as cards](plugins/splits.md#the-panes)**: each pane of a split tab a card of rounded corners, with its program's icon, its title and its folder at the top, and the buttons of the pane with the keyboard. · Since 1.7
 - **[Floating panes](floating-panes.md)** over a tab's splits, such as a scratch shell you show and hide with a key. · Since 1.5
 - **[Popups](floating-panes.md#run-a-command-in-a-popup)**: a key of your own runs a command, such as `lazygit` or `fzf`, in a floating pane that closes as the command ends. · Since 1.5
@@ -254,6 +255,18 @@ Choose Shell › Broadcast Input › To the Tab's Panes, or press ⌥⌘I, and w
 The ring's color is the theme's [`broadcast.ring`](themes/authoring.md), red by default.
 
 **Try it**: split a tab with ⌘D, press ⌥⌘I, and type `uname -n`: both panes run it. Press ⌥⌘I again to type into one pane.
+
+## Make a pane read-only
+
+Right-click a pane and choose Read-Only, or choose Shell › Pane › Read-Only, and its program takes none of your input, such as a log that you follow, or a server's console that a stray key would stop. A card's More menu has it too. · not released yet
+
+- **What it refuses**: your keys, the text of an input method, what you paste or drop, a broadcast, the clicks and scrolls that its program would take, and the text, keys and clicks that plugins, Shortcuts and AppleScript send it. It keeps its output too: Clear, ⌘K, is dimmed, and a plugin can't clear it. A key, a paste or ⌘K rings the bell instead, once a second at most; a modifier pressed alone, such as ⌘ on its way to ⌘T, doesn't.
+- **What still works**: its program's output, and selecting, copying and finding its text. A click selects, even where its program takes the mouse, and a program that asks when the pane has the keyboard isn't told.
+- **Where it shows**: a lock at the pane's top right corner, and on its tab, or beside the title of a window of one tab. VoiceOver calls it a read-only terminal.
+- **It stays** as your windows open again when Lokyr starts, and in a [layout](layouts.md) that you save, as its `read-only` key.
+- **To type into it again**, choose Read-Only again, so that its tick goes.
+
+**Try it**: run `top`, right-click the pane and choose Read-Only, then press `q`: the bell rings and `top` goes on. Choose Read-Only again and press `q` to quit it.
 
 ## Settings
 

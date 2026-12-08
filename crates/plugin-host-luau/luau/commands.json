@@ -708,7 +708,7 @@
     "params": [],
     "plugin": "lokyr/core-actions",
     "title": "Clear",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [
@@ -859,7 +859,7 @@
     "params": [],
     "plugin": "lokyr/core-actions",
     "title": "Paste",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [
@@ -1045,7 +1045,7 @@
     ],
     "plugin": "lokyr/core-actions",
     "title": "Send Text",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [
@@ -1056,6 +1056,18 @@
     "params": [],
     "plugin": null,
     "title": "Show or Hide Floating Panes",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "workspace-write",
+      "pty-write"
+    ],
+    "category": "panes",
+    "name": "pane.toggle-read-only",
+    "params": [],
+    "plugin": null,
+    "title": "Read-Only",
     "when": null
   },
   {

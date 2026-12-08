@@ -2469,6 +2469,7 @@ fn bar_tabs() -> Vec<TabInfo> {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let mut colored = tab(1, "lokyr — vim", false);
     colored.color = Some(Color::Rgb(0x3a, 0x7b, 0xe6));
@@ -2608,6 +2609,7 @@ impl BarTabs {
                             pinned: false,
                             group: None,
                             broadcast: false,
+                            read_only: Vec::new(),
                         }
                     })
                     .collect();
@@ -3590,6 +3592,76 @@ fn check_floating(dark: bool, scale: u32) {
     );
 }
 
+/// A read-only pane of a few lines of output, in the dark theme or the
+/// light one: its lock's badge over its grid's top right corner, of a
+/// panel's background and border.
+fn check_read_only(dark: bool, scale: u32) {
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let text = (1..=6)
+        .map(|n| format!("12:00:0{n} GET /api/items 200 in {n} ms"))
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    let scene = Scene {
+        name: "read-only",
+        columns: 44,
+        rows: 6,
+        text,
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        // No match: the theme's terminal colors of the variant alone.
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let (batch, background) = drawing.batch(&scene, (MARGIN as i32, MARGIN as i32));
+    let grid = Rect {
+        x: MARGIN as i32,
+        y: MARGIN as i32,
+        width: 44 * batch.cell_width,
+        height: 6 * batch.cell_height,
+    };
+    let look = lokyr_ui_core::badge::Look {
+        fill: tokens.get("panel.bg").unwrap(),
+        border: tokens.get("panel.border").unwrap(),
+        icon: tokens.get("text.secondary").unwrap(),
+    };
+    let mut items = vec![Item::Cells(batch)];
+    items.extend(lokyr_ui_core::badge::badge(
+        grid,
+        "lock",
+        look,
+        &mut drawing.font,
+        (f64::from(scale), dark),
+    ));
+    let (width, height) = (grid.width + 2 * MARGIN, grid.height + 2 * MARGIN);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("read-only-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
 /// Three panes as cards, one at the left and two one over the other at the
 /// right, in the dark theme or the light one: their boxes of rounded
 /// corners, the first of the keyboard, the others of the inactive
@@ -4127,6 +4199,15 @@ fn a_split_half_way_through_its_slide_draws_as_its_golden_images() {
             for scale in [1, 2] {
                 check_split_mid_way(as_cards, dark, scale);
             }
+        }
+    }
+}
+
+#[test]
+fn a_read_only_pane_s_lock_draws_as_its_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_read_only(dark, scale);
         }
     }
 }

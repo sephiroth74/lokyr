@@ -247,6 +247,14 @@ pub enum Layout {
         /// that no command comes of it.
         #[serde(skip)]
         command: Option<String>,
+        /// Whether it is read-only, its program taking no input, which an
+        /// earlier Lokyr reads past.
+        #[serde(
+            default,
+            rename = "read-only",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        read_only: bool,
     },
     /// Two parts that share the room.
     Split {
@@ -276,6 +284,13 @@ pub struct KeptPane<'a> {
     /// The command line that its shell runs as it starts, of a layout's
     /// pane.
     pub command: Option<&'a str>,
+    /// Whether it is read-only, its program taking no input.
+    pub read_only: bool,
+}
+
+/// The pane that `spawn` makes of `kept`, read-only as it was kept.
+fn spawned(spawn: &mut impl FnMut(KeptPane<'_>) -> Pane, kept: KeptPane<'_>) -> Pane {
+    spawn(kept).kept_read_only(kept.read_only)
 }
 
 /// How a kept split lays its two parts out.
@@ -642,12 +657,12 @@ impl Window {
         mut spawn: impl FnMut(KeptPane<'_>) -> Pane,
     ) -> Option<workspace::WindowId> {
         let (first, rest) = self.tabs.split_first()?;
-        let window = workspace.open_window(spawn(first.layout.first_pane()));
+        let window = workspace.open_window(spawned(&mut spawn, first.layout.first_pane()));
         let tab = workspace.window(window)?.active_tab();
         first.lay_out(workspace, tab, &mut spawn);
         let mut tabs = vec![(tab, first.group)];
         for (index, kept) in rest.iter().enumerate() {
-            let pane = spawn(kept.layout.first_pane());
+            let pane = spawned(&mut spawn, kept.layout.first_pane());
             if let Some(tab) = workspace.open_tab(window, pane, index + 1) {
                 kept.lay_out(workspace, tab, &mut spawn);
                 tabs.push((tab, kept.group));
@@ -751,7 +766,7 @@ impl Tab {
         // Its floating panes, over the layout, from the back to the front,
         // shown or hidden as they were.
         for floating in &self.floating {
-            let pane = spawn(floating.pane.first_pane());
+            let pane = spawned(spawn, floating.pane.first_pane());
             let frame = workspace::FloatingFrame::new(
                 floating.x,
                 floating.y,
@@ -803,6 +818,7 @@ impl Layout {
                     .map(|path| path.to_string_lossy().into_owned()),
                 scrollback: workspace.pane(*pane).and_then(&mut *scrollback),
                 command: None,
+                read_only: workspace.pane(*pane).is_some_and(Pane::read_only),
             },
             workspace::Layout::Split {
                 direction,
@@ -848,10 +864,12 @@ impl Layout {
                 directory,
                 scrollback,
                 command,
+                read_only,
             } => KeptPane {
                 directory: directory.as_deref().map(Path::new),
                 scrollback: scrollback.as_deref(),
                 command: command.as_deref(),
+                read_only: *read_only,
             },
             Self::Split { first, .. } => first.first_pane(),
         }
@@ -882,7 +900,7 @@ impl Layout {
             Direction::Horizontal => workspace::Direction::Horizontal,
             Direction::Vertical => workspace::Direction::Vertical,
         };
-        let new = spawn(second.first_pane());
+        let new = spawned(spawn, second.first_pane());
         let Some(new) = workspace.split(pane, direction, new, Side::Second) else {
             return;
         };

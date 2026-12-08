@@ -1271,6 +1271,7 @@ export type TabInfo = {
     pinned: boolean?,
     group: GroupId?,
     broadcast: boolean?,
+    read_only: { PaneId }?,
 }
 
 export type TabKind =

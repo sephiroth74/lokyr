@@ -302,6 +302,10 @@ pub struct Pane {
     /// Whether it is left out of its window's broadcast of the typed input,
     /// taking its own alone.
     pub(super) broadcast_left: bool,
+    /// Whether it is read-only: its program takes no input of the keys,
+    /// the mouse, a paste, the broadcast, a plugin or a script, nor learns
+    /// of the focus, while its output and the mouse's selection go on.
+    pub(super) read_only: bool,
     /// The plugin that opened it, a popup, by its name.
     opener: Option<String>,
 }
@@ -482,6 +486,7 @@ impl Pane {
             ssh: None,
             session_status: None,
             broadcast_left: false,
+            read_only: false,
             opener: None,
         };
         let mut options = Options::new(pty);
@@ -944,26 +949,42 @@ impl Pane {
     /// program only through the kitty protocol, which reports Super, as
     /// xterm's sequences have no Command, of the terminal's flags as they
     /// are now, whether a frame showed the pane since or not.
+    /// A read-only pane's program takes no key.
     pub fn key(&self, event: &KeyEvent<'_>, options: KeyOptions) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.key(event, options);
         }
     }
 
-    /// Sends `text`, which an input method committed.
+    /// Sends `text`, which an input method committed, but to a read-only
+    /// pane's program.
     pub fn text(&self, text: &str) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.text(text);
         }
+    }
+
+    /// Whether [`Pane::key`] would send something of `event` to the
+    /// program, as its modes and keyboard flags have it now, whether the
+    /// pane is read-only or not, sending nothing: a modifier alone sends
+    /// nothing but to a program that asked for every key.
+    pub fn sends_key(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.sends_key(event, options))
+    }
+
+    /// Its session, to which input goes, of a pane that is not read-only.
+    fn writable(&self) -> Option<&Session> {
+        self.session.as_ref().filter(|_| !self.read_only)
     }
 
     /// Sends what a click of the left button at column `col` of the row
     /// numbered `row` sends the shell at its prompt, as its prompt
     /// announced: the arrows that move its cursor there, or the click
-    /// itself. Whether it sent something.
+    /// itself. Whether it sent something; never to a read-only pane's.
     pub fn prompt_click(&self, col: u16, row: i64) -> bool {
-        self.session
-            .as_ref()
+        self.writable()
             .is_some_and(|session| session.prompt_click(col, row))
     }
 
@@ -971,43 +992,57 @@ impl Pane {
     /// of the selection that lies within the command line that the shell
     /// edits, as its prompt announced: the arrows to the selection's end,
     /// as many Backspaces as it holds characters, then the key. Whether it
-    /// did, as the selection was there.
+    /// did, as the selection was there; never of a read-only pane.
     pub fn replace_selection(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
-        self.session
-            .as_ref()
+        self.writable()
             .is_some_and(|session| session.replace_selection(event, options))
     }
 
     /// Sends what the mouse's `event` sends, as the program's mouse modes
     /// have it, and returns whether the program took it, rather than the
-    /// pane, which scrolls its view with the wheel.
+    /// pane, which scrolls its view with the wheel and selects of a press,
+    /// as a read-only pane's program takes nothing.
     pub fn mouse(&self, event: &MouseEvent) -> bool {
-        self.session
-            .as_ref()
-            .is_some_and(|session| session.mouse(event))
+        self.writable().is_some_and(|session| session.mouse(event))
     }
 
     /// Whether the program would take the mouse's `event`, as
     /// [`Pane::mouse`] tells, sending nothing.
     pub fn takes_mouse(&self, event: &MouseEvent) -> bool {
-        self.session
-            .as_ref()
+        self.writable()
             .is_some_and(|session| session.takes_mouse(event))
     }
 
     /// The modes that the program set of what the keys, the mouse and a
-    /// paste send, as they are now, under the lock.
+    /// paste send, as they are now, under the lock; of a read-only pane,
+    /// whose program takes no mouse, of no mouse tracking, so that a click
+    /// selects there.
     pub fn input_modes(&self) -> Option<InputModes> {
         self.session
             .as_ref()
-            .map(|session| session.lock().input_modes())
+            .map(|session| self.taken(session.lock().input_modes()))
     }
 
     /// The same modes, as the last frame copied them, without the lock,
     /// for what the frame shows of them: the pointer's shape, and the moves
     /// that the platform tells.
     pub fn shown_modes(&self) -> Option<InputModes> {
-        self.session.as_ref().map(|_| self.snapshot.input_modes())
+        self.session
+            .as_ref()
+            .map(|_| self.taken(self.snapshot.input_modes()))
+    }
+
+    /// `modes` as the pane takes the mouse for its program: none of a
+    /// read-only pane's.
+    fn taken(&self, modes: InputModes) -> InputModes {
+        if self.read_only {
+            InputModes {
+                mouse_tracking: terminal::MouseTracking::None,
+                ..modes
+            }
+        } else {
+            modes
+        }
     }
 
     /// The pane's terminal, locked ahead of its I/O thread's next slice
@@ -1420,9 +1455,9 @@ impl Pane {
     }
 
     /// Tells the program that the pane gained or lost the focus, if it asked
-    /// to learn of it (mode 1004), while it runs.
+    /// to learn of it (mode 1004), while it runs, but of a read-only pane.
     pub fn focus(&self, focused: bool) {
-        if let Some(session) = self.session.as_ref().filter(|_| !self.kept) {
+        if let Some(session) = self.writable().filter(|_| !self.kept) {
             session.focus(focused);
         }
     }
@@ -1739,17 +1774,17 @@ impl Pane {
     }
 
     /// Sends `text` to the program as it is, as typed keys would, and
-    /// brings the view back to the screen.
+    /// brings the view back to the screen, but to a read-only pane's.
     pub fn send_text(&self, text: &str) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.send(text);
         }
     }
 
     /// Pastes `text`, bracketed when the program asks, without its control
-    /// characters but tab and the line breaks.
+    /// characters but tab and the line breaks, but into a read-only pane.
     pub fn paste(&self, text: &str) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.paste(text);
         }
     }
@@ -1985,13 +2020,18 @@ impl Pane {
     }
 
     /// The keymap's contexts that the pane holds, as a binding's `when`
-    /// names them: `alternate-screen` while its program shows a screen of
-    /// its own, and `selection` while it has a selection. As the last frame
-    /// showed them, without the lock; as the terminal has them now, once
-    /// the app changed the selection since.
+    /// names them: `pane.read-only` while it is read-only,
+    /// `alternate-screen` while its program shows a screen of its own, and
+    /// `selection` while it has a selection. As the last frame showed them,
+    /// without the lock; as the terminal has them now, once the app changed
+    /// the selection since.
     pub fn contexts(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.read_only {
+            names.push("pane.read-only");
+        }
         let Some(session) = &self.session else {
-            return Vec::new();
+            return names;
         };
         let (alternate, selection) = if self.selection_touched.load(Ordering::Relaxed) {
             let mut terminal = session.lock();
@@ -2005,7 +2045,6 @@ impl Pane {
                 self.snapshot.selection().is_some(),
             )
         };
-        let mut names = Vec::new();
         if alternate {
             names.push("alternate-screen");
         }
@@ -2029,6 +2068,20 @@ impl Pane {
     /// Whether it is left out of its window's broadcast of the typed input.
     pub fn broadcast_left(&self) -> bool {
         self.broadcast_left
+    }
+
+    /// Whether it is read-only: its program takes no input, as
+    /// [`Workspace::set_read_only`](super::Workspace::set_read_only) has it.
+    pub fn read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// The pane read-only, of `read_only`, as a kept window or a layout
+    /// opens it, before the workspace holds it.
+    #[must_use]
+    pub fn kept_read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
     }
 
     /// The status that its program tells of its session, OSC 21337's, if

@@ -58,6 +58,13 @@ fn the_page_s_example_reads_and_opens_as_its_windows() {
         first.tabs[1].layout.first_pane().command,
         Some("tail -f log/development.log")
     );
+    // The logs' pane read-only, the server's not.
+    let read_only = |layout: &windows::Layout| match layout {
+        windows::Layout::Pane { read_only, .. } => *read_only,
+        windows::Layout::Split { .. } => panic!("a pane: {layout:?}"),
+    };
+    assert!(read_only(&first.tabs[1].layout));
+    assert!(!read_only(left));
     assert!(windows[1].tabs[0].pinned);
     assert_eq!(windows[1].frame, None);
 }

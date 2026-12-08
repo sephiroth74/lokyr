@@ -2026,6 +2026,82 @@ fn a_request_needs_its_capability() {
 }
 
 #[test]
+fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
+    use lokyr_plugin_sdk::host::{MouseDoes, MouseInput};
+    let mut app = App::default();
+    let shown = window(&mut app, "sleep 10");
+    let pane = app.workspace.active_pane(shown).unwrap();
+    assert!(app.workspace.set_read_only(pane, true));
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&log);
+    let marks = Rc::new(RefCell::new(Vec::new()));
+    let marked = Rc::clone(&marks);
+    let manifest = Manifest::parse(concat!(
+        "[plugin]\nname = \"acme/typist\"\nversion = \"1.0.0\"\nkind = \"luau\"\n",
+        "api = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\npty-write = true\n",
+        "pane-view = true\n",
+    ))
+    .unwrap();
+    plugins
+        .add_declared(
+            manifest,
+            scripted(
+                |cx| cx.register_command(command("typist.type")),
+                move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    // Its tab tells the pane read-only.
+                    let window = cx.focused_window().unwrap();
+                    let tabs = cx.tabs(window).unwrap();
+                    marked.borrow_mut().push(tabs[0].read_only.clone());
+                    let mut seen = seen.borrow_mut();
+                    let code = |done: Result<(), Error>| done.err().map(|error| error.code);
+                    seen.push(code(cx.send_text(pane, "x")));
+                    seen.push(code(cx.paste(pane, "x")));
+                    seen.push(code(cx.paste_broadcast(pane, "x")));
+                    seen.push(code(cx.send_text_broadcast(pane, "x")));
+                    seen.push(code(cx.send_key(pane, "x")));
+                    seen.push(code(cx.run_line(pane, "ls")));
+                    seen.push(code(cx.send_mouse(
+                        pane,
+                        MouseInput {
+                            action: MouseDoes::Press,
+                            button: None,
+                            column: 1,
+                            row: 1,
+                            shift: false,
+                            control: false,
+                            alt: false,
+                            steps: None,
+                        },
+                    )));
+                    // Nor is its output cleared.
+                    seen.push(code(cx.clear(pane)));
+                    seen.push(code(cx.clear_scrollback(pane)));
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("typist.type", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(*log.borrow(), [Some(Code::Failed); 9]);
+    assert_eq!(*marks.borrow(), [vec![host::PaneId::from(pane)]]);
+    // Nothing of it went to the app.
+    assert!(plugins.take_requests().is_empty());
+    // Taken back, its text goes again.
+    assert!(app.workspace.set_read_only(pane, false));
+    log.borrow_mut().clear();
+    plugins
+        .run("typist.type", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(log.borrow()[0], None);
+    assert!(marks.borrow()[1].is_empty(), "{:?}", marks.borrow());
+}
+
+#[test]
 fn a_read_of_the_agents_tells_each_pane_s_agent_to_a_plugin_that_reads_the_processes() {
     use lokyr_plugin_sdk::host::{AgentInfo, AgentState};
     let mut app = App::default();
@@ -3968,6 +4044,7 @@ fn a_plugin_opens_a_tab_and_a_split_of_the_ids_that_its_call_gets() {
                 pinned: false,
                 group: None,
                 broadcast: false,
+                read_only: Vec::new(),
             },
             host::TabInfo {
                 id: tab,
@@ -3992,6 +4069,7 @@ fn a_plugin_opens_a_tab_and_a_split_of_the_ids_that_its_call_gets() {
                 pinned: false,
                 group: None,
                 broadcast: false,
+                read_only: Vec::new(),
             },
         ]
     );

@@ -721,13 +721,23 @@ fn anchor_of<B: Backend>(
             };
             Anchor::Corner(frame, corner_of(*corner), margin)
         }),
-        // Across the pane's top, of its width, at its edge.
+        // Across the pane's top, of its width, at its edge; of a read-only
+        // pane, short of its lock at the top right, so that what the panel
+        // shows at its right, as a header's pill, ends before it.
         PanelAnchor::PaneTop(pane) => pane_view(*pane).map_or(pointer, |view| {
             let rect = view.rect;
+            let lock = if workspace
+                .pane(view.pane)
+                .is_some_and(workspace::Pane::read_only)
+            {
+                lokyr_ui_core::badge::kept_width(rect, f64::from(scale))
+            } else {
+                0
+            };
             let frame = Frame {
                 x: rect.x as f32,
                 y: rect.y as f32,
-                width: rect.width as f32,
+                width: rect.width.saturating_sub(lock) as f32,
                 height: rect.height as f32,
             };
             Anchor::Corner(frame, Corner::TopLeft, 0.0)

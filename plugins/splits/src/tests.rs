@@ -31,6 +31,11 @@ fn app_commands() -> Vec<Command> {
             "Join Broadcast",
             vec![Capability::WorkspaceWrite, Capability::PtyWrite],
         ),
+        (
+            READ_ONLY_PANE,
+            "Read-Only",
+            vec![Capability::WorkspaceWrite, Capability::PtyWrite],
+        ),
     ]
     .into_iter()
     .map(|(name, title, capabilities)| Command {
@@ -173,7 +178,8 @@ fn the_menus_items_split_select_and_act_in_their_submenus_and_the_context_moves_
     let (right, left, down, up) = (to("right"), to("left"), to("down"), to("up"));
     let (split, pane) = (Some("menu-split"), Some("menu-pane"));
     // The Shell menu's splits in a submenu, its panes' commands in
-    // another; the context menu's in one.
+    // another, the app's Read-Only among them; the context menu's in one,
+    // whose Read-Only is the app's own.
     assert_eq!(
         items,
         [
@@ -191,6 +197,7 @@ fn the_menus_items_split_select_and_act_in_their_submenus_and_the_context_moves_
             (BAR, EQUALIZE, None, None, pane),
             (BAR, MOVE_TO_TAB, None, None, pane),
             (BAR, MOVE_TO_WINDOW, None, None, pane),
+            (BAR, READ_ONLY_PANE, None, None, pane),
             (BAR, CLOSE, None, None, pane),
             (CONTEXT, SPLIT, Some(&right), Some("menu-split-right"), pane),
             (CONTEXT, SPLIT, Some(&left), Some("menu-split-left"), pane),
@@ -533,7 +540,9 @@ fn the_config_gives_the_panes_look_fades_them_and_has_the_keyboard_follow_the_po
     let (host, _) = host();
     assert_eq!(host.pane_looks(), (0.15, false));
     // Of the config's, at a start, and as it changes.
-    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    let mut host = FakeHost::new(NAME)
+        .with_manifest(crate::MANIFEST)
+        .with_commands(app_commands());
     host.pane(PaneId(1)).tab = TAB;
     host.set_config(config(&[
         ("dim-inactive", Data::Number(0.3)),
@@ -881,7 +890,7 @@ fn a_card_s_buttons_act_on_its_pane_and_more_lists_its_other_actions() {
     );
     // More opens its menu under its button: the splits left and up, the
     // moves out, the float; the broadcast's leave while its window
-    // broadcasts, join once it is left out.
+    // broadcasts, join once it is left out; and Read-Only.
     let menu = ViewId::Panel(PanelId::from(MENU));
     // The second's header, given the keyboard by a click, of its buttons.
     press(
@@ -958,6 +967,43 @@ fn a_card_s_buttons_act_on_its_pane_and_more_lists_its_other_actions() {
         }),
         "{done:?}"
     );
+    // Read-Only after them, a toggle, ticked while the pane is read-only,
+    // which runs the app's.
+    let read_only = |host: &mut FakeHost, plugin: &mut Splits| {
+        let tree = host.render(plugin, &menu).unwrap();
+        let last = tree.children.last().cloned().unwrap();
+        assert_eq!(last.key, Some(Key::from("read-only")));
+        match last.kind {
+            NodeKind::Toggle(toggle) => toggle.on,
+            other => panic!("{other:?}"),
+        }
+    };
+    press(&mut host, &mut plugin, &ViewId::PaneHeader(second), "more");
+    assert!(!read_only(&mut host, &mut plugin));
+    host.set_tab_marks(
+        TAB,
+        lokyr_plugin_sdk::fake::TabMarks {
+            read_only: vec![second],
+            ..lokyr_plugin_sdk::fake::TabMarks::default()
+        },
+    );
+    assert!(read_only(&mut host, &mut plugin));
+    host.take_done();
+    let toggled = UiEvent {
+        view: menu.clone(),
+        key: Key::from("read-only"),
+        kind: UiEventKind::Toggle { on: false },
+    };
+    host.ui_event(&mut plugin, &toggled).unwrap();
+    let done = host.take_done();
+    assert!(
+        done.contains(&Request::RunCommand {
+            name: READ_ONLY_PANE.to_owned(),
+            args: Args::new()
+        }),
+        "{done:?}"
+    );
+    assert!(done.contains(&Request::ClosePanel(PanelId::from(MENU))));
 }
 
 #[test]

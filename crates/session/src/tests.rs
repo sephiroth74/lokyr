@@ -1082,6 +1082,53 @@ fn a_command_key_reaches_the_program_of_its_keyboard_flags_as_they_are_now() {
     wait_for(&session, "⌘J", |terminal| shows(terminal, "got:1b;"));
 }
 
+#[test]
+fn a_key_sends_something_as_the_keyboard_flags_have_it_and_sends_nothing_of_the_look() {
+    // A program that prints each byte that it reads, then asks for every
+    // key of the kitty keyboard protocol once it reads `k`.
+    let script = r#"stty raw -echo; echo ready; while :; do c=$(dd bs=1 count=1 2>/dev/null); printf 'got:%s;' "$(printf %s "$c" | od -An -tx1 | tr -d ' ')"; [ "$c" = k ] && printf '\033[>9u'; done"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    wait_for(&session, "ready", |terminal| shows(terminal, "ready"));
+    let key = |key, mods, text| KeyEvent {
+        key,
+        action: KeyAction::Press,
+        mods,
+        text,
+        unmodified: text,
+        base_layout: None,
+    };
+    let command = Mods {
+        super_key: true,
+        ..Mods::NONE
+    };
+    let options = KeyOptions::default();
+    let shift = key(Key::Modifier(ModifierKey::LeftShift), Mods::NONE, "");
+    let command_j = key(Key::Char('j'), command, "");
+    // Of no flags, a letter sends, a modifier alone and ⌘J not.
+    assert!(session.sends_key(&key(Key::Char('a'), Mods::NONE, "a"), options));
+    assert!(!session.sends_key(&shift, options));
+    assert!(!session.sends_key(&command_j, options));
+    // Once the program asks for every key, both do.
+    session.key(&key(Key::Char('k'), Mods::NONE, "k"), options);
+    wait_for(&session, "the flags", |terminal| {
+        terminal.keyboard_flags() != lokyr_vt_core::terminal::KeyboardFlags::NONE
+    });
+    assert!(session.sends_key(&shift, options));
+    assert!(session.sends_key(&command_j, options));
+    // The looks sent nothing: the program read `k`, then the sequence of
+    // `x` alone, `CSI 120 u`.
+    session.key(&key(Key::Char('x'), Mods::NONE, "x"), options);
+    wait_for(&session, "x", |terminal| shows(terminal, "got:75;"));
+    // The rows joined, as the output wraps.
+    let text: String = {
+        let terminal = session.lock();
+        (0..terminal.rows()).map(|y| terminal.row_text(y)).collect()
+    };
+    assert!(text.contains("got:6b;"), "{text}");
+    assert!(!text.contains("got:61;"), "{text}");
+    assert_eq!(text.matches("got:1b;").count(), 1, "{text}");
+}
+
 /// Triggers of `patterns`, each case-sensitive.
 fn triggers(patterns: &[&str]) -> Option<Arc<Triggers>> {
     let patterns: Vec<(&str, lokyr_search::Case)> = patterns

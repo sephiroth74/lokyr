@@ -513,6 +513,7 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
                 "Show or Hide Floating Panes",
                 Category::Panes
             ),
+            ("pane.toggle-read-only", "Read-Only", Category::Panes),
             (
                 "window.broadcast-off",
                 "Stop Broadcasting Input",
@@ -720,6 +721,9 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
             "Clear",
             "Select Command Output",
             "Copy Mode",
+            "-",
+            // The input's: the pane taken out of what is typed.
+            "Read-Only",
             "-",
             "Rename Tab…",
             "-",
@@ -2146,6 +2150,7 @@ fn the_shell_menu_s_splits_and_panes_go_into_their_submenus_of_their_keys() {
             ("Equalize Panes", false),
             ("Move Pane to New Tab", false),
             ("Move Pane to New Window", false),
+            ("Read-Only", false),
             ("Close Pane", false),
         ])
     );

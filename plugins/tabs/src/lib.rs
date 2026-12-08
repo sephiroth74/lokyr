@@ -160,7 +160,7 @@ const PINNED: &str = "bar-pinned";
 const GROUP: &str = "bar-group";
 
 /// The messages of what accessibility calls a tab's marks.
-const MARKS: [&str; 9] = [
+const MARKS: [&str; 10] = [
     "bar-mark-activity",
     "bar-mark-bell",
     "bar-mark-running",
@@ -170,6 +170,7 @@ const MARKS: [&str; 9] = [
     "bar-mark-done",
     "bar-mark-error",
     "bar-mark-broadcast",
+    "bar-mark-read-only",
 ];
 
 static CATALOGS: [(&str, &str); 2] = [
@@ -825,6 +826,7 @@ impl Tabs {
             done: marked(cx, 6, marks.done),
             error: marked(cx, 7, marks.error),
             broadcast: marked(cx, 8, marks.broadcast),
+            read_only: marked(cx, 9, marks.read_only),
         };
         let texts = bar::BarTexts {
             marks,

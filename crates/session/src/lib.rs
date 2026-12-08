@@ -637,14 +637,21 @@ impl Session {
         let mut bytes = Vec::new();
         {
             let mut terminal = self.lock();
-            let flags = terminal.keyboard_flags();
-            if event.mods.super_key && flags == lokyr_vt_core::terminal::KeyboardFlags::NONE {
+            if !encode_key(&terminal, event, options, &mut bytes) {
                 return;
             }
-            input::encode_key(event, &terminal.input_modes(), flags, options, &mut bytes);
             typed(&mut terminal, &bytes);
         }
         self.write(bytes);
+    }
+
+    /// Whether [`Session::key`] would send something of `event`, as the
+    /// terminal's modes and keyboard flags have it now, sending nothing: a
+    /// modifier alone sends nothing but to a program that asked for every
+    /// key, nor a key with Command held of no keyboard flags.
+    pub fn sends_key(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
+        let mut bytes = Vec::new();
+        encode_key(&self.lock(), event, options, &mut bytes) && !bytes.is_empty()
     }
 
     /// Sends what a click of the left button at column `col` of the row
@@ -854,6 +861,23 @@ fn push_keys(terminal: &Terminal, key: input::Key, times: usize, bytes: &mut Vec
 /// Brings the view of `terminal` back to the screen for `bytes`, input
 /// that the user sent, if it sends anything: a modifier alone sends
 /// nothing, and leaves the view.
+/// Encodes what `event` sends into `bytes`, as `terminal`'s modes and
+/// keyboard flags have it, with the keyboard's `options`; false of a key
+/// with Command held, of no keyboard flags, which reaches no program.
+fn encode_key(
+    terminal: &Terminal,
+    event: &KeyEvent<'_>,
+    options: KeyOptions,
+    bytes: &mut Vec<u8>,
+) -> bool {
+    let flags = terminal.keyboard_flags();
+    if event.mods.super_key && flags == lokyr_vt_core::terminal::KeyboardFlags::NONE {
+        return false;
+    }
+    input::encode_key(event, &terminal.input_modes(), flags, options, bytes);
+    true
+}
+
 fn typed(terminal: &mut Terminal, bytes: &[u8]) {
     if !bytes.is_empty() {
         terminal.scroll_viewport(Scroll::Bottom);

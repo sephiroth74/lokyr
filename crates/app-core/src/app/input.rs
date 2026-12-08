@@ -124,7 +124,15 @@ impl<B: Backend> App<B> {
             return;
         }
         match self.resolve_key(window, key) {
+            // A key of a command that a read-only pane leaves out, as ⌘V's
+            // paste, runs none, and rings its bell as it goes down.
             Taken::Run(invocation) => {
+                if let Some(pane) = self.left_out_by_read_only(window, &invocation.command) {
+                    if pressed {
+                        self.refuses_input(platform, pane);
+                    }
+                    return;
+                }
                 self.workspace.commanded();
                 self.run(platform, &invocation.command, invocation.args);
             }
@@ -146,6 +154,27 @@ impl<B: Backend> App<B> {
                     if keys.is_empty() {
                         return;
                     }
+                }
+                // A read-only pane takes none, a key that goes down ringing
+                // its bell, of what its program would have taken: neither a
+                // modifier alone nor a key with Command held that no
+                // binding took, which a writable pane's program takes not
+                // either, but of a program that asked for every key.
+                if let Some(taker) = self
+                    .windows
+                    .get(&window)
+                    .and_then(|state| self.workspace.focused(state.window))
+                    .filter(|pane| pane.read_only())
+                {
+                    let sends = keys.iter().any(|key| {
+                        keys::terminal_key(key)
+                            .is_some_and(|event| taker.sends_key(&event, options))
+                    });
+                    let taker = taker.id();
+                    if pressed && sends {
+                        self.refuses_input(platform, taker);
+                    }
+                    return;
                 }
                 if pressed {
                     self.close_typing_panels(platform, window);
@@ -388,6 +417,24 @@ impl<B: Backend> App<B> {
             return;
         }
         let options = keys::options(self.config.keyboard.option_as_meta);
+        // A read-only pane shows no composition, and its commit rings the
+        // bell.
+        if let Some(taker) = self
+            .windows
+            .get(&window)
+            .and_then(|state| self.workspace.focused(state.window))
+            .filter(|pane| pane.read_only())
+            .map(Pane::id)
+        {
+            if let Some(state) = self.windows.get_mut(&window) {
+                state.preedit = None;
+            }
+            if matches!(ime, Ime::Commit(_)) {
+                self.refuses_input(platform, taker);
+            }
+            platform.request_frame(window);
+            return;
+        }
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };

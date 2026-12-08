@@ -819,6 +819,10 @@ pub struct TabInfo {
     /// of a broadcast to the tab's.
     #[serde(default)]
     pub broadcast: bool,
+    /// Its panes that are read-only, whose programs take no input of the
+    /// keyboard, the mouse, a paste nor a plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_only: Vec<PaneId>,
 }
 
 /// The status that a program tells of its session, as iTerm2's OSC 21337
@@ -1173,6 +1177,12 @@ pub struct ShellCommand {
     /// plugin that reads the commands, of no machine's name.
     #[serde(default)]
     pub remote: bool,
+}
+
+/// The message of a request of input or a clear of `pane`, which is
+/// read-only, as both hosts tell it.
+pub fn read_only_pane(pane: PaneId) -> String {
+    format!("the pane {} is read-only", pane.0)
 }
 
 /// The message of a request of a command that `pane` keeps not, by its id

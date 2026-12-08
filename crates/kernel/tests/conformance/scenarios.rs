@@ -1114,6 +1114,7 @@ fn tabs(world: &World) -> Scenario {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let other = |id, active, pane| TabInfo {
         id,
@@ -2023,6 +2024,7 @@ fn groups(world: &World) -> Scenario {
         pinned: false,
         group,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let shown = |name: &str, color, folded, tabs| GroupInfo {
         id: group(0),
@@ -4517,6 +4519,7 @@ fn workspace(world: &World) -> Scenario {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let split = |ratio| Layout::Split {
         direction: Direction::Vertical,

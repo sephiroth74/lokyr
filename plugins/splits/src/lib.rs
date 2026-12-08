@@ -31,7 +31,7 @@ use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::{Anchor, PanelId, PanelOptions, Role as PanelRole, UiEvent, ViewId};
 use lokyr_plugin_sdk::view::{
     Align, Button, Edges, FontWeight, Hover, Justify, Key, Kind as NodeKind, Layout, Length, Node,
-    PointerShape, Style, Token, UiEventKind,
+    PointerShape, Style, Toggle, Token, UiEventKind,
 };
 
 use crate::geometry::{Towards, rects};
@@ -116,7 +116,7 @@ type Item = (
 /// splits in a submenu of their own, and the other panes' commands in
 /// another, whose items of the commands of no direction take the place of
 /// their own items; the context menu's in one.
-const ITEMS: [Item; 22] = [
+const ITEMS: [Item; 23] = [
     (
         BAR,
         SPLIT,
@@ -167,6 +167,7 @@ const ITEMS: [Item; 22] = [
     (BAR, EQUALIZE, None, None, PANE_SUBMENU),
     (BAR, MOVE_TO_TAB, None, None, PANE_SUBMENU),
     (BAR, MOVE_TO_WINDOW, None, None, PANE_SUBMENU),
+    (BAR, READ_ONLY_PANE, None, None, PANE_SUBMENU),
     (BAR, CLOSE, None, None, PANE_SUBMENU),
     (
         CONTEXT,
@@ -232,11 +233,13 @@ const TO_WINDOW: &str = "move-to-window";
 const FLOAT: &str = "float";
 const LEAVE: &str = "leave-broadcast";
 const JOIN: &str = "join-broadcast";
+const READ_ONLY: &str = "read-only";
 
 /// The app's commands that More's items run, which its manifest declares.
 const FLOAT_PANE: &str = "pane.float";
 const LEAVE_BROADCAST: &str = "pane.leave-broadcast";
 const JOIN_BROADCAST: &str = "pane.join-broadcast";
+const READ_ONLY_PANE: &str = "pane.toggle-read-only";
 
 /// The side of a card's header's buttons, and of their room, in points.
 const BUTTON: f32 = 22.0;
@@ -432,7 +435,13 @@ impl Plugin for Splits {
     /// its buttons, does the pane's action; on More's item, does the pane's
     /// other action.
     fn on_ui_event(&mut self, cx: &mut Cx<'_>, event: &UiEvent) -> Result<(), Error> {
-        if event.kind != UiEventKind::Click {
+        // More's items are buttons, and Read-Only a toggle.
+        let chosen = match event.kind {
+            UiEventKind::Click => true,
+            UiEventKind::Toggle { .. } => event.view == ViewId::Panel(PanelId::from(MENU)),
+            _ => false,
+        };
+        if !chosen {
             return Ok(());
         }
         if event.view == ViewId::Panel(PanelId::from(MENU)) {
@@ -668,8 +677,8 @@ impl Splits {
 
     /// The More menu of the pane whose card's button opened it: its other
     /// actions, as its context menu's Pane submenu has them, each dimmed
-    /// where it would do nothing, and the broadcast's leave or join while
-    /// its window broadcasts.
+    /// where it would do nothing, the broadcast's leave or join while its
+    /// window broadcasts, and Read-Only, ticked while the pane is.
     fn menu_tree(&mut self, cx: &mut Cx<'_>) -> Option<Node> {
         let pane = self.menu?;
         let tab = tab_of(cx, pane)?;
@@ -715,6 +724,14 @@ impl Splits {
                 .key(key),
             );
         }
+        nodes.push(
+            Node::new(NodeKind::Toggle(Toggle {
+                label: text(cx, "menu-read-only", "Read-Only"),
+                on: tab.read_only.contains(&pane),
+                ..Toggle::default()
+            }))
+            .key(READ_ONLY),
+        );
         Some(Node::container(nodes))
     }
 
@@ -760,9 +777,9 @@ pub fn title_header(title: &str, focused: bool) -> Node {
 }
 
 /// Does More's item `key` on `pane`: a split left or up, a move out to a
-/// tab or a window of its own, the app's float, or its leave or join of
-/// its window's broadcast, with the keyboard, as the app's commands act on
-/// the pane that has it.
+/// tab or a window of its own, the app's float, its leave or join of its
+/// window's broadcast, or its read-only, with the keyboard, as the app's
+/// commands act on the pane that has it.
 fn more(cx: &mut Cx<'_>, pane: PaneId, key: &str) -> Result<(), Error> {
     let Some(tab) = tab_of(cx, pane) else {
         return Ok(());
@@ -772,14 +789,15 @@ fn more(cx: &mut Cx<'_>, pane: PaneId, key: &str) -> Result<(), Error> {
         SPLIT_UP => act(cx, &tab, pane, SPLIT, &towards("up")),
         TO_TAB => act(cx, &tab, pane, MOVE_TO_TAB, &Args::new()),
         TO_WINDOW => act(cx, &tab, pane, MOVE_TO_WINDOW, &Args::new()),
-        FLOAT | LEAVE | JOIN => {
+        FLOAT | LEAVE | JOIN | READ_ONLY => {
             if tab.focused != pane {
                 cx.focus_pane(pane)?;
             }
             let command = match key {
                 FLOAT => FLOAT_PANE,
                 LEAVE => LEAVE_BROADCAST,
-                _ => JOIN_BROADCAST,
+                JOIN => JOIN_BROADCAST,
+                _ => READ_ONLY_PANE,
             };
             cx.run_command(command, Args::new())
         }

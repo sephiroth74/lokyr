@@ -26,8 +26,8 @@ use super::{
     IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST,
     LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH,
     MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
-    PREVIOUS_WINDOW, REMOVE_HOST, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS,
-    SETTINGS_TAB, SHOW_TIP, context, show_selection, shown_number,
+    PREVIOUS_WINDOW, READ_ONLY, REMOVE_HOST, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS,
+    SETTINGS, SETTINGS_TAB, SHOW_TIP, context, show_selection, shown_number,
 };
 use crate::drawing::Backend;
 use crate::mouse;
@@ -141,8 +141,11 @@ impl<B: Backend> App<B> {
             edits(Category::Clipboard),
             edits(Category::Edit),
         ];
-        // Of a window that broadcasts, the pane leaves it, or joins it again.
+        // What the pane's program takes: of a window that broadcasts, the
+        // pane leaves it, or joins it again; and the pane is read-only, or
+        // takes input again.
         let shown = self.windows.get(&window).map(|state| state.window);
+        let mut input = Vec::new();
         if let Some(shown) = shown
             && self.workspace.broadcast(shown) != lokyr_kernel::plugins::host::BroadcastTo::Off
         {
@@ -155,8 +158,10 @@ impl<B: Backend> App<B> {
             } else {
                 LEAVE_BROADCAST
             };
-            groups.push(self.commands.get(name).map(of).into_iter().collect());
+            input.extend(self.commands.get(name).map(of));
         }
+        input.extend(self.commands.get(READ_ONLY).map(of));
+        groups.push(input);
         // A pane of the splits floats, of a tab of more than one, and a
         // floating one goes into the splits, but a popup, which stays over
         // its tab.
@@ -267,10 +272,21 @@ impl<B: Backend> App<B> {
             ));
         }
         let items = unique_titles(items);
+        // The read-only items ticked of a read-only pane.
+        let ticked = if shown
+            .and_then(|shown| self.workspace.focused(shown))
+            .is_some_and(Pane::read_only)
+        {
+            let mut ticked = self.read_only_items(|place| *place == MenuPlace::PaneContext);
+            ticked.push(READ_ONLY.to_owned());
+            ticked
+        } else {
+            Vec::new()
+        };
         let menu = ContextMenu {
             items,
             dimmed,
-            ticked: Vec::new(),
+            ticked,
             pop_up: None,
         };
         platform.show_context_menu(window, position, &menu);
@@ -559,6 +575,10 @@ impl<B: Backend> App<B> {
                 platform.set_command_checked(&item_id(at), entry.ticked);
             }
         }
+        // The read-only items, of the menu made anew, as they were.
+        if let Some(read_only) = self.read_only_ticked.take() {
+            self.settle_read_only(platform, read_only);
+        }
     }
 
     /// Tells the plugins that the keys may be others, of a keymap that they
@@ -753,6 +773,7 @@ pub(super) fn main_menu(
                     && !BROADCASTS.contains(&command.name.as_str())
                     && command.name != LEAVE_BROADCAST
                     && command.name != JOIN_BROADCAST
+                    && command.name != READ_ONLY
                     && command.name != FLOAT_PANE
                     && command.name != DOCK_PANE
                     && command.name != CONNECT_HOST
@@ -1374,7 +1395,7 @@ const ITEM: &str = "menu-item:";
 
 /// The id of the plugins' item of the menus at `at` of their list, which
 /// the platform gives back as it is chosen.
-fn item_id(at: usize) -> String {
+pub(super) fn item_id(at: usize) -> String {
     format!("{ITEM}{at}")
 }
 
@@ -1491,11 +1512,18 @@ pub(super) fn shortcut(combo: keymap::Combo) -> Option<Shortcut> {
     })
 }
 
+/// The context of a read-only pane with the keyboard, which the commands
+/// that write to its program leave out.
+pub(super) const READ_ONLY_CONTEXT: &str = "pane.read-only";
+
 /// The context in which the menus' commands run, of a pane whose frame
 /// shows `snapshot`: the pane has the focus, and may show the alternate
-/// screen and a selection.
-pub(super) fn menu_context(snapshot: &vt::Snapshot) -> Context {
+/// screen and a selection, and be read-only, `read_only`.
+pub(super) fn menu_context(snapshot: &vt::Snapshot, read_only: bool) -> Context {
     let mut names = vec!["pane.focused"];
+    if read_only {
+        names.push(READ_ONLY_CONTEXT);
+    }
     if snapshot.alternate_screen() {
         names.push("alternate-screen");
     }

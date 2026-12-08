@@ -14,9 +14,15 @@ pane-view = true
 pty-write = true
 
 # The app's commands of a card's More menu: the pane floats, leaves its
-# window's broadcast or joins it again.
+# window's broadcast or joins it again, or is read-only, which the Shell
+# menu's Pane submenu holds too.
 [uses]
-commands = ["pane.float", "pane.leave-broadcast", "pane.join-broadcast"]
+commands = [
+  "pane.float",
+  "pane.leave-broadcast",
+  "pane.join-broadcast",
+  "pane.toggle-read-only",
+]
 
 [contributes]
 slots = ["pane-header"]
