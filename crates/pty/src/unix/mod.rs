@@ -190,6 +190,19 @@ impl Pty {
         ))
     }
 
+    /// A look at the program in the terminal's foreground, apart from the
+    /// PTY, of a descriptor of its own, as the thread that reads the output
+    /// makes it.
+    pub fn foreground(&self) -> std::io::Result<Foreground> {
+        Ok(Foreground {
+            master: self.master.try_clone()?,
+            pid: self.pid,
+            login: self.login,
+            tty: self.tty.clone(),
+            shell: None,
+        })
+    }
+
     /// A writer of what is typed for the program.
     pub fn writer(&self) -> std::io::Result<PtyWriter> {
         Ok(PtyWriter::new(
@@ -1883,6 +1896,78 @@ fn environment(
     env
 }
 
+/// A look at the program in a terminal's foreground, as [`Pty::foreground`]
+/// gives it.
+pub struct Foreground {
+    master: OwnedFd,
+    /// The terminal's first process.
+    pid: u32,
+    /// Whether that process is `login`, which starts the user's shell, as
+    /// [`Pty`] tells.
+    login: bool,
+    tty: PathBuf,
+    /// The shell that `login` started, once a look found it.
+    shell: Option<u32>,
+}
+
+impl Foreground {
+    /// Whether the terminal's own shell is in its foreground, as at its
+    /// prompt: the process group of the terminal's first process, or, of
+    /// `login`, of the shell that it started, which leads a group of its
+    /// own, as a shell of job control does, and a shell by its name, as
+    /// [`is_shell`] tells, but `login`, tmux and screen. False of any other
+    /// program, as `ssh`, a shell that the shell started, or a script that
+    /// runs another program, of no group, or of a name that cannot be read.
+    /// Some microseconds; the first look at `login`'s terminal looks at its
+    /// processes too, some hundreds.
+    pub fn is_own_shell(&mut self) -> bool {
+        // SAFETY: `tcgetpgrp` only reads the terminal's state, through a
+        // descriptor that `self` owns.
+        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
+        let Some(group) = u32::try_from(group).ok().filter(|&group| group != 0) else {
+            return false;
+        };
+        let own = if self.login {
+            // `login`'s own group runs a command of a shell of no job
+            // control, never the shell at its prompt.
+            group != self.pid && Some(group) == self.shell()
+        } else {
+            group == self.pid
+        };
+        own && program_name(group).is_some_and(|name| at_prompt(&name))
+    }
+
+    /// The shell that `login` started, as [`shell_of`] finds it among the
+    /// terminal's processes, once found; it keeps its process for as long
+    /// as the terminal lives, as one that `exec` replaces keeps it.
+    fn shell(&mut self) -> Option<u32> {
+        if self.shell.is_none() {
+            self.shell = shell_of(&terminal_processes(&self.tty), self.pid);
+        }
+        self.shell
+    }
+}
+
+/// Whether `program`, by its name, is a shell that may be at its prompt:
+/// a shell's, but `login`, which starts one, and tmux and screen, whose
+/// panes' shells are on terminals of their own.
+fn at_prompt(program: &str) -> bool {
+    is_shell(program) && !matches!(program, "login" | "tmux" | "screen")
+}
+
+/// Whether `program`, by its name, is a shell at its prompt, or tmux or
+/// screen, whose sessions go on without the pane, as a login shell's `-`
+/// leaves it.
+pub fn is_shell(program: &str) -> bool {
+    SHELLS.contains(&program.trim_start_matches('-'))
+}
+
+/// The shells, `login`, which starts the user's, and tmux and screen.
+const SHELLS: [&str; 19] = [
+    "login", "sh", "bash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh", "dash", "yash", "nu",
+    "pwsh", "elvish", "xonsh", "osh", "ysh", "tmux", "screen",
+];
+
 /// This machine's name, as a shell's `file` URLs of OSC 7 give it; empty if
 /// it has none.
 pub fn host_name() -> String {
@@ -1918,6 +2003,16 @@ pub fn stop_group(group: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shell_may_be_at_its_prompt_but_login_and_the_multiplexers() {
+        for name in ["zsh", "-zsh", "bash", "sh", "fish", "nu"] {
+            assert!(at_prompt(name), "{name}");
+        }
+        for name in ["login", "tmux", "screen", "ssh", "perl", "mosh-client", ""] {
+            assert!(!at_prompt(name), "{name}");
+        }
+    }
 
     #[test]
     fn the_shell_is_the_first_group_leader_under_the_terminal_s_first_process() {

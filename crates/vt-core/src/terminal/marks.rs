@@ -44,6 +44,9 @@ pub(super) struct Marked {
     /// Whether the terminal put a blank row before its prompt, as
     /// [`Terminal::set_block_spacing`] asks.
     spaced: bool,
+    /// Whether another machine's shell may have marked it, as
+    /// [`CommandMarks::foreign`] tells.
+    foreign: bool,
 }
 
 /// The kept commands of a terminal, oldest first, and the id of the last
@@ -52,6 +55,9 @@ pub(super) struct Marked {
 pub(super) struct Commands {
     list: VecDeque<Marked>,
     pub(super) last: u64,
+    /// The id of the last command that [`Terminal::take_new_commands`]
+    /// gave, or of one before it.
+    pub(super) checked: u64,
 }
 
 /// A command that the shell marked, as the terminal keeps it: its id, each
@@ -84,6 +90,16 @@ pub struct CommandMarks {
     /// The working directory that OSC 7 told last as it started, if one
     /// was told.
     pub folder: Option<Arc<WorkingDirectory>>,
+    /// Whether another machine's shell may have marked it, rather than the
+    /// terminal's own: its prompt came while a command ran, as a shell's
+    /// after `ssh` or a nested shell's does; the embedder found another
+    /// program than its own shell in the foreground as its prompt came,
+    /// [`Terminal::set_foreign_since`]; or an archive read back told it of
+    /// no mark of this machine's, as [`Terminal::set_reading_archive`] has
+    /// it. A command of OSC 7's host may be another machine's still, of no
+    /// such sign, as a shell over `ssh` whose host the embedder does not
+    /// know for its own.
+    pub foreign: bool,
 }
 
 impl CommandMarks {
@@ -99,6 +115,7 @@ impl CommandMarks {
             started: marked.started,
             ended: marked.ended,
             folder: marked.folder.clone(),
+            foreign: marked.foreign,
         }
     }
 }
@@ -306,6 +323,7 @@ impl Terminal {
             commands.list.push_back(Marked {
                 id: commands.last,
                 spaced: spaced || carried || kept_space,
+                foreign: self.reading_archive,
                 ..Marked::default()
             });
         }
@@ -427,6 +445,58 @@ impl Terminal {
     /// gives it, if the terminal keeps one.
     pub fn last_command(&self) -> Option<CommandMarks> {
         self.command(self.commands.list.back()?.id)
+    }
+
+    /// The id of the first command that came since the last call, as each
+    /// prompt's mark starts one, if one came: the commands from it on, of
+    /// the output read since, are those whose prompts the embedder may
+    /// look at the terminal's foreground for, as soon as the output is
+    /// read, to tell another machine's, [`Terminal::set_foreign_since`].
+    pub fn take_new_commands(&mut self) -> Option<u64> {
+        let commands = &mut self.commands;
+        let first = commands.checked.checked_add(1)?;
+        (commands.last > commands.checked).then(|| {
+            commands.checked = commands.last;
+            first
+        })
+    }
+
+    /// Marks the kept commands whose ids are `first` or above another
+    /// machine's, as [`CommandMarks::foreign`] tells: the embedder found
+    /// another program than the terminal's own shell in its foreground as
+    /// their prompts came, as `ssh`, whose remote shell marks its commands.
+    pub fn set_foreign_since(&mut self, first: u64) {
+        for marked in self.commands.list.iter_mut().rev() {
+            if marked.id < first {
+                break;
+            }
+            marked.foreign = true;
+        }
+    }
+
+    /// Whether the output read is an archive of [`Terminal::archive`],
+    /// which tells of each command whether it was this machine's: while
+    /// on, each command that its marks start is another machine's, as
+    /// [`CommandMarks::foreign`] tells, but one whose marks tell
+    /// `lokyr_local`, as the archive writes them of a command of this
+    /// machine's; no other output tells it.
+    pub fn set_reading_archive(&mut self, on: bool) {
+        self.reading_archive = on;
+    }
+
+    /// Marks the last command this machine's, as an archive's mark tells.
+    pub(super) fn mark_last_local(&mut self) {
+        if let Some(last) = self.commands.list.back_mut() {
+            last.foreign = false;
+        }
+    }
+
+    /// Marks the last command another machine's, as its prompt came while
+    /// a command ran.
+    pub(super) fn mark_last_foreign(&mut self) {
+        if let Some(last) = self.commands.list.back_mut() {
+            last.foreign = true;
+        }
     }
 
     /// The command whose block holds the primary screen's row numbered
@@ -790,10 +860,13 @@ impl Terminal {
                 let Some((index, col)) = place(pin) else {
                     continue;
                 };
+                // A command of this machine's tells it at each mark, as the
+                // first that the archive holds starts it.
+                let local = if marked.foreign { "" } else { ";lokyr_local" };
                 let bytes = match kind {
-                    0 if marked.spaced => "\x1b]133;A;lokyr_spaced\x1b\\".to_owned(),
-                    0 => "\x1b]133;A\x1b\\".to_owned(),
-                    1 => "\x1b]133;B\x1b\\".to_owned(),
+                    0 if marked.spaced => format!("\x1b]133;A;lokyr_spaced{local}\x1b\\"),
+                    0 => format!("\x1b]133;A{local}\x1b\\"),
+                    1 => format!("\x1b]133;B{local}\x1b\\"),
                     2 => {
                         let mut bytes = marked.folder.as_deref().map_or_default(told_folder);
                         bytes.push_str("\x1b]133;C");
@@ -804,6 +877,7 @@ impl Terminal {
                         if let Some(started) = marked.started {
                             bytes.push_str(&format!(";lokyr_started={}", millis(started)));
                         }
+                        bytes.push_str(local);
                         bytes.push_str("\x1b\\");
                         bytes
                     }
@@ -815,6 +889,7 @@ impl Terminal {
                         if let Some(ended) = marked.ended {
                             bytes.push_str(&format!(";lokyr_ended={}", millis(ended)));
                         }
+                        bytes.push_str(local);
                         bytes.push_str("\x1b\\");
                         bytes
                     }

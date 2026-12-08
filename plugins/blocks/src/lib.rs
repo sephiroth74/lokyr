@@ -837,6 +837,10 @@ fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Er
         // Mac's shell would run in its place once that session ends.
         args.push(("host", Data::Text(shown_host(host))));
         "rerun-remote"
+    } else if command.remote {
+        // A command that may be another machine's, whose shell told no
+        // machine's name, as a remote shell's over ssh.
+        "rerun-remote-unnamed"
     } else {
         match cx.command_line(pane, command.id)? {
             None => "rerun-no-line",

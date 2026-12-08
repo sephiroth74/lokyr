@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Next, Pty, PtyWriter, ReadAhead, Size};
+use lokyr_pty::{Exit, Foreground, Next, Pty, PtyWriter, ReadAhead, Size};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::Parser;
@@ -340,6 +340,7 @@ impl Session {
             .and_then(|reader| reader.read_ahead(SLICE))
             .map_err(Error::Threads)?;
         let writer = pty.writer().map_err(Error::Threads)?;
+        let foreground = pty.foreground().map_err(Error::Threads)?;
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
         let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
@@ -377,7 +378,9 @@ impl Session {
             let shared = Arc::clone(&shared);
             thread::Builder::new()
                 .name("session-io".into())
-                .spawn(move || read_output(&shared, output, sync_timeout, restored.as_ref()))
+                .spawn(move || {
+                    read_output(&shared, output, foreground, sync_timeout, restored.as_ref());
+                })
                 .map_err(Error::Threads)?;
         }
         {
@@ -875,7 +878,9 @@ fn replay(shared: &Shared, parser: &mut Parser, restored: &Restored) {
         let mut terminal = shared.terminal.lock_in_turn();
         let spacing = terminal.block_spacing();
         terminal.set_block_spacing(false);
+        terminal.set_reading_archive(true);
         parser.advance(&mut *terminal, bytes);
+        terminal.set_reading_archive(false);
         terminal.set_block_spacing(spacing);
         terminal.take_events();
         terminal.take_replies();
@@ -897,7 +902,11 @@ fn replay(shared: &Shared, parser: &mut Parser, restored: &Restored) {
     // folder, the tab's color and the bells, which the new shell tells.
     line.push_str(LEFT_AS_NEW);
     read(parser, line.as_bytes());
-    shared.terminal.lock_in_turn().forget_told();
+    let mut terminal = shared.terminal.lock_in_turn();
+    terminal.forget_told();
+    // The archive told which of its commands were this machine's.
+    terminal.take_new_commands();
+    drop(terminal);
     shared.changed(false);
 }
 
@@ -917,6 +926,7 @@ const LEFT_AS_NEW: &str = concat!(
 fn read_output(
     shared: &Arc<Shared>,
     mut output: ReadAhead,
+    mut foreground: Foreground,
     sync_timeout: Duration,
     restored: Option<&Restored>,
 ) {
@@ -970,6 +980,16 @@ fn read_output(
         parser.advance(&mut *terminal, &slice);
         // Its buffer goes back to the reader.
         drop(slice);
+        // The prompts that came are the terminal's own shell's while it is
+        // in the foreground, as it draws them, and another machine's
+        // otherwise, as of `ssh`, whose remote shell marks its commands:
+        // a look at once, some microseconds, under the lock, so that no
+        // read finds them of this machine's meanwhile.
+        if let Some(first) = terminal.take_new_commands()
+            && !foreground.is_own_shell()
+        {
+            terminal.set_foreign_since(first);
+        }
         let matched = matching.after(&mut terminal);
         let told = started || matched || terminal.has_events() || terminal.bells() != bells;
         if terminal.output_scrolls_view() {

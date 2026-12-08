@@ -2031,17 +2031,10 @@ impl Pane {
 
 /// Whether `program`, by its name, is a shell at its prompt, or tmux or
 /// screen, whose sessions go on without the pane, as a login shell's `-`
-/// leaves it.
+/// leaves it: the programs that closing a pane does not ask about.
 pub fn is_shell(program: &str) -> bool {
-    SHELLS.contains(&program.trim_start_matches('-'))
+    lokyr_pty::is_shell(program)
 }
-
-/// The programs that closing a pane does not ask about: shells at their
-/// prompt, and tmux and screen, whose sessions go on without the pane.
-const SHELLS: [&str; 19] = [
-    "login", "sh", "bash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh", "dash", "yash", "nu",
-    "pwsh", "elvish", "xonsh", "osh", "ysh", "tmux", "screen",
-];
 
 /// Whether `program` starts through `login`, whose own status tells
 /// nothing, as the login shell does, a command too.
@@ -2164,6 +2157,7 @@ fn shell_command(
         started: marks.started.map(millis),
         ended: marks.ended.map(millis),
         folder,
+        remote: marks.foreign || host.is_some(),
         host,
     }
 }

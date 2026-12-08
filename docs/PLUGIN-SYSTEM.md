@@ -541,12 +541,15 @@ type SearchMatch = { first: { number }, last: { number } }
 -- cells from `output` to before `end`, in reading order, which `read_lines` reads. The times of its start, at its
 -- output's mark, and of its end, of the system's clock, in milliseconds since 1970 in UTC; and the folder where it
 -- started, as the shell told it last before its start (OSC 7), with its machine where it is another one, as a
--- shell's over ssh, to a plugin of `process-read` alone · Since 1.4.
+-- shell's over ssh, to a plugin of `process-read` alone · Since 1.4. Whether it may have run on another machine,
+-- `remote`: of a machine, or as a program other than the pane's own shell was in front as its prompt came, such as
+-- `ssh` whose remote shell tells no machine, or its prompt came while another command ran; a plugin that runs a
+-- command's line again refuses such a command, whose line would run something else here · not released yet.
 type ShellCommand = {
     id: number,
     prompt: { number }?, input: { number }?, output: { number }?, ["end"]: { number }?,
     status: number?,
-    started: number?, ended: number?, folder: string?, host: string?,
+    started: number?, ended: number?, folder: string?, host: string?, remote: boolean?,
 }
 
 -- A pane's view, as its last frame showed it: the number of its first row, its rows, the number of the screen's first

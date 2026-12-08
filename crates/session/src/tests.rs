@@ -963,6 +963,49 @@ fn a_restored_scrollback_shows_above_the_program_s_output_of_no_event() {
 }
 
 #[test]
+fn a_restored_command_is_another_machine_s_unless_its_archive_tells_it_this_one_s() {
+    // This machine's `make`, then `ssh`, which ran, and its remote shell's
+    // `rm x`, whose prompt came while `ssh` ran, kept as an archive writes
+    // them.
+    let mut kept = Terminal::new(40, 10, terminal::Options::default());
+    Parser::new().advance(
+        &mut kept,
+        concat!(
+            "\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\make\r\n\x1b]133;C\x1b\\built\r\n",
+            "\x1b]133;D;0\x1b\\\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\ssh far\r\n\x1b]133;C\x1b\\",
+            "\x1b]133;A\x1b\\far$ \x1b]133;B\x1b\\rm x\r\n\x1b]133;C\x1b\\\x1b]133;D;0\x1b\\",
+        )
+        .as_bytes(),
+    );
+    let archive = kept.archive(usize::MAX);
+    let foreign = |archive: Vec<u8>| {
+        // A program other than a shell in the foreground, whose output
+        // comes once the rows are read.
+        let mut options = sh("exec perl -e 'print qq(the new shell); <STDIN>'");
+        options.pty.size = Size {
+            cols: 40,
+            rows: 10,
+            ..options.pty.size
+        };
+        options.restored = Some(Restored::of(archive, "── Restored ──".to_owned()));
+        let session = Session::spawn(&options, || {}).unwrap();
+        wait_for(&session, "the program's output", |terminal| {
+            shows(terminal, "the new shell")
+        });
+        let terminal = session.lock();
+        let commands = terminal.commands();
+        commands
+            .iter()
+            .map(|command| command.foreign)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(foreign(archive.clone()), [false, false, true]);
+    // An archive of an older version, which tells none this machine's.
+    let older = String::from_utf8_lossy(&archive).replace(";lokyr_local", "");
+    assert_eq!(foreign(older.into_bytes()), [true, true, true]);
+}
+
+#[test]
 fn a_replay_leaves_its_rows_alone() {
     // A file's bytes of modes, a folder, a bell and a title, past the rows
     // that an archive writes.

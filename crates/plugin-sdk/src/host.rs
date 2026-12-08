@@ -1164,6 +1164,15 @@ pub struct ShellCommand {
     /// than this one, as a shell's over ssh; none of this one.
     #[serde(default)]
     pub host: Option<String>,
+    /// Whether it may have run on another machine, whose line would run
+    /// something else on this one: of a [`ShellCommand::host`], or as the
+    /// pane's own shell was not in its terminal's foreground as its prompt
+    /// came, as a remote shell's over ssh that tells no machine, or its
+    /// prompt came while another command ran. A plugin that runs a
+    /// command's line again refuses one of another machine. Told to every
+    /// plugin that reads the commands, of no machine's name.
+    #[serde(default)]
+    pub remote: bool,
 }
 
 /// The message of a request of a command that `pane` keeps not, by its id

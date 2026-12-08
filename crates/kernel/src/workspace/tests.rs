@@ -2207,6 +2207,76 @@ fn a_pane_keeps_the_ssh_session_of_its_foreground_until_it_leaves() {
 }
 
 #[test]
+fn a_command_whose_prompt_came_of_a_program_other_than_the_pane_s_own_shell_is_remote() {
+    // bash, of job control, marks `ls` and the prompt of `ssh`, here, in
+    // `/tmp`; then `ssh`'s remote shell, a job of its own group, marks its
+    // prompts, the first of no folder of its own, the second's of OSC 7
+    // of no machine; then bash again, once the job ended.
+    let script = concat!(
+        r"set -m; printf '\e]7;file:///tmp\a\e]133;A\a$ \e]133;B\a\e]133;C\a\r\nout\r\n",
+        r"\e]133;D;0\a\e]133;A\a$ \e]133;B\a'; read line; printf '\e]133;C\a\r\n'; ",
+        r#"/bin/sh -c "printf '\033]133;A\007far$ \033]133;B\007\033]133;C\007\r\n"#,
+        r"\033]133;D;0\007\033]133;A\007far$ \033]133;B\007\033]7;file:///srv\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007\033]133;A\007far$ \033]133;B\007'; ",
+        r#"read line"; printf '\e]133;D;0\a\e]133;A\a$ \e]133;B\a'; read line"#,
+    );
+    let program = Program::command("/bin/bash", ["-c", script]);
+    let pane = Pane::spawn(
+        &program,
+        &Environment::default(),
+        &Settings::default(),
+        grid(),
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        || {},
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane);
+    let id = workspace.active_pane(window).unwrap();
+    let commands = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.id, command.remote, command.folder, command.host))
+            .collect::<Vec<_>>()
+    };
+    let until = |workspace: &mut Workspace, count: usize| {
+        collect_while_not(workspace, |workspace| commands(workspace).len() == count);
+    };
+    let tmp = || Some("/tmp".to_owned());
+    // bash's own: this machine's.
+    until(&mut workspace, 2);
+    assert_eq!(
+        commands(&workspace),
+        [(1, false, tmp(), None), (2, false, None, None)]
+    );
+    // The remote shell's: another machine's, of this machine's folder told
+    // before them, or of OSC 7 of no machine.
+    workspace.pane(id).unwrap().text("\n");
+    until(&mut workspace, 5);
+    assert_eq!(
+        commands(&workspace),
+        [
+            (1, false, tmp(), None),
+            (2, false, tmp(), None),
+            (3, true, tmp(), None),
+            (4, true, Some("/srv".to_owned()), None),
+            (5, true, None, None),
+        ]
+    );
+    // bash's own again, its prompt of no output's in place of the last.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        commands(workspace)
+            .last()
+            .is_some_and(|command| command.0 == 6)
+    });
+    assert_eq!(commands(&workspace)[4], (6, false, None, None));
+}
+
+#[test]
 fn a_pane_s_remote_host_is_its_ssh_s_destination_and_the_name_its_shell_told_until_each_leaves() {
     use crate::ssh::{Destination, Seen};
     let mut workspace = Workspace::new();

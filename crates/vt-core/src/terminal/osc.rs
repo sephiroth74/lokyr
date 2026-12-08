@@ -247,12 +247,16 @@ impl Terminal {
     /// zone, which the `B` after it ends without marking the input again;
     /// `P`'s other kinds change nothing.
     ///
-    /// Lokyr's archive of a pane, [`Terminal::archive`], tells three options
+    /// Lokyr's archive of a pane, [`Terminal::archive`], tells four options
     /// of its own: `A`'s `lokyr_spaced`, that the blank row before the
     /// prompt is there already; `C`'s `lokyr_started=` and `D`'s
     /// `lokyr_ended=`, the times of the command's start and end in
     /// milliseconds since the Unix epoch, in place of the times of their
-    /// reading.
+    /// reading; and each mark's `lokyr_local`, that its command was this
+    /// machine's, which counts while [`Terminal::set_reading_archive`] has
+    /// the archive read alone. A prompt's start while a command runs makes
+    /// its command another machine's, as [`super::CommandMarks::foreign`]
+    /// tells.
     fn mark_prompt(&mut self, fields: &[u8]) {
         let mut fields = fields.split(|&byte| byte == b';');
         let kind = fields.next().unwrap_or_default();
@@ -301,6 +305,14 @@ impl Terminal {
         };
         let kept_space = kind == b"A" && options.clone().any(|option| option == b"lokyr_spaced");
         let started = mark.is_some_and(|mark| self.mark_command(mark, kept_space));
+        // An archive's command of this machine's tells it at its marks.
+        if self.reading_archive
+            && mark.is_some()
+            && !self.alternate_active
+            && options.clone().any(|option| option == b"lokyr_local")
+        {
+            self.mark_last_local();
+        }
         self.take_archived_times(options, kind == b"C" && started, kind == b"D");
         // The line that the mark that starts the command tells alone, as a
         // program that the command runs may print the mark too.
@@ -318,6 +330,10 @@ impl Terminal {
         // tells more, a `redraw` of this mark too. One at the prompt is the
         // shell's own, as it draws its prompt again after a resize.
         let nested = kind == b"A" && self.command_running;
+        // Its command is another machine's, as far as the terminal tells.
+        if nested && !self.alternate_active {
+            self.mark_last_foreign();
+        }
         match kind {
             b"C" => self.command_running = true,
             b"A" | b"D" => self.command_running = false,

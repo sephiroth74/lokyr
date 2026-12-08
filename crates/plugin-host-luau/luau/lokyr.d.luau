@@ -1200,6 +1200,7 @@ export type ShellCommand = {
     ended: number?,
     folder: string?,
     host: string?,
+    remote: boolean?,
 }
 
 export type Side =

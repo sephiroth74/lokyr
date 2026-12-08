@@ -214,10 +214,12 @@ impl Terminal {
         let given_cols = self.given_cols;
         let (sticky_prompts, sticky_while_running) =
             (self.sticky_prompts, self.sticky_while_running);
-        let block_spacing = self.block_spacing;
+        let (block_spacing, reading_archive) = (self.block_spacing, self.reading_archive);
         let noting_line_ends = self.noting_line_ends;
         let working_directory = self.working_directory.take();
-        // The commands go, and the next one's id follows the last's.
+        // The commands go, and the next one's id follows the last's, the
+        // embedder's look at the new ones where it was.
+        let checked = self.commands.checked;
         let last_command = self.forget_commands();
         let mut events = std::mem::take(&mut self.events);
         if !self.title.is_empty() || !self.icon_title.is_empty() {
@@ -248,11 +250,11 @@ impl Terminal {
         (self.window, self.display_size) = (window, display_size);
         self.given_cols = given_cols;
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
-        self.block_spacing = block_spacing;
+        (self.block_spacing, self.reading_archive) = (block_spacing, reading_archive);
         self.noting_line_ends = noting_line_ends;
         self.synchronized_updates = updates;
         self.working_directory = working_directory;
-        self.commands.last = last_command;
+        (self.commands.last, self.commands.checked) = (last_command, checked);
         self.events = events;
         self.set_default_colors(colors);
     }

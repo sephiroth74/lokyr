@@ -501,6 +501,9 @@ pub struct Terminal {
     command_status: Option<i32>,
     /// The commands that the shell marked, of the primary screen.
     commands: marks::Commands,
+    /// Whether the output read is an archive, as
+    /// [`Terminal::set_reading_archive`] tells, which RIS keeps.
+    reading_archive: bool,
     /// The theme's colors, which the resets bring back, and the colors
     /// now, which programs can change.
     default_colors: Colors,
@@ -708,6 +711,7 @@ impl Terminal {
             keys_taken_at: None,
             command_status: None,
             commands: marks::Commands::default(),
+            reading_archive: false,
             default_colors: Colors::default(),
             colors: Colors::default(),
             cell_size: None,
