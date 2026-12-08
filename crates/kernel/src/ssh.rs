@@ -252,6 +252,17 @@ pub enum Sourcing {
     Updated,
     /// The file could not be read or written.
     Unwritable,
+    /// A file of the user's own stands where fish's goes, which the
+    /// install left as it is.
+    Theirs,
+}
+
+impl Sourcing {
+    /// Whether the shell loads the integration of the file, as the install
+    /// left it.
+    pub fn loads(self) -> bool {
+        matches!(self, Self::Added | Self::Already | Self::Updated)
+    }
 }
 
 /// A shell's startup file on a host, or fish's own file, as an install
@@ -286,11 +297,7 @@ impl Shells {
     /// Whether the integration went in whole: its files, the line of each
     /// startup file of the shells that the host has, and fish's file.
     pub fn whole(&self) -> bool {
-        self.written
-            && self
-                .startups
-                .iter()
-                .all(|startup| startup.sourcing != Sourcing::Unwritable)
+        self.written && self.startups.iter().all(|startup| startup.sourcing.loads())
     }
 }
 
@@ -359,6 +366,7 @@ impl Ended {
                         "added" => Sourcing::Added,
                         "already" => Sourcing::Already,
                         "updated" => Sourcing::Updated,
+                        "theirs" => Sourcing::Theirs,
                         _ => Sourcing::Unwritable,
                     };
                     if shells.startups.len() < MOST_STARTUPS {

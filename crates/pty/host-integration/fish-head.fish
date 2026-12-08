@@ -1,3 +1,4 @@
+# lokyr-shell-integration: Lokyr's install wrote this file, and its removal takes it away.
 # Lokyr's shell integration for fish on a host, which Lokyr's install put
 # in the user's conf.d, which fish reads by itself: in a fish before 4,
 # which tells them itself from 4 on, the marks of OSC 133 around each

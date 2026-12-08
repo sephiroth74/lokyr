@@ -295,7 +295,7 @@ fn ssh_install(program: Option<&str>, asks: bool, args: &[&str]) -> ExitCode {
         shells
             .startups
             .iter()
-            .any(|startup| startup.sourcing != ssh::Sourcing::Unwritable)
+            .any(|startup| startup.sourcing.loads())
     });
     if asks && end.entry.holds_entry() {
         // What the config gives the sessions to come, and the name that
@@ -517,9 +517,10 @@ fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
             Sourcing::Already => "ssh-install-shell-already",
             Sourcing::Updated => "ssh-install-shell-updated",
             Sourcing::Unwritable => "ssh-install-shell-unwritable",
+            Sourcing::Theirs => "ssh-install-fish-theirs",
         };
         let line = texts.text_with(id, &[("shell", shell), ("file", Arg::Text(&file))]);
-        if startup.sourcing == Sourcing::Unwritable {
+        if !startup.sourcing.loads() {
             eprintln!("{line}");
         } else {
             println!("{line}");

@@ -113,6 +113,19 @@ mod tests {
     }
 
     #[test]
+    fn fish_s_file_on_a_host_begins_with_the_mark_that_tells_it_lokyr_s() {
+        // The install replaces, and the removal takes away, a file of that
+        // first line alone.
+        let first = fish().lines().next().map(str::to_owned);
+        assert!(
+            first
+                .as_deref()
+                .is_some_and(|line| line.starts_with("# lokyr-shell-integration")),
+            "{first:?}"
+        );
+    }
+
+    #[test]
     fn a_host_s_integration_has_no_variable_nor_ssh_of_the_app_s() {
         for (script, head) in [(zsh(), ZSH_HEAD), (bash(), BASH_HEAD), (fish(), FISH_HEAD)] {
             assert!(script.starts_with(head));

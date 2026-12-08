@@ -131,9 +131,10 @@ lokyr_update() {
 # Adds the line $3 to the startup file $2 of the shell $1, at its end,
 # once: a file that holds it keeps it as it is, one whose marked line is
 # an earlier install's of another form takes it in that line's place, and
-# one not there is made. It is appended to, after a line feed where it
-# holds text, so that a file that is a link stays one, and its other lines
-# as they were.
+# one not there is made, of a first line that tells it, so that a removal
+# takes away the files that the install made alone. It is appended to,
+# after a line feed where it holds text, so that a file that is a link
+# stays one, and its other lines as they were.
 lokyr_line() {
     case $2 in
         *"$lokyr_nl"*)
@@ -154,7 +155,11 @@ lokyr_line() {
         return
     fi
     lokyr_before=
-    [ -s "$2" ] && lokyr_before=$lokyr_nl
+    if [ -s "$2" ]; then
+        lokyr_before=$lokyr_nl
+    elif [ ! -e "$2" ] && [ ! -L "$2" ]; then
+        lokyr_before=$lokyr_made$lokyr_nl
+    fi
     if printf '%s%s\n' "$lokyr_before" "$3" 2>/dev/null >>"$2"; then
         lokyr_told "$1" added "$2"
     else
@@ -237,10 +242,23 @@ lokyr_lines() {
     fi
 }
 
+# Whether the file $1 is one of Lokyr's own, which an install wrote: of a
+# first line that begins with the mark.
+lokyr_ours() {
+    [ -f "$1" ] && [ -r "$1" ] || return 1
+    IFS= read -r lokyr_read <"$1" || [ -n "$lokyr_read" ] || return 1
+    case $lokyr_read in
+        "$lokyr_mark"*) return 0 ;;
+    esac
+    return 1
+}
+
 # fish's file, of the shells that the host has, in the conf.d of its
 # config folder, which fish reads by itself: no line in the user's files.
 # Written whole each time, of a config folder that an absolute path names,
-# the user's own or the home's; one of a line feed not told.
+# the user's own or the home's; one of a line feed not told. A file of
+# that name that is not Lokyr's own, the user's, is told and left as it
+# is.
 lokyr_fish() {
     if ! lokyr_has fish; then
         lokyr_told fish absent
@@ -265,6 +283,11 @@ lokyr_fish() {
             return
             ;;
     esac
+    if { [ -e "$lokyr_conf/lokyr.fish" ] || [ -L "$lokyr_conf/lokyr.fish" ]; } &&
+        ! lokyr_ours "$lokyr_conf/lokyr.fish"; then
+        lokyr_told fish theirs "$lokyr_conf/lokyr.fish"
+        return
+    fi
     if [ "$lokyr_rooted" = yes ] && mkdir -p "$lokyr_conf" 2>/dev/null &&
         lokyr_write "$lokyr_conf/lokyr.fish" <<'LOKYR_FISH_END'
 @FISH@
@@ -282,15 +305,33 @@ lokyr_install() {
     printf '\n'
     umask 077
     lokyr_mark='# lokyr-shell-integration'
+    lokyr_made="$lokyr_mark made this file"
     lokyr_nl='
 '
     lokyr_cr=$(printf '\r')
-    # The terminal's entry, of its extended capabilities, into the user's
-    # own ~/.terminfo where the system's folder is not theirs, and looked
-    # for after, as a `tic` that ends of 0 may have written nothing, of an
-    # input that it did not take whole; where `tic` is not there or fails,
-    # an entry that the host holds already counts.
-    if tic -x - >/dev/null 2>&1 <<'LOKYR_TERMINFO_END' && infocmp xterm-lokyr >/dev/null 2>&1
+    # The terminal's entry, of its extended capabilities, into the folder
+    # that TERMINFO names, or the user's own ~/.terminfo, whoever runs it,
+    # as root's `tic` writes the system's folder otherwise, where no
+    # removal looks; looked for after, as a `tic` that ends of 0 may have
+    # written nothing, of an input that it did not take whole; where `tic`
+    # is not there or fails, an entry that the host holds already counts.
+    lokyr_terminfo=${TERMINFO-}
+    case $lokyr_terminfo in
+        /*) ;;
+        *)
+            case ${HOME-} in
+                /*) lokyr_terminfo=$HOME/.terminfo ;;
+                *) lokyr_terminfo= ;;
+            esac
+            ;;
+    esac
+    if (
+        if [ -n "$lokyr_terminfo" ]; then
+            TERMINFO=$lokyr_terminfo
+            export TERMINFO
+        fi
+        tic -x -
+    ) >/dev/null 2>&1 <<'LOKYR_TERMINFO_END' && infocmp xterm-lokyr >/dev/null 2>&1
 @TERMINFO@
 LOKYR_TERMINFO_END
     then

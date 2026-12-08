@@ -387,6 +387,7 @@ ssh-install-shell-added = { $shell } carica l'integrazione di Lokyr con la shell
 ssh-install-shell-already = { $shell } carica l'integrazione di Lokyr con la shell: { $file } ha già la sua riga.
 ssh-install-shell-updated = { $shell } carica l'integrazione di Lokyr con la shell: in { $file } è stata aggiornata la riga che la carica.
 ssh-install-fish-added = fish carica l'integrazione di Lokyr con la shell dal suo file, { $file }.
+ssh-install-fish-theirs = { $file } non è di Lokyr, quindi l'installazione lo lascia com'è, e fish non carica l'integrazione di Lokyr con la shell. Rinominalo, poi installa di nuovo.
 ssh-install-shell-unwritable = Non si può scrivere in { $file }, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell. Rendilo scrivibile, poi installa di nuovo.
 ssh-install-shell-unnamed = Un file di avvio di { $shell } ha un a capo nel nome, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell.
 ssh-install-no-shell = Sull'host non ci sono né zsh, né bash, né fish, quindi nessuna shell lì carica l'integrazione di Lokyr con la shell.
