@@ -401,6 +401,7 @@ fn the_texts_are_in_both_languages() {
         "rerun-busy",
         "rerun-typed",
         "rerun-remote",
+        "rerun-remote-unnamed",
     ];
     for (_, catalog) in CATALOGS {
         for id in ["header-label", "header-tooltip", "header-end"]
@@ -1049,6 +1050,28 @@ fn a_block_of_another_machine_does_not_run_again_and_copies_all_the_same() {
     host.deliver(&mut plugin).unwrap();
     let rows = details_rows(&mut host, &mut plugin, &details_panel(1));
     assert_eq!(rows.last().unwrap().1, ["details-folder", "pi:/home/pi"]);
+    // This machine's commands run again as before.
+    assert_eq!(
+        run(&mut host, &mut plugin, RERUN, cell(0, 4)),
+        [ran("true")]
+    );
+}
+
+#[test]
+fn a_block_that_may_be_another_machine_s_of_no_name_does_not_run_again() {
+    let (mut host, mut plugin) = commands_host();
+    host.pane(PANE).edited_line = Some(String::new());
+    // `ls` came of a remote shell over ssh that told no machine's name:
+    // told, nothing run, at the shell's empty command line too.
+    host.pane(PANE).commands[0].remote = true;
+    assert!(host.applies(&mut plugin, RERUN, &cell(1, 2)));
+    assert_eq!(
+        run(&mut host, &mut plugin, RERUN, cell(1, 2)),
+        [refused("rerun-remote-unnamed")]
+    );
+    // Its line copied all the same.
+    run(&mut host, &mut plugin, COPY_COMMAND, cell(1, 2));
+    assert_eq!(host.clipboard(), Some("ls"));
     // This machine's commands run again as before.
     assert_eq!(
         run(&mut host, &mut plugin, RERUN, cell(0, 4)),

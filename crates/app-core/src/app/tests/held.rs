@@ -18,8 +18,8 @@ use super::*;
 use crate::fakes;
 
 /// A third party's plugin, `acme/mover`, whose commands open a window,
-/// make a session, and run the app's commands of a new window, a floating
-/// pane and a new session.
+/// make a session, run the app's commands of a new window, a floating
+/// pane and a new session, and close the first window.
 struct Mover;
 
 const MOVER: &str = concat!(
@@ -36,6 +36,7 @@ impl lokyr_kernel::plugins::Plugin for Mover {
             "run-window",
             "run-float",
             "run-session",
+            "close-first",
         ] {
             cx.register_command(lokyr_kernel::commands::Command {
                 name: format!("mover.{name}"),
@@ -60,6 +61,10 @@ impl lokyr_kernel::plugins::Plugin for Mover {
             "mover.session" => cx.new_session("work", None).map(|_| ()),
             "mover.run-window" => cx.run_command("window.new", Args::new()),
             "mover.run-float" => cx.run_command("pane.new-floating", Args::new()),
+            "mover.close-first" => {
+                let first = cx.windows()?[0].id;
+                cx.close_window(first)
+            }
             _ => cx.run_command("window.new-session", Args::new()),
         }
     }
@@ -67,9 +72,15 @@ impl lokyr_kernel::plugins::Plugin for Mover {
 
 /// The app of [`Mover`], its window focused and its shell ready.
 fn with_mover() -> (Fake, App, WindowId) {
+    with_mover_of(reader(""))
+}
+
+/// The app of [`Mover`], as [`with_mover`] gives it, its panes running
+/// `program`, which shows `ready`.
+fn with_mover_of(program: Program) -> (Fake, App, WindowId) {
     let mut fake = Fake::default();
     let mut app = App::new(None, unpadded(), None)
-        .with_program(reader(""))
+        .with_program(program)
         .with_declared(MOVER, Box::new(Mover));
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
@@ -201,6 +212,44 @@ fn what_a_third_party_moves_while_the_app_is_behind_waits_for_the_user_s_return(
 }
 
 #[test]
+fn what_waits_looks_not_again_while_the_app_is_behind_whatever_window_closes() {
+    // Of no program running, whose window closes of no question.
+    let (mut fake, mut app, window) = with_mover_of(idle());
+    // The user leaves for another app; a third party's window opens of
+    // no focus, its pane waiting.
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    app.run(&mut fake, "mover.window", Args::new());
+    let opened = other_window(&fake, window).unwrap();
+    let waiting = app.focused(opened).unwrap();
+    assert!(app.workspace.waits_for_keyboard(waiting));
+    assert_eq!(app.popup_timer, None);
+    // The window that the user left closes, of the third party: the user
+    // is away all the same, and nothing looks again, nor takes the
+    // keyboard.
+    app.run(&mut fake, "mover.close-first", Args::new());
+    assert!(fake.windows().all(|shown| shown != window));
+    assert_eq!(app.popup_timer, None);
+    app.give_popups_keyboard(&mut fake);
+    assert!(app.workspace.waits_for_keyboard(waiting));
+    assert_eq!(app.popup_timer, None);
+    // A command that the user ran while away, as of the menu bar, asks
+    // for its own turn alone: a third party's window a turn later waits.
+    assert!(fake.send_app(
+        &mut app,
+        AppEvent::Command("window.toggle-float-on-top".to_owned())
+    ));
+    app.run(&mut fake, "mover.window", Args::new());
+    let later = fake.windows().find(|&shown| shown != opened).unwrap();
+    assert!(
+        app.workspace
+            .waits_for_keyboard(app.focused(later).unwrap())
+    );
+    // Back: what waited looks again.
+    fake.send(&mut app, opened, WindowEvent::Focused(true));
+    assert!(app.popup_timer.is_some());
+}
+
+#[test]
 fn what_waits_for_the_keyboard_brings_no_window_forward_of_an_app_that_never_had_the_focus() {
     let mut fake = Fake::default();
     let mut app = App::new(None, unpadded(), None)
@@ -219,6 +268,10 @@ fn what_waits_for_the_keyboard_brings_no_window_forward_of_an_app_that_never_had
     app.give_popups_keyboard(&mut fake);
     assert!(app.workspace.waits_for_keyboard(waiting));
     assert_eq!(fake.focus_requests().len(), asked);
+    // Nor looks again while no window has the focus, until one has it.
+    assert_eq!(app.popup_timer, None);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    assert!(app.popup_timer.is_some());
 }
 
 /// A plugin of panels and a quick window, a third party's or one of
@@ -739,4 +792,63 @@ fn a_quick_window_shows_in_front_at_once_of_lokyr_s_own_and_of_the_user_s_ask() 
     assert!(shown(&fake, quick));
     assert_eq!(fake.focus_requests().len(), asked_before);
     assert!(!app.workspace.waits_for_keyboard(pane));
+}
+
+/// Types `z` into the window that the app asked the system to bring in
+/// front last, as the system gives it the keys, then `y` into `window`:
+/// whether `z` reached `window`'s pane, which shows `y` once it read both.
+fn keys_reach(fake: &mut Fake, app: &mut App, window: WindowId) -> bool {
+    let front = *fake.focus_requests().last().unwrap();
+    fake.send(app, front, typed(KeyCode::KeyZ, "z", false));
+    fake.send(app, window, typed(KeyCode::KeyY, "y", false));
+    run_until(fake, app, |_, app| shows(app, window, "y"));
+    shows(app, window, "z")
+}
+
+#[test]
+fn a_third_party_s_window_held_behind_the_settings_leaves_them_the_focus_and_the_keys() {
+    for command in ["mover.window", "mover.run-window"] {
+        let (mut fake, mut app, window) = with_mover();
+        // The settings in front: the terminals' window left behind them.
+        fake.send(&mut app, window, WindowEvent::Focused(false));
+        let own = super::settings_tab::open(&mut fake, &mut app, SETTINGS_TAB);
+        let asked = fake.focus_requests().len();
+        // A third party's window opens of no ask of the user's: its pane
+        // waits, the focus back on the settings' window alone.
+        app.run(&mut fake, command, Args::new());
+        let opened = fake
+            .windows()
+            .find(|&shown| shown != window && shown != own)
+            .expect(command);
+        assert!(
+            app.workspace
+                .waits_for_keyboard(app.focused(opened).unwrap()),
+            "{command}"
+        );
+        assert_eq!(fake.focus_requests().last(), Some(&own), "{command}");
+        assert!(
+            !fake.focus_requests()[asked..].contains(&window),
+            "{command}"
+        );
+        // What the user types next goes to no pane.
+        assert!(!keys_reach(&mut fake, &mut app, window), "{command}");
+    }
+    // A third party's quick window, opened and shown again.
+    let (mut fake, mut app, window, _) = with_taker(true, reader(""));
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    let own = super::settings_tab::open(&mut fake, &mut app, SETTINGS_TAB);
+    let asked = fake.focus_requests().len();
+    app.run(&mut fake, "taker.quick", Args::new());
+    let quick = fake
+        .windows()
+        .find(|&shown| shown != window && shown != own)
+        .unwrap();
+    assert_eq!(fake.focus_requests().last(), Some(&own));
+    app.run(&mut fake, "taker.hide", Args::new());
+    assert!(!shown(&fake, quick));
+    app.run(&mut fake, "taker.quick", Args::new());
+    assert!(shown(&fake, quick));
+    assert_eq!(fake.focus_requests().last(), Some(&own));
+    assert!(!fake.focus_requests()[asked..].contains(&window));
+    assert!(!keys_reach(&mut fake, &mut app, window));
 }

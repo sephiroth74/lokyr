@@ -150,6 +150,58 @@ fn the_commands_come_back_of_their_marks_status_line_folder_and_times() {
 }
 
 #[test]
+fn an_archive_tells_which_of_its_commands_were_this_machine_s() {
+    // This machine's `ls`, then `ssh`, which runs, and its remote shell's
+    // `rm x`, whose prompt came while `ssh` ran, and whose mark of this
+    // machine's, of output, tells nothing.
+    let terminal = fed(
+        30,
+        8,
+        concat!(
+            "\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07a\r\n\x1b]133;D;0\x07",
+            "\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07",
+            "\x1b]133;A;lokyr_local\x07far$ \x1b]133;B\x07rm x\r\n",
+            "\x1b]133;C\x07\x1b]133;D;0\x07",
+        )
+        .as_bytes(),
+    );
+    let foreign = |terminal: &Terminal| -> Vec<bool> {
+        terminal
+            .commands()
+            .iter()
+            .map(|command| command.foreign)
+            .collect()
+    };
+    assert_eq!(foreign(&terminal), [false, false, true]);
+    let read = |archive: &[u8]| {
+        let mut back = Terminal::new(30, 8, Options::default());
+        back.set_reading_archive(true);
+        Parser::new().advance(&mut back, archive);
+        back.set_reading_archive(false);
+        back
+    };
+    // Each mark of a command of this machine's tells it, as the first that
+    // the archive holds starts it: `ls`' four and `ssh`'s three.
+    let archive = terminal.archive(usize::MAX);
+    assert_eq!(
+        String::from_utf8_lossy(&archive)
+            .matches(";lokyr_local")
+            .count(),
+        7
+    );
+    // Read back as an archive: each as it was.
+    assert_eq!(foreign(&read(&archive)), [false, false, true]);
+    // An archive that tells no command this machine's, as one of an older
+    // version: each another machine's.
+    let older = String::from_utf8_lossy(&archive).replace(";lokyr_local", "");
+    assert_eq!(foreign(&read(older.as_bytes())), [true, true, true]);
+    // A command whose prompt left the list, which another mark starts:
+    // this machine's still.
+    let pruned = String::from_utf8_lossy(&archive).replacen("\x1b]133;A;lokyr_local\x1b\\", "", 1);
+    assert_eq!(foreign(&read(pruned.as_bytes())), [false, false, true]);
+}
+
+#[test]
 fn the_archive_reflows_at_another_width() {
     let terminal = fed(20, 6, &session());
     let restored = restored(&terminal, 33);

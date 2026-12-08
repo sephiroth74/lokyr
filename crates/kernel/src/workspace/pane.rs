@@ -54,6 +54,10 @@ pub const TOLD_PACE: Duration = Duration::from_micros(16_667);
 /// prints now and then, as a build between its steps, keeps printing.
 pub const PRINTING: Duration = Duration::from_secs(3);
 
+/// The most names of this machine that a pane keeps, as the system gave
+/// them since it started.
+pub const MOST_HOSTS: usize = 16;
+
 /// A pane's grid: its columns and rows, and the pixels of its cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grid {
@@ -184,6 +188,12 @@ pub struct Pane {
     id: PaneId,
     /// The session, unless the program could not start.
     session: Option<Session>,
+    /// The names that the system gave this machine since the pane started,
+    /// as it started and as its output told a folder: its shell tells the
+    /// one of its own start in OSC 7, which the network may change since,
+    /// as macOS does of a name that `scutil` does not set. A folder told of
+    /// one of them is this machine's.
+    hosts: Vec<String>,
     /// The screen, as the last frame copied it.
     snapshot: Snapshot,
     /// The grid that the session's terminal has.
@@ -432,6 +442,7 @@ impl Pane {
         let mut pane = Self {
             id,
             session: None,
+            hosts: Vec::new(),
             // Of the terminal's colors before its first screen is copied,
             // as the window draws its background of the pane that has the
             // keyboard, and a floating pane its box, a frame before.
@@ -492,6 +503,7 @@ impl Pane {
         options.cell_size = Some((grid.cell_width, grid.cell_height));
         options.restored.clone_from(&environment.restored);
         options.triggers.clone_from(&settings.triggers);
+        pane.saw_host(&lokyr_pty::host_name());
         match Session::spawn(&options, wake) {
             Ok(session) => {
                 pane.session = Some(session);
@@ -516,6 +528,35 @@ impl Pane {
     /// The pane's id.
     pub fn id(&self) -> PaneId {
         self.id
+    }
+
+    /// Keeps `name`, which the system gives this machine now, among the
+    /// ones that a folder told of is this machine's, of [`MOST_HOSTS`] at
+    /// most, the first, the one of the pane's start, staying.
+    pub fn saw_host(&mut self, name: &str) {
+        if name.is_empty()
+            || self
+                .hosts
+                .iter()
+                .any(|seen| seen.eq_ignore_ascii_case(name))
+        {
+            return;
+        }
+        if self.hosts.len() >= MOST_HOSTS {
+            self.hosts.remove(1);
+        }
+        self.hosts.push(name.to_owned());
+    }
+
+    /// Whether `host`, of a folder that the pane's output told, is this
+    /// machine, whose name the system gives as `here` now, or gave as one
+    /// of the names that the pane kept since it started.
+    pub fn is_here(&self, host: &str, here: &str) -> bool {
+        lokyr_plugin_sdk::host::is_local_host(host, here)
+            || self
+                .hosts
+                .iter()
+                .any(|name| lokyr_plugin_sdk::host::is_local_host(host, name))
     }
 
     /// When the workspace can take what the session told next: a pace
@@ -1110,7 +1151,7 @@ impl Pane {
             return Vec::new();
         };
         let commands = session.lock().commands_meeting(top, bottom);
-        let mut machine = Machine::default();
+        let mut machine = Machine::of(&self.hosts);
         commands
             .into_iter()
             .map(|marks| shell_command(&marks, &mut machine))
@@ -1123,7 +1164,7 @@ impl Pane {
             .as_ref()?
             .lock()
             .command(command)
-            .map(|marks| shell_command(&marks, &mut Machine::default()))
+            .map(|marks| shell_command(&marks, &mut Machine::of(&self.hosts)))
     }
 
     /// The command whose block holds the row numbered `row`, as
@@ -1133,7 +1174,7 @@ impl Pane {
             .as_ref()?
             .lock()
             .command_at(row)
-            .map(|marks| shell_command(&marks, &mut Machine::default()))
+            .map(|marks| shell_command(&marks, &mut Machine::of(&self.hosts)))
     }
 
     /// The command line that the shell edits at its prompt, as
@@ -1545,7 +1586,7 @@ impl Pane {
         let session = self.session.as_ref().filter(|_| self.ended.is_none());
         let told = session.and_then(|session| {
             let told = session.lock().working_directory().cloned()?;
-            lokyr_plugin_sdk::host::is_local_host(&told.host, &here)
+            self.is_here(&told.host, &here)
                 .then_some(told.path)
                 .filter(|path| path.starts_with('/'))
         });
@@ -1597,7 +1638,7 @@ impl Pane {
     pub fn told_directory(&self, host: &str) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         let told = session.lock().working_directory().cloned()?;
-        if !lokyr_plugin_sdk::host::is_local_host(&told.host, host) {
+        if !self.is_here(&told.host, host) {
             return None;
         }
         Some(PathBuf::from(told.path)).filter(|path| path.is_dir())
@@ -1617,7 +1658,7 @@ impl Pane {
         }
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         let told = session.lock().working_directory().cloned()?;
-        if lokyr_plugin_sdk::host::is_local_host(&told.host, here) || !told.path.starts_with('/') {
+        if self.is_here(&told.host, here) || !told.path.starts_with('/') {
             return None;
         }
         Some(RemotePlace {
@@ -2031,17 +2072,10 @@ impl Pane {
 
 /// Whether `program`, by its name, is a shell at its prompt, or tmux or
 /// screen, whose sessions go on without the pane, as a login shell's `-`
-/// leaves it.
+/// leaves it: the programs that closing a pane does not ask about.
 pub fn is_shell(program: &str) -> bool {
-    SHELLS.contains(&program.trim_start_matches('-'))
+    lokyr_pty::is_shell(program)
 }
-
-/// The programs that closing a pane does not ask about: shells at their
-/// prompt, and tmux and screen, whose sessions go on without the pane.
-const SHELLS: [&str; 19] = [
-    "login", "sh", "bash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh", "dash", "yash", "nu",
-    "pwsh", "elvish", "xonsh", "osh", "ysh", "tmux", "screen",
-];
 
 /// Whether `program` starts through `login`, whose own status tells
 /// nothing, as the login shell does, a command too.
@@ -2139,7 +2173,7 @@ pub fn directory_name(directory: &std::path::Path, home: Option<&std::path::Path
 /// A command's marks, as the plugins read them.
 fn shell_command(
     marks: &lokyr_vt_core::terminal::CommandMarks,
-    machine: &mut Machine,
+    machine: &mut Machine<'_>,
 ) -> ShellCommand {
     let millis = |time: std::time::SystemTime| {
         time.duration_since(std::time::UNIX_EPOCH)
@@ -2164,20 +2198,33 @@ fn shell_command(
         started: marks.started.map(millis),
         ended: marks.ended.map(millis),
         folder,
+        remote: marks.foreign || host.is_some(),
         host,
     }
 }
 
 /// This machine's name, read once a read of commands needs it, as a
-/// folder of a host's name tells it.
-#[derive(Default)]
-struct Machine(Option<String>);
+/// folder of a host's name tells it, and the ones that a pane kept, as
+/// [`Pane::saw_host`] keeps them.
+struct Machine<'a> {
+    name: Option<String>,
+    hosts: &'a [String],
+}
 
-impl Machine {
+impl<'a> Machine<'a> {
+    /// This machine, of the names that a pane kept.
+    fn of(hosts: &'a [String]) -> Self {
+        Self { name: None, hosts }
+    }
+
     /// Whether `host`, as a shell told it of its folder, is this machine.
     fn is_local(&mut self, host: &str) -> bool {
-        let name = self.0.get_or_insert_with(lokyr_pty::host_name);
+        let name = self.name.get_or_insert_with(lokyr_pty::host_name);
         lokyr_plugin_sdk::host::is_local_host(host, name)
+            || self
+                .hosts
+                .iter()
+                .any(|name| lokyr_plugin_sdk::host::is_local_host(host, name))
     }
 }
 

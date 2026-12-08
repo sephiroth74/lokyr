@@ -379,10 +379,13 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + of_era_days - 719_468
 }
 
-/// The host of `tailnet` that `host`, a pane's remote host's name, names:
-/// by its name, its MagicDNS name or that name's first label, whatever
-/// their case and a dot at the end, or by one of its addresses; the first
-/// that matches, as the hosts' order has them, this machine's own never.
+/// The host of `tailnet` that `host`, a pane's remote host's name, names,
+/// whatever their case, a dot at the end and an IPv6 address's brackets:
+/// first one whose MagicDNS name or address it is, then one of that name's
+/// first label, then one of that OS host name; none where two match at the
+/// first of these that finds any, as two devices of one OS host name, which
+/// Tailscale names `pi` and `pi-1` apart, or two tailnets' shared devices
+/// of one label; this machine's own never.
 pub fn peer_of<'a>(tailnet: &'a Tailnet, host: &str) -> Option<&'a TailnetHost> {
     let host = host.trim_end_matches('.');
     let host = host
@@ -393,13 +396,61 @@ pub fn peer_of<'a>(tailnet: &'a Tailnet, host: &str) -> Option<&'a TailnetHost> 
         return None;
     }
     let same = |name: &str| name.eq_ignore_ascii_case(host);
-    tailnet.hosts.iter().find(|peer| {
-        same(&peer.name)
-            || peer.dns_name.as_deref().is_some_and(|dns| {
-                same(dns) || dns.split_once('.').is_some_and(|(label, _)| same(label))
-            })
+    let exact = |peer: &TailnetHost| {
+        peer.dns_name.as_deref().is_some_and(same)
             || peer.addresses.iter().any(|address| same(address))
-    })
+    };
+    let label = |peer: &TailnetHost| {
+        peer.dns_name
+            .as_deref()
+            .and_then(|dns| dns.split_once('.'))
+            .is_some_and(|(label, _)| same(label))
+    };
+    let named = |peer: &TailnetHost| same(&peer.name);
+    let steps: [&dyn Fn(&TailnetHost) -> bool; 3] = [&exact, &label, &named];
+    for step in steps {
+        let mut found = tailnet.hosts.iter().filter(|peer| step(peer));
+        if let Some(peer) = found.next() {
+            return found.next().is_none().then_some(peer);
+        }
+    }
+    None
+}
+
+/// The host of `tailnet` that a pane's `remote` host is, of
+/// [`peer_of`]: the one of ssh's destination, the one of the name that a
+/// shell there told, and where both find one, the same alone; none where
+/// they find two, as of nested sessions, whose first host ssh's
+/// destination names and whose last the told name, or of a told name,
+/// which any output may print, of another device than ssh's.
+pub fn peer_of_remote<'a>(
+    tailnet: &'a Tailnet,
+    remote: &crate::workspace::RemoteHost,
+) -> Option<&'a TailnetHost> {
+    let ssh = remote
+        .ssh
+        .as_ref()
+        .and_then(|destination| peer_of(tailnet, &destination.host));
+    let told = remote
+        .told
+        .as_deref()
+        .and_then(|name| peer_of(tailnet, name));
+    match (ssh, told) {
+        (Some(ssh), Some(told)) => std::ptr::eq(ssh, told).then_some(ssh),
+        (ssh, told) => ssh.or(told),
+    }
+}
+
+/// The name that the menus and the notices give `peer`: its MagicDNS
+/// name's first label, which Tailscale keeps apart from every other
+/// device's, else its OS host name.
+pub fn shown_name(peer: &TailnetHost) -> &str {
+    peer.dns_name
+        .as_deref()
+        .and_then(|dns| dns.split_once('.'))
+        .map(|(label, _)| label)
+        .filter(|label| !label.is_empty())
+        .unwrap_or(&peer.name)
 }
 
 /// The tailnet's hosts as a thread of their own looks at them, which an

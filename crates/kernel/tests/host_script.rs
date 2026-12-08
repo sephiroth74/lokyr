@@ -17,6 +17,9 @@ use lokyr_pty::host_integration;
 /// The mark of the lines that load the integration.
 const MARK: &str = "# lokyr-shell-integration";
 
+/// The first line of a startup file that an install made.
+const MADE: &str = "# lokyr-shell-integration made this file";
+
 /// The shells that read a script as `sh` does, of those that this machine
 /// has.
 fn shells() -> Vec<PathBuf> {
@@ -115,7 +118,8 @@ impl Host {
     }
 
     /// What the install's script tells, as `sh` runs it, of the variables
-    /// `variables` beside the host's own; its status 0.
+    /// `variables` beside the host's own, past the empty line that it
+    /// begins with; its status 0.
     fn install(&self, sh: &Path, variables: &[(&str, &str)]) -> String {
         self.run(sh, &ssh::install_script(), variables)
     }
@@ -126,10 +130,22 @@ impl Host {
     }
 
     /// What `script` tells, as `sh` runs it, of the variables `variables`
-    /// beside the host's own; its status 0.
+    /// beside the host's own, past the empty line that it begins with; its
+    /// status 0.
     fn run(&self, sh: &Path, script: &str, variables: &[(&str, &str)]) -> String {
+        let told = self.output(sh, &[], script, variables);
+        match told.strip_prefix('\n') {
+            Some(told) => told.to_owned(),
+            None => panic!("{sh:?}: no empty line first: {told:?}"),
+        }
+    }
+
+    /// What `sh` of the arguments `args` writes, of `script` on its input
+    /// and the variables `variables` beside the host's own; its status 0.
+    fn output(&self, sh: &Path, args: &[&str], script: &str, variables: &[(&str, &str)]) -> String {
         let mut command = Command::new(sh);
         command
+            .args(args)
             .env_clear()
             .env("HOME", &self.home)
             .env("PATH", &self.programs)
@@ -160,6 +176,17 @@ impl Host {
     fn line(file: &str) -> String {
         let named = format!("\"$HOME\"'/.local/share/lokyr/shell-integration/{file}'");
         if file.ends_with(".bash") {
+            format!("if [ -n \"${{BASH_VERSION-}}\" ] && [ -r {named} ]; then . {named}; fi {MARK}")
+        } else {
+            format!("if [ -r {named} ]; then . {named}; fi {MARK}")
+        }
+    }
+
+    /// The line of an earlier install's of another form, which ended of
+    /// status 1 where it loaded nothing, as [`Self::line`]'s.
+    fn old_line(file: &str) -> String {
+        let named = format!("\"$HOME\"'/.local/share/lokyr/shell-integration/{file}'");
+        if file.ends_with(".bash") {
             format!("[ -n \"${{BASH_VERSION-}}\" ] && [ -r {named} ] && . {named} {MARK}")
         } else {
             format!("[ -r {named} ] && . {named} {MARK}")
@@ -169,7 +196,7 @@ impl Host {
     /// The path that the line of `text` names, as `sh` expands it in the
     /// home.
     fn named(&self, text: &str) -> PathBuf {
-        let line = text.lines().find(|line| line.contains(MARK)).unwrap();
+        let line = text.lines().find(|line| line.ends_with(MARK)).unwrap();
         let named = line
             .split("[ -r ")
             .nth(1)
@@ -239,7 +266,8 @@ fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
         assert!(!host.file(".config/fish/config.fish").exists(), "{sh:?}");
         // A line at the end of each, the user's own lines as they were.
         let (zsh, bash) = (Host::line("lokyr.zsh"), Host::line("lokyr.bash"));
-        assert_eq!(host.text(".zshrc"), format!("{zsh}\n"), "{sh:?}");
+        // The `.zshrc` that it made of its first line.
+        assert_eq!(host.text(".zshrc"), format!("{MADE}\n{zsh}\n"), "{sh:?}");
         assert_eq!(
             host.text(".bashrc"),
             format!("alias ll='ls -l'\n\n{bash}\n")
@@ -261,12 +289,13 @@ fn an_install_writes_the_shells_files_and_a_line_once_in_each_startup_file() {
         );
         // Again: each line there already, no line added, the files anew.
         std::fs::write(folder.join("lokyr.zsh"), "old\n").unwrap();
-        std::fs::write(host.fish(), "old\n").unwrap();
+        // An earlier install's fish file, of Lokyr's first line.
+        std::fs::write(host.fish(), format!("{MARK}: old\nold\n")).unwrap();
         let again = host.install(sh, &[]);
         assert!(again.contains(&format!("lokyr-install zsh already {home}/.zshrc\n")));
         assert!(again.contains(&format!("lokyr-install bash already {home}/.bashrc\n")));
         assert!(again.contains(&format!("lokyr-install bash already {home}/.profile\n")));
-        assert_eq!(host.text(".zshrc"), format!("{zsh}\n"));
+        assert_eq!(host.text(".zshrc"), format!("{MADE}\n{zsh}\n"));
         assert_eq!(host.text(".profile"), format!("export MINE=1\n{bash}\n"));
         assert_eq!(
             std::fs::read_to_string(folder.join("lokyr.zsh")).unwrap(),
@@ -308,7 +337,17 @@ fn bash_s_line_goes_into_the_login_file_that_it_reads_or_one_of_its_own() {
             "{told}"
         );
         assert!(told.contains("lokyr-install zsh absent\n"), "{told}");
-        assert_eq!(host.text(login), format!("{}\n", Host::line("lokyr.bash")));
+        // A file that the install made of its first line, an empty one of
+        // the user's of the line alone.
+        let made = if files.is_empty() {
+            format!("{MADE}\n")
+        } else {
+            String::new()
+        };
+        assert_eq!(
+            host.text(login),
+            format!("{made}{}\n", Host::line("lokyr.bash"))
+        );
         assert!(!host.file(".zshrc").exists());
         for file in files.iter().filter(|file| **file != login) {
             assert_eq!(host.text(file), "", "{file}");
@@ -515,10 +554,9 @@ fn the_files_go_into_the_user_s_data_folder_that_a_path_names() {
         "lokyr-install files written {}\n",
         folder.display()
     )));
-    assert!(
-        host.text(".zshrc")
-            .starts_with("[ -r \"$HOME\"'/data '\\''x'\\''/lokyr")
-    );
+    assert!(host.text(".zshrc").starts_with(&format!(
+        "{MADE}\nif [ -r \"$HOME\"'/data '\\''x'\\''/lokyr"
+    )));
     assert_eq!(host.named(&host.text(".zshrc")), folder.join("lokyr.zsh"));
     assert!(folder.join("lokyr.zsh").is_file());
     // One out of the home: named whole; a relative one is no data folder.
@@ -527,7 +565,7 @@ fn the_files_go_into_the_user_s_data_folder_that_a_path_names() {
     host.install(sh, &[("XDG_DATA_HOME", outside.to_str().unwrap())]);
     let line = host.text(".zshrc");
     assert!(
-        line.starts_with(&format!("[ -r '{}", outside.display())),
+        line.starts_with(&format!("{MADE}\nif [ -r '{}", outside.display())),
         "{line}"
     );
     assert_eq!(
@@ -1068,4 +1106,354 @@ fn a_removal_takes_the_files_of_the_folders_that_their_paths_name() {
         assert!(host.folder().join("lokyr.zsh").is_file() && host.fish().is_file());
         assert!(host.text(".zshrc").contains(MARK));
     }
+}
+
+#[test]
+fn a_startup_file_that_sh_e_reads_goes_on_past_the_lines() {
+    for (at, sh) in shells().iter().enumerate() {
+        let host = Host::of(&format!("errexit-{at}"), &["zsh", "bash"]);
+        std::fs::write(host.file(".profile"), "export MINE=1\n").unwrap();
+        host.install(sh, &[]);
+        // Each line the last of its file, of no file of the integration's
+        // that it loads, as a shell that is not bash reads bash's: a
+        // script of `sh -e` that reads the file goes on past it.
+        std::fs::remove_dir_all(host.folder()).unwrap();
+        let zsh = Path::new("/bin/zsh");
+        let readers = [(sh.as_path(), ".zshrc"), (sh, ".bashrc"), (sh, ".profile")]
+            .into_iter()
+            .chain(zsh.is_file().then_some((zsh, ".zshrc")));
+        for (reader, name) in readers {
+            assert!(host.text(name).ends_with(&format!("{MARK}\n")), "{name}");
+            let output = Command::new(reader)
+                .env_clear()
+                .env("HOME", &host.home)
+                .env("PATH", &host.programs)
+                .args(["-ec", &format!(". \"$HOME\"/{name}; echo past")])
+                .output()
+                .unwrap();
+            assert_eq!(
+                (
+                    output.status.code(),
+                    String::from_utf8_lossy(&output.stdout)
+                ),
+                (Some(0), "past\n".into()),
+                "{reader:?} {name}: {output:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_earlier_install_s_line_is_updated_in_its_place_of_its_line_end() {
+    for (at, sh) in shells().iter().enumerate() {
+        let host = Host::of(&format!("update-{at}"), &["zsh", "bash"]);
+        let (bash, old_bash) = (Host::line("lokyr.bash"), Host::old_line("lokyr.bash"));
+        // A `.bashrc` of the old line amid the user's, a `.profile` of
+        // another system's line ends and the old line twice, and a
+        // `.zshrc` that is a link of a mode of its own.
+        std::fs::write(host.file(".bashrc"), format!("a\n{old_bash}\nb\n")).unwrap();
+        std::fs::write(
+            host.file(".profile"),
+            format!("p\r\n{old_bash}\r\nq\r\n{old_bash}\r\n"),
+        )
+        .unwrap();
+        let zshrc = host.root.join("dotfiles-zshrc");
+        std::fs::write(&zshrc, format!("z\n{}\n", Host::old_line("lokyr.zsh"))).unwrap();
+        std::fs::set_permissions(&zshrc, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::os::unix::fs::symlink(&zshrc, host.file(".zshrc")).unwrap();
+        let told = host.install(sh, &[]);
+        let home = host.home.display();
+        for line in [
+            format!("lokyr-install zsh updated {home}/.zshrc\n"),
+            format!("lokyr-install bash updated {home}/.bashrc\n"),
+            format!("lokyr-install bash updated {home}/.profile\n"),
+        ] {
+            assert!(told.contains(&line), "{sh:?}: {told}");
+        }
+        assert_eq!(host.text(".bashrc"), format!("a\n{bash}\nb\n"), "{sh:?}");
+        assert_eq!(
+            host.text(".profile"),
+            format!("p\r\n{bash}\r\nq\r\n"),
+            "{sh:?}"
+        );
+        let link = std::fs::symlink_metadata(host.file(".zshrc")).unwrap();
+        assert!(link.file_type().is_symlink(), "{sh:?}");
+        assert_eq!(
+            std::fs::read_to_string(&zshrc).unwrap(),
+            format!("z\n{}\n", Host::line("lokyr.zsh"))
+        );
+        let mode = std::fs::metadata(&zshrc).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640, "{sh:?}");
+        assert_eq!(host.parts(), Vec::<PathBuf>::new(), "{sh:?}");
+        // Read as it tells it: the whole integration in, of this build's
+        // number.
+        let end = Ended::of(Some(0), &told);
+        let updated = end
+            .shells
+            .as_ref()
+            .unwrap()
+            .startups
+            .iter()
+            .filter(|startup| startup.sourcing == Sourcing::Updated)
+            .count();
+        assert_eq!(updated, 3, "{sh:?}: {told}");
+        assert_eq!(
+            (end.kept(), end.status()),
+            (Some(Kept::Installed(INTEGRATION)), 0)
+        );
+        // Again: each line there already, of its line end too.
+        let again = host.install(sh, &[]);
+        for name in [".zshrc", ".bashrc", ".profile"] {
+            assert!(
+                again.contains(&format!("already {home}/{name}\n")),
+                "{sh:?}: {again}"
+            );
+        }
+        assert_eq!(
+            host.text(".profile"),
+            format!("p\r\n{bash}\r\nq\r\n"),
+            "{sh:?}"
+        );
+    }
+}
+
+#[test]
+fn zsh_s_line_goes_into_the_folder_that_zsh_s_own_startup_names() {
+    let zsh = Path::new("/bin/zsh");
+    if !zsh.is_file() {
+        eprintln!("no zsh here");
+        return;
+    }
+    for (at, sh) in shells().iter().enumerate() {
+        let host = Host::of(&format!("zdotdir-{at}"), &[]);
+        std::os::unix::fs::symlink(zsh, host.programs.join("zsh")).unwrap();
+        // A `.zshenv` that names zsh's folder, and prints of no line feed.
+        let zdot = host.home.join("zsh 'dot'");
+        std::fs::create_dir(&zdot).unwrap();
+        std::fs::write(
+            host.file(".zshenv"),
+            "ZDOTDIR=\"$HOME/zsh 'dot'\"\nprintf 'hello from zshenv'\n",
+        )
+        .unwrap();
+        // An earlier install's line in the home's `.zshrc`, which zsh
+        // does not read.
+        std::fs::write(
+            host.file(".zshrc"),
+            format!("h\n\n{}\n", Host::old_line("lokyr.zsh")),
+        )
+        .unwrap();
+        let told = host.install(sh, &[]);
+        assert!(
+            told.contains(&format!(
+                "lokyr-install zsh added {}/.zshrc\n",
+                zdot.display()
+            )),
+            "{sh:?}: {told}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(zdot.join(".zshrc")).unwrap(),
+            format!("{MADE}\n{}\n", Host::line("lokyr.zsh"))
+        );
+        // The removal takes both away.
+        let told = host.remove(sh, &[]);
+        let home = host.home.display();
+        for line in [
+            format!("lokyr-remove zsh removed {}/.zshrc\n", zdot.display()),
+            format!("lokyr-remove zsh removed {home}/.zshrc\n"),
+        ] {
+            assert!(told.contains(&line), "{sh:?}: {told}");
+        }
+        assert!(!zdot.join(".zshrc").exists(), "{sh:?}");
+        assert_eq!(host.text(".zshrc"), "h\n", "{sh:?}");
+    }
+}
+
+#[test]
+fn a_removal_takes_the_lines_of_another_system_s_line_ends() {
+    let sh = Path::new("/bin/sh");
+    let host = Host::of("remove-crlf", &["bash"]);
+    let (bash, old_bash) = (Host::line("lokyr.bash"), Host::old_line("lokyr.bash"));
+    // The user's blank lines kept, at the end too, the one before each
+    // marked line gone.
+    std::fs::write(
+        host.file(".bashrc"),
+        format!("a\r\n\r\nc\r\n\r\n{bash}\r\nb\r\n\r\n{old_bash}\r\nd\r\n\r\n"),
+    )
+    .unwrap();
+    std::fs::write(host.file(".profile"), "\r\n").unwrap();
+    let told = host.remove(sh, &[]);
+    let home = host.home.display();
+    assert!(
+        told.contains(&format!("lokyr-remove bash removed {home}/.bashrc\n")),
+        "{told}"
+    );
+    assert_eq!(host.text(".bashrc"), "a\r\n\r\nc\r\nb\r\nd\r\n\r\n");
+    // A file of a blank line alone, of no mark, as it was.
+    assert_eq!(host.text(".profile"), "\r\n");
+}
+
+#[test]
+fn what_a_host_s_startup_prints_of_no_line_feed_leaves_the_reports_whole() {
+    for (at, sh) in shells().iter().enumerate() {
+        let host = Host::of(&format!("printed-{at}"), &["bash"]);
+        // As a login shell whose startup file prints runs `sh`.
+        let args = ["-c", "printf 'Welcome to the host'; exec sh"];
+        let told = host.output(sh, &args, &ssh::install_script(), &[]);
+        assert!(told.starts_with("Welcome to the host\n"), "{sh:?}: {told}");
+        let end = Ended::of(Some(0), &told);
+        assert_eq!(end.entry, Install::Installed, "{sh:?}: {told}");
+        assert_eq!(
+            (end.kept(), end.status()),
+            (Some(Kept::Installed(INTEGRATION)), 0),
+            "{sh:?}: {told}"
+        );
+        let told = host.output(sh, &args, ssh::remove_script(), &[]);
+        assert!(told.starts_with("Welcome to the host\n"), "{sh:?}: {told}");
+        let taken = taken(&told);
+        assert!(taken.whole() && !taken.nothing(), "{sh:?}: {told}");
+        assert_eq!(taken.entry, Removal::Removed, "{sh:?}: {told}");
+    }
+}
+
+#[test]
+fn an_empty_startup_file_and_a_fish_file_of_the_user_s_stay_theirs() {
+    for (at, sh) in shells().iter().enumerate() {
+        let host = Host::of(&format!("theirs-{at}"), &["zsh", "bash", "fish"]);
+        // An empty `.zshrc`, as against zsh's wizard for new users, an
+        // empty `.bash_profile`, which bash reads before `.profile`, and a
+        // `lokyr.fish` of the user's own; no `.bashrc`.
+        std::fs::write(host.file(".zshrc"), "").unwrap();
+        std::fs::write(host.file(".bash_profile"), "").unwrap();
+        std::fs::write(host.file(".profile"), "export P=1\n").unwrap();
+        std::fs::create_dir_all(host.fish().parent().unwrap()).unwrap();
+        std::fs::write(host.fish(), "set -g mine 1\n").unwrap();
+        let told = host.install(sh, &[]);
+        let home = host.home.display();
+        let fish = host.fish().display().to_string();
+        for line in [
+            format!("lokyr-install zsh added {home}/.zshrc\n"),
+            format!("lokyr-install bash added {home}/.bashrc\n"),
+            format!("lokyr-install bash added {home}/.bash_profile\n"),
+            format!("lokyr-install fish theirs {fish}\n"),
+        ] {
+            assert!(told.contains(&line), "{sh:?}: {told}");
+        }
+        let (zsh, bash) = (Host::line("lokyr.zsh"), Host::line("lokyr.bash"));
+        assert_eq!(host.text(".zshrc"), format!("{zsh}\n"), "{sh:?}");
+        assert_eq!(host.text(".bash_profile"), format!("{bash}\n"));
+        assert_eq!(host.text(".bashrc"), format!("{MADE}\n{bash}\n"));
+        assert_eq!(
+            host.text(".config/fish/conf.d/lokyr.fish"),
+            "set -g mine 1\n"
+        );
+        // fish loads nothing of Lokyr's: the integration not whole.
+        let end = Ended::of(Some(0), &told);
+        let shells = end.shells.clone().unwrap();
+        assert!(shells.startups.contains(&Startup {
+            shell: Shell::Fish,
+            file: Some(fish.clone()),
+            sourcing: Sourcing::Theirs,
+        }));
+        assert!(!shells.whole());
+        assert_eq!(
+            (end.kept(), end.status()),
+            (Some(Kept::Installed(ENTRY_ALONE)), 1)
+        );
+        // The removal: the user's files as they were, empty ones too, the
+        // file that the install made gone, the user's fish file kept and
+        // told nothing of.
+        let told = host.remove(sh, &[]);
+        for line in [
+            format!("lokyr-remove zsh removed {home}/.zshrc\n"),
+            format!("lokyr-remove bash removed {home}/.bashrc\n"),
+            format!("lokyr-remove bash removed {home}/.bash_profile\n"),
+        ] {
+            assert!(told.contains(&line), "{sh:?}: {told}");
+        }
+        assert!(!told.contains("lokyr-remove fish"), "{sh:?}: {told}");
+        assert_eq!(host.text(".zshrc"), "", "{sh:?}");
+        assert_eq!(host.text(".bash_profile"), "");
+        assert_eq!(host.text(".profile"), "export P=1\n");
+        assert!(!host.file(".bashrc").exists(), "{sh:?}");
+        assert_eq!(
+            host.text(".config/fish/conf.d/lokyr.fish"),
+            "set -g mine 1\n"
+        );
+        assert!(taken(&told).whole(), "{told}");
+        // A file that the install made, of the user's lines since: their
+        // lines alone stay.
+        host.install(sh, &[]);
+        let bashrc = format!("{}alias ll='ls -l'\n", host.text(".bashrc"));
+        std::fs::write(host.file(".bashrc"), bashrc).unwrap();
+        host.remove(sh, &[]);
+        assert_eq!(host.text(".bashrc"), "alias ll='ls -l'\n", "{sh:?}");
+    }
+}
+
+#[test]
+fn the_entry_goes_into_the_home_s_terminfo_whoever_runs_tic() {
+    let sh = Path::new("/bin/sh");
+    let host = Host::of("terminfo-home", &[]);
+    // A `tic` that writes the system's folder where no TERMINFO names
+    // another, as root's does.
+    let system = host.root.join("system");
+    std::fs::create_dir(&system).unwrap();
+    let tic = host.programs.join("tic");
+    std::fs::remove_file(&tic).unwrap();
+    std::fs::write(
+        &tic,
+        format!(
+            "#!/bin/sh\nif [ -n \"${{TERMINFO-}}\" ]; then exec '{real}' \"$@\"; fi\n\
+             exec '{real}' -o '{system}' \"$@\"\n",
+            real = found("tic").display(),
+            system = system.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&tic, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let told = host.install(sh, &[("TERMINFO", "")]);
+    assert!(
+        told.starts_with("lokyr-install entry installed\n"),
+        "{told}"
+    );
+    let entries = host.entries();
+    assert!(!entries.is_empty(), "{told}");
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry.starts_with(host.home.join(".terminfo"))),
+        "{entries:?}"
+    );
+    assert!(system.read_dir().unwrap().next().is_none());
+    // The removal finds it there.
+    let told = host.remove(sh, &[("TERMINFO", "")]);
+    assert!(told.starts_with("lokyr-remove entry removed\n"), "{told}");
+    assert_eq!(host.entries(), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_startup_file_that_is_a_link_stays_one_whose_write_fails() {
+    let sh = Path::new("/bin/sh");
+    let host = Host::of("remove-link-cut", &["bash"]);
+    let dotfiles = host.root.join("dotfiles");
+    std::fs::create_dir(&dotfiles).unwrap();
+    let target = dotfiles.join("bashrc");
+    std::fs::write(&target, "alias ll='ls -l'\n").unwrap();
+    std::os::unix::fs::symlink(&target, host.file(".bashrc")).unwrap();
+    host.install(sh, &[]);
+    // A write in place that fails, and a rename that would work: the link
+    // stays one, its lines whole beside it, told.
+    let told = host.failing(&["cat"], || host.remove(sh, &[]));
+    let file = std::fs::symlink_metadata(host.file(".bashrc")).unwrap();
+    assert!(file.file_type().is_symlink(), "{told}");
+    let parts = host.parts();
+    let [part] = parts.as_slice() else {
+        panic!("{parts:?}: {told}");
+    };
+    let named = part.display().to_string();
+    assert!(
+        told.contains(&format!("lokyr-remove bash cut {named}\n")),
+        "{told}"
+    );
+    assert_eq!(std::fs::read_to_string(part).unwrap(), "alias ll='ls -l'\n");
 }

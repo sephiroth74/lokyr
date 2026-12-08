@@ -312,6 +312,103 @@ fn a_pane_s_host_names_its_peer_by_its_name_its_magic_dns_name_or_an_address() {
     }
 }
 
+#[test]
+fn a_name_that_two_peers_answer_to_names_neither() {
+    let host = |name: &str, dns: &str, address: &str| TailnetHost {
+        name: name.to_owned(),
+        dns_name: Some(dns.to_owned()),
+        addresses: vec![address.to_owned()],
+        ..TailnetHost::default()
+    };
+    let tailnet = Tailnet {
+        state: TailnetState::Running,
+        this: None,
+        hosts: vec![
+            // Two devices of one OS host name, which MagicDNS names apart,
+            // `pi-1.` sorting before `pi.`.
+            host("raspberrypi", "pi-1.tail0000.ts.net", "100.64.0.11"),
+            host("raspberrypi", "pi.tail0000.ts.net", "100.64.0.10"),
+            // A device renamed in the admin console, of its OS host name
+            // still, and another whose MagicDNS name that name is.
+            host("build", "ci-runner.tail0000.ts.net", "100.64.0.20"),
+            host("builder", "build.tail0000.ts.net", "100.64.0.21"),
+            // Two tailnets' shared devices of one label.
+            host("box", "box.tail0000.ts.net", "100.64.0.30"),
+            host("box-shared", "box.other1111.ts.net", "100.64.0.31"),
+        ],
+    };
+    let found = |name: &str| peer_of(&tailnet, name).map(|peer| peer.addresses[0].as_str());
+    for (name, peer) in [
+        ("pi", Some("100.64.0.10")),
+        ("pi-1", Some("100.64.0.11")),
+        ("raspberrypi", None),
+        ("build", Some("100.64.0.21")),
+        ("ci-runner", Some("100.64.0.20")),
+        ("box", None),
+        ("box.tail0000.ts.net", Some("100.64.0.30")),
+        ("box.other1111.ts.net", Some("100.64.0.31")),
+        ("100.64.0.31", Some("100.64.0.31")),
+        ("box-shared", Some("100.64.0.31")),
+    ] {
+        assert_eq!(found(name), peer, "{name:?}");
+    }
+    assert_eq!(shown_name(&tailnet.hosts[0]), "pi-1");
+    assert_eq!(
+        shown_name(&TailnetHost {
+            name: "named".to_owned(),
+            ..TailnetHost::default()
+        }),
+        "named"
+    );
+    // A MagicDNS name of no first label names the device by its system's.
+    assert_eq!(
+        shown_name(&TailnetHost {
+            name: "named".to_owned(),
+            dns_name: Some(".tail1234.ts.net".to_owned()),
+            ..TailnetHost::default()
+        }),
+        "named"
+    );
+}
+
+#[test]
+fn a_pane_s_peer_is_the_one_that_its_names_agree_on() {
+    use crate::ssh::Destination;
+    use crate::workspace::RemoteHost;
+    let host = |name: &str, address: &str| TailnetHost {
+        name: name.to_owned(),
+        dns_name: Some(format!("{name}.tail0000.ts.net")),
+        addresses: vec![address.to_owned()],
+        ..TailnetHost::default()
+    };
+    let tailnet = Tailnet {
+        state: TailnetState::Running,
+        this: None,
+        hosts: vec![host("jump", "100.64.0.1"), host("inner", "100.64.0.2")],
+    };
+    let remote = |ssh: Option<&str>, told: Option<&str>| RemoteHost {
+        told: told.map(str::to_owned),
+        ssh: ssh.map(|host| Destination {
+            user: None,
+            host: host.to_owned(),
+        }),
+    };
+    let found =
+        |ssh, told| peer_of_remote(&tailnet, &remote(ssh, told)).map(|peer| peer.name.as_str());
+    // Either name alone, or both of one device.
+    assert_eq!(found(Some("jump"), None), Some("jump"));
+    assert_eq!(found(None, Some("inner")), Some("inner"));
+    assert_eq!(
+        found(Some("jump"), Some("JUMP.tail0000.ts.net")),
+        Some("jump")
+    );
+    // An alias of ssh's config, no device's name: the told one's.
+    assert_eq!(found(Some("work"), Some("inner")), Some("inner"));
+    // Nested sessions, or a told name of another device: none.
+    assert_eq!(found(Some("jump"), Some("inner")), None);
+    assert_eq!(found(Some("elsewhere"), Some("nowhere")), None);
+}
+
 /// A folder of its own for a test's files, emptied first.
 fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("lokyr-tailnet-{name}-{}", std::process::id()));

@@ -73,16 +73,20 @@ use worker::{Called, Done, FromWorker, Job, Worker};
 
 /// The chain of commands that ran commands that a command's run is of:
 /// its id, which the app gives the run that starts it, a command that the
-/// user ran or that a call of no command's asked, 0 before; and how deep
-/// in it the command ran, 0 for the first. The app bounds a chain in
-/// depth and in its runs, as a command that runs itself twice would run
-/// twice as often at each step.
+/// user ran or that a call of no command's asked, 0 before; how deep in it
+/// the command ran, 0 for the first; and whether the user asked for it, of
+/// a command that they ran, as of a global key, while the workspace held
+/// it for theirs ([`Workspace::asked`]), which its calls keep whenever they
+/// end. The app bounds a chain in depth and in its runs, as a command that
+/// runs itself twice would run twice as often at each step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
     /// The chain's id, 0 for none yet.
     pub id: u64,
     /// How deep in it the command ran.
     pub depth: usize,
+    /// Whether it is of the user's ask.
+    pub asked: bool,
 }
 
 /// What a plugin asks of the app, which the app does once the plugin's
@@ -1506,6 +1510,7 @@ pub fn new_chain() -> Chain {
     Chain {
         id: new_id(),
         depth: 0,
+        asked: false,
     }
 }
 
@@ -2456,6 +2461,12 @@ impl Plugins {
         chain: Chain,
         context: &mut Context<'_>,
     ) -> Result<(), Error> {
+        // A command that the user ran now is of their ask, whenever its
+        // plugin runs it.
+        let chain = Chain {
+            asked: chain.asked || context.workspace.asked(),
+            ..chain
+        };
         if let Some(at) = self.owner(command) {
             return self.run_on(at, command, args, chain, context);
         }
@@ -2530,6 +2541,7 @@ impl Plugins {
         match runner {
             Runner::Main(plugin) => {
                 let before = self.out.requests.len();
+                let was = context.workspace.set_asked(chain.asked);
                 let ran = call(
                     (plugin.as_mut(), state),
                     context,
@@ -2538,6 +2550,7 @@ impl Plugins {
                     "on_command",
                     |plugin, cx| plugin.on_command(cx, command, args),
                 );
+                context.workspace.set_asked(was);
                 deepen(&mut self.out.requests[before..], chain);
                 ran
             }
@@ -4171,6 +4184,7 @@ impl Plugins {
                         // asked, as it would have run then on the main
                         // thread.
                         let now = std::mem::replace(&mut context.focused, busy.focused);
+                        let was = context.workspace.set_asked(busy.chain.asked);
                         if busy.kept.is_none() {
                             busy.kept = Some(Kept::of(state));
                         }
@@ -4187,6 +4201,7 @@ impl Plugins {
                             host::Host::handle(&mut host, asked)
                         }));
                         context.focused = now;
+                        context.workspace.set_asked(was);
                         handled
                     }
                     None => Ok(Response::Failed(Error::new(
@@ -4276,7 +4291,9 @@ impl Plugins {
         if result.is_ok() {
             closed_panels(state, &mut sent, tally.closed);
             settle_replaced(state, context.workspace);
+            let was = context.workspace.set_asked(chain.asked);
             apply(writes, context, &mut sent, state);
+            context.workspace.set_asked(was);
         } else {
             // A call that failed leaves things as they were, as the main
             // thread's does: its writes, its requests and its reads go,
@@ -6132,7 +6149,14 @@ fn own_call(state: &State, command: &str, args: Args) -> Result<Args, Error> {
 /// call of no command's, as `chain`'s id of 0 tells: so that each call's
 /// runs count against one chain's bound, however many it asks.
 fn deepen(requests: &mut [Request], chain: Chain) {
-    let chain = if chain.id == 0 { new_chain() } else { chain };
+    let chain = if chain.id == 0 {
+        Chain {
+            asked: chain.asked,
+            ..new_chain()
+        }
+    } else {
+        chain
+    };
     for request in requests {
         if let Request::Run { chain: asked, .. } | Request::PressKey { chain: asked, .. } = request
         {

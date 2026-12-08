@@ -2340,7 +2340,7 @@ fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_ima
                     look: ("check", "text.success"),
                     named: "Taildrop",
                     buttons: ("Copy the details", "Close"),
-                    action: Some("Receive Here"),
+                    action: Some(("taildrop-receive:taildrop-1", "Receive Here")),
                 },
                 false,
             );

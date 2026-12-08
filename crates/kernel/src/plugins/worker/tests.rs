@@ -81,6 +81,12 @@ impl Plugin for Threaded {
 /// The plugins, with `plugin` on its thread, activated, its activation
 /// served: whose wakes of the main thread `wakes` counts.
 fn started(app: &mut App, plugin: Threaded) -> (Plugins, Arc<AtomicUsize>) {
+    started_of(app, MANIFEST, plugin)
+}
+
+/// The plugins, with `plugin` of `manifest` on its thread, as [`started`]
+/// gives them.
+fn started_of(app: &mut App, manifest: &str, plugin: Threaded) -> (Plugins, Arc<AtomicUsize>) {
     let mut plugins = Plugins::new();
     let wakes = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&wakes);
@@ -88,7 +94,7 @@ fn started(app: &mut App, plugin: Threaded) -> (Plugins, Arc<AtomicUsize>) {
         counted.fetch_add(1, Ordering::Relaxed);
     });
     plugins
-        .add_builtin_send(MANIFEST, Box::new(plugin))
+        .add_builtin_send(manifest, Box::new(plugin))
         .unwrap();
     assert!(plugins.activate(&mut app.context()).is_empty());
     assert_eq!(plugins.status("acme/busy"), Some(Status::Active));
@@ -718,6 +724,9 @@ fn a_worker_s_call_reads_the_focus_of_the_time_that_it_was_asked() {
 
 #[test]
 fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_ends() {
+    // A chain's id that the app's ids, counted from 1 by every test of
+    // the process, never reach.
+    const GIVEN: u64 = u64::MAX / 2;
     let mut app = App::default();
     window(&mut app, "sleep 30");
     let plugin = Threaded {
@@ -729,7 +738,11 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
         .run_deep(
             "busy.go",
             Args::new(),
-            Chain { id: 7, depth: 3 },
+            Chain {
+                id: GIVEN,
+                depth: 3,
+                asked: false,
+            },
             &mut app.context(),
         )
         .unwrap();
@@ -741,7 +754,11 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
                 command: "busy.go".to_owned(),
                 args: Args::new(),
             },
-            chain: Chain { id: 7, depth: 3 },
+            chain: Chain {
+                id: GIVEN,
+                depth: 3,
+                asked: false
+            },
             plugin: "acme/busy".to_owned(),
         }]
     );
@@ -754,10 +771,136 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
     assert!(matches!(
         &plugins.take_requests()[..],
         [Request::Run {
-            chain: Chain { id, depth: 0 },
+            chain: Chain { id, depth: 0, asked: false },
             ..
-        }] if *id != 0 && *id != 7
+        }] if *id != 0 && *id != GIVEN
     ));
+    // Those of the user's ask keep it, whenever the call ends: of a chain
+    // that has it, and of a command that the user ran in the turn.
+    plugins
+        .run_deep(
+            "busy.go",
+            Args::new(),
+            Chain {
+                id: GIVEN,
+                depth: 3,
+                asked: true,
+            },
+            &mut app.context(),
+        )
+        .unwrap();
+    served(&mut plugins, &mut app);
+    assert!(matches!(
+        &plugins.take_requests()[..],
+        [Request::Run {
+            chain: Chain {
+                id: GIVEN,
+                depth: 3,
+                asked: true
+            },
+            ..
+        }]
+    ));
+    app.workspace.commanded();
+    plugins
+        .run("busy.go", Args::new(), &mut app.context())
+        .unwrap();
+    app.workspace.turn_ended();
+    served(&mut plugins, &mut app);
+    assert!(matches!(
+        &plugins.take_requests()[..],
+        [Request::Run {
+            chain: Chain { id, depth: 0, asked: true },
+            ..
+        }] if *id != 0 && *id != GIVEN
+    ));
+}
+
+#[test]
+fn a_worker_s_command_that_the_user_ran_while_away_keeps_the_ask_whenever_its_call_ends() {
+    const POPPER: &str = concat!(
+        "[plugin]\nname = \"acme/busy\"\nkind = \"builtin\"\nlicense = \"MIT\"\n",
+        "thread = \"worker\"\n[capabilities]\nworkspace-write = true\npty-write = true\n",
+    );
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let (told, heard) = mpsc::channel();
+    let plugin = Threaded {
+        on_command: Box::new(move |cx, _| {
+            let popup = cx.open_popup(None, "sleep 30", None, None, None)?;
+            told.send(PaneId::of(popup.0)).unwrap();
+            Ok(())
+        }),
+        ..Threaded::default()
+    };
+    let (mut plugins, _) = started_of(&mut app, POPPER, plugin);
+    // The user left the window for another app.
+    assert!(app.workspace.set_window_focused(window, true));
+    assert!(app.workspace.set_window_focused(window, false));
+    assert_eq!(app.workspace.left_window(), Some(window));
+    let popup = |plugins: &mut Plugins, app: &mut App| {
+        plugins
+            .run("busy.go", Args::new(), &mut app.context())
+            .unwrap();
+        // The app's turn of the command ends before its call does.
+        app.workspace.turn_ended();
+        served(plugins, app);
+        heard.recv_timeout(Duration::from_secs(10)).unwrap()
+    };
+    // Of a global key, the user's ask: its popup takes the keyboard,
+    // however late its call ends.
+    app.workspace.commanded();
+    let asked = popup(&mut plugins, &mut app);
+    assert!(!app.workspace.waits_for_keyboard(asked));
+    assert!(!app.workspace.asked());
+    // Of none, as of a third party's own: it waits for the user's return.
+    let unasked = popup(&mut plugins, &mut app);
+    assert!(app.workspace.waits_for_keyboard(unasked));
+}
+
+#[test]
+fn a_third_party_worker_s_requests_of_the_user_s_ask_are_held_not() {
+    use super::super::{Capability, Manifest};
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let mut plugins = Plugins::new();
+    let manifest = Manifest::parse(concat!(
+        "[plugin]\nname = \"acme/busy\"\nversion = \"1.0.0\"\nkind = \"luau\"\n",
+        "api = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\nworkspace-write = true\n",
+    ))
+    .unwrap();
+    let make: super::super::Make = Box::new(|| {
+        Box::new(Threaded {
+            on_command: Box::new(|cx, _| cx.open_window()),
+            ..Threaded::default()
+        })
+    });
+    plugins
+        .add_installed(manifest, make, (&[Capability::WorkspaceWrite], &[]))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    served(&mut plugins, &mut app);
+    // The user left the window for another app.
+    assert!(app.workspace.set_window_focused(window, true));
+    assert!(app.workspace.set_window_focused(window, false));
+    app.focused = None;
+    let held = |plugins: &mut Plugins, app: &mut App| {
+        plugins
+            .run("busy.go", Args::new(), &mut app.context())
+            .unwrap();
+        app.workspace.turn_ended();
+        served(plugins, app);
+        match &plugins.take_requests()[..] {
+            [Request::OpenWindow { held, .. }] => *held,
+            requests => panic!("{requests:?}"),
+        }
+    };
+    // Of a global key, the user's ask: its window takes the focus,
+    // however late its call asks for it.
+    app.workspace.commanded();
+    assert!(!held(&mut plugins, &mut app));
+    // Of none: it leaves the focus where the user left it.
+    assert!(held(&mut plugins, &mut app));
 }
 
 #[test]

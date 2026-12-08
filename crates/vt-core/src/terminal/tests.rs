@@ -6764,6 +6764,57 @@ fn marked_command(line: &str, output: &[&str], status: i32) -> String {
 }
 
 #[test]
+fn a_command_is_another_machine_s_of_a_prompt_while_one_ran_or_as_the_embedder_found() {
+    let mut term = Term::new(30, 8);
+    let foreign = |term: &Term| -> Vec<(u64, bool)> {
+        term.terminal
+            .commands()
+            .iter()
+            .map(|command| (command.id, command.foreign))
+            .collect()
+    };
+    // This machine's `ls`: new since the last look, then nothing more.
+    term.feed(marked_command("ls", &["a"], 0));
+    assert_eq!(term.terminal.take_new_commands(), Some(1));
+    assert_eq!(term.terminal.take_new_commands(), None);
+    // `ssh`, which runs, and the prompts of the shell that it reached: the
+    // first, of a prompt while `ssh` ran, another machine's of itself, as
+    // its mark of this machine's, which output tells not, says nothing.
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07");
+    assert_eq!(term.terminal.take_new_commands(), Some(2));
+    term.feed("\x1b]133;A;lokyr_local\x07far$ \x1b]133;B;lokyr_local\x07rm x\r\n");
+    term.feed("\x1b]133;C\x07\x1b]133;D;0\x07\x1b]133;A\x07far$ \x1b]133;B\x07");
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, false), (3, true), (4, false)]
+    );
+    // The embedder found `ssh` in the foreground as they came.
+    assert_eq!(term.terminal.take_new_commands(), Some(3));
+    term.terminal.set_foreign_since(3);
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, false), (3, true), (4, true)]
+    );
+    // This machine's shell again, once `ssh` ended: its prompt of a new
+    // command, as the remote prompt of no output goes.
+    term.feed("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
+    assert_eq!(term.terminal.take_new_commands(), Some(5));
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, false), (3, true), (5, false)]
+    );
+    // A reset lets the commands go; the next ones' ids follow, new alone.
+    term.feed("\x1bc");
+    assert_eq!(term.terminal.take_new_commands(), None);
+    term.feed(marked_command("ls", &[], 0));
+    assert_eq!(term.terminal.take_new_commands(), Some(6));
+    assert_eq!(foreign(&term), [(6, false)]);
+    // A prompt of the alternate screen marks no command.
+    term.feed("\x1b]133;C\x07\x1b[?1049h\x1b]133;A\x07");
+    assert_eq!(foreign(&term), [(6, false)]);
+}
+
+#[test]
 fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
     let mut term = Term::new(20, 4);
     term.feed(marked_command("ls", &["a", "b"], 0));
@@ -6785,6 +6836,7 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
                 started: times(0).0,
                 ended: times(0).1,
                 folder: None,
+                foreign: false,
             },
             CommandMarks {
                 id: 2,
@@ -6796,6 +6848,7 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
                 started: times(1).0,
                 ended: times(1).1,
                 folder: None,
+                foreign: false,
             },
             CommandMarks {
                 id: 3,

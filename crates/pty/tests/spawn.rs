@@ -747,6 +747,58 @@ fn the_program_in_the_foreground_has_its_directory() {
 }
 
 #[test]
+fn the_terminal_s_own_shell_is_in_its_foreground_as_it_reads_alone() {
+    // bash, which reads; a job of its own group that a shell runs, as a
+    // script that runs `ssh`; bash again; then another program in bash's
+    // place, as `exec` makes it.
+    let script = concat!(
+        "set -m; stty -echo; echo ready; read line; ",
+        "/bin/sh -c 'echo job; read line'; echo back; read line; ",
+        "exec perl -e 'print qq(perl\\n); <STDIN>'",
+    );
+    let bash = Program::command("/bin/bash", ["-c", script]);
+    let pty = spawn(&Options::new(bash, "xterm-256color")).unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    let mut foreground = pty.foreground().unwrap();
+    let mut writer = pty.writer().unwrap();
+    output.until("ready");
+    assert!(foreground.is_own_shell());
+    writer.write_all(b"\n").unwrap();
+    output.until("job");
+    assert!(!foreground.is_own_shell());
+    writer.write_all(b"\n").unwrap();
+    output.until("back");
+    assert!(foreground.is_own_shell());
+    writer.write_all(b"\n").unwrap();
+    output.until("perl");
+    assert!(!foreground.is_own_shell());
+}
+
+#[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn the_shell_that_login_starts_is_the_terminal_s_own_as_it_reads_alone() {
+    // `login`'s shell, which runs a shell of job control in its place, at
+    // its prompt, then a job of its own group.
+    let command = Program::LoginCommand {
+        command: "exec /bin/bash --norc --noprofile -i".into(),
+    };
+    let pty = spawn(&Options::new(command, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let mut foreground = pty.foreground().unwrap();
+    let start = std::time::Instant::now();
+    while !foreground.is_own_shell() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no shell");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    pty.writer().unwrap().write_all(b"sleep 30\n").unwrap();
+    while foreground.is_own_shell() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no job");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(pty.foreground_program().as_deref(), Some("sleep"));
+}
+
+#[test]
 fn the_session_s_directory_is_its_shell_s_while_a_job_works_elsewhere() {
     // The shell in a directory, then a job of its own group in another:
     // the session's directory stays the shell's.

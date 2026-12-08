@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use lokyr_kernel::diagnostics::{NoticeAction, OwnNotice};
 use lokyr_kernel::l10n::Arg;
-use lokyr_kernel::plugins::host::{Notice, NoticeLevel, TailnetHost, TailnetState};
+use lokyr_kernel::plugins::host::{Notice, NoticeLevel, TailnetState};
 use lokyr_kernel::tailnet::{self, taildrop};
 use lokyr_kernel::workspace::PaneId;
 use lokyr_platform_core::{ContextMenu, MenuItem, Platform, TimerId, WindowId};
@@ -77,11 +77,10 @@ struct Waiting {
 }
 
 /// The choice that the drop's menu offers: the pane, the files, and the
-/// host that they go to.
+/// host that they go to, of the name that it shows and of its target.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DropChoice {
     pane: PaneId,
-    names: Vec<String>,
     files: Vec<PathBuf>,
     host: String,
     target: Option<String>,
@@ -89,15 +88,15 @@ pub(crate) struct DropChoice {
     online: bool,
 }
 
-/// A send, by its notice's key: its pane and the names that the pane's
-/// host went by, the host and the files that its notice names, whether
-/// the host keeps the files for Receive Here, and the send itself, of the
-/// last hundredth that its notice told.
+/// A send, by its notice's key: its pane and the target that it went to,
+/// the host and the files that its notice names, whether the host keeps
+/// the files for Receive Here, and the send itself, of the last hundredth
+/// that its notice told.
 #[derive(Debug)]
 pub(super) struct Send {
     key: String,
     pub(super) pane: PaneId,
-    pub(super) names: Vec<String>,
+    pub(super) target: Option<String>,
     host: String,
     files: (usize, String),
     receives: bool,
@@ -170,7 +169,7 @@ impl<B: Backend> App<B> {
 
     /// The menu of `files` dropped on `pane` of `window`, at the pointer,
     /// where its shell runs on a host of the tailnet as the last look tells
-    /// it. Whether it shows.
+    /// it, the one device that its names agree on. Whether it shows.
     fn show_drop_menu(
         &mut self,
         platform: &mut dyn Platform,
@@ -186,24 +185,19 @@ impl<B: Backend> App<B> {
         else {
             return false;
         };
-        let peer: Option<TailnetHost> = remote
-            .names()
-            .find_map(|name| tailnet::peer_of(&tailnet, name))
-            .cloned();
-        let Some(peer) = peer else {
+        let Some(peer) = tailnet::peer_of_remote(&tailnet, &remote) else {
             return false;
         };
         let choice = DropChoice {
             pane,
-            names: remote.names().map(str::to_owned).collect(),
             files: files.to_vec(),
-            target: taildrop::target(&peer),
+            target: taildrop::target(peer),
             receives: peer
                 .os
                 .as_deref()
                 .is_some_and(|os| os.eq_ignore_ascii_case("linux")),
             online: peer.online,
-            host: peer.name,
+            host: tailnet::shown_name(peer).to_owned(),
         };
         let sends = choice.online
             && choice.target.is_some()
@@ -317,7 +311,7 @@ impl<B: Backend> App<B> {
         self.taildrop.sends.push(Send {
             key,
             pane: choice.pane,
-            names: choice.names,
+            target: choice.target,
             host: choice.host,
             files,
             receives: choice.receives,
@@ -330,9 +324,10 @@ impl<B: Backend> App<B> {
 
     /// Tells how far each send went, of its notice, as its hundredths
     /// change, then its end: a send whose notice was closed tells its end
-    /// alone. Looks again after [`PACE`] while one runs.
+    /// alone. Looks again after [`PACE`] while one runs; the windows draw
+    /// only as a notice changes.
     fn tell_sends(&mut self, platform: &mut dyn Platform) {
-        let mut told = Vec::new();
+        let mut changed = Vec::new();
         for send in self.taildrop.sends.iter_mut().filter(|send| !send.ended) {
             let sent = send.sending.sent();
             let percent = sent.percent();
@@ -342,7 +337,7 @@ impl<B: Backend> App<B> {
             }
             send.told = Some(percent);
             send.ended = sent.end.is_some();
-            told.push((
+            changed.push((
                 send.key.clone(),
                 send.host.clone(),
                 send.files.clone(),
@@ -350,7 +345,8 @@ impl<B: Backend> App<B> {
                 sent,
             ));
         }
-        for (key, host, (count, name), receives, sent) in told {
+        let told = !changed.is_empty();
+        for (key, host, (count, name), receives, sent) in changed {
             let files = self.texts.text_with(
                 "taildrop-files",
                 &[
@@ -443,7 +439,9 @@ impl<B: Backend> App<B> {
         if self.taildrop.sends.iter().any(|send| !send.ended) && self.taildrop.timer.is_none() {
             self.taildrop.timer = Some(platform.start_timer(Instant::now() + PACE));
         }
-        self.request_frames(platform);
+        if told {
+            self.request_frames(platform);
+        }
     }
 
     /// The action `id` of Lokyr's own notice: a send stopped, or its files
@@ -464,32 +462,39 @@ impl<B: Backend> App<B> {
                 .sends
                 .iter()
                 .find(|send| send.key == key)
-                .map(|send| (send.pane, send.names.clone()));
+                .map(|send| (send.pane, send.target.clone()));
             self.receive_here(platform, key, to);
         }
     }
 
     /// Runs [`RECEIVE_LINE`] at the empty prompt of the pane of `to`,
-    /// while its shell runs on the host of its names that the send of `key`
-    /// went to, its notice gone; a notice tells why where it runs not.
+    /// while an `ssh` in its foreground reaches the device that the send
+    /// of `key` went to, of its target, its notice gone; a notice tells why
+    /// where it runs not.
     fn receive_here(
         &mut self,
         platform: &mut dyn Platform,
         key: &str,
-        to: Option<(PaneId, Vec<String>)>,
+        to: Option<(PaneId, Option<String>)>,
     ) {
-        let shown = to.and_then(|(pane, names)| Some((self.workspace.pane(pane)?, names)));
+        let tailnet = self.tailnet.hosts();
+        let shown = to.and_then(|(pane, target)| Some((self.workspace.pane(pane)?, target)));
         let refused = match shown {
             None => Some("taildrop-pane-gone"),
             // At the prompt of the host's shell, empty as its marks tell
-            // it, while the pane reaches that host still: the app's own
-            // line, of the user's click, never a program's text.
-            Some((shown, names))
-                if shown.remote().is_some_and(|remote| {
-                    remote
-                        .names()
-                        .any(|name| names.iter().any(|kept| kept.eq_ignore_ascii_case(name)))
-                }) && shown.remote_edited_command_line().as_deref() == Some("") =>
+            // it, while the pane's `ssh` reaches that device still, as its
+            // names agree on it now: the app's own line, of the user's
+            // click, never a program's text; never on a jump host that the
+            // pane went back to.
+            Some((shown, Some(target)))
+                if shown.ssh_destination().is_some()
+                    && shown.remote().is_some_and(|remote| {
+                        tailnet::peer_of_remote(&tailnet, &remote)
+                            .and_then(taildrop::target)
+                            .as_ref()
+                            == Some(&target)
+                    })
+                    && shown.remote_edited_command_line().as_deref() == Some("") =>
             {
                 shown.paste(RECEIVE_LINE);
                 shown.send_text("\r");

@@ -176,9 +176,15 @@ pub struct NoticeLook<'a> {
     /// The tooltips of its buttons, the one that copies and the one that
     /// closes.
     pub buttons: (&'a str, &'a str),
-    /// The title of its action's button, under its text, if it has one.
-    pub action: Option<&'a str>,
+    /// The id of its action and the title of its button, under its text,
+    /// if it has one.
+    pub action: Option<(&'a str, &'a str)>,
 }
+
+/// The key of a notice's action's button, before its action's id: a click
+/// acts only while that action is the shown notice's, so that a click on a
+/// button that the notice changed under it does nothing.
+const ACTION: &str = "action:";
 
 /// `heading`, a card's first text, in the lines that the card's room
 /// holds of its face: broken where it does not fit, after a space, a `/`
@@ -265,9 +271,10 @@ pub fn notice_card(shown: &NoticeLook<'_>, entering: bool) -> Node {
             ..Style::default()
         }));
     }
-    if let Some(action) = shown.action {
+    if let Some((id, title)) = shown.action {
+        let key = format!("{ACTION}{id}");
         texts.push(
-            Node::container(vec![Node::button(action).key("action")]).layout(Layout {
+            Node::container(vec![Node::button(title).key(key.as_str())]).layout(Layout {
                 padding: Edges {
                     top: GAP - 2.0,
                     ..Edges::default()
@@ -386,7 +393,10 @@ impl<B: Backend> App<B> {
                 named: &named,
                 buttons: (&copy, &close),
                 action: match &shown {
-                    Notice::Own(own) => own.action.as_ref().map(|action| action.title.as_str()),
+                    Notice::Own(own) => own
+                        .action
+                        .as_ref()
+                        .map(|action| (action.id.as_str(), action.title.as_str())),
                     Notice::Diagnostic(_) | Notice::Plugin { .. } => None,
                 },
             },
@@ -600,12 +610,19 @@ impl<B: Backend> App<B> {
 
     /// An event of the card's nodes: its close closes it, its copy puts the
     /// notice's whole text on the clipboard, of its title, its action's
-    /// button does Lokyr's own notice's action, and the pointer that rests
+    /// button does Lokyr's own notice's action while that action is the
+    /// one that the card showed as it was clicked, and the pointer that rests
     /// on it holds a failure's going, which starts again as it leaves.
     pub(super) fn notice_event(&mut self, platform: &mut dyn Platform, event: &UiEvent) {
         match (&event.kind, event.key.0.as_str()) {
-            (UiEventKind::Click, "action") => {
-                if let Some(Notice::Own(own)) = self.diagnostics.shown() {
+            (UiEventKind::Click, key) if key.starts_with(ACTION) => {
+                let clicked = &key[ACTION.len()..];
+                if let Some(Notice::Own(own)) = self.diagnostics.shown()
+                    && own
+                        .action
+                        .as_ref()
+                        .is_some_and(|action| action.id == clicked)
+                {
                     let own = own.clone();
                     self.notice_action(platform, &own);
                 }

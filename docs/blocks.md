@@ -74,7 +74,7 @@ It runs only while your shell waits at its prompt with an empty command line. Ot
 - a program other than your shell is in front, such as `ssh` or a REPL, even one that a script started · Since 1.7.1;
 - the command line holds text that you typed, which the command would be added to: clear it first;
 - the block has no command line;
-- the command ran on another machine, such as in a shell over ssh, even once you leave it: Lokyr runs a command again only on your Mac. Use **Block › Copy Command**, then run it there · not released yet.
+- the command ran on another machine, such as in a shell over ssh, even once you leave it, and even when that shell doesn't report its host's name: Lokyr runs a command again only on your Mac. Use **Block › Copy Command**, then run it there · not released yet.
 
 The command line goes in as a paste, so a command of several lines stays whole, and Lokyr doesn't ask you to confirm it, as it can for a paste of several lines. Edit › Run Command Again, with no click, runs the last command that started.
 

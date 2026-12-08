@@ -6,6 +6,7 @@ use lokyr_pty::Program;
 use lokyr_vt_core::terminal::Colors;
 
 use super::floating::LEAST_SHARE;
+use super::pane::MOST_HOSTS;
 use super::*;
 use crate::l10n::Texts;
 use lokyr_plugin_sdk::event::WorkspaceEvent as Change;
@@ -1937,6 +1938,119 @@ fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_cha
 }
 
 #[test]
+fn a_folder_told_of_a_name_that_this_mac_had_as_the_pane_started_is_this_mac_s() {
+    // The shell tells the name of its own start, which the system gave the
+    // Mac then, the network changing it since, from `x.fritz.box` to
+    // `x.local`: its folder and a command of its own; then a remote
+    // shell's folder, as over `ssh`.
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        r"cd /tmp; printf '\033]7;file://x.fritz.box/tmp\007\033]133;A\007$ \033]133;B\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007'; read line; ",
+        r"printf '\033]7;file://x.fritz.box/tmp\007'; read line; ",
+        r"printf '\033]7;file://far.example/srv\007'; read line",
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    let here = "x.local";
+    let place = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .told_host(here, "sleep")
+            .map(|place| (place.host, place.path))
+    };
+    let commands = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.remote, command.host))
+            .collect::<Vec<_>>()
+    };
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace).is_some() && commands(workspace).len() == 1
+    });
+    // Of a name that the pane never kept, another machine's.
+    let fritz = || Some("x.fritz.box".to_owned());
+    assert_eq!(
+        place(&workspace),
+        Some((fritz().unwrap(), "/tmp".to_owned()))
+    );
+    assert_eq!(commands(&workspace), [(true, fritz())]);
+    assert!(workspace.recent_folders().is_empty());
+    // Of the name that the system gave the Mac as the pane started, this
+    // Mac's while a program runs, and its command's too.
+    workspace.pane_mut(id).unwrap().saw_host("x.fritz.box");
+    assert_eq!(place(&workspace), None);
+    assert_eq!(
+        workspace.pane(id).unwrap().told_directory(here),
+        Some(std::path::PathBuf::from("/tmp"))
+    );
+    assert_eq!(commands(&workspace), [(false, None)]);
+    // Told again, a recent folder of this Mac's.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        !workspace.recent_folders().is_empty()
+    });
+    let real = |folder: &str| std::fs::canonicalize(folder).unwrap();
+    assert_eq!(workspace.recent_folders().len(), 1);
+    assert_eq!(real(&workspace.recent_folders()[0]), real("/tmp"));
+    // A remote shell's folder, another machine's still.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace).is_some_and(|(host, _)| host == "far.example")
+    });
+    assert_eq!(
+        place(&workspace),
+        Some(("far.example".to_owned(), "/srv".to_owned()))
+    );
+}
+
+#[test]
+fn a_pane_keeps_this_mac_s_names_from_its_start_on() {
+    // The system's name as the pane starts, which its shell tells.
+    let here = lokyr_pty::host_name();
+    if here.is_empty() {
+        return;
+    }
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&format!(
+        r"printf '\033]7;file://{here}/tmp\007'; read line"
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    // Kept as the pane started, before its shell tells anything.
+    assert!(
+        workspace
+            .pane(id)
+            .unwrap()
+            .is_here(&here, "renamed.example")
+    );
+    let place =
+        |workspace: &Workspace, now: &str| workspace.pane(id).unwrap().told_host(now, "sleep");
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace, "renamed.example").is_none()
+            && workspace.pane(id).unwrap().told_directory(&here).is_some()
+    });
+    // Of a name never this Mac's, another machine's.
+    assert!(place(&workspace, "renamed.example").is_none());
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(!pane.is_here("renamed.example", ""));
+    assert!(pane.is_here(&here, "renamed.example"));
+    // The names kept, of a case, at most `MOST_HOSTS`, the first staying.
+    let names: Vec<String> = (0..MOST_HOSTS + 4).map(|n| format!("n{n}")).collect();
+    for name in &names {
+        pane.saw_host(name);
+        pane.saw_host(&name.to_uppercase());
+    }
+    assert!(pane.is_here(&here, ""));
+    let kept = MOST_HOSTS + 4 - (MOST_HOSTS - 1);
+    for (n, name) in names.iter().enumerate() {
+        assert_eq!(pane.is_here(name, ""), n >= kept, "{name}");
+    }
+}
+
+#[test]
 fn a_place_on_another_machine_is_titled_of_its_host_and_its_folder_s_last_part() {
     let place = |host: &str, path: &str| RemotePlace {
         host: host.to_owned(),
@@ -2204,6 +2318,76 @@ fn a_pane_keeps_the_ssh_session_of_its_foreground_until_it_leaves() {
     }
     assert!(ended.is_kept());
     assert_eq!(ended.ssh(), None);
+}
+
+#[test]
+fn a_command_whose_prompt_came_of_a_program_other_than_the_pane_s_own_shell_is_remote() {
+    // bash, of job control, marks `ls` and the prompt of `ssh`, here, in
+    // `/tmp`; then `ssh`'s remote shell, a job of its own group, marks its
+    // prompts, the first of no folder of its own, the second's of OSC 7
+    // of no machine; then bash again, once the job ended.
+    let script = concat!(
+        r"set -m; printf '\e]7;file:///tmp\a\e]133;A\a$ \e]133;B\a\e]133;C\a\r\nout\r\n",
+        r"\e]133;D;0\a\e]133;A\a$ \e]133;B\a'; read line; printf '\e]133;C\a\r\n'; ",
+        r#"/bin/sh -c "printf '\033]133;A\007far$ \033]133;B\007\033]133;C\007\r\n"#,
+        r"\033]133;D;0\007\033]133;A\007far$ \033]133;B\007\033]7;file:///srv\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007\033]133;A\007far$ \033]133;B\007'; ",
+        r#"read line"; printf '\e]133;D;0\a\e]133;A\a$ \e]133;B\a'; read line"#,
+    );
+    let program = Program::command("/bin/bash", ["-c", script]);
+    let pane = Pane::spawn(
+        &program,
+        &Environment::default(),
+        &Settings::default(),
+        grid(),
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        || {},
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane);
+    let id = workspace.active_pane(window).unwrap();
+    let commands = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.id, command.remote, command.folder, command.host))
+            .collect::<Vec<_>>()
+    };
+    let until = |workspace: &mut Workspace, count: usize| {
+        collect_while_not(workspace, |workspace| commands(workspace).len() == count);
+    };
+    let tmp = || Some("/tmp".to_owned());
+    // bash's own: this machine's.
+    until(&mut workspace, 2);
+    assert_eq!(
+        commands(&workspace),
+        [(1, false, tmp(), None), (2, false, None, None)]
+    );
+    // The remote shell's: another machine's, of this machine's folder told
+    // before them, or of OSC 7 of no machine.
+    workspace.pane(id).unwrap().text("\n");
+    until(&mut workspace, 5);
+    assert_eq!(
+        commands(&workspace),
+        [
+            (1, false, tmp(), None),
+            (2, false, tmp(), None),
+            (3, true, tmp(), None),
+            (4, true, Some("/srv".to_owned()), None),
+            (5, true, None, None),
+        ]
+    );
+    // bash's own again, its prompt of no output's in place of the last.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        commands(workspace)
+            .last()
+            .is_some_and(|command| command.0 == 6)
+    });
+    assert_eq!(commands(&workspace)[4], (6, false, None, None));
 }
 
 #[test]
@@ -3970,6 +4154,7 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     // A command that the user runs before leaving ends the typing, which
     // holds nothing from here on.
     workspace.commanded();
+    workspace.turn_ended();
     assert!(workspace.set_window_focused(window, false));
     assert_eq!(workspace.left_window(), Some(window));
     let long_after = typed + POPUP_PAUSE * 100;
@@ -3995,14 +4180,37 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert_eq!(active(&workspace), a);
     assert!(workspace.keyboard_held(window, long_after));
     // A command that the user runs while away, as of a global key, is the
-    // user's ask: what comes of it takes the keyboard; what waited waits
-    // on. The next time that the user leaves, it holds again.
+    // user's ask: what comes of it in its turn takes the keyboard; what
+    // waited waits on. A turn later, what comes waits again: the user is
+    // away still.
     workspace.commanded();
     assert!(!workspace.keyboard_held(window, long_after));
+    let asked = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(!workspace.waits_for_keyboard(asked));
     assert_eq!(workspace.popups_ready(long_after), []);
+    workspace.turn_ended();
+    assert!(workspace.keyboard_held(window, long_after));
+    let later = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(later));
+    assert!(workspace.close_pane(asked));
+    assert!(workspace.close_pane(later));
+    assert!(workspace.focus_pane(a));
+    // The calls of the command's chain keep its ask, as
+    // [`Workspace::set_asked`] gives it them.
+    assert!(!workspace.set_asked(true));
+    assert!(!workspace.keyboard_held(window, long_after));
+    assert!(workspace.set_asked(false));
+    assert!(workspace.keyboard_held(window, long_after));
+    // Back, the user's command takes what waited; the next time that the
+    // user leaves, it holds again.
     assert!(workspace.set_window_focused(window, true));
     workspace.commanded();
     assert_eq!(workspace.popups_ready(long_after), [popup, away]);
+    workspace.turn_ended();
     workspace.wait_for_keyboard(popup);
     workspace.wait_for_keyboard(away);
     assert!(workspace.set_window_focused(window, false));
@@ -4032,6 +4240,7 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert_eq!(workspace.popups_ready(Instant::now()), []);
     workspace.commanded();
     assert_eq!(workspace.popups_ready(Instant::now()), [popup]);
+    workspace.turn_ended();
     // A window whose pane waits for the keyboard, as a plugin opened it,
     // takes the focus and leaves it: the user left the other one.
     assert!(workspace.set_window_focused(window, false));
@@ -4042,9 +4251,70 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert_eq!(workspace.left_window(), None);
     assert!(workspace.set_window_focused(opened, false));
     assert_eq!(workspace.left_window(), Some(window));
-    // The window that the user left closes: none is left.
+    // The window that the user left closes, as a third party may close
+    // it: the user is away still, what waits waiting on, of no look, the
+    // window that is open holding the keyboard for the user.
     assert!(workspace.close_window(window));
+    assert_eq!(workspace.left_window(), Some(opened));
+    let later = Instant::now() + POPUP_PAUSE * 100;
+    assert_eq!(workspace.popups_due(later), None);
+    assert_eq!(workspace.popups_ready(later), []);
+    assert!(workspace.waits_for_keyboard(waiting));
+    let opened_tab = workspace.window(opened).unwrap().active_tab();
+    let popup = workspace
+        .open_plugin_popup(opened_tab, pane("sleep 30"), frame, later)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(popup));
+    assert!(workspace.keyboard_held(opened, later));
+}
+
+#[test]
+fn the_window_left_closed_leaves_the_one_that_had_the_focus_before_it() {
+    let mut workspace = Workspace::new();
+    // A window that never had the focus, opened first.
+    let behind = workspace.open_window(pane("sleep 30"));
+    assert!(workspace.set_window_focused(behind, false));
+    let first = workspace.open_window(pane("sleep 30"));
+    let second = workspace.open_window(pane("sleep 30"));
+    // The user goes from one to the other, many times: each kept once.
+    for _ in 0..10 {
+        assert!(workspace.set_window_focused(second, false));
+        assert!(workspace.set_window_focused(first, true));
+        assert!(workspace.set_window_focused(first, false));
+        assert!(workspace.set_window_focused(second, true));
+    }
+    assert_eq!(workspace.fronted, [first, second]);
+    assert!(workspace.set_window_focused(second, false));
+    assert_eq!(workspace.left_window(), Some(second));
+    // A third party closes the window that the user left: the user is
+    // away still, from the one that they had before it, whose keyboard
+    // stays where they left it.
+    assert!(workspace.close_window(second));
+    assert_eq!(workspace.left_window(), Some(first));
+    let later = Instant::now() + POPUP_PAUSE * 100;
+    assert!(workspace.keyboard_held(first, later));
+    // Back, of the focus of any of them.
+    assert!(workspace.set_window_focused(first, true));
     assert_eq!(workspace.left_window(), None);
+    assert!(!workspace.keyboard_held(first, later));
+}
+
+#[test]
+fn nothing_looks_again_while_no_window_ever_had_the_focus() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    // The app starts behind another: its window, told to have no focus,
+    // is none that the user left, whose pane waits for the keyboard all
+    // the same, of no look until a window has the focus.
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), None);
+    workspace.begin_waiting_for_keyboard(a);
+    let now = Instant::now();
+    assert_eq!(workspace.popups_due(now), None);
+    assert!(workspace.set_window_focused(window, true));
+    assert!(workspace.popups_due(now).is_some());
 }
 
 #[test]

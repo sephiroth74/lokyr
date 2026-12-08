@@ -534,10 +534,12 @@ fn variant<'a>(variants: &[String], wanted: &'a str) -> &'a str {
 }
 
 /// The window in front and its pane with the keyboard, which a plugin's
-/// command found the user typing into, and the windows that showed then.
+/// command found the user typing into, the window that had the focus then,
+/// the settings' window too, and the windows that showed then.
 struct HeldKeyboard {
     front: WindowId,
     pane: PaneId,
+    focus: WindowId,
     windows: BTreeSet<WindowId>,
 }
 
@@ -1440,7 +1442,7 @@ impl<B: Backend> App<B> {
             eprintln!("lokyr: the output's program cannot start, and so no frames to measure");
             crate::BENCH_FAILED.store(true, Ordering::Relaxed);
             self.output_bench = None;
-            platform.quit();
+            self.leave(platform);
         }
     }
 
@@ -1511,7 +1513,7 @@ impl<B: Backend> App<B> {
             return;
         }
         self.end_latency_bench(platform);
-        platform.quit();
+        self.leave(platform);
     }
 
     /// Prints the latency's report, once; of keys that it typed and none
@@ -1555,7 +1557,7 @@ impl<B: Backend> App<B> {
             eprintln!(
                 "lokyr: no frame showed on the display in {seconds} s, and so no startup to measure"
             );
-            platform.quit();
+            self.leave(platform);
             return;
         }
         let shown = self.latency_bench.as_ref().is_none_or(|bench| {
@@ -1569,7 +1571,7 @@ impl<B: Backend> App<B> {
         if !shown {
             eprintln!("lokyr: no frame showed on the display in {seconds} s");
             self.end_latency_bench(platform);
-            platform.quit();
+            self.leave(platform);
         }
     }
 
@@ -1582,7 +1584,7 @@ impl<B: Backend> App<B> {
         if self.drawing.is_none() {
             eprintln!("lokyr: no frame shows without a GPU, and so no startup to measure");
             self.startup_bench = None;
-            platform.quit();
+            self.leave(platform);
             return;
         }
         let (asked, shown) = {
@@ -1603,7 +1605,7 @@ impl<B: Backend> App<B> {
         let Some(elapsed) = started.and_then(|started| shown.duration_since(started).ok()) else {
             eprintln!("lokyr: the process's start cannot be read, and so the startup");
             self.startup_bench = None;
-            platform.quit();
+            self.leave(platform);
             return;
         };
         println!(
@@ -1612,7 +1614,7 @@ impl<B: Backend> App<B> {
             elapsed.as_secs_f64() * 1000.0
         );
         self.startup_bench = None;
-        platform.quit();
+        self.leave(platform);
     }
 
     /// The app, with `plugin` of `manifest`, as a built-in one, after the
@@ -2776,7 +2778,7 @@ impl<B: Backend> App<B> {
             Err(error) => {
                 eprintln!("lokyr: {error}");
                 if self.windows.is_empty() && self.quits_without_windows() {
-                    platform.quit();
+                    self.leave(platform);
                 }
                 None
             }
@@ -3312,6 +3314,13 @@ impl<B: Backend> App<B> {
         }
         self.keep_windows(platform);
         self.end_latency_bench(platform);
+        self.leave(platform);
+    }
+
+    /// Quits the platform, every way that the app quits by: the plugins'
+    /// temporary files gone, and Taildrop's sends stopped, as a command
+    /// whose input ends would take that end as its file's.
+    fn leave(&mut self, platform: &mut dyn Platform) {
         self.plugins.empty_temporary();
         self.taildrop.stop_all();
         platform.quit();
@@ -3402,8 +3411,7 @@ impl<B: Backend> App<B> {
             // window closes; the windows kept, none now, forgotten.
             self.end_latency_bench(platform);
             self.keep_windows(platform);
-            self.plugins.empty_temporary();
-            platform.quit();
+            self.leave(platform);
         } else if self
             .windows
             .keys()
@@ -3609,7 +3617,7 @@ impl<B: Backend> App<B> {
             && let Some(&window) = ended.first()
         {
             self.end_output_bench(platform, window);
-            platform.quit();
+            self.leave(platform);
             return;
         }
         for (window, pane) in closing {
@@ -4247,6 +4255,11 @@ impl<B: Backend> App<B> {
                             ..chain
                         };
                         self.chains.1.push(chain.id);
+                        // A command of the user's ask, whenever its call
+                        // ended, asks for what it runs too.
+                        let was = self
+                            .workspace
+                            .set_asked(chain.asked || self.workspace.asked());
                         // A plugin other than Lokyr's own moves not the
                         // keyboard that the user types into by a command
                         // either.
@@ -4256,6 +4269,7 @@ impl<B: Backend> App<B> {
                         self.run_deep(platform, &invocation.command, invocation.args, deeper);
                         self.asked_by = asked;
                         self.held_run = holding;
+                        self.workspace.set_asked(was);
                         if let Some(held) = held {
                             self.give_keyboard_back(platform, held);
                         }
@@ -4862,6 +4876,7 @@ impl<B: Backend> App<B> {
             .then(|| HeldKeyboard {
                 front,
                 pane,
+                focus: self.focus_holder(platform).unwrap_or(front),
                 windows: self.windows.keys().copied().collect(),
             })
     }
@@ -4869,7 +4884,7 @@ impl<B: Backend> App<B> {
     /// Gives the keyboard of the window in front back to the user's pane,
     /// as [`App::held_keyboard`] found it, if a plugin's command moved it,
     /// the pane that it moved it to waiting for the pause; the windows that
-    /// the command opened leave the focus to it.
+    /// the command opened leave the focus to the window that had it.
     fn give_keyboard_back(&mut self, platform: &mut dyn Platform, held: HeldKeyboard) {
         let shown = self.windows.get(&held.front).map(|state| state.window);
         if let Some(shown) = shown
@@ -4878,7 +4893,7 @@ impl<B: Backend> App<B> {
             self.keyboard_moved(platform, held.front);
             self.show_title(platform, held.front);
         }
-        self.leave_focus(platform, Some((held.front, held.windows)));
+        self.leave_focus(platform, Some((held.focus, held.windows)));
     }
 
     /// The terminals' window that the user left, while none of them has
@@ -4894,16 +4909,28 @@ impl<B: Backend> App<B> {
         left.or_else(|| platform.focused_window())
     }
 
-    /// The window in front, or the one that the user left, and the windows
-    /// that show, before a window that leaves the focus to it opens, as
-    /// `held` says; none otherwise.
+    /// The window with the focus, as [`App::focus_holder`] finds it, and
+    /// the windows that show, before a window that leaves the focus to it
+    /// opens, as `held` says; none otherwise. The focus goes back to the
+    /// window that had it alone: the terminals' window left behind the
+    /// settings' takes none of the keys typed into them.
     fn holding(
         &self,
         platform: &dyn Platform,
         held: bool,
     ) -> Option<(WindowId, BTreeSet<WindowId>)> {
-        let front = self.user_window(platform).filter(|_| held)?;
+        let front = self.focus_holder(platform).filter(|_| held)?;
         Some((front, self.windows.keys().copied().collect()))
+    }
+
+    /// The window with the focus, the settings' window too, or of none the
+    /// terminals' window that the user left: the one that a window that a
+    /// plugin opens or shows as the user types leaves the focus to.
+    fn focus_holder(&self, platform: &dyn Platform) -> Option<WindowId> {
+        platform
+            .focused_window()
+            .filter(|window| self.windows.contains_key(window))
+            .or_else(|| self.user_window(platform))
     }
 
     /// Gives the focus back to the window in front, of `holding`, if
@@ -4928,7 +4955,7 @@ impl<B: Backend> App<B> {
         self.leave_focus_of(platform, front, opened);
     }
 
-    /// Gives the focus back to `front`, the user's window, from `shown`,
+    /// Gives the focus back to `front`, the window that had it, from `shown`,
     /// the windows that a plugin opened or showed while the user typed,
     /// each of whose pane with the keyboard waits for the pause; nothing of
     /// none shown, nor of a `front` that closed. While no window of the
@@ -5037,8 +5064,16 @@ impl<B: Backend> App<B> {
     /// then the plugins' events delivered, a batch to each plugin of those
     /// that it subscribed to, whose calls' requests the app then takes, and
     /// whose writes' changes of the workspace the windows follow. A turn
-    /// without events costs nothing.
+    /// without events costs nothing. A command that the user ran in it
+    /// asks for nothing more after it, but in its chain's calls, which
+    /// keep the ask.
     fn end_turn(&mut self, platform: &mut dyn Platform) {
+        self.settle_turn(platform);
+        self.workspace.turn_ended();
+    }
+
+    /// Ends a turn as [`App::end_turn`] does, but for the user's ask.
+    fn settle_turn(&mut self, platform: &mut dyn Platform) {
         self.events(platform);
         // The install's item, of a look that found a pane's ssh session, or
         // its end, as no frame may come of it.
