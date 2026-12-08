@@ -19,6 +19,7 @@ use crate::fakes;
 
 mod access;
 mod agents;
+mod annotations;
 mod asks;
 mod automation;
 mod awake;

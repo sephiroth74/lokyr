@@ -276,6 +276,9 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) floating_drag: Option<FloatingDrag>,
     /// The floating pane whose close button the pointer is over, if one.
     pub(crate) floating_close_hover: Option<PaneId>,
+    /// The note of the annotation that the pointer rests over, which shows
+    /// in a tooltip once it rested a while.
+    pub(crate) note_tip: Option<crate::app::annotations::NoteTip>,
     /// The floating pane whose close button the pointer's button is held
     /// on, from its press there until its release.
     pub(crate) floating_close_press: Option<PaneId>,
@@ -539,6 +542,7 @@ impl<B: Backend> Window<B> {
             divider_drag: None,
             floating_drag: None,
             floating_close_hover: None,
+            note_tip: None,
             floating_close_press: None,
             bars: Vec::new(),
             bars_kept: std::collections::BTreeMap::new(),

@@ -225,3 +225,5 @@
 "trigger.highlight" = { light = "yellow / 45%", dark = "yellow / 35%" }
 # A trigger's mark in the gutter beside the line that it matched · Since 1.7.
 "trigger.mark" = "yellow"
+# The dotted line under the text that a note annotates, which shows the note over it · not released yet.
+"annotation" = "readable(yellow, on: background)"

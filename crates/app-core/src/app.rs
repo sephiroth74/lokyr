@@ -58,6 +58,7 @@ mod access;
 mod automation;
 pub(crate) use access::TreeCursor;
 mod agents;
+pub(crate) mod annotations;
 mod asks;
 mod broadcast;
 pub(crate) mod chrome;
@@ -249,6 +250,13 @@ const JOIN_BROADCAST: &str = "pane.join-broadcast";
 /// program taking no input, or takes that back, ticked in the menus while
 /// it is.
 const READ_ONLY: &str = "pane.toggle-read-only";
+/// The command that annotates the selection's text with a note that it
+/// asks for, the Edit menu's and the context menu's.
+const ANNOTATE: &str = "pane.annotate";
+/// The commands that edit the note of the annotation at a cell, and take
+/// it away, which the context menu shows over an annotation.
+const EDIT_NOTE: &str = "pane.edit-annotation";
+const REMOVE_NOTE: &str = "pane.remove-annotation";
 
 /// The command that floats a new pane over the active tab's panes.
 const NEW_FLOATING: &str = "pane.new-floating";
@@ -1046,6 +1054,8 @@ pub struct App<B: Backend> {
     close_asks: BTreeMap<AlertId, WindowId>,
     /// The windows whose title the user is asked for, by their alerts.
     title_asks: BTreeMap<AlertId, WindowId>,
+    /// The questions of annotations' notes that show.
+    note_asks: BTreeMap<AlertId, annotations::NoteAsk>,
     /// The sessions whose name the user is asked for, or whose closing the
     /// user is asked to confirm, by their alerts, with the window that
     /// shows the question.
@@ -1355,6 +1365,7 @@ impl<B: Backend> App<B> {
             acting: None,
             close_asks: BTreeMap::new(),
             title_asks: BTreeMap::new(),
+            note_asks: BTreeMap::new(),
             session_asks: BTreeMap::new(),
             session_fronts: BTreeMap::new(),
             shown_session: None,
@@ -2163,6 +2174,7 @@ impl<B: Backend> App<B> {
                 blink_shown: true,
                 minimum_contrast: self.config.theme.minimum_contrast.value(),
                 cursor_guide: variant.tokens.get("cursor.guide"),
+                annotation: variant.tokens.get("annotation"),
             },
             cursor: lokyr_ui_core::pane::CursorLook {
                 shape: lokyr_render_core::CursorShape::Block,
@@ -3379,6 +3391,7 @@ impl<B: Backend> App<B> {
                 .retain(|_, (asked, _)| *asked != Some(window));
             self.close_asks.retain(|_, asked| *asked != window);
             self.title_asks.retain(|_, asked| *asked != window);
+            self.note_asks.retain(|_, ask| ask.window != window);
             self.forget_session_asks(window);
             let kept = &mut self.kept_closes;
             self.part_asks.retain(|_, (asked, closing)| {
@@ -3893,6 +3906,9 @@ impl<B: Backend> App<B> {
                     self.toggle_read_only(platform);
                     Ok(())
                 }
+                ANNOTATE => self.annotate(platform),
+                EDIT_NOTE => self.edit_note(platform, &args),
+                REMOVE_NOTE => self.remove_note(platform, &args),
                 NEW_FLOATING => {
                     self.new_floating_pane(platform);
                     Ok(())
@@ -4187,6 +4203,7 @@ impl<B: Backend> App<B> {
                 blink_shown: true,
                 minimum_contrast: self.config.theme.minimum_contrast.value(),
                 cursor_guide: None,
+                annotation: None,
             },
             padding: (self.config.window.padding_x, self.config.window.padding_y),
             scale: scale as f32,
@@ -6585,6 +6602,7 @@ impl<B: Backend> App<B> {
             WindowEvent::MouseExited => {
                 self.bar_hovered(platform, window, None);
                 self.floating_hovered(platform, window, None);
+                self.note_hovered(platform, window, None);
                 self.surface_exited(platform, window);
             }
             WindowEvent::Scroll {
@@ -6863,6 +6881,9 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         (LEAVE_BROADCAST, "pane-leave-broadcast", Category::Panes),
         (JOIN_BROADCAST, "pane-join-broadcast", Category::Panes),
         (READ_ONLY, "pane-toggle-read-only", Category::Panes),
+        (ANNOTATE, "pane-annotate", Category::Edit),
+        (EDIT_NOTE, "pane-edit-annotation", Category::Edit),
+        (REMOVE_NOTE, "pane-remove-annotation", Category::Edit),
         (NEW_FLOATING, "pane-new-floating", Category::Panes),
         (TOGGLE_FLOATING, "pane-toggle-floating", Category::Panes),
         (FLOAT_PANE, "pane-float", Category::Panes),
@@ -6897,6 +6918,16 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
                 kind: Kind::Integer,
                 default: None,
             }]
+        } else if name == EDIT_NOTE || name == REMOVE_NOTE {
+            // The cell of the annotation, by its column and its row's
+            // number, which the context menu gives.
+            ["column", "row"]
+                .map(|name| Param {
+                    name: name.to_owned(),
+                    kind: Kind::Integer,
+                    default: None,
+                })
+                .to_vec()
         } else if name == SWITCH_SESSION || name == OPEN_LAYOUT {
             vec![Param {
                 name: "name".to_owned(),
@@ -6943,7 +6974,11 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             category,
             capabilities,
             params,
-            when: CONTEXT_ONLY.contains(&name).then(|| "selection".to_owned()),
+            when: if name == ANNOTATE {
+                Some("selection && !alternate-screen".to_owned())
+            } else {
+                CONTEXT_ONLY.contains(&name).then(|| "selection".to_owned())
+            },
         };
         if let Err(error) = registry.register(command) {
             eprintln!("lokyr: {error}");
@@ -7027,7 +7062,9 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         SWITCH_SESSION | NEW_FLOATING | TOGGLE_FLOATING | FLOAT_PANE | DOCK_PANE | NEW_WINDOW
         | CLOSE_WINDOW | GOTO_WINDOW | NEXT_WINDOW | PREVIOUS_WINDOW | NEXT_AGENT
         | FLOAT_ON_TOP | SETTINGS_TAB | QUIT | MAN_PAGE | MAN_SEARCH => vec![WorkspaceWrite],
-        SET_TITLE | CURSOR_GUIDE | OPACITY => vec![PaneView],
+        SET_TITLE | CURSOR_GUIDE | OPACITY | ANNOTATE | EDIT_NOTE | REMOVE_NOTE => {
+            vec![PaneView]
+        }
         NEW_THEME | IMPORT_THEMES => vec![Config],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],

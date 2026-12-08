@@ -98,6 +98,8 @@ Each pane starts a new shell, in the folder where its shell was. The programs th
 restore-scrollback = true    # the panes show again what they showed
 ```
 
+The text's [annotations](mouse-and-selection.md#annotate-text) come back with it, with their notes. · not released yet
+
 What a program showed on its own screen, such as vim or less, isn't kept: the pane shows what the shell had printed before it. Images aren't kept either.
 
 Pinned tabs come back pinned, and groups come back with their names, colors and folds. · Since 1.3

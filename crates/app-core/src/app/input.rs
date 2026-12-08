@@ -664,7 +664,7 @@ impl<B: Backend> App<B> {
     /// Where `position` is in the cells of `pane`, one of `window`'s, as the
     /// drawn frame showed them: of its rows a share of a row up, while its
     /// view is scrolled by one.
-    fn pointer_in(
+    pub(super) fn pointer_in(
         &self,
         platform: &dyn Platform,
         window: WindowId,
@@ -806,6 +806,10 @@ impl<B: Backend> App<B> {
         let Some(button) = mouse::button(button) else {
             return;
         };
+        // A press hides an annotation's note.
+        if pressed {
+            self.dismiss_note_tip(platform, window);
+        }
         // A press at a column's edge drags it, which takes its release, as
         // a divider's drag takes its own.
         if self.column_button(platform, window, (platform_button, pressed), position) {
@@ -1419,6 +1423,10 @@ impl<B: Backend> App<B> {
         if !dragging && !held && !taken && self.plugins.focus_follows_mouse() {
             self.follow_pointer(platform, window, position);
         }
+        // An annotation's note waits to show where the pointer rests over
+        // its text, but in a drag and over a view.
+        let resting = (!dragging && !held && !taken).then_some(position);
+        self.note_hovered(platform, window, resting);
         // The plugins that follow the pointer learn that it left the panes.
         if taken {
             self.tell_pointer(platform, window, None, mods);
@@ -1560,6 +1568,8 @@ impl<B: Backend> App<B> {
             return;
         };
         let delta = state.mouse.along_axis(delta, phase, momentum);
+        // A scroll hides an annotation's note, whose text moves.
+        self.dismiss_note_tip(platform, window);
         // A slot's view under the pointer takes it.
         if self.surface_scrolled(platform, window, delta, position) {
             return;

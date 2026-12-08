@@ -243,6 +243,9 @@ pub struct TextLook {
     /// The cursor guide's color, the band across the cursor's row under
     /// the text, where it shows.
     pub cursor_guide: Option<Color>,
+    /// The color of the dotted line under the text that a note annotates,
+    /// where the annotations show.
+    pub annotation: Option<Color>,
 }
 
 impl Default for TextLook {
@@ -252,6 +255,7 @@ impl Default for TextLook {
             blink_shown: true,
             minimum_contrast: 1.0,
             cursor_guide: None,
+            annotation: None,
         }
     }
 }
@@ -368,6 +372,35 @@ pub fn decorate(batch: &mut CellBatch, snapshot: &Snapshot, cell: &CellMetrics) 
             top: cell.underline_top,
             thickness: cell.underline_thickness,
             color: span.look.underline_color.map_or(text, color),
+        });
+    }
+}
+
+/// Lays a dotted line of `color` under the cells of `snapshot`'s
+/// annotations in `batch`, its grid as [`cells_with`] laid it out, at the
+/// underline's place; nothing of no color.
+pub fn annotate(
+    batch: &mut CellBatch,
+    snapshot: &Snapshot,
+    cell: &CellMetrics,
+    color: Option<Color>,
+) {
+    let Some(color) = color else {
+        return;
+    };
+    for span in snapshot.annotations() {
+        if span.row >= batch.rows || span.first >= batch.columns || span.first > span.last {
+            continue;
+        }
+        let last = span.last.min(batch.columns - 1);
+        batch.lines.push(CellLine {
+            column: span.first,
+            row: span.row,
+            columns: last - span.first + 1,
+            style: LineStyle::Dotted,
+            top: cell.underline_top,
+            thickness: cell.underline_thickness,
+            color,
         });
     }
 }
@@ -2983,6 +3016,43 @@ mod tests {
         );
         assert_eq!(batch.backgrounds[8 + 2], color(red));
         assert_ne!(batch.backgrounds[8 + 3], color(red));
+    }
+
+    #[test]
+    fn annotations_lay_a_dotted_line_of_their_color_under_their_text() {
+        use lokyr_vt_core::parser::Parser;
+        use lokyr_vt_core::terminal::{Options, Snapshot, Terminal};
+
+        let mut terminal = Terminal::new(8, 3, Options::default());
+        Parser::new().advance(&mut terminal, b"abcdefgh\r\nxyz\r\nlast");
+        // From the first row into the second, then one of the third.
+        assert!(terminal.annotate((6, 0), (1, 1), "two rows").is_some());
+        assert!(terminal.annotate((0, 2), (3, 2), "last").is_some());
+        let mut shown = Snapshot::default();
+        terminal.snapshot(&mut shown);
+        let mut asked = Vec::new();
+        let mut batch = cells(&shown, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
+        let lines = batch.lines.len();
+        // Of no color, nothing.
+        annotate(&mut batch, &shown, &cell(), None);
+        assert_eq!(batch.lines.len(), lines);
+        let yellow = Color::from_rgb8(0xff, 0xd6, 0x0a);
+        annotate(&mut batch, &shown, &cell(), Some(yellow));
+        let laid: Vec<(u16, u16, u16, LineStyle)> = batch.lines[lines..]
+            .iter()
+            .map(|line| (line.row, line.column, line.columns, line.style))
+            .collect();
+        assert_eq!(
+            laid,
+            [
+                (0, 6, 2, LineStyle::Dotted),
+                (1, 0, 2, LineStyle::Dotted),
+                (2, 0, 4, LineStyle::Dotted),
+            ]
+        );
+        assert!(batch.lines[lines..].iter().all(|line| line.color == yellow
+            && line.top == cell().underline_top
+            && line.thickness == cell().underline_thickness));
     }
 
     #[test]

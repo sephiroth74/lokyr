@@ -253,6 +253,7 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `blocks.failed` | The tint over the rows of a block whose command failed, as Blocks shows it where asked · Since 1.4 | light `gutter.failed / 8%`, dark `gutter.failed / 12%` |
 | `trigger.highlight` | The text that a trigger highlights, of no color of its own · Since 1.7 | light `yellow / 45%`, dark `yellow / 35%` |
 | `trigger.mark` | A trigger's mark in the gutter beside the line that it matched · Since 1.7 | `yellow` |
+| `annotation` | The dotted line under the text that a note annotates, which shows the note over it · not released yet | `readable(yellow, on: background)` |
 
 <!-- The tokens' table's end. -->
 

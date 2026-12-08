@@ -843,11 +843,12 @@ impl<B: Backend> App<B> {
         if shown {
             platform.request_frame(window);
         }
+        self.dismiss_note_tip(platform, window);
         self.wake_for_tooltips(platform);
     }
 
     /// Keeps the tooltips' timer at the soonest time that a tooltip of the
-    /// windows' slots' views waits for, or none.
+    /// windows' slots' views, or an annotation's note, waits for, or none.
     pub(super) fn wake_for_tooltips(&mut self, platform: &mut dyn Platform) {
         let now = Instant::now();
         let deadline = self
@@ -861,6 +862,11 @@ impl<B: Backend> App<B> {
                 ]
             })
             .flatten()
+            .chain(
+                self.windows
+                    .values()
+                    .filter_map(|state| state.note_tip.as_ref()?.deadline()),
+            )
             .min();
         // A timer that comes first stays, as its firing keeps the timer at
         // the next time due: a scroll that moves its indicator's fade later
@@ -891,6 +897,13 @@ impl<B: Backend> App<B> {
                 shown |= view.surface.tooltip.tick(now);
                 shown |= view.surface.animations.running(now);
                 shown |= view.surface.animations.indicators_due(now);
+            }
+            // An annotation's note whose time came shows.
+            if let Some(tip) = &mut state.note_tip
+                && tip.deadline().is_some_and(|due| due <= now)
+            {
+                tip.shown = true;
+                shown = true;
             }
             if shown {
                 platform.request_frame(window);

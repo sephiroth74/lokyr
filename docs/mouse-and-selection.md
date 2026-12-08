@@ -21,6 +21,7 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 - **⌘-click** on a link, a URL or a path opens it, a path with a line at that line in your editor.
 - **A click in the command line** moves the shell's cursor there, with [shell integration](shell-integration.md). · Since 1.3
 - **A context menu**, from a right click or a ⌃-click, to open a link or a man page, look up or search a word, and copy, paste or select.
+- **Annotations**: a note on the text that you select, which shows when the pointer rests over it. · not released yet
 - **Scrolling** through the scrollback with the wheel or the trackpad, by pixels with [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) · Since 1.4.
 - **Programs that take the mouse**, such as vim or htop, get your clicks, and ⇧ keeps them for the selection.
 - **Files dropped** from the Finder paste their paths, ready for a command.
@@ -76,10 +77,26 @@ A right click, or a ⌃-click, opens a menu at the pointer:
 - **Open man Page for “ls”** opens a window of the man page that the selection names, such as `ls` or `ls(1)`, and **Search man Page Index** looks its words up among the man pages.
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.
+- **Annotate…** adds a note to the selection, and over an annotation, **Edit Annotation…** and **Remove Annotation** change its note or remove it, as [Annotate text](#annotate-text) describes. · not released yet
 
 The menu also lists the bundled plugins' items, and dims an item that would do nothing: **Pane**, a submenu that splits the pane right, left, down or up, moves it to a tab or a window of its own, or closes it, and, while [Blocks](blocks.md) is on, **Block**, a submenu of the actions on the block under the pointer, which takes Copy Command Output and Select Command Output in. A click on a selection keeps it for the menu; a click elsewhere selects the word under the pointer.
 
 **Try it**: run `echo grep`, right-click the word `grep`, and choose Open man Page for “grep”: a window of `grep`'s manual opens.
+
+## Annotate text
+
+Select some text, then right-click it and choose Annotate…, or choose Edit › Annotate…. Type a note, such as why a line of a build's log matters, and press Annotate. A dotted line marks the text, and the note shows when the pointer rests over it for a second. · not released yet
+
+- **To change the note**, right-click the marked text and choose Edit Annotation…. A note that you empty removes the annotation.
+- **To remove it**, right-click the marked text and choose Remove Annotation.
+- **It follows its text** while output scrolls it up into the scrollback, and when the window's width changes and the lines wrap again.
+- **It goes with its text**: when the scrollback drops the text's rows, when you clear the pane, or when a program writes over the text.
+- **It comes back** with the scrollback that [`[app] restore-scrollback`](CONFIGURATION.md#restore-scrollback) keeps when Lokyr quits.
+- **Its color** is the theme's [`annotation`](themes/authoring.md) token, a yellow that keeps its contrast with the background.
+
+A pane keeps 1024 annotations at most, of 500 rows at most each, and a note keeps 1024 characters. Annotations cost nothing while a pane has none.
+
+**Try it**: run `echo build failed: error E0308`, double-click `error`, right-click it and choose Annotate…. Type `mismatched types` and press Annotate, then rest the pointer over `error`: the note shows.
 
 ## Scroll
 
@@ -146,6 +163,8 @@ smooth-scroll = false        # true scrolls by pixels with the trackpad and the 
 - **No middle click paste**: macOS has no primary selection, so a middle click doesn't paste a selection.
 - **The word's separators** are fixed, with no setting to change them.
 - **A program that takes the mouse** gets the right button too: hold ⇧ for Lokyr's menu.
+- **No annotations on a program's own screen**, such as vim's or less's, which keeps no rows to mark. · not released yet
+- **Annotations don't overlap**: Annotate… is dimmed while the selection holds annotated text. · not released yet
 
 ## Troubleshooting
 

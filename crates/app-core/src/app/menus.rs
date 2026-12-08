@@ -21,13 +21,13 @@ use lokyr_vt_core::terminal as vt;
 use lokyr_vt_core::terminal::{SelectionShape, SelectionUnit};
 
 use super::{
-    ABOUT, APPEARANCES, App, BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW, BROADCASTS,
-    CHECK_UPDATES, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DOCK_PANE, FLOAT_ON_TOP, FLOAT_PANE,
-    IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST,
+    ABOUT, ANNOTATE, APPEARANCES, App, BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW, BROADCASTS,
+    CHECK_UPDATES, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DOCK_PANE, EDIT_NOTE, FLOAT_ON_TOP,
+    FLOAT_PANE, IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST,
     LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH,
     MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
-    PREVIOUS_WINDOW, READ_ONLY, REMOVE_HOST, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS,
-    SETTINGS, SETTINGS_TAB, SHOW_TIP, context, show_selection, shown_number,
+    PREVIOUS_WINDOW, READ_ONLY, REMOVE_HOST, REMOVE_NOTE, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT,
+    SESSIONS, SETTINGS, SETTINGS_TAB, SHOW_TIP, context, show_selection, shown_number,
 };
 use crate::drawing::Backend;
 use crate::mouse;
@@ -66,6 +66,9 @@ impl<B: Backend> App<B> {
         // its commands on the clicked text.
         let row = shown_number(pane, pointer.row);
         pane.mark_cell((pointer.col, row));
+        // Over an annotated cell, its note's edit and removal; else the
+        // selection's annotation, which the alternate screen keeps none of.
+        let annotated = pane.annotation_at((pointer.col, row)).is_some();
         let within = pane
             .selection()
             .is_some_and(|selected| selected.contains(pointer.col, pointer.row));
@@ -113,6 +116,7 @@ impl<B: Backend> App<B> {
                     command.category == category
                         && command.params.iter().all(|param| param.default.is_some())
                         && !CONTEXT_ONLY.contains(&command.name.as_str())
+                        && command.name != ANNOTATE
                         && !taken.contains(&command.name.as_str())
                 })
                 .map(of)
@@ -127,7 +131,9 @@ impl<B: Backend> App<B> {
             self.commands
                 .in_order()
                 .filter(|command| {
-                    of_cell(command) && !command.params.iter().all(|param| param.default.is_some())
+                    of_cell(command)
+                        && !command.params.iter().all(|param| param.default.is_some())
+                        && ![EDIT_NOTE, REMOVE_NOTE].contains(&command.name.as_str())
                 })
                 .chain(self.commands.get(MAN_PAGE))
                 .chain(self.commands.get(MAN_SEARCH))
@@ -141,6 +147,18 @@ impl<B: Backend> App<B> {
             edits(Category::Clipboard),
             edits(Category::Edit),
         ];
+        let notes: &[&str] = if annotated {
+            &[EDIT_NOTE, REMOVE_NOTE]
+        } else {
+            &[ANNOTATE]
+        };
+        groups.push(
+            notes
+                .iter()
+                .filter(|name| !taken.contains(name))
+                .filter_map(|name| self.commands.get(name).map(of))
+                .collect(),
+        );
         // What the pane's program takes: of a window that broadcasts, the
         // pane leaves it, or joins it again; and the pane is read-only, or
         // takes input again.
@@ -318,6 +336,14 @@ impl<B: Backend> App<B> {
             // The tabs' close closes the settings' window in front.
             CLOSE_TAB if self.settings_in_front(platform) => return true,
             INSTALL_HOST | REMOVE_HOST => return self.host_install_applies(platform),
+            // A selection over another annotation, or too long, takes none.
+            ANNOTATE => {
+                return self
+                    .acting
+                    .and_then(|window| self.focused(window))
+                    .and_then(|pane| self.workspace.pane(pane))
+                    .is_some_and(Pane::selection_annotatable);
+            }
             _ => {}
         }
         if !self.plugins.owns(&command.name) {
@@ -798,6 +824,16 @@ pub(super) fn main_menu(
                 .iter()
                 .position(|category| *category == item.group.0)
         });
+        // Annotate… last of the editing's that act on the pane, after the
+        // selection's, whose plugin registers after the app.
+        if let Some(at) = shown.iter().position(|item| item.id == ANNOTATE) {
+            let annotate = shown.remove(at);
+            let after = shown
+                .iter()
+                .rposition(|item| item.group == annotate.group)
+                .map_or(at, |last| last + 1);
+            shown.insert(after, annotate);
+        }
         for (at, entry) in plugins_items.iter().enumerate() {
             let MenuPlace::Bar(category) = entry.place else {
                 continue;

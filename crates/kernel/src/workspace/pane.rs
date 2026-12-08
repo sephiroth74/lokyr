@@ -1432,6 +1432,60 @@ impl Pane {
         self.session.as_ref().map(Session::reader)
     }
 
+    /// Annotates the selection's cells with `note`, as
+    /// [`Terminal::annotate_selection`] does: its id, none where it took
+    /// none. The next frame shows it.
+    pub fn annotate_selection(&self, note: &str) -> Option<u64> {
+        self.session.as_ref()?.lock().annotate_selection(note)
+    }
+
+    /// Whether the selection's text would take an annotation: of the
+    /// primary screen, not all blank, of rows few enough, and over no
+    /// other annotation.
+    pub fn selection_annotatable(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.lock().selection_annotatable())
+    }
+
+    /// The annotation that holds the cell `at`, its column and its row's
+    /// number, as [`Terminal::annotation_at`] finds it: its id, its note
+    /// and the text that it annotates.
+    pub fn annotation_at(&self, at: (u16, i64)) -> Option<(u64, String, String)> {
+        let terminal = self.session.as_ref()?.lock();
+        let id = terminal.annotation_at(at)?;
+        Some((
+            id,
+            terminal.note(id)?.to_owned(),
+            terminal.annotated_text(id)?.to_owned(),
+        ))
+    }
+
+    /// The text that the annotation `id` annotates, if the pane keeps it.
+    pub fn annotated_text(&self, id: u64) -> Option<String> {
+        Some(self.session.as_ref()?.lock().annotated_text(id)?.to_owned())
+    }
+
+    /// The note of the annotation `id`, if the pane keeps it.
+    pub fn note(&self, id: u64) -> Option<String> {
+        Some(self.session.as_ref()?.lock().note(id)?.to_owned())
+    }
+
+    /// Gives the annotation `id` the note `note`, as [`Terminal::set_note`]
+    /// does; whether the pane keeps it.
+    pub fn set_note(&self, id: u64, note: &str) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.lock().set_note(id, note))
+    }
+
+    /// Takes the annotation `id` away; whether the pane kept it.
+    pub fn unannotate(&self, id: u64) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.lock().unannotate(id))
+    }
+
     /// Marks the cell `at`, its column and its row's number, as the one
     /// that a menu opened on, as [`Terminal::mark_cell`] does: the mark
     /// moves with its text.
