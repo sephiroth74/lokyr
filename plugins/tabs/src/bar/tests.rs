@@ -32,6 +32,7 @@ fn tab(id: u64, title: &str, active: bool) -> TabInfo {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     }
 }
 
@@ -472,6 +473,12 @@ fn a_tab_marks_what_came_while_it_did_not_show_what_runs_and_its_program_s_progr
         running: true,
         ..tab(8, "sleep", false)
     };
+    // A pane of it read-only, beside a password typed in another.
+    let locked = TabInfo {
+        secure: true,
+        read_only: vec![PaneId(90)],
+        ..tab(9, "logs", false)
+    };
     let tabs = [
         quiet,
         busy,
@@ -481,6 +488,7 @@ fn a_tab_marks_what_came_while_it_did_not_show_what_runs_and_its_program_s_progr
         full_screen,
         waiting,
         silent,
+        locked,
     ];
     for style in ["standard", "unified", "seamless"] {
         for position in ["top", "left"] {
@@ -526,8 +534,25 @@ fn a_tab_marks_what_came_while_it_did_not_show_what_runs_and_its_program_s_progr
             // print.
             assert_eq!(of(7), ["New Output"], "{place}");
             assert_eq!(of(8), ["Running"], "{place}");
+            // The protected input's key, then the read-only pane's lock.
+            assert_eq!(of(9), ["Secure Keyboard Entry", "Read-Only"], "{place}");
+            let icons = |node: &Node| icons(node);
+            let locked = keyed(&bar, &tab_key(9)).expect("the tab");
+            assert_eq!(icons(locked), ["key", "lock"], "{place}");
         }
     }
+}
+
+/// The icons of `node` and its children, in order.
+fn icons(node: &Node) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Kind::Icon(name) = &node.kind {
+        found.push(name.clone());
+    }
+    for child in &node.children {
+        found.extend(icons(child));
+    }
+    found
 }
 
 #[test]

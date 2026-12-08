@@ -235,6 +235,7 @@ const ICONS: &[(&str, char)] = &[
     ("java", '\u{e738}'),
     ("javascript", '\u{e781}'),
     ("julia", '\u{e80d}'),
+    ("key", '\u{eb11}'),
     ("keyboard", '\u{ea65}'),
     ("kotlin", '\u{e81b}'),
     ("kubernetes", '\u{e81d}'),

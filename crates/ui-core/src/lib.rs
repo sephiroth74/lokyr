@@ -19,6 +19,7 @@
 pub mod access;
 pub mod action;
 pub mod animation;
+pub mod badge;
 pub mod cards;
 pub mod chrome;
 pub mod cursor;

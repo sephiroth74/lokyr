@@ -30,6 +30,7 @@ menu-split = Split
 menu-float = Float Pane
 menu-leave-broadcast = Leave Broadcast
 menu-join-broadcast = Join Broadcast
+menu-read-only = Read-Only
 # The tooltip and VoiceOver's label of a card's header's button that opens
 # its More menu.
 header-more = More

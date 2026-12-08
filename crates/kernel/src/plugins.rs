@@ -6537,6 +6537,22 @@ impl Host<'_, '_> {
         self.pane(pane).map(|_| ())
     }
 
+    /// Whether the pane `pane` takes input, as [`Host::known_pane`] has it
+    /// there: `failed` of a read-only pane, whose program takes none.
+    fn writable_pane(&self, pane: host::PaneId) -> Result<(), Error> {
+        self.known_pane(pane)?;
+        if self.opens_pane(pane) {
+            return Ok(());
+        }
+        if self.pane(pane)?.read_only() {
+            return Err(Error::new(
+                Code::Failed,
+                format!("the pane {} is read-only", pane.0),
+            ));
+        }
+        Ok(())
+    }
+
     /// The window that `view` shows in, if the view is one of the plugin's:
     /// a slot's that its manifest declares, of a window or a pane that is
     /// there, or one of its open panels; `not-found` otherwise.
@@ -7301,21 +7317,24 @@ impl Host<'_, '_> {
             | Asked::SelectAll(pane)
             | Asked::ClearScrollback(pane)
             | Asked::Clear(pane)
-            | Asked::Paste { pane, .. }
-            | Asked::PasteBroadcast { pane, .. }
-            | Asked::SendTextBroadcast { pane, .. }
             | Asked::SetPaneBroadcast { pane, .. }
-            | Asked::SendText { pane, .. }
             | Asked::Scroll { pane, .. } => {
                 self.known_pane(*pane)?;
+            }
+            Asked::Paste { pane, .. }
+            | Asked::PasteBroadcast { pane, .. }
+            | Asked::SendTextBroadcast { pane, .. }
+            | Asked::SendText { pane, .. } => {
+                self.writable_pane(*pane)?;
             }
             Asked::SendKey { pane, keys } => {
                 lokyr_plugin_sdk::keys::typed_key(keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
-                self.known_pane(*pane)?;
+                self.writable_pane(*pane)?;
             }
             // Over a cell of the pane's screen.
             Asked::SendMouse { pane, input } => {
+                self.writable_pane(*pane)?;
                 let grid = self.pane(*pane)?.grid();
                 input
                     .check(grid.columns, grid.rows)
@@ -7338,6 +7357,7 @@ impl Host<'_, '_> {
             // A line runs at the shell's prompt alone, as it edits an empty
             // command line now.
             Asked::RunLine { pane, line } => {
+                self.writable_pane(*pane)?;
                 let edited = self.pane(*pane)?.edited_command_line();
                 host::check_run_line(*pane, edited.as_deref(), line)
                     .map_err(|why| Error::new(Code::Unavailable, why))?;
@@ -8832,6 +8852,12 @@ fn tab_info(workspace: &Workspace, tab: &crate::workspace::Tab, reads: bool) -> 
         pinned: marks.pinned,
         group: tab.group().map(Into::into),
         broadcast: workspace.broadcasts_tab(tab.id()),
+        read_only: tab
+            .panes()
+            .into_iter()
+            .filter(|&pane| workspace.pane(pane).is_some_and(Pane::read_only))
+            .map(Into::into)
+            .collect(),
         status: marks
             .status
             .filter(|_| reads)
@@ -8900,6 +8926,7 @@ fn any_tab_info(workspace: &Workspace, tab: TabId, reads: bool) -> Option<host::
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     })
 }
 

@@ -305,7 +305,8 @@ impl<B: Backend> App<B> {
     /// Pastes `text` into `window`'s program as a paste of the clipboard
     /// does, and into the other panes that the window broadcasts the input
     /// to: each bracketed where its program asks, and asking first, once
-    /// for all, where `confirm-paste` says so of one of them.
+    /// for all, where `confirm-paste` says so of one of them; nothing into
+    /// a read-only pane, whose bell rings.
     pub(super) fn paste_into(
         &mut self,
         platform: &mut dyn Platform,
@@ -315,7 +316,8 @@ impl<B: Backend> App<B> {
         let Some(id) = self.focused(window) else {
             return;
         };
-        if self.workspace.pane(id).is_none() {
+        // A read-only pane takes none, and rings its bell.
+        if self.workspace.pane(id).is_none() || self.refuses_input(platform, id) {
             return;
         }
         let panes = self.workspace.broadcast_panes(id);

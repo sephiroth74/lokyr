@@ -3930,6 +3930,98 @@ fn a_broadcast_reaches_the_panes_that_show_but_popups_and_a_zoom_s_hidden_ones()
 }
 
 #[test]
+fn a_read_only_pane_s_program_takes_no_input_until_it_takes_input_again() {
+    use lokyr_vt_core::input::{MouseAction, MouseButton, MouseEvent};
+    // The program learns of the focus and takes the mouse's presses, says
+    // so in its title, then names its title of the first line that it
+    // reads.
+    let (mut workspace, id, title) = stepped(
+        "printf '\\033[?1004h\\033[?1000h\\033]2;ready\\007'; read a; printf '\\033]2;%s\\007' \"$a\"; sleep 30",
+    );
+    collect_while_not(&mut workspace, |workspace| title(workspace) == "ready");
+    let press = MouseEvent {
+        action: MouseAction::Press(MouseButton::Left),
+        mods: lokyr_vt_core::input::Mods::NONE,
+        col: 2,
+        row: 1,
+        x: 20,
+        y: 20,
+    };
+    assert!(workspace.pane(id).unwrap().takes_mouse(&press));
+    assert!(workspace.set_read_only(id, true));
+    let pane = workspace.pane(id).unwrap();
+    assert!(pane.read_only());
+    assert!(pane.contexts().contains(&"pane.read-only"));
+    // Neither the keys, the input method's text, a paste, a plugin's text,
+    // the focus, the mouse nor a click at the prompt reach it.
+    crate::typed::send(pane, lokyr_plugin_sdk::keys::Combo::parse("k").unwrap());
+    pane.text("text");
+    pane.paste("paste");
+    pane.send_text("sent\n");
+    pane.focus(false);
+    pane.focus(true);
+    assert!(!pane.takes_mouse(&press));
+    assert!(!pane.mouse(&press));
+    assert!(!pane.prompt_click(0, 0));
+    // Taken back, what it takes next is its first line.
+    assert!(workspace.set_read_only(id, false));
+    let pane = workspace.pane(id).unwrap();
+    assert!(!pane.contexts().contains(&"pane.read-only"));
+    assert!(pane.takes_mouse(&press));
+    pane.send_text("open\n");
+    collect_while_not(&mut workspace, |workspace| title(workspace) != "ready");
+    assert_eq!(title(&workspace), "open");
+}
+
+#[test]
+fn a_read_only_pane_takes_no_broadcast_and_its_change_is_told_once() {
+    use lokyr_plugin_sdk::host::BroadcastTo;
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let b = workspace
+        .split(a, Direction::Horizontal, pane("sleep 30"), Side::Second)
+        .unwrap();
+    assert!(workspace.set_broadcast(window, BroadcastTo::Tab));
+    workspace.take_events();
+    assert!(workspace.set_read_only(b, true));
+    // What is typed into the other pane reaches it alone; it takes none.
+    assert_eq!(workspace.broadcast_panes(a), [a]);
+    assert!(!workspace.takes_broadcast(b));
+    assert!(workspace.takes_broadcast(a));
+    // Its pane, its tab and its window's broadcast told, once; the same
+    // again tells nothing.
+    assert!(workspace.set_read_only(b, true));
+    let told: Vec<Change> = workspace
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Changed(change) => Some(change),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            Change::PaneChanged {
+                pane: b.into(),
+                tab: tab.into(),
+            },
+            Change::TabChanged { tab: tab.into() },
+            Change::BroadcastChanged {
+                window: window.into(),
+            },
+        ]
+    );
+    // Taken back, it takes the broadcast again.
+    assert!(workspace.set_read_only(b, false));
+    assert_eq!(workspace.broadcast_panes(a), [a, b]);
+    // Of no pane there, nothing.
+    assert!(!workspace.set_read_only(PaneId::new(), true));
+}
+
+#[test]
 fn a_plugin_s_popup_takes_the_keyboard_once_the_user_pauses() {
     let frame = FloatingFrame::centered(0.8, 0.7);
     let mut workspace = Workspace::new();

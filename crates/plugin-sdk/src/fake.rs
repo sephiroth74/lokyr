@@ -559,6 +559,8 @@ pub struct TabMarks {
     pub status: Option<host::TabStatus>,
     /// Whether it is pinned, at its window's start.
     pub pinned: bool,
+    /// Its panes that are read-only.
+    pub read_only: Vec<host::PaneId>,
 }
 
 /// What a tab's leaving did to its window, which is told after the tab's
@@ -2889,6 +2891,7 @@ impl FakeHost {
                 Some(crate::host::BroadcastTo::Tab) => window.active == id,
                 _ => false,
             },
+            read_only: marks.read_only.clone(),
         })
     }
 

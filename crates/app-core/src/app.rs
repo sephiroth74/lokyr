@@ -81,6 +81,7 @@ mod packages;
 pub(crate) mod pane_motion;
 mod panels;
 mod pickers;
+mod read_only;
 mod restore;
 pub(crate) mod scrollbars;
 mod sessions;
@@ -244,6 +245,10 @@ const BROADCASTS: [&str; 3] = [BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW];
 /// broadcast and take it back in, which its context menu shows.
 const LEAVE_BROADCAST: &str = "pane.leave-broadcast";
 const JOIN_BROADCAST: &str = "pane.join-broadcast";
+/// The command that makes the pane with the keyboard read-only, its
+/// program taking no input, or takes that back, ticked in the menus while
+/// it is.
+const READ_ONLY: &str = "pane.toggle-read-only";
 
 /// The command that floats a new pane over the active tab's panes.
 const NEW_FLOATING: &str = "pane.new-floating";
@@ -905,6 +910,13 @@ pub struct App<B: Backend> {
     /// menu, and whether it is on, as the platform has it.
     secure_chosen: bool,
     secure_on: bool,
+    /// Whether the menus tick the read-only item, as the pane with the
+    /// keyboard of the window in front is; none once the menus are made
+    /// anew, until a frame ticks it.
+    read_only_ticked: Option<bool>,
+    /// When a key or a paste that a read-only pane refused rang the bell
+    /// last.
+    refused_at: Option<Instant>,
     /// The timer of the windows' titles' last look at the programs in
     /// their foreground, after the frames of a burst of output, with the
     /// time that it is for; and how long after a window's last frame of
@@ -1309,6 +1321,8 @@ impl<B: Backend> App<B> {
             diagnostics: Diagnostics::default(),
             secure_chosen: false,
             secure_on: false,
+            read_only_ticked: None,
+            refused_at: None,
             icons: Icons::find(),
             icon_shown: None,
             clipboard_asks: BTreeMap::new(),
@@ -3873,6 +3887,10 @@ impl<B: Backend> App<B> {
                 }
                 LEAVE_BROADCAST | JOIN_BROADCAST => {
                     self.leave_broadcast(platform, name == LEAVE_BROADCAST);
+                    Ok(())
+                }
+                READ_ONLY => {
+                    self.toggle_read_only(platform);
                     Ok(())
                 }
                 NEW_FLOATING => {
@@ -6844,6 +6862,7 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         ),
         (LEAVE_BROADCAST, "pane-leave-broadcast", Category::Panes),
         (JOIN_BROADCAST, "pane-join-broadcast", Category::Panes),
+        (READ_ONLY, "pane-toggle-read-only", Category::Panes),
         (NEW_FLOATING, "pane-new-floating", Category::Panes),
         (TOGGLE_FLOATING, "pane-toggle-floating", Category::Panes),
         (FLOAT_PANE, "pane-float", Category::Panes),
@@ -6991,6 +7010,7 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         || BROADCASTS.contains(&name)
         || name == LEAVE_BROADCAST
         || name == JOIN_BROADCAST
+        || name == READ_ONLY
     {
         return vec![WorkspaceWrite, PtyWrite];
     }

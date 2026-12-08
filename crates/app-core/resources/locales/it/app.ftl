@@ -15,6 +15,7 @@ command-window-broadcast-to-tab = Trasmetti l'input ai pannelli del tab
 command-window-broadcast-to-window = Trasmetti l'input ai pannelli della finestra
 command-pane-leave-broadcast = Esci dalla trasmissione
 command-pane-join-broadcast = Unisciti alla trasmissione
+command-pane-toggle-read-only = Sola lettura
 command-pane-new-floating = Nuovo pannello flottante
 command-pane-toggle-floating = Mostra o nascondi i pannelli flottanti
 command-pane-float = Rendi flottante il pannello
@@ -246,6 +247,7 @@ notice-close = Chiudi
 # takes its window's broadcast of the typed input.
 access-pane = Terminale
 access-pane-broadcast = Terminale, input trasmesso
+access-pane-read-only = Terminale, sola lettura
 
 theme-install-message = Installare il tema «{ $name }»?
 theme-install-detail = Lokyr lo copia nella sua cartella dei temi, { $folder }, dove la sezione [theme] della configurazione può nominarlo.

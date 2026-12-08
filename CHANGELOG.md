@@ -23,11 +23,13 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Files dropped from the Finder on a pane whose `ssh` session runs on a host of your tailnet that holds Lokyr's shell integration open a menu: Paste Paths pastes their paths, as before, and Send with Taildrop sends the files to the host through Tailscale's command line. A notice tells how far the send has gone, with a Stop button, then that it's done, or why it failed. A Linux host keeps the files in its Taildrop inbox, and the notice's Receive Here runs `tailscale file get` at the host's empty prompt, which moves them into the remote shell's folder, a file whose name is already there under a numbered name, such as `hello (1).txt`. Send with Taildrop is dimmed while the host is offline, and for a folder. Quitting Lokyr stops the sends under way.
 
 - At a password's prompt, such as `sudo`'s, the cursor shows a lock in its cell, in its color and blinking as it does, while what you type stays hidden, then its shape again once the prompt is done. It shows in the window you type in; one in the background keeps its hollow block, and copy mode its own cursor.
+- Shell › Pane › Read-Only, in a pane's context menu and a card's More menu too, makes the pane read-only: its program takes none of your keys, the text of an input method, what you paste or drop, a broadcast, nor the clicks and scrolls that it would take, and none of what plugins, Shortcuts and AppleScript send it, while its output, selecting, copying and finding go on. A key or a paste rings the bell instead, once a second at most. A lock at the pane's top right corner and on its tab shows it, and VoiceOver tells it. Choose Read-Only again to type into it. Your windows, opened again as Lokyr starts, and a layout that you save keep it, the layout as its pane's `read-only` key.
 
 ### Changed
 
 - A tab dragged along its bar leaves it 24 points past the window's edge, as it does 24 points past the bar: before, it left as soon as the pointer left the window.
 - A floating pane's close button, the × in its header, closes the pane when you release the click over it, rather than at the press, and shows pressed meanwhile: move the pointer off it before you release, and the pane stays. The pointer is a hand over it.
+- A tab whose input Secure Keyboard Entry protects, such as at a password's prompt, shows a key, rather than a lock, which now marks a tab of a read-only pane.
 - A plugin's notice shows the plugin's name first, and the notice's own title on the line under it, rather than both on one line: a long name wraps, and a long title ends cut. Copying the notice, and VoiceOver, tell the name first too.
 
 ### Fixed

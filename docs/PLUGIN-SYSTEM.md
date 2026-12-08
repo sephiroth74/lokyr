@@ -280,6 +280,7 @@ type TabInfo = {
     status: { text: string?, indicator: Color?, color: Color?, detail: string? }?, -- of `process-read`: the status that a program of its panes tells of its session, of OSC 21337, its active pane's or another's: a short text, as "Working", 256 bytes at most, the color of its dot, its text's color and a line of what it does, 1024 bytes at most, each none until the program tells it
     pinned: boolean, -- pinned at its window's start, after the tabs pinned before it
     group: GroupId?, -- the group that it is in
+    read_only: { PaneId }?, -- its read-only panes, whose programs take no input of the keyboard, the mouse, a paste nor a plugin; none of none · not released yet
 }
 
 -- A group of a window's tabs, as a read of its groups gives it: its tabs next to one another, of no pinned tab.

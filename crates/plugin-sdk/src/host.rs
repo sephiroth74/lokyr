@@ -819,6 +819,10 @@ pub struct TabInfo {
     /// of a broadcast to the tab's.
     #[serde(default)]
     pub broadcast: bool,
+    /// Its panes that are read-only, whose programs take no input of the
+    /// keyboard, the mouse, a paste nor a plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_only: Vec<PaneId>,
 }
 
 /// The status that a program tells of its session, as iTerm2's OSC 21337
