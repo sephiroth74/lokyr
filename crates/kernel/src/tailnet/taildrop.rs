@@ -28,6 +28,12 @@ const CHUNK: usize = 64 * 1024;
 /// ended.
 const WAIT: std::time::Duration = std::time::Duration::from_millis(20);
 
+/// How long the errors that a file's command wrote are read past its end
+/// at most: what it wrote waits in the pipe, which another process may
+/// hold open, as one that the app started meanwhile, while its descriptor
+/// was not yet closed on exec.
+const ERRORS_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// The address that `tailscale file cp` sends to `peer` of: its first IPv4
 /// address, else its first IPv6 address in brackets, as the command takes
 /// one, else its MagicDNS name, else its name; none of a peer of none.
@@ -101,6 +107,12 @@ struct Shared {
     sent: Sent,
     running: Option<u32>,
     stopping: bool,
+    /// The commands that it started.
+    #[cfg(test)]
+    commands: usize,
+    /// What a test does between a file's end and the next file's start.
+    #[cfg(test)]
+    between: Option<fn(&Sending)>,
 }
 
 impl Sending {
@@ -138,7 +150,11 @@ impl Sending {
 /// tells as it goes. A file that does not read fails the send before the
 /// command takes it, its size first.
 pub fn send(cli: &Path, target: &str, files: &[PathBuf]) -> Sending {
-    let sending = Sending::default();
+    start(Sending::default(), cli, target, files)
+}
+
+/// Starts `sending` of `files`, as [`send`] does.
+fn start(sending: Sending, cli: &Path, target: &str, files: &[PathBuf]) -> Sending {
     let sizes: Result<Vec<u64>, String> = files
         .iter()
         .map(|file| {
@@ -165,6 +181,13 @@ pub fn send(cli: &Path, target: &str, files: &[PathBuf]) -> Sending {
                 if let Err(ended) = send_one(&cli, &target, file, &shared) {
                     end = ended;
                     break;
+                }
+                #[cfg(test)]
+                {
+                    let between = shared.lock().between;
+                    if let Some(between) = between {
+                        between(&shared);
+                    }
                 }
             }
             let mut ended = shared.lock();
@@ -200,31 +223,54 @@ fn send_one(cli: &Path, target: &str, file: &Path, sending: &Sending) -> Result<
     // A group of its own, which a stop ends whole.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command
-        .spawn()
-        .map_err(|error| failed(&format!("{}: {error}", cli.display())))?;
-    {
+    // Started under the lock that a stop takes, once no stop came: a stop
+    // before it starts none, and one after it ends it.
+    let mut child = {
         let mut shared = sending.lock();
-        shared.running = Some(child.id());
         if shared.stopping {
-            stop_group(child.id());
+            return Err(End::Stopped);
         }
-    }
+        let child = command
+            .spawn()
+            .map_err(|error| failed(&format!("{}: {error}", cli.display())))?;
+        shared.running = Some(child.id());
+        #[cfg(test)]
+        {
+            shared.commands += 1;
+        }
+        child
+    };
+    // Kept as they come, the last of them, so that the send's end waits
+    // for no end of the pipe.
+    let kept = Arc::new(Mutex::new(Vec::new()));
     let errors = child.stderr.take().map(|mut stderr| {
-        std::thread::spawn(move || {
-            let mut kept = Vec::new();
-            let mut chunk = [0; 1024];
-            while let Ok(read) = stderr.read(&mut chunk) {
-                if read == 0 {
-                    break;
+        let kept = Arc::clone(&kept);
+        std::thread::Builder::new()
+            .name("lokyr-taildrop-errors".to_owned())
+            .spawn(move || {
+                let mut chunk = [0; 1024];
+                while let Ok(read) = stderr.read(&mut chunk) {
+                    if read == 0 {
+                        break;
+                    }
+                    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                    kept.extend_from_slice(&chunk[..read]);
+                    let past = kept.len().saturating_sub(MOST_ERRORS);
+                    kept.drain(..past);
                 }
-                kept.extend_from_slice(&chunk[..read]);
-                let past = kept.len().saturating_sub(MOST_ERRORS);
-                kept.drain(..past);
-            }
-            kept
-        })
+            })
     });
+    let reading = match errors.transpose() {
+        Ok(reading) => reading,
+        Err(error) => {
+            // Stopped before its input ends, which it would take for the
+            // file's end.
+            stop_group(child.id());
+            drop(child.stdin.take());
+            let _ = reap(&mut child, sending);
+            return Err(failed(&format!("{name}: {error}")));
+        }
+    };
     let mut input = child.stdin.take();
     let mut chunk = vec![0; CHUNK];
     let mut unread = None;
@@ -249,23 +295,17 @@ fn send_one(cli: &Path, target: &str, file: &Path, sending: &Sending) -> Result<
         }
     }
     drop(input.take());
-    // Reaped under the lock that a stop takes, so that no stop signals a
-    // group whose number another took since.
-    let status = loop {
-        let mut shared = sending.lock();
-        match child.try_wait() {
-            Ok(None) => {}
-            ended => {
-                shared.running = None;
-                break ended;
-            }
+    let status = reap(&mut child, sending);
+    if let Some(reading) = reading {
+        let ended = std::time::Instant::now();
+        while !reading.is_finished() && ended.elapsed() < ERRORS_WAIT {
+            std::thread::sleep(WAIT);
         }
-        drop(shared);
-        std::thread::sleep(WAIT);
-    };
-    let errors = errors
-        .and_then(|reading| reading.join().ok())
-        .unwrap_or_default();
+        if reading.is_finished() {
+            let _ = reading.join();
+        }
+    }
+    let errors = std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner));
     if sending.lock().stopping {
         return Err(End::Stopped);
     }
@@ -280,6 +320,26 @@ fn send_one(cli: &Path, target: &str, file: &Path, sending: &Sending) -> Result<
         }
         Ok(None) => Err(failed(&name)),
         Err(error) => Err(failed(&format!("{name}: {error}"))),
+    }
+}
+
+/// Waits for `child`'s end, reaped under the lock that a stop takes, so
+/// that no stop signals a group whose number another took since.
+fn reap(
+    child: &mut std::process::Child,
+    sending: &Sending,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+    loop {
+        let mut shared = sending.lock();
+        match child.try_wait() {
+            Ok(None) => {}
+            ended => {
+                shared.running = None;
+                break ended;
+            }
+        }
+        drop(shared);
+        std::thread::sleep(WAIT);
     }
 }
 

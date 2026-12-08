@@ -55,17 +55,26 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
-/// A command line at `root` of `body`, which `$0`'s folder holds.
+/// A command line at `root` of `body`, which `$0`'s folder holds, once
+/// the system runs it.
 #[cfg(unix)]
 fn command_line(root: &Path, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let place = root.join("tailscale");
     std::fs::write(
         &place,
-        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{body}\n"),
+        format!("#!/bin/sh\n[ \"$1\" = ready ] && exit 0\ncd \"$(dirname \"$0\")\"\n{body}\n"),
     )
     .unwrap();
     std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = Instant::now();
+    while let Err(error) = std::process::Command::new(&place).arg("ready").status() {
+        assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
     place
 }
 
@@ -244,5 +253,68 @@ fn a_file_that_fails_as_it_is_read_never_goes_cut_short() {
     };
     assert!(why.to_lowercase().contains("directory"), "{why}");
     assert!(!root.join("ended").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stop_right_after_a_file_s_end_starts_no_command_after_it() {
+    let root = folder("between");
+    let cli = command_line(
+        &root,
+        r#"echo "$*" >> calls; cat > "got-$(wc -l < calls | tr -d ' ')""#,
+    );
+    let files = root.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("first"), "first").unwrap();
+    std::fs::write(files.join("next"), "next").unwrap();
+    // Stopped as the first file's command ended, before the next starts.
+    let sending = Sending::default();
+    sending.lock().between = Some(Sending::stop);
+    let sending = start(
+        sending,
+        &cli,
+        "box",
+        &[files.join("first"), files.join("next")],
+    );
+    let sent = ended(&sending);
+    assert_eq!(sent.end, Some(End::Stopped));
+    assert_eq!(sent.bytes, 5);
+    assert_eq!(sending.lock().commands, 1);
+    assert_eq!(
+        std::fs::read_to_string(root.join("calls")).unwrap(),
+        "file cp --name=first - box:\n"
+    );
+    assert_eq!(std::fs::read(root.join("got-1")).unwrap(), b"first");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_send_ends_with_its_command_whatever_holds_its_errors_open() {
+    let root = folder("held");
+    // A process that the command leaves behind holds its error output
+    // open, as one that the app started meanwhile may: the send ends of
+    // the command's own end, of what it told.
+    let cli = command_line(
+        &root,
+        r#"cat > got; sleep 30 & echo $! >> lingering
+case "$*" in *bad*) echo "can't send: no such peer" >&2; exit 1;; esac"#,
+    );
+    let files = root.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("good"), "good").unwrap();
+    std::fs::write(files.join("bad"), "bad").unwrap();
+    let sent = ended(&send(&cli, "box", &[files.join("good")]));
+    assert_eq!(sent.end, Some(End::Sent));
+    let sent = ended(&send(&cli, "box", &[files.join("bad")]));
+    assert_eq!(
+        sent.end,
+        Some(End::Failed("can't send: no such peer".to_owned()))
+    );
+    let lingering = std::fs::read_to_string(root.join("lingering")).unwrap();
+    for pid in lingering.split_whitespace() {
+        let _ = std::process::Command::new("kill").arg(pid).status();
+    }
     let _ = std::fs::remove_dir_all(&root);
 }

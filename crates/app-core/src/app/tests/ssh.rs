@@ -941,6 +941,28 @@ fn tailnet_of_box(online: bool) -> lokyr_kernel::plugins::host::Tailnet {
     }
 }
 
+/// Tailscale's command line, a script of `body` in `folder`, which runs
+/// there, once the system runs it.
+fn tailscale_at(folder: &std::path::Path, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let cli = folder.join("tailscale");
+    std::fs::write(
+        &cli,
+        format!("#!/bin/sh\n[ \"$1\" = ready ] && exit 0\ncd \"$(dirname \"$0\")\"\n{body}\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = Instant::now();
+    while let Err(error) = std::process::Command::new(&cli).arg("ready").status() {
+        assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    cli
+}
+
 /// A pane whose ssh's host tells that it is `box`, of its folder, and,
 /// where `prompt`, an empty prompt of its shell's marks; the tailnet of
 /// `tailnet`, looked at; Tailscale's command line a script of `body` in the
@@ -952,7 +974,6 @@ fn tailnet_pane(
     tailnet: lokyr_kernel::plugins::host::Tailnet,
     body: &str,
 ) -> (Session, Fake, App, WindowId, Vec<PathBuf>) {
-    use std::os::unix::fs::PermissionsExt;
     let session = Session::new(test, true);
     let marks = if prompt {
         "\\033]133;A\\007box$ \\033]133;B\\007"
@@ -968,13 +989,7 @@ fn tailnet_pane(
         ),
     )
     .unwrap();
-    let cli = session.folder.join("tailscale");
-    std::fs::write(
-        &cli,
-        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{body}\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cli = tailscale_at(&session.folder, body);
     let files = session.folder.join("files");
     std::fs::create_dir_all(&files).unwrap();
     std::fs::write(files.join("a.txt"), "hello\n").unwrap();
@@ -1290,6 +1305,58 @@ fn a_send_tells_how_far_it_went_and_stops_or_fails_of_its_reason() {
 }
 
 #[test]
+fn the_last_window_s_close_that_quits_stops_a_send_under_way() {
+    // A command line that takes its input slowly and tells that it ended
+    // it, as it would take the end of its input for its file's.
+    let slow = r#"echo "$*" >> calls; sleep 30 & wait; cat > /dev/null; echo whole >> ended"#;
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-close", true, tailnet_of_box(true), slow);
+    app.config.app.quit_after_last_window_closed = true;
+    drop_files(
+        &mut fake,
+        &mut app,
+        window,
+        &files,
+        Point { x: 10.0, y: 10.0 },
+    );
+    choose(&mut fake, &mut app, window, "drop:taildrop");
+    run_until(&mut fake, &mut app, |_, _| {
+        session.folder.join("calls").exists()
+    });
+    let sending = app.taildrop.sends.last().unwrap().sending.clone();
+    let start = Instant::now();
+    while sending.sent().bytes == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            sending.sent()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    app.close(&mut fake, window);
+    assert!(fake.has_quit());
+    let start = Instant::now();
+    while sending.sent().end.is_none() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            sending.sent()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        sending.sent().end,
+        Some(lokyr_kernel::tailnet::taildrop::End::Stopped)
+    );
+    assert!(!session.folder.join("ended").exists());
+    assert_eq!(
+        std::fs::read_to_string(session.folder.join("calls")).unwrap(),
+        "file cp --name=a.txt - 100.64.0.2:\n"
+    );
+    std::fs::write(session.over(), "").unwrap();
+}
+
+#[test]
 fn a_drop_pastes_its_paths_where_taildrop_reaches_not() {
     // No host of the tailnet's: the paths pasted at once, no menu.
     let mut other = tailnet_of_box(true);
@@ -1422,18 +1489,11 @@ fn a_drop_waits_for_the_tailnet_s_first_look_a_second_at_most() {
 
 #[test]
 fn receive_here_types_nothing_where_no_ssh_reaches_the_host() {
-    use std::os::unix::fs::PermissionsExt;
     // A local program, of no ssh, that tells a host of the tailnet and an
     // empty prompt's marks, as any output may: the files go to the host
     // that its menu names, and Receive Here types nothing into it.
     let folder = real_directory("taildrop-no-ssh");
-    let cli = folder.join("tailscale");
-    std::fs::write(
-        &cli,
-        format!("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n{KEEPS}\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cli = tailscale_at(&folder, KEEPS);
     let file = folder.join("a.txt");
     std::fs::write(&file, "hello\n").unwrap();
     let (mut fake, mut app, window, _) = pasting(

@@ -1440,7 +1440,7 @@ impl<B: Backend> App<B> {
             eprintln!("lokyr: the output's program cannot start, and so no frames to measure");
             crate::BENCH_FAILED.store(true, Ordering::Relaxed);
             self.output_bench = None;
-            platform.quit();
+            self.leave(platform);
         }
     }
 
@@ -1511,7 +1511,7 @@ impl<B: Backend> App<B> {
             return;
         }
         self.end_latency_bench(platform);
-        platform.quit();
+        self.leave(platform);
     }
 
     /// Prints the latency's report, once; of keys that it typed and none
@@ -1555,7 +1555,7 @@ impl<B: Backend> App<B> {
             eprintln!(
                 "lokyr: no frame showed on the display in {seconds} s, and so no startup to measure"
             );
-            platform.quit();
+            self.leave(platform);
             return;
         }
         let shown = self.latency_bench.as_ref().is_none_or(|bench| {
@@ -1569,7 +1569,7 @@ impl<B: Backend> App<B> {
         if !shown {
             eprintln!("lokyr: no frame showed on the display in {seconds} s");
             self.end_latency_bench(platform);
-            platform.quit();
+            self.leave(platform);
         }
     }
 
@@ -1582,7 +1582,7 @@ impl<B: Backend> App<B> {
         if self.drawing.is_none() {
             eprintln!("lokyr: no frame shows without a GPU, and so no startup to measure");
             self.startup_bench = None;
-            platform.quit();
+            self.leave(platform);
             return;
         }
         let (asked, shown) = {
@@ -1603,7 +1603,7 @@ impl<B: Backend> App<B> {
         let Some(elapsed) = started.and_then(|started| shown.duration_since(started).ok()) else {
             eprintln!("lokyr: the process's start cannot be read, and so the startup");
             self.startup_bench = None;
-            platform.quit();
+            self.leave(platform);
             return;
         };
         println!(
@@ -1612,7 +1612,7 @@ impl<B: Backend> App<B> {
             elapsed.as_secs_f64() * 1000.0
         );
         self.startup_bench = None;
-        platform.quit();
+        self.leave(platform);
     }
 
     /// The app, with `plugin` of `manifest`, as a built-in one, after the
@@ -2776,7 +2776,7 @@ impl<B: Backend> App<B> {
             Err(error) => {
                 eprintln!("lokyr: {error}");
                 if self.windows.is_empty() && self.quits_without_windows() {
-                    platform.quit();
+                    self.leave(platform);
                 }
                 None
             }
@@ -3312,6 +3312,13 @@ impl<B: Backend> App<B> {
         }
         self.keep_windows(platform);
         self.end_latency_bench(platform);
+        self.leave(platform);
+    }
+
+    /// Quits the platform, every way that the app quits by: the plugins'
+    /// temporary files gone, and Taildrop's sends stopped, as a command
+    /// whose input ends would take that end as its file's.
+    fn leave(&mut self, platform: &mut dyn Platform) {
         self.plugins.empty_temporary();
         self.taildrop.stop_all();
         platform.quit();
@@ -3402,8 +3409,7 @@ impl<B: Backend> App<B> {
             // window closes; the windows kept, none now, forgotten.
             self.end_latency_bench(platform);
             self.keep_windows(platform);
-            self.plugins.empty_temporary();
-            platform.quit();
+            self.leave(platform);
         } else if self
             .windows
             .keys()
@@ -3609,7 +3615,7 @@ impl<B: Backend> App<B> {
             && let Some(&window) = ended.first()
         {
             self.end_output_bench(platform, window);
-            platform.quit();
+            self.leave(platform);
             return;
         }
         for (window, pane) in closing {
