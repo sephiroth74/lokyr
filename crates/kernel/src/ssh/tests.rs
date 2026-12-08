@@ -1497,7 +1497,7 @@ fn the_integration_s_number_goes_with_what_an_install_puts_on_a_host() {
     .map(|text| digest(without_comments(&text).as_bytes()));
     assert_eq!(
         (INTEGRATION, digests),
-        (3, DIGESTS),
+        (4, DIGESTS),
         "what an install puts on a host changed: raise INTEGRATION, and write its digests in \
          this test"
     );

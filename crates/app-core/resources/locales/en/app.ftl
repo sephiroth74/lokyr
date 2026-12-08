@@ -457,6 +457,7 @@ ssh-install-files-failed = Lokyr's shell integration of zsh and bash is not inst
 ssh-install-files-unnamed = Lokyr's shell integration of zsh and bash is not installed: the name of its folder on the host has a line break.
 ssh-install-shell-added = { $shell } loads Lokyr's shell integration: a line that loads it was added to { $file }.
 ssh-install-shell-already = { $shell } loads Lokyr's shell integration: { $file } has its line already.
+ssh-install-shell-updated = { $shell } loads Lokyr's shell integration: the line that loads it in { $file } was updated.
 ssh-install-fish-added = fish loads Lokyr's shell integration from its own file, { $file }.
 ssh-install-shell-unwritable = { $file } can't be written, so { $shell } doesn't load Lokyr's shell integration from it. Make it writable, then install again.
 ssh-install-shell-unnamed = A startup file of { $shell } has a line break in its name, so { $shell } doesn't load Lokyr's shell integration from it.

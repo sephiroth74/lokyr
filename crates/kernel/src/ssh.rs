@@ -48,7 +48,7 @@ pub const HOSTS_FILE: &str = "ssh-hosts";
 /// The number of what an install puts on a host, which a host's line
 /// keeps: raised as the entry or the shells' integration changes, so that
 /// a host of a lower number is one to update.
-pub const INTEGRATION: u32 = 3;
+pub const INTEGRATION: u32 = 4;
 
 /// The number of an install of the entry alone, which a host whose shells'
 /// integration did not go in whole is kept at, so that the next install
@@ -247,6 +247,9 @@ pub enum Sourcing {
     Added,
     /// The file held that line already, of an earlier install.
     Already,
+    /// The file held an earlier install's line of another form, which the
+    /// line took the place of.
+    Updated,
     /// The file could not be read or written.
     Unwritable,
 }
@@ -355,6 +358,7 @@ impl Ended {
                         }
                         "added" => Sourcing::Added,
                         "already" => Sourcing::Already,
+                        "updated" => Sourcing::Updated,
                         _ => Sourcing::Unwritable,
                     };
                     if shells.startups.len() < MOST_STARTUPS {

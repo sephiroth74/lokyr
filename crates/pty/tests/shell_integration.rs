@@ -763,7 +763,7 @@ fn host_line(file: &str) -> String {
     } else {
         ""
     };
-    format!("{guard}[ -r {named} ] && . {named} # lokyr-shell-integration\n")
+    format!("if {guard}[ -r {named} ]; then . {named}; fi # lokyr-shell-integration\n")
 }
 
 /// A home of the test's as a host's that an install took, of `rc`, the

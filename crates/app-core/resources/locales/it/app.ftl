@@ -385,6 +385,7 @@ ssh-install-files-failed = L'integrazione di Lokyr con zsh e bash non è install
 ssh-install-files-unnamed = L'integrazione di Lokyr con zsh e bash non è installata: il nome della sua cartella sull'host contiene un a capo.
 ssh-install-shell-added = { $shell } carica l'integrazione di Lokyr con la shell: in { $file } è stata aggiunta una riga che la carica.
 ssh-install-shell-already = { $shell } carica l'integrazione di Lokyr con la shell: { $file } ha già la sua riga.
+ssh-install-shell-updated = { $shell } carica l'integrazione di Lokyr con la shell: in { $file } è stata aggiornata la riga che la carica.
 ssh-install-fish-added = fish carica l'integrazione di Lokyr con la shell dal suo file, { $file }.
 ssh-install-shell-unwritable = Non si può scrivere in { $file }, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell. Rendilo scrivibile, poi installa di nuovo.
 ssh-install-shell-unnamed = Un file di avvio di { $shell } ha un a capo nel nome, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell.

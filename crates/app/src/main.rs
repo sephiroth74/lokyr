@@ -515,6 +515,7 @@ fn tell_shells(texts: &Texts, shells: &lokyr_kernel::ssh::Shells) {
             }
             Sourcing::Added => "ssh-install-shell-added",
             Sourcing::Already => "ssh-install-shell-already",
+            Sourcing::Updated => "ssh-install-shell-updated",
             Sourcing::Unwritable => "ssh-install-shell-unwritable",
         };
         let line = texts.text_with(id, &[("shell", shell), ("file", Arg::Text(&file))]);
