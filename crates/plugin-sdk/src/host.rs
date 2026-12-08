@@ -1179,6 +1179,12 @@ pub struct ShellCommand {
     pub remote: bool,
 }
 
+/// The message of a request of input or a clear of `pane`, which is
+/// read-only, as both hosts tell it.
+pub fn read_only_pane(pane: PaneId) -> String {
+    format!("the pane {} is read-only", pane.0)
+}
+
 /// The message of a request of a command that `pane` keeps not, by its id
 /// `command`, as both hosts tell it.
 pub fn no_command(pane: PaneId, command: u64) -> String {

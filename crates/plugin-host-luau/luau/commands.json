@@ -708,7 +708,7 @@
     "params": [],
     "plugin": "lokyr/core-actions",
     "title": "Clear",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [

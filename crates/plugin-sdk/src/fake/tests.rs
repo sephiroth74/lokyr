@@ -473,6 +473,70 @@ fn the_writes_apply_before_the_app_s_requests() {
 }
 
 #[test]
+fn a_read_only_pane_takes_no_input_nor_a_clear_as_the_app_has_it() {
+    use crate::host::{MouseDoes, MouseInput};
+    let mut host = FakeHost::new("acme/probe");
+    host.pane(PaneId(1)).edited_line = Some(String::new());
+    host.focus(Some(PaneId(1)));
+    host.set_tab_marks(
+        TabId(1),
+        TabMarks {
+            read_only: vec![PaneId(1)],
+            ..TabMarks::default()
+        },
+    );
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&log);
+    let mut probe = Probe::new(move |cx, _| {
+        let pane = PaneId(1);
+        let code = |done: Result<(), Error>| done.err().map(|error| (error.code, error.message));
+        let mut seen = seen.borrow_mut();
+        seen.push(code(cx.send_text(pane, "x")));
+        seen.push(code(cx.paste(pane, "x")));
+        seen.push(code(cx.paste_broadcast(pane, "x")));
+        seen.push(code(cx.send_text_broadcast(pane, "x")));
+        seen.push(code(cx.send_key(pane, "x")));
+        seen.push(code(cx.run_line(pane, "ls")));
+        seen.push(code(cx.send_mouse(
+            pane,
+            MouseInput {
+                action: MouseDoes::Press,
+                button: None,
+                column: 1,
+                row: 1,
+                shift: false,
+                control: false,
+                alt: false,
+                steps: None,
+            },
+        )));
+        seen.push(code(cx.clear(pane)));
+        seen.push(code(cx.clear_scrollback(pane)));
+        // A key pressed, which may run a command as Command-C's copy,
+        // and a selection, it takes.
+        seen.push(code(cx.press_key(pane, "cmd+c")));
+        seen.push(code(cx.select_all(pane)));
+        Ok(())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let refused = Some((Code::Failed, "the pane 1 is read-only".to_owned()));
+    let mut wanted = vec![refused; 9];
+    wanted.extend([None, None]);
+    assert_eq!(*log.borrow(), wanted);
+    // The selection a write, before the app's requests, as the app has it.
+    assert_eq!(
+        host.take_done(),
+        [
+            Request::SelectAll(PaneId(1)),
+            Request::PressKey {
+                pane: PaneId(1),
+                keys: "cmd+c".to_owned(),
+            },
+        ]
+    );
+}
+
+#[test]
 fn a_read_of_rows_gives_every_row_held_from_the_first_a_blank_one_empty() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));

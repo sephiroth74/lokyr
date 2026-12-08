@@ -81,8 +81,8 @@ fn the_commands_register_without_keys() {
         ]
     );
     // Copying takes a selection; the text's size runs in any context;
-    // pasting and sending text take a pane that has the keyboard and is
-    // not read-only, and the others a pane that has the keyboard.
+    // pasting, sending text and clearing take a pane that has the keyboard
+    // and is not read-only, and the others a pane that has the keyboard.
     let whens: Vec<(&str, Option<&str>)> = host
         .commands()
         .iter()
@@ -92,7 +92,7 @@ fn the_commands_register_without_keys() {
         let wanted = match name {
             "pane.copy" => Some("selection || blocks.selected"),
             FONT_BIGGER | FONT_SMALLER | FONT_RESET => None,
-            PASTE | SEND_TEXT => Some("pane.focused && !pane.read-only"),
+            PASTE | SEND_TEXT | CLEAR => Some("pane.focused && !pane.read-only"),
             _ => Some("pane.focused"),
         };
         assert_eq!(when, wanted, "{name}");

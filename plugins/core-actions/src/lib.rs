@@ -35,8 +35,9 @@ const COPY_BLOCK: &str = "blocks.copy-block";
 /// actions take.
 const PANE: &str = "pane.focused";
 
-/// The context of a window whose pane has the keyboard and takes input,
-/// not read-only, which a paste and a text sent take.
+/// The context of a window whose pane has the keyboard and is not
+/// read-only, which a paste, a text sent and a clear take: a read-only
+/// pane takes no input and keeps its output.
 const WRITABLE: &str = "pane.focused && !pane.read-only";
 
 /// Pastes the clipboard's text into the focused pane.
@@ -160,12 +161,13 @@ impl Plugin for CoreActions {
                 capabilities: capabilities.to_vec(),
                 params: Vec::new(),
                 // Copying takes a selection, or a block that Blocks
-                // selected, a paste a pane that takes input, and the rest
-                // but the text's size a pane that has the keyboard, which a
-                // window that shows the settings tab has not.
+                // selected, a paste and a clear a pane that is not
+                // read-only, and the rest but the text's size a pane that
+                // has the keyboard, which a window that shows the settings
+                // tab has not.
                 when: match name {
                     COPY => Some(COPY_WHEN.to_owned()),
-                    PASTE => Some(WRITABLE.to_owned()),
+                    PASTE | CLEAR => Some(WRITABLE.to_owned()),
                     FONT_BIGGER | FONT_SMALLER | FONT_RESET => None,
                     _ => Some(PANE.to_owned()),
                 },

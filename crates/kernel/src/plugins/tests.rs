@@ -2040,6 +2040,7 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
     let manifest = Manifest::parse(concat!(
         "[plugin]\nname = \"acme/typist\"\nversion = \"1.0.0\"\nkind = \"luau\"\n",
         "api = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\npty-write = true\n",
+        "pane-view = true\n",
     ))
     .unwrap();
     plugins
@@ -2074,6 +2075,9 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
                             steps: None,
                         },
                     )));
+                    // Nor is its output cleared.
+                    seen.push(code(cx.clear(pane)));
+                    seen.push(code(cx.clear_scrollback(pane)));
                     Ok(())
                 },
             ),
@@ -2083,7 +2087,7 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
     plugins
         .run("typist.type", Args::new(), &mut app.context())
         .unwrap();
-    assert_eq!(*log.borrow(), [Some(Code::Failed); 7]);
+    assert_eq!(*log.borrow(), [Some(Code::Failed); 9]);
     assert_eq!(*marks.borrow(), [vec![host::PaneId::from(pane)]]);
     // Nothing of it went to the app.
     assert!(plugins.take_requests().is_empty());

@@ -260,7 +260,7 @@ The ring's color is the theme's [`broadcast.ring`](themes/authoring.md), red by 
 
 Right-click a pane and choose Read-Only, or choose Shell › Pane › Read-Only, and its program takes none of your input, such as a log that you follow, or a server's console that a stray key would stop. A card's More menu has it too. · not released yet
 
-- **What it refuses**: your keys, the text of an input method, what you paste or drop, a broadcast, the clicks and scrolls that its program would take, and the text, keys and clicks that plugins, Shortcuts and AppleScript send it. A key or a paste rings the bell instead, once a second at most.
+- **What it refuses**: your keys, the text of an input method, what you paste or drop, a broadcast, the clicks and scrolls that its program would take, and the text, keys and clicks that plugins, Shortcuts and AppleScript send it. It keeps its output too: Clear, ⌘K, is dimmed, and a plugin can't clear it. A key, a paste or ⌘K rings the bell instead, once a second at most; a modifier pressed alone, such as ⌘ on its way to ⌘T, doesn't.
 - **What still works**: its program's output, and selecting, copying and finding its text. A click selects, even where its program takes the mouse, and a program that asks when the pane has the keyboard isn't told.
 - **Where it shows**: a lock at the pane's top right corner, and on its tab, or beside the title of a window of one tab. VoiceOver calls it a read-only terminal.
 - **It stays** as your windows open again when Lokyr starts, and in a [layout](layouts.md) that you save, as its `read-only` key.

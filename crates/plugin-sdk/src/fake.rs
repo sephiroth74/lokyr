@@ -1167,6 +1167,8 @@ impl FakeHost {
     /// Gives `tab` the `marks` that a read of the tabs tells, as the host
     /// finds them, which `tab-changed` tells as they change.
     pub fn set_tab_marks(&mut self, tab: TabId, marks: TabMarks) -> &mut Self {
+        // The tabs of the panes held so far, whose marks these are.
+        self.settle();
         let before = self.look(tab);
         if let Some(found) = self.tabs.get_mut(&tab) {
             found.marks = marks;
@@ -4741,6 +4743,23 @@ impl Calling<'_> {
         self.host.held(pane).map(|_| ())
     }
 
+    /// That `pane` is known, as [`Self::known_pane`] has it, and takes
+    /// input and may be cleared: `failed` of a pane that its tab's marks
+    /// tell read-only.
+    fn writable_pane(&self, pane: PaneId) -> Result<(), Error> {
+        self.known_pane(pane)?;
+        if !self.opens_pane(pane)
+            && self
+                .host
+                .tabs
+                .values()
+                .any(|tab| tab.marks.read_only.contains(&pane))
+        {
+            return Err(Error::new(Code::Failed, host::read_only_pane(pane)));
+        }
+        Ok(())
+    }
+
     /// That `pane` is no popup, held or that the call's writes so far
     /// open, as a popup stays over its tab; `failed` otherwise.
     fn not_popup(&self, pane: PaneId) -> Result<(), Error> {
@@ -5404,27 +5423,40 @@ impl Calling<'_> {
             | Request::Deselect(pane)
             | Request::ShowCursor { pane, .. }
             | Request::SelectAll(pane)
-            | Request::ClearScrollback(pane)
-            | Request::Clear(pane)
-            | Request::Paste { pane, .. }
-            | Request::PasteBroadcast { pane, .. }
-            | Request::SendTextBroadcast { pane, .. }
             | Request::SetPaneBroadcast { pane, .. }
-            | Request::SendText { pane, .. }
             | Request::Scroll { pane, .. }
             | Request::FocusPane(pane)
             | Request::ClosePane { pane, .. } => {
                 self.known_pane(*pane)?;
                 Response::Done
             }
+            // A read-only pane takes no input and keeps its output.
+            Request::ClearScrollback(pane)
+            | Request::Clear(pane)
+            | Request::Paste { pane, .. }
+            | Request::PasteBroadcast { pane, .. }
+            | Request::SendTextBroadcast { pane, .. }
+            | Request::SendText { pane, .. } => {
+                self.writable_pane(*pane)?;
+                Response::Done
+            }
             Request::SendMouse { pane, input } => {
+                self.writable_pane(*pane)?;
                 let (columns, rows) = self.host.held(*pane)?.grid;
                 input
                     .check(columns, rows)
                     .map_err(|message| Error::new(Code::Failed, message))?;
                 Response::Done
             }
-            Request::SendKey { pane, keys } | Request::PressKey { pane, keys } => {
+            Request::SendKey { pane, keys } => {
+                crate::keys::typed_key(keys)
+                    .map_err(|message| Error::new(Code::WrongKind, message))?;
+                self.writable_pane(*pane)?;
+                Response::Done
+            }
+            // A key pressed may run a command, as Command-C's copy, which a
+            // read-only pane takes.
+            Request::PressKey { pane, keys } => {
                 crate::keys::typed_key(keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
                 self.known_pane(*pane)?;
@@ -5456,6 +5488,7 @@ impl Calling<'_> {
                 Response::Done
             }
             Request::RunLine { pane, line } => {
+                self.writable_pane(*pane)?;
                 let edited = self.host.held(*pane)?.edited_line.as_deref();
                 host::check_run_line(*pane, edited, line)
                     .map_err(|why| Error::new(Code::Unavailable, why))?;

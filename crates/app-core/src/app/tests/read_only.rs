@@ -1,8 +1,9 @@
 //! A read-only pane: Read-Only of its context menu and of Shell › Pane,
-//! ticked while it is; the keys, a paste and the input method's text that
-//! it refuses, of a bell once a second at most, but of a modifier alone,
-//! which its program would not have taken; the mouse that selects in
-//! it, its program taking none; and what accessibility calls it.
+//! ticked while it is; the keys, a paste, a clear and the input method's
+//! text that it refuses, of a bell once a second at most, but of a
+//! modifier alone, which its program would not have taken; the mouse that
+//! selects in it, its program taking none; and what accessibility calls
+//! it.
 
 use std::time::{Duration, Instant};
 
@@ -63,13 +64,18 @@ fn a_read_only_pane_takes_no_key_paste_nor_composition_and_rings_once_a_second()
     assert!(menu.ticked.is_empty(), "{:?}", menu.ticked);
     fake.send(&mut app, window, WindowEvent::ContextCommand(read_only));
     assert!(app.workspace.pane(pane).unwrap().read_only());
-    // Ticked since, in the context menu and the Shell menu; Paste dimmed.
+    // Ticked since, in the context menu and the Shell menu; Paste and
+    // Clear dimmed, as the pane keeps its output.
     let menu = context(&mut fake, &mut app, window);
     let ticked = item(&menu, "Read-Only");
     assert!(menu.ticked.contains(&ticked), "{:?}", menu.ticked);
+    for title in ["Paste", "Clear"] {
+        assert!(menu.dimmed.contains(&item(&menu, title)), "{title}");
+    }
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(fake.command_checked(&shell_item(&fake)));
     assert!(!fake.command_enabled("pane.paste"));
+    assert!(!fake.command_enabled("pane.clear"));
     // A key rings the bell, which flashes the window that has the focus.
     let flashed = |app: &App| app.windows[&window].flash_until.is_some();
     let quiet = |app: &mut App| {
@@ -106,10 +112,19 @@ fn a_read_only_pane_takes_no_key_paste_nor_composition_and_rings_once_a_second()
     }
     assert!(!flashed(&app));
     assert!(app.refused_at.is_none());
-    // ⌘V does, which pastes nothing.
+    // ⌘V does, which pastes nothing, and ⌘K, which clears nothing.
     fake.set_clipboard_text("pasted");
     fake.send(&mut app, window, command_key(KeyCode::KeyV, "v"));
     assert!(flashed(&app));
+    quiet(&mut app);
+    app.refused_at = None;
+    fake.send(&mut app, window, command_key(KeyCode::KeyK, "k"));
+    assert!(flashed(&app));
+    assert!(
+        screen(&app, window)
+            .iter()
+            .any(|line| line.contains("ready"))
+    );
     // Within a second of it, a paste and another key ring none, whatever
     // the bell's own pause.
     quiet(&mut app);
@@ -141,6 +156,7 @@ fn a_read_only_pane_takes_no_key_paste_nor_composition_and_rings_once_a_second()
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(!fake.command_checked(&id));
     assert!(fake.command_enabled("pane.paste"));
+    assert!(fake.command_enabled("pane.clear"));
     fake.send(&mut app, window, typed(KeyCode::KeyZ, "z", false));
     run_until(&mut fake, &mut app, |_, app| !read(app, window).is_empty());
     // Of the column after `ready`, of raw mode's line feed.

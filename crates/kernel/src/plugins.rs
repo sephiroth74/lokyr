@@ -6537,18 +6537,16 @@ impl Host<'_, '_> {
         self.pane(pane).map(|_| ())
     }
 
-    /// Whether the pane `pane` takes input, as [`Host::known_pane`] has it
-    /// there: `failed` of a read-only pane, whose program takes none.
+    /// Whether the pane `pane` takes input and may be cleared, as
+    /// [`Host::known_pane`] has it there: `failed` of a read-only pane,
+    /// whose program takes none and which keeps its output.
     fn writable_pane(&self, pane: host::PaneId) -> Result<(), Error> {
         self.known_pane(pane)?;
         if self.opens_pane(pane) {
             return Ok(());
         }
         if self.pane(pane)?.read_only() {
-            return Err(Error::new(
-                Code::Failed,
-                format!("the pane {} is read-only", pane.0),
-            ));
+            return Err(Error::new(Code::Failed, host::read_only_pane(pane)));
         }
         Ok(())
     }
@@ -7315,13 +7313,14 @@ impl Host<'_, '_> {
             | Asked::Deselect(pane)
             | Asked::ShowCursor { pane, .. }
             | Asked::SelectAll(pane)
-            | Asked::ClearScrollback(pane)
-            | Asked::Clear(pane)
             | Asked::SetPaneBroadcast { pane, .. }
             | Asked::Scroll { pane, .. } => {
                 self.known_pane(*pane)?;
             }
-            Asked::Paste { pane, .. }
+            // A read-only pane takes no input and keeps its output.
+            Asked::ClearScrollback(pane)
+            | Asked::Clear(pane)
+            | Asked::Paste { pane, .. }
             | Asked::PasteBroadcast { pane, .. }
             | Asked::SendTextBroadcast { pane, .. }
             | Asked::SendText { pane, .. } => {
