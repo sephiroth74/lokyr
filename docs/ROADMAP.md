@@ -15,7 +15,7 @@ Each phase is broken into tasks of one day or less. A phase's breakdown is writt
 | F4 Plugin ecosystem | Before 1.0.0: Luau host, Luau API, Sleip, registry v0, `snap` and `awake` published | Publishing and installing work end to end; `snap` and `awake` in the registry; then 1.0.0 |
 | F3b Settings and themes | After 1.0.0: a settings window, of the `plugin-manager`'s page and the config's; themes made, duplicated and imported in the app | The settings window edits the config and the keys' bindings; a theme made and imported in the app |
 | F5a The programs' status, the prompt, the tabs and blocks | As 1.3 and 1.4: the programs' and the agents' status of OSC 7501, a click at the prompt, the tabs' management and groups, hints; Warp-style blocks, smooth scrolling | Every agent that tells its state shown exactly; blocks verified in zsh, bash and fish; smooth scrolling of no frame at rest |
-| F5b Sessions and iTerm2 power features | As 1.5 to 1.9: the scrollback restored, named sessions and layouts, broadcast, floating panes; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; remote hosts over ssh and Tailscale, profiles and the context menu's items; tmux -CC | A session restored and switched; a remote shell's blocks, folder and links over ssh; tmux -CC workflows on par with iTerm2 |
+| F5b Sessions and iTerm2 power features | As 1.5 to 1.9: the scrollback restored, named sessions and layouts, broadcast, floating panes; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; remote hosts over ssh and Tailscale and the context menu's items; tmux -CC and profiles | A session restored and switched; a remote shell's blocks, folder and links over ssh; tmux -CC workflows on par with iTerm2 |
 | F5c Graphics and feel | As 1.10: all of kitty's graphics and sixel, the cursor's trail, kitty's drag and drop | `kitten icat`, `imgcat` and `chafa` work, inside tmux too |
 | F6 Plugin API 1.0 and hardening | Hardening, docs, stable plugin API 1.0 | The plugin API 1.0's criteria (see [Versions](#versions)) |
 | F7 After 1.0 | Linux, registry v1, Windows, mux daemon, lz4, custom shaders, an AI assistant | — |
@@ -227,10 +227,8 @@ Planned for 1.4, then put off, it comes in 1.8 with the remote hosts: `ssh` in y
 - **The ssh integration**, as above: Lokyr's terminfo and the shell integration of zsh, bash and fish on the hosts where you install them, so that a remote shell has its blocks, marks, jumps and folder, and a remote pane's title tells its host.
 - **Tailscale**: the tailnet's hosts in a Connect to Host… list of the command palette, a new tab of `ssh` to one; a file dropped on a tailnet host's pane sent by Taildrop. Lokyr runs Tailscale's command line on ask alone, never at rest.
 - **A remote `file:line`**: a `path:line` link that a remote pane prints opens in the editor on the host, where the editor can.
-- **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.
 - **The context menu**: a read-only pane, annotations and snippets ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)), the broadcast's items having come in 1.5; a trigger is written in the settings window since 1.7, rather than made of the selection.
 - **A password typed**: a lock shown at the cursor while the input is protected, as a password is typed at a prompt.
-- **Encodings**: the encodings other than UTF-8, per profile, as a conversion in the session ([VT-CORE](VT-CORE.md#session-session)).
 - **Animations**: a floating pane, a popup and a split pane animate as they open and close, and a pane as it zooms; a tab dragged out of its bar grows into its card and shrinks back. On by default, turned off by a setting or by the system's Reduce Motion, and nothing runs at rest.
 - **Held keys**: a setting that makes a held letter repeat, in place of the system's accents.
 
@@ -238,8 +236,12 @@ Planned for 1.4, then put off, it comes in 1.8 with the remote hosts: `ssh` in y
 
 Planned for 1.8, then put off, of no version yet: a `localhost` link that a server on a remote host prints, opened on the Mac through a forward of the pane's ssh connection whatever the server listens on, or rewritten to the host's name, `[links] remote`. Until it comes, such a link opens as printed, on the Mac.
 
-**1.9, tmux**:
+**1.9, tmux and profiles**:
 - **tmux -CC**: tmux windows and panes become native tabs and splits, of tmux 3.2 or later, local or over ssh. Lokyr's actions on tabs and splits act on tmux, and tmux's own show in Lokyr; detached as the window closes or Lokyr quits, and a local session attached again at the next start.
+- **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.
+- **Encodings**: the encodings other than UTF-8, per profile, as a conversion in the session ([VT-CORE](VT-CORE.md#session-session)).
+
+Profiles and encodings were planned for 1.8, and moved to 1.9.
 
 ### F5c — Graphics and feel
 
@@ -296,8 +298,8 @@ Releases are `X.Y.Z`, nightly and beta builds `X.Y.Z-YYYYMMDD`, release candidat
 | 1.5 | The scrollback restored, named sessions and layouts, broadcast input, floating panes and popups (F5b's first block) |
 | 1.6 | Shortcuts and AppleScript, the search's filter and a search of every tab, releases made by the CI (F5b's second block) |
 | 1.7 | Triggers, and the panes as cards (F5b's third block) |
-| 1.8 | Remote hosts over ssh and Tailscale, a remote pane's `file:line` in the host's editor, profiles and encodings, the context menu's items, the panes' animations (F5b's fourth block) |
-| 1.9 | tmux -CC (F5b's fifth block) |
+| 1.8 | Remote hosts over ssh and Tailscale, a remote pane's `file:line` in the host's editor, the context menu's items, the panes' animations (F5b's fourth block) |
+| 1.9 | tmux -CC, profiles and encodings (F5b's fifth block) |
 | 1.10 | All of kitty's graphics and sixel, the cursor's trail, drag and drop (F5c) |
 | 1.x | The plugin API 1.0 (F6): stable plugin API in both front ends, complete docs, no open critical bug for three months; a major only for a change that breaks what people rely on |
 | later | Linux (F7), registry v1 |
