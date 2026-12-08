@@ -1451,6 +1451,14 @@ impl Pane {
             .map_or_default(Session::foreground_names)
     }
 
+    /// The number of the terminal's device, as
+    /// [`lokyr_session::Session::terminal_device`] gives it: none before
+    /// the program runs, nor once it ended.
+    pub fn terminal_device(&self) -> Option<u64> {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session.terminal_device()
+    }
+
     /// The executable of the program in the terminal's foreground, by its
     /// path, as [`lokyr_session::Session::foreground_executable`] gives
     /// it: none before the program runs, nor once it ended.

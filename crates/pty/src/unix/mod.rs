@@ -216,6 +216,16 @@ impl Pty {
         &self.tty
     }
 
+    /// The number of the terminal's device, as `stat` tells its `st_rdev`:
+    /// what a program that the terminal runs finds of its own terminal,
+    /// as of a `stat` of its error output. None where it does not read.
+    pub fn terminal_device(&self) -> Option<u64> {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(&self.tty)
+            .ok()
+            .map(|metadata| metadata.rdev())
+    }
+
     /// The process id of the program.
     pub fn process_id(&self) -> u32 {
         self.pid

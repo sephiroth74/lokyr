@@ -499,9 +499,15 @@ ssh-remove-fish-failed = { $file } can't be removed, so fish still loads Lokyr's
 ssh-remove-fish-unnamed = fish's config folder on the host has a line break in its name, so its file of Lokyr's shell integration stays.
 ssh-remove-next = The next sessions to this host get TERM=xterm-256color. In a session that is open, run:
 ssh-remove-shells-open = A session that is open keeps the shell integration until its shell starts again:
-# The line that the shells' ssh tells before a session to a host that lacks
-# the entry, once a host.
-ssh-term-fallback = lokyr: { $host } lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color. To install it, choose { menu-shell } › { command-pane-install-host-integration } while the session is open. This is told once for each host.
+# The notice of a host that lacks the entry, as its first session starts,
+# headed by the host, and its buttons.
+ssh-lacking = This host lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color.
+ssh-lacking-install = Install on Host
+ssh-lacking-ignore = Ignore This Host
+# The notice of Install on Host once the session has ended.
+ssh-lacking-gone = The session to { $host } has ended. To install Lokyr's integration there, choose { menu-shell } › { command-pane-install-host-integration } in a session to it.
+# The notice of Ignore This Host, once the config names the host.
+ssh-lacking-ignored = Sessions to { $host } keep TERM=xterm-256color, and no notice tells about it again. The ssh-hosts-ignored setting names it.
 
 # The menu of files dropped on a pane whose shell runs on a tailnet host.
 drop-paste-paths = Paste Paths

@@ -1,7 +1,7 @@
 //! The notice of what went wrong, of a plugin's, or of Lokyr's own, as a
 //! card that comes down at the panes' top right, over them, not as wide as
 //! the window: an icon of its kind, its heading, its text in two lines at
-//! most, the button of its action where Lokyr's own has one, and two
+//! most, the buttons of its actions where Lokyr's own has some, and two
 //! buttons, one that copies its whole text and one that closes it. A
 //! plugin's card is headed by the plugin's name, whole, and the title that
 //! the plugin gave its notice shows under it, so that no plugin's title
@@ -114,7 +114,7 @@ pub(super) fn shows_for(notice: &Notice) -> Option<Duration> {
         // One of an action shows as long as a warning, so that the pointer
         // has the time to reach it.
         Notice::Own(own) if own.stays => None,
-        Notice::Own(own) if own.action.is_some() => Some(SHOWS),
+        Notice::Own(own) if !own.actions.is_empty() => Some(SHOWS),
         Notice::Own(own) => Some(of_level(own.notice.level)),
     }
 }
@@ -176,14 +176,14 @@ pub struct NoticeLook<'a> {
     /// The tooltips of its buttons, the one that copies and the one that
     /// closes.
     pub buttons: (&'a str, &'a str),
-    /// The id of its action and the title of its button, under its text,
-    /// if it has one.
-    pub action: Option<(&'a str, &'a str)>,
+    /// The id of each of its actions and the title of its button, in a
+    /// row under its text.
+    pub actions: &'a [(&'a str, &'a str)],
 }
 
 /// The key of a notice's action's button, before its action's id: a click
-/// acts only while that action is the shown notice's, so that a click on a
-/// button that the notice changed under it does nothing.
+/// acts only while that action is one of the shown notice's, so that a
+/// click on a button that the notice changed under it does nothing.
 const ACTION: &str = "action:";
 
 /// `heading`, a card's first text, in the lines that the card's room
@@ -271,17 +271,21 @@ pub fn notice_card(shown: &NoticeLook<'_>, entering: bool) -> Node {
             ..Style::default()
         }));
     }
-    if let Some((id, title)) = shown.action {
-        let key = format!("{ACTION}{id}");
-        texts.push(
-            Node::container(vec![Node::button(title).key(key.as_str())]).layout(Layout {
-                padding: Edges {
-                    top: GAP - 2.0,
-                    ..Edges::default()
-                },
-                ..Layout::default()
-            }),
-        );
+    if !shown.actions.is_empty() {
+        let buttons = shown
+            .actions
+            .iter()
+            .map(|&(id, title)| Node::button(title).key(format!("{ACTION}{id}").as_str()))
+            .collect();
+        texts.push(Node::container(buttons).layout(Layout {
+            direction: Direction::Row,
+            gap: GAP,
+            padding: Edges {
+                top: GAP - 2.0,
+                ..Edges::default()
+            },
+            ..Layout::default()
+        }));
     }
     let button = |icon: &str, key: &str, tooltip: &str| {
         Node::icon_button(icon)
@@ -384,6 +388,14 @@ impl<B: Backend> App<B> {
             self.texts.text("notice-copy"),
             self.texts.text("notice-close"),
         );
+        let actions: Vec<(&str, &str)> = match &shown {
+            Notice::Own(own) => own
+                .actions
+                .iter()
+                .map(|action| (action.id.as_str(), action.title.as_str()))
+                .collect(),
+            Notice::Diagnostic(_) | Notice::Plugin { .. } => Vec::new(),
+        };
         Some(notice_card(
             &NoticeLook {
                 heading: &heading,
@@ -392,13 +404,7 @@ impl<B: Backend> App<B> {
                 look: look_of(&shown),
                 named: &named,
                 buttons: (&copy, &close),
-                action: match &shown {
-                    Notice::Own(own) => own
-                        .action
-                        .as_ref()
-                        .map(|action| (action.id.as_str(), action.title.as_str())),
-                    Notice::Diagnostic(_) | Notice::Plugin { .. } => None,
-                },
+                actions: &actions,
             },
             self.notice.entering,
         ))
@@ -608,23 +614,29 @@ impl<B: Backend> App<B> {
         self.request_frames(platform);
     }
 
+    /// The action `id` of Lokyr's own notice, of the button that a click
+    /// found on the shown card: a Taildrop send's, or a host's that lacks
+    /// the terminal's entry.
+    pub(super) fn notice_action(&mut self, platform: &mut dyn Platform, id: &str) {
+        if !self.taildrop_action(platform, id) {
+            self.lacking_action(platform, id);
+        }
+    }
+
     /// An event of the card's nodes: its close closes it, its copy puts the
-    /// notice's whole text on the clipboard, of its title, its action's
-    /// button does Lokyr's own notice's action while that action is the
-    /// one that the card showed as it was clicked, and the pointer that rests
+    /// notice's whole text on the clipboard, of its title, an action's
+    /// button does that action of Lokyr's own notice while it is one that
+    /// the card showed as it was clicked, and the pointer that rests
     /// on it holds a failure's going, which starts again as it leaves.
     pub(super) fn notice_event(&mut self, platform: &mut dyn Platform, event: &UiEvent) {
         match (&event.kind, event.key.0.as_str()) {
             (UiEventKind::Click, key) if key.starts_with(ACTION) => {
                 let clicked = &key[ACTION.len()..];
                 if let Some(Notice::Own(own)) = self.diagnostics.shown()
-                    && own
-                        .action
-                        .as_ref()
-                        .is_some_and(|action| action.id == clicked)
+                    && own.actions.iter().any(|action| action.id == clicked)
                 {
-                    let own = own.clone();
-                    self.notice_action(platform, &own);
+                    let clicked = clicked.to_owned();
+                    self.notice_action(platform, &clicked);
                 }
             }
             (UiEventKind::Click, "close") => {

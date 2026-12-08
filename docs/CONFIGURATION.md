@@ -1167,7 +1167,7 @@ The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) 
 
 - A pattern matches the host as you type it, such as `build` in `ssh me@build`, or its name as your ssh config resolves it, such as `build.example.com`, whatever the case.
 - `*` stands for any characters and `?` for one, as in `"*.example.com"` or `"pi-?"`.
-- Use it for hosts where you'd rather keep Lokyr's terminfo entry out, such as shared machines: `ssh` prints nothing about them.
+- Use it for hosts where you'd rather keep Lokyr's terminfo entry out, such as shared machines: no notice comes at their first session. A notice's Ignore This Host adds its host here.
 - An install on a host that it names puts the entry there all the same, and says that the host's sessions keep `xterm-256color`.
 - A change applies to the next `ssh`.
 

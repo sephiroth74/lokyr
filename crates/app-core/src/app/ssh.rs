@@ -5,17 +5,45 @@
 //! process. The app runs nothing of them: an ssh of those arguments would
 //! read their config, which may run commands, and comes of the user's ask
 //! alone, the install on the session's host or its removal, whose popup
-//! shows the command and runs nothing before a key.
+//! shows the command and runs nothing before a key. A host that lacks the
+//! terminal's entry is told of in a notice as its first session starts,
+//! where the shell's `ssh` kept it by the pane's terminal, of two buttons:
+//! the install, and the host left out of the config's hosts from now on.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use super::floating::{POPUP_HEIGHT, POPUP_WIDTH};
 use super::{App, INSTALL_HOST, REMOVE_HOST, spawn};
 use crate::drawing::Backend;
+use lokyr_kernel::diagnostics::{NoticeAction, OwnNotice};
+use lokyr_kernel::l10n::Arg;
+use lokyr_kernel::plugins::Data;
+use lokyr_kernel::plugins::host::{Notice, NoticeLevel};
 use lokyr_kernel::ssh::{self, Seen};
-use lokyr_kernel::workspace::{FloatingFrame, PaneId};
+use lokyr_kernel::workspace::{FloatingFrame, Pane, PaneId};
 use lokyr_platform_core::Platform;
+
+/// The key of the notice of a host that lacks the terminal's entry, before
+/// the host.
+const LACKING: &str = "ssh-lacking:";
+
+/// The id of that notice's install, before the number of the session's
+/// pane and the host.
+const INSTALL_TOLD: &str = "ssh-install:";
+
+/// The id of that notice's action that leaves the host out, before the
+/// host.
+const IGNORE_TOLD: &str = "ssh-ignore:";
+
+/// The config's key, of `[terminal]`, of the hosts whose sessions keep
+/// the `TERM` that every host knows.
+const IGNORED_KEY: &str = "ssh-hosts-ignored";
+
+/// The most characters of a host's name among the config's hosts that it
+/// leaves out, as its schema bounds them.
+const MOST_IGNORED: usize = 256;
 
 impl<B: Backend> App<B> {
     /// Looks at the ssh of `pane`, whose foreground's program is
@@ -58,9 +86,170 @@ impl<B: Backend> App<B> {
                 directory: shown.working_directory(),
             });
         self.ssh_groups.insert(pane, group);
+        let host = seen
+            .as_ref()
+            .and_then(|seen| ssh::destination(&seen.args))
+            .map(|destination| destination.host);
         if self.workspace.set_pane_ssh(pane, seen) {
             self.ssh_changed = true;
+            if let Some(host) = host.filter(|_| self.state.is_some()) {
+                self.ssh_found.push((pane, host));
+            }
         }
+    }
+
+    /// Tells, in a notice, the host of each new ssh session that a look
+    /// found, where the shell's `ssh` kept it by the pane's terminal, a
+    /// moment before, as one that lacks the terminal's entry, of its first
+    /// session: a look at a small file of the state's folder, which goes,
+    /// as a session starts, and nothing else. No output of a program tells
+    /// it, so that no host's text shows a notice of the app's.
+    pub(super) fn tell_lacking_hosts(&mut self, platform: &mut dyn Platform) {
+        let found = std::mem::take(&mut self.ssh_found);
+        let Some(folder) = self
+            .state
+            .as_ref()
+            .map(|state| state.join(ssh::TOLD_FOLDER))
+        else {
+            return;
+        };
+        let mut told = false;
+        for (pane, host) in found {
+            let Some(device) = self.workspace.pane(pane).and_then(Pane::terminal_device) else {
+                continue;
+            };
+            if ssh::take_told(&folder, device, &host, SystemTime::now()) {
+                self.tell_lacking(pane, &host);
+                told = true;
+            }
+        }
+        if told {
+            self.request_frames(platform);
+        }
+    }
+
+    /// The notice of `host`, of the session of `pane`, that lacks the
+    /// terminal's entry: what its session's `TERM` is, a button that
+    /// installs the entry on it, and one that the config leaves it out of
+    /// from now on, of a name that the config takes.
+    fn tell_lacking(&mut self, pane: PaneId, host: &str) {
+        let number = lokyr_kernel::plugins::host::PaneId::from(pane).0;
+        let mut actions = vec![NoticeAction {
+            id: format!("{INSTALL_TOLD}{number}:{host}"),
+            title: self.texts.text("ssh-lacking-install"),
+        }];
+        if host.chars().count() <= MOST_IGNORED {
+            actions.push(NoticeAction {
+                id: format!("{IGNORE_TOLD}{host}"),
+                title: self.texts.text("ssh-lacking-ignore"),
+            });
+        }
+        self.diagnostics.tell_own(OwnNotice {
+            key: format!("{LACKING}{host}"),
+            notice: Notice {
+                level: NoticeLevel::Info,
+                title: host.to_owned(),
+                text: self.texts.text("ssh-lacking"),
+            },
+            actions,
+            stays: false,
+        });
+    }
+
+    /// The action `id` of a notice of a host that lacks the terminal's
+    /// entry: its install, or its place among the hosts that the config
+    /// leaves out. Whether `id` is one of those.
+    pub(super) fn lacking_action(&mut self, platform: &mut dyn Platform, id: &str) -> bool {
+        if let Some(told) = id.strip_prefix(INSTALL_TOLD) {
+            let Some((pane, host)) = told.split_once(':') else {
+                return true;
+            };
+            if let Ok(pane) = pane.parse() {
+                self.install_told(platform, PaneId::of(pane), host);
+            }
+            return true;
+        }
+        if let Some(host) = id.strip_prefix(IGNORE_TOLD) {
+            self.ignore_told(platform, host);
+            return true;
+        }
+        false
+    }
+
+    /// Opens the install on `host` of the session of `pane`, as the menus'
+    /// item does, its tab and its window brought forward, while that pane
+    /// keeps its session to that host, as the last look found it; a notice
+    /// tells otherwise that the session is gone.
+    fn install_told(&mut self, platform: &mut dyn Platform, pane: PaneId, host: &str) {
+        self.diagnostics.forget_own(&format!("{LACKING}{host}"));
+        let open = self
+            .workspace
+            .pane(pane)
+            .and_then(Pane::ssh_destination)
+            .is_some_and(|destination| destination.host == host);
+        match open.then(|| self.window_of(pane)).flatten() {
+            Some(window) => {
+                if let Some(tab) = self.workspace.tab_of(pane) {
+                    self.workspace.activate_tab(tab);
+                }
+                self.workspace.focus_pane(pane);
+                if let Some(&(place, _)) = self.quick.get(&window) {
+                    self.show_quick(platform, window, Some(place));
+                } else {
+                    platform.focus_window(window);
+                }
+                let acting = self.acting.replace(window);
+                self.on_host(platform, false);
+                self.acting = acting;
+            }
+            None => self.diagnostics.tell_own(OwnNotice {
+                key: format!("{LACKING}{host}"),
+                notice: Notice {
+                    level: NoticeLevel::Warning,
+                    title: host.to_owned(),
+                    text: self
+                        .texts
+                        .text_with("ssh-lacking-gone", &[("host", Arg::Text(host))]),
+                },
+                actions: Vec::new(),
+                stays: false,
+            }),
+        }
+        self.request_frames(platform);
+    }
+
+    /// Adds `host` to the hosts that the config leaves out, as the
+    /// settings write a key, the config read again at once, and a notice
+    /// tells it once the config has it.
+    fn ignore_told(&mut self, platform: &mut dyn Platform, host: &str) {
+        self.diagnostics.forget_own(&format!("{LACKING}{host}"));
+        let mut ignored = self.config.terminal.ssh_hosts_ignored.clone();
+        if !ignored.iter().any(|named| named == host) {
+            ignored.push(host.to_owned());
+            let list = Data::List(ignored.into_iter().map(Data::Text).collect());
+            self.set_setting(platform, &["terminal".to_owned()], IGNORED_KEY, Some(&list));
+        }
+        if self
+            .config
+            .terminal
+            .ssh_hosts_ignored
+            .iter()
+            .any(|named| named == host)
+        {
+            self.diagnostics.tell_own(OwnNotice {
+                key: format!("{LACKING}{host}"),
+                notice: Notice {
+                    level: NoticeLevel::Success,
+                    title: host.to_owned(),
+                    text: self
+                        .texts
+                        .text_with("ssh-lacking-ignored", &[("host", Arg::Text(host))]),
+                },
+                actions: Vec::new(),
+                stays: false,
+            });
+        }
+        self.request_frames(platform);
     }
 
     /// Forgets the looks at the ssh of `panes`, which closed.

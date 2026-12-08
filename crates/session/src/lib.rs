@@ -528,6 +528,12 @@ impl Session {
         self.pty.foreground_process_group()
     }
 
+    /// The number of the terminal's device, as
+    /// [`Pty::terminal_device`] gives it.
+    pub fn terminal_device(&self) -> Option<u64> {
+        self.pty.terminal_device()
+    }
+
     /// The names that the programs in the terminal's foreground go by, as
     /// [`Pty::foreground_names`] gives them.
     pub fn foreground_names(&self) -> Vec<String> {

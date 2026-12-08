@@ -364,10 +364,10 @@ impl<B: Backend> App<B> {
                 text,
             };
             let action = |id: String, title: &str| {
-                Some(NoticeAction {
+                vec![NoticeAction {
                     id,
                     title: self.texts.text(title),
-                })
+                }]
             };
             let own = match &sent.end {
                 None => {
@@ -379,7 +379,7 @@ impl<B: Backend> App<B> {
                             NoticeLevel::Info,
                             self.texts.text_with("taildrop-sending", &args),
                         ),
-                        action: action(format!("{STOP}{key}"), "taildrop-stop"),
+                        actions: action(format!("{STOP}{key}"), "taildrop-stop"),
                         stays: true,
                         key,
                     }
@@ -389,7 +389,7 @@ impl<B: Backend> App<B> {
                         NoticeLevel::Success,
                         self.texts.text_with("taildrop-sent-inbox", &args),
                     ),
-                    action: action(format!("{RECEIVE}{key}"), "taildrop-receive"),
+                    actions: action(format!("{RECEIVE}{key}"), "taildrop-receive"),
                     stays: false,
                     key,
                 },
@@ -398,7 +398,7 @@ impl<B: Backend> App<B> {
                         NoticeLevel::Success,
                         self.texts.text_with("taildrop-sent", &args),
                     ),
-                    action: None,
+                    actions: Vec::new(),
                     stays: false,
                     key,
                 },
@@ -407,7 +407,7 @@ impl<B: Backend> App<B> {
                         NoticeLevel::Warning,
                         self.texts.text_with("taildrop-stopped", &args),
                     ),
-                    action: None,
+                    actions: Vec::new(),
                     stays: false,
                     key,
                 },
@@ -419,7 +419,7 @@ impl<B: Backend> App<B> {
                             NoticeLevel::Error,
                             self.texts.text_with("taildrop-failed", &args),
                         ),
-                        action: None,
+                        actions: Vec::new(),
                         stays: false,
                         key,
                     }
@@ -444,19 +444,16 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// The action `id` of Lokyr's own notice: a send stopped, or its files
-    /// received on the host.
-    pub(super) fn notice_action(&mut self, platform: &mut dyn Platform, own: &OwnNotice) {
-        let Some(action) = &own.action else {
-            return;
-        };
-        if let Some(key) = action.id.strip_prefix(STOP) {
+    /// The action `id` of a Taildrop send's notice: the send stopped, or
+    /// its files received on the host. Whether `id` is one of those.
+    pub(super) fn taildrop_action(&mut self, platform: &mut dyn Platform, id: &str) -> bool {
+        if let Some(key) = id.strip_prefix(STOP) {
             if let Some(send) = self.taildrop.sends.iter().find(|send| send.key == key) {
                 send.sending.stop();
             }
-            return;
+            return true;
         }
-        if let Some(key) = action.id.strip_prefix(RECEIVE) {
+        if let Some(key) = id.strip_prefix(RECEIVE) {
             let to = self
                 .taildrop
                 .sends
@@ -464,7 +461,9 @@ impl<B: Backend> App<B> {
                 .find(|send| send.key == key)
                 .map(|send| (send.pane, send.target.clone()));
             self.receive_here(platform, key, to);
+            return true;
         }
+        false
     }
 
     /// Runs [`RECEIVE_LINE`] at the empty prompt of the pane of `to`,
@@ -516,7 +515,7 @@ impl<B: Backend> App<B> {
                         .texts
                         .text_with(why, &[("line", Arg::Text(RECEIVE_LINE))]),
                 },
-                action: None,
+                actions: Vec::new(),
                 stays: false,
             }),
         }

@@ -926,6 +926,11 @@ pub struct App<B: Backend> {
     /// of the install on a host last settled, which the turn's end settles
     /// then, as a look may bring no frame.
     ssh_changed: bool,
+    /// The panes whose new ssh session a look found since the turn's end,
+    /// each of its host as its arguments name it, which the turn's end
+    /// tells of where the shell's `ssh` kept it as one that lacks the
+    /// terminal's entry.
+    ssh_found: Vec<(PaneId, String)>,
     /// The count of the agents that wait, as the Dock's badge shows it.
     badge: usize,
     /// The panes of the latest notifications, a program's or the app's of
@@ -1294,6 +1299,7 @@ impl<B: Backend> App<B> {
             agent_groups: BTreeMap::new(),
             ssh_groups: BTreeMap::new(),
             ssh_changed: false,
+            ssh_found: Vec::new(),
             badge: 0,
             notified: std::collections::VecDeque::new(),
             notified_last: 0,
@@ -5079,6 +5085,7 @@ impl<B: Backend> App<B> {
         // its end, as no frame may come of it.
         if std::mem::take(&mut self.ssh_changed) {
             self.settle_host_item(platform);
+            self.tell_lacking_hosts(platform);
         }
         // The settings tab's page that shows now, for its plugin.
         self.settle_page();

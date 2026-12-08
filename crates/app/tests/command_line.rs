@@ -305,22 +305,16 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     fs::create_dir_all(home.join("lokyr")).unwrap();
     let file = home.join("lokyr/config.toml");
     let data = home.join("data");
-    // The TERM that the command tells of a session, and what it tells on
-    // its error output, of the environment's `variables` too.
-    let told_of = |own: &str, ssh: &[&str], variables: &[(&str, &str)]| {
+    // The TERM that the command tells of a session, of no terminal: it
+    // tells nothing on its error output, whatever the host.
+    let term = |own: &str, ssh: &[&str]| {
         let mut args = vec!["+ssh-term", "--"];
         args.extend_from_slice(ssh);
-        let mut all = vec![("TERM", own), ("LOKYR_DATA_HOME", data.to_str().unwrap())];
-        all.extend_from_slice(variables);
+        let all = [("TERM", own), ("LOKYR_DATA_HOME", data.to_str().unwrap())];
         let told = lokyr_of(&home, &args, &all);
         assert!(told.status.success(), "{}", text(&told.stderr));
-        (text(&told.stdout).to_owned(), text(&told.stderr).to_owned())
-    };
-    // The TERM alone, of a session that the command tells nothing else of.
-    let term = |own: &str, ssh: &[&str]| {
-        let (term, told) = told_of(own, ssh, &[]);
-        assert_eq!(told, "", "{ssh:?}");
-        term
+        assert_eq!(text(&told.stderr), "", "{ssh:?}");
+        text(&told.stdout).to_owned()
     };
     // Another TERM than the terminal's own, and a remote command: the
     // shell's own TERM, of no host asked.
@@ -329,37 +323,29 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     assert!(!data.join("state").exists());
     // A host that nothing is known of gets a TERM that every host knows,
     // of no connection, which would run its proxy command: ssh prints its
-    // config alone, of no file of the machine's. Its user is told so, on
-    // the error output, with the menu's item that installs the entry, once:
-    // the state's folder remembers that the host was told of.
+    // config alone, of no file of the machine's. The state's folder
+    // remembers that the host was told of, once, which the app tells in a
+    // notice, as the session's terminal is none here, nothing at all.
     // Its key names what ssh reaches it through, the command by a digest,
     // never as it is.
     let reached = home.join("reached");
     let proxy = format!("ProxyCommand=touch {}", reached.display());
     let session = ["-F", "/dev/null", "-o", &proxy, "me@build-3"];
     let hosts = data.join("state/ssh-hosts");
-    let (told_term, told) = told_of("xterm-lokyr", &session, &[]);
-    assert_eq!(told_term, "xterm-256color\n");
-    let key = told
-        .strip_prefix("lokyr: ")
-        .and_then(|told| told.split_once(" lacks "))
-        .map(|(key, _)| key.to_owned())
-        .unwrap();
+    assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    let kept = fs::read_to_string(&hosts).unwrap();
+    let key = kept
+        .strip_prefix("told ")
+        .and_then(|key| key.strip_suffix('\n'))
+        .unwrap()
+        .to_owned();
     let digest = key.strip_prefix("me@build-3:22 ProxyCommand=#").unwrap();
     assert!(
         digest.len() == 16 && digest.chars().all(|c| c.is_ascii_hexdigit()),
         "{key}"
     );
-    assert_eq!(
-        told,
-        format!(
-            "lokyr: {key} lacks Lokyr's terminfo entry, so this session's TERM is \
-             xterm-256color. To install it, choose Shell › Install Lokyr Integration on Host… \
-             while the session is open. This is told once for each host.\n"
-        )
-    );
-    assert!(!told.contains("touch"), "{told}");
-    assert_eq!(fs::read_to_string(&hosts).unwrap(), format!("told {key}\n"));
+    assert!(!key.contains("touch"), "{key}");
+    assert!(!data.join("state/ssh-told").exists());
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
     assert_eq!(term("lokyr", &session), "xterm-256color\n");
     assert_eq!(fs::read_to_string(&hosts).unwrap(), format!("told {key}\n"));
@@ -390,61 +376,14 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
         );
     }
     assert!(!reached.exists());
-    // In the language of the locale: the first that is set of `LC_ALL`,
-    // `LC_MESSAGES` and `LANG`, where Lokyr has it, and English otherwise;
-    // in the config's own, where it names one, whatever the locale.
-    let italian = |host: &str| {
-        format!(
-            "lokyr: {host}:22 non ha la voce terminfo di Lokyr, quindi il TERM di questa \
-             sessione è xterm-256color. Per installarla, scegli Shell › Installa \
-             l'integrazione di Lokyr sull'host… mentre la sessione è aperta. Questo viene \
-             detto una volta per ogni host.\n"
-        )
-    };
-    let lacking = |key: &str| {
-        format!(
-            "lokyr: {key} lacks Lokyr's terminfo entry, so this session's TERM is \
-             xterm-256color. To install it, choose Shell › Install Lokyr Integration on Host… \
-             while the session is open. This is told once for each host.\n"
-        )
-    };
-    let english = |host: &str| lacking(&format!("{host}:22"));
-    type Locale<'a> = &'a [(&'a str, &'a str)];
-    let locales: [(&str, Locale, bool); 7] = [
-        ("me@it-1", &[("LC_ALL", "it_IT.UTF-8"), ("LANG", "C")], true),
-        (
-            "me@it-2",
-            &[("LC_ALL", ""), ("LC_MESSAGES", "it_CH"), ("LANG", "C")],
-            true,
-        ),
-        (
-            "me@it-3",
-            &[("LC_ALL", ""), ("LC_MESSAGES", ""), ("LANG", "it")],
-            true,
-        ),
-        (
-            "me@en-1",
-            &[("LC_ALL", "C"), ("LC_MESSAGES", "it_IT"), ("LANG", "it_IT")],
-            false,
-        ),
-        (
-            "me@en-2",
-            &[("LC_ALL", ""), ("LC_MESSAGES", "en_US"), ("LANG", "it_IT")],
-            false,
-        ),
-        (
-            "me@en-3",
-            &[("LC_ALL", "fr_FR.UTF-8"), ("LANG", "it_IT")],
-            false,
-        ),
-        (
-            "me@en-4",
-            &[("LC_ALL", ""), ("LC_MESSAGES", ""), ("LANG", "")],
-            false,
-        ),
-    ];
     // Two hosts of one address behind two jumps are two hosts, each told
     // of; the one that ssh reaches by itself, a third.
+    let told_before = |line: &[&str]| {
+        let before = fs::read_to_string(&hosts).unwrap();
+        assert_eq!(term("xterm-lokyr", line), "xterm-256color\n");
+        let after = fs::read_to_string(&hosts).unwrap();
+        after.strip_prefix(&before).unwrap().to_owned()
+    };
     for (jump, host) in [
         (&["-J", "jump-a"][..], "me@10.0.0.5:22 ProxyJump=jump-a"),
         (
@@ -459,38 +398,18 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     ] {
         let mut line = jump.to_vec();
         line.extend_from_slice(&["-F", "/dev/null", "me@10.0.0.5"]);
-        let (_, told) = told_of("xterm-lokyr", &line, &[("LC_ALL", "C")]);
-        assert_eq!(told, lacking(host), "{jump:?}");
-        assert_eq!(term("xterm-lokyr", &line), "xterm-256color\n");
+        assert_eq!(told_before(&line), format!("told {host}\n"), "{jump:?}");
+        assert_eq!(told_before(&line), "", "{jump:?}");
     }
-    // The first session to a host is told of, a remote command's of a
-    // terminal too.
-    let (term_told, told) = told_of(
-        "xterm-lokyr",
-        &["-t", "-F", "/dev/null", "me@build-9", "tmux", "attach"],
-        &[("LC_ALL", "C")],
-    );
+    // A remote command's session of a terminal is told of not, as the app
+    // finds no session of it in the pane: the host's first interactive
+    // session tells it.
+    let remote = ["-t", "-F", "/dev/null", "me@build-9", "tmux", "attach"];
+    assert_eq!(told_before(&remote), "");
     assert_eq!(
-        (term_told.as_str(), told),
-        ("xterm-256color\n", english("me@build-9"))
+        told_before(&["-F", "/dev/null", "me@build-9"]),
+        "told me@build-9:22\n"
     );
-    for (host, locale, in_italian) in locales {
-        let (_, told) = told_of("xterm-lokyr", &["-F", "/dev/null", host], locale);
-        let expected = if in_italian {
-            italian(host)
-        } else {
-            english(host)
-        };
-        assert_eq!(told, expected, "{host}");
-    }
-    fs::write(&file, "[app]\nlanguage = \"it\"\n").unwrap();
-    let (_, told) = told_of("xterm-lokyr", &["-F", "/dev/null", "me@it-4"], &[]);
-    assert_eq!(told, italian("me@it-4"));
-    fs::write(&file, "[app]\nlanguage = \"en\"\n").unwrap();
-    let locale = [("LC_ALL", "it_IT.UTF-8")];
-    let (_, told) = told_of("xterm-lokyr", &["-F", "/dev/null", "me@en-5"], &locale);
-    assert_eq!(told, english("me@en-5"));
-    fs::remove_file(&file).unwrap();
     // A host that holds the entry, as the state's folder remembers: the
     // shell's own, of no connection either.
     fs::write(&hosts, format!("installed 1 {key}\n")).unwrap();
@@ -524,6 +443,64 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     let failed = lokyr(&home, &["+ssh-term", "build"]);
     assert_eq!(failed.status.code(), Some(1));
     assert!(text(&failed.stderr).starts_with("Usage: lokyr"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn a_host_that_lacks_the_entry_is_kept_for_the_app_by_its_session_s_terminal() {
+    use lokyr_pty::{Options, Program, spawn};
+    let home = directory("ssh-told");
+    let data = home.join("data");
+    let told = data.join("state/ssh-told");
+    // The command asked as the shells' `ssh` asks it: its output read, its
+    // errors on the session's terminal. What the terminal shows of it, and
+    // the number of the terminal's device.
+    let ask = |ssh: &[&str]| {
+        let mut words = vec![
+            "-c",
+            "\"$@\" > /dev/null; printf '\\036'",
+            "sh",
+            env!("CARGO_BIN_EXE_lokyr"),
+            "+ssh-term",
+            "--",
+        ];
+        words.extend_from_slice(ssh);
+        let mut options = Options::new(Program::command("/bin/sh", words), "xterm-lokyr");
+        options.working_directory = Some(home.clone());
+        options.env = vec![
+            ("XDG_CONFIG_HOME".into(), home.clone().into()),
+            ("LOKYR_DATA_HOME".into(), data.clone().into()),
+            ("LC_ALL".into(), "C".into()),
+        ];
+        let mut pty = spawn(&options).unwrap();
+        let device = pty.terminal_device().unwrap();
+        let shown = Screen::new(pty.reader().unwrap())
+            .until("\u{1e}")
+            .to_owned();
+        let _ = ended(&mut pty);
+        (shown, device)
+    };
+    // A host that nothing is known of: kept by the terminal's device for
+    // the app, by its name as the session's arguments name it, which a
+    // notice tells; nothing on the terminal.
+    let (shown, device) = ask(&["-F", "/dev/null", "me@told-1"]);
+    assert_eq!(shown, "\u{1e}");
+    let kept = told.join(device.to_string());
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "told-1\n");
+    // Told once: its next session keeps nothing.
+    fs::remove_file(&kept).unwrap();
+    let (shown, device) = ask(&["-F", "/dev/null", "me@told-1"]);
+    assert_eq!(shown, "\u{1e}");
+    assert!(!told.join(device.to_string()).exists());
+    // A remote command's session of a terminal keeps nothing, as the app
+    // finds no session of it: the host's first interactive one does.
+    let (_, device) = ask(&["-t", "-F", "/dev/null", "told-2", "vim"]);
+    assert!(!told.join(device.to_string()).exists());
+    let (_, device) = ask(&["-F", "/dev/null", "ssh://me@told-2:2222"]);
+    assert_eq!(
+        fs::read_to_string(told.join(device.to_string())).unwrap(),
+        "told-2\n"
+    );
     fs::remove_dir_all(home).unwrap();
 }
 

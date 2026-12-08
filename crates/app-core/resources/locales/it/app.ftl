@@ -422,7 +422,11 @@ ssh-remove-fish-failed = Non si può rimuovere { $file }, quindi fish carica anc
 ssh-remove-fish-unnamed = La cartella di configurazione di fish sull'host ha un a capo nel nome, quindi il suo file dell'integrazione di Lokyr con la shell resta.
 ssh-remove-next = Le prossime sessioni verso questo host avranno TERM=xterm-256color. In una sessione già aperta, esegui:
 ssh-remove-shells-open = Una sessione già aperta tiene l'integrazione con la shell finché la sua shell non riparte:
-ssh-term-fallback = lokyr: { $host } non ha la voce terminfo di Lokyr, quindi il TERM di questa sessione è xterm-256color. Per installarla, scegli { menu-shell } › { command-pane-install-host-integration } mentre la sessione è aperta. Questo viene detto una volta per ogni host.
+ssh-lacking = Questo host non ha la voce terminfo di Lokyr, quindi il TERM di questa sessione è xterm-256color.
+ssh-lacking-install = Installa sull'host
+ssh-lacking-ignore = Ignora questo host
+ssh-lacking-gone = La sessione verso { $host } è terminata. Per installarvi l'integrazione di Lokyr, scegli { menu-shell } › { command-pane-install-host-integration } in una sessione verso l'host.
+ssh-lacking-ignored = Le sessioni verso { $host } mantengono TERM=xterm-256color, e nessun avviso lo dirà più. L'impostazione ssh-hosts-ignored lo nomina.
 
 # The menu of files dropped on a pane whose shell runs on a tailnet host.
 drop-paste-paths = Incolla i percorsi

@@ -137,15 +137,37 @@ fn ssh_term(args: &[&str]) -> ExitCode {
     let term = std::env::var("TERM").unwrap_or_default();
     let config = read_config();
     let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-    let hosts = lokyr_kernel::state::directory().map(|folder| folder.join(ssh::HOSTS_FILE));
+    let state = lokyr_kernel::state::directory();
+    let hosts = state.as_ref().map(|folder| folder.join(ssh::HOSTS_FILE));
     let (term, new) = ssh::term(&args, &term, &config.terminal, hosts.as_deref());
-    if let Some(host) = new {
-        let host = printable(&host);
-        let line = texts(&config).text_with("ssh-term-fallback", &[("host", Arg::Text(&host))]);
-        eprintln!("{line}");
+    // A host that lacks the entry, told of once: kept for the app by the
+    // session's terminal, which it tells in a notice as it finds the
+    // session's ssh in that terminal's pane; nothing on the terminal.
+    if new.is_some()
+        && let (Some(state), Some(device), Some(destination)) =
+            (&state, error_terminal(), ssh::destination(&args))
+    {
+        // One that cannot be written is told of nowhere.
+        let _ = ssh::tell(&state.join(ssh::TOLD_FOLDER), device, &destination.host);
     }
     println!("{term}");
     ExitCode::SUCCESS
+}
+
+/// The number of the device of the terminal that the error output is, as
+/// `stat` tells its `st_rdev`: the session's, as the shell's `ssh` takes
+/// the standard output alone of what it asks. None of an output of another
+/// kind.
+fn error_terminal() -> Option<u64> {
+    use std::io::IsTerminal;
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::MetadataExt;
+    let error = std::io::stderr();
+    if !error.is_terminal() {
+        return None;
+    }
+    let file = std::fs::File::from(error.as_fd().try_clone_to_owned().ok()?);
+    file.metadata().ok().map(|metadata| metadata.rdev())
 }
 
 /// What `lokyr +ssh-install` takes before ssh's arguments.
