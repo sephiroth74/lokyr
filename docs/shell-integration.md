@@ -99,14 +99,15 @@ Choose Shell › Connect to Host…, or press ⇧⌘K. The [palette](plugins/com
 Drag files from the Finder onto a pane whose `ssh` session runs on a host of your tailnet, once the host holds [Lokyr's integration](#install-the-integration-on-a-host). A menu opens where you drop them:
 
 - **Paste Paths** pastes their paths at the cursor, as any [drop](mouse-and-selection.md#drop-files-and-text) does.
-- **Send with Taildrop** sends the files to the host with [Taildrop](https://tailscale.com/kb/1106/taildrop), through Tailscale's command line on your Mac.
+- **Send with Taildrop** sends the files to the host with [Taildrop](https://tailscale.com/kb/1106/taildrop), through Tailscale's command line on your Mac. The menu names the device by its MagicDNS name.
 
 A notice tells how far the send has gone, with a Stop button, then that it's done, or why it failed, in Tailscale's own words. A Mac puts the files in its Downloads folder by itself. A Linux host keeps them in its Taildrop inbox: the notice offers **Receive Here**, which types `tailscale file get --conflict=rename .` at the pane's prompt and runs it, so that the files move into the remote shell's folder.
 
 **Try it**: run `ssh` to a Linux host of your tailnet that holds the integration, drag a file from the Finder onto the pane, and choose Send with Taildrop. When the notice says that it's sent, click Receive Here, then run `ls`: the file is there.
 
 - **Send with Taildrop is dimmed** while the host is offline, and when you drop a folder or anything else that isn't a plain file.
-- **Receive Here runs only at the host's own prompt**, while nothing is typed there. When the pane runs a program, or has text at its prompt, or the session has ended, the notice tells you to run `tailscale file get --conflict=rename .` on the host yourself.
+- **The drop pastes the paths, with no menu,** when the pane's host isn't one device of your tailnet: when two devices answer to the name that the host goes by, such as two with the same system name, or when `ssh`'s destination and the name that the remote shell tells are two devices, as through a jump host.
+- **Receive Here runs only at the host's own prompt**, while the pane's `ssh` session still reaches the device that the files went to and nothing is typed there. When the pane runs a program, or has text at its prompt, or the session has ended, the notice tells you to run `tailscale file get --conflict=rename .` on the host yourself.
 - **Receive Here takes every file in the inbox**, those of earlier sends and of other devices too. A file whose name the folder already holds comes in under a numbered name, such as `hello (1).txt`, rather than over it.
 - **On a Linux host, `tailscale file get`** may need root. If it says that access is denied, the files stay in the inbox: run `sudo tailscale set --operator=$USER` on the host once, then `tailscale file get --conflict=rename .` in the folder where you want them. From then on, Receive Here works as is.
 - **Tailscale's command line** is the one that your `PATH` names, else Homebrew's, else the Tailscale app's. Without it, the notice says that it isn't installed.
