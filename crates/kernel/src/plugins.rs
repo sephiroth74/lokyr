@@ -607,6 +607,12 @@ pub struct Context<'a> {
     /// Whether the menus enable a command now, by its name, as its context
     /// and the focused pane say.
     pub enabled: &'a dyn Fn(&str) -> bool,
+    /// Whether a key that a plugin presses in a read-only pane, by the
+    /// pane's id, runs a command there or starts a sequence of keys, as the
+    /// keymap resolves it once the pane has its window's keyboard: a key
+    /// that no binding takes goes to the pane's program, which a read-only
+    /// pane refuses. False of any other pane.
+    pub read_only_key_runs: &'a dyn Fn(PaneId, keymap::Combo) -> bool,
     /// The themes that the app can show, the appearance in force and its
     /// theme.
     pub themes: &'a dyn Fn() -> host::Themes,
@@ -5415,13 +5421,15 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     found.show_row(first.1);
                 }
             }
+            // Checked again, as the ask was: a pane made read-only since
+            // keeps its output.
             Asked::ClearScrollback(id) => {
-                if let Some(pane) = pane(id) {
+                if let Some(pane) = pane(id).filter(|pane| !pane.read_only()) {
                     pane.clear_scrollback();
                 }
             }
             Asked::Clear(id) => {
-                if let Some(pane) = pane(id) {
+                if let Some(pane) = pane(id).filter(|pane| !pane.read_only()) {
                     pane.clear();
                 }
             }
@@ -8218,6 +8226,11 @@ impl Host<'_, '_> {
                 let combo = lokyr_plugin_sdk::keys::typed_key(&keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
                 self.known_pane(pane)?;
+                // A key of a binding runs its command in a read-only pane,
+                // as Command-C copies; any other would go to its program.
+                if !(self.context.read_only_key_runs)(PaneId::of(pane.0), combo) {
+                    self.writable_pane(pane)?;
+                }
                 Request::PressKey {
                     pane: PaneId::of(pane.0),
                     combo,

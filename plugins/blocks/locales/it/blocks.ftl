@@ -44,5 +44,6 @@ rerun-title = Impossibile eseguire di nuovo il comando
 rerun-no-line = Questo blocco non ha una riga di comando da eseguire.
 rerun-busy = La shell non è al prompt: un comando è ancora in esecuzione. Eseguilo di nuovo quando il comando termina.
 rerun-typed = La riga di comando contiene del testo. Cancellalo, poi esegui di nuovo il comando.
+rerun-read-only = Questo pannello è in sola lettura, quindi non riceve nulla di digitato. Disattiva Sola lettura, poi esegui di nuovo il comando.
 rerun-remote = Questo comando è stato eseguito su { $host }, non su questo Mac, quindi Lokyr non lo esegue di nuovo. Usa Copia comando per eseguirlo lì.
 rerun-remote-unnamed = Questo comando potrebbe essere stato eseguito su un'altra macchina, per esempio tramite ssh, quindi Lokyr non lo esegue di nuovo su questo Mac. Usa Copia comando per eseguirlo dove è stato eseguito.

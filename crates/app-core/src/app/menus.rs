@@ -629,11 +629,22 @@ impl<B: Backend> App<B> {
     }
 
     /// Enables the menus' items of the commands that can run in `context`,
-    /// and dims the others, as each command's own context says: only those
-    /// whose state changes reach the platform.
-    pub(super) fn settle_menu(&mut self, platform: &mut dyn Platform, context: &Context) {
+    /// and dims the others, as each command's own context says, Annotate…
+    /// of a selection of `pane` that takes an annotation alone, as the
+    /// context menu has it: only those whose state changes reach the
+    /// platform.
+    pub(super) fn settle_menu(
+        &mut self,
+        platform: &mut dyn Platform,
+        context: &Context,
+        pane: Option<lokyr_kernel::workspace::PaneId>,
+    ) {
         for (command, when) in &self.menu_contexts {
-            let enabled = context.holds_when(when);
+            let enabled = context.holds_when(when)
+                && (command != ANNOTATE
+                    || pane
+                        .and_then(|pane| self.workspace.pane(pane))
+                        .is_some_and(Pane::selection_annotatable));
             if self.menu_enabled.get(command) != Some(&enabled) {
                 platform.set_command_enabled(command, enabled);
                 self.menu_enabled.insert(command.clone(), enabled);

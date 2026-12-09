@@ -63,5 +63,6 @@ rerun-title = Can't Run the Command Again
 rerun-no-line = This block has no command line to run.
 rerun-busy = The shell isn't at its prompt: a command is still running. Run it again once the command ends.
 rerun-typed = The command line holds text. Clear it, then run the command again.
+rerun-read-only = This pane is read-only, so it takes no typing. Turn Read-Only off, then run the command again.
 rerun-remote = This command ran on { $host }, not on this Mac, so Lokyr doesn't run it again. Use Copy Command to run it there.
 rerun-remote-unnamed = This command may have run on another machine, such as over ssh, so Lokyr doesn't run it again on this Mac. Use Copy Command to run it where it ran.

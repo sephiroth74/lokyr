@@ -263,6 +263,7 @@ impl App {
             confirm_paste: crate::config::ConfirmPaste::Auto,
             keys: &|_, _| None,
             enabled: &|_| true,
+            read_only_key_runs: &|_, combo| combo.mods.cmd,
             themes: match &self.themes {
                 Some(themes) => &**themes,
                 None => &no_themes,
@@ -1559,6 +1560,33 @@ fn a_command_line_runs_as_its_write_applies_where_the_shell_is_at_its_prompt_sti
 }
 
 #[test]
+fn a_clear_applies_not_to_a_pane_made_read_only_since_its_ask() {
+    // Rows of output, then the pane made read-only between the clears'
+    // asks, which passed, and their writes.
+    let mut app = App::default();
+    let shown = window(&mut app, "seq 1 3; sleep 10");
+    let pane = app.workspace.active_pane(shown).unwrap();
+    text_once(&app, pane, "3");
+    assert!(app.workspace.set_read_only(pane, true));
+    let mut plugins = Plugins::new();
+    plugins.add("clearer", Box::new(Still)).unwrap();
+    let id = host::PaneId(pane.get());
+    let mut out = Outbox::default();
+    apply(
+        vec![
+            Write::Asked(Asked::ClearScrollback(id)),
+            Write::Asked(Asked::Clear(id)),
+        ],
+        &mut app.context(),
+        &mut out,
+        &mut plugins.entries[0].state,
+    );
+    // Its output kept.
+    let terminal = app.workspace.pane(pane).unwrap().terminal().unwrap();
+    assert_eq!(terminal.row_text(0).trim_end(), "1");
+}
+
+#[test]
 fn a_call_that_writes_tells_it_and_one_that_reads_does_not() {
     let mut app = App::default();
     let window = window(&mut app, "sleep 10");
@@ -2037,10 +2065,12 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
     let seen = Rc::clone(&log);
     let marks = Rc::new(RefCell::new(Vec::new()));
     let marked = Rc::clone(&marks);
+    let presses = Rc::new(RefCell::new(Vec::new()));
+    let pressed = Rc::clone(&presses);
     let manifest = Manifest::parse(concat!(
         "[plugin]\nname = \"acme/typist\"\nversion = \"1.0.0\"\nkind = \"luau\"\n",
         "api = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\npty-write = true\n",
-        "pane-view = true\n",
+        "pane-view = true\nuser-commands = true\n",
     ))
     .unwrap();
     plugins
@@ -2061,6 +2091,10 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
                     seen.push(code(cx.paste_broadcast(pane, "x")));
                     seen.push(code(cx.send_text_broadcast(pane, "x")));
                     seen.push(code(cx.send_key(pane, "x")));
+                    // A key pressed that would go to its program, and not
+                    // one of a binding, as Command-C's copy.
+                    seen.push(code(cx.press_key(pane, "x")));
+                    pressed.borrow_mut().push(code(cx.press_key(pane, "cmd+c")));
                     seen.push(code(cx.run_line(pane, "ls")));
                     seen.push(code(cx.send_mouse(
                         pane,
@@ -2087,10 +2121,15 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
     plugins
         .run("typist.type", Args::new(), &mut app.context())
         .unwrap();
-    assert_eq!(*log.borrow(), [Some(Code::Failed); 9]);
+    assert_eq!(*log.borrow(), [Some(Code::Failed); 10]);
     assert_eq!(*marks.borrow(), [vec![host::PaneId::from(pane)]]);
-    // Nothing of it went to the app.
-    assert!(plugins.take_requests().is_empty());
+    // Nothing of it went to the app but the key of a binding.
+    assert_eq!(*presses.borrow(), [None]);
+    let requests = plugins.take_requests();
+    assert!(
+        matches!(&requests[..], [Request::PressKey { pane: on, .. }] if *on == pane),
+        "{requests:?}"
+    );
     // Taken back, its text goes again.
     assert!(app.workspace.set_read_only(pane, false));
     log.borrow_mut().clear();

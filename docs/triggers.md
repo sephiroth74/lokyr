@@ -74,6 +74,7 @@ command = "pane.clear"
 `command` is a command's name, and `args` its arguments, as a key's binding takes them, such as `args = { text = "y\r" }` for `pane.send-text`.
 
 - The command runs only while the pane that matched has the keyboard, in the window in front, so that output in a pane behind never acts on another.
+- It runs only where a key bound to it would: a command that writes to the pane, such as `pane.send-text`, doesn't run in a [read-only pane](windows-and-tabs.md#make-a-pane-read-only), and nothing tells you so at each match. · not released yet
 - It runs once a second at most. A command whose effect prints a line that its trigger matches again at once, such as `pane.send-text` of a text that your shell echoes, runs once.
 - A trigger that runs its command 10 times within 10 seconds pauses, and the card at the window's top right tells you why. Save the config file to start it again.
 - The pattern's groups never go into the arguments, so that a program's output never chooses what runs.

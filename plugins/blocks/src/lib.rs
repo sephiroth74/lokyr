@@ -35,8 +35,8 @@ use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
 };
 use lokyr_plugin_sdk::host::{
-    BlockLooks, HeaderWhileRunning, LocalTime, MenuItem, MenuPlace, NoticeLevel, PaneId, Scroll,
-    ShellCommand,
+    self as host, BlockLooks, HeaderWhileRunning, LocalTime, MenuItem, MenuPlace, NoticeLevel,
+    PaneId, Scroll, ShellCommand,
 };
 use lokyr_plugin_sdk::message::{CLICK, Data, Event, PROMPT_ROWS_MENU};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
@@ -829,7 +829,8 @@ impl Blocks {
 /// the shell edits an empty command line there; a notice of why not
 /// otherwise, of nothing sent: of a command of another machine, of a block
 /// of no line, of a shell that is not at its prompt, as a command runs,
-/// and of a command line that holds text, which the run would add to.
+/// of a command line that holds text, which the run would add to, and of
+/// a read-only pane, which takes no input.
 fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Error> {
     let mut args = Vec::new();
     let why = if let Some(host) = &command.host {
@@ -851,6 +852,7 @@ fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Er
                     Ok(()) => return Ok(()),
                     // The prompt went between the read and the run.
                     Err(error) if error.code == Code::Unavailable => "rerun-busy",
+                    Err(error) if error.message == host::read_only_pane(pane) => "rerun-read-only",
                     Err(error) => return Err(error),
                 },
             },

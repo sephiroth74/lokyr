@@ -566,46 +566,11 @@ impl<B: Backend> App<B> {
         };
         // A node of a slot's view that has the focus leaves out the pane's
         // contexts.
-        let mut context = if state.pane_has_focus() {
-            context(self.workspace.focused(state.window))
-        } else {
-            keymap::Context::new(Vec::<&str>::new())
-        };
-        if state.pane_has_focus()
-            && let Some(pane) = self.workspace.focused(state.window)
-        {
-            hold_selected_blocks(&self.plugins, pane, &mut context);
-        }
-        // The plugins' panels: `<namespace>.open` of each that shows, not
-        // of one whose pane another tab or a zoomed pane hides, and
-        // `<namespace>.focused` of the one whose node has the keyboard; and
-        // each of a panel of its own, `<namespace>.<panel>.open` and
-        // `<namespace>.<panel>.focused`, of the panel's id.
-        let focused_view = match state.focus.target() {
-            lokyr_ui_core::focus::Target::Node { panel, .. } => Some(panel),
-            lokyr_ui_core::focus::Target::Pane => None,
-        };
-        for view in &state.chrome {
-            let namespace = view.plugin.rsplit('/').next().unwrap_or_default();
-            let shows = view
-                .placed
-                .as_ref()
-                .is_none_or(|placed| super::panels::anchor_shows(state, &placed.options.anchor));
-            let panel = match &view.view {
-                lokyr_kernel::plugins::ui::ViewId::Panel(panel) => Some(panel.0.as_str()),
-                _ => None,
-            };
-            if let (Some(panel), true) = (panel, shows) {
-                context.hold(format!("{namespace}.open"));
-                context.hold(format!("{namespace}.{panel}.open"));
-            }
-            if focused_view == Some(view.id) {
-                context.hold(format!("{namespace}.focused"));
-                if let Some(panel) = panel {
-                    context.hold(format!("{namespace}.{panel}.focused"));
-                }
-            }
-        }
+        let pane = state
+            .pane_has_focus()
+            .then(|| self.workspace.focused(state.window))
+            .flatten();
+        let context = key_context(&self.plugins, state, pane);
         // A field that has the keyboard takes its editing keys before the
         // keymap, as macOS's fields take theirs before the menus', but where
         // a binding of a context that holds takes the key, as the palette's
@@ -2158,6 +2123,51 @@ pub(super) fn editing_field<B: Backend>(state: &crate::window::Window<B>) -> boo
                 Some(plugins::view::Kind::Field(field)) if !field.records
             )
     })
+}
+
+/// The context of the keys in the window of `state` as the keymap
+/// resolves them: of `pane`, where it has the keyboard, and of the blocks
+/// that a plugin selected there; of none, where a node of a slot's view
+/// has it; and its plugins' panels': `<namespace>.open` of each that
+/// shows, not of one whose pane another tab or a zoomed pane hides, and
+/// `<namespace>.focused` of the one whose node has the keyboard; and each
+/// of a panel of its own, `<namespace>.<panel>.open` and
+/// `<namespace>.<panel>.focused`, of the panel's id.
+pub(super) fn key_context<B: Backend>(
+    plugins: &plugins::Plugins,
+    state: &crate::window::Window<B>,
+    pane: Option<&Pane>,
+) -> keymap::Context {
+    let mut context = context(pane);
+    if let Some(pane) = pane {
+        hold_selected_blocks(plugins, pane, &mut context);
+    }
+    let focused_view = match state.focus.target() {
+        lokyr_ui_core::focus::Target::Node { panel, .. } if pane.is_none() => Some(panel),
+        _ => None,
+    };
+    for view in &state.chrome {
+        let namespace = view.plugin.rsplit('/').next().unwrap_or_default();
+        let shows = view
+            .placed
+            .as_ref()
+            .is_none_or(|placed| super::panels::anchor_shows(state, &placed.options.anchor));
+        let panel = match &view.view {
+            lokyr_kernel::plugins::ui::ViewId::Panel(panel) => Some(panel.0.as_str()),
+            _ => None,
+        };
+        if let (Some(panel), true) = (panel, shows) {
+            context.hold(format!("{namespace}.open"));
+            context.hold(format!("{namespace}.{panel}.open"));
+        }
+        if focused_view == Some(view.id) {
+            context.hold(format!("{namespace}.focused"));
+            if let Some(panel) = panel {
+                context.hold(format!("{namespace}.{panel}.focused"));
+            }
+        }
+    }
+    context
 }
 
 /// Holds in `context` the plugins of `plugins` that selected a block of

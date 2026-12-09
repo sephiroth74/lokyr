@@ -1614,6 +1614,17 @@ fn a_drop_pastes_its_paths_where_taildrop_reaches_not() {
         );
         std::fs::write(session.over(), "").unwrap();
     }
+    // A read-only pane, which a send's Receive Here would type into: no
+    // menu, and its paths pasted not.
+    let (session, mut fake, mut app, window, files) =
+        tailnet_pane("taildrop-read-only", true, tailnet_of_box(true), KEEPS);
+    let pane = app.focused(window).unwrap();
+    assert!(app.workspace.set_read_only(pane, true));
+    drop_files(&mut fake, &mut app, window, &files[..1], at);
+    assert!(fake.context_menus().is_empty());
+    frames_until_drawn(&mut fake, &mut app, window);
+    assert!(!screen(&app, window).concat().contains("a.txt"));
+    std::fs::write(session.over(), "").unwrap();
     // A device of another OS host name, which its MagicDNS name's label
     // names: the menu names it so.
     let mut renamed = tailnet_of_box(true);
@@ -1831,6 +1842,19 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
         app.tailnet = kept;
     }
     let pane = app.focused(window).unwrap();
+    // A read-only pane, which takes no input: told, the line not typed.
+    assert!(app.workspace.set_read_only(pane, true));
+    app.notice_action(&mut fake, &own.actions[0].id);
+    assert!(refused(&app), "{:?}", own_notice(&app));
+    assert!(
+        own_notice(&app).is_some_and(|(text, _)| text.contains("isn't read-only")),
+        "{:?}",
+        own_notice(&app)
+    );
+    app.diagnostics.forget_own(&format!("{}-receive", own.key));
+    assert!(app.workspace.set_read_only(pane, false));
+    frames_until_drawn(&mut fake, &mut app, window);
+    assert!(!shows(&app, window, "tailscale file get"));
     app.workspace.pane(pane).unwrap().send_text("ls");
     run_until(&mut fake, &mut app, |_, app| {
         app.workspace

@@ -4454,6 +4454,53 @@ fn a_trigger_s_command_runs_in_its_pane_and_one_that_feeds_itself_pauses() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+#[test]
+fn a_trigger_s_write_to_a_read_only_pane_runs_not_and_tells_nothing() {
+    // A command that writes to the pane, as a key bound to it would, of a
+    // match in a read-only pane that has the keyboard.
+    let directory = std::env::temp_dir().join(format!(
+        "lokyr-app-trigger-read-only-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("config.toml");
+    let config = "[triggers.answer]\npattern = '^ping$'\naction = \"command\"\ncommand = \"pane.send-text\"\nargs = { text = \"pong\\r\" }\n";
+    std::fs::write(&path, config).unwrap();
+    let go = directory.join("go");
+    let mut fake = Fake::default();
+    let mut app = App::new(None, Config::read(&path).unwrap(), Some(path.clone())).with_program(
+        shell(&format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; echo ping; echo ping; exec cat",
+            go.display()
+        )),
+    );
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let pane = app.focused(window).unwrap();
+    assert!(app.workspace.set_read_only(pane, true));
+    std::fs::write(&go, "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        screen(app, window)
+            .iter()
+            .filter(|line| *line == "ping")
+            .count()
+            == 2
+    });
+    for _ in 0..3 {
+        std::thread::sleep(triggers::PACE * 3);
+        fake.deliver_wake(&mut app);
+    }
+    assert!(
+        !screen(&app, window)
+            .iter()
+            .any(|line| line.contains("pong"))
+    );
+    assert!(app.diagnostics.shown().is_none());
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// A shell of `options` on its prompt's mark, in raw mode: ready, then its
 /// prompt and `echo hello` typed, the cursor at its end; it prints in
 /// hexadecimal, on a line of its own, the first bytes that come. It draws
