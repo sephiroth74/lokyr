@@ -682,11 +682,16 @@ fn an_install_puts_the_shells_integration_on_the_host_which_its_sessions_load() 
                     Sourcing::Already
                 })
     );
+    // One line that loads it, past the first line of a file that the
+    // install made, which tells it.
+    let profile = host.home_text(".bash_profile");
     assert_eq!(
-        host.home_text(".bash_profile")
-            .matches("# lokyr-shell-integration")
+        profile
+            .lines()
+            .filter(|line| line.ends_with(" # lokyr-shell-integration"))
             .count(),
-        1
+        1,
+        "{profile:?}"
     );
 }
 
