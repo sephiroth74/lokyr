@@ -74,10 +74,12 @@ It runs only while your shell waits at its prompt with an empty command line. Ot
 - a program other than your shell is in front, such as `ssh` or a REPL, even one that a script started · Since 1.7.1;
 - the command line holds text that you typed, which the command would be added to: clear it first;
 - the block has no command line;
-- the command ran on another machine, such as in a shell over ssh, even once you leave it, and even when that shell doesn't report its host's name: Lokyr runs a command again only on your Mac. Use **Block › Copy Command**, then run it there · not released yet.
-- the block came from what a program printed, such as a file shown by `cat` that holds a block's marks, rather than from your shell: with Lokyr's shell integration, your shell's marks carry a code of its own, which a file or a host over `ssh` never knows. The code is in your shell's environment, as `LOKYR_SHELL_TOKEN`, so a shell that you start again in its place, such as with `exec zsh`, carries it too, and the programs that you run can read it · not released yet.
+- your shell ran `exec`, such as `exec zsh`, and the shell that took its place doesn't mark its prompt, so Lokyr can't tell when it waits at one: load the integration from that shell's startup file, as [Set it up by hand](shell-integration.md#set-it-up-by-hand) tells · not released yet;
+- the command ran on another machine, in a shell over ssh that reports its host's name, even once you leave it: Lokyr runs a command again only on your Mac. Use **Block › Copy Command**, then run it there · not released yet.
 
 The command line goes in as a paste, so a command of several lines stays whole, and Lokyr doesn't ask you to confirm it, as it can for a paste of several lines. Edit › Run Command Again, with no click, runs the last command that started.
+
+When Lokyr can't tell that a block's command ran in your shell on this Mac, it puts the command at the prompt without running it, and a notice asks you to read it: press Return to run it. That happens with the block of a shell over ssh that doesn't report its host's name, once you leave it; of a shell that you started from another one without Lokyr's integration, such as `fish` typed in a zsh pane; and of what a program printed, such as a file shown by `cat` that holds a block's marks, whose command may not be the one that the block shows. With Lokyr's shell integration, your shell's marks carry a code of its own, which a file or a host over `ssh` never knows. The code is in your shell's environment, as `LOKYR_SHELL_TOKEN`, so a shell that you start again in its place, such as with `exec zsh`, carries it too, and the programs that you run can read it. The command goes in as any paste does, so a shell that doesn't set pastes apart, such as macOS's `/bin/bash`, asks you first about a command of several lines, as [`confirm-paste`](CONFIGURATION.md#confirm-paste) says · not released yet.
 
 ## Select a block
 

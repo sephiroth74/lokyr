@@ -1169,12 +1169,16 @@ pub struct ShellCommand {
     #[serde(default)]
     pub host: Option<String>,
     /// Whether it may have run on another machine, whose line would run
-    /// something else on this one: of a [`ShellCommand::host`], or as the
-    /// pane's own shell was not in its terminal's foreground as its prompt
-    /// came, as a remote shell's over ssh that tells no machine, or its
-    /// prompt came while another command ran. A plugin that runs a
-    /// command's line again refuses one of another machine. Told to every
-    /// plugin that reads the commands, of no machine's name.
+    /// something else on this one, or may not be the user's: of a
+    /// [`ShellCommand::host`], or as the pane's own shell was not in its
+    /// terminal's foreground as its prompt came, as a remote shell's over
+    /// ssh that tells no machine, or its prompt came while another command
+    /// ran, or its marks lack the token that the pane's own shell tells in
+    /// each of its marks once it told it, as a nested shell's or a file's
+    /// that `cat` shows. A plugin that runs a command's line again runs no
+    /// such line: at most, it pastes it at the prompt, for the user to read
+    /// before Return. Told to every plugin that reads the commands, of no
+    /// machine's name.
     #[serde(default)]
     pub remote: bool,
 }

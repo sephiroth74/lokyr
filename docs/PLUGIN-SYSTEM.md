@@ -544,8 +544,11 @@ type SearchMatch = { first: { number }, last: { number } }
 -- started, as the shell told it last before its start (OSC 7), with its machine where it is another one, as a
 -- shell's over ssh, to a plugin of `process-read` alone · Since 1.4. Whether it may have run on another machine,
 -- `remote`: of a machine, or as a program other than the pane's own shell was in front as its prompt came, such as
--- `ssh` whose remote shell tells no machine, or its prompt came while another command ran; a plugin that runs a
--- command's line again refuses such a command, whose line would run something else here · not released yet.
+-- `ssh` whose remote shell tells no machine, or its prompt came while another command ran, or its marks lack the code
+-- that the pane's own shell tells in each of its marks once it told it, such as a nested shell's or those of a file
+-- shown by `cat`; a plugin that runs a command's line again doesn't run such a command's line, which would run
+-- something else here or may not be the user's: at most, it pastes the line at the prompt, for the user to read
+-- before Return · not released yet.
 type ShellCommand = {
     id: number,
     prompt: { number }?, input: { number }?, output: { number }?, ["end"]: { number }?,
