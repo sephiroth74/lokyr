@@ -93,7 +93,7 @@ impl<B: Backend> App<B> {
                     if !keeps_scrollback {
                         return None;
                     }
-                    let bytes = pane.terminal()?.archive(bound);
+                    let bytes = pane.archive(bound)?;
                     if bytes.is_empty() {
                         return None;
                     }

@@ -5455,11 +5455,17 @@ impl Calling<'_> {
                 Response::Done
             }
             // A key pressed may run a command, as Command-C's copy, which a
-            // read-only pane takes.
+            // read-only pane takes: the fake takes a key of Command for one,
+            // and any other for its program's, which a read-only pane
+            // refuses.
             Request::PressKey { pane, keys } => {
-                crate::keys::typed_key(keys)
+                let combo = crate::keys::typed_key(keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
-                self.known_pane(*pane)?;
+                if combo.mods.cmd {
+                    self.known_pane(*pane)?;
+                } else {
+                    self.writable_pane(*pane)?;
+                }
                 Response::Done
             }
             Request::PaneToNewWindow(pane) => {

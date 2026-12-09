@@ -7,8 +7,9 @@
 
 use std::time::{Duration, Instant};
 
+use lokyr_kernel::commands::{Code, Error};
 use lokyr_kernel::keymap::{Context, When};
-use lokyr_kernel::plugins::host::MenuPlace;
+use lokyr_kernel::plugins::host::{self, MenuPlace};
 use lokyr_kernel::workspace::{Pane, PaneId};
 use lokyr_platform_core::{Platform, WindowId};
 
@@ -22,19 +23,26 @@ const REFUSED_PAUSE: Duration = Duration::from_secs(1);
 
 impl<B: Backend> App<B> {
     /// Makes the pane with the keyboard of the window that acts, or has
-    /// the focus, read-only, or takes that back.
-    pub(super) fn toggle_read_only(&mut self, platform: &mut dyn Platform) {
+    /// the focus, read-only, or takes that back: the user's alone, of a
+    /// key, a menu or a click, or of a command that the user's ask ran; a
+    /// plugin's run, or a script's or a shortcut's through the automation,
+    /// makes a pane read-only and never takes that back, as it would then
+    /// type into it.
+    pub(super) fn toggle_read_only(&mut self, platform: &mut dyn Platform) -> Result<(), Error> {
         let Some(window) = self.acting.or_else(|| platform.focused_window()) else {
-            return;
+            return Ok(());
         };
         let Some(pane) = self
             .windows
             .get(&window)
             .and_then(|state| self.workspace.focused(state.window))
         else {
-            return;
+            return Ok(());
         };
         let (id, read_only) = (pane.id(), !pane.read_only());
+        if !read_only && self.asked_by.is_some() && !self.workspace.asked() {
+            return Err(Error::new(Code::Failed, host::read_only_pane(id.into())));
+        }
         self.workspace.set_read_only(id, read_only);
         if let Some(state) = self.windows.get_mut(&window) {
             // A composition under way goes, as its commit would go nowhere,
@@ -46,6 +54,7 @@ impl<B: Backend> App<B> {
         }
         self.settle_read_only(platform, read_only);
         platform.request_frame(window);
+        Ok(())
     }
 
     /// Ticks the read-only items of the menu bar, the app's command's and

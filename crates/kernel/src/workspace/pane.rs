@@ -1052,6 +1052,17 @@ impl Pane {
         self.session.as_ref().map(Session::lock)
     }
 
+    /// The pane's primary screen and scrollback as the bytes that write
+    /// them again, within `bound` bytes, as [`Terminal::archive`] gives
+    /// them: the folders of the commands of this machine, as the pane
+    /// tells it of the names that it kept, of no host, so that they stay
+    /// its own after a rename; none of a pane of no terminal.
+    pub fn archive(&self, bound: usize) -> Option<Vec<u8>> {
+        let mut machine = Machine::of(&self.hosts);
+        let terminal = self.terminal()?;
+        Some(terminal.archive_of_hosts(bound, |host| machine.is_local(host)))
+    }
+
     /// How many times the pane's terminal was locked, as each lock waits
     /// for a slice of its I/O thread at most.
     pub fn locks(&self) -> u64 {

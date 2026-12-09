@@ -400,6 +400,7 @@ fn the_texts_are_in_both_languages() {
         "rerun-no-line",
         "rerun-busy",
         "rerun-typed",
+        "rerun-read-only",
         "rerun-remote",
         "rerun-remote-unnamed",
     ];
@@ -1024,6 +1025,29 @@ fn a_block_does_not_run_again_while_a_command_runs_or_the_line_holds_text() {
         run(&mut host, &mut plugin, RERUN, cell(1, 2)),
         [refused("rerun-no-line")]
     );
+}
+
+#[test]
+fn a_block_does_not_run_again_in_a_read_only_pane_and_tells_why() {
+    use lokyr_plugin_sdk::fake::TabMarks;
+    let (mut host, mut plugin) = commands_host();
+    host.pane(PANE).edited_line = Some(String::new());
+    host.set_tab_marks(
+        TabId(1),
+        TabMarks {
+            read_only: vec![PANE],
+            ..TabMarks::default()
+        },
+    );
+    // Its own notice, of nothing run, and no failure.
+    assert_eq!(
+        run(&mut host, &mut plugin, RERUN, cell(1, 2)),
+        [refused("rerun-read-only")]
+    );
+    // Taking input again, it runs.
+    host.advance(std::time::Duration::from_secs(1));
+    host.set_tab_marks(TabId(1), TabMarks::default());
+    assert_eq!(run(&mut host, &mut plugin, RERUN, cell(1, 2)), [ran("ls")]);
 }
 
 #[test]

@@ -89,15 +89,11 @@ impl<B: Backend> App<B> {
             .workspace
             .pane(pane)
             .ok_or_else(|| Error::new(Code::Failed, "the pane closed"))?;
-        // A selection that takes none rings the pane's bell, as Edit ›
-        // Annotate… stays enabled of any selection.
+        // A selection that takes none, as of a key that runs it, which a
+        // dimmed item does not stop, rings the pane's bell alone.
         let Some(id) = shown.annotate_selection("") else {
             self.ring(platform, pane);
-            return Err(Error::new(
-                Code::Failed,
-                "the selection takes no annotation: of the alternate screen, all blank, \
-                 too long, or over another one",
-            ));
+            return Ok(());
         };
         let text = shown.annotated_text(id).unwrap_or_default();
         platform.request_frame(window);

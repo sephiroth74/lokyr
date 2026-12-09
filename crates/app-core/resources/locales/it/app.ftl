@@ -459,4 +459,4 @@ taildrop-stopped = Invio di { $files } a { $host } fermato.
 taildrop-failed = Impossibile inviare { $files } a { $host }: { $reason }
 taildrop-no-cli = La riga di comando di Tailscale non è installata
 taildrop-pane-gone = Il pannello è chiuso. Per ricevere i file, esegui `{ $line }` sull'host.
-taildrop-receive-refused = Ricevi qui scrive `{ $line }` al prompt del pannello quando è vuoto e la shell dell'host ha l'integrazione di Lokyr. Eseguilo tu sull'host.
+taildrop-receive-refused = Ricevi qui scrive `{ $line }` al prompt del pannello quando è vuoto, il pannello non è in sola lettura e la shell dell'host ha l'integrazione di Lokyr. Eseguilo tu sull'host.

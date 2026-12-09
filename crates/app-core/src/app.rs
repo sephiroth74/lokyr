@@ -3903,10 +3903,7 @@ impl<B: Backend> App<B> {
                     self.leave_broadcast(platform, name == LEAVE_BROADCAST);
                     Ok(())
                 }
-                READ_ONLY => {
-                    self.toggle_read_only(platform);
-                    Ok(())
-                }
+                READ_ONLY => self.toggle_read_only(platform),
                 ANNOTATE => self.annotate(platform),
                 EDIT_NOTE => self.edit_note(platform, &args),
                 REMOVE_NOTE => self.remove_note(platform, &args),
@@ -4194,6 +4191,38 @@ impl<B: Backend> App<B> {
         // Whether a window of the workspace shows a save panel.
         let saves = &self.saves;
         let saving = |window: workspace::WindowId| saves.values().any(|save| save.window == window);
+        // The keys' context of each read-only pane, as it would have its
+        // window's keyboard, where a key that a plugin presses resolves.
+        let read_only_contexts: BTreeMap<PaneId, keymap::Context> = self
+            .workspace
+            .panes()
+            .filter(|pane| pane.read_only())
+            .filter_map(|pane| {
+                let tab = self.workspace.tab(self.workspace.tab_of(pane.id())?)?;
+                let state = self
+                    .windows
+                    .values()
+                    .find(|state| state.window == tab.window())?;
+                Some((
+                    pane.id(),
+                    input::key_context(&self.plugins, state, Some(pane)),
+                ))
+            })
+            .collect();
+        let keymap = &self.keymap;
+        let read_only_key_runs = |pane: PaneId, combo: keymap::Combo| {
+            read_only_contexts.get(&pane).is_some_and(|context| {
+                let pressed = keymap::Pressed {
+                    mods: combo.mods,
+                    press: combo.press,
+                    us: None,
+                };
+                !matches!(
+                    keymap::Resolver::new().press(keymap, pressed, context),
+                    keymap::Resolved::Program { .. }
+                )
+            })
+        };
         let mut images = images::ImagePainter {
             drawing: self.drawing.as_mut(),
             kept: (&mut self.pictures, &mut self.last_image),
@@ -4227,6 +4256,7 @@ impl<B: Backend> App<B> {
             confirm_paste,
             keys: &keys,
             enabled: &enabled,
+            read_only_key_runs: &read_only_key_runs,
             themes: &theme_list,
             theme_tokens: &theme_tokens,
             theme_value: &theme_value,

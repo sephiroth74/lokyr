@@ -506,6 +506,17 @@ pub struct Terminal {
     /// Whether the output read is an archive, as
     /// [`Terminal::set_reading_archive`] tells, which RIS keeps.
     reading_archive: bool,
+    /// The token of the terminal's own shell, as
+    /// [`Terminal::set_shell_token`] gives it, which RIS keeps.
+    shell_token: Option<Box<[u8]>>,
+    /// Whether a mark told that token, from which a command is the own
+    /// shell's only of its token, as [`Terminal::tells_shell_token`] has
+    /// it; RIS keeps it.
+    shell_told_token: bool,
+    /// Whether the shell's note of its token came, since which no other
+    /// mark of OSC 133 nor a line feed did: the next prompt's start is its
+    /// own.
+    own_prompt_due: bool,
     /// The theme's colors, which the resets bring back, and the colors
     /// now, which programs can change.
     default_colors: Colors,
@@ -591,6 +602,11 @@ pub struct Terminal {
     annotations: Vec<annotations::Annotation>,
     /// The next annotation's id, which RIS keeps.
     next_annotation: u64,
+    /// The primary screen's rows' epoch and scrolls as the annotations'
+    /// text was last looked at, so that the next look takes the rows that
+    /// left the screen since too, whose text a program may have written
+    /// over first; none before the first look, which takes every row.
+    annotations_looked: Option<(u64, u64)>,
     /// The annotations' starts that an archive's reading met, waiting for
     /// their ends.
     archived_starts: Vec<annotations::ArchivedStart>,
@@ -721,6 +737,9 @@ impl Terminal {
             command_status: None,
             commands: marks::Commands::default(),
             reading_archive: false,
+            shell_token: None,
+            shell_told_token: false,
+            own_prompt_due: false,
             default_colors: Colors::default(),
             colors: Colors::default(),
             cell_size: None,
@@ -758,6 +777,7 @@ impl Terminal {
             decorations: Vec::new(),
             annotations: Vec::new(),
             next_annotation: 0,
+            annotations_looked: None,
             archived_starts: Vec::new(),
             gutter: Vec::new(),
             noting_line_ends: false,

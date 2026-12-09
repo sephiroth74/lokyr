@@ -28,6 +28,13 @@ if set -q LOKYR_SHELL_INTEGRATION_XDG_DIR
     end
     set -e LOKYR_SHELL_INTEGRATION_XDG_DIR
 end
+# The token of the terminal's own shell, which its marks tell, so that the
+# terminal tells them from a program's output: out of the environment, of
+# the first shell that reads it alone.
+if set -q LOKYR_SHELL_TOKEN[1]
+    set -g __lokyr_token $LOKYR_SHELL_TOKEN
+    set -e LOKYR_SHELL_TOKEN
+end
 # }}
 
 status is-interactive; or exit 0
@@ -56,10 +63,24 @@ function __lokyr_wrap_ssh --on-event fish_prompt
 end
 # }}
 
+# {{ The app's own panes alone, which a host's integration leaves out.
+# fish 4 and later mark their prompts themselves, of no token: a note of it
+# before each, which the terminal takes for the next prompt's start.
+if set -q __lokyr_token[1]; and test (string split . -- $version)[1] -ge 4
+    function __lokyr_token_note --on-event fish_prompt
+        printf '\e]133;T;lokyr_token=%s\a' $__lokyr_token
+    end
+end
+# }}
+
 # fish 4 and later tell the marks and the folder themselves.
 if test (string split . -- $version)[1] -ge 4
     exit 0
 end
+
+# The token's option of each mark, of the terminal's own shell alone.
+set -g __lokyr_told
+set -q __lokyr_token[1]; and set __lokyr_told ";lokyr_token=$__lokyr_token"
 
 # The folder, as a `file` URL of this machine.
 function __lokyr_report_cwd
@@ -71,15 +92,15 @@ end
 # later announce the clicks themselves.
 function __lokyr_prompt_start --on-event fish_prompt
     __lokyr_report_cwd
-    printf '\e]133;A;cl=line\a'
+    printf '\e]133;A;cl=line%s\a' $__lokyr_told
 end
 
 function __lokyr_preexec --on-event fish_preexec
-    printf '\e]133;C\a'
+    printf '\e]133;C%s\a' $__lokyr_told
 end
 
 function __lokyr_postexec --on-event fish_postexec
-    printf '\e]133;D;%d\a' $status
+    printf '\e]133;D;%d%s\a' $status $__lokyr_told
 end
 
 # At the first prompt, once the user's config has loaded: the input's mark
@@ -90,7 +111,7 @@ function __lokyr_wrap_prompt --on-event fish_prompt
         functions -c fish_prompt __lokyr_user_prompt
         function fish_prompt
             __lokyr_user_prompt
-            printf '\e]133;B\a'
+            printf '\e]133;B%s\a' $__lokyr_told
         end
     end
 end

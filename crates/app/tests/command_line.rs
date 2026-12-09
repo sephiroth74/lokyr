@@ -323,29 +323,23 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
     assert!(!data.join("state").exists());
     // A host that nothing is known of gets a TERM that every host knows,
     // of no connection, which would run its proxy command: ssh prints its
-    // config alone, of no file of the machine's. The state's folder
-    // remembers that the host was told of, once, which the app tells in a
-    // notice, as the session's terminal is none here, nothing at all.
-    // Its key names what ssh reaches it through, the command by a digest,
-    // never as it is.
+    // config alone, of no file of the machine's. Nothing is kept of it, as
+    // the session's terminal is none here, and each session gets the same
+    // until the app's notice of the host shows, as the file of the hosts
+    // keeps it as told from then on. Its key names what ssh reaches it
+    // through, the command by a digest, never as it is.
     let reached = home.join("reached");
-    let proxy = format!("ProxyCommand=touch {}", reached.display());
+    let touch = format!("touch {}", reached.display());
+    let proxy = format!("ProxyCommand={touch}");
     let session = ["-F", "/dev/null", "-o", &proxy, "me@build-3"];
     let hosts = data.join("state/ssh-hosts");
+    let key = format!("me@build-3:22{}", proxied(&touch));
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
-    let kept = fs::read_to_string(&hosts).unwrap();
-    let key = kept
-        .strip_prefix("told ")
-        .and_then(|key| key.strip_suffix('\n'))
-        .unwrap()
-        .to_owned();
-    let digest = key.strip_prefix("me@build-3:22 ProxyCommand=#").unwrap();
-    assert!(
-        digest.len() == 16 && digest.chars().all(|c| c.is_ascii_hexdigit()),
-        "{key}"
-    );
-    assert!(!key.contains("touch"), "{key}");
+    assert!(!hosts.exists());
     assert!(!data.join("state/ssh-told").exists());
+    assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
+    fs::create_dir_all(data.join("state")).unwrap();
+    fs::write(&hosts, format!("told {key}\n")).unwrap();
     assert_eq!(term("xterm-lokyr", &session), "xterm-256color\n");
     assert_eq!(term("lokyr", &session), "xterm-256color\n");
     assert_eq!(fs::read_to_string(&hosts).unwrap(), format!("told {key}\n"));
@@ -376,40 +370,6 @@ fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_en
         );
     }
     assert!(!reached.exists());
-    // Two hosts of one address behind two jumps are two hosts, each told
-    // of; the one that ssh reaches by itself, a third.
-    let told_before = |line: &[&str]| {
-        let before = fs::read_to_string(&hosts).unwrap();
-        assert_eq!(term("xterm-lokyr", line), "xterm-256color\n");
-        let after = fs::read_to_string(&hosts).unwrap();
-        after.strip_prefix(&before).unwrap().to_owned()
-    };
-    for (jump, host) in [
-        (&["-J", "jump-a"][..], "me@10.0.0.5:22 ProxyJump=jump-a"),
-        (
-            &["-J", "me@jump-b:2200"],
-            "me@10.0.0.5:22 ProxyJump=me@jump-b:2200",
-        ),
-        (&[], "me@10.0.0.5:22"),
-        (
-            &["-o", "HostKeyAlias=web-1"],
-            "me@10.0.0.5:22 HostKeyAlias=web-1",
-        ),
-    ] {
-        let mut line = jump.to_vec();
-        line.extend_from_slice(&["-F", "/dev/null", "me@10.0.0.5"]);
-        assert_eq!(told_before(&line), format!("told {host}\n"), "{jump:?}");
-        assert_eq!(told_before(&line), "", "{jump:?}");
-    }
-    // A remote command's session of a terminal is told of not, as the app
-    // finds no session of it in the pane: the host's first interactive
-    // session tells it.
-    let remote = ["-t", "-F", "/dev/null", "me@build-9", "tmux", "attach"];
-    assert_eq!(told_before(&remote), "");
-    assert_eq!(
-        told_before(&["-F", "/dev/null", "me@build-9"]),
-        "told me@build-9:22\n"
-    );
     // A host that holds the entry, as the state's folder remembers: the
     // shell's own, of no connection either.
     fs::write(&hosts, format!("installed 1 {key}\n")).unwrap();
@@ -482,25 +442,56 @@ fn a_host_that_lacks_the_entry_is_kept_for_the_app_by_its_session_s_terminal() {
     };
     // A host that nothing is known of: kept by the terminal's device for
     // the app, by its name as the session's arguments name it, which a
-    // notice tells; nothing on the terminal.
+    // notice tells, and its key, which the file of the hosts keeps as the
+    // notice shows; nothing on the terminal, nor in that file.
+    let kept_of = |device: u64| fs::read_to_string(told.join(device.to_string())).ok();
     let (shown, device) = ask(&["-F", "/dev/null", "me@told-1"]);
     assert_eq!(shown, "\u{1e}");
-    let kept = told.join(device.to_string());
-    assert_eq!(fs::read_to_string(&kept).unwrap(), "told-1\n");
-    // Told once: its next session keeps nothing.
-    fs::remove_file(&kept).unwrap();
+    let first = "told-1\nme@told-1:22\n".to_owned();
+    assert_eq!(kept_of(device), Some(first.clone()));
+    let hosts = data.join("state/ssh-hosts");
+    assert!(!hosts.exists());
+    // Its notice never shown, as of a session that ended at once: its
+    // next session keeps it again.
+    fs::remove_file(told.join(device.to_string())).unwrap();
     let (shown, device) = ask(&["-F", "/dev/null", "me@told-1"]);
     assert_eq!(shown, "\u{1e}");
-    assert!(!told.join(device.to_string()).exists());
+    assert_eq!(kept_of(device), Some(first));
+    // Shown, as the file of the hosts keeps it as told: its next session
+    // keeps nothing.
+    fs::remove_file(told.join(device.to_string())).unwrap();
+    fs::write(&hosts, "told me@told-1:22\n").unwrap();
+    let (_, device) = ask(&["-F", "/dev/null", "me@told-1"]);
+    assert_eq!(kept_of(device), None);
     // A remote command's session of a terminal keeps nothing, as the app
     // finds no session of it: the host's first interactive one does.
     let (_, device) = ask(&["-t", "-F", "/dev/null", "told-2", "vim"]);
-    assert!(!told.join(device.to_string()).exists());
+    assert_eq!(kept_of(device), None);
     let (_, device) = ask(&["-F", "/dev/null", "ssh://me@told-2:2222"]);
-    assert_eq!(
-        fs::read_to_string(told.join(device.to_string())).unwrap(),
-        "told-2\n"
-    );
+    assert_eq!(kept_of(device).as_deref(), Some("told-2\nme@told-2:2222\n"));
+    // Two hosts of one address behind two jumps are two hosts, each kept
+    // of its own key; the one that ssh reaches by itself, a third.
+    for (jump, key) in [
+        (&["-J", "jump-a"][..], "me@10.0.0.5:22 ProxyJump=jump-a"),
+        (
+            &["-J", "me@jump-b:2200"],
+            "me@10.0.0.5:22 ProxyJump=me@jump-b:2200",
+        ),
+        (&[], "me@10.0.0.5:22"),
+        (
+            &["-o", "HostKeyAlias=web-1"],
+            "me@10.0.0.5:22 HostKeyAlias=web-1",
+        ),
+    ] {
+        let mut line = jump.to_vec();
+        line.extend_from_slice(&["-F", "/dev/null", "me@10.0.0.5"]);
+        let (_, device) = ask(&line);
+        assert_eq!(
+            kept_of(device),
+            Some(format!("10.0.0.5\n{key}\n")),
+            "{jump:?}"
+        );
+    }
     fs::remove_dir_all(home).unwrap();
 }
 

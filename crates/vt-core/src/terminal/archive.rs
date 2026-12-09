@@ -30,10 +30,19 @@ impl Terminal {
     /// rows back, within `bound` bytes; nothing of a screen of no text. The
     /// bytes end at the last row's end, of the pen reset, the cursor there;
     /// or, where a command's end is marked on the row of the prompt left
-    /// out, at the start of the row after, of that end.
+    /// out, at the start of the row after, of that end. Every folder of the
+    /// commands keeps its host, as [`Terminal::archive_of_hosts`] does of
+    /// no host this machine's.
     pub fn archive(&self, bound: usize) -> Vec<u8> {
+        self.archive_of_hosts(bound, |_| false)
+    }
+
+    /// What [`Terminal::archive`] gives, of no host in the folders of the
+    /// commands where `local` tells that it is this machine: read back,
+    /// they are this machine's, whatever name it has then.
+    pub fn archive_of_hosts(&self, bound: usize, mut local: impl FnMut(&str) -> bool) -> Vec<u8> {
         let rows = &self.primary.rows;
-        let marks = self.archived_marks();
+        let marks = self.archived_marks(&mut local);
         let notes = self.archived_notes();
         // The rows up to the prompt where the user types, and its row's
         // cells and marks before it, as output of no last line break leaves

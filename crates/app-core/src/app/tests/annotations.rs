@@ -231,11 +231,23 @@ fn annotate_is_dimmed_without_a_selection_over_another_and_on_the_alternate_scre
     );
     let annotate = item(&menu, "Annotate…").expect("Annotate…");
     assert!(menu.dimmed.contains(&annotate), "{:?}", menu.dimmed);
+    // The Edit menu's item dimmed alike, and the command run of its key
+    // rings the bell alone, of no failure's card.
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(!fake.command_enabled(ANNOTATE));
     app.windows.get_mut(&window).unwrap().flash_until = None;
     fake.send_app(&mut app, AppEvent::Command(ANNOTATE.to_owned()));
     assert!(fake.alerts().is_empty());
     assert!(app.windows[&window].flash_until.is_some());
+    assert!(app.diagnostics.shown().is_none());
     assert_eq!(spans(&mut fake, &mut app, window).len(), 1);
+    // A selection that takes one: the Edit menu's item enabled.
+    let word = cell(8, at);
+    fake.send(&mut app, window, click(true, word, Modifiers::NONE, 2));
+    fake.send(&mut app, window, click(false, word, Modifiers::NONE, 2));
+    assert_eq!(selected_text(&app, window).as_deref(), Some("failed"));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(fake.command_enabled(ANNOTATE));
     // The alternate screen's text takes none, as it keeps no rows.
     let (mut fake, mut app, window) = started_with(reader("\\033[?1049h"));
     fake.send(&mut app, window, WindowEvent::Focused(true));

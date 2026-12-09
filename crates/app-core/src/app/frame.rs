@@ -1190,7 +1190,7 @@ impl<B: Backend> App<B> {
             .and_then(|state| self.workspace.focused(state.window))
             .is_some_and(Pane::read_only);
         if let Some(context) = context {
-            self.settle_menu(platform, &context);
+            self.settle_menu(platform, &context, Some(active));
             self.settle_host_item(platform);
             self.settle_read_only(platform, read_only);
         }
@@ -3462,6 +3462,7 @@ impl<B: Backend> App<B> {
             self.settle_menu(
                 platform,
                 &lokyr_kernel::keymap::Context::new(Vec::<&str>::new()),
+                None,
             );
         }
         let dark = platform.appearance() == Appearance::Dark;

@@ -262,13 +262,27 @@ impl Terminal {
     /// milliseconds since the Unix epoch, in place of the times of their
     /// reading; and each mark's `lokyr_local`, that its command was this
     /// machine's, which counts while [`Terminal::set_reading_archive`] has
-    /// the archive read alone. A prompt's start while a command runs makes
-    /// its command another machine's, as [`super::CommandMarks::foreign`]
-    /// tells.
+    /// the archive read alone. Lokyr's shells' integration tells each mark's
+    /// `lokyr_token=`, the token of [`Terminal::set_shell_token`], and a
+    /// kind of its own, `T`, a note of the token before a prompt that a
+    /// shell marks itself, so that the next prompt's start, before another
+    /// mark or a line feed, is the shell's own. Where the shell tells its
+    /// token, a command that a mark of none makes is another's, as
+    /// [`super::CommandMarks::foreign`] tells; otherwise, a prompt's start
+    /// while a command runs makes its command another machine's.
     fn mark_prompt(&mut self, fields: &[u8]) {
         let mut fields = fields.split(|&byte| byte == b';');
         let kind = fields.next().unwrap_or_default();
         let options = fields.clone();
+        let token = self.told_shell_token(options.clone());
+        if kind == b"T" {
+            self.own_prompt_due = token;
+            return;
+        }
+        let own = token || std::mem::take(&mut self.own_prompt_due);
+        // Whose the command that the mark makes is, as its token tells,
+        // where the shell tells one.
+        let origin = self.shell_told_token.then_some(own);
         if kind == b"P" {
             if fields.any(|field| field == b"k=r") {
                 self.start_right_prompt();
@@ -312,7 +326,7 @@ impl Terminal {
             _ => None,
         };
         let kept_space = kind == b"A" && options.clone().any(|option| option == b"lokyr_spaced");
-        let started = mark.is_some_and(|mark| self.mark_command(mark, kept_space));
+        let started = mark.is_some_and(|mark| self.mark_command(mark, kept_space, origin));
         // An archive's command of this machine's tells it at its marks.
         if self.reading_archive
             && mark.is_some()
@@ -338,8 +352,9 @@ impl Terminal {
         // tells more, a `redraw` of this mark too. One at the prompt is the
         // shell's own, as it draws its prompt again after a resize.
         let nested = kind == b"A" && self.command_running;
-        // Its command is another machine's, as far as the terminal tells.
-        if nested && !self.alternate_active {
+        // Its command is another machine's, as far as the terminal tells,
+        // where the shell's token does not tell it.
+        if nested && origin.is_none() && !self.alternate_active {
             self.mark_last_foreign();
         }
         match kind {

@@ -97,6 +97,7 @@ impl App {
             confirm_paste: lokyr_kernel::config::ConfirmPaste::Auto,
             keys: &|_, _| None,
             enabled: &|_| true,
+            read_only_key_runs: &|_, _| false,
             themes: &themes,
             theme_tokens: &lokyr_plugin_sdk::fake::theme_tokens_of,
             theme_value: &|_, _, _| Ok(()),

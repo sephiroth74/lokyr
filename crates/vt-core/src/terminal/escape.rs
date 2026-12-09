@@ -215,6 +215,9 @@ impl Terminal {
         let (sticky_prompts, sticky_while_running) =
             (self.sticky_prompts, self.sticky_while_running);
         let (block_spacing, reading_archive) = (self.block_spacing, self.reading_archive);
+        // The shell's token stays, so that a reset that a program prints
+        // brings back no look at the foreground for its marks.
+        let (shell_token, shell_told_token) = (self.shell_token.take(), self.shell_told_token);
         let noting_line_ends = self.noting_line_ends;
         let next_annotation = self.next_annotation;
         let working_directory = self.working_directory.take();
@@ -252,6 +255,7 @@ impl Terminal {
         self.given_cols = given_cols;
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         (self.block_spacing, self.reading_archive) = (block_spacing, reading_archive);
+        (self.shell_token, self.shell_told_token) = (shell_token, shell_told_token);
         self.noting_line_ends = noting_line_ends;
         self.next_annotation = next_annotation;
         self.synchronized_updates = updates;

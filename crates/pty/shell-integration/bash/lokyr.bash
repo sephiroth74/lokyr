@@ -10,6 +10,15 @@
 # which a user's file may load, marks it from a DEBUG trap, unless the
 # user has one, which keeps `$_`.
 
+# The token of the terminal's own shell, which its marks tell, so that the
+# terminal tells them from a program's output: out of the environment
+# before any command runs, of the first shell that reads it alone.
+if [ -n "${LOKYR_SHELL_TOKEN-}" ]; then
+    _lokyr_token="$LOKYR_SHELL_TOKEN"
+    builtin unset LOKYR_SHELL_TOKEN
+    builtin export -n _lokyr_token 2>/dev/null
+fi
+
 if [ -n "${LOKYR_BASH_INJECT-}" ]; then
     builtin unset LOKYR_BASH_INJECT ENV
     if [ -n "${LOKYR_BASH_ENV+X}" ]; then
@@ -41,6 +50,8 @@ fi
 
 if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     _lokyr_integration=1
+    # The token's option of each mark, of the terminal's own shell alone.
+    _lokyr_told="${_lokyr_token:+;lokyr_token=$_lokyr_token}"
     # Whether a command ran since the last prompt, which PS0 sets as bash
     # shows it, once it has read a command and before it runs it: never for
     # an empty line, nor for a key's command of `bind -x`, as fzf's.
@@ -103,7 +114,12 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     # commands anew, as `PROMPT_COMMAND="history -a"` in a login file read
     # after `.bashrc` does, sets the first entry alone, the user's commands
     # that it held with the first of the prompt's, and the last stays, to
-    # put them back at the next prompt. bash-preexec keeps its own first
+    # put them back at the next prompt. Of no commands of the user's, the
+    # first entry is the prompt's first command alone, so that a file that
+    # appends its own to it, as `PROMPT_COMMAND="$PROMPT_COMMAND; cmd"`,
+    # `+="; cmd"` or `${PROMPT_COMMAND:+$PROMPT_COMMAND; }cmd` do, makes a
+    # command that runs, which the next prompt puts on a line of its own.
+    # bash-preexec keeps its own first
     # and last commands at the edges as each prompt comes: they stay
     # outside, its first, which keeps the status, before the prompt's first
     # command, and its last after the prompt's last.
@@ -113,7 +129,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         builtin local head="" tail=""
         if [ "$_lokyr_arrays" = 1 ]; then
             builtin local -a all entries
-            builtin local entry
+            builtin local entry rest
             # An array's entries, of none where it is not set, as `set -u`
             # takes its count for an error.
             if [ -n "${PROMPT_COMMAND[*]+x}" ] && [[ "${PROMPT_COMMAND@a}" == *a* ]]; then
@@ -132,21 +148,34 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             else
                 head=""
             fi
+            # What follows the prompt's first command in the first entry,
+            # of no blanks before it: of a `;`, a command that a file
+            # appended to it.
+            rest="${all[0]#"$start"}"
+            rest="${rest#"${rest%%[![:space:]]*}"}"
             if ((${#all[@]} > 1)) && [[ ("${all[0]}" == "$start" || "${all[0]}" == "$start$nl"*) &&
-                "${all[${#all[@]}-1]}" == "$end" ]]; then
+                "$rest" != ";"* && "${all[${#all[@]}-1]}" == "$end" ]]; then
                 entries=("${all[0]#"$start"}" "${all[@]:1:${#all[@]}-2}")
                 [[ "${entries[*]}" == *_lokyr_prompt_[se]* ]] || builtin return 0
             fi
             entries=()
             for entry in "${all[@]}"; do
                 [[ "$entry" == "$start" || "$entry" == "$end" ]] && continue
+                # The prompt's first command that a file appended its own
+                # to, of a `;`: its own alone.
+                rest="${entry#"$start"}"
+                rest="${rest#"${rest%%[![:space:]]*}"}"
+                if [[ "$rest" != "$entry" && "$rest" == ";"* ]]; then
+                    entry="${rest#;}"
+                    entry="${entry#"${entry%%[![:space:]]*}"}"
+                fi
                 entry="${entry#"$start$nl"}"
                 entry="${entry//"$start"/_lokyr_inert}"
                 entries+=("${entry//"$end"/_lokyr_inert}")
             done
             ((${#entries[@]} > 0)) || entries=("")
-            PROMPT_COMMAND=("${head:+$head$nl}$start$nl${entries[0]}" "${entries[@]:1}" "$end"
-                ${tail:+"$tail"})
+            PROMPT_COMMAND=("${head:+$head$nl}$start${entries[0]:+$nl${entries[0]}}" "${entries[@]:1}"
+                "$end" ${tail:+"$tail"})
         else
             builtin local text="${PROMPT_COMMAND-}" inner
             if [[ "$text" == *"$nl$last" ]]; then
@@ -179,7 +208,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         builtin local ret=$?
         _lokyr_at_prompt=0
         if [ "$_lokyr_running" = 1 ]; then
-            builtin printf '\e]133;D;%s\a' "$ret"
+            builtin printf '\e]133;D;%s%s\a' "$ret" "$_lokyr_told"
             _lokyr_running=0
         fi
         _lokyr_report_cwd
@@ -201,8 +230,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     # taken for the user's.
     _lokyr_prompt_end() {
         builtin local ret=$?
-        builtin local clicks='\[\e]133;A;cl=line\a\]' plain='\[\e]133;A\a\]'
-        builtin local input='\[\e]133;B\a\]' start
+        builtin local clicks='\[\e]133;A;cl=line'"$_lokyr_told"'\a\]'
+        builtin local plain='\[\e]133;A'"$_lokyr_told"'\a\]'
+        builtin local input='\[\e]133;B'"$_lokyr_told"'\a\]' start
         builtin local drawn='${_lokyr_running:0:$((_lokyr_at_prompt = 1, 0))}'
         if { [ "$_lokyr_ps0" = 1 ] && builtin shopt -q promptvars; } ||
             [ "$_lokyr_trapped" = 1 ]; then
@@ -220,7 +250,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         fi
         PS1="${start}${PS1}${input}"
         if [ "$_lokyr_ps0" = 1 ]; then
-            builtin local output='${_lokyr_running:0:$((_lokyr_running = 1, 0))}\e]133;C\a'
+            builtin local output='${_lokyr_running:0:$((_lokyr_running = 1, 0))}\e]133;C'"$_lokyr_told"'\a'
             # PS0, which bash leaves unset, of a default, as `set -u` takes
             # an unset variable's substitution for an error.
             builtin local ps0="${PS0-}"
@@ -284,7 +314,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             [[ "$BASH_COMMAND" != _lokyr_prompt_* ]]; then
             _lokyr_at_prompt=0
             _lokyr_running=1
-            builtin printf '\e]133;C\a'
+            builtin printf '\e]133;C%s\a' "$_lokyr_told"
         fi
         : "$1"
     }

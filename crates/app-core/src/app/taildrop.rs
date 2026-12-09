@@ -131,9 +131,10 @@ fn sendable(file: &Path) -> bool {
 
 impl<B: Backend> App<B> {
     /// Offers the menu of `files` dropped on `window`, where its focused
-    /// pane's shell runs on a host of the tailnet; waits for the tailnet's
-    /// first look, a second at most, where none ended yet. Whether it took
-    /// the drop, which pastes the files' paths otherwise.
+    /// pane's shell runs on a host of the tailnet, of a pane that is not
+    /// read-only, which a send's Receive Here would type into; waits for
+    /// the tailnet's first look, a second at most, where none ended yet.
+    /// Whether it took the drop, which pastes the files' paths otherwise.
     pub(super) fn offer_taildrop(
         &mut self,
         platform: &mut dyn Platform,
@@ -146,6 +147,7 @@ impl<B: Backend> App<B> {
         let remote = self
             .workspace
             .pane(pane)
+            .filter(|shown| !shown.read_only())
             .and_then(lokyr_kernel::workspace::Pane::remote);
         if remote.is_none() {
             return false;
@@ -484,9 +486,11 @@ impl<B: Backend> App<B> {
             // it, while the pane's `ssh` reaches that device still, as its
             // names agree on it now: the app's own line, of the user's
             // click, never a program's text; never on a jump host that the
-            // pane went back to.
+            // pane went back to, nor in a read-only pane, which takes no
+            // input.
             Some((shown, Some(target)))
-                if shown.ssh_destination().is_some()
+                if !shown.read_only()
+                    && shown.ssh_destination().is_some()
                     && shown.remote().is_some_and(|remote| {
                         tailnet::peer_of_remote(&tailnet, &remote)
                             .and_then(taildrop::target)

@@ -264,6 +264,55 @@ fn a_key_runs_its_binding_s_command_or_goes_to_the_program() {
     });
 }
 
+#[test]
+fn a_key_to_a_read_only_pane_s_program_is_refused_and_a_binding_s_runs() {
+    let program = Program::command("/bin/sh", ["-c", "printf hello; exec /bin/cat"]);
+    let mut fake = Fake::default();
+    let mut app = app(Config::default(), program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    assert!(fake.send(&mut app, window, WindowEvent::Focused(true)));
+    let pane = app
+        .workspace
+        .focused(app.windows[&window].window)
+        .unwrap()
+        .id();
+    let text = |app: &App| {
+        app.workspace
+            .pane(pane)
+            .and_then(lokyr_kernel::workspace::Pane::terminal)
+            .map_or_default(|terminal| terminal.row_text(0))
+    };
+    run_until(&mut fake, &mut app, |_, app| text(app).starts_with("hello"));
+    assert!(app.workspace.set_read_only(pane, true));
+    let key = |keys: &str| platform::Request::SendKey {
+        pane: None,
+        keys: keys.to_owned(),
+    };
+    // A key of no binding would go to the program: refused, of the
+    // read-only pane's error, and nothing typed.
+    let refused = ask(&mut fake, &mut app, 11, key("x"));
+    assert!(
+        matches!(
+            &refused,
+            platform::Answer::Error { message, .. } if message.contains("read-only")
+        ),
+        "{refused:?}"
+    );
+    // Command-A, which the keymap binds, selects all still.
+    assert_eq!(
+        ask(&mut fake, &mut app, 12, key("cmd+a")),
+        platform::Answer::Done
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(pane)
+            .and_then(lokyr_kernel::workspace::Pane::selection_text)
+            .is_some_and(|selected| selected.contains("hello"))
+    });
+    assert_eq!(text(&app).trim_end(), "hello");
+}
+
 /// A mouse event of `action` over the cell at `column` and `row`, from 0.
 fn mouse(action: platform::MouseAction, column: u16, row: u16) -> platform::Mouse {
     platform::Mouse {
@@ -685,4 +734,28 @@ fn the_automation_turned_off_answers_at_once() {
             message: super::super::automation::OFF.to_owned(),
         }
     );
+}
+
+#[test]
+fn a_script_makes_a_pane_read_only_and_never_takes_that_back() {
+    let (mut fake, mut app, window) = focused();
+    let pane = app.focused(window).unwrap();
+    let read_only = |app: &App| app.workspace.pane(pane).unwrap().read_only();
+    let request = || platform::Request::Run {
+        command: READ_ONLY.to_owned(),
+        args: Vec::new(),
+    };
+    assert_eq!(
+        ask(&mut fake, &mut app, 30, request()),
+        platform::Answer::Done
+    );
+    run_until(&mut fake, &mut app, |_, app| read_only(app));
+    // The second run, which would take it back, leaves it read-only.
+    ask(&mut fake, &mut app, 31, request());
+    let pause = Instant::now() + Duration::from_millis(200);
+    run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+    assert!(read_only(&app));
+    // The user's own run takes it back.
+    fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
+    assert!(!read_only(&app));
 }

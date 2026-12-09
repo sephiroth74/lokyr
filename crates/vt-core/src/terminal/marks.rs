@@ -91,14 +91,16 @@ pub struct CommandMarks {
     /// was told.
     pub folder: Option<Arc<WorkingDirectory>>,
     /// Whether another machine's shell may have marked it, rather than the
-    /// terminal's own: its prompt came while a command ran, as a shell's
-    /// after `ssh` or a nested shell's does; the embedder found another
-    /// program than its own shell in the foreground as its prompt came,
-    /// [`Terminal::set_foreign_since`]; or an archive read back told it of
-    /// no mark of this machine's, as [`Terminal::set_reading_archive`] has
-    /// it. A command of OSC 7's host may be another machine's still, of no
-    /// such sign, as a shell over `ssh` whose host the embedder does not
-    /// know for its own.
+    /// terminal's own, or a program's output: where the terminal's own
+    /// shell tells its token, as [`Terminal::set_shell_token`] has it, the
+    /// mark that made it told none; otherwise, its prompt came while a
+    /// command ran, as a shell's after `ssh` or a nested shell's does, or
+    /// the embedder found another program than its own shell in the
+    /// foreground as its prompt came, [`Terminal::set_foreign_since`]; or
+    /// an archive read back told it of no mark of this machine's, as
+    /// [`Terminal::set_reading_archive`] has it. A command of OSC 7's host
+    /// may be another machine's still, of no such sign, as a shell over
+    /// `ssh` whose host the embedder does not know for its own.
     pub foreign: bool,
 }
 
@@ -247,7 +249,7 @@ impl Terminal {
     /// that the blank row before the prompt is there already, which the
     /// terminal put as the archived prompt came: it puts none, and keeps
     /// that the prompt has it.
-    pub(super) fn mark_command(&mut self, mark: Mark, kept_space: bool) -> bool {
+    pub(super) fn mark_command(&mut self, mark: Mark, kept_space: bool, own: Option<bool>) -> bool {
         if self.alternate_active {
             return false;
         }
@@ -275,6 +277,11 @@ impl Terminal {
         // A prompt drawn again at its row, which its shell marks anew as it
         // redraws it, keeps the blank row that the terminal put before it.
         let mut carried = false;
+        // A prompt drawn again in place of the own shell's, which has no
+        // output yet, as a shell that marks its prompts itself does at a
+        // resize, is its own still: while a command runs, the last command
+        // has its output, which no program's prompt replaces so.
+        let mut carried_own = false;
         if mark == Mark::Prompt {
             let at = rows.row_index(page, row);
             let row_of = |rows: &PageList, marked: &Marked| {
@@ -291,6 +298,7 @@ impl Terminal {
                         && gone.output.is_none()
                         && at.is_some()
                         && row_of(rows, &gone) == at;
+                    carried_own |= gone.output.is_none() && !gone.foreign;
                     let_go(rows, &mut self.events, &gone);
                 }
             }
@@ -323,7 +331,7 @@ impl Terminal {
             commands.list.push_back(Marked {
                 id: commands.last,
                 spaced: spaced || carried || kept_space,
-                foreign: self.reading_archive,
+                foreign: self.reading_archive || (own == Some(false) && !carried_own),
                 ..Marked::default()
             });
         }
@@ -474,17 +482,62 @@ impl Terminal {
         }
     }
 
+    /// Gives the token of the terminal's own shell, which its integration
+    /// tells in each mark of OSC 133 as the option `lokyr_token=`, or of a
+    /// note of its own before a prompt whose marks the shell tells itself,
+    /// `T`: once a mark tells it, a command is another's, as
+    /// [`CommandMarks::foreign`] tells, where the mark that made it told
+    /// none, as a program's output or another machine's shell, whatever
+    /// the foreground; a prompt drawn again in place of the shell's own
+    /// stays its own. `None` takes it away.
+    pub fn set_shell_token(&mut self, token: Option<&str>) {
+        self.shell_token = token.map(|token| token.as_bytes().into());
+        self.shell_told_token = false;
+        self.own_prompt_due = false;
+    }
+
+    /// Whether a mark told the token of [`Terminal::set_shell_token`]: the
+    /// commands' marks then tell whose they are, of no look at the
+    /// foreground, [`Terminal::set_foreign_since`].
+    pub fn tells_shell_token(&self) -> bool {
+        self.shell_told_token
+    }
+
+    /// Whether one of `options`, of a mark of OSC 133, tells the token of
+    /// the terminal's own shell, as [`Terminal::set_shell_token`] gave it,
+    /// outside an archive; which [`Terminal::tells_shell_token`] notes.
+    pub(super) fn told_shell_token<'a>(
+        &mut self,
+        mut options: impl Iterator<Item = &'a [u8]>,
+    ) -> bool {
+        let Some(token) = self.shell_token.as_deref() else {
+            return false;
+        };
+        let told = !self.reading_archive
+            && options.any(|option| option.strip_prefix(b"lokyr_token=") == Some(token));
+        self.shell_told_token |= told;
+        told
+    }
+
     /// Whether the output read is an archive of [`Terminal::archive`],
     /// which tells of each command whether it was this machine's: while
     /// on, each command that its marks start is another machine's, as
     /// [`CommandMarks::foreign`] tells, but one whose marks tell
     /// `lokyr_local`, as the archive writes them of a command of this
-    /// machine's; no other output tells it.
+    /// machine's; no other output tells it. An archive read in slices,
+    /// off between them, keeps the starts of its annotations waiting for
+    /// their ends in a later slice, until
+    /// [`Terminal::end_reading_archive`].
     pub fn set_reading_archive(&mut self, on: bool) {
         self.reading_archive = on;
-        if !on {
-            self.drop_archived_starts();
-        }
+    }
+
+    /// Ends the reading of an archive, its last slice read: the reading
+    /// off, as [`Terminal::set_reading_archive`] turns it, and the starts
+    /// of its annotations that found no end let go.
+    pub fn end_reading_archive(&mut self) {
+        self.reading_archive = false;
+        self.drop_archived_starts();
     }
 
     /// Marks the last command this machine's, as an archive's mark tells.
@@ -832,11 +885,17 @@ pub(super) fn percent_encoded(text: &str, kept: &[u8]) -> String {
     encoded
 }
 
-/// The OSC 7 that tells `folder`.
-fn told_folder(folder: &WorkingDirectory) -> String {
+/// The OSC 7 that tells `folder`, of no host where `local` tells that its
+/// host is this machine.
+fn told_folder(folder: &WorkingDirectory, local: &mut dyn FnMut(&str) -> bool) -> String {
+    let host = if folder.host.is_empty() || local(&folder.host) {
+        ""
+    } else {
+        &folder.host
+    };
     format!(
         "\x1b]7;file://{}{}\x1b\\",
-        percent_encoded(&folder.host, b""),
+        percent_encoded(host, b""),
         percent_encoded(&folder.path, b"/")
     )
 }
@@ -849,8 +908,13 @@ impl Terminal {
     /// output's after the OSC 7 of the folder where its command started,
     /// of the command's line and the time of its start, `lokyr_started`;
     /// the end's of its status and the time of its end, `lokyr_ended`, the
-    /// times in milliseconds since the Unix epoch.
-    pub(super) fn archived_marks(&self) -> Vec<ArchivedMark> {
+    /// times in milliseconds since the Unix epoch. A folder's host that
+    /// `is_local` tells is this machine goes, so that it stays this machine's
+    /// whatever name the machine has as it is read back.
+    pub(super) fn archived_marks(
+        &self,
+        is_local: &mut dyn FnMut(&str) -> bool,
+    ) -> Vec<ArchivedMark> {
         let rows = &self.primary.rows;
         let place = |pin: Option<PinId>| {
             let position = rows.pin_position(pin?)?;
@@ -871,7 +935,10 @@ impl Terminal {
                     0 => format!("\x1b]133;A{local}\x1b\\"),
                     1 => format!("\x1b]133;B{local}\x1b\\"),
                     2 => {
-                        let mut bytes = marked.folder.as_deref().map_or_default(told_folder);
+                        let mut bytes = marked
+                            .folder
+                            .as_deref()
+                            .map_or_default(|folder| told_folder(folder, &mut *is_local));
                         bytes.push_str("\x1b]133;C");
                         if let Some(line) = &marked.line {
                             bytes.push_str(";cmdline_url=");

@@ -418,9 +418,10 @@ pub fn peer_of<'a>(tailnet: &'a Tailnet, host: &str) -> Option<&'a TailnetHost> 
 }
 
 /// The host of `tailnet` that a pane's `remote` host is, of
-/// [`peer_of`]: the one of ssh's destination, the one of the name that a
-/// shell there told, and where both find one, the same alone; none where
-/// they find two, as of nested sessions, whose first host ssh's
+/// [`peer_of`]: the one of the name that a shell there told, where it told
+/// one, and the same of ssh's destination where that finds one too; else
+/// the one of ssh's destination. None where they find two, or where the
+/// told name finds none: as of nested sessions, whose first host ssh's
 /// destination names and whose last the told name, or of a told name,
 /// which any output may print, of another device than ssh's.
 pub fn peer_of_remote<'a>(
@@ -431,14 +432,12 @@ pub fn peer_of_remote<'a>(
         .ssh
         .as_ref()
         .and_then(|destination| peer_of(tailnet, &destination.host));
-    let told = remote
-        .told
-        .as_deref()
-        .and_then(|name| peer_of(tailnet, name));
-    match (ssh, told) {
-        (Some(ssh), Some(told)) => std::ptr::eq(ssh, told).then_some(ssh),
-        (ssh, told) => ssh.or(told),
-    }
+    let Some(name) = remote.told.as_deref() else {
+        return ssh;
+    };
+    let told = peer_of(tailnet, name)?;
+    ssh.is_none_or(|ssh| std::ptr::eq(ssh, told))
+        .then_some(told)
 }
 
 /// The name that the menus and the notices give `peer`: its MagicDNS

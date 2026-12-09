@@ -1391,6 +1391,37 @@ fn an_empty_startup_file_and_a_fish_file_of_the_user_s_stay_theirs() {
 }
 
 #[test]
+fn fish_s_file_of_an_earlier_install_of_no_mark_is_lokyr_s_own() {
+    // The first line that an earlier install wrote, before the mark.
+    let earlier = "# Lokyr's shell integration for fish on a host, which Lokyr's install put\n\
+                   # in the user's conf.d, which fish reads by itself\n\
+                   function __lokyr_mark_prompt; end\n";
+    for (at, sh) in shells().iter().enumerate() {
+        let host = Host::of(&format!("earlier-fish-{at}"), &["fish"]);
+        let fish = host.fish().display().to_string();
+        std::fs::create_dir_all(host.fish().parent().unwrap()).unwrap();
+        // The install updates it…
+        std::fs::write(host.fish(), earlier).unwrap();
+        let told = host.install(sh, &[]);
+        assert!(
+            told.contains(&format!("lokyr-install fish added {fish}\n")),
+            "{sh:?}: {told}"
+        );
+        let written = host.text(".config/fish/conf.d/lokyr.fish");
+        assert!(written.starts_with("# lokyr-shell-integration"), "{sh:?}");
+        // …and the removal takes it away, of an install of before the
+        // update too.
+        std::fs::write(host.fish(), earlier).unwrap();
+        let told = host.remove(sh, &[]);
+        assert!(
+            told.contains(&format!("lokyr-remove fish removed {fish}\n")),
+            "{sh:?}: {told}"
+        );
+        assert!(!host.fish().exists(), "{sh:?}");
+    }
+}
+
+#[test]
 fn the_entry_goes_into_the_home_s_terminfo_whoever_runs_tic() {
     let sh = Path::new("/bin/sh");
     let host = Host::of("terminfo-home", &[]);

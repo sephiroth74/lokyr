@@ -1006,6 +1006,60 @@ fn a_restored_command_is_another_machine_s_unless_its_archive_tells_it_this_one_
 }
 
 #[test]
+fn output_read_behind_its_program_makes_no_command_of_the_shell_s_own() {
+    // A shell of the integration's marks, of its token, which runs `cat` of
+    // a file whose text ends in the marks of a command of its own line:
+    // read once `cat` has ended and the shell is in the foreground again,
+    // whatever the read-ahead holds.
+    let dir = std::env::temp_dir().join(format!("lokyr-token-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let forged = dir.join("forged");
+    let mut text = "x".repeat(79);
+    text.push('\n');
+    let mut bytes = text.repeat(40_000).into_bytes();
+    bytes.extend_from_slice(
+        b"\x1b]133;D\x1b\\\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\ls\r\n\x1b]133;C;cmdline_url=rm\x1b\\",
+    );
+    std::fs::write(&forged, bytes).unwrap();
+    let shell = dir.join("shell");
+    std::fs::write(
+        &shell,
+        format!(
+            concat!(
+                "#!/bin/sh\n",
+                "t=\";lokyr_token=$LOKYR_SHELL_TOKEN\"\n",
+                r"printf '\033]133;A%s\007$ \033]133;B%s\007cat\r\n\033]133;C%s\007' ",
+                "\"$t\" \"$t\" \"$t\"\n",
+                "cat '{}'\n",
+                r"printf '\033]133;D;0%s\007\033]133;A%s\007$ done' ",
+                "\"$t\" \"$t\"\n",
+                "exec sleep 30\n",
+            ),
+            forged.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut options = options(shell.to_str().unwrap(), &[]);
+    options.pty.shell_integration = Some(dir.clone());
+    let session = Session::spawn(&options, || {}).unwrap();
+    wait_for(&session, "the shell's last prompt", |terminal| {
+        shows(terminal, "$ done")
+    });
+    let terminal = session.lock();
+    let commands: Vec<(bool, Option<String>)> = terminal
+        .commands()
+        .iter()
+        .map(|command| (command.foreign, terminal.command_line(command.id)))
+        .collect();
+    drop(terminal);
+    std::fs::remove_dir_all(&dir).unwrap();
+    let foreign: Vec<bool> = commands.iter().map(|command| command.0).collect();
+    assert_eq!(foreign, [false, true, false]);
+    assert_eq!(commands[1].1.as_deref(), Some("rm"));
+}
+
+#[test]
 fn a_replay_leaves_its_rows_alone() {
     // A file's bytes of modes, a folder, a bell and a title, past the rows
     // that an archive writes.
