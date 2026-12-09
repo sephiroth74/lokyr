@@ -1329,14 +1329,31 @@ fn a_trigger_s_flood_leaves_room_for_another_s_match() {
     // to its share of the room.
     let script = r#"awk 'BEGIN { for (i = 0; i < 3000; i++) { printf "info %d\n", i; if (i == 2500) printf "error here\n" } }'; printf 'end\n'; sleep 5"#;
     let session = triggered(script, 80, triggers(&["info", "error"]));
-    let found = matched_by(&session, "end");
+    // The room bounds the matches that wait at once, each take of them: a
+    // matcher that lags behind the output fills it again after a take.
+    wait_for(&session, "end", |terminal| shows(terminal, "end"));
+    let mut found = Vec::new();
+    let mut quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(200) {
+        let taken = session.take_trigger_matches();
+        assert!(
+            taken.len() <= crate::MOST_TRIGGER_MATCHES,
+            "{}",
+            taken.len()
+        );
+        if taken.is_empty() {
+            thread::sleep(Duration::from_millis(10));
+        } else {
+            found.extend(taken);
+            quiet = Instant::now();
+        }
+    }
     let errors = found.iter().filter(|found| found.trigger == 1).count();
     // Unless the matcher lagged, as under a load of other tests, and its
     // queue left a batch unmatched, which may be the one of the error.
     if session.unmatched_batches() == 0 {
         assert_eq!(errors, 1, "{} matches", found.len());
     }
-    assert!(found.len() <= crate::MOST_TRIGGER_MATCHES);
 }
 
 #[test]
