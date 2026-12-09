@@ -11,11 +11,11 @@
 # user has one, which keeps `$_`.
 
 # The token of the terminal's own shell, which its marks tell, so that the
-# terminal tells them from a program's output: out of the environment
-# before any command runs, of the first shell that reads it alone.
+# terminal tells them from a program's output. It stays in the environment,
+# so that a shell started again in this one's place, as by `exec bash`,
+# tells it too.
 if [ -n "${LOKYR_SHELL_TOKEN-}" ]; then
     _lokyr_token="$LOKYR_SHELL_TOKEN"
-    builtin unset LOKYR_SHELL_TOKEN
     builtin export -n _lokyr_token 2>/dev/null
 fi
 

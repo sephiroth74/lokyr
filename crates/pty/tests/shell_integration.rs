@@ -498,7 +498,7 @@ fn fish_takes_the_folder_out_of_its_data_dirs_and_marks_its_prompts() {
 }
 
 #[test]
-fn each_shell_tells_its_token_in_its_marks_and_none_of_its_commands_has_it() {
+fn each_shell_tells_its_token_in_its_marks_and_so_does_one_started_again_in_its_place() {
     let shells = [
         found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]),
         modern_bash(),
@@ -508,29 +508,11 @@ fn each_shell_tells_its_token_in_its_marks_and_none_of_its_commands_has_it() {
             "/usr/bin/fish",
         ]),
     ];
-    for shell in shells.into_iter().flatten() {
-        let name = shell.file_name().unwrap().to_string_lossy().into_owned();
-        let home = home(
-            &format!("token-{name}"),
-            &[
-                (".zshrc", "PS1='shell> '\n"),
-                (".bashrc", "PS1='shell> '\n"),
-                (
-                    ".config/fish/config.fish",
-                    "function fish_prompt; echo -n 'shell> '; end\n",
-                ),
-            ],
-        );
-        let mut shell = Shell::start(&shell, &home);
-        let told = shell.told();
-        let prompt = shell.until("shell> ").to_owned();
-        shell.run("printenv LOKYR_SHELL_TOKEN || echo token-gone");
-        shell.until("token-gone");
-        let text = shell.until("shell> ").to_owned();
+    // The marks of `text`, each of the token's option `told`: fish 4 and
+    // later, which mark their prompts themselves, of a note before each.
+    let check = |name: &str, prompt: &str, text: &str, told: &str| {
         if name == "fish" && text.contains("\x1b]133;A;click_events") {
-            // fish 4 and later, which mark their prompts themselves: the
-            // note before each.
-            for text in [&prompt, &text] {
+            for text in [prompt, text] {
                 let note = format!("\x1b]133;T{told}\x07");
                 let at = text.find(&note).unwrap_or_else(|| panic!("{text:?}"));
                 assert!(text[at..].contains("\x1b]133;A"), "{text:?}");
@@ -542,11 +524,68 @@ fn each_shell_tells_its_token_in_its_marks_and_none_of_its_commands_has_it() {
                     .find(&mark)
                     .unwrap_or_else(|| panic!("{name}: {mark:?} in {text:?}"));
                 assert!(
-                    text[at..].split('\x07').next().unwrap().ends_with(&told),
+                    text[at..].split('\x07').next().unwrap().ends_with(told),
                     "{name}: {text:?}"
                 );
             }
         }
+    };
+    let scripts = scripts();
+    // Startup files that load the integration themselves, as the page tells
+    // for a shell started from another, so that a shell started again by
+    // `exec` loads it too.
+    let zshrc = format!(
+        "PS1=\"${{PROMPT_NAME:-shell}}> \"\nsource '{}'\n",
+        scripts.join("zsh/lokyr-integration").display()
+    );
+    let bashrc = format!(
+        "PS1=\"${{PROMPT_NAME:-shell}}> \"\nsource '{}'\n",
+        scripts.join("bash/lokyr.bash").display()
+    );
+    let config_fish = format!(
+        "set -q PROMPT_NAME; or set -g PROMPT_NAME shell\n\
+         function fish_prompt; echo -n \"$PROMPT_NAME> \"; end\n\
+         source '{}'\n",
+        scripts
+            .join("fish/vendor_conf.d/lokyr-shell-integration.fish")
+            .display()
+    );
+    for path in shells.into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let home = home(
+            &format!("token-{name}"),
+            &[
+                (".zshrc", &zshrc),
+                (".bashrc", &bashrc),
+                (".config/fish/config.fish", &config_fish),
+            ],
+        );
+        let mut shell = Shell::start(&path, &home);
+        let told = shell.told();
+        let token = told.trim_start_matches(";lokyr_token=").to_owned();
+        let prompt = shell.until("shell> ").to_owned();
+        // The token stays in the environment, so a command reads it.
+        shell.run("printenv LOKYR_SHELL_TOKEN");
+        shell.until(&format!("{token}\r\n"));
+        let text = shell.until("shell> ").to_owned();
+        check(&name, &prompt, &text, &told);
+        // A shell started again in its place, of the same process, tells it
+        // too.
+        shell.run(&format!(
+            "export PROMPT_NAME=again; exec '{}'",
+            path.display()
+        ));
+        let prompt = shell.until("again> ").to_owned();
+        // A command whose line holds no output of its own: fish's arithmetic
+        // is `math`.
+        shell.run(if name == "fish" {
+            "echo second-(math 6 '*' 7)"
+        } else {
+            "echo second-$((6 * 7))"
+        });
+        shell.until("second-42");
+        let text = shell.until("again> ").to_owned();
+        check(&name, &prompt, &text, &told);
     }
 }
 

@@ -5,11 +5,11 @@
 
 # {{ The app's own panes alone, which a host's integration leaves out.
 # The token of the terminal's own shell, which its marks tell, so that the
-# terminal tells them from a program's output: out of the environment, of
-# the first shell that reads it alone.
+# terminal tells them from a program's output. It stays in the environment,
+# so that a shell started again in this one's place, as by `exec zsh`,
+# tells it too.
 if [[ -n ${LOKYR_SHELL_TOKEN-} ]]; then
     builtin typeset -g _lokyr_token=$LOKYR_SHELL_TOKEN
-    builtin unset LOKYR_SHELL_TOKEN
 fi
 # }}
 

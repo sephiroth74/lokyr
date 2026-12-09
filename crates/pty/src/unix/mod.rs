@@ -217,11 +217,14 @@ impl Pty {
 
     /// The token of the user's shell, of 32 hexadecimal digits, random, of
     /// its environment's `LOKYR_SHELL_TOKEN`, which the shells' integration
-    /// reads, takes out of the environment before any command runs, and
-    /// tells in its marks of OSC 133, so that the terminal tells its own
-    /// shell's marks from those of the programs that it runs and of other
-    /// machines' shells. `None` of a program other than a shell, or where
-    /// the shells' integration is off.
+    /// reads and tells in its marks of OSC 133, so that the terminal tells
+    /// its own shell's marks from the output of the programs that it runs
+    /// and of other machines' shells, which never learn it. It stays in the
+    /// environment, so that a shell started again in the shell's place, as
+    /// by `exec`, tells it too; the programs that the shell runs can read
+    /// it, as they run as the user, and `ssh` sends it to no host. `None` of
+    /// a program other than a shell, or where the shells' integration is
+    /// off.
     pub fn shell_token(&self) -> Option<&str> {
         self.shell_token.as_deref()
     }
