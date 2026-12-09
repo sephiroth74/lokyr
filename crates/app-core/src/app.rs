@@ -2485,6 +2485,7 @@ impl<B: Backend> App<B> {
         }
         let (left, right) = self.config.keyboard.option_as_meta.sides();
         platform.set_option_as_meta(left, right);
+        platform.set_press_and_hold(self.config.keyboard.press_and_hold);
         // The open windows take the settings for their output to come;
         // their programs keep the `TERM` that they started with.
         let terminal = &self.config.terminal;
@@ -6012,6 +6013,7 @@ impl<B: Backend> App<B> {
         self.tell_term(platform);
         let (left, right) = self.config.keyboard.option_as_meta.sides();
         platform.set_option_as_meta(left, right);
+        platform.set_press_and_hold(self.config.keyboard.press_and_hold);
         self.environment.locale =
             environment::utf8_locale(&self.preferred, &environment::system_locales());
         // The windows kept as the app last quit, or a new one; none yet

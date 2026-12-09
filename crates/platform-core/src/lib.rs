@@ -966,6 +966,13 @@ pub trait Platform {
     /// dead key that Option makes does not compose.
     fn set_option_as_meta(&mut self, left: bool, right: bool);
 
+    /// Whether a held key that types a letter offers its accents, as the
+    /// system's press and hold does on the Mac, or repeats as every other
+    /// key does, from the next key on. `true` leaves it to the system, and
+    /// to the user's own setting of it; `false` makes the held key repeat
+    /// in the application alone, changing no setting of the system's.
+    fn set_press_and_hold(&mut self, on: bool);
+
     /// Starts the application's updates, where it can update itself, as
     /// its bundle holds an updater on the Mac: a check for a newer version
     /// now and then, a day apart at least, while `check` holds, and those

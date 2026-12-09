@@ -89,7 +89,7 @@ impl Window {
         shared: Weak<Shared>,
         id: WindowId,
         attributes: &WindowAttributes,
-        option_as_meta: Rc<Cell<(bool, bool)>>,
+        keyboard: Rc<crate::text_input::Keyboard>,
     ) -> Self {
         let below = NSRect::new(
             NSPoint::ZERO,
@@ -133,7 +133,7 @@ impl Window {
             ns_window,
             content,
             (shared, id, &attributes.title),
-            option_as_meta,
+            keyboard,
             None,
         );
         // The frame asked for, or that a window kept, on a screen that is
@@ -156,14 +156,14 @@ impl Window {
         shared: Weak<Shared>,
         id: WindowId,
         title: &str,
-        option_as_meta: Rc<Cell<(bool, bool)>>,
+        keyboard: Rc<crate::text_input::Keyboard>,
     ) -> Self {
         let (panel, content) = quick::panel(mtm);
         let window = Self::with(
             panel,
             content,
             (shared, id, title),
-            option_as_meta,
+            keyboard,
             Some(Rc::default()),
         );
         // It shows nothing until it slides in.
@@ -178,13 +178,13 @@ impl Window {
         ns_window: Retained<NSWindow>,
         content: NSRect,
         (shared, id, title): (Weak<Shared>, WindowId, &str),
-        option_as_meta: Rc<Cell<(bool, bool)>>,
+        keyboard: Rc<crate::text_input::Keyboard>,
         quick: Option<Rc<Quick>>,
     ) -> Self {
         let mtm = ns_window.mtm();
         ns_window.setTitle(&NSString::from_str(title));
         ns_window.setTabbingMode(NSWindowTabbingMode::Disallowed);
-        let view = ContentView::new(mtm, content, shared.clone(), id, option_as_meta);
+        let view = ContentView::new(mtm, content, shared.clone(), id, keyboard);
         ns_window.setContentView(Some(&view));
         let fills = FillsView::new(mtm, &view);
         let sweeps = SweepsView::new(mtm, &view);
@@ -935,8 +935,8 @@ pub(crate) struct ContentViewIvars {
     id: WindowId,
     /// The view's side of the input method.
     input: RefCell<TextInput>,
-    /// Which Option keys act as Meta, as the app said for every window.
-    option_as_meta: Rc<Cell<(bool, bool)>>,
+    /// What the app said of the keyboard for every window.
+    keyboard: Rc<crate::text_input::Keyboard>,
     /// Whether the view is opaque, as the window is unless the app made it
     /// translucent.
     opaque: Cell<bool>,
@@ -1371,13 +1371,13 @@ impl ContentView {
         frame: NSRect,
         shared: Weak<Shared>,
         id: WindowId,
-        option_as_meta: Rc<Cell<(bool, bool)>>,
+        keyboard: Rc<crate::text_input::Keyboard>,
     ) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(ContentViewIvars {
             shared,
             id,
             input: RefCell::new(TextInput::default()),
-            option_as_meta,
+            keyboard,
             opaque: Cell::new(true),
             pointer: Cell::new(PointerShape::Arrow),
             held: Cell::new(None),
@@ -1698,16 +1698,29 @@ impl ContentView {
     /// types, as plain typing does, or nothing, as for the keys that do not
     /// type, so that the encoder sees every key that a program may report.
     /// A key with Command, or with an Option that acts as Meta, goes as it
-    /// is, unless the input method composes.
+    /// is, unless the input method composes; so do the repeats of a held
+    /// key that it typed as the key types it, where press and hold is off.
     fn key_down_through_input_method(&self, event: &NSEvent) {
         let Some(key) = keys::key_event(event) else {
             return;
         };
         let ivars = self.ivars();
         let composing = ivars.input.borrow().marked.is_some();
-        let (left, right) = ivars.option_as_meta.get();
+        let (left, right) = ivars.keyboard.option_as_meta.get();
         let meta = (key.mods.left_alt && left) || (key.mods.right_alt && right);
         if !composing && (key.mods.super_key || meta) {
+            ivars.input.borrow_mut().plain = None;
+            self.post(WindowEvent::Key(key));
+            return;
+        }
+        let press_and_hold = ivars.keyboard.press_and_hold.get();
+        let plain = ivars.input.borrow().plain;
+        if text_input::repeats_alone(&key, composing, plain, press_and_hold) {
+            // The input method would have typed it at the end of the text.
+            ivars
+                .input
+                .borrow_mut()
+                .insert(&key.text, text_input::not_found());
             self.post(WindowEvent::Key(key));
             return;
         }
@@ -1715,6 +1728,9 @@ impl ContentView {
         self.interpretKeyEvents(&NSArray::from_slice(&[event]));
         let handled = ivars.input.borrow_mut().handling.take().unwrap_or_default();
         let still = ivars.input.borrow().marked.is_some();
+        ivars.input.borrow_mut().plain =
+            (text_input::typed_as_the_key(&key, composing, &handled.steps) && !still)
+                .then_some(key.code);
         // A key that types nothing starts the text typed anew.
         let typed_nothing = handled.steps.is_empty()
             || handled

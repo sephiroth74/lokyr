@@ -4,6 +4,7 @@
 //! the view handed it; and where the typed text goes. With the turns of
 //! AppKit's UTF-16 ranges into the byte ranges of Rust's strings.
 
+use std::cell::Cell;
 use std::ops::Range;
 
 use lokyr_platform_core::{Ime, KeyCode, KeyEvent, KeyState, Modifiers, Point, Size, WindowEvent};
@@ -12,6 +13,26 @@ use objc2_foundation::{NSAttributedString, NSNotFound, NSRange, NSString};
 
 /// The most characters of the text typed last that the view keeps.
 const TYPED: usize = 32;
+
+/// What the app said of the keyboard for every window, which each
+/// window's view reads as a key comes.
+#[derive(Debug)]
+pub(crate) struct Keyboard {
+    /// Which Option keys act as Meta, the left one and the right one.
+    pub(crate) option_as_meta: Cell<(bool, bool)>,
+    /// Whether a held letter offers its accents, as the system's press and
+    /// hold does, rather than repeating.
+    pub(crate) press_and_hold: Cell<bool>,
+}
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self {
+            option_as_meta: Cell::new((false, false)),
+            press_and_hold: Cell::new(true),
+        }
+    }
+}
 
 /// The view's side of the input method.
 #[derive(Debug, Default)]
@@ -29,6 +50,9 @@ pub(crate) struct TextInput {
     /// Where the typed text goes, from the top left corner of the view, in
     /// points.
     pub(crate) area: (Point, Size),
+    /// The key whose last press the input method typed as the key types
+    /// it, as plain typing does, whose repeats may pass it by.
+    pub(crate) plain: Option<KeyCode>,
 }
 
 impl TextInput {
@@ -114,19 +138,16 @@ pub(crate) fn events(
     steps: Vec<Step>,
     still: bool,
 ) -> Vec<WindowEvent> {
-    match steps.as_slice() {
-        [Step::Inserted { text, deleted: 0 }] if !composing && *text == key.text => {
-            return vec![WindowEvent::Key(key)];
-        }
-        [] => {
-            let kept = composing || still || key.state == KeyState::Repeated;
-            return if kept {
-                Vec::new()
-            } else {
-                vec![WindowEvent::Key(key)]
-            };
-        }
-        _ => {}
+    if typed_as_the_key(&key, composing, &steps) {
+        return vec![WindowEvent::Key(key)];
+    }
+    if steps.is_empty() {
+        let kept = composing || still || key.state == KeyState::Repeated;
+        return if kept {
+            Vec::new()
+        } else {
+            vec![WindowEvent::Key(key)]
+        };
     }
     let mut events = Vec::new();
     let mut sent = false;
@@ -147,6 +168,26 @@ pub(crate) fn events(
         }
     }
     events
+}
+
+/// Whether the input method typed `key` as the key types it, as plain
+/// typing does, and nothing else, while it did not compose.
+pub(crate) fn typed_as_the_key(key: &KeyEvent, composing: bool, steps: &[Step]) -> bool {
+    matches!(steps, [Step::Inserted { text, deleted: 0 }] if !composing && *text == key.text)
+}
+
+/// Whether `key`, a repeat, goes on as the key without the input method:
+/// where press and hold is off, a held key whose press it typed as the key
+/// types it, so that the system's press and hold, which takes a held
+/// letter's repeats to offer its accents, never sees them. The repeats of
+/// a key that it composed with, or turned into a command, stay its own.
+pub(crate) fn repeats_alone(
+    key: &KeyEvent,
+    composing: bool,
+    plain: Option<KeyCode>,
+    press_and_hold: bool,
+) -> bool {
+    key.state == KeyState::Repeated && !composing && !press_and_hold && plain == Some(key.code)
 }
 
 /// A press of Backspace, which deletes a character typed before.
@@ -370,6 +411,46 @@ mod tests {
         assert_eq!(events(n, true, vec![], true), []);
         let held = key(KeyCode::KeyE, "e", KeyState::Repeated);
         assert_eq!(events(held, false, vec![], false), []);
+    }
+
+    #[test]
+    fn a_repeat_that_the_input_method_types_goes_as_the_key() {
+        // Without press and hold, a held letter's repeats type it.
+        let held = key(KeyCode::KeyE, "e", KeyState::Repeated);
+        assert_eq!(
+            events(held.clone(), false, vec![inserted("e", 0)], false),
+            [WindowEvent::Key(held)]
+        );
+        // An arrow's repeat, a command, repeats either way.
+        let left = key(KeyCode::ArrowLeft, "\u{f702}", KeyState::Repeated);
+        let command = Step::Command { composing: false };
+        assert_eq!(
+            events(left.clone(), false, vec![command], false),
+            [WindowEvent::Key(left)]
+        );
+    }
+
+    #[test]
+    fn a_held_key_typed_as_it_types_repeats_alone_where_press_and_hold_is_off() {
+        let held = key(KeyCode::KeyE, "e", KeyState::Repeated);
+        let plain = Some(KeyCode::KeyE);
+        assert!(repeats_alone(&held, false, plain, false));
+        // Press and hold on, the input method takes the repeats.
+        assert!(!repeats_alone(&held, false, plain, true));
+        // A key that it composed with, as a dead key or Korean's, or
+        // another key's press before it.
+        assert!(!repeats_alone(&held, true, plain, false));
+        assert!(!repeats_alone(&held, false, None, false));
+        assert!(!repeats_alone(&held, false, Some(KeyCode::KeyA), false));
+        // A press is the input method's whatever.
+        let pressed = key(KeyCode::KeyE, "e", KeyState::Pressed);
+        assert!(!repeats_alone(&pressed, false, plain, false));
+        // What makes a key plain.
+        assert!(typed_as_the_key(&pressed, false, &[inserted("e", 0)]));
+        assert!(!typed_as_the_key(&pressed, true, &[inserted("e", 0)]));
+        assert!(!typed_as_the_key(&pressed, false, &[inserted("é", 1)]));
+        assert!(!typed_as_the_key(&pressed, false, &[marked("e")]));
+        assert!(!typed_as_the_key(&pressed, false, &[]));
     }
 
     #[test]

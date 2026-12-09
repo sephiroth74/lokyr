@@ -267,6 +267,8 @@ pub struct Fake {
     timers: BTreeMap<TimerId, Instant>,
     /// Which Option keys act as Meta.
     option_as_meta: (bool, bool),
+    /// Whether a held letter offers its accents, as the app last told.
+    press_and_hold: bool,
     /// Whether the keys are recorded, as the app last told.
     recording_keys: bool,
     /// Whether a field that edits text has the keyboard, as the app told.
@@ -395,6 +397,7 @@ impl Fake {
             alerts: Vec::new(),
             timers: BTreeMap::new(),
             option_as_meta: (false, false),
+            press_and_hold: true,
             recording_keys: false,
             editing_text: false,
             app_icons: Vec::new(),
@@ -861,6 +864,12 @@ impl Fake {
     /// the right one.
     pub fn option_as_meta(&self) -> (bool, bool) {
         self.option_as_meta
+    }
+
+    /// Whether a held letter offers its accents, as the app last told, or
+    /// as the system has it before.
+    pub fn press_and_hold(&self) -> bool {
+        self.press_and_hold
     }
 
     /// Whether the keys are recorded, as the app last told.
@@ -1679,6 +1688,10 @@ impl Platform for Fake {
 
     fn set_option_as_meta(&mut self, left: bool, right: bool) {
         self.option_as_meta = (left, right);
+    }
+
+    fn set_press_and_hold(&mut self, on: bool) {
+        self.press_and_hold = on;
     }
 
     fn set_recording_keys(&mut self, on: bool) {

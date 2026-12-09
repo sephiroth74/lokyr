@@ -1011,6 +1011,23 @@ fn a_changed_config_applies_whole_once_its_changes_settle() {
 }
 
 #[test]
+fn press_and_hold_follows_the_config_from_the_start() {
+    let (mut fake, mut app, path) = with_file("held", "[keyboard]\npress-and-hold = false\n");
+    assert!(!fake.press_and_hold());
+    std::fs::write(&path, "[keyboard]\noption-as-meta = \"left\"\n").unwrap();
+    change(&mut fake, &mut app);
+    assert!(fake.press_and_hold());
+    std::fs::write(&path, "[keyboard]\npress-and-hold = false\n").unwrap();
+    change(&mut fake, &mut app);
+    assert!(!fake.press_and_hold());
+    // A file that goes gives the system's own back.
+    std::fs::remove_file(&path).unwrap();
+    change(&mut fake, &mut app);
+    assert!(fake.press_and_hold());
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
 fn a_saved_config_reloads_through_the_watch() {
     let (mut fake, mut app, path) = with_file("watched", "[cursor]\nshape = \"bar\"\n");
     std::fs::write(&path, "[cursor]\nshape = \"underline\"\n").unwrap();
