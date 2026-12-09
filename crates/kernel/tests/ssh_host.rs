@@ -360,13 +360,14 @@ fn a_host_gets_the_entry_of_an_install_alone_over_one_connection() {
     };
     let args = host.args("host");
     // A session to a host that nothing is known of: the fallback, of no
-    // connection, and nothing put there; the host is one to tell of, once,
-    // by the key of ssh's config, and remembered so.
+    // connection, and nothing put there; the host is one to tell of, by the
+    // key of ssh's config, until its notice shows, then remembered so.
     let before = host.connections();
-    assert_eq!(
-        host.told(&args),
-        (ssh::FALLBACK_TERM.to_owned(), Some(host.key()))
-    );
+    let told = (ssh::FALLBACK_TERM.to_owned(), Some(host.key()));
+    assert_eq!(host.told(&args), told);
+    assert!(ssh::hosts(&host.hosts()).is_empty());
+    assert_eq!(host.told(&args), told);
+    assert!(ssh::remember_told(&host.hosts(), &host.key()));
     assert_eq!(ssh::hosts(&host.hosts()), [(Kept::Told, host.key())]);
     assert_eq!(host.told(&args), (ssh::FALLBACK_TERM.to_owned(), None));
     assert_eq!(host.connections(), before);
@@ -463,7 +464,8 @@ fn a_connection_that_fails_and_a_host_that_does_not_resolve_are_not_remembered()
     let end = host.installed(&host.args("down"));
     assert_eq!((end.entry, end.status()), (Install::NoConnection, 255));
     assert!(ssh::hosts(&host.hosts()).is_empty());
-    // Its session goes of the fallback, the host one to tell of.
+    // Its session goes of the fallback, the host one to tell of, and
+    // nothing remembered of a session that may end before its notice shows.
     let down = ssh::target(Path::new(ssh::SSH), &host.args("down"))
         .unwrap()
         .key();
@@ -471,13 +473,14 @@ fn a_connection_that_fails_and_a_host_that_does_not_resolve_are_not_remembered()
         host.told(&host.args("down")),
         (ssh::FALLBACK_TERM.to_owned(), Some(down.clone()))
     );
+    assert!(ssh::hosts(&host.hosts()).is_empty());
     // An option that ssh does not know: its config does not print, and the
     // session, which ssh refuses, goes of the fallback, of no host to tell
     // of nor to remember.
     let mut unknown = vec!["-o".to_owned(), "NoSuchOption=1".to_owned()];
     unknown.extend(host.args("host"));
     assert_eq!(host.told(&unknown), (ssh::FALLBACK_TERM.to_owned(), None));
-    assert_eq!(ssh::hosts(&host.hosts()), [(Kept::Told, down)]);
+    assert!(ssh::hosts(&host.hosts()).is_empty());
     assert!(!host.entries().exists());
     // A session of a command asks nothing, of ssh nor of the host.
     let before = host.connections();
