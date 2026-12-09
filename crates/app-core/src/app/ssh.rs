@@ -103,13 +103,14 @@ impl<B: Backend> App<B> {
     /// moment before, as one that lacks the terminal's entry, of its first
     /// session: a look at a small file of the state's folder, which goes,
     /// as a session starts, and nothing else. No output of a program tells
-    /// it, so that no host's text shows a notice of the app's.
+    /// it, so that no host's text shows a notice of the app's. The file of
+    /// the hosts keeps it as told as its notice shows, once.
     pub(super) fn tell_lacking_hosts(&mut self, platform: &mut dyn Platform) {
         let found = std::mem::take(&mut self.ssh_found);
-        let Some(folder) = self
+        let Some((folder, hosts)) = self
             .state
             .as_ref()
-            .map(|state| state.join(ssh::TOLD_FOLDER))
+            .map(|state| (state.join(ssh::TOLD_FOLDER), state.join(ssh::HOSTS_FILE)))
         else {
             return;
         };
@@ -118,7 +119,8 @@ impl<B: Backend> App<B> {
             let Some(device) = self.workspace.pane(pane).and_then(Pane::terminal_device) else {
                 continue;
             };
-            if ssh::take_told(&folder, device, &host, SystemTime::now()) {
+            let key = ssh::take_told(&folder, device, &host, SystemTime::now());
+            if key.is_some_and(|key| ssh::remember_told(&hosts, &key)) {
                 self.tell_lacking(pane, &host);
                 told = true;
             }

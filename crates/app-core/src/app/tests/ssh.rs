@@ -145,6 +145,18 @@ impl Session {
         )
     }
 
+    /// The script of [`Session::twice`], whose ssh runs a third time, once
+    /// it reads a line, and tells `thrice` after it.
+    fn thrice(&self) -> String {
+        format!(
+            "set -m; cd '{}'; echo ready; read go; echo \"lokyr: build lacks Lokyr's terminfo \
+             entry\"; printf '\\033]777;notify;lokyr;build\\007'; ssh -F config -p 2222 build; \
+             echo back; read go; ssh -F config -p 2222 build; echo again; read go; ssh -F config \
+             -p 2222 build; echo thrice; read line",
+            self.folder.display()
+        )
+    }
+
     /// The script of [`Session::script`], whose ssh starts of itself, of no
     /// line read and no word, once [`Session::go`] is there: after the
     /// output that the shell told `ready` of, and its looks.
@@ -1867,9 +1879,11 @@ fn receive_here_runs_at_the_host_s_empty_prompt_alone() {
 
 #[test]
 fn a_host_that_lacks_the_entry_is_told_in_a_notice_whose_install_opens_on_its_session() {
-    use lokyr_kernel::ssh::tell;
+    use lokyr_kernel::ssh::{HOSTS_FILE, tell};
+    const KEY: &str = "me@build:2222";
     let session = Session::new("ssh-told", true);
     let (mut fake, mut app, window, told, _) = told_app(&session, &session.twice());
+    let hosts = told.parent().unwrap().join(HOSTS_FILE);
     let pane = app.focused(window).unwrap();
     let (lokyr, asked) = session.lokyr();
     app.lokyr = Some(lokyr);
@@ -1878,7 +1892,7 @@ fn a_host_that_lacks_the_entry_is_told_in_a_notice_whose_install_opens_on_its_se
     // asks its TERM, before ssh starts.
     let device = device_of(&app, pane);
     let kept = told.join(device.to_string());
-    tell(&told, device, "build").unwrap();
+    tell(&told, device, "build", KEY).unwrap();
     app.workspace.pane(pane).unwrap().send_text("\n");
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
     // As the app finds the session in the pane: the notice of the host,
@@ -1890,6 +1904,11 @@ fn a_host_that_lacks_the_entry_is_told_in_a_notice_whose_install_opens_on_its_se
     );
     assert_eq!(own_actions(&app), LACKING_ACTIONS);
     assert!(!kept.exists());
+    // The file of the hosts keeps it as told, as its notice shows.
+    assert_eq!(
+        std::fs::read_to_string(&hosts).unwrap(),
+        format!("told {KEY}\n")
+    );
     let install = action_key(&mut fake, &mut app, window);
     // The session ends before the click: the install tells it, and opens
     // nothing.
@@ -1908,10 +1927,12 @@ fn a_host_that_lacks_the_entry_is_told_in_a_notice_whose_install_opens_on_its_se
         ))
     );
     assert!(floating_over(&app, pane).is_empty());
-    // A second session told, as of another Mac's install that went: its
-    // notice, while another tab shows and has the keyboard.
+    // A second session told, of the host forgotten, its line taken out of
+    // the file of the hosts: its notice, while another tab shows and has
+    // the keyboard.
     std::fs::remove_file(session.over()).unwrap();
-    tell(&told, device, "build").unwrap();
+    std::fs::remove_file(&hosts).unwrap();
+    tell(&told, device, "build", KEY).unwrap();
     app.workspace.pane(pane).unwrap().send_text("\n");
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
     assert_eq!(own_actions(&app), LACKING_ACTIONS);
@@ -1948,16 +1969,17 @@ fn a_host_that_lacks_the_entry_is_told_in_a_notice_whose_install_opens_on_its_se
 
 #[test]
 fn no_output_tells_a_host_but_what_its_session_s_terminal_kept_of_it() {
-    use lokyr_kernel::ssh::tell;
+    use lokyr_kernel::ssh::{HOSTS_FILE, tell};
     let session = Session::new("ssh-told-not", true);
-    let (mut fake, mut app, window, told, _) = told_app(&session, &session.twice());
+    let (mut fake, mut app, window, told, _) = told_app(&session, &session.thrice());
+    let hosts = told.parent().unwrap().join(HOSTS_FILE);
     let pane = app.focused(window).unwrap();
     let device = device_of(&app, pane);
     // Another host kept by the session's terminal, and the session's host
     // by another terminal; the shell prints the words of the terminal's
     // own of a host, and a notification of a program, before ssh starts.
-    tell(&told, device, "web").unwrap();
-    tell(&told, device + 1, "build").unwrap();
+    tell(&told, device, "web", "me@web:22").unwrap();
+    tell(&told, device + 1, "build", "me@build:22").unwrap();
     app.workspace.pane(pane).unwrap().send_text("\n");
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
     frames_until_drawn(&mut fake, &mut app, window);
@@ -1966,6 +1988,7 @@ fn no_output_tells_a_host_but_what_its_session_s_terminal_kept_of_it() {
     assert_eq!(own_notice(&app), None);
     assert!(!told.join(device.to_string()).exists());
     assert!(told.join((device + 1).to_string()).exists());
+    assert!(!hosts.exists());
     // A session of the same host again, of nothing kept: nothing.
     std::fs::write(session.over(), "").unwrap();
     run_until(&mut fake, &mut app, |_, app| {
@@ -1976,22 +1999,44 @@ fn no_output_tells_a_host_but_what_its_session_s_terminal_kept_of_it() {
     run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
     frames_until_drawn(&mut fake, &mut app, window);
     assert_eq!(own_notice(&app), None);
+    // Kept again of a host that the file of the hosts keeps as told, as
+    // of two sessions that started together, the other's notice shown
+    // first: nothing, and the file as it is.
     std::fs::write(session.over(), "").unwrap();
-    run_until(&mut fake, &mut app, |_, app| shows(app, window, "again"));
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "again") && ssh_in(app, pane).is_none()
+    });
+    std::fs::remove_file(session.over()).unwrap();
+    std::fs::write(&hosts, "told me@build:22\n").unwrap();
+    tell(&told, device, "build", "me@build:22").unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
+    frames_until_drawn(&mut fake, &mut app, window);
+    assert_eq!(own_notice(&app), None);
+    assert!(!told.join(device.to_string()).exists());
+    assert_eq!(
+        std::fs::read_to_string(&hosts).unwrap(),
+        "told me@build:22\n"
+    );
+    std::fs::write(session.over(), "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "thrice"));
 }
 
 #[test]
 fn ignore_this_host_adds_it_to_the_config_s_hosts_left_out_once() {
-    use lokyr_kernel::ssh::tell;
+    use lokyr_kernel::ssh::{HOSTS_FILE, tell};
     let session = Session::new("ssh-told-ignore", true);
     let (mut fake, mut app, window, told, file) = told_app(&session, &session.twice());
+    let hosts = told.parent().unwrap().join(HOSTS_FILE);
     let pane = app.focused(window).unwrap();
     let device = device_of(&app, pane);
     let ignored = "Sessions to build keep TERM=xterm-256color, and no notice tells about it \
                    again. The ssh-hosts-ignored setting names it.";
-    // Twice, as a host told again: the second time finds it there.
+    // Twice, as a host told again, forgotten by the file of the hosts:
+    // the second time finds it there.
     for (round, end) in [(0, "back"), (1, "again")] {
-        tell(&told, device, "build").unwrap();
+        let _ = std::fs::remove_file(&hosts);
+        tell(&told, device, "build", "me@build:22").unwrap();
         app.workspace.pane(pane).unwrap().send_text("\n");
         run_until(&mut fake, &mut app, |_, app| ssh_in(app, pane).is_some());
         assert_eq!(own_actions(&app), LACKING_ACTIONS, "{round}");

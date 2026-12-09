@@ -121,7 +121,7 @@ Your first session to a host has `TERM=xterm-256color`, and works as it does in 
 - **Install on Host** brings the session's pane forward and opens the [install](#install-the-integration-on-a-host) for its host, as Shell › Install Lokyr Integration on Host… does.
 - **Ignore This Host** adds the host to [`ssh-hosts-ignored`](CONFIGURATION.md#ssh-hosts-ignored) in your config, so that its sessions keep `TERM=xterm-256color`, and no notice comes for it again.
 
-The notice goes by itself after a few seconds, unless the pointer rests on it. It comes once for each host: the sessions after it start without a word, with `TERM=xterm-256color`, until you install the entry.
+The notice goes by itself after a few seconds, unless the pointer rests on it. It comes once for each host: the sessions after it start without a word, with `TERM=xterm-256color`, until you install the entry. A session that ends before Lokyr sees it, such as one that the host refuses at once, doesn't count: the notice comes with the next one.
 
 A host that your ssh config reaches through a jump host, or knows by a host key alias, is told apart with it. So two hosts that share an address behind two jump hosts are two hosts to Lokyr, each with its own notice and its own install. Lokyr remembers each as `user@host:port` and what reaches it, such as `me@10.0.0.5:22 ProxyJump=bastion` or `me@localhost:2222 HostKeyAlias=web-1`. A proxy command shows as a mark, `ProxyCommand=#` and sixteen digits, never as you wrote it.
 

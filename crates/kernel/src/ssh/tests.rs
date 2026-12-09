@@ -520,6 +520,8 @@ fn two_hosts_of_one_address_are_told_apart_by_what_reaches_them() {
         };
         assert_eq!(of(first), (OWN.to_owned(), None));
         assert_eq!(of(second), (FALLBACK_TERM.to_owned(), Some(second.key())));
+        // Its notice shown: kept as told.
+        assert!(remember_told(&file, &second.key()));
         assert_eq!(of(second), (FALLBACK_TERM.to_owned(), None));
         assert_eq!(of(first), (OWN.to_owned(), None));
     }
@@ -776,7 +778,7 @@ fn the_plan_is_the_shell_s_term_toward_a_host_of_the_entry_alone() {
 }
 
 #[test]
-fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
+fn a_host_that_lacks_the_entry_is_told_until_its_notice_shows_then_once() {
     const OWN: &str = "xterm-lokyr";
     const KEY: &str = "me@build.example.com:22";
     let folder = folder("told");
@@ -785,15 +787,25 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
     let resolved = |_: &[String]| Some(target("build.example.com"));
     let fallback = || FALLBACK_TERM.to_owned();
     // A host that the file has no line of: the fallback's TERM, and the
-    // host to tell of, which the file keeps as told.
+    // host to tell of, of no line written, as the app has shown nothing.
     assert_eq!(
         term_of(&args("build"), OWN, &on, Some(&file), resolved),
         (fallback(), Some(KEY.to_owned()))
     );
+    assert!(!file.exists());
+    // A session that ended before the app found it, or a told file never
+    // taken: the next session tells the host again.
+    assert_eq!(
+        term_of(&args("build"), OWN, &on, Some(&file), resolved),
+        (fallback(), Some(KEY.to_owned()))
+    );
+    // The notice shown: the file keeps the host as told, once.
+    assert!(remember_told(&file, KEY));
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         format!("told {KEY}\n")
     );
+    assert!(!remember_told(&file, KEY));
     // The same again: nothing to tell, and the file as it is.
     assert_eq!(
         term_of(&args("build"), OWN, &on, Some(&file), resolved),
@@ -809,36 +821,38 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
         term_of(&args("other"), OWN, &on, Some(&file), other),
         (fallback(), Some("me@other:22".to_owned()))
     );
+    assert!(remember_told(&file, "me@other:22"));
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         format!("told {KEY}\ntold me@other:22\n")
     );
-    // A host that holds the entry: the shell's own TERM, nothing to tell.
+    // A host that holds the entry: the shell's own TERM, nothing to tell,
+    // and a notice of it, of an install that came first, shows not.
     remember(&file, KEY, Kept::Installed(INTEGRATION)).unwrap();
     assert_eq!(
         term_of(&args("build"), OWN, &on, Some(&file), resolved),
         (OWN.to_owned(), None)
     );
-    // No file of the hosts, and one that cannot be written, as a folder
-    // is none: the fallback's TERM, and nothing told, as nothing would
-    // remember that it was.
+    assert!(!remember_told(&file, KEY));
+    // No file of the hosts: the fallback's TERM, and nothing told, as
+    // nothing would remember that it was; nor shown of one that cannot be
+    // written, as a folder is none.
     let new = |_: &[String]| Some(target("new"));
     assert_eq!(
         term_of(&args("new"), OWN, &on, None, new),
         (fallback(), None)
     );
-    assert_eq!(
-        term_of(&args("new"), OWN, &on, Some(&folder), new),
-        (fallback(), None)
-    );
+    assert!(!remember_told(&folder, "me@new:22"));
     // A host whose name holds a line's break: its key holds it as an
-    // escape, a line as any other's, told of once and kept.
+    // escape, a line as any other's, told of and kept.
     let odd = |_: &[String]| Some(target("a\rb\nc"));
     let before = std::fs::read_to_string(&file).unwrap();
+    let odd_key = "me@a\\u{d}b\\u{a}c:22";
     assert_eq!(
         term_of(&args("odd"), OWN, &on, Some(&file), odd),
-        (fallback(), Some("me@a\\u{d}b\\u{a}c:22".to_owned()))
+        (fallback(), Some(odd_key.to_owned()))
     );
+    assert!(remember_told(&file, odd_key));
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         format!("{before}told me@a\\u{{d}}b\\u{{a}}c:22\n")
@@ -847,7 +861,12 @@ fn a_host_that_lacks_the_entry_is_told_of_once_where_its_file_remembers_it() {
         term_of(&args("odd"), OWN, &on, Some(&file), odd),
         (fallback(), None)
     );
+    // A key of a line's break, or of none, never kept.
     let before = std::fs::read_to_string(&file).unwrap();
+    for key in ["a\nb", "a\rb", ""] {
+        assert!(!remember_told(&file, key), "{key:?}");
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
     // Nothing of a session that goes as it is, nor of a host that the
     // config leaves out, nor of one that does not resolve; nor of a remote
     // command's of a terminal, which gets the fallback's TERM, as the app
@@ -1568,42 +1587,67 @@ fn the_file_of_the_hosts_keeps_the_latest_of_its_most() {
 
 #[test]
 fn a_told_host_is_taken_once_of_its_terminal_while_fresh_and_of_its_name() {
+    const KEY: &str = "me@build:22";
     let folder = folder("told-terminal");
     let told = folder.join(TOLD_FOLDER);
     let now = SystemTime::now;
+    let key = || Some(KEY.to_owned());
     // Nothing kept: nothing told.
-    assert!(!take_told(&told, 7, "build", now()));
-    tell(&told, 7, "build").unwrap();
-    assert_eq!(std::fs::read_to_string(told.join("7")).unwrap(), "build\n");
+    assert_eq!(take_told(&told, 7, "build", now()), None);
+    tell(&told, 7, "build", KEY).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(told.join("7")).unwrap(),
+        format!("build\n{KEY}\n")
+    );
     // Another terminal's: nothing, and what the first keeps stays.
-    assert!(!take_told(&told, 8, "build", now()));
+    assert_eq!(take_told(&told, 8, "build", now()), None);
     assert!(told.join("7").exists());
-    // Its own, once.
-    assert!(take_told(&told, 7, "build", now()));
+    // Its own, once, of the host's key.
+    assert_eq!(take_told(&told, 7, "build", now()), key());
     assert!(!told.join("7").exists());
-    assert!(!take_told(&told, 7, "build", now()));
+    assert_eq!(take_told(&told, 7, "build", now()), None);
     // Of another host, or of a name that starts as the host's, nothing,
     // and it goes all the same.
     for other in ["web", "build-3", "buil", ""] {
-        tell(&told, 7, "build").unwrap();
-        assert!(!take_told(&told, 7, other, now()), "{other}");
+        tell(&told, 7, "build", KEY).unwrap();
+        assert_eq!(take_told(&told, 7, other, now()), None, "{other}");
         assert!(!told.join("7").exists(), "{other}");
     }
-    tell(&told, 7, "build-3").unwrap();
-    assert!(!take_told(&told, 7, "build", now()));
+    tell(&told, 7, "build-3", KEY).unwrap();
+    assert_eq!(take_told(&told, 7, "build", now()), None);
     // A new one takes the place of the last of its terminal.
-    tell(&told, 7, "web").unwrap();
-    tell(&told, 7, "build").unwrap();
-    assert!(take_told(&told, 7, "build", now()));
+    tell(&told, 7, "web", "me@web:22").unwrap();
+    tell(&told, 7, "build", KEY).unwrap();
+    assert_eq!(take_told(&told, 7, "build", now()), key());
     // One older than it waits: nothing, and it goes.
-    tell(&told, 7, "build").unwrap();
+    tell(&told, 7, "build", KEY).unwrap();
     let late = now() + TOLD_WAITS + Duration::from_secs(1);
-    assert!(!take_told(&told, 7, "build", late));
+    assert_eq!(take_told(&told, 7, "build", late), None);
     assert!(!told.join("7").exists());
-    // A host of a line's break, or of no name: nothing kept.
-    for odd in ["a\nb", "a\rb", ""] {
-        tell(&told, 9, odd).unwrap();
-        assert!(!told.join("9").exists(), "{odd:?}");
+    // A host or a key of a line's break, or of none: nothing kept.
+    for (host, key) in [
+        ("a\nb", KEY),
+        ("a\rb", KEY),
+        ("", KEY),
+        ("build", "a\nb"),
+        ("build", ""),
+    ] {
+        tell(&told, 9, host, key).unwrap();
+        assert!(!told.join("9").exists(), "{host:?} {key:?}");
+    }
+    // A file not whole, as of a host's line alone, or of a key cut short
+    // or of more lines: nothing, and it goes.
+    std::fs::create_dir_all(&told).unwrap();
+    for text in [
+        "build\n",
+        "build",
+        "build\nme@bui",
+        "build\n\n",
+        "build\nme@build:22\nmore\n",
+    ] {
+        std::fs::write(told.join("7"), text).unwrap();
+        assert_eq!(take_told(&told, 7, "build", now()), None, "{text:?}");
+        assert!(!told.join("7").exists(), "{text:?}");
     }
     std::fs::remove_dir_all(folder).unwrap();
 }

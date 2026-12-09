@@ -1306,30 +1306,28 @@ pub const TOLD_WAITS: Duration = Duration::from_secs(60);
 /// The most bytes of a file of [`tell`]'s that [`take_told`] reads.
 const MOST_TOLD: u64 = 2048;
 
-/// Keeps `host`, as the session's arguments name it, for the app to tell
-/// the user that it lacks the terminal's entry, in the folder `folder`, of
-/// the session's terminal, the device `device`: in place of what it kept
-/// of that terminal, written whole; nothing of a host of a line break.
-/// The app takes it by [`take_told`] as it finds the session's `ssh` in
-/// the pane of that terminal, so that no output of a program, which any
-/// host may send, tells it.
-pub fn tell(folder: &Path, device: u64, host: &str) -> std::io::Result<()> {
-    if !keeps(host) {
+/// Keeps `host`, as the session's arguments name it, and its `key`, for
+/// the app to tell the user that it lacks the terminal's entry, in the
+/// folder `folder`, of the session's terminal, the device `device`: in
+/// place of what it kept of that terminal, written whole; nothing of a
+/// host or a key of a line break. The app takes it by [`take_told`] as it
+/// finds the session's `ssh` in the pane of that terminal, so that no
+/// output of a program, which any host may send, tells it.
+pub fn tell(folder: &Path, device: u64, host: &str, key: &str) -> std::io::Result<()> {
+    if !keeps(host) || !keeps(key) {
         return Ok(());
     }
-    let text = format!("{host}\n");
+    let text = format!("{host}\n{key}\n");
     crate::state::write_whole(&folder.join(device.to_string()), text.as_bytes())
 }
 
-/// Whether [`tell`] kept `host` in the folder `folder` of the terminal
-/// `device` less than [`TOLD_WAITS`] before `now`. What it kept of that
-/// terminal goes, whatever host it names: of a session that the app
-/// found, the one that it was kept for or another.
-pub fn take_told(folder: &Path, device: u64, host: &str, now: SystemTime) -> bool {
+/// The key of the host that [`tell`] kept as `host` in the folder `folder`
+/// of the terminal `device` less than [`TOLD_WAITS`] before `now`, read
+/// whole. What it kept of that terminal goes, whatever host it names: of a
+/// session that the app found, the one that it was kept for or another.
+pub fn take_told(folder: &Path, device: u64, host: &str, now: SystemTime) -> Option<String> {
     let path = folder.join(device.to_string());
-    let Ok(file) = std::fs::File::open(&path) else {
-        return false;
-    };
+    let file = std::fs::File::open(&path).ok()?;
     let _ = std::fs::remove_file(&path);
     let fresh = file
         .metadata()
@@ -1340,8 +1338,19 @@ pub fn take_told(folder: &Path, device: u64, host: &str, now: SystemTime) -> boo
                 .is_none_or(|age| age < TOLD_WAITS)
         });
     let mut text = String::new();
-    let read = file.take(MOST_TOLD).read_to_string(&mut text);
-    fresh && read.is_ok() && text.lines().next() == Some(host)
+    file.take(MOST_TOLD).read_to_string(&mut text).ok()?;
+    let mut lines = text.split('\n');
+    let (told, key) = (lines.next()?, lines.next()?);
+    let whole = lines.next() == Some("") && lines.next().is_none();
+    (fresh && whole && told == host && keeps(key)).then(|| key.to_owned())
+}
+
+/// Remembers the host of `key` as told in the file of the hosts `path`,
+/// as the app shows its notice: whether the file kept no line of it and
+/// keeps that it was told from now on, so that each host's notice shows
+/// once, and none where nothing would remember that it did.
+pub fn remember_told(path: &Path, key: &str) -> bool {
+    keeps(key) && kept(path, key).is_none() && remember(path, key, Kept::Told).is_ok()
 }
 
 /// The `TERM` of the session of ssh's `args`, of the `TERM` that the shell
@@ -1349,11 +1358,12 @@ pub fn take_told(folder: &Path, device: u64, host: &str, now: SystemTime) -> boo
 /// `term`, or [`FALLBACK_TERM`], as [`plan`] tells. It connects to no
 /// host: ssh prints the config of a session of the terminal's own `TERM`,
 /// and nothing runs of any other. With it, the key of a host to tell its
-/// user of, that it lacks the entry: one that the file had no line of, and
-/// keeps as told from now on, so that each host is told once; none where
-/// the file does not take its line, nor of a remote command's session,
-/// which the app finds not in its pane: the host's first interactive
-/// session tells it.
+/// user of, that it lacks the entry: one that the file has no line of,
+/// which stays so until the app shows the notice, as [`remember_told`]
+/// keeps, so that a session that ends before the app finds it tells the
+/// host at the next; none of no file of the hosts, nor of a remote
+/// command's session, which the app finds not in its pane: the host's
+/// first interactive session tells it.
 pub fn term(
     args: &[String],
     term: &str,
@@ -1385,9 +1395,7 @@ fn term_of(
         Plan::Plain => (term.to_owned(), None),
         Plan::Fallback => (FALLBACK_TERM.to_owned(), None),
         Plan::Unknown(key) => {
-            let told = session(args).is_some()
-                && keeps(&key)
-                && hosts.is_some_and(|path| remember(path, &key, Kept::Told).is_ok());
+            let told = session(args).is_some() && keeps(&key) && hosts.is_some();
             (FALLBACK_TERM.to_owned(), told.then_some(key))
         }
     }

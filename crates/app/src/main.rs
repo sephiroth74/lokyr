@@ -130,8 +130,9 @@ fn printable(text: &str) -> String {
 /// entry, as the state's folder remembers, or one that every host knows,
 /// as the config's `[terminal]` says, read anew, of the defaults where it
 /// does not read. It connects to no host. A host that lacks the entry, and
-/// that nothing was known of, is told on the error output, with the menu's
-/// item that installs it, once: the state's folder remembers that it was.
+/// that nothing was known of, is kept for the app by the session's
+/// terminal, which tells it in a notice of the item that installs it, once:
+/// the state's folder remembers that it was as the notice shows.
 fn ssh_term(args: &[&str]) -> ExitCode {
     use lokyr_kernel::ssh;
     let term = std::env::var("TERM").unwrap_or_default();
@@ -140,15 +141,20 @@ fn ssh_term(args: &[&str]) -> ExitCode {
     let state = lokyr_kernel::state::directory();
     let hosts = state.as_ref().map(|folder| folder.join(ssh::HOSTS_FILE));
     let (term, new) = ssh::term(&args, &term, &config.terminal, hosts.as_deref());
-    // A host that lacks the entry, told of once: kept for the app by the
-    // session's terminal, which it tells in a notice as it finds the
+    // A host that lacks the entry: kept for the app by the session's
+    // terminal, of its key, which it tells in a notice as it finds the
     // session's ssh in that terminal's pane; nothing on the terminal.
-    if new.is_some()
+    if let Some(key) = new
         && let (Some(state), Some(device), Some(destination)) =
             (&state, error_terminal(), ssh::destination(&args))
     {
-        // One that cannot be written is told of nowhere.
-        let _ = ssh::tell(&state.join(ssh::TOLD_FOLDER), device, &destination.host);
+        // One that cannot be written is told at the host's next session.
+        let _ = ssh::tell(
+            &state.join(ssh::TOLD_FOLDER),
+            device,
+            &destination.host,
+            &key,
+        );
     }
     println!("{term}");
     ExitCode::SUCCESS
