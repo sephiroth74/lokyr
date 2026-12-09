@@ -968,9 +968,9 @@ pub trait Platform {
 
     /// Whether a held key that types a letter offers its accents, as the
     /// system's press and hold does on the Mac, or repeats as every other
-    /// key does. `true` leaves it to the system, and to the user's own
-    /// setting of it; `false` turns it off for the application alone,
-    /// keeping no setting past it.
+    /// key does, from the next key on. `true` leaves it to the system, and
+    /// to the user's own setting of it; `false` makes the held key repeat
+    /// in the application alone, changing no setting of the system's.
     fn set_press_and_hold(&mut self, on: bool);
 
     /// Starts the application's updates, where it can update itself, as

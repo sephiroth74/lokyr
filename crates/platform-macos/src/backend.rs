@@ -1,6 +1,5 @@
 //! The [`Platform`] that the app's handler talks to.
 
-use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::{Rc, Weak};
@@ -78,8 +77,8 @@ pub(crate) struct Backend {
     save_panels: HashMap<SavePanelId, Option<(Retained<NSSavePanel>, WindowId)>>,
     /// The timers that have not fired, or whose firing waits its turn.
     timers: HashMap<TimerId, Retained<NSTimer>>,
-    /// Which Option keys act as Meta, which every window's view reads.
-    option_as_meta: Rc<Cell<(bool, bool)>>,
+    /// What the app said of the keyboard, which every window's view reads.
+    keyboard: Rc<crate::text_input::Keyboard>,
     /// The target of the main menu's items, which the menu does not retain.
     menu_target: Option<Retained<MenuTarget>>,
     /// The commands whose menu items are dimmed, and those whose items are
@@ -139,7 +138,7 @@ impl Backend {
             alerts: HashMap::new(),
             save_panels: HashMap::new(),
             timers: HashMap::new(),
-            option_as_meta: Rc::new(Cell::new((false, false))),
+            keyboard: Rc::default(),
             menu_target: None,
             disabled: Rc::default(),
             checked: Rc::default(),
@@ -602,7 +601,7 @@ impl Platform for Backend {
             self.shared.clone(),
             id,
             attributes,
-            Rc::clone(&self.option_as_meta),
+            Rc::clone(&self.keyboard),
         );
         // Down and to the right of the window with the focus, else of the
         // front one, as that of a sheet, which has the focus, or any while
@@ -646,7 +645,7 @@ impl Platform for Backend {
             self.shared.clone(),
             id,
             title,
-            Rc::clone(&self.option_as_meta),
+            Rc::clone(&self.keyboard),
         );
         self.windows.insert(id, window);
         Ok(id)
@@ -1129,11 +1128,11 @@ impl Platform for Backend {
     }
 
     fn set_option_as_meta(&mut self, left: bool, right: bool) {
-        self.option_as_meta.set((left, right));
+        self.keyboard.option_as_meta.set((left, right));
     }
 
     fn set_press_and_hold(&mut self, on: bool) {
-        crate::keys::set_press_and_hold(on);
+        self.keyboard.press_and_hold.set(on);
     }
 
     fn set_recording_keys(&mut self, on: bool) {

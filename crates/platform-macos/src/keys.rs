@@ -3,8 +3,6 @@
 //! two of each side apart.
 
 use lokyr_platform_core::{KeyCode, KeyEvent, KeyState, Modifiers};
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 
 /// The bits of `modifierFlags` that tell the key of each side, as IOKit's
@@ -298,44 +296,6 @@ pub(crate) fn key_code(code: u16) -> KeyCode {
     }
 }
 
-/// The defaults' key of the system's press and hold, which the input
-/// method reads of the application's own defaults.
-const PRESS_AND_HOLD: &str = "ApplePressAndHoldEnabled";
-
-thread_local! {
-    /// The arguments' own value of press and hold, as the process started
-    /// with it, if any, once the first change kept it.
-    static ARGUMENT: std::cell::RefCell<Option<Option<Retained<AnyObject>>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Turns the system's press and hold off for the process alone where `on`
-/// is false, so that a held letter repeats rather than offering its
-/// accents: of the defaults' domain of the arguments, which outranks the
-/// user's own settings and lives in the process's memory alone, never
-/// written to the disk. Where `on` holds, gives that domain its own value
-/// back, of the process's arguments, or none, leaving the user's setting,
-/// or the system's.
-pub(crate) fn set_press_and_hold(on: bool) {
-    use objc2_foundation::{NSArgumentDomain, NSMutableDictionary, NSNumber, NSString};
-    let defaults = objc2_foundation::NSUserDefaults::standardUserDefaults();
-    // SAFETY: a static string of Foundation's.
-    let name = unsafe { NSArgumentDomain };
-    let domain =
-        NSMutableDictionary::dictionaryWithDictionary(&defaults.volatileDomainForName(name));
-    let key = NSString::from_str(PRESS_AND_HOLD);
-    let own = ARGUMENT
-        .with_borrow_mut(|own| own.get_or_insert_with(|| domain.objectForKey(&key)).clone());
-    match (on, own) {
-        (false, _) => domain.insert(&*key, &**NSNumber::new_bool(false)),
-        (true, Some(value)) => domain.insert(&*key, &*value),
-        (true, None) => domain.removeObjectForKey(&key),
-    }
-    // SAFETY: the domain's keys are strings and its values property lists'
-    // values, the arguments' as they were and a number.
-    unsafe { defaults.setVolatileDomain_forName(&domain, name) };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,66 +377,5 @@ mod tests {
             modifier_down(KeyCode::KeyA, NSEventModifierFlags::Shift),
             None
         );
-    }
-
-    #[test]
-    fn press_and_hold_goes_off_for_the_process_alone_and_comes_back() {
-        use objc2_foundation::{
-            NSArgumentDomain, NSMutableDictionary, NSNumber, NSString, NSUserDefaults,
-        };
-        let key = || NSString::from_str(PRESS_AND_HOLD);
-        // The value that the defaults find, as text, a number's as `0` or
-        // `1`.
-        let held = || {
-            let value = NSUserDefaults::standardUserDefaults().objectForKey(&key())?;
-            Some(match value.downcast::<NSNumber>() {
-                Ok(number) => u8::from(number.as_bool()).to_string(),
-                Err(value) => value.downcast::<NSString>().ok()?.to_string(),
-            })
-        };
-        fn name() -> &'static NSString {
-            // SAFETY: a static string of Foundation's.
-            unsafe { NSArgumentDomain }
-        }
-        let arguments = || NSUserDefaults::standardUserDefaults().volatileDomainForName(name());
-        let set_arguments = |domain: &NSMutableDictionary<NSString, AnyObject>| {
-            let defaults = NSUserDefaults::standardUserDefaults();
-            // SAFETY: strings and property lists' values, as the
-            // arguments' own.
-            unsafe { defaults.setVolatileDomain_forName(domain, name()) };
-        };
-        // Each case on a thread of its own, which keeps the arguments' own
-        // value as its first change finds it, as the app's main thread.
-        let before = held();
-        let others = arguments().len();
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                set_press_and_hold(false);
-                assert_eq!(held().as_deref(), Some("0"));
-                assert_eq!(arguments().len(), others + 1);
-                // A second call keeps the one value.
-                set_press_and_hold(false);
-                assert_eq!(arguments().len(), others + 1);
-                set_press_and_hold(true);
-                assert_eq!(held(), before);
-                assert_eq!(arguments().len(), others);
-            });
-        });
-        // A process started with the key among its arguments gets their
-        // value back, a text.
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let domain = NSMutableDictionary::dictionaryWithDictionary(&arguments());
-                domain.insert(&*key(), &**NSString::from_str("NO"));
-                set_arguments(&domain);
-                set_press_and_hold(false);
-                assert_eq!(held().as_deref(), Some("0"));
-                set_press_and_hold(true);
-                assert_eq!(held().as_deref(), Some("NO"));
-                domain.removeObjectForKey(&key());
-                set_arguments(&domain);
-                assert_eq!(held(), before);
-            });
-        });
     }
 }
