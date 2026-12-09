@@ -194,7 +194,7 @@ Ordered by what people ask of terminals, as the trackers of fifteen terminals an
 
 #### Moved to 1.8: ssh integration
 
-Planned for 1.4, then put off, it comes in 1.8 with the remote hosts: `ssh` in your shell giving each session a `TERM` that its host knows, Lokyr's terminfo installed on a host when you ask for it, from the Shell menu, and the shell's integration installed there with it, so that the blocks, the gutter's marks and the jumps between prompts work in a remote shell. Until it comes, a session over ssh is one long command to Lokyr.
+Planned for 1.4, then put off to 1.8, with the remote hosts below: `ssh` in your shell giving each session a `TERM` that its host knows, Lokyr's terminfo installed on a host when you ask for it, from the Shell menu, and the shell's integration installed there with it, so that the blocks, the gutter's marks and the jumps between prompts work in a remote shell. Before 1.8, a session over ssh is one long command to Lokyr.
 
 ### F5b — Sessions and iTerm2 power features
 
@@ -224,13 +224,15 @@ Planned for 1.4, then put off, it comes in 1.8 with the remote hosts: `ssh` in y
 **1.7.1**: fixes, of a triage of the known issues; a plugin's popup, and a tab, pane, window or session that a third-party plugin opens, waiting for a pause in the typing; and the releases' measures in tiers, of what each release's changes can move.
 
 **1.8, remote hosts**:
-- **The ssh integration**, as above: Lokyr's terminfo and the shell integration of zsh, bash and fish on the hosts where you install them, so that a remote shell has its blocks, marks, jumps and folder, and a remote pane's title tells its host.
+- **The ssh integration**, as above: Lokyr's terminfo and the shell integration of zsh, bash and fish on the hosts where you install them, from Shell › Install Lokyr Integration on Host…, and taken away from them by its Remove item, so that a remote shell has its blocks, marks, jumps and folder, and a remote pane's title tells its host ([Shell integration](shell-integration.md#ssh-sessions)).
 - **Tailscale**: the tailnet's hosts in a Connect to Host… list of the command palette, a new tab of `ssh` to one; a file dropped on a tailnet host's pane sent by Taildrop. Lokyr runs Tailscale's command line on ask alone, never at rest.
 - **A remote `file:line`**: a `path:line` link that a remote pane prints opens in the editor on the host, where the editor can.
-- **The context menu**: a read-only pane, annotations and snippets ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)), the broadcast's items having come in 1.5; a trigger is written in the settings window since 1.7, rather than made of the selection.
+- **The context menu**: a read-only pane and annotations of the selection, of their items ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)), the broadcast's items having come in 1.5; snippets, texts kept by a name and pasted again, of a plugin of the registry, `sephiroth74/snippets`, published with 1.8.0 rather than built in; a trigger is written in the settings window since 1.7, rather than made of the selection.
 - **A password typed**: a lock shown at the cursor while the input is protected, as a password is typed at a prompt.
 - **Animations**: a floating pane, a popup and a split pane animate as they open and close, and a pane as it zooms; a tab dragged out of its bar grows into its card and shrinks back. On by default, turned off by a setting or by the system's Reduce Motion, and nothing runs at rest.
 - **Held keys**: a setting that makes a held letter repeat, in place of the system's accents.
+- **The settings window**: its sidebar's sections in three groups, Lokyr's, the bundled plugins' and the installed plugins', each under its heading and in its titles' order.
+- **The plugin API 0.1.10**: a remote pane's host and folder, and the host that its `ssh` connects to; the tailnet's hosts and the ssh config's; a remote file opened at its line in an editor that reaches the host; and a list's headings.
 
 #### Put off: a remote pane's `localhost` links
 

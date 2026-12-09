@@ -1253,7 +1253,7 @@ Which Option keys act as Meta: they send an escape before the key, rather than t
 
 ### `press-and-hold`
 
-<sub>Platforms: macOS</sub>
+<sub>Platforms: macOS · not released yet</sub>
 
 Whether a held letter offers its accents, as macOS does, rather than repeating.
 
