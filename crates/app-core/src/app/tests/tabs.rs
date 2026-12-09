@@ -747,10 +747,42 @@ fn a_tab_dragged_among_the_others_goes_over_their_progresses_which_the_frame_dra
         fake.send(app, window, click(false, at, none, 1));
         settle(fake, app);
     };
+    // What a wait that fails tells: the fills and sweeps last seen, and
+    // each tab's marks and screen.
+    let seen = std::cell::Cell::new((0, 0));
+    let told = |app: &App| {
+        let shown = app.workspace.window(app.windows[&window].window).unwrap();
+        let tabs: Vec<String> = shown
+            .tabs()
+            .iter()
+            .map(|&tab| {
+                let tab = app.workspace.tab(tab).unwrap();
+                let pane = app.workspace.pane(tab.active_pane()).unwrap();
+                let rows: Vec<String> = screen_of(pane)
+                    .into_iter()
+                    .filter(|row| !row.is_empty())
+                    .collect();
+                format!("{:?} {rows:?}", tab.marks())
+            })
+            .collect();
+        format!(
+            "{:?} of the platform, {} covered, {tabs:#?}",
+            seen.get(),
+            covered(app)
+        )
+    };
     // The outlines' fills, the window server's; then, as the first goes
     // over the others, theirs the frame's, its own still the window
     // server's.
-    run_until(&mut fake, &mut app, |fake, _| platform(fake) == (3, 0));
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, _| {
+            seen.set(platform(fake));
+            seen.get() == (3, 0)
+        },
+        told,
+    );
     let at = drag(&mut fake, &mut app);
     assert_eq!((platform(&fake), covered(&app)), ((1, 0), 2));
     drop(&mut fake, &mut app, at);
