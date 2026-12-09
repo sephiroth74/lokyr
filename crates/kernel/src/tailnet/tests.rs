@@ -407,6 +407,10 @@ fn a_pane_s_peer_is_the_one_that_its_names_agree_on() {
     // Nested sessions, or a told name of another device: none.
     assert_eq!(found(Some("jump"), Some("inner")), None);
     assert_eq!(found(Some("elsewhere"), Some("nowhere")), None);
+    // A session within one to a device, to a host of no device's name,
+    // which tells it: none, as the files would go to the first.
+    assert_eq!(found(Some("jump"), Some("nas")), None);
+    assert_eq!(found(None, Some("nas")), None);
 }
 
 /// A folder of its own for a test's files, emptied first.
