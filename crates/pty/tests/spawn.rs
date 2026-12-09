@@ -1134,3 +1134,30 @@ fn a_password_s_prompt_hides_the_input_and_raw_mode_does_not() {
     step("back", false);
     step("raw", false);
 }
+
+#[test]
+fn a_new_program_is_its_own_at_once_and_not_the_spawning_thread_s() {
+    // A process takes its program's name some instants after the spawn
+    // ends on some systems, and the spawning thread's until then; a look
+    // at once, as the app's at a pane's first output, reads the program's.
+    // Many spawns at once, from threads of names of no program, widen that
+    // window as the system's load does. `sleep` rather than `sh`, which
+    // runs another shell on some systems.
+    let threads: Vec<_> = (0..8)
+        .map(|thread| {
+            std::thread::Builder::new()
+                .name(format!("spawner-{thread}"))
+                .spawn(|| {
+                    for _ in 0..40 {
+                        let sleep = Program::command("/bin/sleep", ["30"]);
+                        let pty = spawn(&Options::new(sleep, "xterm-256color")).unwrap();
+                        assert_eq!(pty.foreground_program().as_deref(), Some("sleep"));
+                    }
+                })
+                .unwrap()
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+}

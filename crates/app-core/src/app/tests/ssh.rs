@@ -834,12 +834,14 @@ fn an_ssh_that_starts_without_a_word_enables_the_item_at_the_looks_after_the_out
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
     let pane = app.focused(window).unwrap();
     assert!(!fake.command_enabled(INSTALL_HOST));
-    // The app's events alone, of no frame and no timer.
-    let until = |fake: &mut Fake, app: &mut App, done: &dyn Fn(&App) -> bool| {
+    // No event of the app's while the ssh starts or ends, so that the looks
+    // of the titles' timer alone find it: a word that the system's ssh or
+    // shell would tell meanwhile, as of a machine's own setup, would look
+    // too, of its output.
+    let until = |done: &dyn Fn() -> bool| {
         let deadline = Instant::now() + Duration::from_secs(30);
-        while !done(app) {
+        while !done() {
             assert!(Instant::now() < deadline, "not done in time");
-            fake.deliver_wake(app);
             std::thread::sleep(Duration::from_millis(5));
         }
     };
@@ -854,7 +856,7 @@ fn an_ssh_that_starts_without_a_word_enables_the_item_at_the_looks_after_the_out
     // The ssh starts of no word, once the test tells it: its frame of
     // output came before it, and found no session.
     std::fs::write(session.go(), "").unwrap();
-    until(&mut fake, &mut app, &|_| session.started().exists());
+    until(&|| session.started().exists());
     assert_eq!(foreground(&app).as_deref(), Some("ssh"));
     assert_eq!(ssh_in(&app, pane), None);
     assert!(!fake.command_enabled(INSTALL_HOST));
@@ -864,9 +866,7 @@ fn an_ssh_that_starts_without_a_word_enables_the_item_at_the_looks_after_the_out
     assert!(fake.command_enabled(INSTALL_HOST));
     // Its end, which a later look finds, dims it.
     std::fs::write(session.over(), "").unwrap();
-    until(&mut fake, &mut app, &|app| {
-        foreground(app).as_deref() != Some("ssh")
-    });
+    until(&|| foreground(&app).as_deref() != Some("ssh"));
     look(&mut fake, &mut app, &|seen| seen.is_none());
     assert!(!fake.command_enabled(INSTALL_HOST));
     assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
