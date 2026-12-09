@@ -312,26 +312,59 @@ impl Terminal {
     }
 
     /// The ids of the annotations that the terminal keeps, oldest first,
-    /// but those whose rows left.
+    /// but those whose rows left and those whose text a program wrote over.
     pub fn annotations(&self) -> Vec<u64> {
+        let written = self.first_row_written();
         self.annotations
             .iter()
-            .filter(|annotation| self.annotation_bounds(annotation).is_some())
+            .filter(|annotation| {
+                self.annotation_bounds(annotation)
+                    .is_some_and(|bounds| self.holds_text(annotation, bounds, written))
+            })
             .map(|annotation| annotation.id)
             .collect()
+    }
+
+    /// The index of the primary screen's first row whose text a program
+    /// may have written over since the last look of
+    /// [`Terminal::annotated_view`]: the screen's first, or that of the
+    /// rows that scrolled off it since, as a burst of output writes over a
+    /// row and scrolls it into the scrollback within a frame, or a pane
+    /// that shows no frames, as a hidden tab's, takes output. The
+    /// scrollback's rows above it keep their text.
+    fn first_row_written(&self) -> usize {
+        let rows = &self.primary.rows;
+        let screen = rows.scrollback_rows();
+        match self.annotations_looked {
+            Some((epoch, scrolled)) if epoch == rows.epoch() => {
+                let left = rows.scrolled().saturating_sub(scrolled);
+                screen.saturating_sub(usize::try_from(left).unwrap_or(usize::MAX))
+            }
+            // Laid out anew since, or never looked at: every row.
+            _ => 0,
+        }
+    }
+
+    /// Whether `annotation`, from `start` to `end`, annotates its text
+    /// still, its rows from `written` on read as a program may have
+    /// written over them.
+    fn holds_text(&self, annotation: &Annotation, (start, end): (At, At), written: usize) -> bool {
+        end.0 < written || *cells_text(&self.primary.rows, (start, end)) == *annotation.text
     }
 
     /// The spans that the view `map` shows of the annotations, row by row,
     /// those of the rows that a fold takes left out, none while the
     /// alternate screen shows; those whose rows left go, and those whose
-    /// cells on the screen read another text now, as a program wrote over
-    /// them. Nothing, and no cost, without annotations.
+    /// cells on the screen, or on the rows that left it since the last
+    /// look, read another text now, as a program wrote over them. Nothing,
+    /// and no cost, without annotations.
     pub(super) fn annotated_view(&mut self, map: &ViewMap) -> Vec<Annotated> {
         if self.annotations.is_empty() || self.alternate_active {
             return Vec::new();
         }
+        let written = self.first_row_written();
         let rows = &self.primary.rows;
-        let screen = rows.scrollback_rows();
+        self.annotations_looked = Some((rows.epoch(), rows.scrolled()));
         let mut gone = Vec::new();
         let mut spans = Vec::new();
         let last_column = self.cols - 1;
@@ -341,8 +374,8 @@ impl Terminal {
                 continue;
             };
             // The scrollback's rows keep their text; the screen's may be
-            // written over.
-            if end.0 >= screen && *cells_text(rows, (start, end)) != *annotation.text {
+            // written over, and those that left it since the last look.
+            if !self.holds_text(annotation, (start, end), written) {
                 gone.push(annotation.id);
                 continue;
             }
@@ -381,11 +414,17 @@ impl Terminal {
     /// has none.
     pub(super) fn archived_notes(&self) -> Vec<ArchivedMark> {
         let mut marks = Vec::new();
+        let written = self.first_row_written();
         for (number, annotation) in (0u64..).zip(&self.annotations) {
             if annotation.note.is_empty() {
                 continue;
             }
-            let Some((start, end)) = self.annotation_bounds(annotation) else {
+            // Of its own text alone, as a pane that showed no frame since
+            // a program wrote over it has it still.
+            let Some((start, end)) = self
+                .annotation_bounds(annotation)
+                .filter(|&bounds| self.holds_text(annotation, bounds, written))
+            else {
                 continue;
             };
             let mut bytes = String::new();

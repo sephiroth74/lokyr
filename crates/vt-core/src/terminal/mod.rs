@@ -602,6 +602,11 @@ pub struct Terminal {
     annotations: Vec<annotations::Annotation>,
     /// The next annotation's id, which RIS keeps.
     next_annotation: u64,
+    /// The primary screen's rows' epoch and scrolls as the annotations'
+    /// text was last looked at, so that the next look takes the rows that
+    /// left the screen since too, whose text a program may have written
+    /// over first; none before the first look, which takes every row.
+    annotations_looked: Option<(u64, u64)>,
     /// The annotations' starts that an archive's reading met, waiting for
     /// their ends.
     archived_starts: Vec<annotations::ArchivedStart>,
@@ -772,6 +777,7 @@ impl Terminal {
             decorations: Vec::new(),
             annotations: Vec::new(),
             next_annotation: 0,
+            annotations_looked: None,
             archived_starts: Vec::new(),
             gutter: Vec::new(),
             noting_line_ends: false,

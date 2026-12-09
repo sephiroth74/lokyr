@@ -213,6 +213,55 @@ fn an_annotation_goes_as_a_program_writes_over_it_or_its_rows_leave() {
 }
 
 #[test]
+fn an_annotation_goes_as_output_writes_over_its_text_and_scrolls_it_off_at_once() {
+    let seq: String = (1..=50).map(|n| format!("{n}\r\n")).collect();
+    // Two bursts of one write each, which write over the annotated text and
+    // scroll it into the scrollback before the next snapshot: the screen
+    // cleared, as `clear` does, then lines; and the cursor moved onto its
+    // row, a line written there, then lines. Of a snapshot between the
+    // annotation and the burst, and of none, as a hidden pane shows none.
+    let bursts = [
+        format!("\x1b[H\x1b[J{seq}"),
+        format!("\x1b[2;1Hother text\x1b[4;1H{seq}"),
+    ];
+    for (at, looked) in (0..bursts.len()).flat_map(|at| [(at, true), (at, false)]) {
+        let mut terminal = fed(20, 4, "$ make\r\nan error here\r\n");
+        let id = terminal.annotate((3, 1), (7, 1), "note").unwrap();
+        if looked {
+            assert_eq!(shown(&mut terminal).len(), 1);
+        }
+        feed(&mut terminal, &bursts[at]);
+        let case = format!("burst {at}, looked {looked}");
+        // Neither listed nor archived before a snapshot looks…
+        assert_eq!(terminal.annotations(), [], "{case}");
+        assert_eq!(kept(&restored(&terminal, 20, 4)), [], "{case}");
+        // …and gone as one does.
+        let _ = shown(&mut terminal);
+        assert_eq!(terminal.note(id), None, "{case}");
+        assert!(terminal.annotations.is_empty(), "{case}");
+    }
+    // Output that scrolls the annotated text off as it is keeps it,
+    // whatever the snapshots.
+    for looked in [true, false] {
+        let mut terminal = fed(20, 4, "$ make\r\nan error here\r\n");
+        let id = terminal.annotate((3, 1), (7, 1), "note").unwrap();
+        if looked {
+            let _ = shown(&mut terminal);
+        }
+        feed(&mut terminal, &seq);
+        assert_eq!(terminal.annotations(), [id], "{looked}");
+        let note = [("note".to_owned(), "error".to_owned())];
+        assert_eq!(kept(&restored(&terminal, 20, 4)), note, "{looked}");
+        let _ = shown(&mut terminal);
+        assert_eq!(terminal.annotations(), [id], "{looked}");
+        // Of a resize too, which lays the rows out anew.
+        terminal.resize(15, 5);
+        let _ = shown(&mut terminal);
+        assert_eq!(terminal.annotations(), [id], "{looked}");
+    }
+}
+
+#[test]
 fn an_annotation_takes_the_wide_characters_at_its_ends_whole() {
     // `漢` at columns 2 and 3, `字` at 4 and 5.
     let mut terminal = fed(10, 4, "x 漢字 y\r\nab漢\r\ncd");
