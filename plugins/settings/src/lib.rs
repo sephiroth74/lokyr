@@ -242,8 +242,8 @@ pub fn theme_previews(theme: &str, words: &dyn Fn(&str) -> String) -> (Node, Nod
     editor::previews(theme, words)
 }
 
-/// The plugin: whether its page shows, the part chosen, by its place among
-/// the parts, the search's words, why each key's last write was refused, by
+/// The plugin: whether its page shows, the part chosen, by its section's
+/// name and plugin, the search's words, why each key's last write was refused, by
 /// its name, until it is written or another part shows, the binding whose
 /// keys change, the new binding that Add's panel makes, the texts typed
 /// into the fields and not written yet, each of its key's section and
@@ -251,7 +251,13 @@ pub fn theme_previews(theme: &str, words: &dyn Fn(&str) -> String) -> (Node, Nod
 #[derive(Default)]
 pub struct SettingsPage {
     shown: bool,
-    chosen: usize,
+    /// The chosen part, by its section's name and plugin, so that it stays
+    /// as the parts' order changes, as their titles' language does or a
+    /// plugin's section that comes or goes before it; the first of none.
+    chosen: Option<PartKey>,
+    /// The sidebar's row that its list selects, of the chosen part, as the
+    /// plugin last put it or a click chose it: none before its first.
+    chosen_row: Option<usize>,
     query: String,
     /// Whether its page of the bindings of keys shows, and the words of its
     /// filter, which the page as it shows anew empties.
@@ -383,7 +389,27 @@ impl Group {
     }
 }
 
+/// A part, by its section's name and plugin, none of the app's own.
+type PartKey = (String, Option<String>);
+
+/// The place among `parts` of the part `chosen`, or of the first where
+/// none is chosen or where it went.
+fn chosen_place(parts: &[Part<'_>], chosen: Option<&PartKey>) -> usize {
+    chosen
+        .and_then(|(name, plugin)| {
+            parts
+                .iter()
+                .position(|part| part.section.name == *name && part.section.plugin == *plugin)
+        })
+        .unwrap_or(0)
+}
+
 impl Part<'_> {
+    /// It, by its section's name and plugin.
+    fn key(&self) -> PartKey {
+        (self.section.name.clone(), self.section.plugin.clone())
+    }
+
     /// Its group in the sidebar.
     fn group(&self) -> Group {
         match self.section.plugin.as_deref() {
@@ -550,7 +576,7 @@ impl Plugin for SettingsPage {
     }
 
     fn on_event(&mut self, cx: &mut Cx<'_>, events: &[Event]) -> Result<(), Error> {
-        let mut again = false;
+        let (mut again, mut reordered) = (false, false);
         for event in events {
             // The Theme Editor's.
             if self.editor.on_event(cx, event)? {
@@ -618,7 +644,8 @@ impl Plugin for SettingsPage {
                 // section, of no search nor refusal.
                 Event::PageShown(page) if page == PAGE => {
                     self.shown = true;
-                    self.chosen = 0;
+                    self.chosen = None;
+                    self.chosen_row = None;
                     self.query.clear();
                     self.typed.clear();
                     self.refused.clear();
@@ -663,6 +690,9 @@ impl Plugin for SettingsPage {
                     self.refused.clear();
                     self.refused_texts.clear();
                     again = true;
+                    // The parts' order, of their titles' language and of
+                    // the plugins' sections, may change.
+                    reordered = true;
                 }
                 // Typing paused: what it typed is written, of a value whole.
                 Event::Timer { id } if self.pause == Some(*id) => {
@@ -672,9 +702,13 @@ impl Plugin for SettingsPage {
                 _ => {}
             }
         }
-        // Its views are there while their pages show alone.
+        // Its views are there while their pages show alone, the sidebar's
+        // selection at the chosen part's row wherever it went.
         if again && self.shown {
             self.render_page(cx)?;
+            if reordered {
+                self.select_chosen(cx, false)?;
+            }
         }
         if again && self.keys_shown {
             self.render_keys(cx)?;
@@ -816,20 +850,24 @@ impl Plugin for SettingsPage {
             let words = words(&self.query);
             let shown = shown_parts(cx, &settings, &words);
             let parts = parts(cx, &settings);
-            let Some(&SidebarRow::Part(item)) = sidebar_rows(&parts, &shown).get(*item) else {
+            let row = *item;
+            let Some(&SidebarRow::Part(item)) = sidebar_rows(&parts, &shown).get(row) else {
                 return Ok(());
             };
-            if item == self.chosen {
+            if item == chosen_place(&parts, self.chosen.as_ref()) {
                 return Ok(());
             }
             // What the part shown typed is written before another shows.
             self.write_typed(cx, None)?;
-            self.chosen = item;
+            self.chosen = Some(parts[item].key());
+            self.chosen_row = Some(row);
             self.refused.clear();
             return self.render_page(cx);
         }
         let settings = page_settings(cx)?;
-        let Some(part) = parts(cx, &settings).into_iter().nth(self.chosen) else {
+        let parts = parts(cx, &settings);
+        let place = chosen_place(&parts, self.chosen.as_ref());
+        let Some(part) = parts.into_iter().nth(place) else {
             return Ok(());
         };
         if matches!(event.view, ViewId::Panel(_)) {
@@ -1057,7 +1095,7 @@ impl Plugin for SettingsPage {
         Some(tree(
             cx,
             &settings,
-            self.chosen,
+            self.chosen.as_ref(),
             &words(&self.query),
             (&self.refused, &self.typed, &self.new_entries),
         ))
@@ -1131,20 +1169,41 @@ impl SettingsPage {
         text.clone_into(&mut self.query);
         let settings = page_settings(cx)?;
         let shown = shown_parts(cx, &settings, &words(&self.query));
-        if !shown.contains(&self.chosen)
+        let parts = parts(cx, &settings);
+        if !shown.contains(&chosen_place(&parts, self.chosen.as_ref()))
             && let Some(&first) = shown.first()
         {
             self.write_typed(cx, None)?;
-            self.chosen = first;
+            self.chosen = Some(parts[first].key());
             self.refused.clear();
         }
         self.render_page(cx)?;
+        self.select_chosen(cx, true)
+    }
+
+    /// Puts the sidebar's selection at the chosen part's row, of the parts
+    /// that the search shows, wherever their order put it: where it moved
+    /// alone, so that the list scrolls to it no more than it must, or of
+    /// `always`, as a search shows other rows.
+    fn select_chosen(&mut self, cx: &mut Cx<'_>, always: bool) -> Result<(), Error> {
+        let settings = page_settings(cx)?;
+        let shown = shown_parts(cx, &settings, &words(&self.query));
         let parts = parts(cx, &settings);
-        if let Some(at) = sidebar_rows(&parts, &shown)
+        let place = chosen_place(&parts, self.chosen.as_ref());
+        let at = sidebar_rows(&parts, &shown)
             .iter()
-            .position(|&row| row == SidebarRow::Part(self.chosen))
+            .position(|&row| row == SidebarRow::Part(place));
+        // As it shows, its list selects the first part's row of its own.
+        let known = self.chosen_row.or_else(|| {
+            sidebar_rows(&parts, &shown)
+                .iter()
+                .position(|row| matches!(row, SidebarRow::Part(_)))
+        });
+        if let Some(at) = at
+            && (always || known != Some(at))
         {
             cx.select(page(), SECTIONS, at)?;
+            self.chosen_row = Some(at);
         }
         Ok(())
     }
@@ -2151,12 +2210,13 @@ fn step_of(setting: &SettingKey, toward: f64) -> Option<Data> {
 fn tree(
     cx: &mut Cx<'_>,
     settings: &Settings,
-    chosen: usize,
+    chosen: Option<&PartKey>,
     words: &[String],
     (refused, typed, new_entries): Texts<'_>,
 ) -> Node {
     let shown = shown_parts(cx, settings, words);
     let parts = parts(cx, settings);
+    let chosen = chosen_place(&parts, chosen);
     let chosen_part = parts.get(chosen).filter(|_| shown.contains(&chosen));
     let mut part = match chosen_part {
         Some(part) => section_part(cx, part, words, (refused, typed, new_entries)),

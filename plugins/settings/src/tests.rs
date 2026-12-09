@@ -2205,6 +2205,87 @@ fn the_sidebar_s_sections_follow_their_titles_in_the_language_shown() {
 }
 
 #[test]
+fn the_chosen_section_stays_as_the_language_shown_changes_its_place() {
+    let (mut host, mut plugin) = host();
+    let english = [
+        ("section-font", "Font"),
+        ("section-theme", "Theme"),
+        ("section-window", "Window"),
+    ];
+    for (id, title) in english {
+        host.set_message(id, &[], Some(title));
+    }
+    choose(&mut host, &mut plugin, "Window");
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(text_of(&tree, "title").as_deref(), Some("Window"));
+    let _ = host.take_done();
+    // Of another language, as `[app] language` changes and the settings
+    // apply anew: the window's section first, and still the one shown,
+    // the sidebar's selection at its row.
+    let italian = [
+        ("section-font", "Font"),
+        ("section-theme", "Tema"),
+        ("section-window", "Finestra"),
+    ];
+    for (id, title) in italian {
+        host.set_message(id, &[], Some(title));
+    }
+    let mut changed = settings();
+    changed.sections[0].keys[1].value = Some(Data::Integer(16));
+    host.set_settings(changed);
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    let rows = rows_of(&tree);
+    assert_eq!(rows[1], "Finestra", "{rows:?}");
+    assert_eq!(text_of(&tree, "title").as_deref(), Some("Finestra"));
+    assert_eq!(selected(&mut host), [1]);
+    // A value changed again, of no new order: no selection, so that the
+    // sidebar's list scrolls not.
+    let mut again = settings();
+    again.sections[0].keys[1].value = Some(Data::Integer(17));
+    host.set_settings(again);
+    host.deliver(&mut plugin).unwrap();
+    assert!(selected(&mut host).is_empty());
+}
+
+#[test]
+fn the_chosen_section_stays_as_a_plugin_s_section_comes_or_goes_before_it() {
+    let (mut host, mut plugin) = host();
+    choose(&mut host, &mut plugin, "tabs");
+    let _ = host.take_done();
+    // A plugin's section that sorts before it comes, as the plugin is
+    // turned on.
+    let mut more = settings();
+    let mut blocks = more.sections[3].clone();
+    blocks.name = "blocks".to_owned();
+    blocks.plugin = Some("lokyr/blocks".to_owned());
+    more.sections.push(blocks);
+    host.set_settings(more);
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        rows_of(&tree)[4..],
+        ["# sidebar-built-in", "blocks", "tabs"]
+    );
+    assert_eq!(text_of(&tree, "title").as_deref(), Some("tabs"));
+    assert_eq!(selected(&mut host), [6]);
+    // And goes again.
+    host.set_settings(settings());
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(text_of(&tree, "title").as_deref(), Some("tabs"));
+    assert_eq!(selected(&mut host), [5]);
+    // The chosen section gone, the first shows.
+    let mut fewer = settings();
+    fewer.sections.pop();
+    host.set_settings(fewer);
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(text_of(&tree, "title").as_deref(), Some("font"));
+    assert_eq!(selected(&mut host), [1]);
+}
+
+#[test]
 fn the_sidebar_s_titles_sort_whatever_their_case_and_their_accents() {
     assert!(sort_key("Éditeur") < sort_key("fenêtre"));
     assert!(sort_key("Agenti") < sort_key("aggiornamenti"));
