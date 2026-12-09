@@ -920,6 +920,8 @@ fn replay(shared: &Shared, parser: &mut Parser, restored: &Restored) {
     for part in rows.chunks(SLICE) {
         read(parser, part);
     }
+    // An annotation's start in a slice waits for its end in a later one.
+    shared.terminal.lock_in_turn().end_reading_archive();
     let after_text = shared.terminal.lock_in_turn().cursor_cell().0 > 0;
     let mut line = String::new();
     if after_text {

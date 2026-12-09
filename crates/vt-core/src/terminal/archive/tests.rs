@@ -177,7 +177,7 @@ fn an_archive_tells_which_of_its_commands_were_this_machine_s() {
         let mut back = Terminal::new(30, 8, Options::default());
         back.set_reading_archive(true);
         Parser::new().advance(&mut back, archive);
-        back.set_reading_archive(false);
+        back.end_reading_archive();
         back
     };
     // Each mark of a command of this machine's tells it, as the first that

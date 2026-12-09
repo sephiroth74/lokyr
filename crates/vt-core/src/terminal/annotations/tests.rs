@@ -35,7 +35,7 @@ fn restored(terminal: &Terminal, cols: u16, rows: u16) -> Terminal {
     let mut back = Terminal::new(cols, rows, Options::default());
     back.set_reading_archive(true);
     Parser::new().advance(&mut back, &terminal.archive(usize::MAX));
-    back.set_reading_archive(false);
+    back.end_reading_archive();
     back
 }
 
@@ -320,9 +320,33 @@ fn an_archive_keeps_the_annotations_which_its_reading_gives_back() {
         "ab\x1b]777;lokyr-note-end;4\x1b\\cd\x1b]777;lokyr-note-start;5;x\x1b\\",
     );
     assert_eq!(back.screen_rows().pins(), pins + 1);
-    back.set_reading_archive(false);
+    back.end_reading_archive();
     assert_eq!(back.screen_rows().pins(), pins);
     assert!(back.annotations().is_empty());
+}
+
+#[test]
+fn an_archive_read_in_slices_keeps_an_annotation_whose_marks_two_slices_hold() {
+    let mut terminal = fed(20, 4, "one two\r\nthree\r\n");
+    terminal.annotate((4, 0), (4, 1), "across").unwrap();
+    let archive = terminal.archive(usize::MAX);
+    let before = kept(&terminal);
+    // Every cut of the archive into two slices, each read with the reading
+    // on, then off between them, as a replay reads a slice under its lock.
+    for cut in 1..archive.len() {
+        let mut back = Terminal::new(20, 4, Options::default());
+        let mut parser = Parser::new();
+        let pins = back.screen_rows().pins();
+        for part in [&archive[..cut], &archive[cut..]] {
+            back.set_reading_archive(true);
+            parser.advance(&mut back, part);
+            back.set_reading_archive(false);
+        }
+        back.end_reading_archive();
+        assert_eq!(kept(&back), before, "{cut}");
+        assert!(back.archived_starts.is_empty(), "{cut}");
+        assert_eq!(back.screen_rows().pins(), pins + 2, "{cut}");
+    }
 }
 
 #[test]

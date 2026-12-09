@@ -524,12 +524,20 @@ impl Terminal {
     /// on, each command that its marks start is another machine's, as
     /// [`CommandMarks::foreign`] tells, but one whose marks tell
     /// `lokyr_local`, as the archive writes them of a command of this
-    /// machine's; no other output tells it.
+    /// machine's; no other output tells it. An archive read in slices,
+    /// off between them, keeps the starts of its annotations waiting for
+    /// their ends in a later slice, until
+    /// [`Terminal::end_reading_archive`].
     pub fn set_reading_archive(&mut self, on: bool) {
         self.reading_archive = on;
-        if !on {
-            self.drop_archived_starts();
-        }
+    }
+
+    /// Ends the reading of an archive, its last slice read: the reading
+    /// off, as [`Terminal::set_reading_archive`] turns it, and the starts
+    /// of its annotations that found no end let go.
+    pub fn end_reading_archive(&mut self) {
+        self.reading_archive = false;
+        self.drop_archived_starts();
     }
 
     /// Marks the last command this machine's, as an archive's mark tells.
