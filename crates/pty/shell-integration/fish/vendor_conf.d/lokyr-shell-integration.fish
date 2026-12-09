@@ -29,11 +29,11 @@ if set -q LOKYR_SHELL_INTEGRATION_XDG_DIR
     set -e LOKYR_SHELL_INTEGRATION_XDG_DIR
 end
 # The token of the terminal's own shell, which its marks tell, so that the
-# terminal tells them from a program's output: out of the environment, of
-# the first shell that reads it alone.
+# terminal tells them from a program's output. It stays in the environment,
+# so that a shell started again in this one's place, as by `exec fish`,
+# tells it too.
 if set -q LOKYR_SHELL_TOKEN[1]
     set -g __lokyr_token $LOKYR_SHELL_TOKEN
-    set -e LOKYR_SHELL_TOKEN
 end
 # }}
 
