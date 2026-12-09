@@ -561,6 +561,13 @@ pub struct ListItem {
     /// and those after, as a sidebar's groups.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub divider: bool,
+    /// Whether its row is the title of the items after it, as a sidebar's
+    /// groups have: its first text alone, small and of the secondary
+    /// color, at the bottom of its row, in line with the template's own
+    /// edge; the selection, the pointer and the keys pass it by, and
+    /// accessibility tells it as a heading.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heading: bool,
 }
 
 /// A text field's own properties.

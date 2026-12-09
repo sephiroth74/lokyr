@@ -841,6 +841,7 @@ export type LineText = {
 export type ListItem = {
     texts: { string }?,
     divider: boolean?,
+    heading: boolean?,
 }
 
 export type LocalTime = {

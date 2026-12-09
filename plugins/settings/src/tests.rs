@@ -12,11 +12,6 @@ use super::*;
 /// The plugin's name, as its calls give it.
 const NAME: &str = "lokyr/settings";
 
-/// The sidebar's place of the theme's section and of the plugin's section,
-/// after the app's three sections.
-const THEME: usize = 2;
-const TABS: usize = 3;
-
 /// A key of `name`, of its value, its default and its kind.
 fn key(name: &str, value: Option<Data>, default: Option<Data>, kind: SettingKind) -> SettingKey {
     SettingKey {
@@ -361,13 +356,40 @@ fn switched(tree: &Node, key: &str) -> Option<(bool, Option<String>)> {
     }
 }
 
-/// The sidebar's choice of the section `item`.
-fn choose(item: usize) -> UiEvent {
+/// The sidebar's choice of its row `item`, a heading's or a section's.
+fn select_row(item: usize) -> UiEvent {
     UiEvent {
         view: page(),
         key: SECTIONS.into(),
         kind: UiEventKind::Select { item },
     }
+}
+
+/// Chooses the first section of the sidebar titled `title`, its name, as
+/// the fake host has no catalogs.
+fn choose(host: &mut FakeHost, plugin: &mut SettingsPage, title: &str) {
+    choose_under(host, plugin, None, title);
+}
+
+/// Chooses the first section of the sidebar titled `title` under the
+/// heading of the message `heading`, or under any.
+fn choose_under(
+    host: &mut FakeHost,
+    plugin: &mut SettingsPage,
+    heading: Option<&str>,
+    title: &str,
+) {
+    let tree = rendered(host, plugin);
+    let rows = rows_of(&tree);
+    let start = heading.map_or(0, |heading| {
+        rows.iter()
+            .position(|row| *row == format!("# {heading}"))
+            .unwrap_or_else(|| panic!("no heading {heading} in {rows:?}"))
+    });
+    let at = (start..rows.len())
+        .find(|&at| rows[at] == title)
+        .unwrap_or_else(|| panic!("no section {title} in {rows:?}"));
+    host.ui_event(plugin, &select_row(at)).unwrap();
 }
 
 /// The event `kind` of the node of `key` of the page.
@@ -438,18 +460,23 @@ fn the_sidebar_lists_the_config_s_sections_then_the_plugins_of_a_schema() {
         .iter()
         .map(|item| item.texts.clone())
         .collect();
+    // Each group under its heading, of its text alone.
     assert_eq!(
         items,
         [
-            ["text-size", "font"],
-            ["window", "window"],
-            ["symbol-color", "theme"],
-            ["browser", "tabs"],
+            vec!["sidebar-lokyr"],
+            vec!["text-size", "font"],
+            vec!["symbol-color", "theme"],
+            vec!["window", "window"],
+            vec!["sidebar-built-in"],
+            vec!["browser", "tabs"],
         ]
-        .map(|texts| texts.map(str::to_owned).to_vec()),
+        .map(|texts| texts.into_iter().map(str::to_owned).collect::<Vec<_>>()),
         "{}",
         snapshot(&tree)
     );
+    let headings: Vec<bool> = list_kind.items.iter().map(|item| item.heading).collect();
+    assert_eq!(headings, [true, false, false, false, true, false]);
     assert!(list.style.hides_ring);
     let sidebar = find_node(&tree, "sidebar").unwrap();
     assert_eq!(sidebar.layout.min_width, sidebar.layout.width);
@@ -505,7 +532,7 @@ fn a_section_shows_each_key_s_control_of_its_value_in_force_marked_at_its_defaul
     assert_eq!(row.label.as_deref(), Some("size"));
     // The next section: a choice's menu button of its value, a boolean's
     // switch of its name, both at their defaults.
-    host.ui_event(&mut plugin, &choose(1)).unwrap();
+    choose(&mut host, &mut plugin, "window");
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(
         labelled(&tree, "choose:scrollbar"),
@@ -519,7 +546,7 @@ fn a_section_shows_each_key_s_control_of_its_value_in_force_marked_at_its_defaul
         Some((false, Some("opaque-titlebar".to_owned())))
     );
     // A plugin's section, of its plugin's name.
-    host.ui_event(&mut plugin, &choose(TABS)).unwrap();
+    choose(&mut host, &mut plugin, "tabs");
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(text_of(&tree, "plugin").as_deref(), Some("settings-plugin"));
     assert_eq!(
@@ -621,7 +648,7 @@ fn a_value_that_the_key_does_not_take_tells_why_under_it_until_it_is_written() {
     let tree = rendered(&mut host, &mut plugin);
     assert!(find_node(&tree, "refused:size").is_none());
     // A plugin's integer, of no fraction.
-    host.ui_event(&mut plugin, &choose(TABS)).unwrap();
+    choose(&mut host, &mut plugin, "tabs");
     host.ui_event(&mut plugin, &submit("field:column-width", "250.5"))
         .unwrap();
     let tree = rendered(&mut host, &mut plugin);
@@ -646,7 +673,7 @@ fn a_value_that_the_key_does_not_take_tells_why_under_it_until_it_is_written() {
 #[test]
 fn a_boolean_is_written_of_its_switch_and_a_choice_of_its_menu() {
     let (mut host, mut plugin) = host();
-    host.ui_event(&mut plugin, &choose(1)).unwrap();
+    choose(&mut host, &mut plugin, "window");
     let _ = written(&mut host);
     host.ui_event(
         &mut plugin,
@@ -697,7 +724,7 @@ fn a_boolean_is_written_of_its_switch_and_a_choice_of_its_menu() {
 #[test]
 fn the_page_follows_the_settings_as_they_change_and_shows_at_its_first_section() {
     let (mut host, mut plugin) = host();
-    host.ui_event(&mut plugin, &choose(1)).unwrap();
+    choose(&mut host, &mut plugin, "window");
     let _ = host.take_renders();
     // New settings, as the config applies anew, of a change of the file:
     // the page renders again, its fields holding the new values.
@@ -837,7 +864,7 @@ fn a_family_and_a_style_are_picked_from_the_system_s_fonts() {
 fn the_themes_leave_the_settings_page_for_their_own_and_a_plugin_s_color_is_a_theme_s() {
     let (mut host, mut plugin) = host();
     let _ = written(&mut host);
-    host.ui_event(&mut plugin, &choose(THEME)).unwrap();
+    choose(&mut host, &mut plugin, "theme");
     // The theme's section of the contrast alone, `[theme]`'s themes on
     // the themes' page.
     let tree = rendered(&mut host, &mut plugin);
@@ -849,7 +876,7 @@ fn the_themes_leave_the_settings_page_for_their_own_and_a_plugin_s_color_is_a_th
     assert!(find_node(&tree, "choose:dark").is_none());
     assert!(find_node(&tree, "field:minimum-contrast").is_some());
     // A plugin's color, of a swatch of it, from the theme's tokens.
-    host.ui_event(&mut plugin, &choose(TABS)).unwrap();
+    choose(&mut host, &mut plugin, "tabs");
     let tree = rendered(&mut host, &mut plugin);
     let swatch = find_node(&tree, "swatch:background").expect("the swatch");
     assert_eq!(
@@ -1976,7 +2003,7 @@ fn programs(texts: &[&str]) -> Data {
 #[test]
 fn a_list_s_values_are_taken_away_and_added_and_its_default_given_back() {
     let (mut host, mut plugin) = host();
-    host.ui_event(&mut plugin, &choose(1)).unwrap();
+    choose(&mut host, &mut plugin, "window");
     let tree = rendered(&mut host, &mut plugin);
     // Each value, of a link that takes it away, and a field that adds one;
     // at its default, of no Reset.
@@ -2024,25 +2051,35 @@ fn a_list_s_values_are_taken_away_and_added_and_its_default_given_back() {
 
 /// The texts of the sidebar's items in `tree`, each of its icon and title.
 fn sidebar_of(tree: &Node) -> Vec<String> {
-    let Kind::List(list) = &find_node(tree, SECTIONS).expect("the sidebar's list").kind else {
-        panic!("a list");
-    };
-    list.items
-        .iter()
-        .map(|item| item.texts[1].clone())
+    rows_of(tree)
+        .into_iter()
+        .filter(|row| !row.starts_with("# "))
         .collect()
 }
 
-/// Whether each of the sidebar's items in `tree` has a line above it.
-fn dividers_of(tree: &Node) -> Vec<bool> {
+/// The rows of the sidebar in `tree`: a heading's `# ` and its text, a
+/// section's its title.
+fn rows_of(tree: &Node) -> Vec<String> {
     let Kind::List(list) = &find_node(tree, SECTIONS).expect("the sidebar's list").kind else {
         panic!("a list");
     };
-    list.items.iter().map(|item| item.divider).collect()
+    assert_eq!(list.count, list.items.len());
+    list.items
+        .iter()
+        .map(|item| {
+            assert!(!item.divider);
+            if item.heading {
+                assert_eq!(item.texts.len(), 1);
+                format!("# {}", item.texts[0])
+            } else {
+                item.texts[1].clone()
+            }
+        })
+        .collect()
 }
 
 #[test]
-fn the_other_plugins_sections_come_after_lokyr_s_own_past_a_line() {
+fn the_sidebar_lists_lokyr_s_its_plugins_and_the_others_sections_each_under_a_heading_by_title() {
     let mut settings = settings();
     let section = |name: &str, plugin: &str| SettingsSection {
         name: name.to_owned(),
@@ -2061,8 +2098,10 @@ fn the_other_plugins_sections_come_after_lokyr_s_own_past_a_line() {
             },
         )],
     };
-    // Another's plugin before one of Lokyr's own in the settings' order.
+    // Others' plugins before Lokyr's own in the settings' order, and none
+    // in their titles' order.
     settings.sections.push(section("zeta", "acme/zeta"));
+    settings.sections.push(section("Alpha", "acme/alpha"));
     settings.sections.push(section("blocks", "lokyr/blocks"));
     let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
     host.pane(PaneId(1));
@@ -2072,18 +2111,105 @@ fn the_other_plugins_sections_come_after_lokyr_s_own_past_a_line() {
     host.show_page(PAGE);
     host.deliver(&mut plugin).unwrap();
     let tree = rendered(&mut host, &mut plugin);
-    let titles = sidebar_of(&tree);
-    let at = |title: &str| titles.iter().position(|shown| shown == title).unwrap();
-    assert!(at("blocks") < at("zeta"), "{titles:?}");
-    assert_eq!(at("zeta"), titles.len() - 1);
-    let dividers = dividers_of(&tree);
-    assert_eq!(dividers.iter().filter(|&&line| line).count(), 1);
-    assert!(dividers[at("zeta")]);
-    // A search that shows another's sections alone draws no line.
+    // Each group in its titles' order, whatever their case.
+    assert_eq!(
+        rows_of(&tree),
+        [
+            "# sidebar-lokyr",
+            "font",
+            "theme",
+            "window",
+            "# sidebar-built-in",
+            "blocks",
+            "tabs",
+            "# sidebar-third-party",
+            "Alpha",
+            "zeta",
+        ]
+    );
+    // The page shows at the first section, below its heading, which the
+    // sidebar selects.
+    assert!(held(&tree, "field:size").is_some(), "{}", snapshot(&tree));
+    // A click on a heading chooses nothing; on a section, that section.
+    host.ui_event(&mut plugin, &select_row(4)).unwrap();
+    assert!(held(&rendered(&mut host, &mut plugin), "field:size").is_some());
+    host.ui_event(&mut plugin, &select_row(9)).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(
+        held(&tree, "field:zeta-key").is_some(),
+        "{}",
+        snapshot(&tree)
+    );
+    // A search keeps the groups, of the headings of those that show.
     host.ui_event(&mut plugin, &search("zeta-key")).unwrap();
     let tree = rendered(&mut host, &mut plugin);
-    assert_eq!(sidebar_of(&tree), ["zeta"]);
-    assert_eq!(dividers_of(&tree), [false]);
+    assert_eq!(rows_of(&tree), ["# sidebar-third-party", "zeta"]);
+    assert_eq!(selected(&mut host), [1]);
+    host.ui_event(&mut plugin, &search("key")).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        rows_of(&tree),
+        [
+            "# sidebar-built-in",
+            "blocks",
+            "# sidebar-third-party",
+            "Alpha",
+            "zeta",
+        ]
+    );
+    // The section chosen, still shown, selected below its heading.
+    assert_eq!(selected(&mut host), [4]);
+}
+
+#[test]
+fn the_sidebar_s_sections_follow_their_titles_in_the_language_shown() {
+    let titled = |titles: [(&str, &str); 4]| {
+        let (mut host, mut plugin) = host();
+        for (id, title) in titles {
+            host.set_message(id, &[], Some(title));
+        }
+        rows_of(&rendered(&mut host, &mut plugin))
+    };
+    assert_eq!(
+        titled([
+            ("section-font", "Font"),
+            ("section-theme", "Theme"),
+            ("section-window", "Window"),
+            ("sidebar-lokyr", "Lokyr"),
+        ]),
+        [
+            "# Lokyr",
+            "Font",
+            "Theme",
+            "Window",
+            "# sidebar-built-in",
+            "tabs"
+        ]
+    );
+    assert_eq!(
+        titled([
+            ("section-font", "Font"),
+            ("section-theme", "Tema"),
+            ("section-window", "Finestra"),
+            ("sidebar-built-in", "Plugin integrati"),
+        ]),
+        [
+            "# sidebar-lokyr",
+            "Finestra",
+            "Font",
+            "Tema",
+            "# Plugin integrati",
+            "tabs"
+        ]
+    );
+}
+
+#[test]
+fn the_sidebar_s_titles_sort_whatever_their_case_and_their_accents() {
+    assert!(sort_key("Éditeur") < sort_key("fenêtre"));
+    assert!(sort_key("Agenti") < sort_key("aggiornamenti"));
+    assert_eq!(sort_key("ÀÇÈÌÑÒÙÝ"), "aceinouy");
+    assert_eq!(sort_key("Tab"), sort_key("tab"));
 }
 
 /// The search's text `text`, as it is typed.
@@ -2122,7 +2248,7 @@ fn a_search_shows_the_sections_and_the_keys_that_hold_its_words() {
     // A key's name, of its case aside: the font's section alone, of that
     // key alone, still chosen.
     host.ui_event(&mut plugin, &search("SIZE")).unwrap();
-    assert!(selected(&mut host).contains(&0));
+    assert!(selected(&mut host).contains(&1));
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(sidebar_of(&tree), ["font"], "{}", snapshot(&tree));
     assert!(
@@ -2133,11 +2259,17 @@ fn a_search_shows_the_sections_and_the_keys_that_hold_its_words() {
     assert!(find_node(&tree, "key:family").is_none());
 
     // Words in any order, of keys' names and what they do, across
-    // sections: the first of them chosen, as the font's holds none.
+    // sections: the first of them chosen, as the font's holds none, under
+    // its group's heading.
     host.ui_event(&mut plugin, &search("does ro")).unwrap();
-    assert_eq!(selected(&mut host), [0]);
+    assert_eq!(selected(&mut host), [1]);
     let tree = rendered(&mut host, &mut plugin);
-    assert_eq!(sidebar_of(&tree), ["window", "tabs"], "{}", snapshot(&tree));
+    assert_eq!(
+        rows_of(&tree),
+        ["# sidebar-lokyr", "window", "# sidebar-built-in", "tabs"],
+        "{}",
+        snapshot(&tree)
+    );
     assert!(
         find_node(&tree, "key:scrollbar").is_some(),
         "{}",
@@ -2152,8 +2284,9 @@ fn a_search_chooses_its_first_section_where_the_chosen_one_holds_none() {
     let (mut host, mut plugin) = host();
     rendered(&mut host, &mut plugin);
     host.ui_event(&mut plugin, &search("scrollbar")).unwrap();
-    // The window's section, chosen, the sidebar's first item.
-    assert_eq!(selected(&mut host), [0]);
+    // The window's section, chosen, the sidebar's first item, under its
+    // heading.
+    assert_eq!(selected(&mut host), [1]);
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(sidebar_of(&tree), ["window"], "{}", snapshot(&tree));
     assert!(
@@ -2166,7 +2299,7 @@ fn a_search_chooses_its_first_section_where_the_chosen_one_holds_none() {
     // A section's title shows all of its keys; the sidebar's items are of
     // the sections shown.
     host.ui_event(&mut plugin, &search("tabs")).unwrap();
-    host.ui_event(&mut plugin, &choose(0)).unwrap();
+    choose(&mut host, &mut plugin, "tabs");
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(sidebar_of(&tree), ["tabs"], "{}", snapshot(&tree));
     assert!(
@@ -2278,8 +2411,7 @@ fn the_settings_search_finds_no_binding_which_their_own_page_lists() {
 #[test]
 fn a_search_of_no_match_says_so_and_its_button_empties_it() {
     let (mut host, mut plugin) = host();
-    rendered(&mut host, &mut plugin);
-    host.ui_event(&mut plugin, &choose(TABS)).unwrap();
+    choose(&mut host, &mut plugin, "tabs");
     host.ui_event(&mut plugin, &search("nowhere")).unwrap();
     let tree = rendered(&mut host, &mut plugin);
     assert!(sidebar_of(&tree).is_empty());
@@ -2294,7 +2426,7 @@ fn a_search_of_no_match_says_so_and_its_button_empties_it() {
     // back, the one chosen before still chosen.
     host.ui_event(&mut plugin, &search("")).unwrap();
     let tree = rendered(&mut host, &mut plugin);
-    assert_eq!(sidebar_of(&tree), ["font", "window", "theme", "tabs"]);
+    assert_eq!(sidebar_of(&tree), ["font", "theme", "window", "tabs"]);
     assert!(
         find_node(&tree, "key:column-width").is_some(),
         "{}",
@@ -2876,8 +3008,7 @@ fn host_of_hints(hints: Option<Data>) -> (FakeHost, SettingsPage) {
     host.activate(&mut plugin).unwrap();
     host.show_page(PAGE);
     host.deliver(&mut plugin).unwrap();
-    // The app's three sections, then the tabs' and the links'.
-    host.ui_event(&mut plugin, &choose(TABS + 1)).unwrap();
+    choose(&mut host, &mut plugin, "links");
     let _ = written(&mut host);
     (host, plugin)
 }
@@ -3180,15 +3311,21 @@ fn a_plugin_s_section_of_an_app_s_name_shows_in_it_each_key_written_to_its_own()
     host.deliver(&mut plugin).unwrap();
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(
-        sidebar_of(&tree),
-        ["font", "window", "theme", "links", "tabs", "window", "font"]
+        rows_of(&tree),
+        [
+            "# sidebar-lokyr",
+            "font",
+            "links",
+            "theme",
+            "window",
+            "# sidebar-built-in",
+            "tabs",
+            "window",
+            "# sidebar-third-party",
+            "font",
+        ]
     );
-    // A line divides Lokyr's own sections from another plugin's.
-    assert_eq!(
-        dividers_of(&tree),
-        [false, false, false, false, false, false, true]
-    );
-    host.ui_event(&mut plugin, &choose(3)).unwrap();
+    choose(&mut host, &mut plugin, "links");
     let _ = written(&mut host);
     let tree = rendered(&mut host, &mut plugin);
     // Its own keys, then the plugin's under its title, its plugin's name
@@ -3272,7 +3409,7 @@ fn a_map_s_editor_writes_what_its_fields_show() {
     host.deliver(&mut plugin).unwrap();
     host.show_page(PAGE);
     host.deliver(&mut plugin).unwrap();
-    host.ui_event(&mut plugin, &choose(TABS + 1)).unwrap();
+    choose(&mut host, &mut plugin, "links");
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(
         held(&tree, &new("url"))
@@ -3380,20 +3517,20 @@ fn a_replaced_plugin_s_section_tells_the_plugin_that_replaces_it() {
         sidebar_of(&tree),
         [
             "font",
-            "window",
             "theme",
-            "tabs",
+            "window",
+            "blocks",
             "command-header",
-            "blocks"
+            "tabs"
         ]
     );
     // The replaced one's part, of a callout over its keys, which it keeps.
-    host.ui_event(&mut plugin, &choose(4)).unwrap();
+    choose(&mut host, &mut plugin, "command-header");
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(text_of(&tree, "replaced").as_deref(), Some(told));
     assert!(held(&tree, "field:border").is_some());
     // Its replacer's, of none.
-    host.ui_event(&mut plugin, &choose(5)).unwrap();
+    choose(&mut host, &mut plugin, "blocks");
     let tree = rendered(&mut host, &mut plugin);
     assert!(find_node(&tree, "replaced").is_none());
     assert!(held(&tree, "field:border").is_some());
@@ -3425,7 +3562,7 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
     host.activate(&mut plugin).unwrap();
     host.show_page(PAGE);
     host.deliver(&mut plugin).unwrap();
-    host.ui_event(&mut plugin, &choose(4)).unwrap();
+    choose(&mut host, &mut plugin, "blocks");
     let tree = rendered(&mut host, &mut plugin);
     // Off: its switch off, its keys' controls disabled, their texts dimmed.
     assert_eq!(
@@ -3474,7 +3611,7 @@ fn a_plugin_s_switch_turns_it_on_and_its_keys_dim_while_it_is_off() {
     assert_eq!(disabled(&tree, "field:border"), Some(false));
     assert_eq!(disabled(&tree, "set:dividers"), Some(false));
     // An app's section shows no switch.
-    host.ui_event(&mut plugin, &choose(0)).unwrap();
+    choose(&mut host, &mut plugin, "font");
     let tree = rendered(&mut host, &mut plugin);
     assert!(find_node(&tree, "plugin-on:font").is_none());
 }
@@ -3536,7 +3673,7 @@ fn a_key_that_applies_of_another_s_value_dims_while_that_one_has_another() {
     host.activate(&mut plugin).unwrap();
     host.show_page(PAGE);
     host.deliver(&mut plugin).unwrap();
-    host.ui_event(&mut plugin, &choose(4)).unwrap();
+    choose(&mut host, &mut plugin, "blocks");
     let tree = rendered(&mut host, &mut plugin);
     let disabled = |tree: &Node, key: &str| find_node(tree, key).map(|node| node.kind.disabled());
     // Of `rows`: its control disabled, its note telling the value that it
@@ -3618,22 +3755,13 @@ fn a_map_s_choices_and_switches_are_pop_up_buttons_and_switches_of_their_default
     });
     let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
     host.pane(PaneId(1));
-    let sections = settings.sections.len();
     host.set_settings(settings);
     let mut plugin = SettingsPage::default();
     host.activate(&mut plugin).unwrap();
     host.show_page(PAGE);
     host.deliver(&mut plugin).unwrap();
     let at = |parts: &[&str]| parts.join("\u{1f}");
-    // The triggers' section, the last of the app's.
-    let index = (0..sections)
-        .find(|&index| {
-            host.ui_event(&mut plugin, &choose(index)).unwrap();
-            let tree = rendered(&mut host, &mut plugin);
-            find_node(&tree, &format!("add-entry:{}", "triggers")).is_some()
-        })
-        .expect("the triggers' section");
-    host.ui_event(&mut plugin, &choose(index)).unwrap();
+    choose(&mut host, &mut plugin, "triggers");
     let _ = written(&mut host);
     let tree = rendered(&mut host, &mut plugin);
     // The entry's choice a pop-up button of its value, its switch of its
