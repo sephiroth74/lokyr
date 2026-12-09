@@ -77,6 +77,7 @@ tip-popup = Associa un tasto a `pane.popup` con un comando, per esempio lazygit,
 tip-broadcast = Premi { $keys } per scrivere in tutti i pannelli del tab insieme, o { $also } per tutti quelli della finestra, per esempio lo stesso comando su più server; un anello rosso segna ogni pannello, e gli stessi tasti la fermano.
 tip-smooth-scroll = Imposta smooth-scroll = true in [window] nella config, e il trackpad scorre il testo a pixel, continuando a scivolare quando alzi le dita; anche lo scatto della rotella del mouse scivola.
 tip-animations = I pannelli degli split scorrono al loro posto, e i pannelli flottanti e i popup entrano ed escono in dissolvenza. Imposta animations = false in [window] nella config, e compaiono e scompaiono subito, come allora la barra dei tab, la barra di ricerca e gli avvisi.
+tip-press-and-hold = Imposta press-and-hold = false in [keyboard] nella config, e una lettera tenuta premuta si ripete, come vogliono h, j, k e l di vim, invece di mostrarne gli accenti.
 tip-cursor-guide = Premi { $keys }, o Vista › Mostra la guida del cursore, per una banda sulla riga del cursore che mostra dov'è.
 tip-password-lock = A una richiesta di password, come quella di sudo, il cursore mostra un lucchetto: ciò che scrivi resta nascosto, e le altre app non leggono i tuoi tasti finché la richiesta non è finita.
 tip-transparency = Premi { $keys }, o Vista › Usa la trasparenza, per mostrare opaca una finestra traslucida mentre leggi, e di nuovo per vederci attraverso; la config resta com'è.

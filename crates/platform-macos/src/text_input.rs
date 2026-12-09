@@ -373,6 +373,23 @@ mod tests {
     }
 
     #[test]
+    fn a_repeat_that_the_input_method_types_goes_as_the_key() {
+        // Without press and hold, a held letter's repeats type it.
+        let held = key(KeyCode::KeyE, "e", KeyState::Repeated);
+        assert_eq!(
+            events(held.clone(), false, vec![inserted("e", 0)], false),
+            [WindowEvent::Key(held)]
+        );
+        // An arrow's repeat, a command, repeats either way.
+        let left = key(KeyCode::ArrowLeft, "\u{f702}", KeyState::Repeated);
+        let command = Step::Command { composing: false };
+        assert_eq!(
+            events(left.clone(), false, vec![command], false),
+            [WindowEvent::Key(left)]
+        );
+    }
+
+    #[test]
     fn a_replacement_deletes_first() {
         let two = key(KeyCode::Digit2, "2", KeyState::Pressed);
         assert_eq!(

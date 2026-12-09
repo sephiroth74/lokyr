@@ -1132,6 +1132,10 @@ impl Platform for Backend {
         self.option_as_meta.set((left, right));
     }
 
+    fn set_press_and_hold(&mut self, on: bool) {
+        crate::keys::set_press_and_hold(on);
+    }
+
     fn set_recording_keys(&mut self, on: bool) {
         if let Some(shared) = self.shared.upgrade() {
             shared.set_recording_keys(on);

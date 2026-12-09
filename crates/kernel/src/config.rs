@@ -42,6 +42,7 @@
 //!
 //! [keyboard]
 //! option-as-meta = "none"   # none | left | right | both
+//! press-and-hold = true     # a held letter's accents, or its repeats
 //!
 //! [clipboard]
 //! read = "never"            # never | ask: a program's read of the clipboard
@@ -661,12 +662,25 @@ impl<const DEFAULT: u32> TryFrom<f64> for Memory<DEFAULT> {
 const MIB: usize = 1024 * 1024;
 
 /// The `[keyboard]` section: how keys reach programs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct KeyboardConfig {
     /// Which Option keys act as Meta, sending an escape before the key,
     /// rather than typing the characters that the layout gives them.
     pub option_as_meta: OptionAsMeta,
+    /// Whether a held letter offers its accents, as the system's press
+    /// and hold does, rather than repeating; `false` makes every held key
+    /// repeat.
+    pub press_and_hold: bool,
+}
+
+impl Default for KeyboardConfig {
+    fn default() -> Self {
+        Self {
+            option_as_meta: OptionAsMeta::default(),
+            press_and_hold: true,
+        }
+    }
 }
 
 /// The `[clipboard]` section: what programs do with the clipboard, whose
@@ -3395,6 +3409,7 @@ mod tests {
 
             [keyboard]
             option-as-meta = "left"
+            press-and-hold = false
 
             [clipboard]
             read = "ask"
@@ -3553,6 +3568,15 @@ long-command = 0
             assert!(message.contains(wanted), "{text}: {message}");
         }
         assert_eq!(config.keyboard.option_as_meta.sides(), (true, false));
+        assert!(!config.keyboard.press_and_hold);
+        assert!(Config::default().keyboard.press_and_hold);
+        // A section of the other key alone keeps press and hold.
+        assert!(
+            parse("[keyboard]\noption-as-meta = \"both\"\n")
+                .unwrap()
+                .keyboard
+                .press_and_hold
+        );
         assert_eq!(
             config.cursor,
             CursorConfig {
@@ -4198,7 +4222,10 @@ long-command = 0
             ["sound", "flash", "bounce", "mark-title"]
         );
         assert_eq!(keys::<NotificationsConfig>(), ["long-command"]);
-        assert_eq!(keys::<KeyboardConfig>(), ["option-as-meta"]);
+        assert_eq!(
+            keys::<KeyboardConfig>(),
+            ["option-as-meta", "press-and-hold"]
+        );
         assert_eq!(
             keys::<AppConfig>(),
             [

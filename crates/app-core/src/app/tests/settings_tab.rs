@@ -949,7 +949,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
     // From the first section, which the list selects still, the config's
     // sections to the last, then past the plugins' heading to their first,
     // back up past it, and down to the tabs', their last.
-    let mut tap_times = |fake: &mut Fake, app: &mut App, key: KeyCode, times: usize| {
+    let tap_times = |fake: &mut Fake, app: &mut App, key: KeyCode, times: usize| {
         for _ in 0..times {
             tap(fake, app, own, key, Modifiers::NONE);
         }
@@ -1648,7 +1648,6 @@ fn a_map_s_entries_are_written_from_the_settings_page_each_a_table_of_the_file()
 /// An app of the config file `text`, in a directory of its own for `test`,
 /// its settings window showing Links: the app, its file and the window.
 fn links_settings(test: &str, text: &str) -> (Fake, App, std::path::PathBuf, WindowId) {
-    use lokyr_kernel::plugins::view::UiEventKind;
     let directory = super::installed::shelf(test);
     let path = directory.join("config.toml");
     std::fs::write(&path, text).unwrap();

@@ -132,6 +132,7 @@ budget = 200                         # MiB that the windows' scrollbacks share
 
 [keyboard]
 option-as-meta = "left"              # none | left | right | both
+press-and-hold = false               # true | false: a held letter's accents, or its repeats
 
 [clipboard]
 read = "ask"                         # never | ask: a program's read of the clipboard
@@ -1249,6 +1250,21 @@ Which Option keys act as Meta: they send an escape before the key, rather than t
 - `"left"` lets the right Option type those characters, and makes the left one Meta, for the shortcuts of shells and editors such as `Meta-b` and `Meta-f`.
 - An Option that acts as Meta does not compose either: its dead keys, such as Option and `e` on the US layout, send Meta and `e`.
 - With Meta, a key whose character is past ASCII sends the key in its place on the US layout: Meta and `ò` on the Italian layout send Meta and `;`.
+
+### `press-and-hold`
+
+<sub>Platforms: macOS</sub>
+
+Whether a held letter offers its accents, as macOS does, rather than repeating.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `true`, the default, leaves it to macOS: a held letter types once, and shows its accents where it has some, such as `è` and `é` for `e`, to choose with a number or a click. A held arrow, Backspace or space repeats.
+- `false` makes every held key repeat, a letter too, as editors such as vim want for `hjkl`, and shows no accents. Accented letters still come from the keyboard layout and its dead keys, such as Option and `e` then `e` for `é` on the US layout.
+- It applies to Lokyr alone, and changes no setting of the system's: `true` keeps what you set for every app, as `defaults write -g ApplePressAndHoldEnabled -bool false` does.
+- It applies as you save the file.
 
 ## `[clipboard]`
 

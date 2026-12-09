@@ -82,6 +82,7 @@ tip-popup = Bind a key to `pane.popup` with a command, such as lazygit, to run i
 tip-broadcast = Press { $keys } to type into every pane of the tab at once, or { $also } for every pane of the window, such as the same command on several servers; a red ring marks each pane, and the same keys stop it.
 tip-smooth-scroll = Set smooth-scroll = true under [window] in the config, and the trackpad scrolls the text by pixels, gliding on as you lift your fingers; a mouse wheel's step glides too.
 tip-animations = Split panes slide into place, and floating panes and popups fade in and out. Set animations = false under [window] in the config, and they show and hide at once, as the tab bar, the find bar and the notices do then.
+tip-press-and-hold = Set press-and-hold = false under [keyboard] in the config, and a held letter repeats, as vim's h, j, k and l want, rather than showing its accents.
 tip-cursor-guide = Press { $keys }, or View › Show Cursor Guide, for a band across the cursor's row that shows where it is.
 tip-password-lock = At a password's prompt, such as sudo's, the cursor shows a lock: what you type stays hidden, and other apps can't read your keys until the prompt is done.
 tip-transparency = Press { $keys }, or View › Use Transparency, to show a translucent window opaque while you read, and again to see through it; your config stays as it is.
