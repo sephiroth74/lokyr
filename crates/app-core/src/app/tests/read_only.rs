@@ -245,3 +245,56 @@ fn a_read_only_pane_s_frame_shows_its_lock_at_its_top_right_corner() {
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(badges(&fake, &app).is_empty());
 }
+
+/// A plugin whose command, `toggler.go`, runs the app's read-only command.
+struct Toggler;
+
+impl lokyr_kernel::plugins::Plugin for Toggler {
+    fn activate(&mut self, cx: &mut lokyr_kernel::plugins::Cx<'_>) -> Result<(), Error> {
+        cx.register_command(lokyr_kernel::commands::Command {
+            name: "toggler.go".to_owned(),
+            title: "Toggle".to_owned(),
+            category: lokyr_kernel::commands::Category::View,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })
+    }
+
+    fn on_command(
+        &mut self,
+        cx: &mut lokyr_kernel::plugins::Cx<'_>,
+        _: &str,
+        _: Args,
+    ) -> Result<(), Error> {
+        cx.run_command(READ_ONLY, Args::new())
+    }
+}
+
+#[test]
+fn a_plugin_makes_a_pane_read_only_and_the_user_alone_takes_that_back() {
+    let mut fake = Fake::default();
+    let mut app = app(Config::default(), quiet()).with_plugin("toggler", Box::new(Toggler));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    assert!(fake.send(&mut app, window, WindowEvent::Focused(true)));
+    let pane = app.focused(window).unwrap();
+    let read_only = |app: &App| app.workspace.pane(pane).unwrap().read_only();
+    // A plugin's run of its own makes the pane read-only…
+    app.run(&mut fake, "toggler.go", Args::new());
+    assert!(read_only(&app));
+    // …and takes that back never, however often it runs.
+    app.run(&mut fake, "toggler.go", Args::new());
+    assert!(read_only(&app));
+    app.run(&mut fake, "toggler.go", Args::new());
+    assert!(read_only(&app));
+    // The same plugin's command, of the user's ask, as the palette or a key
+    // runs it, takes it back.
+    fake.send_app(&mut app, AppEvent::Command("toggler.go".to_owned()));
+    assert!(!read_only(&app));
+    // And the app's command of the menu as before.
+    fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
+    assert!(read_only(&app));
+    fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
+    assert!(!read_only(&app));
+}

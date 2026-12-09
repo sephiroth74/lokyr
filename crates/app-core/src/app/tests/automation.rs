@@ -686,3 +686,27 @@ fn the_automation_turned_off_answers_at_once() {
         }
     );
 }
+
+#[test]
+fn a_script_makes_a_pane_read_only_and_never_takes_that_back() {
+    let (mut fake, mut app, window) = focused();
+    let pane = app.focused(window).unwrap();
+    let read_only = |app: &App| app.workspace.pane(pane).unwrap().read_only();
+    let request = || platform::Request::Run {
+        command: READ_ONLY.to_owned(),
+        args: Vec::new(),
+    };
+    assert_eq!(
+        ask(&mut fake, &mut app, 30, request()),
+        platform::Answer::Done
+    );
+    run_until(&mut fake, &mut app, |_, app| read_only(app));
+    // The second run, which would take it back, leaves it read-only.
+    ask(&mut fake, &mut app, 31, request());
+    let pause = Instant::now() + Duration::from_millis(200);
+    run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+    assert!(read_only(&app));
+    // The user's own run takes it back.
+    fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
+    assert!(!read_only(&app));
+}

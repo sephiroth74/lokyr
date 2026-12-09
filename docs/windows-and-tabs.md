@@ -266,7 +266,7 @@ Right-click a pane and choose Read-Only, or choose Shell › Pane › Read-Only,
 - **What still works**: its program's output, and selecting, copying and finding its text. A click selects, even where its program takes the mouse, and a program that asks when the pane has the keyboard isn't told.
 - **Where it shows**: a lock at the pane's top right corner, and on its tab, or beside the title of a window of one tab. VoiceOver calls it a read-only terminal.
 - **It stays** as your windows open again when Lokyr starts, and in a [layout](layouts.md) that you save, as its `read-only` key.
-- **To type into it again**, choose Read-Only again, so that its tick goes.
+- **To type into it again**, choose Read-Only again, so that its tick goes. Only you can do that, by a key, a menu or a click: a plugin, a shortcut or a script can make a pane read-only, but never takes that back.
 
 **Try it**: run `top`, right-click the pane and choose Read-Only, then press `q`: the bell rings and `top` goes on. Choose Read-Only again and press `q` to quit it.
 

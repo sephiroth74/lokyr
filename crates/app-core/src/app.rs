@@ -3903,10 +3903,7 @@ impl<B: Backend> App<B> {
                     self.leave_broadcast(platform, name == LEAVE_BROADCAST);
                     Ok(())
                 }
-                READ_ONLY => {
-                    self.toggle_read_only(platform);
-                    Ok(())
-                }
+                READ_ONLY => self.toggle_read_only(platform),
                 ANNOTATE => self.annotate(platform),
                 EDIT_NOTE => self.edit_note(platform, &args),
                 REMOVE_NOTE => self.remove_note(platform, &args),
