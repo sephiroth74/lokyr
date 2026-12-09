@@ -841,6 +841,7 @@
           "default": true,
           "description": "Whether a held letter offers its accents, as macOS does, rather than repeating.",
           "x-platforms": ["macos"],
+          "x-since": "next",
           "x-guide": "Whether a held letter offers its accents, as macOS does, rather than repeating.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- `true`, the default, leaves it to macOS: a held letter types once, and shows its accents where it has some, such as `è` and `é` for `e`, to choose with a number or a click. A held arrow, Backspace or space repeats.\n- `false` makes every held key repeat, a letter too, as editors such as vim want for `hjkl`, and shows no accents. Accented letters still come from the keyboard layout and its dead keys, such as Option and `e` then `e` for `é` on the US layout.\n- It applies to Lokyr alone, and changes no setting of the system's: `true` keeps what you set for every app, as `defaults write -g ApplePressAndHoldEnabled -bool false` does.\n- It applies as you save the file.",
           "x-example": "false",
           "x-example-comment": "true | false: a held letter's accents, or its repeats"

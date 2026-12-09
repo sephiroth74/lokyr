@@ -78,8 +78,10 @@ A right click, or a ⌃-click, opens a menu at the pointer:
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.
 - **Annotate…** adds a note to the selection, and over an annotation, **Edit Annotation…** and **Remove Annotation** change its note or remove it, as [Annotate text](#annotate-text) describes. · not released yet
+- **Read-Only**, ticked while the pane takes none of your input, as [Make a pane read-only](windows-and-tabs.md#make-a-pane-read-only) describes. · not released yet
+- **Install Lokyr Integration on Host…** and **Remove Lokyr Integration from Host…**, last, while the pane runs an `ssh` session, as [Install the integration on a host](shell-integration.md#install-the-integration-on-a-host) describes. · not released yet
 
-The menu also lists the bundled plugins' items, and dims an item that would do nothing: **Pane**, a submenu that splits the pane right, left, down or up, moves it to a tab or a window of its own, or closes it, and, while [Blocks](blocks.md) is on, **Block**, a submenu of the actions on the block under the pointer, which takes Copy Command Output and Select Command Output in. A click on a selection keeps it for the menu; a click elsewhere selects the word under the pointer.
+The menu also lists the bundled plugins' items, and dims an item that would do nothing: **Pane**, a submenu that splits the pane right, left, down or up, moves it to a tab or a window of its own, or closes it, and, while [Blocks](blocks.md) is on, **Block**, a submenu of the actions on the block under the pointer, which takes Copy Command Output and Select Command Output in. A plugin that you install adds its own items, such as **Save Selection as Snippet…** of `sephiroth74/snippets`, which keeps the selected text by a name and pastes it again from Edit › Paste Snippet…; `sleip add sephiroth74/snippets` installs it. · not released yet A click on a selection keeps it for the menu; a click elsewhere selects the word under the pointer.
 
 **Try it**: run `echo grep`, right-click the word `grep`, and choose Open man Page for “grep”: a window of `grep`'s manual opens.
 
