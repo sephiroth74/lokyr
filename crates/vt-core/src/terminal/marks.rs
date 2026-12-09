@@ -885,11 +885,17 @@ pub(super) fn percent_encoded(text: &str, kept: &[u8]) -> String {
     encoded
 }
 
-/// The OSC 7 that tells `folder`.
-fn told_folder(folder: &WorkingDirectory) -> String {
+/// The OSC 7 that tells `folder`, of no host where `local` tells that its
+/// host is this machine.
+fn told_folder(folder: &WorkingDirectory, local: &mut dyn FnMut(&str) -> bool) -> String {
+    let host = if folder.host.is_empty() || local(&folder.host) {
+        ""
+    } else {
+        &folder.host
+    };
     format!(
         "\x1b]7;file://{}{}\x1b\\",
-        percent_encoded(&folder.host, b""),
+        percent_encoded(host, b""),
         percent_encoded(&folder.path, b"/")
     )
 }
@@ -902,8 +908,13 @@ impl Terminal {
     /// output's after the OSC 7 of the folder where its command started,
     /// of the command's line and the time of its start, `lokyr_started`;
     /// the end's of its status and the time of its end, `lokyr_ended`, the
-    /// times in milliseconds since the Unix epoch.
-    pub(super) fn archived_marks(&self) -> Vec<ArchivedMark> {
+    /// times in milliseconds since the Unix epoch. A folder's host that
+    /// `is_local` tells is this machine goes, so that it stays this machine's
+    /// whatever name the machine has as it is read back.
+    pub(super) fn archived_marks(
+        &self,
+        is_local: &mut dyn FnMut(&str) -> bool,
+    ) -> Vec<ArchivedMark> {
         let rows = &self.primary.rows;
         let place = |pin: Option<PinId>| {
             let position = rows.pin_position(pin?)?;
@@ -924,7 +935,10 @@ impl Terminal {
                     0 => format!("\x1b]133;A{local}\x1b\\"),
                     1 => format!("\x1b]133;B{local}\x1b\\"),
                     2 => {
-                        let mut bytes = marked.folder.as_deref().map_or_default(told_folder);
+                        let mut bytes = marked
+                            .folder
+                            .as_deref()
+                            .map_or_default(|folder| told_folder(folder, &mut *is_local));
                         bytes.push_str("\x1b]133;C");
                         if let Some(line) = &marked.line {
                             bytes.push_str(";cmdline_url=");

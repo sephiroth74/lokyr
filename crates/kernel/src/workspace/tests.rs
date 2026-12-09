@@ -2008,6 +2008,61 @@ fn a_folder_told_of_a_name_that_this_mac_had_as_the_pane_started_is_this_mac_s()
 }
 
 #[test]
+fn a_restored_command_of_this_mac_s_old_name_stays_this_mac_s() {
+    // A command of this Mac's marks, its folder told of a name that the
+    // Mac had as the pane started, and one of another machine's.
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        r"printf '\033]7;file://old-name.local/tmp\007\033]133;A\007$ \033]133;B\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007\033]133;A\007$ \033]133;B\007",
+        r"\033]7;file://far.example/srv\007\033]133;C\007\r\n\033]133;D;0\007'; read line",
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    let commands = |workspace: &Workspace, id| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.remote, command.host))
+            .collect::<Vec<_>>()
+    };
+    workspace.pane_mut(id).unwrap().saw_host("old-name.local");
+    collect_while_not(&mut workspace, |workspace| {
+        commands(workspace, id).len() == 2
+    });
+    let far = || Some("far.example".to_owned());
+    assert_eq!(commands(&workspace, id), [(false, None), (true, far())]);
+    // Kept at the quit, then read back into a pane that never had the old
+    // name, as after a rename between two runs: this Mac's command takes
+    // no host, and Run Command Again stays offered; the other machine's
+    // keeps its own.
+    let archive = workspace.pane(id).unwrap().archive(usize::MAX).unwrap();
+    let text = String::from_utf8_lossy(&archive);
+    assert!(text.contains("\x1b]7;file:///tmp\x1b\\"), "{text:?}");
+    assert!(!text.contains("old-name"), "{text:?}");
+    let window = workspace.open_window(pane("read line"));
+    let restored = workspace.active_pane(window).unwrap();
+    {
+        let pane = workspace.pane(restored).unwrap();
+        let mut terminal = pane.terminal().unwrap();
+        terminal.set_reading_archive(true);
+        lokyr_vt_core::parser::Parser::new().advance(&mut *terminal, &archive);
+        terminal.end_reading_archive();
+    }
+    assert!(
+        !workspace
+            .pane(restored)
+            .unwrap()
+            .is_here("old-name.local", "")
+    );
+    assert_eq!(
+        commands(&workspace, restored),
+        [(false, None), (true, far())]
+    );
+}
+
+#[test]
 fn a_pane_keeps_this_mac_s_names_from_its_start_on() {
     // The system's name as the pane starts, which its shell tells.
     let here = lokyr_pty::host_name();

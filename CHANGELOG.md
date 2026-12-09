@@ -39,7 +39,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Fixed
 
 - When your Mac's name on the network changes, such as when you join another network, the panes that you opened before keep adding their folders to the session switcher's recent folders, and blocks no longer show your Mac's old name before their folders as if their commands ran on another machine.
-- Run Command Again no longer runs a block's command on your Mac when the command ran on another machine, such as in a shell over ssh that you left since: a notice tells you where it ran, and Copy Command copies its line to run it there.
+- Run Command Again no longer runs a block's command on your Mac when the command ran on another machine, such as in a shell over ssh that you left since: a notice tells you where it ran, and Copy Command copies its line to run it there. A command from before a restart that ran on your Mac stays your Mac's, even when you renamed your Mac in between.
 - A floating pane's close button lights up under the pointer: it showed its hover only while something else followed the pointer's moves there, such as a program in the pane that takes the mouse, or the Command key held.
 - A new floating pane or a popup no longer turns the window black for a frame as it opens, with a theme whose background is not black.
 - ⌘-click on a path in a pane whose `ssh` session runs on a host that holds Lokyr's shell integration no longer opens a file of the same path on your Mac: a notice names the host where the file is. Open Link, Copy Link Address, New Window at Folder and New Tab at Folder leave such a path out, and its hint copies it.
