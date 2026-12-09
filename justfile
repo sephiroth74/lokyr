@@ -55,17 +55,18 @@ build:
 test:
     cargo test --locked --workspace --no-fail-fast
 
-# Clean the workspace's own packages out of target/, the external dependencies kept built, once target/debug/deps holds more than 100 000 files: each rebuild leaves its object files there, and the macOS probes hang over a directory of hundreds of thousands, which AppKit reads as the app starts.
-clean-deps:
+# Clean the workspace's own packages out of target/, the external dependencies kept built, once the debug build's files are more than `limit`: each rebuild leaves its test binaries and object files behind, in a folder of each crate's build (target/debug/deps before cargo 1.100), and they take gigabytes. `just clean-deps 0` cleans whatever the count.
+clean-deps limit="1000000":
     #!/usr/bin/env bash
     set -euo pipefail
-    count=$(ls -f target/debug/deps 2>/dev/null | wc -l | tr -d ' ')
-    if [ "${count:-0}" -gt 100000 ]; then
+    count=$( { find target/debug/build target/debug/deps -type f 2>/dev/null || true; } | wc -l | tr -d ' ')
+    if [ "$count" -gt "{{limit}}" ]; then
+        echo "clean-deps: the debug build holds $count files, more than {{limit}}: cleaning the workspace's packages"
         cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json, sys; [print("-p\n" + p["name"]) for p in json.load(sys.stdin)["packages"]]' \
             | xargs cargo clean
     else
-        echo "clean-deps: target/debug/deps holds ${count:-0} files"
+        echo "clean-deps: the debug build holds $count files, within {{limit}}"
     fi
 
 # Format the codebase.
