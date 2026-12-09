@@ -828,26 +828,40 @@ impl Blocks {
 /// Runs `command`'s line again in `pane`, at the shell's prompt, while
 /// the shell edits an empty command line there; a notice of why not
 /// otherwise, of nothing sent: of a command of another machine, of a block
-/// of no line, of a shell that is not at its prompt, as a command runs,
-/// of a command line that holds text, which the run would add to, and of
-/// a read-only pane, which takes no input.
+/// of no line, of a shell that is not at its prompt, as a command runs or
+/// as `exec` put a program of no prompt's marks in its place, of a command
+/// line that holds text, which the run would add to, and of a read-only
+/// pane, which takes no input. The line of a command that may not be this
+/// Mac's shell's, as one that a program's output forged, is pasted at the
+/// prompt alone, of a notice, so that the user reads it before it runs.
 fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Error> {
     let mut args = Vec::new();
+    let mut title = "rerun-title";
     let why = if let Some(host) = &command.host {
         // A command of another machine, as of a shell over ssh, which this
         // Mac's shell would run in its place once that session ends.
         args.push(("host", Data::Text(shown_host(host))));
         "rerun-remote"
-    } else if command.remote {
-        // A command that may be another machine's, whose shell told no
-        // machine's name, as a remote shell's over ssh.
-        "rerun-remote-unnamed"
     } else {
         match cx.command_line(pane, command.id)? {
             None => "rerun-no-line",
             Some(line) => match cx.edited_line(pane)? {
+                None if replaced_shell(cx, pane)? => "rerun-exec",
+                // A command that may be another machine's, as a remote
+                // shell's over ssh that tells no machine's name.
+                None if command.remote => "rerun-remote-unnamed",
                 None => "rerun-busy",
                 Some(edited) if !edited.is_empty() => "rerun-typed",
+                // A command whose marks this Mac's shell may not have made:
+                // a nested shell's, a remote one's, or a program's output.
+                Some(_) if command.remote => match cx.paste(pane, &line) {
+                    Ok(()) => {
+                        title = "rerun-pasted-title";
+                        "rerun-pasted"
+                    }
+                    Err(error) if error.message == host::read_only_pane(pane) => "rerun-read-only",
+                    Err(error) => return Err(error),
+                },
                 Some(_) => match cx.run_line(pane, &line) {
                     Ok(()) => return Ok(()),
                     // The prompt went between the read and the run.
@@ -859,12 +873,38 @@ fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Er
         }
     };
     let text = cx.message(why, &args)?;
-    let title = cx.message("rerun-title", &[])?;
+    let title = cx.message(title, &[])?;
     match cx.notify(&text, NoticeLevel::Warning, Some(&title)) {
         // The notice of a second ago, of the same why, still shows.
         Err(error) if error.code == Code::Unavailable => Ok(()),
         done => done,
     }
+}
+
+/// Whether `pane`'s last command still runs and its line ran `exec`, which
+/// puts a program in the shell's place: a shell that marks no prompt of
+/// its own, as one of no integration, leaves that command running.
+fn replaced_shell(cx: &mut Cx<'_>, pane: PaneId) -> Result<bool, Error> {
+    let view = cx.viewport(pane)?;
+    // A command that runs meets the screen's last rows.
+    let last = cx
+        .shell_commands(pane, view.screen.saturating_sub(RECENT_ROWS), i64::MAX / 2)?
+        .into_iter()
+        .max_by_key(|command| command.id);
+    match last {
+        Some(last) if started(&last) && last.end.is_none() => Ok(cx
+            .command_line(pane, last.id)?
+            .is_some_and(|line| runs_exec(&line))),
+        _ => Ok(false),
+    }
+}
+
+/// Whether the command line `line` runs `exec`: as the first word of one of
+/// its commands, which a line break, `;`, `&` or `|` part, as `exec zsh` or
+/// `cd /tmp && exec zsh`, and not an argument of another, as `docker exec`.
+fn runs_exec(line: &str) -> bool {
+    line.split(['\n', ';', '&', '|'])
+        .any(|command| command.split_whitespace().next() == Some("exec"))
 }
 
 /// The most characters of a machine's name that a notice shows.

@@ -62,17 +62,19 @@ macOS's own bash, `/bin/bash`, is version 3.2: it reads your files but not `ENV`
 [ -n "$LOKYR_RESOURCES_DIR" ] && source "$LOKYR_RESOURCES_DIR/shell-integration/bash/lokyr.bash"
 ```
 
-A shell that you start from another one, such as `bash` typed in a zsh pane, gets no integration either. To have it there too, source your shell's script from its startup file. For zsh, in `~/.zshrc`:
+A shell that you start from another one, such as `bash` typed in a zsh pane, gets no integration either, nor does one that takes your shell's place, such as `exec zsh` starts. To have it there too, source your shell's script from its startup file. For zsh, in `~/.zshrc`:
 
 ```sh
 [ -n "$LOKYR_RESOURCES_DIR" ] && source "$LOKYR_RESOURCES_DIR/shell-integration/zsh/lokyr-integration"
 ```
 
-For bash, the line above, in `~/.bashrc`, which a bash that you start from another shell reads. For fish 3, in `~/.config/fish/config.fish`; fish 4 and later need nothing:
+For bash, the line above, in `~/.bashrc`, which a bash that you start from another shell reads. For fish, in `~/.config/fish/config.fish`:
 
 ```fish
 set -q LOKYR_RESOURCES_DIR; and source "$LOKYR_RESOURCES_DIR/shell-integration/fish/vendor_conf.d/lokyr-shell-integration.fish"
 ```
+
+fish 4 and later mark their commands themselves, so their blocks show without the line. Without it, though, their marks lack the code that tells Lokyr they're your shell's, so [Run Command Again](blocks.md#run-a-command-again) puts their commands at the prompt without running them · not released yet.
 
 Loading a script twice does no harm, so a shell that Lokyr already set up can keep the line.
 
