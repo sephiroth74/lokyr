@@ -360,11 +360,95 @@ impl<'s> Part<'s> {
 /// app's of their names.
 const OWN_PLUGINS: &str = "lokyr/";
 
+/// The sidebar's groups of parts, in its order, each under its heading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Group {
+    /// The app's own sections.
+    Lokyr,
+    /// The sections of Lokyr's own plugins that join none of the app's.
+    BuiltIn,
+    /// The sections of the other plugins, installed from the registry or
+    /// from a folder.
+    ThirdParty,
+}
+
+impl Group {
+    /// The id of its heading's message.
+    fn message(self) -> &'static str {
+        match self {
+            Group::Lokyr => "sidebar-lokyr",
+            Group::BuiltIn => "sidebar-built-in",
+            Group::ThirdParty => "sidebar-third-party",
+        }
+    }
+}
+
+impl Part<'_> {
+    /// Its group in the sidebar.
+    fn group(&self) -> Group {
+        match self.section.plugin.as_deref() {
+            None => Group::Lokyr,
+            Some(name) if name.starts_with(OWN_PLUGINS) => Group::BuiltIn,
+            Some(_) => Group::ThirdParty,
+        }
+    }
+}
+
+/// A row of the sidebar: a group's heading, or the part at its place among
+/// the parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SidebarRow {
+    Heading(Group),
+    Part(usize),
+}
+
+/// The sidebar's rows of the parts at `shown`, places among `parts`, in
+/// their order: each group's heading before its first part that shows,
+/// none of a group of none.
+fn sidebar_rows(parts: &[Part<'_>], shown: &[usize]) -> Vec<SidebarRow> {
+    let mut rows = Vec::new();
+    let mut last = None;
+    for &at in shown {
+        let Some(part) = parts.get(at) else {
+            continue;
+        };
+        let group = part.group();
+        if last != Some(group) {
+            rows.push(SidebarRow::Heading(group));
+            last = Some(group);
+        }
+        rows.push(SidebarRow::Part(at));
+    }
+    rows
+}
+
+/// `title` as the sidebar sorts it, whatever its case: of lower case, its
+/// accented Latin letters as their plain ones, so that a title of an É
+/// sorts among the E's.
+fn sort_key(title: &str) -> String {
+    title
+        .to_lowercase()
+        .chars()
+        .map(|letter| match letter {
+            'à'..='å' => 'a',
+            'ç' => 'c',
+            'è'..='ë' => 'e',
+            'ì'..='ï' => 'i',
+            'ñ' => 'n',
+            'ò'..='ö' | 'ø' => 'o',
+            'ù'..='ü' => 'u',
+            'ý' | 'ÿ' => 'y',
+            other => other,
+        })
+        .collect()
+}
+
 /// The parts of the page, as its sidebar lists them, the sections of
 /// `settings`: the app's, each with Lokyr's own plugins' of its name whose
 /// keys none of its own has, then Lokyr's own plugins' other sections,
-/// then the other plugins', which the sidebar divides from them.
-fn parts(settings: &Settings) -> Vec<Part<'_>> {
+/// then the other plugins', each group in the order of its titles as `cx`
+/// tells them, whatever their case.
+fn parts<'s>(cx: &mut Cx<'_>, settings: &'s Settings) -> Vec<Part<'s>> {
     let (app, plugins): (Vec<&SettingsSection>, Vec<&SettingsSection>) = settings
         .sections
         .iter()
@@ -397,27 +481,34 @@ fn parts(settings: &Settings) -> Vec<Part<'_>> {
             Part { section, joined }
         })
         .collect();
-    let mut rest: Vec<&SettingsSection> = plugins
+    let rest: Vec<&SettingsSection> = plugins
         .into_iter()
         .zip(taken)
         .filter(|(_, taken)| !taken)
         .map(|(section, _)| section)
         .collect();
-    // Lokyr's own first, in their order, then the others.
-    rest.sort_by_key(|section| !is_own(section));
     parts.extend(rest.into_iter().map(|section| Part {
         section,
         joined: Vec::new(),
     }));
-    parts
-}
-
-/// Whether `section` is the app's or one of Lokyr's own plugins'.
-fn is_own(section: &SettingsSection) -> bool {
-    section
-        .plugin
-        .as_deref()
-        .is_none_or(|name| name.starts_with(OWN_PLUGINS))
+    // Each group in its titles' order, whatever their case, then of their
+    // titles and their names as they are, so that the order never changes
+    // between two renders.
+    let mut keyed: Vec<((Group, String, String, String), Part<'s>)> = parts
+        .into_iter()
+        .map(|part| {
+            let title = title(cx, part.section);
+            let key = (
+                part.group(),
+                sort_key(&title),
+                title,
+                part.section.name.clone(),
+            );
+            (key, part)
+        })
+        .collect();
+    keyed.sort_by(|left, right| left.0.cmp(&right.0));
+    keyed.into_iter().map(|(_, part)| part).collect()
 }
 
 /// The page's view.
@@ -719,11 +810,13 @@ impl Plugin for SettingsPage {
         if let (UiEventKind::Select { item } | UiEventKind::Activate { item }, SECTIONS) =
             (&event.kind, key)
         {
-            // The sidebar's item, of the parts that the search shows.
+            // The sidebar's item, of the parts that the search shows, under
+            // their groups' headings.
             let settings = page_settings(cx)?;
             let words = words(&self.query);
             let shown = shown_parts(cx, &settings, &words);
-            let Some(&item) = shown.get(*item) else {
+            let parts = parts(cx, &settings);
+            let Some(&SidebarRow::Part(item)) = sidebar_rows(&parts, &shown).get(*item) else {
                 return Ok(());
             };
             if item == self.chosen {
@@ -736,7 +829,7 @@ impl Plugin for SettingsPage {
             return self.render_page(cx);
         }
         let settings = page_settings(cx)?;
-        let Some(part) = parts(&settings).into_iter().nth(self.chosen) else {
+        let Some(part) = parts(cx, &settings).into_iter().nth(self.chosen) else {
             return Ok(());
         };
         if matches!(event.view, ViewId::Panel(_)) {
@@ -1046,7 +1139,11 @@ impl SettingsPage {
             self.refused.clear();
         }
         self.render_page(cx)?;
-        if let Some(at) = shown.iter().position(|&part| part == self.chosen) {
+        let parts = parts(cx, &settings);
+        if let Some(at) = sidebar_rows(&parts, &shown)
+            .iter()
+            .position(|&row| row == SidebarRow::Part(self.chosen))
+        {
             cx.select(page(), SECTIONS, at)?;
         }
         Ok(())
@@ -1906,7 +2003,7 @@ fn binding_value(binding: &SettingBinding, command: &str) -> Data {
 /// `words` show: every one of no words, else each that holds them, of a
 /// key of its own.
 fn shown_parts(cx: &mut Cx<'_>, settings: &Settings, words: &[String]) -> Vec<usize> {
-    parts(settings)
+    parts(cx, settings)
         .into_iter()
         .enumerate()
         .filter(|(_, part)| {
@@ -2059,7 +2156,7 @@ fn tree(
     (refused, typed, new_entries): Texts<'_>,
 ) -> Node {
     let shown = shown_parts(cx, settings, words);
-    let parts = parts(settings);
+    let parts = parts(cx, settings);
     let chosen_part = parts.get(chosen).filter(|_| shown.contains(&chosen));
     let mut part = match chosen_part {
         Some(part) => section_part(cx, part, words, (refused, typed, new_entries)),
@@ -2184,22 +2281,22 @@ fn sidebar(cx: &mut Cx<'_>, settings: &Settings, shown: &[usize]) -> Node {
         },
         ..Layout::default()
     });
-    let parts = parts(settings);
-    let shown_parts: Vec<&Part<'_>> = shown.iter().filter_map(|&at| parts.get(at)).collect();
-    // A line between Lokyr's own sections and the other plugins', over the
-    // first of those, where one of Lokyr's shows before it.
-    let first_other = shown_parts
-        .iter()
-        .position(|part| !is_own(part.section))
-        .filter(|&at| at > 0);
-    let items: Vec<ListItem> = shown_parts
-        .iter()
-        .enumerate()
-        .map(|(at, part)| {
-            let divider = first_other == Some(at);
-            ListItem {
-                texts: vec![icon_of(part.section).to_owned(), title(cx, part.section)],
-                divider,
+    let parts = parts(cx, settings);
+    // Each group under its heading, which the selection passes by.
+    let items: Vec<ListItem> = sidebar_rows(&parts, shown)
+        .into_iter()
+        .map(|row| match row {
+            SidebarRow::Heading(group) => ListItem {
+                texts: vec![message(cx, group.message(), &[])],
+                heading: true,
+                ..ListItem::default()
+            },
+            SidebarRow::Part(at) => {
+                let section = parts[at].section;
+                ListItem {
+                    texts: vec![icon_of(section).to_owned(), title(cx, section)],
+                    ..ListItem::default()
+                }
             }
         })
         .collect();

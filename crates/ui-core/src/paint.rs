@@ -858,8 +858,10 @@ impl<'a, B: FontBackend> Painter<'a, B> {
                 };
                 self.push_shape(Shape::filled(rect(above), line));
             }
-            let selected = state.selected() == Some(index);
-            let hovered = state.hovered() == Some(index);
+            // A heading takes no band, as no selection nor pointer does.
+            let titles = crate::list::heading(list, index);
+            let selected = state.selected() == Some(index) && !titles;
+            let hovered = state.hovered() == Some(index) && !titles;
             let fill = if selected {
                 selection
             } else if hovered {
@@ -903,7 +905,10 @@ impl<'a, B: FontBackend> Painter<'a, B> {
                 .and_then(|root| row.layout().frame(row.tree(), root))
                 .map_or(0.0, |root| root.height);
             let slot = state.height_of(list, index) * scale;
-            let top = y + ((slot - natural) / 2.0).max(0.0).round();
+            // A heading's at the bottom of its own, over the items that it
+            // titles.
+            let room = (slot - natural).max(0.0);
+            let top = y + if row.heading() { room } else { room / 2.0 }.round();
             let mut items = paint_of(
                 row.tree(),
                 row.layout(),
@@ -4690,6 +4695,7 @@ mod tests {
             .map(|index| ListItem {
                 texts: vec![format!("{index}")],
                 divider: index == 2,
+                ..ListItem::default()
             })
             .collect();
         let mut node = Node::list(Node::text(""), 4, (0, items))
@@ -4758,6 +4764,85 @@ mod tests {
                 height: 1
             }]
         );
+    }
+
+    #[test]
+    fn a_list_s_heading_paints_its_title_secondary_at_its_row_s_bottom_and_no_band() {
+        use lokyr_plugin_sdk::view::ListItem;
+        // Three rows of 30 points, the first a heading, of a menu's list.
+        let items = (0..3)
+            .map(|index| ListItem {
+                texts: vec![format!("{index}{index}")],
+                heading: index == 0,
+                ..ListItem::default()
+            })
+            .collect();
+        let mut node = Node::list(Node::text(""), 3, (0, items))
+            .key("rows")
+            .layout(view::Layout {
+                height: view::Length::Points(90.0),
+                ..view::Layout::default()
+            });
+        if let lokyr_plugin_sdk::view::Kind::List(list) = &mut node.kind {
+            list.row_height = Some(30.0);
+            list.menu = true;
+        }
+        let root = Node::container(vec![node]).layout(view::Layout {
+            direction: view::Direction::Column,
+            ..view::Layout::default()
+        });
+        let mut font = Font::new(Blocks, FontConfig::default(), 1.0).unwrap();
+        let mut tree = Tree::new();
+        let changes = tree.update(&root).unwrap();
+        let mut layout = Layout::new(1.0);
+        layout.update(&tree, &changes);
+        layout.compute(&tree, Some(200.0), None, &mut font);
+        let mut lists = Lists::new();
+        lists.lay_out(&tree, &layout, &mut font);
+        let tokens = &Theme::builtin().dark.tokens;
+        let fields = Fields::new();
+        let items = paint(
+            &tree,
+            &layout,
+            &mut font,
+            tokens,
+            (0.0, 0.0),
+            Shown {
+                dark: true,
+                focused: None,
+                fields: &fields,
+                hovered: None,
+                pressed: None,
+                lists: &lists,
+                motion: None,
+                fills: Fills::All,
+                pictures: &crate::paint::NO_PICTURES,
+                previews: &crate::paint::NO_PREVIEWS,
+            },
+        );
+        let mut glyphs = Vec::new();
+        let mut bands = Vec::new();
+        for item in &items {
+            match item {
+                Item::Glyphs(found) => glyphs.extend(found.iter().copied()),
+                Item::Shapes(found) => bands.extend(found.iter().map(|shape| shape.rect)),
+                _ => {}
+            }
+        }
+        // The heading's two glyphs in the secondary color, lower in their
+        // row than the next row's, centered in its own.
+        let secondary = tokens.get("text.secondary").unwrap();
+        let heading: Vec<&PlacedGlyph> = glyphs.iter().filter(|glyph| glyph.y < 30).collect();
+        assert_eq!(heading.len(), 2);
+        assert!(heading.iter().all(|glyph| glyph.color == secondary));
+        let item = glyphs
+            .iter()
+            .find(|glyph| (30..60).contains(&glyph.y))
+            .unwrap();
+        assert!(heading[0].y > item.y - 30);
+        // The selection's band on the item after the heading, none on it.
+        assert!(bands.iter().all(|band| band.y >= 30));
+        assert!(!bands.is_empty());
     }
 
     #[test]

@@ -21,8 +21,8 @@ use lokyr_font_coretext::CoreText;
 use lokyr_plugin_sdk::host::{Color, GroupId, GroupInfo, PaneId, TabId, TabInfo, WindowId};
 use lokyr_plugin_sdk::message::Data;
 use lokyr_plugin_sdk::view::{
-    self, Align, Border, ControlSize, Direction, Edges, Kind, Layout as Box, Length, Node, Shadow,
-    Style,
+    self, Align, Border, ControlSize, Direction, Edges, Kind, Layout as Box, Length, ListItem,
+    Node, Shadow, Style,
 };
 use lokyr_render_core::{CellBatch, CursorShape, DisplayList, Item, Rect, Renderer};
 use lokyr_render_metal::{Gpu, MetalRenderer};
@@ -1234,9 +1234,12 @@ fn check_tree_of(
     let frame = layout.frame(&tree, tree.root().unwrap()).unwrap();
     let (width, height) = (frame.width as u32, frame.height as u32);
     let (focused, hovered, pressed, tip) = states(&tree);
-    // The texts that the fields' nodes give.
+    // The texts that the fields' nodes give, and the lists' rows that
+    // show.
     let mut fields = Fields::new();
     fields.updated(&tree);
+    let mut lists = Lists::new();
+    lists.lay_out(&tree, &layout, &mut drawing.font);
     drawing.font.begin_frame();
     let mut items = paint(
         &tree,
@@ -1250,7 +1253,7 @@ fn check_tree_of(
             fields: &fields,
             hovered,
             pressed,
-            lists: &Lists::new(),
+            lists: &lists,
             motion: None,
             fills: Fills::All,
             pictures: &lokyr_ui_core::paint::NO_PICTURES,
@@ -2145,6 +2148,91 @@ fn a_view_tree_draws_as_its_golden_images_light_and_dark() {
             check_view(dark, scale);
         }
     }
+}
+
+#[test]
+fn a_list_s_headings_draw_as_their_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_tree_of(
+                "list-headings",
+                &headings_tree(),
+                (dark, scale, 180.0),
+                |_| (None, None, None, None),
+                &lokyr_ui_core::paint::NO_PREVIEWS,
+            );
+        }
+    }
+}
+
+/// A sidebar's list of three groups, each under its heading, as the
+/// settings window's: rows of an icon and a title, the first item after
+/// the first heading selected, as a menu's list selects it.
+fn headings_tree() -> Node {
+    use lokyr_plugin_sdk::view::TextSize;
+    let row = Node::container(vec![
+        Node::icon("").style(Style {
+            color: Some("accent".into()),
+            ..Style::default()
+        }),
+        Node::text("").style(Style {
+            text_size: Some(TextSize::Title),
+            ..Style::default()
+        }),
+    ])
+    .layout(Box {
+        gap: 8.0,
+        align: Align::Center,
+        height: Length::Points(28.0),
+        padding: Edges {
+            top: 0.0,
+            right: 12.0,
+            bottom: 0.0,
+            left: 10.0,
+        },
+        ..Box::default()
+    });
+    let heading = |title: &str| ListItem {
+        texts: vec![title.to_owned()],
+        heading: true,
+        ..ListItem::default()
+    };
+    let item = |icon: &str, title: &str| ListItem {
+        texts: vec![icon.to_owned(), title.to_owned()],
+        ..ListItem::default()
+    };
+    let items = vec![
+        heading("Lokyr"),
+        item("text-size", "Font"),
+        item("symbol-color", "Theme"),
+        item("window", "Window"),
+        heading("Built-In Plugins"),
+        item("browser", "Tabs"),
+        heading("Third-Party Plugins"),
+        item("extensions", "Snippets"),
+    ];
+    let count = items.len();
+    let mut list = Node::list(row, count, (0, items))
+        .key("sections")
+        .layout(Box {
+            width: Length::Fraction(1.0),
+            height: Length::Points(28.0 * count as f32),
+            ..Box::default()
+        });
+    if let Kind::List(list) = &mut list.kind {
+        list.row_height = Some(28.0);
+        list.menu = true;
+    }
+    Node::container(vec![list]).layout(Box {
+        direction: Direction::Column,
+        padding: Edges {
+            top: 6.0,
+            right: 0.0,
+            bottom: 6.0,
+            left: 0.0,
+        },
+        ..Box::default()
+    })
 }
 
 #[test]

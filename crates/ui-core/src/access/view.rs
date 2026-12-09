@@ -382,27 +382,50 @@ impl WindowTree {
                 let state = tree.key(id).and_then(|key| surface.lists.state(key));
                 if let (Some(state), Some(frame)) = (state, frame) {
                     let scale = surface.layout.scale();
+                    // The headings of the items given, which count among
+                    // no options' places.
+                    let headings_before = |index: usize| {
+                        list.items
+                            .iter()
+                            .take(index.saturating_sub(list.first))
+                            .filter(|item| item.heading)
+                            .count()
+                    };
+                    let options = list.count - headings_before(list.count).min(list.count);
                     for (index, top) in state.visible(list) {
                         let row_id = part_id(ROW, access.number, id, index);
-                        let mut row = Node::new(Role::ListBoxOption);
                         let item = index
                             .checked_sub(list.first)
                             .and_then(|at| list.items.get(at));
-                        if let Some(item) = item {
-                            row.set_label(item.texts.join(", "));
-                        }
-                        let selected = state.selected() == Some(index);
-                        row.set_selected(selected);
-                        row.set_position_in_set(index + 1);
-                        row.set_size_of_set(list.count);
-                        row.set_bounds(bounds(
+                        let bounds = bounds(
                             access.corner,
                             Frame {
                                 y: frame.y + top * scale,
                                 height: state.height_of(list, index) * scale,
                                 ..frame
                             },
-                        ));
+                        );
+                        // A heading, of its title alone, which no press
+                        // selects.
+                        if let Some(item) = item.filter(|item| item.heading) {
+                            let mut row = Node::new(Role::Heading);
+                            if let Some(title) = item.texts.first() {
+                                row.set_label(title.clone());
+                            }
+                            row.set_bounds(bounds);
+                            children.push(row_id);
+                            self.nodes.push((row_id, row));
+                            continue;
+                        }
+                        let mut row = Node::new(Role::ListBoxOption);
+                        if let Some(item) = item {
+                            row.set_label(item.texts.join(", "));
+                        }
+                        let selected = state.selected() == Some(index);
+                        row.set_selected(selected);
+                        row.set_position_in_set(index + 1 - headings_before(index));
+                        row.set_size_of_set(options);
+                        row.set_bounds(bounds);
                         row.add_action(AxAction::Click);
                         if focusable {
                             row.add_action(AxAction::Focus);
@@ -766,9 +789,16 @@ mod tests {
     /// A surface of a list of 1 000 items, 100 points high, of rows of 20,
     /// the ten items from `first` given.
     fn listed_from(first: usize) -> Surface {
+        listed_with(first, &[])
+    }
+
+    /// A surface of a list of 1 000 items, 100 points high, of rows of 20,
+    /// the ten items from `first` given, those of `headings` headings.
+    fn listed_with(first: usize, headings: &[usize]) -> Surface {
         let items = (first..first + 10)
             .map(|index| ListItem {
                 texts: vec![format!("row {index}"), "of the list".to_owned()],
+                heading: headings.contains(&index),
                 ..ListItem::default()
             })
             .collect();
@@ -835,6 +865,30 @@ mod tests {
             rows.iter()
                 .any(|&id| node(&update, id).is_selected() == Some(true))
         );
+    }
+
+    #[test]
+    fn a_list_s_heading_is_a_heading_of_its_title_that_counts_among_no_options() {
+        // The items 0 and 3 headings, of the ten given of 1 000.
+        let mut surface = listed_with(0, &[0, 3]);
+        let list = surface.tree.by_key(&"rows".into()).unwrap();
+        surface.lists.select(&surface.tree, list, 4);
+        let update = tree_of(&surface, None);
+        let rows = node(&update, node_id(3, list)).children();
+        let heading = node(&update, rows[0]);
+        assert_eq!(heading.role(), Role::Heading);
+        assert_eq!(heading.label(), Some("row 0"));
+        assert_eq!(heading.is_selected(), None);
+        assert!(!heading.supports_action(AxAction::Click));
+        let first = node(&update, rows[1]);
+        assert_eq!(first.role(), Role::ListBoxOption);
+        assert_eq!(
+            (first.position_in_set(), first.size_of_set()),
+            (Some(1), Some(998))
+        );
+        let selected = node(&update, rows[4]);
+        assert_eq!(selected.is_selected(), Some(true));
+        assert_eq!(selected.position_in_set(), Some(3));
     }
 
     /// A surface of a view of three tabs, the second disabled, of a page.
