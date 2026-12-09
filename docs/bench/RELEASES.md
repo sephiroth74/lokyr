@@ -18,7 +18,7 @@ From 1.7.0 every measure is of ttybench alone, of [Lokyr's sessions](../../tools
 
 1.7.1's session is of ttybench too, [ab-F5b-191](ab-F5b-191.md): 1.7.0's tag of a bundle against 1.7.1's bundle, signed alike and neither notarized, on the display of 1.7.0's session. It is the first release measured in tiers: the quick check, then the steps of the areas that its fixes touch, the latency, the output, the scrolls and a window at rest. Its other cells are empty, as 1.7.1 changes no code that they measure, and the summary tells the last release that took each. Its startup is of [the releases' notarized DMGs](startup-F5b-192.md), at rest, of ttybench alone: the launch to the window, 1.7.0's within 1.1 ms, and the gap to the floor app's window, 54.1 ms against 50.9, within the noise and within the budget for both, where 1.7.0's own session of 2 December found 1.7.0's candidate at 94.7.
 
-1.8.0's session is of ttybench too, [ab-F5b-187](ab-F5b-187.md): 1.7.1's tag of a bundle against 1.8's bundle, signed alike and neither notarized, on the display of 1.7.0's session, as a minor's tiers: the quick check, then the steps of the areas that 1.8 touches, the startup and the memory, a window at rest, the latency, the output, the scrolls and the window's motion. The first frame's trace was left out, and its cell is empty. Its window's motion drew 56 to 58 frames a second for both versions, as 1.6.1's session did, and its cells join the table again. Its startup's cells are of the A/B's bundles until the releases' notarized DMGs measure it at rest.
+1.8.0's session is of ttybench too, [ab-F5b-187](ab-F5b-187.md): 1.7.1's tag of a bundle against 1.8's bundle, signed alike and neither notarized, on the display of 1.7.0's session, as a minor's tiers: the quick check, then the steps of the areas that 1.8 touches, the startup and the memory, a window at rest, the latency, the output, the scrolls and the window's motion. The first frame's trace was left out, and its cell is empty. Its window's motion drew 56 to 58 frames a second for both versions, as 1.6.1's session did, and its cells join the table again. Its startup is of [the releases' notarized DMGs](startup-F5b-187.md), at rest, of ttybench alone: the launch to the window, 295.2 ms against 288.6, and the gap to the floor app's window, 53.2 ms against 50.4, both within the noise, the gap within the budget for both; the shell ran its first command 11.1 ms later, an interval just past 0, which the A/B found none of.
 
 Measures of different sessions compare within a few percent alone: a session's load and display move them, as each report tells; the A/B of a release against the one before, in one session of balanced orders, is what tells a cost. The window's motion, a drag by the titlebar and a live resize along a sine of 200 points, is measured as [motion-F3-152](motion-F3-152.md) measured it, of ttybench's `motion` from 1.5.0 on.
 
@@ -30,7 +30,7 @@ Measures of different sessions compare within a few percent alone: a session's l
 
 | Measure | 1.7.1 | 1.8.0 | Change | Budget | The best of the others | |
 |---|---|---|---|---|---|---|
-| Startup, its window after the floor app's, of ttybench | 21.1 ms | 27.4 ms | +6.3 ms, +30 % | ≤ 70 ms, 39 % of it | Terminal.app 119.4, Lokyr 60.6 then | ⚠️ Worse, within its budget |
+| Startup, its window after the floor app's, of ttybench, of [the startup of the releases' notarized DMGs](startup-F5b-187.md)'s session | 50.4 ms | 53.2 ms | +2.8 ms, +6 % | ≤ 70 ms, 76 % of it | Terminal.app 119.4, Lokyr 60.6 then | ✔ As before |
 | Latency, a key to its echo, p50 | 13.0 ms | 13.0 ms | +0.1 ms, +0 % | ≤ 33.3 ms, 39 % of it | kitty 22.1, Lokyr 17.3 then | ✔ As before |
 | Latency, a key to its echo, p99 | 30.6 ms | 30.6 ms | −0.1 ms, −0 % | ≤ 75 ms, 41 % of it | kitty 33.5, Lokyr 29.4 then | ✔ As before |
 | Memory at rest, its processes without the GPU's, of ttybench | 30.7 MiB | 31.2 MiB | +0.6 MiB, +2 % | ≤ 35 MiB, 89 % of it | Ghostty 39.6, Lokyr 30.3 then | ✔ As before |
@@ -82,9 +82,9 @@ Each release's measures in its own session: ▲ better and ▼ worse than the re
 | **Startup** | | | | | | | | | |
 | Startup, warm, first frame, ms |  | 249.2 ¹ | 268.2 ² | 237.7 ³ | — | — | — | — | — |
 | Its gap to the minimal app's first window, ms | ≤ 35 | 20.8 ⁴ | 55.0 ✖ ⁵ | 12.8 ▲ ⁶ | — | — | — | — | — |
-| Its window after the floor app's, of ttybench, ms | ≤ 70 | — | 70.4 ✖ ⁷ | 76.6 ✖ ⁸ | 59.0 ▲ ⁹ | 59.0 ¹⁰ | 94.7 ✖ ¹¹ | 54.1 ¹² | 27.4 ▼ ¹³ |
+| Its window after the floor app's, of ttybench, ms | ≤ 70 | — | 70.4 ✖ ⁷ | 76.6 ✖ ⁸ | 59.0 ▲ ⁹ | 59.0 ¹⁰ | 94.7 ✖ ¹¹ | 54.1 ¹² | 53.2 ¹³ |
 | Its first frame after the floor app's, of ttybench's trace, ms |  | — | — | — | — | — | 74.1 ¹⁴ | — | — |
-| From the launch to its window, of ttybench, ms |  | — | 330.6 ¹⁵ | 327.7 ¹⁶ | 315.2 ¹⁷ | 315.2 ¹⁰ | 340.2 ¹⁸ | 308.4 ¹⁹ | 274.0 ²⁰ |
+| From the launch to its window, of ttybench, ms |  | — | 330.6 ¹⁵ | 327.7 ¹⁶ | 315.2 ¹⁷ | 315.2 ¹⁰ | 340.2 ¹⁸ | 308.4 ¹⁹ | 295.2 ²⁰ |
 | **Latency** | | | | | | | | | |
 | A key to its echo, p50, ms | ≤ 33.3 ²¹ | 13.6 | 16.3 ²² | 11.4 ²³ | 16.9 ²⁴ | 16.6 ▼ ²⁵ | 12.3 ²⁶ | 11.8 ²⁷ | 13.0 ²⁸ |
 | A key to its echo, p99, ms | ≤ 75 ²⁹ | 27.5 | 28.0 ³⁰ | 24.5 ³¹ | 28.6 ³² | 32.6 ³³ | 29.9 ³⁴ | 30.0 ³⁵ | 30.6 ³⁶ |
@@ -144,14 +144,14 @@ Notes:
 10. 1.6.2: 1.6.1's, not measured again: 1.6.2 changes no code that it measures.
 11. 1.7.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.6.2's 87.9 in the same session, within the noise, past the budget for both, [startup-F5b-125](startup-F5b-125.md#results); 87.6 against 78.3 of bundles not notarized in the A/B, [ab-F5b-125](ab-F5b-125.md#results).
 12. 1.7.1 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.7.0's 50.9 in the same session, within the noise, within the budget for both, [startup-F5b-192](startup-F5b-192.md#results); the A/B of bundles left it out, as 1.7.1 changes no code of the launch's work.
-13. 1.8.0 · Its window after the floor app's, of ttybench, ms: the median of 16 rounds of the A/B's bundles, not notarized, each beside ttybench's floor app launched alike; 1.7.1's 21.1 in the same session, within the noise, within the budget for both, [ab-F5b-187](ab-F5b-187.md#results); the candidate's notarized DMG to measure it at rest.
+13. 1.8.0 · Its window after the floor app's, of ttybench, ms: the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.7.1's 50.4 in the same session, within the noise, within the budget for both, [startup-F5b-187](startup-F5b-187.md#results); 27.4 against 21.1 of bundles not notarized in the A/B, [ab-F5b-187](ab-F5b-187.md#results).
 14. 1.7.0 · Its first frame after the floor app's, of ttybench's trace, ms: of Instruments' trace, 1.6.2's 92.2 in the same session, within the noise.
 15. 1.5.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the release's DMG, notarized, launched by `open`, [startup-TB-23](startup-TB-23.md#results).
 16. 1.6.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.5.0's 335.9 in the same session, [startup-F5b-68](startup-F5b-68.md#results); 357.5 against 354.6 of bundles not notarized in the A/B.
 17. 1.6.1 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.6.0's 329.0 in the same session, [startup-F5b-128](startup-F5b-128.md#results); 289.0 against 302.1 of bundles not notarized in the A/B.
 18. 1.7.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.6.2's 337.5 in the same session, [startup-F5b-125](startup-F5b-125.md#results); 358.1 against 356.2 of bundles not notarized in the A/B.
 19. 1.7.1 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.7.0's 309.5 in the same session, within the noise, [startup-F5b-192](startup-F5b-192.md#results).
-20. 1.8.0 · From the launch to its window, of ttybench, ms: the median of 16 rounds of the A/B's bundles, not notarized; 1.7.1's 272.0 in the same session, within the noise, [ab-F5b-187](ab-F5b-187.md#results).
+20. 1.8.0 · From the launch to its window, of ttybench, ms: the median of 32 rounds of the notarized DMGs, 1.7.1's 288.6 in the same session, within the noise, [startup-F5b-187](startup-F5b-187.md#results); 274.0 against 272.0 of bundles not notarized in the A/B.
 21. The budget · A key to its echo, p50, ms: 2 refreshes at 60 Hz, as the budget of 2 at 120 Hz.
 22. 1.5.0 · A key to its echo, p50, ms: of ttybench, its capture of the window and its keys at every phase of the refresh, eight runs of 100 keys, on a 5K display at 60 Hz; 1.4.0's 16.8 in the same session.
 23. 1.6.0 · A key to its echo, p50, ms: of ttybench, eight runs of 100 keys, on a 4K display at 60 Hz and a scale of 2; 1.5.0's 11.4 in the same session.
@@ -323,6 +323,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 9 December 2026 | [1.8.0's startup of its notarized DMG](startup-F5b-187.md) |
 | 9 December 2026 | [1.8.0 against 1.7.1](ab-F5b-187.md) |
 | 5 December 2026 | [What the panes' animations cost](animations-F5b-227.md) |
 | 4 December 2026 | [1.7.1's startup of its notarized DMG](startup-F5b-192.md) |
