@@ -74,13 +74,13 @@ For bash, the line above, in `~/.bashrc`, which a bash that you start from anoth
 set -q LOKYR_RESOURCES_DIR; and source "$LOKYR_RESOURCES_DIR/shell-integration/fish/vendor_conf.d/lokyr-shell-integration.fish"
 ```
 
-fish 4 and later mark their commands themselves, so their blocks show without the line. Without it, though, their marks lack the code that tells Lokyr they're your shell's, so [Run Command Again](blocks.md#run-a-command-again) puts their commands at the prompt without running them · not released yet.
+fish 4 and later mark their commands themselves, so their blocks show without the line. Without it, though, their marks lack the code that tells Lokyr they're your shell's, so [Run Command Again](blocks.md#run-a-command-again) puts their commands at the prompt without running them · Since 1.8.
 
 Loading a script twice does no harm, so a shell that Lokyr already set up can keep the line.
 
 ## ssh sessions
 
-<sub>macOS · zsh, bash, fish · on by default · [`[terminal] ssh-integration`](CONFIGURATION.md#ssh-integration) · not released yet</sub>
+<sub>macOS · zsh, bash, fish · on by default · [`[terminal] ssh-integration`](CONFIGURATION.md#ssh-integration) · Since 1.8</sub>
 
 Lokyr's terminfo entry, `xterm-lokyr`, tells programs what Lokyr does that the plain names leave out: styled and colored underlines, strikethrough, 24-bit color and synchronized updates. It counts when [`term`](CONFIGURATION.md#term) is `"xterm-lokyr"`, for the programs that read terminfo, such as `vim`, `less` and `tmux`. With the default `term`, `"xterm-256color"`, `ssh` works as it always does, and there's nothing to install.
 
@@ -92,11 +92,11 @@ A remote shell's commands get no marks either, until you install Lokyr's integra
 
 ### Connect to a host
 
-Choose Shell › Connect to Host…, or press ⇧⌘K. The [palette](plugins/command-palette.md#the-hosts-picker) lists your tailnet's hosts while Tailscale runs, those online first, then the hosts that your `~/.ssh/config` names. Type part of a name, and press Return: a new tab opens, and Lokyr types `ssh` and the host at its shell's first prompt, so that the session takes the `TERM` above, with your config, keys and agent. Option-Return opens a split instead, and Shift-Return a new window. · not released yet
+Choose Shell › Connect to Host…, or press ⇧⌘K. The [palette](plugins/command-palette.md#the-hosts-picker) lists your tailnet's hosts while Tailscale runs, those online first, then the hosts that your `~/.ssh/config` names. Type part of a name, and press Return: a new tab opens, and Lokyr types `ssh` and the host at its shell's first prompt, so that the session takes the `TERM` above, with your config, keys and agent. Option-Return opens a split instead, and Shift-Return a new window. · Since 1.8
 
 ### Send files with Taildrop
 
-<sub>macOS · a host of your tailnet that holds Lokyr's integration · not released yet</sub>
+<sub>macOS · a host of your tailnet that holds Lokyr's integration · Since 1.8</sub>
 
 Drag files from the Finder onto a pane whose `ssh` session runs on a host of your tailnet, once the host holds [Lokyr's integration](#install-the-integration-on-a-host). A menu opens where you drop them:
 
@@ -179,7 +179,7 @@ lokyr +ssh-install --remove -- me@build.example.com
 
 Once a host holds the integration, a pane whose `ssh` session runs there names the host and the remote shell's folder, rather than the folder on your Mac: its tab and the window's title show the host's name and the folder's last part, such as `build: src`, and a pane's card, in a split or floating, shows the folder after the host, such as `build: /…/src`. A title that the remote shell or its program sets comes first, as in any pane. When the session ends and your own shell is back in front, they show your Mac's folder again. Your Mac's own panes stay your Mac's when its name on the network changes, such as when you join another network: a shell reports the name that your Mac had as the shell started, and Lokyr takes every name that your Mac had since the pane opened for your Mac's.
 
-The paths that a remote pane shows are files on the host: ⌘-click on one opens nothing on your Mac, even where your Mac has a file of the same path, and a notice names the host. A path with its line opens on the host in an editor that connects over ssh, such as VS Code, when [`[links] editor`](CONFIGURATION.md#editor) names it · not released yet. [Links](links.md#open-a-file-on-an-ssh-host) tells the rest. A new tab or a split of a remote pane starts on your Mac, in the folder where you started `ssh`, or as [`new-directory`](CONFIGURATION.md#new-directory) says.
+The paths that a remote pane shows are files on the host: ⌘-click on one opens nothing on your Mac, even where your Mac has a file of the same path, and a notice names the host. A path with its line opens on the host in an editor that connects over ssh, such as VS Code, when [`[links] editor`](CONFIGURATION.md#editor) names it · Since 1.8. [Links](links.md#open-a-file-on-an-ssh-host) tells the rest. A new tab or a split of a remote pane starts on your Mac, in the folder where you started `ssh`, or as [`new-directory`](CONFIGURATION.md#new-directory) says.
 
 ### What goes on a host
 
@@ -228,16 +228,16 @@ In bash 4.4 and later, the output's mark comes from `PS0`, so the integration se
 
 At each prompt, after your own prompt commands run and before the shell draws the prompt, the integration puts its marks around your prompt, so a prompt theme that sets `PS1` keeps working.
 
-In bash, the integration's prompt commands run first and last, around yours, so that the first one reads your command's exit status and the last one comes after a theme that sets `PS1`. When a tool or a command of yours puts its own before or after them, they go back around yours at the next prompt. bash-preexec, which atuin uses, keeps its own first and last commands around them, and its hooks see the first command that you run in a new shell too. · not released yet
+In bash, the integration's prompt commands run first and last, around yours, so that the first one reads your command's exit status and the last one comes after a theme that sets `PS1`. When a tool or a command of yours puts its own before or after them, they go back around yours at the next prompt. bash-preexec, which atuin uses, keeps its own first and last commands around them, and its hooks see the first command that you run in a new shell too. · Since 1.8
 
 ## Limits
 
 - **macOS's `/bin/bash`** gets no integration unless you add it by hand.
-- **Remote shells** over `ssh` get no integration until you [install it on their host](#install-the-integration-on-a-host), and then in zsh, bash and fish alone. Shells that report their prompts on their own, such as fish 4 and later, get their marks with nothing to install. A remote shell's blocks don't run again: Lokyr runs a command again only on your Mac. · not released yet
-- **`ssh` that another program runs**, such as a script or an editor's remote session, isn't your shell's `ssh`: its session has the `TERM` of the program that started it, whatever the host holds. · not released yet
-- **Programs that you run with `sudo` on a host**, and a second `ssh` from that host to another, don't find the terminfo entry: it is in your home folder on the first host alone. [Programs over ssh draw garbled text](#programs-over-ssh-draw-garbled-text) tells what to do. · not released yet
+- **Remote shells** over `ssh` get no integration until you [install it on their host](#install-the-integration-on-a-host), and then in zsh, bash and fish alone. Shells that report their prompts on their own, such as fish 4 and later, get their marks with nothing to install. A remote shell's blocks don't run again: Lokyr runs a command again only on your Mac. · Since 1.8
+- **`ssh` that another program runs**, such as a script or an editor's remote session, isn't your shell's `ssh`: its session has the `TERM` of the program that started it, whatever the host holds. · Since 1.8
+- **Programs that you run with `sudo` on a host**, and a second `ssh` from that host to another, don't find the terminfo entry: it is in your home folder on the first host alone. [Programs over ssh draw garbled text](#programs-over-ssh-draw-garbled-text) tells what to do. · Since 1.8
 - **A bash older than 4.4 with a DEBUG trap of its own** gets no output marks.
-- **bash 4.4 to 5.0 on a host** loses its marks when a file that bash reads after Lokyr's line sets `PROMPT_COMMAND` anew, such as `PROMPT_COMMAND="history -a"` in `~/.bash_profile` after it reads `~/.bashrc`: set it before that line, or add to it, as `PROMPT_COMMAND="history -a; $PROMPT_COMMAND"`. · not released yet
+- **bash 4.4 to 5.0 on a host** loses its marks when a file that bash reads after Lokyr's line sets `PROMPT_COMMAND` anew, such as `PROMPT_COMMAND="history -a"` in `~/.bash_profile` after it reads `~/.bashrc`: set it before that line, or add to it, as `PROMPT_COMMAND="history -a; $PROMPT_COMMAND"`. · Since 1.8
 - **A click in the command line** moves nothing in a remote shell over `ssh`, as `ssh` is the program in front, nor in a bash older than 4.4 with a DEBUG trap of its own. A program that a shell runs, such as `cat` of a file or a REPL, gets no keys from a click or a selection, whatever prompts' marks its output holds: Lokyr sends them to a shell in front alone. · Since 1.3
 - **fish 4.0** reports its prompts without saying that it takes clicks, so a click in its command line moves nothing. fish 3, with the integration, and fish 4.1 and later take them. · Since 1.3
 - **A program that takes the whole screen**, such as an editor, shows no prompts and gets no marks while it runs.
@@ -279,7 +279,7 @@ You should see `1`. In fish, `echo $version` should print 4 or later, or `functi
 
 ### Programs over ssh draw garbled text
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.8</sub>
 
 **Why**: [`term`](CONFIGURATION.md#term) is `"xterm-lokyr"`, and the program doesn't find Lokyr's terminfo entry on the host. Either the session has `TERM=xterm-lokyr` toward a host that lacks the entry: [`ssh-integration`](CONFIGURATION.md#ssh-integration) is `false`, the session didn't start from your shell's `ssh`, the entry was removed from the host while the session was open, or it is a remote command whose terminal your ssh config file asks for, with `RequestTTY`. Or the entry is in your home folder there, and the program runs as another user, such as with `sudo`.
 

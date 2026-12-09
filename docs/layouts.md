@@ -79,7 +79,7 @@ folder = "~/notes"
 | `command` | A pane | A command line that its shell runs as it starts, as though you typed it. |
 | `focused` | A pane | Whether the pane has its tab's keyboard, rather than the tab's first pane. |
 | `zoomed` | A pane | Whether the pane takes its tab's whole room. |
-| `read-only` | A pane | Whether the pane is read-only: its program takes none of your keys, pastes or clicks, as [Windows and tabs](windows-and-tabs.md#make-a-pane-read-only) tells, while its `command` still runs as it opens · not released yet |
+| `read-only` | A pane | Whether the pane is read-only: its program takes none of your keys, pastes or clicks, as [Windows and tabs](windows-and-tabs.md#make-a-pane-read-only) tells, while its `command` still runs as it opens · Since 1.8 |
 
 ## Limits
 

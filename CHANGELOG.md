@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-09
+
 ### Added
 
 - Floating panes and popups fade and grow into place when they open or show, and fade out when they close or hide, in a fifth of a second: New Floating Pane, a popup of your keys or of a plugin, Show or Hide Floating Panes, the ×, ⌘W, and a popup whose command ends. A pane that closes shows its last screen while it fades. A pane that you float from the splits goes from its place and size there to its box, and one that you move into the splits goes from its box to its room there. A new pane takes your keys at once, before it's in its place.
@@ -25,7 +27,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - At a password's prompt, such as `sudo`'s, the cursor shows a lock in its cell, in its color and blinking as it does, while what you type stays hidden, then its shape again once the prompt is done. It shows in the window you type in; one in the background keeps its hollow block, and copy mode its own cursor.
 - Shell › Pane › Read-Only, in a pane's context menu and a card's More menu too, makes the pane read-only, such as a log that you follow: its program takes none of your input, neither keys, an input method's text, pastes, drops and a broadcast, nor the clicks and scrolls that it would take, nor what plugins, Shortcuts and AppleScript send it, which they're told, though a key that runs a command there, such as ⌘C, still runs it, nor a trigger's command that writes to it; Blocks' Run Command Again and Taildrop's Receive Here tell you why they don't type there, and the pane can't be cleared. Its output, selecting, copying and finding go on. A key, a paste or ⌘K rings the bell instead, once a second at most. A lock at the pane's top right corner and on its tab shows it, and VoiceOver tells it. Choose Read-Only again to type into it; only you can, as a plugin, a shortcut or a script can make a pane read-only but not take that back. Your windows, opened again as Lokyr starts, and a layout that you save keep it, the layout as its pane's `read-only` key.
 - Edit › Annotate…, in a pane's context menu too, adds a note to the text that you select, such as why a line of a build's log matters. A dotted line marks the text, in the theme's new `annotation` color, and the note shows when the pointer rests over it for a second. Right-click the marked text to edit the note or remove the annotation; a note that you empty removes it. The annotation follows its text while output scrolls it and when the lines wrap again at a new width, goes with its text when the scrollback drops it or a program writes over it, and comes back with the scrollback that `[app] restore-scrollback` keeps. A program's own screen, such as vim's, takes none.
-- For plugin authors: a list can title its groups. An item with `heading` set shows as a small, dimmed title over the items after it; the selection, the pointer and the arrow keys pass it by, and VoiceOver reads it as a heading.
+- Plugins: the plugin API 0.1.10 reads a pane's host and remote folder and the host that its `ssh` connects to, lists your tailnet's hosts and the hosts that your ssh config names, opens a remote pane's file at its line in an editor that reaches the host, and tells a tab's read-only panes and whether a command may have run outside the pane's own shell. A list can title its groups: an item with `heading` set shows as a small, dimmed title over the items after it, which the selection, the pointer and the arrow keys pass by, and VoiceOver reads as a heading. A plugin that needs it asks for `api = "^0.1.10"`.
 - `[keyboard] press-and-hold = false` makes every held key repeat in Lokyr, a letter too, as vim's `h`, `j`, `k` and `l` want, and shows no accents' popover; the default, `true`, keeps macOS's own press and hold, a held letter offering its accents. It changes no setting of the system's or of other apps.
 
 ### Changed
@@ -46,6 +48,15 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - ⌘-click on a path in a pane whose `ssh` session runs on a host that holds Lokyr's shell integration no longer opens a file of the same path on your Mac: a notice names the host where the file is. Open Link, Copy Link Address, New Window at Folder and New Tab at Folder leave such a path out, and its hint copies it.
 - In bash 5.2 and older with bash-preexec, which atuin uses, the first command that you run in a new pane reaches its hooks, so that atuin keeps it in its history: it was missed.
 - Blocks keep the block of a running `ssh` session once a long output of the remote shell's own commands pushes the session's first rows out of the scrollback: the rows of its output selected no block, and a plugin that read the pane's commands missed it. At the remote shell's next prompt after such an output, the session no longer ends as if `ssh` had quit, with a notification of a long command's end while the window was in the background.
+
+### Security
+
+- What a plugin opens no longer takes the keyboard while Lokyr is behind another app, nor brings Lokyr in front of it: it waits until you are back, and a moment more.
+- A plugin's panel or quick window no longer takes the keyboard while you type, or at a password's prompt: it shows, and takes the keys once you pause.
+- Install Lokyr Integration on Host… shows its command whole before it asks: a command too long for the pane is refused, not scrolled out of view, and characters that draw nothing show as escapes.
+- A key held as it chooses a menu's item or runs a command no longer types into the pane that opens: Install Lokyr Integration on Host… is not confirmed by the Return that chose it.
+- Run Command Again in Blocks no longer runs a remote shell's command in your Mac's shell after the ssh session ends, when that shell didn't tell its host's name.
+- Run Command Again in Blocks no longer runs a command that a program's output made look like one of your shell's: a block that Lokyr can't tell is your shell's has its command put at the prompt for you to read, then run with Return.
 
 ## [1.7.1] - 2026-12-04
 
@@ -553,7 +564,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/sephiroth74/lokyr/compare/v1.6.1...v1.6.2

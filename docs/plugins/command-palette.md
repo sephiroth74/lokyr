@@ -34,7 +34,7 @@ A panel near the top of the window that lists Lokyr's commands, the plugins' too
 
 ## The hosts' picker
 
-- **Shell › Connect to Host…**, ⇧⌘K, opens the palette of the hosts that you can reach with `ssh`: your tailnet's hosts first, while Tailscale runs, those online at the top, then the hosts that your `~/.ssh/config` names. · not released yet
+- **Shell › Connect to Host…**, ⇧⌘K, opens the palette of the hosts that you can reach with `ssh`: your tailnet's hosts first, while Tailscale runs, those online at the top, then the hosts that your `~/.ssh/config` names. · Since 1.8
 - **Each** shows its system's icon and its name, and at its end where it comes from: Tailscale SSH for a tailnet's host that takes it, Tailnet for another, SSH Config for your config's. A tailnet's host that is offline tells when it was seen last, as "Seen 3 h ago".
 - **Your config's hosts** are the names of its `Host` lines, and of the files that its `Include` lines name in `~/.ssh`, but the patterns, as `*.example.com`, and the negations, as `!bastion`. Lokyr reads the names alone: it runs none of the config's lines.
 - **As you type**, it finds a host by its name, and a tailnet's host by its MagicDNS name, its addresses and its system too: `linux` finds your Linux hosts.
@@ -51,7 +51,7 @@ A panel near the top of the window that lists Lokyr's commands, the plugins' too
 | `command-palette.theme` | View › Choose Theme… | | Opens the theme picker, of the themes of the appearance in force |
 | `command-palette.agents` | Window › Show Agents… | ⌥⇧⌘A | Opens the agents' list, of every window's AI agents, the most urgent first |
 | `command-palette.sessions` | Window › Sessions › Switch Session… | ⌃⌘S | Opens the sessions' switcher, of the sessions open, then the folders of your config and your shells · Since 1.5 |
-| `command-palette.hosts` | Shell › Connect to Host… | ⇧⌘K | Opens the hosts' picker, of your tailnet's hosts and your ssh config's, and connects to the one chosen in a new tab, a split or a new window · not released yet |
+| `command-palette.hosts` | Shell › Connect to Host… | ⇧⌘K | Opens the hosts' picker, of your tailnet's hosts and your ssh config's, and connects to the one chosen in a new tab, a split or a new window · Since 1.8 |
 | `command-palette.move` | — | ↑, ↓ while `command-palette.focused` | Moves the list's selection, by its argument `delta`, a whole number of items |
 
 <!-- commands end -->
