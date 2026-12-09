@@ -45,7 +45,7 @@ Lokyr sets these variables for the programs of its panes:
 | `TERM` | `xterm-256color` by default, as [`[terminal] term`](CONFIGURATION.md#term) sets it |
 | `COLORTERM` | `truecolor` |
 | `LOKYR_RESOURCES_DIR` | The folder of Lokyr's resources, such as its [shell integration](shell-integration.md) scripts |
-| `LOKYR_SHELL_TOKEN` | A random code of the pane's shell, which [shell integration](shell-integration.md) puts in its reports, so that Lokyr tells your shell's commands from what programs print · not released yet |
+| `LOKYR_SHELL_TOKEN` | A random code of the pane's shell, which [shell integration](shell-integration.md) puts in its reports, so that Lokyr tells your shell's commands from what programs print · Since 1.8 |
 
 The variables don't cross `ssh`, and a program started under `tmux` or `sudo` may not see them. To learn what the terminal supports wherever the program runs, ask the terminal itself: it answers these queries with these exact replies.
 

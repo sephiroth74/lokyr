@@ -21,7 +21,7 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 - **⌘-click** on a link, a URL or a path opens it, a path with a line at that line in your editor.
 - **A click in the command line** moves the shell's cursor there, with [shell integration](shell-integration.md). · Since 1.3
 - **A context menu**, from a right click or a ⌃-click, to open a link or a man page, look up or search a word, and copy, paste or select.
-- **Annotations**: a note on the text that you select, which shows when the pointer rests over it. · not released yet
+- **Annotations**: a note on the text that you select, which shows when the pointer rests over it. · Since 1.8
 - **Scrolling** through the scrollback with the wheel or the trackpad, by pixels with [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) · Since 1.4.
 - **Programs that take the mouse**, such as vim or htop, get your clicks, and ⇧ keeps them for the selection.
 - **Files dropped** from the Finder paste their paths, ready for a command.
@@ -77,19 +77,19 @@ A right click, or a ⌃-click, opens a menu at the pointer:
 - **Open man Page for “ls”** opens a window of the man page that the selection names, such as `ls` or `ls(1)`, and **Search man Page Index** looks its words up among the man pages.
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.
-- **Annotate…** adds a note to the selection, and over an annotation, **Edit Annotation…** and **Remove Annotation** change its note or remove it, as [Annotate text](#annotate-text) describes. · not released yet
-- **Read-Only**, ticked while the pane takes none of your input, as [Make a pane read-only](windows-and-tabs.md#make-a-pane-read-only) describes. · not released yet
-- **Install Lokyr Integration on Host…** and **Remove Lokyr Integration from Host…**, last, while the pane runs an `ssh` session, as [Install the integration on a host](shell-integration.md#install-the-integration-on-a-host) describes. · not released yet
+- **Annotate…** adds a note to the selection, and over an annotation, **Edit Annotation…** and **Remove Annotation** change its note or remove it, as [Annotate text](#annotate-text) describes. · Since 1.8
+- **Read-Only**, ticked while the pane takes none of your input, as [Make a pane read-only](windows-and-tabs.md#make-a-pane-read-only) describes. · Since 1.8
+- **Install Lokyr Integration on Host…** and **Remove Lokyr Integration from Host…**, last, while the pane runs an `ssh` session, as [Install the integration on a host](shell-integration.md#install-the-integration-on-a-host) describes. · Since 1.8
 
 The menu also lists the bundled plugins' items, and dims an item that would do nothing: **Pane**, a submenu that splits the pane right, left, down or up, moves it to a tab or a window of its own, or closes it, and, while [Blocks](blocks.md) is on, **Block**, a submenu of the actions on the block under the pointer, which takes Copy Command Output and Select Command Output in. A click on a selection keeps it for the menu; a click elsewhere selects the word under the pointer.
 
-A plugin that you install adds its own items, such as **Save Selection as Snippet…** of `sephiroth74/snippets`, which keeps the selected text by a name and pastes it again from Edit › Paste Snippet…; `sleip add sephiroth74/snippets` installs it. · not released yet
+A plugin that you install adds its own items, such as **Save Selection as Snippet…** of `sephiroth74/snippets`, which keeps the selected text by a name and pastes it again from Edit › Paste Snippet…; `sleip add sephiroth74/snippets` installs it. · Since 1.8
 
 **Try it**: run `echo grep`, right-click the word `grep`, and choose Open man Page for “grep”: a window of `grep`'s manual opens.
 
 ## Annotate text
 
-Select some text, then right-click it and choose Annotate…, or choose Edit › Annotate…. Type a note, such as why a line of a build's log matters, and press Annotate. A dotted line marks the text, and the note shows when the pointer rests over it for a second. · not released yet
+Select some text, then right-click it and choose Annotate…, or choose Edit › Annotate…. Type a note, such as why a line of a build's log matters, and press Annotate. A dotted line marks the text, and the note shows when the pointer rests over it for a second. · Since 1.8
 
 - **To change the note**, right-click the marked text and choose Edit Annotation…. A note that you empty removes the annotation.
 - **To remove it**, right-click the marked text and choose Remove Annotation.
@@ -142,7 +142,7 @@ Drag files from the Finder onto a pane: their paths paste at the cursor, each qu
 
 **Try it**: type `ls -l ` at the prompt, drag a file from the Finder onto the pane, and press Return: `ls` lists the file.
 
-On a pane whose `ssh` session runs on a host of your tailnet, a drop of files opens a menu instead: Paste Paths, or [Send with Taildrop](shell-integration.md#send-files-with-taildrop), which sends the files to the host. · not released yet
+On a pane whose `ssh` session runs on a host of your tailnet, a drop of files opens a menu instead: Paste Paths, or [Send with Taildrop](shell-integration.md#send-files-with-taildrop), which sends the files to the host. · Since 1.8
 
 ## Settings
 
@@ -167,8 +167,8 @@ smooth-scroll = false        # true scrolls by pixels with the trackpad and the 
 - **No middle click paste**: macOS has no primary selection, so a middle click doesn't paste a selection.
 - **The word's separators** are fixed, with no setting to change them.
 - **A program that takes the mouse** gets the right button too: hold ⇧ for Lokyr's menu.
-- **No annotations on a program's own screen**, such as vim's or less's, which keeps no rows to mark. · not released yet
-- **Annotations don't overlap**: Annotate… is dimmed while the selection holds annotated text. · not released yet
+- **No annotations on a program's own screen**, such as vim's or less's, which keeps no rows to mark. · Since 1.8
+- **Annotations don't overlap**: Annotate… is dimmed while the selection holds annotated text. · Since 1.8
 
 ## Troubleshooting
 

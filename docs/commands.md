@@ -70,7 +70,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
-| [`command-palette.hosts`](plugins/command-palette.md) | Connect to Host… |  | ⇧⌘K (`cmd+shift+k`) · not released yet |
+| [`command-palette.hosts`](plugins/command-palette.md) | Connect to Host… |  | ⇧⌘K (`cmd+shift+k`) |
 | [`links.new-tab`](plugins/links.md) | New Tab at Folder | `column`, whole number; `row`, whole number |  |
 | [`tabs.add-to-group`](plugins/tabs.md) | Add Tab to Group | `group`, whole number, `0` by default |  |
 | [`tabs.close`](plugins/tabs.md) | Close Tab |  | ⌘W (`cmd+w`) |
@@ -98,15 +98,15 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
 | `pane.float` | Float Pane |  |  |
-| `pane.install-host-integration` | Install Lokyr Integration on Host… |  | · not released yet |
+| `pane.install-host-integration` | Install Lokyr Integration on Host… |  |  |
 | `pane.join-broadcast` | Join Broadcast |  |  |
 | `pane.leave-broadcast` | Leave Broadcast |  |  |
 | `pane.move-into-splits` | Move Pane into Splits |  |  |
 | `pane.new-floating` | New Floating Pane |  | ⌥⇧⌘F (`cmd+alt+shift+f`) |
 | `pane.popup` | Open Popup | `command`, text; `folder`, text, `""` by default; `width`, number, `0.8` by default; `height`, number, `0.7` by default |  |
-| `pane.remove-host-integration` | Remove Lokyr Integration from Host… |  | · not released yet |
+| `pane.remove-host-integration` | Remove Lokyr Integration from Host… |  |  |
 | `pane.toggle-floating` | Show or Hide Floating Panes |  | ⌥⌘F (`cmd+alt+f`) |
-| `pane.toggle-read-only` | Read-Only |  | · not released yet |
+| `pane.toggle-read-only` | Read-Only |  |  |
 | [`splits.close`](plugins/splits.md) | Close Pane |  |  |
 | [`splits.equalize`](plugins/splits.md) | Equalize Panes |  |  |
 | [`splits.focus`](plugins/splits.md) | Select Pane | `direction`, text | ⌥⌘← (`cmd+alt+left`), `direction = "left"`; ⌥⌘→ (`cmd+alt+right`), `direction = "right"`; ⌥⌘↑ (`cmd+alt+up`), `direction = "up"`; ⌥⌘↓ (`cmd+alt+down`), `direction = "down"` |
@@ -146,11 +146,11 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | [`copy-mode.move`](plugins/copy-mode.md) | Move in Copy Mode | `to`, text | `h`, `to = "left"`, while `copy-mode.open && pane.focused`; ← (`left`), `to = "left"`, while `copy-mode.open && pane.focused`; `l`, `to = "right"`, while `copy-mode.open && pane.focused`; → (`right`), `to = "right"`, while `copy-mode.open && pane.focused`; `k`, `to = "up"`, while `copy-mode.open && pane.focused`; ↑ (`up`), `to = "up"`, while `copy-mode.open && pane.focused`; `j`, `to = "down"`, while `copy-mode.open && pane.focused`; ↓ (`down`), `to = "down"`, while `copy-mode.open && pane.focused`; `w`, `to = "word-next"`, while `copy-mode.open && pane.focused`; `b`, `to = "word-previous"`, while `copy-mode.open && pane.focused`; `e`, `to = "word-end"`, while `copy-mode.open && pane.focused`; `W` (`shift+w`), `to = "big-word-next"`, while `copy-mode.open && pane.focused`; `B` (`shift+b`), `to = "big-word-previous"`, while `copy-mode.open && pane.focused`; `E` (`shift+e`), `to = "big-word-end"`, while `copy-mode.open && pane.focused`; Home (`home`), `to = "line-start"`, while `copy-mode.open && pane.focused`; ⇧6 (`shift+6`), `to = "line-first"`, while `copy-mode.open && pane.focused`; ⇧4 (`shift+4`), `to = "line-end"`, while `copy-mode.open && pane.focused`; End (`end`), `to = "line-end"`, while `copy-mode.open && pane.focused`; `g` `g` (`g>g`), `to = "top"`, while `copy-mode.open && pane.focused`; `G` (`shift+g`), `to = "bottom"`, while `copy-mode.open && pane.focused`; `H` (`shift+h`), `to = "view-top"`, while `copy-mode.open && pane.focused`; `M` (`shift+m`), `to = "view-middle"`, while `copy-mode.open && pane.focused`; `L` (`shift+l`), `to = "view-bottom"`, while `copy-mode.open && pane.focused`; ⌃U (`ctrl+u`), `to = "half-page-up"`, while `copy-mode.open && pane.focused`; ⌃D (`ctrl+d`), `to = "half-page-down"`, while `copy-mode.open && pane.focused`; ⌃B (`ctrl+b`), `to = "page-up"`, while `copy-mode.open && pane.focused`; Page Up (`pageup`), `to = "page-up"`, while `copy-mode.open && pane.focused`; ⌃F (`ctrl+f`), `to = "page-down"`, while `copy-mode.open && pane.focused`; Page Down (`pagedown`), `to = "page-down"`, while `copy-mode.open && pane.focused`; ⇧[ (`shift+[`), `to = "paragraph-previous"`, while `copy-mode.open && pane.focused`; ⇧] (`shift+]`), `to = "paragraph-next"`, while `copy-mode.open && pane.focused` |
 | [`copy-mode.select`](plugins/copy-mode.md) | Select in Copy Mode | `kind`, text | `v`, `kind = "cells"`, while `copy-mode.open && pane.focused`; `V` (`shift+v`), `kind = "lines"`, while `copy-mode.open && pane.focused`; ⌃V (`ctrl+v`), `kind = "block"`, while `copy-mode.open && pane.focused` |
 | [`copy-mode.toggle`](plugins/copy-mode.md) | Copy Mode |  | ⇧⌘C (`cmd+shift+c`) |
-| `pane.annotate` | Annotate… |  | · not released yet |
+| `pane.annotate` | Annotate… |  |  |
 | [`pane.clear`](plugins/core-actions.md) | Clear |  | ⌘K (`cmd+k`) |
-| `pane.edit-annotation` | Edit Annotation… | `column`, whole number; `row`, whole number | · not released yet |
+| `pane.edit-annotation` | Edit Annotation… | `column`, whole number; `row`, whole number |  |
 | `pane.look-up` | Look Up |  |  |
-| `pane.remove-annotation` | Remove Annotation | `column`, whole number; `row`, whole number | · not released yet |
+| `pane.remove-annotation` | Remove Annotation | `column`, whole number; `row`, whole number |  |
 | `pane.search-web` | Search the Web |  |  |
 | [`pane.select-all`](plugins/core-actions.md) | Select All |  | ⌘A (`cmd+a`) |
 | [`pane.select-output`](plugins/core-actions.md) | Select Command Output | `column`, whole number, `-1` by default; `row`, whole number, `-1` by default | ⇧⌘A (`cmd+shift+a`) |

@@ -556,7 +556,7 @@ The shape of the cursor.
 
 Programs can choose among the first three alone, as DECSCUSR has no hollow block.
 
-While the program in the pane hides what you type, such as at a password's prompt of `sudo`, the cursor shows a lock in its cell in place of its shape, in its color, blinking as it does, until what you type shows again · not released yet.
+While the program in the pane hides what you type, such as at a password's prompt of `sudo`, the cursor shows a lock in its cell in place of its shape, in its color, blinking as it does, until what you type shows again · Since 1.8.
 
 ### `blink`
 
@@ -917,7 +917,7 @@ Whether a trackpad, a mouse's wheel and the scroll bar scroll the panes by pixel
 
 ### `animations`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.8</sub>
 
 Whether Lokyr animates what it shows: the split panes that slide into place, the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, the picture of a tab dragged out of its bar, which grows from the tab, and a scroll bar's fade.
 
@@ -1139,7 +1139,7 @@ Whether your shell loads Lokyr's integration, which reports where each prompt st
 
 ### `ssh-integration`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.8</sub>
 
 Whether `ssh` in your shell picks the `TERM` of each session while [`term`](#term) is `"xterm-lokyr"`.
 
@@ -1158,7 +1158,7 @@ Whether `ssh` in your shell picks the `TERM` of each session while [`term`](#ter
 
 ### `ssh-hosts-ignored`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.8</sub>
 
 The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) is `"xterm-lokyr"`, whatever they hold.
 
@@ -1253,7 +1253,7 @@ Which Option keys act as Meta: they send an escape before the key, rather than t
 
 ### `press-and-hold`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.8</sub>
 
 Whether a held letter offers its accents, as macOS does, rather than repeating.
 
@@ -1810,7 +1810,7 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
   - an array of such tables, for the keys in several contexts;
   - `false`, which takes away the defaults of the keys.
 - **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `selection` and `alternate-screen`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
-  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · not released yet.
+  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8.
   - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection` and `alternate-screen` have no names but these.
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
@@ -1859,7 +1859,7 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `` cmd+shift+` `` | `window.previous` | Brings forward the previous window, the last before the first |
 | `ctrl+cmd+s` | `command-palette.sessions` | Opens the sessions' switcher in the palette: the sessions open, the one that shows marked Current, then the folders of [`[sessions] folders`](#sessions) and those where your shells worked last; Return switches to the session, or opens one in the folder, named after it, or switches to the one opened there already; Window › Sessions › Switch Session… runs it too · Since 1.5 |
 | `ctrl+cmd+l` | `window.switch-to-last-session` | Switches to the session that you used before the one that shows: its windows show where they were, the one that you used last in front, and the others hide, their programs running; Window › Sessions › Switch to Last Session runs it too · Since 1.5 |
-| `cmd+shift+k` | `command-palette.hosts` | Opens the hosts' picker in the palette: your tailnet's hosts while Tailscale runs, those online first, then the hosts that your ssh config names; Return connects to the one chosen in a new tab, Option-Return in a split and Shift-Return in a new window, by `ssh` at the new shell's first prompt; Shell › Connect to Host… runs it too · not released yet |
+| `cmd+shift+k` | `command-palette.hosts` | Opens the hosts' picker in the palette: your tailnet's hosts while Tailscale runs, those online first, then the hosts that your ssh config names; Return connects to the one chosen in a new tab, Option-Return in a split and Shift-Return in a new window, by `ssh` at the new shell's first prompt; Shell › Connect to Host… runs it too · Since 1.8 |
 | `alt+cmd+i` | `window.broadcast-to-tab` | Sends what you type into the pane with the keyboard to every pane of its tab too, each as its own program takes it, a ring round each; again, to that pane alone · Since 1.5 |
 | `shift+alt+cmd+i` | `window.broadcast-to-window` | Sends what you type into the pane with the keyboard to every pane of the window too, of all its tabs; again, to that pane alone · Since 1.5 |
 | `shift+alt+cmd+f` | `pane.new-floating` | Floats a new pane over the tab's panes, its shell in the folder of the pane with the keyboard · Since 1.5 |

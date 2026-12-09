@@ -6,7 +6,7 @@ This guide makes a plugin from nothing, runs it in Lokyr as you edit it, gives i
 
 ## What you need
 
-- **Lokyr 1.7 or later**, of the plugin API 0.1.9, which `lokyr --api-version` tells.
+- **Lokyr 1.8 or later**, of the plugin API 0.1.10, which `lokyr --api-version` tells.
 - **Sleip on your `PATH`**: Lokyr › Install Command Line Tools… links `lokyr` and `sleip` into `/usr/local/bin`.
 - **An editor.** In VS Code, the [Luau Language Server](https://marketplace.visualstudio.com/items?itemName=JohnnyMorganz.luau-lsp) extension completes and checks the API's types, of the settings that `sleip new` writes.
 - **For publishing**: a GitHub account, a public repository of the plugin, and, best, [GitHub's CLI](https://cli.github.com), `gh`, signed in.
@@ -41,7 +41,7 @@ The manifest:
 name = "acme/hello"
 version = "0.1.0"
 kind = "luau"
-api = "^0.1.9"
+api = "^0.1.10"
 license = "MIT"
 description = "A plugin of Lokyr, made by `sleip new`."
 
@@ -255,15 +255,15 @@ A new version is a new `version` in the manifest, a new tag, and `sleip publish`
 | Drawing over a pane | `decorate`, `undecorate`, `mark_gutter`, `unmark_gutter`, `set_block_looks`, `select_block`, `selected_block` · Since 1.4 |
 | Windows, tabs and panes | `windows`, `tabs`, `agents`, `layout`, `pane_grid`, `pane_title`, `open_window`, `close_window`, `new_tab`, `close_tab`, `split`, `close_pane`, `activate_tab`, `focus_pane`, `move_tab`, `swap_panes`, `zoom`, `resize_pane`, `set_ratio`, `equalize`, `set_tab_title`, `set_tab_color`, and the rest of their family |
 | Views and panels | `open_panel`, `close_panel`, `request_render`, `set_text`, `select`, `reveal`, `focus_node`, `set_status_bar_side` · Since 1.4 |
-| Questions, opening and texts | `notify`, `ask_text`, `save_file`, `temp_file` · Since 1.4, `open`, `open_at`, `opens`, `opens_remote` · not released yet, `open_remote_at` · not released yet, `message`, `keys_of`, `notice_shows` |
+| Questions, opening and texts | `notify`, `ask_text`, `save_file`, `temp_file` · Since 1.4, `open`, `open_at`, `opens`, `opens_remote` · Since 1.8, `open_remote_at` · Since 1.8, `message`, `keys_of`, `notice_shows` |
 | The clipboard | `clipboard_text`, `set_clipboard_text`, `set_clipboard_image` |
 | Images | `render_image`, `drop_image` |
 | Settings and state | `config`, `state`, `set_state`, `keeps_state` |
 | Time and the modifiers | `start_timer`, `cancel_timer`, `day`, `watch_double_tap` · Since 1.3, and `now` · Since 1.4 |
-| The Mac | `keep_awake`, `tailnet_hosts` · not released yet, `ssh_hosts` · not released yet |
+| The Mac | `keep_awake`, `tailnet_hosts` · Since 1.8, `ssh_hosts` · Since 1.8 |
 | Themes and the font | `themes`, `preview_theme`, `set_theme`, `fonts`, `preview_font`, `set_font`, `font_size`, `set_font_size` |
 
-**Notices.** `cx.notify(text, level?, title?)` tells something in Lokyr's notice card, at the panes' top right, as Lokyr tells a config that does not read: of the icon and the color of its level, `"info"` by default, `"success"`, `"warning"` or `"error"`, and headed by the plugin's name, with the notice's title on the line under it where you give one, so that the card always names the plugin: its whole name, `owner/name`, so that no plugin's card reads as one of Lokyr's own, which their namespace names · Since 1.7.1. The name comes first and shows whole, in lines where it is long, and a long title ends cut on its own line; a title of blanks alone counts as none · not released yet. It goes by itself after 4 seconds, 8 of a warning or an error, unless the pointer rests on it; a plugin's new notice takes the place of its last, one a second at most, and shows under Lokyr's own notices, as a config that does not read, until they are closed. `host.notices()` reads them in a test.
+**Notices.** `cx.notify(text, level?, title?)` tells something in Lokyr's notice card, at the panes' top right, as Lokyr tells a config that does not read: of the icon and the color of its level, `"info"` by default, `"success"`, `"warning"` or `"error"`, and headed by the plugin's name, with the notice's title on the line under it where you give one, so that the card always names the plugin: its whole name, `owner/name`, so that no plugin's card reads as one of Lokyr's own, which their namespace names · Since 1.7.1. The name comes first and shows whole, in lines where it is long, and a long title ends cut on its own line; a title of blanks alone counts as none · Since 1.8. It goes by itself after 4 seconds, 8 of a warning or an error, unless the pointer rests on it; a plugin's new notice takes the place of its last, one a second at most, and shows under Lokyr's own notices, as a config that does not read, until they are closed. `host.notices()` reads them in a test.
 
 ```luau
 cx.notify(cx.message("snap-copied") or "Snap copied to clipboard", "success")
@@ -281,7 +281,7 @@ cx.notify(cx.message("snap-copied") or "Snap copied to clipboard", "success")
 
 **The sandbox.** Luau's `string`, `table`, `math`, `bit32`, `utf8` and `buffer`, and `require` of the plugin's own modules, as `require("./look")` of `src/look.luau`: no files, no network, no processes.
 
-**Versions.** The plugin API is `0.1.9`, of Lokyr 1.7: a patch adds calls and events, and the API is experimental until its own 1.0, which keeps the calls' names. The manifest's `api` is the least that the plugin needs: `^0.1.2` takes every Lokyr of the API 0.1.2 or a later 0.1, and `sleip new` writes the API of its Lokyr, `^0.1.9`.
+**Versions.** The plugin API is `0.1.10`, of Lokyr 1.8: a patch adds calls and events, and the API is experimental until its own 1.0, which keeps the calls' names. The manifest's `api` is the least that the plugin needs: `^0.1.2` takes every Lokyr of the API 0.1.2 or a later 0.1, and `sleip new` writes the API of its Lokyr, `^0.1.10`.
 
 ## When something goes wrong
 

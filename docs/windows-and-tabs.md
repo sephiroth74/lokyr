@@ -20,7 +20,7 @@ Press ⌘T: the tab bar shows two tabs, the new one in front. Press ⌘1 to show
 - **Your windows**, opened again as Lokyr starts, with their tabs and splits, when you turn it on.
 - **Sessions**, groups of windows that you switch between, the others hidden with their programs running. · Since 1.5
 - **Input broadcast** to every pane of a tab or a window, such as the same command on several servers. · Since 1.5
-- **Read-only panes**, which take none of your input, such as a log that you follow. · not released yet
+- **Read-only panes**, which take none of your input, such as a log that you follow. · Since 1.8
 - **[Panes as cards](plugins/splits.md#the-panes)**: each pane of a split tab a card of rounded corners, with its program's icon, its title and its folder at the top, and the buttons of the pane with the keyboard. · Since 1.7
 - **[Floating panes](floating-panes.md)** over a tab's splits, such as a scratch shell you show and hide with a key. · Since 1.5
 - **[Popups](floating-panes.md#run-a-command-in-a-popup)**: a key of your own runs a command, such as `lazygit` or `fzf`, in a floating pane that closes as the command ends. · Since 1.5
@@ -98,7 +98,7 @@ Each pane starts a new shell, in the folder where its shell was. The programs th
 restore-scrollback = true    # the panes show again what they showed
 ```
 
-The text's [annotations](mouse-and-selection.md#annotate-text) come back with it, with their notes. · not released yet
+The text's [annotations](mouse-and-selection.md#annotate-text) come back with it, with their notes. · Since 1.8
 
 What a program showed on its own screen, such as vim or less, isn't kept: the pane shows what the shell had printed before it. Images aren't kept either.
 
@@ -131,11 +131,11 @@ While a window has a single tab, the bar hides, and the titlebar shows the tab's
 
 Drag a tab along the bar to put it elsewhere in the bar: the other tabs slide out of its way. Drag it out of the bar, and a picture of the tab and its panes follows the pointer.
 
-A tab leaves its bar when the pointer is 24 points past the bar, or 24 points past the window's edge. Its picture comes out of the tab: it fades in and grows to its size, with a small bounce. Bring the pointer back, and the picture shrinks and fades into the tab, which is in its bar again. With [`[window] animations`](CONFIGURATION.md#animations) set to `false`, or with Reduce motion in macOS's Accessibility settings, the picture shows and goes at once. · not released yet
+A tab leaves its bar when the pointer is 24 points past the bar, or 24 points past the window's edge. Its picture comes out of the tab: it fades in and grows to its size, with a small bounce. Bring the pointer back, and the picture shrinks and fades into the tab, which is in its bar again. With [`[window] animations`](CONFIGURATION.md#animations) set to `false`, or with Reduce motion in macOS's Accessibility settings, the picture shows and goes at once. · Since 1.8
 
 Where you let go decides what happens:
 
-- **On a window's bar**, its own or another window's, the tab goes there, at the place under the pointer. Over another window's bar, the picture shrinks into the tab alone, over the place that the bar opens for it. · not released yet
+- **On a window's bar**, its own or another window's, the tab goes there, at the place under the pointer. Over another window's bar, the picture shrinks into the tab alone, over the place that the bar opens for it. · Since 1.8
 - **On a pane**, the tab splits that pane: the half nearest the pointer lights up, and the tab's panes take it. A tab with splits goes in whole.
 - **Outside every window**, the tab opens in a window of its own. Shell › Move Tab to New Window does the same from the menu.
 
@@ -145,7 +145,7 @@ Press Escape during a drag to put the tab back where it was: its picture slides 
 
 ## Name and color tabs
 
-A tab shows the title that its program sets, such as vim or your prompt, or else its folder and the program that runs in it, such as `src — vim`. A title set by a program other than the shell goes when the shell is back in front, such as when `ssh` ends. A pane whose `ssh` session runs on a host that holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows) shows the host's name and its folder there, such as `build: src`. · not released yet
+A tab shows the title that its program sets, such as vim or your prompt, or else its folder and the program that runs in it, such as `src — vim`. A title set by a program other than the shell goes when the shell is back in front, such as when `ssh` ends. A pane whose `ssh` session runs on a host that holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows) shows the host's name and its folder there, such as `build: src`. · Since 1.8
 
 - **Rename a tab**: double-click it, or choose Shell › Rename Tab…, and type its title. An empty title gives the tab its own back.
 - **Color a tab**: right-click it and choose a color under Color, or No Color. A program can color its tab too, with [OSC 6;1](https://iterm2.com/documentation-escape-codes.html); the color you choose goes before the program's.
@@ -229,7 +229,7 @@ Press ⌘D, or choose Shell › Split › Split Right, to split the pane in two:
 
 [`[plugins.splits] look = "plain"`](CONFIGURATION.md#look) shows the panes edge to edge, as before, and [`icons`](CONFIGURATION.md#icons) gives programs icons of your own. [The `splits` plugin](plugins/splits.md) covers both. · Since 1.7
 
-The panes slide into place, in a fifth of a second. When you split a pane, its edge slides to make room and the new pane fades in beside it. When you close a pane, the panes beside it slide over its room as it fades out. When you zoom a pane, with ⇧⌘Return, its edges slide out to the tab's whole room, and back when you zoom out. You can type into a new pane at once. [`animations = false`](CONFIGURATION.md#animations) under `[window]`, or Reduce motion in macOS's Accessibility settings, shows the panes in their places at once. · not released yet
+The panes slide into place, in a fifth of a second. When you split a pane, its edge slides to make room and the new pane fades in beside it. When you close a pane, the panes beside it slide over its room as it fades out. When you zoom a pane, with ⇧⌘Return, its edges slide out to the tab's whole room, and back when you zoom out. You can type into a new pane at once. [`animations = false`](CONFIGURATION.md#animations) under `[window]`, or Reduce motion in macOS's Accessibility settings, shows the panes in their places at once. · Since 1.8
 
 **Try it**: press ⌘D and run `top` in the new pane: its card's header shows a monitor's pulse and the program's title. Click the other card's header to give it the keyboard.
 
@@ -260,7 +260,7 @@ The ring's color is the theme's [`broadcast.ring`](themes/authoring.md), red by 
 
 ## Make a pane read-only
 
-Right-click a pane and choose Read-Only, or choose Shell › Pane › Read-Only, and its program takes none of your input, such as a log that you follow, or a server's console that a stray key would stop. A card's More menu has it too. · not released yet
+Right-click a pane and choose Read-Only, or choose Shell › Pane › Read-Only, and its program takes none of your input, such as a log that you follow, or a server's console that a stray key would stop. A card's More menu has it too. · Since 1.8
 
 - **What it refuses**: your keys, the text of an input method, what you paste or drop, a broadcast, the clicks and scrolls that its program would take, and the text, keys and clicks that plugins, Shortcuts and AppleScript send it, which tell them that the pane is read-only, though a key that runs a command there, such as ⌘C, still runs it. A [trigger](triggers.md)'s command that writes to it doesn't run, and Blocks' Run Command Again and Taildrop's Receive Here tell you why they don't type there. It keeps its output too: Clear, ⌘K, is dimmed, and a plugin can't clear it. A key, a paste or ⌘K rings the bell instead, once a second at most; a modifier pressed alone, such as ⌘ on its way to ⌘T, doesn't.
 - **What still works**: its program's output, and selecting, copying and finding its text. A click selects, even where its program takes the mouse, and a program that asks when the pane has the keyboard isn't told.

@@ -31,7 +31,7 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 - **Shell › New Floating Pane**, ⇧⌥⌘F, opens a floating pane over the tab. Its shell starts in the folder of the pane you were in, as [`new-directory`](CONFIGURATION.md#new-directory) says by default. Each new one opens a little down and to the right of the one before.
 - **Shell › Show or Hide Floating Panes**, ⌥⌘F, hides the tab's floating panes together, their programs running, and shows them again. On a tab with none, it opens one.
 - **Click a pane** to give it the keyboard, whether it floats or not. The floating pane that you click comes in front of the others.
-- **They fade in and out**: a floating pane or a popup fades and grows into its place when it opens or shows, and fades and shrinks out of it when it closes or hides, in a fifth of a second. It takes your keys at once, so you can type before it's in its place. A pane that you float out of the splits, or move into them, goes from one place to the other, and the split panes beside it slide to take its room or to make it. [`animations = false`](CONFIGURATION.md#animations) under `[window]`, or Reduce motion in macOS's Accessibility settings, shows and hides them at once · not released yet.
+- **They fade in and out**: a floating pane or a popup fades and grows into its place when it opens or shows, and fades and shrinks out of it when it closes or hides, in a fifth of a second. It takes your keys at once, so you can type before it's in its place. A pane that you float out of the splits, or move into them, goes from one place to the other, and the split panes beside it slide to take its room or to make it. [`animations = false`](CONFIGURATION.md#animations) under `[window]`, or Reduce motion in macOS's Accessibility settings, shows and hides them at once · Since 1.8.
 - **The window's title and the tab's** stay those of the split pane under the floating panes, its title, folder, program and size, while a floating pane or a popup has the keyboard. A floating pane's own title shows in its header alone, such as a clock's that changes every second. · Since 1.7.1
 
 ## Move, resize and close a floating pane
@@ -39,13 +39,13 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 - **What it shows**: a card of rounded corners, as the splits' panes are, with its program's icon, its title in bold and its folder at the top, such as `~/…/lokyr`, and the × at the right. A popup shows its command's program, such as `lazygit`. `[plugins.splits] look = "plain"` gives floating panes the box of before, with a plain title. · Since 1.7
 - **Move it**: drag its title bar. It stays within the tab.
 - **Resize it**: drag its edges or its corners. The pointer shows the way it resizes.
-- **Close it**: click the × at the right of its title, press ⌘W, choose Shell › Pane › Close Pane, or exit its shell. Lokyr asks first while a program other than a shell runs there. The × lights up under the pointer, and closes the pane when you release the click over it: move the pointer off it before you release, and the pane stays · not released yet.
+- **Close it**: click the × at the right of its title, press ⌘W, choose Shell › Pane › Close Pane, or exit its shell. Lokyr asks first while a program other than a shell runs there. The × lights up under the pointer, and closes the pane when you release the click over it: move the pointer off it before you release, and the pane stays · Since 1.8.
 - **⌘W closes a pane, not the tab**, while the tab has floating panes, hidden ones too. When the pane you close is the tab's last split pane, the floating pane in front takes its place.
 
 ## Move a pane between the splits and the floating panes
 
-- **Float a pane of the splits**: right-click it and choose Float Pane. Its room goes to the pane beside it, and it goes from its place and size there to its box · not released yet. A tab of one pane has nothing to float.
-- **Put a floating pane back into the splits**: right-click it and choose Move Pane into Splits. It goes to the right of the split pane that you used last, half and half: it moves from its box to its room there, which stays empty until it arrives · not released yet.
+- **Float a pane of the splits**: right-click it and choose Float Pane. Its room goes to the pane beside it, and it goes from its place and size there to its box · Since 1.8. A tab of one pane has nothing to float.
+- **Put a floating pane back into the splits**: right-click it and choose Move Pane into Splits. It goes to the right of the split pane that you used last, half and half: it moves from its box to its room there, which stays empty until it arrives · Since 1.8.
 
 ## Run a command in a popup
 
@@ -87,7 +87,7 @@ restore-scrollback = true      # with what they showed when you quit
 - [`[app] restore-windows`](CONFIGURATION.md#restore-windows): whether your windows, and the floating panes of their tabs, open again as Lokyr starts.
 - [`[app] restore-scrollback`](CONFIGURATION.md#restore-scrollback): whether the panes that open again show what they showed when you quit.
 - [`[window] close-on-exit`](CONFIGURATION.md#close-on-exit): what a pane does when its program ends, which popups don't follow.
-- [`[window] animations`](CONFIGURATION.md#animations): whether floating panes and popups fade in and out, or show and hide at once · not released yet.
+- [`[window] animations`](CONFIGURATION.md#animations): whether floating panes and popups fade in and out, or show and hide at once · Since 1.8.
 
 ## Commands and keys
 
@@ -107,8 +107,8 @@ Float Pane and Move Pane into Splits are in a pane's context menu alone. [The co
 - **Its frame is a share of the tab's room**, so it keeps its place and size, in proportion, as the window resizes. It is at least a twentieth of the room each way.
 - **Hidden floating panes keep running**, and their scrollback stays in memory; Lokyr draws nothing for them.
 - **A popup's status**: a command interrupted by Control-C exits with 130 in most shells, which closes the popup as 0 does.
-- **A pane that closes shows its last screen while it fades out**, with the images that its program drew: its program has ended already, and the pane under it has the keyboard. Lokyr draws a frame at each refresh of the display while a pane fades, for a fifth of a second, and none after · not released yet.
-- **Nothing fades across tabs**: when you switch to a tab, its floating panes are there at once, as they are when a window opens or shows again · not released yet.
+- **A pane that closes shows its last screen while it fades out**, with the images that its program drew: its program has ended already, and the pane under it has the keyboard. Lokyr draws a frame at each refresh of the display while a pane fades, for a fifth of a second, and none after · Since 1.8.
+- **Nothing fades across tabs**: when you switch to a tab, its floating panes are there at once, as they are when a window opens or shows again · Since 1.8.
 - **When Lokyr opens your windows again** as it starts, each floating pane comes back in its tab, at its place, shown or hidden as you left it. Popups don't come back, so that a command doesn't run again on its own.
 
 ## Limits
@@ -116,8 +116,8 @@ Float Pane and Move Pane into Splits are in a pane's context menu alone. [The co
 - **Your programs end when you quit Lokyr**: a floating pane comes back with a new shell.
 - **A saved [layout](layouts.md) leaves out a session's floating panes**: it opens with the splits alone.
 - **Floating panes don't snap** to the tab's edges or to each other.
-- **What shows over a pane waits for it**: a find bar, a command's header or a plugin's label over a floating pane shows once the pane is in its place, and goes at once when the pane closes or hides · not released yet.
-- **A pane's text keeps its size on its way between the splits and a box**: the box grows or shrinks around it, its header and its close button with it, and the text shows from the box's top left corner, cut where the box ends, until the pane is in its place · not released yet.
+- **What shows over a pane waits for it**: a find bar, a command's header or a plugin's label over a floating pane shows once the pane is in its place, and goes at once when the pane closes or hides · Since 1.8.
+- **A pane's text keeps its size on its way between the splits and a box**: the box grows or shrinks around it, its header and its close button with it, and the text shows from the box's top left corner, cut where the box ends, until the pane is in its place · Since 1.8.
 
 ## See also
 
