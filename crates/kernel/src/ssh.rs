@@ -51,7 +51,7 @@ pub const HOSTS_FILE: &str = "ssh-hosts";
 /// The number of what an install puts on a host, which a host's line
 /// keeps: raised as the entry or the shells' integration changes, so that
 /// a host of a lower number is one to update.
-pub const INTEGRATION: u32 = 4;
+pub const INTEGRATION: u32 = 5;
 
 /// The number of an install of the entry alone, which a host whose shells'
 /// integration did not go in whole is kept at, so that the next install

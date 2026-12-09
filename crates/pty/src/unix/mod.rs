@@ -49,6 +49,9 @@ pub struct Pty {
     /// elsewhere, the shell is the first process.
     login: bool,
     tty: PathBuf,
+    /// The token of the user's shell, which the shells' integration tells
+    /// in its marks, as [`Pty::shell_token`] gives it.
+    shell_token: Option<String>,
     /// The program that a look at the terminal's processes found last in
     /// a login shell's group, which the next looks take again while it is
     /// still in that group: for as long as it is a program, or for
@@ -100,6 +103,14 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         .and_then(|(shell, dir)| integration(shell, dir, &env))
         .unwrap_or_default();
     env.extend(injection.env);
+    // The shell's token, of the integration that it loads, by Lokyr or by
+    // the user's own files.
+    let shell_token = shell
+        .filter(|_| options.shell_integration.is_some())
+        .and_then(|_| shell_token());
+    if let Some(token) = &shell_token {
+        env.insert(SHELL_TOKEN.into(), token.into());
+    }
     let (program, args, arg0) = command_line(&options.program, &account, &injection.args);
     let spawn_error = |source| Error::Spawn {
         program: program.display().to_string(),
@@ -176,6 +187,7 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
                 Program::LoginShell | Program::LoginCommand { .. } | Program::LoginProgram { .. }
             ),
         tty,
+        shell_token,
         found: Mutex::new(None),
     })
 }
@@ -201,6 +213,17 @@ impl Pty {
             tty: self.tty.clone(),
             shell: None,
         })
+    }
+
+    /// The token of the user's shell, of 32 hexadecimal digits, random, of
+    /// its environment's `LOKYR_SHELL_TOKEN`, which the shells' integration
+    /// reads, takes out of the environment before any command runs, and
+    /// tells in its marks of OSC 133, so that the terminal tells its own
+    /// shell's marks from those of the programs that it runs and of other
+    /// machines' shells. `None` of a program other than a shell, or where
+    /// the shells' integration is off.
+    pub fn shell_token(&self) -> Option<&str> {
+        self.shell_token.as_deref()
     }
 
     /// A writer of what is typed for the program.
@@ -1840,7 +1863,20 @@ fn quoted(text: &OsStr) -> Vec<u8> {
 /// The variables that describe the terminal that started this one, which
 /// the program must not see: `TERMINFO` would send it to another
 /// terminal's description, `COLUMNS` and `LINES` to another size.
-const LEFT_OUT: [&str; 3] = ["TERMINFO", "COLUMNS", "LINES"];
+const LEFT_OUT: [&str; 4] = ["TERMINFO", "COLUMNS", "LINES", SHELL_TOKEN];
+
+/// The variable of the shell's token, as [`Pty::shell_token`] tells.
+const SHELL_TOKEN: &str = "LOKYR_SHELL_TOKEN";
+
+/// A new token for a shell, of 16 random bytes of the system's, in
+/// hexadecimal; `None` where the system gives none.
+fn shell_token() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    // SAFETY: the buffer is as long as the length given, which is within
+    // `getentropy`'s 256 bytes.
+    let status = unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) };
+    (status == 0).then(|| bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
 
 /// The `PATH` that a program takes where the environment has none, as
 /// `launchd` gives an app, before the app's command: the system's.

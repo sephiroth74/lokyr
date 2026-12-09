@@ -44,7 +44,7 @@ fn found(paths: &[&str]) -> Option<PathBuf> {
 /// answer to its query of the primary device attributes, which fish waits
 /// for before its prompt, is written back.
 struct Shell {
-    _pty: Pty,
+    pty: Pty,
     writer: PtyWriter,
     chunks: mpsc::Receiver<Vec<u8>>,
     text: String,
@@ -117,12 +117,17 @@ impl Shell {
         });
         let writer = pty.writer().unwrap();
         Self {
-            _pty: pty,
+            pty,
             writer,
             chunks,
             text: String::new(),
             from: 0,
         }
+    }
+
+    /// The option of the shell's token, as its integration's marks tell it.
+    fn told(&self) -> String {
+        format!(";lokyr_token={}", self.pty.shell_token().unwrap())
     }
 
     /// Everything read since the last line typed, until `needle` came.
@@ -240,7 +245,10 @@ fn zsh_tells_each_command_s_line_with_its_output_s_mark() {
     shell.until("line> ");
     shell.run("echo é  x%y");
     // Its bytes but letters, digits and `/._~-` escaped, of UTF-8.
-    shell.until("\x1b]133;C;cmdline_url=echo%20%C3%A9%20%20x%25y\x07");
+    let told = shell.told();
+    shell.until(&format!(
+        "\x1b]133;C;cmdline_url=echo%20%C3%A9%20%20x%25y{told}\x07"
+    ));
     shell.until("\x1b]133;D;0");
 }
 
@@ -280,9 +288,10 @@ fn zsh_tells_the_line_that_runs_where_a_history_hook_leaves_the_typed_one_empty(
     shell.run("for word in one two");
     shell.run("do echo $word; done");
     shell.until("first-left-empty");
-    shell.until(concat!(
-        "\x1b]133;C;cmdline_url=",
-        "for%20word%20in%20one%20two%0Ado%0A%09echo%20%24word%0Adone\x07",
+    let told = shell.told();
+    shell.until(&format!(
+        "\x1b]133;C;cmdline_url={}{told}\x07",
+        "for%20word%20in%20one%20two%0Ado%0A%09echo%20%24word%0Adone",
     ));
     shell.until("\x1b]133;D;0");
 }
@@ -486,6 +495,81 @@ fn fish_takes_the_folder_out_of_its_data_dirs_and_marks_its_prompts() {
     // One mark of each, not fish's and the integration's both.
     let prompt = text.split("\x1b]133;D;1").nth(1).unwrap_or_default();
     assert_eq!(prompt.matches("\x1b]133;A").count(), 1, "{prompt:?}");
+}
+
+#[test]
+fn each_shell_tells_its_token_in_its_marks_and_none_of_its_commands_has_it() {
+    let shells = [
+        found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]),
+        modern_bash(),
+        found(&[
+            "/opt/homebrew/bin/fish",
+            "/usr/local/bin/fish",
+            "/usr/bin/fish",
+        ]),
+    ];
+    for shell in shells.into_iter().flatten() {
+        let name = shell.file_name().unwrap().to_string_lossy().into_owned();
+        let home = home(
+            &format!("token-{name}"),
+            &[
+                (".zshrc", "PS1='shell> '\n"),
+                (".bashrc", "PS1='shell> '\n"),
+                (
+                    ".config/fish/config.fish",
+                    "function fish_prompt; echo -n 'shell> '; end\n",
+                ),
+            ],
+        );
+        let mut shell = Shell::start(&shell, &home);
+        let told = shell.told();
+        let prompt = shell.until("shell> ").to_owned();
+        shell.run("printenv LOKYR_SHELL_TOKEN || echo token-gone");
+        shell.until("token-gone");
+        let text = shell.until("shell> ").to_owned();
+        if name == "fish" && text.contains("\x1b]133;A;click_events") {
+            // fish 4 and later, which mark their prompts themselves: the
+            // note before each.
+            for text in [&prompt, &text] {
+                let note = format!("\x1b]133;T{told}\x07");
+                let at = text.find(&note).unwrap_or_else(|| panic!("{text:?}"));
+                assert!(text[at..].contains("\x1b]133;A"), "{text:?}");
+            }
+        } else {
+            for mark in ["A;cl=line", "B", "C", "D;0"] {
+                let mark = format!("\x1b]133;{mark}");
+                let at = text
+                    .find(&mark)
+                    .unwrap_or_else(|| panic!("{name}: {mark:?} in {text:?}"));
+                assert!(
+                    text[at..].split('\x07').next().unwrap().ends_with(&told),
+                    "{name}: {text:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_shell_s_token_is_its_own_where_it_loads_the_integration_alone() {
+    let shell = |args: &[&str], integrated: bool| {
+        let mut options = Options::new(
+            Program::command("/bin/sh", args.iter().copied()),
+            "xterm-256color",
+        );
+        options.shell_integration = integrated.then(scripts);
+        spawn(&options).unwrap().shell_token().map(str::to_owned)
+    };
+    let token = shell(&[], true).unwrap();
+    assert_eq!(token.len(), 32);
+    assert!(
+        token.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{token}"
+    );
+    assert_ne!(shell(&[], true), Some(token));
+    // A shell's command, or a shell where the integration is off.
+    assert_eq!(shell(&["-c", "sleep 5"], true), None);
+    assert_eq!(shell(&[], false), None);
 }
 
 #[test]

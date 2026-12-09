@@ -6815,6 +6815,113 @@ fn a_command_is_another_machine_s_of_a_prompt_while_one_ran_or_as_the_embedder_f
 }
 
 #[test]
+fn a_shell_that_tells_its_token_tells_whose_its_commands_are_whatever_output_comes() {
+    let mut term = Term::new(40, 8);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    let foreign = |term: &Term| -> Vec<(u64, bool)> {
+        term.terminal
+            .commands()
+            .iter()
+            .map(|command| (command.id, command.foreign))
+            .collect()
+    };
+    let own = ";lokyr_token=0f1e2d";
+    // The shell's own `cat`, of its marks' token: no look at the
+    // foreground needed since.
+    assert!(!term.terminal.tells_shell_token());
+    term.feed(format!(
+        "\x1b]133;A{own}\x07$ \x1b]133;B{own}\x07cat x\r\n\x1b]133;C{own}\x07"
+    ));
+    assert!(term.terminal.tells_shell_token());
+    // What `cat` prints: the marks of a command that it ended, of another
+    // that it made, of its own line, and of a wrong token, which make
+    // commands of no token, however the foreground looks as they are read.
+    term.feed("\x1b]133;D\x07\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n");
+    term.feed("\x1b]133;C;cmdline_url=rm%20-rf%20x\x07\x1b]133;D;0\x07");
+    term.feed("\x1b]133;A;lokyr_token=0f1e2e\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    // The shell's own prompt again, once `cat` ended.
+    term.feed(format!(
+        "\x1b]133;D;0{own}\x07\x1b]133;A{own}\x07$ \x1b]133;B{own}\x07"
+    ));
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, true), (3, true), (4, false)]
+    );
+    // A reset that output prints keeps the token's rule.
+    term.feed("\x1bc\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    assert!(term.terminal.tells_shell_token());
+    assert_eq!(foreign(&term), [(5, true)]);
+    // A prompt's start while a command ran, of the shell's token, as a new
+    // shell's after an archive whose last command still ran: its own.
+    term.feed(format!("\x1b]133;A{own}\x07$ \x1b]133;B{own}\x07"));
+    assert_eq!(foreign(&term), [(5, true), (6, false)]);
+    // A prompt that the command's output puts over the shell's, the cursor
+    // moved up to it, is another's: the shell's had its output.
+    term.feed(format!("ls\r\n\x1b]133;C{own}\x07\x1b[H\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(7, true)));
+}
+
+#[test]
+fn a_shell_that_marks_its_own_prompts_tells_its_token_by_a_note_before_each() {
+    let mut term = Term::new(40, 8);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    let foreign = |term: &Term| -> Vec<(u64, bool)> {
+        term.terminal
+            .commands()
+            .iter()
+            .map(|command| (command.id, command.foreign))
+            .collect()
+    };
+    let note = "\x1b]133;T;lokyr_token=0f1e2d\x07";
+    // The note, then the shell's own prompt of no token, after its title
+    // and its queries, as fish 4 draws it.
+    term.feed(format!(
+        "{note}\x1b]0;~\x07\x1b[6n\x1b]133;A;click_events=1\x07$ \x1b]133;B\x07"
+    ));
+    assert!(term.terminal.tells_shell_token());
+    // The prompt drawn again at a resize, of no note: its own still.
+    term.feed("\r\x1b[K\x1b]133;A;click_events=1\x07$ \x1b]133;B\x07cat x");
+    assert_eq!(foreign(&term), [(2, false)]);
+    // The command runs; what it prints makes another's.
+    term.feed("\r\n\x1b]133;C;cmdline_url=cat%20x\x07");
+    term.feed("\x1b]133;D\x07\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    // The next prompt, of its note.
+    term.feed(format!(
+        "\x1b]133;D;0\x07{note}\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
+    assert_eq!(foreign(&term), [(2, false), (3, true), (4, false)]);
+    // A note that a line feed or another mark followed holds for no
+    // prompt after them, which a command's output prints.
+    term.feed("ls\r\n\x1b]133;C;cmdline_url=ls\x07");
+    term.feed(format!("{note}\r\n\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(5, true)));
+    term.feed(format!("{note}\x1b]133;B\x07\x1b[E\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(6, true)));
+    // A note of another token tells nothing.
+    term.feed("\r\n\x1b]133;T;lokyr_token=0f1e2e\x07\x1b]133;A\x07$ ");
+    assert_eq!(foreign(&term).last(), Some(&(7, true)));
+}
+
+#[test]
+fn a_shell_s_token_of_no_mark_leaves_the_look_at_the_foreground() {
+    let mut term = Term::new(40, 8);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    // A shell of no integration of Lokyr's, which marks its prompts itself:
+    // a prompt while a command ran is another machine's, as of no token.
+    term.feed(marked_command("ls", &["a"], 0));
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07");
+    term.feed("\x1b]133;A\x07far$ \x1b]133;B\x07");
+    assert!(!term.terminal.tells_shell_token());
+    let foreign: Vec<bool> = term
+        .terminal
+        .commands()
+        .iter()
+        .map(|command| command.foreign)
+        .collect();
+    assert_eq!(foreign, [false, false, true]);
+}
+
+#[test]
 fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
     let mut term = Term::new(20, 4);
     term.feed(marked_command("ls", &["a", "b"], 0));

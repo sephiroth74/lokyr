@@ -350,6 +350,8 @@ impl Session {
         if let Some((width, height)) = options.cell_size {
             terminal.set_cell_size(width, height);
         }
+        // The marks of the shell's integration tell its token.
+        terminal.set_shell_token(pty.shell_token());
         let shared = Arc::new(Shared {
             terminal: FairMutex::new(terminal),
             queue: Queue::default(),
@@ -858,9 +860,6 @@ fn push_keys(terminal: &Terminal, key: input::Key, times: usize, bytes: &mut Vec
     }
 }
 
-/// Brings the view of `terminal` back to the screen for `bytes`, input
-/// that the user sent, if it sends anything: a modifier alone sends
-/// nothing, and leaves the view.
 /// Encodes what `event` sends into `bytes`, as `terminal`'s modes and
 /// keyboard flags have it, with the keyboard's `options`; false of a key
 /// with Command held, of no keyboard flags, which reaches no program.
@@ -878,6 +877,9 @@ fn encode_key(
     true
 }
 
+/// Brings the view of `terminal` back to the screen for `bytes`, input
+/// that the user sent, if it sends anything: a modifier alone sends
+/// nothing, and leaves the view.
 fn typed(terminal: &mut Terminal, bytes: &[u8]) {
     if !bytes.is_empty() {
         terminal.scroll_viewport(Scroll::Bottom);
@@ -1014,8 +1016,11 @@ fn read_output(
         // in the foreground, as it draws them, and another machine's
         // otherwise, as of `ssh`, whose remote shell marks its commands:
         // a look at once, some microseconds, under the lock, so that no
-        // read finds them of this machine's meanwhile.
+        // read finds them of this machine's meanwhile. The output is read
+        // behind the program, which may have ended as its marks are read:
+        // a shell that tells its token tells whose they are itself.
         if let Some(first) = terminal.take_new_commands()
+            && !terminal.tells_shell_token()
             && !foreground.is_own_shell()
         {
             terminal.set_foreign_since(first);
