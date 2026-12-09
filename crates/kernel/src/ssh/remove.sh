@@ -174,12 +174,14 @@ LOKYR_SAID_END
 }
 
 # Whether the file $1 is one of Lokyr's own, which an install wrote: of a
-# first line that begins with the mark.
+# first line that begins with the mark, or of fish's file's first line of
+# an earlier install, which had no mark.
 lokyr_ours() {
     [ -f "$1" ] && [ -r "$1" ] || return 1
     IFS= read -r lokyr_read <"$1" || [ -n "$lokyr_read" ] || return 1
     case $lokyr_read in
         "$lokyr_mark"*) return 0 ;;
+        "$lokyr_fish_before") return 0 ;;
     esac
     return 1
 }
@@ -204,6 +206,7 @@ lokyr_remove() {
     umask 077
     lokyr_mark='# lokyr-shell-integration'
     lokyr_made="$lokyr_mark made this file"
+    lokyr_fish_before="# Lokyr's shell integration for fish on a host, which Lokyr's install put"
     lokyr_nl='
 '
     lokyr_cr=$(printf '\r')

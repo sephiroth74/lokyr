@@ -114,7 +114,12 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     # commands anew, as `PROMPT_COMMAND="history -a"` in a login file read
     # after `.bashrc` does, sets the first entry alone, the user's commands
     # that it held with the first of the prompt's, and the last stays, to
-    # put them back at the next prompt. bash-preexec keeps its own first
+    # put them back at the next prompt. Of no commands of the user's, the
+    # first entry is the prompt's first command alone, so that a file that
+    # appends its own to it, as `PROMPT_COMMAND="$PROMPT_COMMAND; cmd"`,
+    # `+="; cmd"` or `${PROMPT_COMMAND:+$PROMPT_COMMAND; }cmd` do, makes a
+    # command that runs, which the next prompt puts on a line of its own.
+    # bash-preexec keeps its own first
     # and last commands at the edges as each prompt comes: they stay
     # outside, its first, which keeps the status, before the prompt's first
     # command, and its last after the prompt's last.
@@ -124,7 +129,7 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
         builtin local head="" tail=""
         if [ "$_lokyr_arrays" = 1 ]; then
             builtin local -a all entries
-            builtin local entry
+            builtin local entry rest
             # An array's entries, of none where it is not set, as `set -u`
             # takes its count for an error.
             if [ -n "${PROMPT_COMMAND[*]+x}" ] && [[ "${PROMPT_COMMAND@a}" == *a* ]]; then
@@ -143,21 +148,34 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             else
                 head=""
             fi
+            # What follows the prompt's first command in the first entry,
+            # of no blanks before it: of a `;`, a command that a file
+            # appended to it.
+            rest="${all[0]#"$start"}"
+            rest="${rest#"${rest%%[![:space:]]*}"}"
             if ((${#all[@]} > 1)) && [[ ("${all[0]}" == "$start" || "${all[0]}" == "$start$nl"*) &&
-                "${all[${#all[@]}-1]}" == "$end" ]]; then
+                "$rest" != ";"* && "${all[${#all[@]}-1]}" == "$end" ]]; then
                 entries=("${all[0]#"$start"}" "${all[@]:1:${#all[@]}-2}")
                 [[ "${entries[*]}" == *_lokyr_prompt_[se]* ]] || builtin return 0
             fi
             entries=()
             for entry in "${all[@]}"; do
                 [[ "$entry" == "$start" || "$entry" == "$end" ]] && continue
+                # The prompt's first command that a file appended its own
+                # to, of a `;`: its own alone.
+                rest="${entry#"$start"}"
+                rest="${rest#"${rest%%[![:space:]]*}"}"
+                if [[ "$rest" != "$entry" && "$rest" == ";"* ]]; then
+                    entry="${rest#;}"
+                    entry="${entry#"${entry%%[![:space:]]*}"}"
+                fi
                 entry="${entry#"$start$nl"}"
                 entry="${entry//"$start"/_lokyr_inert}"
                 entries+=("${entry//"$end"/_lokyr_inert}")
             done
             ((${#entries[@]} > 0)) || entries=("")
-            PROMPT_COMMAND=("${head:+$head$nl}$start$nl${entries[0]}" "${entries[@]:1}" "$end"
-                ${tail:+"$tail"})
+            PROMPT_COMMAND=("${head:+$head$nl}$start${entries[0]:+$nl${entries[0]}}" "${entries[@]:1}"
+                "$end" ${tail:+"$tail"})
         else
             builtin local text="${PROMPT_COMMAND-}" inner
             if [[ "$text" == *"$nl$last" ]]; then

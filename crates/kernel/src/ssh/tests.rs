@@ -1472,7 +1472,7 @@ fn a_host_is_up_to_date_of_this_build_s_number_or_more() {
 const DIGESTS: [u64; 4] = [
     0x38ba_6502_0f20_ec3c,
     0x40ae_f5f7_2a6d_8350,
-    0x7d8f_b1ab_9e39_9e2a,
+    0xd253_03f9_f2e2_d480,
     0x56e2_2609_bcd3_b3c7,
 ];
 

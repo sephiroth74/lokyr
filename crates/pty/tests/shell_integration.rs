@@ -920,13 +920,14 @@ fn bash_on_a_host_marks_its_commands_once_of_its_rc_s_line() {
     let home = host_home("bash-host", ".bashrc", "PS1='host> '\n", 2);
     let mut shell = on_host(&bash, &home, "xterm-256color");
     marks_once_on_a_host(&mut shell, "host> ", &home);
-    // Of bash 5.1, an array whose first entry holds the user's commands.
+    // Of bash 5.1, an array whose first entry holds the user's commands,
+    // of none here: the prompt's first command alone.
     shell.run(
         "echo \"commands=$(printf '%s|' \"${PROMPT_COMMAND[@]//$'\\n'/,}\")\"; \
          type -t ssh || echo no-ssh",
     );
     shell.until(if runs_arrays(&bash) {
-        "commands=_lokyr_prompt_start,|_lokyr_prompt_end|"
+        "commands=_lokyr_prompt_start|_lokyr_prompt_end|"
     } else {
         "commands=_lokyr_prompt_start,,_lokyr_prompt_end|"
     });
@@ -1067,6 +1068,7 @@ fn bash_s_prompt_commands_go_back_to_their_edges() {
     // apart (`|` here): each text, then what the integration made of it.
     let texts = [
         ("", "S||E"),
+        ("S||E; tool", "S||I; tool|E"),
         ("S|history -a|E", "S|history -a|E"),
         ("history -a", "S|history -a|E"),
         ("tool;S|ua|E", "S|tool;I|ua|E"),
@@ -1090,9 +1092,19 @@ done
 "#;
     // Of bash 5.1, an array, its entries apart (`/` here).
     let arrays = [
-        ("", "S|/E"),
+        ("", "S/E"),
         ("S|ua/E", "S|ua/E"),
         ("S/E", "S/E"),
+        // A file's commands appended to the first entry of the prompt's
+        // first command alone, which put the user's on a line of their
+        // own; of an older first entry, its line's end first.
+        ("S; tool/E", "S|tool/E"),
+        ("S;tool/E", "S|tool/E"),
+        ("S|; tool/E", "S|tool/E"),
+        ("S| ; tool/E", "S|tool/E"),
+        ("S|ua; tool/E", "S|ua; tool/E"),
+        ("F|S/E/M", "F|S/E/M"),
+        ("F|S; tool/E/M", "F|S|tool/E/M"),
         ("history -a/E", "S|history -a/E"),
         ("tool;S|ua/E", "S|tool;I|ua/E"),
         ("tool/S|ua/E", "S|tool/ua/E"),
@@ -1168,6 +1180,29 @@ fn bash_on_a_host_keeps_its_marks_whatever_comes_after_its_line() {
             ". \"$HOME/.bashrc\"\n",
             "host> ",
         ),
+        // A tool's commands appended after the line's, in each way that
+        // files write it.
+        (
+            "append",
+            format!("PS1='host> '\n{line}{tool}PROMPT_COMMAND=\"$PROMPT_COMMAND; tool\"\n"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "append-plus",
+            format!("PS1='host> '\n{line}{tool}PROMPT_COMMAND+=\"; tool\"\n"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "append-guarded",
+            format!(
+                "PS1='host> '\n{line}{tool}\
+                 PROMPT_COMMAND=\"${{PROMPT_COMMAND:+$PROMPT_COMMAND; }}tool\"\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
         (
             "trap",
             format!(
@@ -1224,9 +1259,11 @@ fn bash_on_a_host_keeps_its_marks_whatever_comes_after_its_line() {
             for mark in ["\x1b]133;A", "\x1b]7;"] {
                 assert_eq!(text.matches(mark).count(), 1, "{bash:?} {name}: {text:?}");
             }
+            assert!(!text.contains("syntax error"), "{bash:?} {name}: {text:?}");
             for (command, status) in [("false", 1), ("true", 0), ("false", 1)] {
                 shell.run(command);
                 let text = shell.through(&at);
+                assert!(!text.contains("syntax error"), "{bash:?} {name}: {text:?}");
                 marks_in_order(&text, status, &url_path(&home));
                 for mark in ["\x1b]133;A", "\x1b]133;C", "\x1b]133;D", "\x1b]7;"] {
                     assert_eq!(text.matches(mark).count(), 1, "{bash:?} {name}: {text:?}");
