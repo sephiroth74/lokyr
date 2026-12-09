@@ -170,6 +170,7 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
     // would have with a lock. The app's other spawns go through this crate,
     // or have their children mark their descriptors as it does.
     let child = command.spawn().map_err(spawn_error)?;
+    named_after_exec(child.id(), &path);
     // The child has its copies of the terminal's side; the parent keeps
     // none, so that the master reads the end when the program goes.
     drop(command);
@@ -970,6 +971,47 @@ fn program_name(pid: u32) -> Option<String> {
             .into_owned(),
     )
 }
+
+/// The most that [`named_after_exec`] waits for the kernel to name a new
+/// process of its program.
+#[cfg(not(target_os = "macos"))]
+const NAMED_WITHIN: Duration = Duration::from_millis(100);
+
+/// Waits until the kernel names the process `pid`, which a spawn just
+/// started, of the program at `path` that it runs: Linux closes the
+/// descriptors marked closed on exec, which ends the spawn, before it gives
+/// the process its new name, so that a look in between reads the name of
+/// the thread that forked it, as a program other than a shell. Waits while
+/// the process has the forking thread's name, as a program that runs
+/// another at once, such as a shell's `-c` of one command, has neither
+/// name by then; not at all where the program's file name, cut to 15 bytes
+/// as the kernel cuts it, is that name. Of [`NAMED_WITHIN`] at most.
+#[cfg(not(target_os = "macos"))]
+fn named_after_exec(pid: u32, path: &Path) {
+    fn trimmed(name: &[u8]) -> &[u8] {
+        name.strip_suffix(b"\n").unwrap_or(name)
+    }
+    let Ok(forking) = std::fs::read("/proc/thread-self/comm") else {
+        return;
+    };
+    let forking = trimmed(&forking);
+    let program = path.file_name().map_or(&[][..], OsStr::as_bytes);
+    if forking == &program[..program.len().min(15)] {
+        return;
+    }
+    let deadline = Instant::now() + NAMED_WITHIN;
+    while let Ok(name) = std::fs::read(format!("/proc/{pid}/comm"))
+        && trimmed(&name) == forking
+        && Instant::now() < deadline
+    {
+        std::thread::yield_now();
+    }
+}
+
+/// On macOS, a look reads the process's executable's path, not a name
+/// that the kernel keeps apart.
+#[cfg(target_os = "macos")]
+fn named_after_exec(_pid: u32, _path: &Path) {}
 
 /// The name of the process `pid`, as the kernel keeps it: its executable's
 /// file name, cut to 15 bytes, which an upgrade of the executable leaves as
