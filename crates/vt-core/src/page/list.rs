@@ -896,21 +896,44 @@ impl PageList {
         for _ in 0..n {
             self.scroll_up();
         }
+        if bottom < self.rows - 1 {
+            self.rows_below_back(bottom, n);
+        }
+    }
+
+    /// Scrolls the screen's rows but its last `below` up one row, as
+    /// [`PageList::scroll_rows_up`] scrolls the rows from the first to the
+    /// one above them: the top row goes into the scrollback, and the rows
+    /// below stay, as a line feed scrolls a region of all the rows but a
+    /// status line's.
+    ///
+    /// `below` is at least one row, and fewer than the screen's.
+    pub fn scroll_up_above(&mut self, below: u16) {
+        debug_assert!(below > 0 && below < self.rows, "{below} rows below");
+        self.scroll_up();
+        self.rows_below_back(self.rows - 1 - below, 1);
+    }
+
+    /// Moves the rows below `bottom` back down `n` rows, after a scroll of
+    /// the whole screen up `n` rows, over the rows that came in at the
+    /// bottom, which go to the end of the range above: the last rows of the
+    /// tail page, unless two pages hold them.
+    #[inline(always)]
+    fn rows_below_back(&mut self, bottom: u16, n: u16) {
         let last = self.rows - 1;
-        if bottom < last {
-            // The rows below the range move back down, over the rows that
-            // came in at the bottom, which go to the end of the range: the
-            // last rows of the tail page, unless two pages hold them.
-            let span = last - bottom + n;
-            let (tail, len) = (self.tail, self.node_len(self.tail));
-            if len >= span {
-                let rows = len - span..len;
-                self.page_at_mut(tail)
-                    .rotate_empty_rows_down(rows.clone(), n);
-                self.rotate_pins(tail, rows, n, true);
-            } else {
-                self.shift_rows_down_over_empty(bottom + 1 - n, last, n);
+        let span = last - bottom + n;
+        // The scroll left the tail page warm, of its new rows.
+        let Node { page, pins, .. } = &mut self.nodes[self.tail as usize];
+        let page = page.as_mut().expect("a linked node has a page");
+        let len = page.len();
+        if len >= span {
+            let rows = len - span..len;
+            page.rotate_empty_rows_down(rows.clone(), n);
+            if !pins.is_empty() {
+                pins.rotate(&mut self.pins, rows, n, true);
             }
+        } else {
+            self.shift_rows_down_over_empty(bottom + 1 - n, last, n);
         }
     }
 
@@ -3692,6 +3715,40 @@ mod tests {
             }
             prop_assert_eq!(scrolled.memory(), counted(&scrolled));
             assert_pins_listed(&scrolled);
+        }
+
+        /// The scroll of all the rows but the last few, as a line feed
+        /// scrolls a region above a status line, leaves the screen, its
+        /// pins and the scrollback as the scroll of that range does,
+        /// wherever the screen is in its pages.
+        #[test]
+        fn scrolling_above_the_last_rows_is_scrolling_their_range(
+            past in 0_u32..48,
+            below in 1_u16..23,
+        ) {
+            let build = || {
+                let mut list = PageList::new(80, 24, pages(80, 4));
+                // The screen ends from 36 rows before a page's end to 12
+                // after, so that the rows may straddle two pages.
+                scroll(&mut list, 0, u32::from(Capacity::standard(80).rows) - 36 + past);
+                let pins: Vec<PinId> = (0..24).map(|y| pin_at(&mut list, 0, y)).collect();
+                (list, pins)
+            };
+            let (mut above, above_pins) = build();
+            let (mut range, range_pins) = build();
+            above.scroll_up_above(below);
+            range.scroll_rows_up(0, 23 - below, 1);
+            prop_assert_eq!(screen_numbers(&above), screen_numbers(&range));
+            prop_assert_eq!(above.scrollback_rows(), range.scrollback_rows());
+            for (y, (&above_pin, &range_pin)) in (0..).zip(above_pins.iter().zip(&range_pins)) {
+                prop_assert_eq!(
+                    above.pin_position(above_pin).map(|position| number_at(&above, position)),
+                    range.pin_position(range_pin).map(|position| number_at(&range, position)),
+                    "the pin of row {}", y
+                );
+            }
+            prop_assert_eq!(above.memory(), counted(&above));
+            assert_pins_listed(&above);
         }
     }
 

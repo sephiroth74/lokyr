@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use super::{Cursor, Terminal};
+use super::{Cursor, Margins, RegionScroll, Terminal};
 use crate::page::Cell;
 
 /// The most rows outside a scroll region that the alternate screen moves
@@ -164,30 +164,63 @@ impl Terminal {
     /// Scrolls the scroll region up `n` rows. When the region is the whole
     /// screen, the rows that leave it go into the scrollback.
     pub(super) fn scroll_region_up(&mut self, n: u16) {
+        debug_assert_eq!(self.region_scroll, self.region_scroll_now());
         let (top, bottom) = (self.margins.top, self.margins.bottom);
-        if top == 0 && bottom == self.rows - 1 && self.margins.is_full_width(self.cols) {
-            let n = n.min(self.rows);
-            for _ in 0..n {
-                self.screen_mut().rows.scroll_up();
+        match self.region_scroll {
+            RegionScroll::Screen => {
+                let n = n.min(self.rows);
+                for _ in 0..n {
+                    self.screen_mut().rows.scroll_up();
+                }
+                self.fill_new_rows(self.rows - n..self.rows);
             }
-            self.fill_new_rows(self.rows - n..self.rows);
-        } else if self.alternate_active
-            && self.margins.is_full_width(self.cols)
-            && self.rows - (bottom - top + 1) < bottom - top + 1
-        {
-            // The alternate screen shows no scrollback, so the whole screen
-            // may scroll, and the fewer rows outside the region move back;
-            // but past a few of them, the region's own rotation is the
-            // faster, when one page holds it, which no whole scroll moves.
-            let n = n.min(bottom - top + 1);
-            let outside = self.rows - (bottom - top + 1);
-            let rows = &mut self.screen_mut().rows;
-            if outside <= FEW_OUTSIDE || !rows.rotate_rows_up_in_page(top, bottom, n) {
-                rows.scroll_rows_up(top, bottom, n);
+            RegionScroll::Below if n == 1 => {
+                let below = self.rows - 1 - bottom;
+                self.screen_mut().rows.scroll_up_above(below);
+                self.fill_new_rows(bottom..bottom + 1);
             }
-            self.fill_new_rows(bottom + 1 - n..bottom + 1);
+            scroll @ (RegionScroll::Below | RegionScroll::Outside | RegionScroll::Rotate) => {
+                // The alternate screen shows no scrollback, so the whole
+                // screen may scroll, and the fewer rows outside the region
+                // move back; but past a few of them, the region's own
+                // rotation is the faster, when one page holds it, which no
+                // whole scroll moves.
+                let n = n.min(bottom - top + 1);
+                let rows = &mut self.screen_mut().rows;
+                if scroll != RegionScroll::Rotate || !rows.rotate_rows_up_in_page(top, bottom, n) {
+                    rows.scroll_rows_up(top, bottom, n);
+                }
+                self.fill_new_rows(bottom + 1 - n..bottom + 1);
+            }
+            RegionScroll::Shift => self.shift_rows_up(top, bottom, n),
+        }
+    }
+
+    /// Sets the margins, and how their region scrolls.
+    pub(super) fn set_margins(&mut self, margins: Margins) {
+        self.margins = margins;
+        self.region_scroll = self.region_scroll_now();
+    }
+
+    /// How the region scrolls, of the margins, the size and the screen in
+    /// use as they are, which [`Terminal::scroll_region_up`] reads as the
+    /// terminal keeps it.
+    pub(super) fn region_scroll_now(&self) -> RegionScroll {
+        let Margins { top, bottom, .. } = self.margins;
+        let full_width = self.margins.is_full_width(self.cols);
+        let (inside, outside) = (bottom - top + 1, self.rows - (bottom - top + 1));
+        if outside == 0 && full_width {
+            RegionScroll::Screen
+        } else if self.alternate_active && full_width && outside < inside {
+            if outside <= FEW_OUTSIDE && top == 0 {
+                RegionScroll::Below
+            } else if outside <= FEW_OUTSIDE {
+                RegionScroll::Outside
+            } else {
+                RegionScroll::Rotate
+            }
         } else {
-            self.shift_rows_up(top, bottom, n);
+            RegionScroll::Shift
         }
     }
 

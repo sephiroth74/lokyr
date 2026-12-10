@@ -12,6 +12,7 @@ mod pin;
 mod row;
 mod style;
 
+use std::mem;
 use std::ops::Range;
 
 use thiserror::Error;
@@ -991,12 +992,17 @@ impl Page {
         if rows.len() == 2 && n == 1 {
             // Two rows trade places, either way: the last row below a
             // region and the row that a scroll brings in.
-            let (a, b) = (usize::from(rows.start), usize::from(rows.start) + 1);
-            self.slots.swap(a, b);
-            self.rows.swap(a, b);
-            for row in [a, b] {
-                self.rows[row].set(RowFlag::Dirty, true);
-            }
+            let a = usize::from(rows.start);
+            let [first, second] = &mut self.slots[a..a + 2] else {
+                unreachable!("two slots")
+            };
+            mem::swap(first, second);
+            let [first, second] = &mut self.rows[a..a + 2] else {
+                unreachable!("two rows")
+            };
+            mem::swap(first, second);
+            first.set(RowFlag::Dirty, true);
+            second.set(RowFlag::Dirty, true);
         } else {
             self.rotate_more_rows(rows, n, down);
         }

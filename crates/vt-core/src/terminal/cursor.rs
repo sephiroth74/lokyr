@@ -6,7 +6,7 @@
 //! within them. All of them end the cluster being printed, and leave no
 //! wrap pending.
 
-use super::{Cursor, MOST_STICKY_ROWS, Terminal};
+use super::{Cursor, MOST_STICKY_ROWS, Margins, Terminal};
 use crate::page::RowFlag;
 
 impl Terminal {
@@ -247,8 +247,11 @@ impl Terminal {
         if top >= bottom {
             return;
         }
-        self.margins.top = top;
-        self.margins.bottom = bottom;
+        self.set_margins(Margins {
+            top,
+            bottom,
+            ..self.margins
+        });
         self.goto(0, 0);
     }
 
@@ -264,8 +267,11 @@ impl Terminal {
         if left >= right {
             return;
         }
-        self.margins.left = left;
-        self.margins.right = right;
+        self.set_margins(Margins {
+            left,
+            right,
+            ..self.margins
+        });
         self.goto(0, 0);
     }
 

@@ -830,12 +830,12 @@ fn moved(term: &mut Term, x: u16, y: u16, sequences: &str) -> (u16, u16, bool) {
 /// Margins at rows 1 to 3 and columns 2 to 7 of a screen of 10 by 5.
 fn with_margins() -> Term {
     let mut term = Term::new(10, 5);
-    term.terminal.margins = Margins {
+    term.terminal.set_margins(Margins {
         top: 1,
         bottom: 3,
         left: 2,
         right: 7,
-    };
+    });
     term
 }
 
@@ -1268,8 +1268,11 @@ fn il_and_dl_move_the_rows_below_the_cursor() {
 #[test]
 fn il_and_dl_stay_within_the_scroll_region() {
     let mut term = numbered_rows();
-    term.terminal.margins.top = 1;
-    term.terminal.margins.bottom = 3;
+    term.terminal.set_margins(Margins {
+        top: 1,
+        bottom: 3,
+        ..term.terminal.margins
+    });
     term.feed("\x1b[3;1H\x1b[L");
     assert_eq!(term.screen(), ["0", "1", "", "2", "4"]);
     term.feed("\x1b[2;1H\x1b[M");
@@ -1303,8 +1306,11 @@ fn su_and_sd_scroll_the_region() {
     term.feed("\x1b[T");
     assert_eq!(term.screen(), ["", "2", "3", "4", ""]);
     let mut term = numbered_rows();
-    term.terminal.margins.top = 1;
-    term.terminal.margins.bottom = 3;
+    term.terminal.set_margins(Margins {
+        top: 1,
+        bottom: 3,
+        ..term.terminal.margins
+    });
     term.feed("\x1b[S");
     assert_eq!(term.screen(), ["0", "2", "3", "", "4"]);
     assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
@@ -1446,7 +1452,8 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
     // Regions that leave more than a few rows out, which the alternate
     // screen scrolls by their own rows, or as a whole where they span two
     // pages, which rows of 1000 cells, a few dozen to a page, make them do
-    // at some places of the screen among its pages.
+    // at some places of the screen among its pages; and regions from the
+    // first row above a few, whose rows below move back across pages.
     let rows_of_a_page = usize::from(crate::page::Capacity::standard(1000).rows);
     let around = rows_of_a_page - 40;
     for scrolled in [
@@ -1457,7 +1464,7 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
         around + 20,
         rows_of_a_page,
     ] {
-        for (top, bottom) in [(2, 24), (10, 30)] {
+        for (top, bottom) in [(2, 24), (10, 30), (1, 39), (1, 36)] {
             let mut primary = Term::new(1000, 40);
             let mut alternate = Term::new(1000, 40);
             alternate.feed("\x1b[?1049h");
