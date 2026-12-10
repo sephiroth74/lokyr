@@ -1884,17 +1884,30 @@ impl PageList {
 
     /// Adds an empty row at the bottom, in a new page if the last one is
     /// full.
+    #[inline]
     fn push_row(&mut self) {
-        let needs_page = self.tail == NONE || self.page_at(self.tail).is_full();
-        if needs_page {
-            let page = self.new_page();
-            self.link(page);
+        if self.tail != NONE {
+            let tail = self.tail;
+            if self.page_at_mut(tail).push_row().is_some() {
+                self.total_rows += 1;
+                return;
+            }
         }
+        self.push_row_on_new_page();
+    }
+
+    /// [`PageList::push_row`], of a list whose tail page is full or that
+    /// has none, once in hundreds of rows.
+    #[cold]
+    #[inline(never)]
+    fn push_row_on_new_page(&mut self) {
+        let page = self.new_page();
+        self.link(page);
         let tail = self.tail;
         self.page_at_mut(tail).push_row();
         self.total_rows += 1;
         // Another list's screen may have passed the shared budget.
-        if needs_page && self.is_over() {
+        if self.is_over() {
             self.enforce();
         }
     }
@@ -2052,7 +2065,9 @@ impl PageList {
     /// The node and the row in its page of row `y` of the screen.
     #[inline(always)]
     fn locate(&self, y: u16) -> (u32, u16) {
-        assert!(y < self.rows, "row {y} is past the screen");
+        if y >= self.rows {
+            row_past_screen(y);
+        }
         // The tail page holds the whole screen, but for the rows after it
         // reaches a new page.
         if let Some(page) = &self.nodes[self.tail as usize].page
@@ -2102,6 +2117,16 @@ impl Drop for PageList {
             budget.give(self.memory);
         }
     }
+}
+
+/// The panic of a row past the screen, out of the way of the paths that
+/// look the row up, which keep `y` in a register rather than in memory for
+/// a message.
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn row_past_screen(y: u16) -> ! {
+    panic!("row {y} is past the screen")
 }
 
 #[cfg(test)]

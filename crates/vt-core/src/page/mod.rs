@@ -247,15 +247,18 @@ impl Page {
 
     /// Puts the next row to use, an empty one, and returns its index, or
     /// `None` if the page is full.
+    #[inline]
     pub fn push_row(&mut self) -> Option<u16> {
         if self.is_full() {
             return None;
         }
+        let y = self.len;
         self.len += 1;
-        let y = self.len - 1;
         // A reset leaves the cells as they were, and the row empties its
         // own as it comes into use, while they are about to be written.
-        self.empty_block(y);
+        let block = usize::from(self.slots[usize::from(y)]);
+        self.debug_assert_extent(y);
+        self.empty_block_at(block);
         Some(y)
     }
 
@@ -590,10 +593,9 @@ impl Page {
     ) -> bool {
         let block = self.block(y);
         let cols = self.cols();
-        assert!(
-            usize::from(x) + text.len() <= usize::from(cols),
-            "the text passes the end of row {y}"
-        );
+        if usize::from(x) + text.len() > usize::from(cols) {
+            text_past_row(y);
+        }
         if x >= self.extents[block] {
             // The cells from `x` on are empty: no wide character to cut,
             // nothing in the tables to drop, as a line on a new row has.
@@ -1491,7 +1493,7 @@ impl Page {
         // One check covers the row in use and the slot: the slots past the
         // rows in use are not read.
         let Some(&slot) = self.slots[..usize::from(self.len)].get(usize::from(y)) else {
-            panic!("row {y} is not in use");
+            row_not_in_use(y);
         };
         usize::from(slot)
     }
@@ -1518,11 +1520,16 @@ impl Page {
     /// they hold in the tables: for cells that hold nothing there, or that
     /// a reset left behind.
     fn empty_block(&mut self, y: u16) {
+        self.debug_assert_extent(y);
+        self.empty_block_at(self.block(y));
+    }
+
+    /// [`Page::empty_block`], of a block of cells by its index.
+    #[inline(always)]
+    fn empty_block_at(&mut self, block: usize) {
         /// The cells that are emptied with stores of a fixed size, which
         /// take less than a call to fill memory.
         const FEW: usize = 16;
-        self.debug_assert_extent(y);
-        let block = self.block(y);
         let cols = usize::from(self.cols());
         let start = block * cols;
         let extent = usize::from(self.extents[block]);
@@ -1537,6 +1544,9 @@ impl Page {
 
     /// Checks that the cells of row `y` past its extent are empty.
     fn debug_assert_extent(&self, y: u16) {
+        if !cfg!(debug_assertions) {
+            return;
+        }
         let extent = usize::from(self.extent(y));
         debug_assert!(
             self.cells(y)[extent..]
@@ -1595,6 +1605,25 @@ fn rotate<T: Copy>(items: &mut [T], n: u16, right: bool) {
         }
         items[len - 1] = first;
     }
+}
+
+/// The panic of a row that is not in use, out of the way of the paths that
+/// look the row up, which keep `y` in a register rather than in memory for
+/// a message.
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn row_not_in_use(y: u16) -> ! {
+    panic!("row {y} is not in use")
+}
+
+/// The panic of a text that passes the end of row `y`, as
+/// [`row_not_in_use`].
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn text_past_row(y: u16) -> ! {
+    panic!("the text passes the end of row {y}")
 }
 
 #[cfg(test)]
