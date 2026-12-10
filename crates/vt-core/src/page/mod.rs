@@ -594,6 +594,12 @@ impl Page {
             usize::from(x) + text.len() <= usize::from(cols),
             "the text passes the end of row {y}"
         );
+        if x >= self.extents[block] {
+            // The cells from `x` on are empty: no wide character to cut,
+            // nothing in the tables to drop, as a line on a new row has.
+            self.write_ascii_after_extent(y, block, x, text, template);
+            return false;
+        }
         // The text fits in the row, whose width is a u16.
         let last = x + text.len().max(1) as u16 - 1;
         let base = block * usize::from(cols);
@@ -657,6 +663,45 @@ impl Page {
         // The text fits in the row, whose width is a u16.
         let end = x + text.len() as u16;
         self.extents[block] = self.extents[block].max(end);
+        let row = &mut self.rows[usize::from(y)];
+        row.set(RowFlag::Dirty, true);
+        if style != StyleId::DEFAULT {
+            row.set(RowFlag::Styles, true);
+        }
+    }
+
+    /// [`Page::write_ascii_in`], from a column at or past the row's extent,
+    /// whose cells are empty and hold nothing in the tables.
+    #[inline(always)]
+    fn write_ascii_after_extent(
+        &mut self,
+        y: u16,
+        block: usize,
+        x: u16,
+        text: &[u8],
+        template: Cell,
+    ) {
+        debug_assert!(x >= self.extents[block], "column {x} is before the extent");
+        debug_assert!(
+            !template.has_hyperlink(),
+            "a link is set with set_hyperlink"
+        );
+        let start = block * usize::from(self.cols()) + usize::from(x);
+        debug_assert!(
+            self.cells[start..start + text.len()]
+                .iter()
+                .all(|&cell| cell == Cell::EMPTY),
+            "row {y} has cells past its extent"
+        );
+        let style = template.style();
+        // The row has fewer cells than a u32 counts.
+        self.styles.retain_many(style, text.len() as u32);
+        let cells = &mut self.cells[start..start + text.len()];
+        for (cell, &byte) in cells.iter_mut().zip(text) {
+            *cell = template.with_content(Content::Char(char::from(byte)));
+        }
+        // The text fits in the row, whose width is a u16.
+        self.extents[block] = x + text.len() as u16;
         let row = &mut self.rows[usize::from(y)];
         row.set(RowFlag::Dirty, true);
         if style != StyleId::DEFAULT {

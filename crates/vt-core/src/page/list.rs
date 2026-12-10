@@ -412,6 +412,7 @@ impl PageList {
 
     /// The page that holds row `y` of the screen, to change, and the row in
     /// it.
+    #[inline]
     pub fn screen_row_mut(&mut self, y: u16) -> (&mut Page, u16) {
         let (index, row) = self.locate(y);
         (self.page_at_mut(index), row)
