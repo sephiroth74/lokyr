@@ -218,8 +218,10 @@ fn a_stop_ends_the_command_before_its_file_s_end_and_the_files_after_it() {
     std::fs::write(files.join("big"), vec![7; 4 << 20]).unwrap();
     std::fs::write(files.join("next"), "next").unwrap();
     let sending = send(&cli, "box", &[files.join("big"), files.join("next")]);
+    // The shell makes `calls` as it opens it, before it writes its line,
+    // which a stop in between would leave out: the line whole first.
     let start = Instant::now();
-    while !root.join("calls").exists() {
+    while !std::fs::read_to_string(root.join("calls")).is_ok_and(|calls| calls.ends_with('\n')) {
         assert!(start.elapsed() < Duration::from_secs(20));
         std::thread::sleep(Duration::from_millis(5));
     }
