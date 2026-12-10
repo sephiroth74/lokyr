@@ -1655,6 +1655,16 @@ impl Handler for Terminal {
         self.control(byte);
     }
 
+    fn execute_run(&mut self, controls: &[u8]) {
+        if controls == b"\r\n" {
+            self.carriage_return_line_feed();
+        } else {
+            for &byte in controls {
+                self.control(byte);
+            }
+        }
+    }
+
     fn esc_dispatch(&mut self, intermediates: &[u8], final_byte: u8) {
         // IND and NEL carry the line's text as a line feed does, and DECSC
         // moves nothing; any other may move the cursor or change the cells.
