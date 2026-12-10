@@ -221,6 +221,10 @@ pub(super) struct App {
     pub(super) config_error: Option<host::ConfigProblem>,
     /// The switcher's folders.
     pub(super) folders: crate::session_folders::Cache,
+    /// The tailnet's hosts.
+    pub(super) tailnet: crate::tailnet::Cache,
+    /// The user's ssh folder of the tests, none by default.
+    pub(super) ssh_folder: Option<std::path::PathBuf>,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -259,6 +263,7 @@ impl App {
             confirm_paste: crate::config::ConfirmPaste::Auto,
             keys: &|_, _| None,
             enabled: &|_| true,
+            read_only_key_runs: &|_, combo| combo.mods.cmd,
             themes: match &self.themes {
                 Some(themes) => &**themes,
                 None => &no_themes,
@@ -269,6 +274,8 @@ impl App {
             font_styles: &lokyr_plugin_sdk::fake::font_styles,
             layouts: &Vec::new,
             session_folders: &self.folders,
+            tailnet: &self.tailnet,
+            ssh_folder: self.ssh_folder.as_deref(),
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -1322,6 +1329,154 @@ fn only_urls_of_the_schemes_and_paths_from_the_root_or_home_open() {
     }
 }
 
+/// What a plugin of the manifest's `capabilities` met of `pane`'s remote
+/// files in `app`: whether they open, then the error's code of each of
+/// `opened`'s files, as `(path, line)`, or none of one that opened; and the
+/// app's requests that it made.
+fn remote_files_of(
+    app: &mut App,
+    capabilities: &str,
+    pane: Option<host::PaneId>,
+    opened: &[(&str, u32)],
+) -> (Result<bool, Code>, Vec<Option<Code>>, Vec<Request>) {
+    let opened: Vec<(String, u32)> = opened
+        .iter()
+        .map(|&(path, line)| (path.to_owned(), line))
+        .collect();
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new((Err(Code::Failed), Vec::new())));
+    let seen = Rc::clone(&log);
+    let manifest = Manifest::parse(&format!(
+        "[plugin]\nname = \"acme/remote\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+    ))
+    .unwrap();
+    plugins
+        .add_declared(
+            manifest,
+            scripted(
+                |cx| cx.register_command(command("remote.go")),
+                move |cx, _, _| {
+                    let pane = pane.unwrap_or_else(|| cx.focused_pane().unwrap());
+                    let mut seen = seen.borrow_mut();
+                    seen.0 = cx.opens_remote(pane).map_err(|error| error.code);
+                    for (path, line) in &opened {
+                        let done = cx.open_remote_at(pane, path, *line, Some(7));
+                        seen.1.push(done.err().map(|error| error.code));
+                    }
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("remote.go", Args::new(), &mut app.context())
+        .unwrap();
+    let (opens, codes) = log.borrow().clone();
+    (opens, codes, plugins.take_requests())
+}
+
+#[test]
+fn a_remote_file_opens_in_the_editor_of_the_host_that_the_pane_s_ssh_names() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 10");
+    let pane = app.workspace.active_pane(window).unwrap();
+    let both = "open = true\nprocess-read = true\n";
+    let file: &[(&str, u32)] = &[("/srv/My App/a.rs", 42)];
+    let ssh = |args: &str| crate::ssh::Seen {
+        program: "/usr/bin/ssh".into(),
+        args: args.split(' ').map(str::to_owned).collect(),
+        directory: Some("/tmp".into()),
+    };
+    // Of the system's editor, or of no ssh, none opens.
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (Ok(false), vec![Some(Code::Failed)], Vec::new())
+    );
+    app.config.links.editor = crate::config::Editor::try_from("vscode".to_owned()).unwrap();
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (Ok(false), vec![Some(Code::Failed)], Vec::new())
+    );
+    // Of the ssh's destination, its user and its host, as its command
+    // line names them, the editor's address opens as a URL does.
+    assert!(
+        app.workspace
+            .set_pane_ssh(pane, Some(ssh("-p 2222 me@build")))
+    );
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (
+            Ok(true),
+            vec![None],
+            vec![Request::Open(
+                "vscode://vscode-remote/ssh-remote+me@build/srv/My%20App/a.rs:42:7".to_owned()
+            )]
+        )
+    );
+    assert!(
+        app.workspace
+            .set_pane_ssh(pane, Some(ssh("-l deploy build.example.org")))
+    );
+    let (_, _, requests) = remote_files_of(&mut app, both, None, file);
+    assert_eq!(
+        requests,
+        [Request::Open(
+            "vscode://vscode-remote/ssh-remote+deploy@build.example.org/srv/My%20App/a.rs:42:7"
+                .to_owned()
+        )]
+    );
+    // A relative path, a line of none, a control character and a path
+    // longer than a host takes fail, as their call goes on.
+    let long = format!("/{}", "a".repeat(host::MOST_REMOTE_PATH));
+    let wrong = [
+        ("src/a.rs", 3),
+        ("/a.rs", 0),
+        ("/a\n.rs", 3),
+        (long.as_str(), 3),
+        ("/a.rs", 3),
+    ];
+    let (opens, codes, requests) = remote_files_of(&mut app, both, None, &wrong);
+    assert_eq!(opens, Ok(true));
+    assert_eq!(
+        codes,
+        [
+            Some(Code::Failed),
+            Some(Code::Failed),
+            Some(Code::Failed),
+            Some(Code::Failed),
+            None
+        ]
+    );
+    assert_eq!(requests.len(), 1);
+    // A destination of no plain name, as an IPv6 address, opens none.
+    assert!(app.workspace.set_pane_ssh(pane, Some(ssh("me@fe80::1"))));
+    assert_eq!(
+        remote_files_of(&mut app, both, None, file),
+        (Ok(false), vec![Some(Code::Failed)], Vec::new())
+    );
+    // A pane that is not there is not found.
+    assert!(app.workspace.set_pane_ssh(pane, Some(ssh("build"))));
+    let missing = Some(host::PaneId(u64::MAX));
+    assert_eq!(
+        remote_files_of(&mut app, both, missing, file),
+        (Err(Code::NotFound), vec![Some(Code::NotFound)], Vec::new())
+    );
+    // Each of `open` and `process-read` is needed, as the file's host is
+    // the one that the pane's process names.
+    for one in ["open = true\n", "process-read = true\n", ""] {
+        assert_eq!(
+            remote_files_of(&mut app, one, None, file),
+            (
+                Err(Code::MissingCapability),
+                vec![Some(Code::MissingCapability)],
+                Vec::new()
+            ),
+            "{one}"
+        );
+    }
+}
+
 #[test]
 fn a_plugin_s_writes_apply_in_their_order_as_its_call_returns() {
     let mut app = App::default();
@@ -1402,6 +1557,33 @@ fn a_command_line_runs_as_its_write_applies_where_the_shell_is_at_its_prompt_sti
     app.workspace.pane(behind).unwrap().send_text("after\r");
     let text = text_once(&app, behind, "after");
     assert!(!text.contains("echo hi"), "{text:?}");
+}
+
+#[test]
+fn a_clear_applies_not_to_a_pane_made_read_only_since_its_ask() {
+    // Rows of output, then the pane made read-only between the clears'
+    // asks, which passed, and their writes.
+    let mut app = App::default();
+    let shown = window(&mut app, "seq 1 3; sleep 10");
+    let pane = app.workspace.active_pane(shown).unwrap();
+    text_once(&app, pane, "3");
+    assert!(app.workspace.set_read_only(pane, true));
+    let mut plugins = Plugins::new();
+    plugins.add("clearer", Box::new(Still)).unwrap();
+    let id = host::PaneId(pane.get());
+    let mut out = Outbox::default();
+    apply(
+        vec![
+            Write::Asked(Asked::ClearScrollback(id)),
+            Write::Asked(Asked::Clear(id)),
+        ],
+        &mut app.context(),
+        &mut out,
+        &mut plugins.entries[0].state,
+    );
+    // Its output kept.
+    let terminal = app.workspace.pane(pane).unwrap().terminal().unwrap();
+    assert_eq!(terminal.row_text(0).trim_end(), "1");
 }
 
 #[test]
@@ -1872,6 +2054,93 @@ fn a_request_needs_its_capability() {
 }
 
 #[test]
+fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
+    use lokyr_plugin_sdk::host::{MouseDoes, MouseInput};
+    let mut app = App::default();
+    let shown = window(&mut app, "sleep 10");
+    let pane = app.workspace.active_pane(shown).unwrap();
+    assert!(app.workspace.set_read_only(pane, true));
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&log);
+    let marks = Rc::new(RefCell::new(Vec::new()));
+    let marked = Rc::clone(&marks);
+    let presses = Rc::new(RefCell::new(Vec::new()));
+    let pressed = Rc::clone(&presses);
+    let manifest = Manifest::parse(concat!(
+        "[plugin]\nname = \"acme/typist\"\nversion = \"1.0.0\"\nkind = \"luau\"\n",
+        "api = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\npty-write = true\n",
+        "pane-view = true\nuser-commands = true\n",
+    ))
+    .unwrap();
+    plugins
+        .add_declared(
+            manifest,
+            scripted(
+                |cx| cx.register_command(command("typist.type")),
+                move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    // Its tab tells the pane read-only.
+                    let window = cx.focused_window().unwrap();
+                    let tabs = cx.tabs(window).unwrap();
+                    marked.borrow_mut().push(tabs[0].read_only.clone());
+                    let mut seen = seen.borrow_mut();
+                    let code = |done: Result<(), Error>| done.err().map(|error| error.code);
+                    seen.push(code(cx.send_text(pane, "x")));
+                    seen.push(code(cx.paste(pane, "x")));
+                    seen.push(code(cx.paste_broadcast(pane, "x")));
+                    seen.push(code(cx.send_text_broadcast(pane, "x")));
+                    seen.push(code(cx.send_key(pane, "x")));
+                    // A key pressed that would go to its program, and not
+                    // one of a binding, as Command-C's copy.
+                    seen.push(code(cx.press_key(pane, "x")));
+                    pressed.borrow_mut().push(code(cx.press_key(pane, "cmd+c")));
+                    seen.push(code(cx.run_line(pane, "ls")));
+                    seen.push(code(cx.send_mouse(
+                        pane,
+                        MouseInput {
+                            action: MouseDoes::Press,
+                            button: None,
+                            column: 1,
+                            row: 1,
+                            shift: false,
+                            control: false,
+                            alt: false,
+                            steps: None,
+                        },
+                    )));
+                    // Nor is its output cleared.
+                    seen.push(code(cx.clear(pane)));
+                    seen.push(code(cx.clear_scrollback(pane)));
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("typist.type", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(*log.borrow(), [Some(Code::Failed); 10]);
+    assert_eq!(*marks.borrow(), [vec![host::PaneId::from(pane)]]);
+    // Nothing of it went to the app but the key of a binding.
+    assert_eq!(*presses.borrow(), [None]);
+    let requests = plugins.take_requests();
+    assert!(
+        matches!(&requests[..], [Request::PressKey { pane: on, .. }] if *on == pane),
+        "{requests:?}"
+    );
+    // Taken back, its text goes again.
+    assert!(app.workspace.set_read_only(pane, false));
+    log.borrow_mut().clear();
+    plugins
+        .run("typist.type", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(log.borrow()[0], None);
+    assert!(marks.borrow()[1].is_empty(), "{:?}", marks.borrow());
+}
+
+#[test]
 fn a_read_of_the_agents_tells_each_pane_s_agent_to_a_plugin_that_reads_the_processes() {
     use lokyr_plugin_sdk::host::{AgentInfo, AgentState};
     let mut app = App::default();
@@ -2266,6 +2535,135 @@ fn a_pane_s_label_takes_process_read_and_the_panes_look_pane_view() {
         icons,
         BTreeMap::from([("mytool".to_owned(), "docker".to_owned())])
     );
+}
+
+#[test]
+fn the_tailnet_s_hosts_take_tailnet_read_and_are_the_cache_s_of_a_look_on_ask_alone() {
+    let looks = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&looks);
+    let mut app = App {
+        tailnet: crate::tailnet::Cache::with_reader(move || {
+            counting.fetch_add(1, Ordering::SeqCst);
+            host::Tailnet {
+                state: host::TailnetState::Running,
+                this: None,
+                hosts: vec![host::TailnetHost {
+                    name: "pi".to_owned(),
+                    online: true,
+                    ..host::TailnetHost::default()
+                }],
+            }
+        }),
+        ..App::default()
+    };
+    let mut plugins = Plugins::new();
+    let asks = Rc::new(RefCell::new(Vec::new()));
+    for (name, capabilities) in [
+        ("acme/blind", ""),
+        ("acme/tailnet", "tailnet-read = true\n"),
+    ] {
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+        ))
+        .unwrap();
+        let go = format!("{}.go", name.split_once('/').unwrap().1);
+        let seen = Rc::clone(&asks);
+        plugins
+            .add_declared(
+                manifest,
+                scripted(
+                    move |cx| cx.register_command(command(&go)),
+                    move |cx, _, _| {
+                        let asked = cx.tailnet_hosts();
+                        seen.borrow_mut().push(asked.map_err(|error| error.code));
+                        Ok(())
+                    },
+                ),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // Nothing looks at the tailnet before an ask, nor of a refused one.
+    plugins
+        .run("blind.go", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(asks.borrow_mut().pop(), Some(Err(Code::MissingCapability)));
+    assert_eq!(looks.load(Ordering::SeqCst), 0);
+    // Of the capability, the cache's hosts, as its thread looked at them;
+    // of a state `unknown` until the first look ends.
+    let start = Instant::now();
+    loop {
+        plugins
+            .run("tailnet.go", Args::new(), &mut app.context())
+            .unwrap();
+        let asked = asks.borrow_mut().pop().unwrap().unwrap();
+        if asked.state == host::TailnetState::Running {
+            assert_eq!(asked.hosts[0].name, "pi");
+            break;
+        }
+        assert_eq!(asked, host::Tailnet::default());
+        assert!(start.elapsed() < Duration::from_secs(10), "{asked:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(looks.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_ssh_config_s_hosts_take_fs_read_of_the_ssh_folder_and_are_its_host_lines() {
+    let folder =
+        std::env::temp_dir().join(format!("lokyr-plugins-ssh-hosts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("config"), "Host pi *.lan\nHost build\n").unwrap();
+    let mut app = App {
+        ssh_folder: Some(folder.clone()),
+        ..App::default()
+    };
+    let mut plugins = Plugins::new();
+    let asks = Rc::new(RefCell::new(Vec::new()));
+    for (name, capabilities) in [
+        ("acme/blind", ""),
+        ("acme/config", "fs-read = [\"~/.config\"]\n"),
+        ("acme/ssh", "fs-read = [\"~/.ssh\"]\n"),
+        ("acme/file", "fs-read = [\"~/.ssh/config\"]\n"),
+    ] {
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\n{capabilities}"
+        ))
+        .unwrap();
+        let go = format!("{}.go", name.split_once('/').unwrap().1);
+        let seen = Rc::clone(&asks);
+        plugins
+            .add_declared(
+                manifest,
+                scripted(
+                    move |cx| cx.register_command(command(&go)),
+                    move |cx, _, _| {
+                        let asked = cx.ssh_hosts();
+                        seen.borrow_mut().push(asked.map_err(|error| error.code));
+                        Ok(())
+                    },
+                ),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    for (go, answer) in [
+        ("blind.go", Err(Code::MissingCapability)),
+        ("config.go", Err(Code::MissingCapability)),
+        ("ssh.go", Ok(vec!["pi".to_owned(), "build".to_owned()])),
+        ("file.go", Ok(vec!["pi".to_owned(), "build".to_owned()])),
+    ] {
+        plugins.run(go, Args::new(), &mut app.context()).unwrap();
+        assert_eq!(asks.borrow_mut().pop(), Some(answer), "{go}");
+    }
+    // No home: none.
+    app.ssh_folder = None;
+    plugins
+        .run("ssh.go", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(asks.borrow_mut().pop(), Some(Ok(Vec::new())));
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -3260,10 +3658,15 @@ fn a_plugin_s_cursor_goes_as_the_plugin_stops() {
             .held_cursor()
     };
     assert_eq!(held(&app), Some((2, 0)));
+    // The plugins tell that they hold the pane's cursor, and no other's.
+    let id = host::PaneId(pane.get());
+    assert!(plugins.holds_cursor(id));
+    assert!(!plugins.holds_cursor(host::PaneId(pane.get() + 1)));
     // A panic disables the plugin, whose cursor goes.
     let _ = plugins.run("pointer.panic", Args::new(), &mut app.context());
     assert_eq!(plugins.status("pointer"), Some(Status::Disabled));
     assert_eq!(held(&app), None);
+    assert!(!plugins.holds_cursor(id));
 }
 
 #[test]
@@ -3680,6 +4083,7 @@ fn a_plugin_opens_a_tab_and_a_split_of_the_ids_that_its_call_gets() {
                 pinned: false,
                 group: None,
                 broadcast: false,
+                read_only: Vec::new(),
             },
             host::TabInfo {
                 id: tab,
@@ -3704,6 +4108,7 @@ fn a_plugin_opens_a_tab_and_a_split_of_the_ids_that_its_call_gets() {
                 pinned: false,
                 group: None,
                 broadcast: false,
+                read_only: Vec::new(),
             },
         ]
     );
@@ -4254,6 +4659,7 @@ fn a_plugin_opens_and_closes_a_panel_which_tells_it_as_it_closes() {
                 view: view.clone(),
                 key: Key::from("go"),
             }),
+            held: false,
         }
     );
     // Its render as it opens.
@@ -6501,6 +6907,208 @@ fn a_third_party_s_moves_wait_while_the_input_hides_and_lokyr_s_own_move_at_once
     let ours = PaneId::of(opened.borrow()[1].0);
     assert_eq!(app.workspace.active_pane(window), Some(ours));
     assert!(!app.workspace.waits_for_keyboard(ours));
+}
+
+#[test]
+fn a_third_party_s_moves_wait_while_the_user_is_away_and_lokyr_s_own_move_at_once() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let user = app.workspace.focused(window).unwrap().id();
+    assert!(app.workspace.set_window_focused(window, true));
+    let mut plugins = Plugins::new();
+    let theirs: Rc<RefCell<Vec<Act>>> = Rc::default();
+    let ours: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &theirs)))
+        .unwrap();
+    plugins
+        .add("tabs", Box::new(acting("tabs", &ours)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // The user leaves for another app, of no key typed for long: no window
+    // has the focus. A third party's new tab waits, the keyboard where the
+    // user left it, however long after.
+    assert!(app.workspace.set_window_focused(window, false));
+    app.focused = None;
+    let opened: Rc<RefCell<Vec<host::PaneId>>> = Rc::default();
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        opens.borrow_mut().push(pane);
+        cx.activate_tab(tab)
+    });
+    let waiting = PaneId::of(opened.borrow()[0].0);
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    assert!(app.workspace.waits_for_keyboard(waiting));
+    let later = Instant::now() + crate::workspace::POPUP_PAUSE * 100;
+    assert_eq!(app.workspace.popups_ready(later), []);
+    // Its move to a pane beside the user's waits alike.
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        let beside = cx.split(user.into(), host::Direction::Vertical, host::Side::Second)?;
+        opens.borrow_mut().push(beside);
+        cx.focus_pane(beside)
+    });
+    let beside = PaneId::of(opened.borrow()[1].0);
+    assert_eq!(app.workspace.active_pane(window), Some(user));
+    assert!(app.workspace.waits_for_keyboard(beside));
+    // The user is back: they wait the pause from then, and are ready.
+    assert!(app.workspace.set_window_focused(window, true));
+    app.focused = Some(window);
+    let back = Instant::now();
+    assert_eq!(app.workspace.popups_ready(back), []);
+    let ready = app
+        .workspace
+        .popups_ready(back + crate::workspace::POPUP_PAUSE);
+    assert_eq!(ready, [waiting, beside]);
+    // One of Lokyr's own moves the keyboard at once, the user away or not.
+    assert!(app.workspace.set_window_focused(window, false));
+    app.focused = None;
+    let opens = Rc::clone(&opened);
+    act_as(&mut plugins, &mut app, ("tabs", &ours), move |cx| {
+        let (tab, pane) = cx.new_tab(window.into(), None)?;
+        opens.borrow_mut().push(pane);
+        cx.activate_tab(tab)
+    });
+    let ours = PaneId::of(opened.borrow()[2].0);
+    assert_eq!(app.workspace.active_pane(window), Some(ours));
+    assert!(!app.workspace.waits_for_keyboard(ours));
+}
+
+#[test]
+fn a_third_party_s_panel_its_node_s_focus_and_its_quick_window_shown_are_held_as_the_user_types() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let user = app.workspace.focused(window).unwrap().id();
+    assert!(app.workspace.set_window_focused(window, true));
+    let mut plugins = Plugins::new();
+    let theirs: Rc<RefCell<Vec<Act>>> = Rc::default();
+    let ours: Rc<RefCell<Vec<Act>>> = Rc::default();
+    plugins
+        .add_declared(third_party("mover"), Box::new(acting("mover", &theirs)))
+        .unwrap();
+    plugins
+        .add("tabs", Box::new(acting("tabs", &ours)))
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // A quick window of each, as the app opens it.
+    let mut quick = Vec::new();
+    for by in [("mover", &theirs), ("tabs", &ours)] {
+        let made: Rc<RefCell<Option<host::WindowId>>> = Rc::default();
+        let makes = Rc::clone(&made);
+        act_as(&mut plugins, &mut app, by, move |cx| {
+            *makes.borrow_mut() = Some(cx.open_quick_window(host::QuickPlace::default(), None)?);
+            Ok(())
+        });
+        let id = made.borrow().unwrap();
+        let pane = Pane::spawn(
+            &Program::command("/bin/sh", ["-c", "sleep 30"]),
+            &Environment::default(),
+            &Settings::default(),
+            GRID,
+            &Colors::default(),
+            &Texts::new("en", &crate::l10n::KERNEL),
+            || {},
+        );
+        app.workspace.open_quick_window(pane, WindowId::of(id.0));
+        quick.push(id);
+    }
+    plugins.take_requests();
+    // What a call asks of the keyboard: a panel, the focus on a node of
+    // it, its quick window shown, and hidden; and whether each is held.
+    let asks = move |cx: &mut Cx<'_>, quick: host::WindowId, id: &str| {
+        cx.open_panel(
+            id,
+            PanelOptions {
+                anchor: Anchor::Pointer(window.into()),
+                role: lokyr_plugin_sdk::ui::Role::Dialog,
+                close_outside: true,
+                close_escape: true,
+                takes_keys: true,
+                close_typing: false,
+            },
+        )?;
+        cx.request_render(ViewId::Panel(PanelId::from(id)))?;
+        cx.focus_node(ViewId::Panel(PanelId::from(id)), "field")?;
+        cx.show_quick_window(quick, Some(host::QuickPlace::default()))?;
+        cx.show_quick_window(quick, None)
+    };
+    let held = |plugins: &mut Plugins| -> Vec<(&'static str, bool)> {
+        plugins
+            .take_requests()
+            .iter()
+            .filter_map(|request| match request {
+                Request::OpenPanel { held, .. } => Some(("panel", *held)),
+                Request::FocusNode { held, .. } => Some(("node", *held)),
+                Request::ShowQuickWindow {
+                    place: Some(_),
+                    held,
+                    ..
+                } => Some(("shown", *held)),
+                Request::ShowQuickWindow {
+                    place: None, held, ..
+                } => Some(("hidden", *held)),
+                _ => None,
+            })
+            .collect()
+    };
+    let (their_quick, our_quick) = (quick[0], quick[1]);
+    // Of no key typed, a third party's take the keyboard at once.
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        asks(cx, their_quick, "first")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", false),
+            ("node", false),
+            ("shown", false),
+            ("hidden", false)
+        ]
+    );
+    // As the user types, each waits, but the quick window that hides,
+    // which takes no keyboard.
+    app.workspace.typed(user);
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        asks(cx, their_quick, "second")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", true),
+            ("node", true),
+            ("shown", true),
+            ("hidden", false)
+        ]
+    );
+    // Lokyr's own take it at once, as of the user's keys.
+    act_as(&mut plugins, &mut app, ("tabs", &ours), move |cx| {
+        asks(cx, our_quick, "third")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", false),
+            ("node", false),
+            ("shown", false),
+            ("hidden", false)
+        ]
+    );
+    // A command that the user ran since the key is the user's ask: a third
+    // party's take it at once again.
+    app.workspace.commanded();
+    act_as(&mut plugins, &mut app, ("mover", &theirs), move |cx| {
+        asks(cx, their_quick, "fourth")
+    });
+    assert_eq!(
+        held(&mut plugins),
+        [
+            ("panel", false),
+            ("node", false),
+            ("shown", false),
+            ("hidden", false)
+        ]
+    );
 }
 
 #[test]

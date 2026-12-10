@@ -47,6 +47,7 @@ current = "#ff7a0080"                # the match that the find bar is at
 "scrollbar" = "#ffffff59"
 "terminal.bg" = "#1e1e20"
 "terminal.fg" = "#e6e6e6"
+"annotation" = "#ffd60a"             # the dotted line under the text that a note annotates
 
 [panel]                             # the panels: the find bar, the palette, the menus
 bg = "#2a2a2d"

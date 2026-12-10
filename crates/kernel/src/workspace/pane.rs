@@ -54,6 +54,10 @@ pub const TOLD_PACE: Duration = Duration::from_micros(16_667);
 /// prints now and then, as a build between its steps, keeps printing.
 pub const PRINTING: Duration = Duration::from_secs(3);
 
+/// The most names of this machine that a pane keeps, as the system gave
+/// them since it started.
+pub const MOST_HOSTS: usize = 16;
+
 /// A pane's grid: its columns and rows, and the pixels of its cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grid {
@@ -184,6 +188,12 @@ pub struct Pane {
     id: PaneId,
     /// The session, unless the program could not start.
     session: Option<Session>,
+    /// The names that the system gave this machine since the pane started,
+    /// as it started and as its output told a folder: its shell tells the
+    /// one of its own start in OSC 7, which the network may change since,
+    /// as macOS does of a name that `scutil` does not set. A folder told of
+    /// one of them is this machine's.
+    hosts: Vec<String>,
     /// The screen, as the last frame copied it.
     snapshot: Snapshot,
     /// The grid that the session's terminal has.
@@ -253,6 +263,9 @@ pub struct Pane {
     /// goes, whatever of it that output still holds, as a program stopped
     /// before it told its end, as a build's Ctrl-C, leaves its last.
     program_gone: bool,
+    /// The title that the app gave its header, in place of its program's
+    /// and of its places.
+    own_title: Option<String>,
     /// The title that its header showed as the workspace last looked, of
     /// [`Pane::header_title`], and its label, of [`Pane::label`], whose
     /// change tells `pane-changed`.
@@ -282,11 +295,17 @@ pub struct Pane {
     /// The AI agent that runs in its foreground, as the app finds it, and
     /// its state.
     pub(super) agent: Option<Agent>,
+    /// The ssh session that runs in its foreground, as the app finds it.
+    pub(super) ssh: Option<crate::ssh::Seen>,
     /// The status that its program told of its session, OSC 21337's.
     pub(super) session_status: Option<terminal::SessionStatus>,
     /// Whether it is left out of its window's broadcast of the typed input,
     /// taking its own alone.
     pub(super) broadcast_left: bool,
+    /// Whether it is read-only: its program takes no input of the keys,
+    /// the mouse, a paste, the broadcast, a plugin or a script, nor learns
+    /// of the focus, while its output and the mouse's selection go on.
+    pub(super) read_only: bool,
     /// The plugin that opened it, a popup, by its name.
     opener: Option<String>,
 }
@@ -427,6 +446,7 @@ impl Pane {
         let mut pane = Self {
             id,
             session: None,
+            hosts: Vec::new(),
             // Of the terminal's colors before its first screen is copied,
             // as the window draws its background of the pane that has the
             // keyboard, and a floating pane its box, a frame before.
@@ -448,6 +468,7 @@ impl Pane {
             program_title: None,
             program_left: false,
             program_gone: false,
+            own_title: None,
             header: None,
             label: lokyr_plugin_sdk::host::PaneLabel::default(),
             selection_touched: AtomicBool::new(false),
@@ -462,8 +483,10 @@ impl Pane {
             command_started: None,
             commands_told: false,
             agent: None,
+            ssh: None,
             session_status: None,
             broadcast_left: false,
+            read_only: false,
             opener: None,
         };
         let mut options = Options::new(pty);
@@ -485,6 +508,7 @@ impl Pane {
         options.cell_size = Some((grid.cell_width, grid.cell_height));
         options.restored.clone_from(&environment.restored);
         options.triggers.clone_from(&settings.triggers);
+        pane.saw_host(&lokyr_pty::host_name());
         match Session::spawn(&options, wake) {
             Ok(session) => {
                 pane.session = Some(session);
@@ -511,6 +535,35 @@ impl Pane {
         self.id
     }
 
+    /// Keeps `name`, which the system gives this machine now, among the
+    /// ones that a folder told of is this machine's, of [`MOST_HOSTS`] at
+    /// most, the first, the one of the pane's start, staying.
+    pub fn saw_host(&mut self, name: &str) {
+        if name.is_empty()
+            || self
+                .hosts
+                .iter()
+                .any(|seen| seen.eq_ignore_ascii_case(name))
+        {
+            return;
+        }
+        if self.hosts.len() >= MOST_HOSTS {
+            self.hosts.remove(1);
+        }
+        self.hosts.push(name.to_owned());
+    }
+
+    /// Whether `host`, of a folder that the pane's output told, is this
+    /// machine, whose name the system gives as `here` now, or gave as one
+    /// of the names that the pane kept since it started.
+    pub fn is_here(&self, host: &str, here: &str) -> bool {
+        lokyr_plugin_sdk::host::is_local_host(host, here)
+            || self
+                .hosts
+                .iter()
+                .any(|name| lokyr_plugin_sdk::host::is_local_host(host, name))
+    }
+
     /// When the workspace can take what the session told next: a pace
     /// after the last time, so that a stream of bells or of events wakes
     /// the main thread that often at most; `None` before the first.
@@ -535,6 +588,14 @@ impl Pane {
     /// its state.
     pub fn agent(&self) -> Option<&Agent> {
         self.agent.as_ref()
+    }
+
+    /// The ssh session that runs in its foreground, as the app finds it:
+    /// its program, its arguments and its folder; none of a pane that
+    /// keeps the screen of a program that ended, whose foreground holds
+    /// nothing.
+    pub fn ssh(&self) -> Option<&crate::ssh::Seen> {
+        self.ssh.as_ref().filter(|_| !self.kept)
     }
 
     /// When its program last printed of its own, as its session tells it.
@@ -888,26 +949,42 @@ impl Pane {
     /// program only through the kitty protocol, which reports Super, as
     /// xterm's sequences have no Command, of the terminal's flags as they
     /// are now, whether a frame showed the pane since or not.
+    /// A read-only pane's program takes no key.
     pub fn key(&self, event: &KeyEvent<'_>, options: KeyOptions) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.key(event, options);
         }
     }
 
-    /// Sends `text`, which an input method committed.
+    /// Sends `text`, which an input method committed, but to a read-only
+    /// pane's program.
     pub fn text(&self, text: &str) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.text(text);
         }
+    }
+
+    /// Whether [`Pane::key`] would send something of `event` to the
+    /// program, as its modes and keyboard flags have it now, whether the
+    /// pane is read-only or not, sending nothing: a modifier alone sends
+    /// nothing but to a program that asked for every key.
+    pub fn sends_key(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.sends_key(event, options))
+    }
+
+    /// Its session, to which input goes, of a pane that is not read-only.
+    fn writable(&self) -> Option<&Session> {
+        self.session.as_ref().filter(|_| !self.read_only)
     }
 
     /// Sends what a click of the left button at column `col` of the row
     /// numbered `row` sends the shell at its prompt, as its prompt
     /// announced: the arrows that move its cursor there, or the click
-    /// itself. Whether it sent something.
+    /// itself. Whether it sent something; never to a read-only pane's.
     pub fn prompt_click(&self, col: u16, row: i64) -> bool {
-        self.session
-            .as_ref()
+        self.writable()
             .is_some_and(|session| session.prompt_click(col, row))
     }
 
@@ -915,43 +992,57 @@ impl Pane {
     /// of the selection that lies within the command line that the shell
     /// edits, as its prompt announced: the arrows to the selection's end,
     /// as many Backspaces as it holds characters, then the key. Whether it
-    /// did, as the selection was there.
+    /// did, as the selection was there; never of a read-only pane.
     pub fn replace_selection(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
-        self.session
-            .as_ref()
+        self.writable()
             .is_some_and(|session| session.replace_selection(event, options))
     }
 
     /// Sends what the mouse's `event` sends, as the program's mouse modes
     /// have it, and returns whether the program took it, rather than the
-    /// pane, which scrolls its view with the wheel.
+    /// pane, which scrolls its view with the wheel and selects of a press,
+    /// as a read-only pane's program takes nothing.
     pub fn mouse(&self, event: &MouseEvent) -> bool {
-        self.session
-            .as_ref()
-            .is_some_and(|session| session.mouse(event))
+        self.writable().is_some_and(|session| session.mouse(event))
     }
 
     /// Whether the program would take the mouse's `event`, as
     /// [`Pane::mouse`] tells, sending nothing.
     pub fn takes_mouse(&self, event: &MouseEvent) -> bool {
-        self.session
-            .as_ref()
+        self.writable()
             .is_some_and(|session| session.takes_mouse(event))
     }
 
     /// The modes that the program set of what the keys, the mouse and a
-    /// paste send, as they are now, under the lock.
+    /// paste send, as they are now, under the lock; of a read-only pane,
+    /// whose program takes no mouse, of no mouse tracking, so that a click
+    /// selects there.
     pub fn input_modes(&self) -> Option<InputModes> {
         self.session
             .as_ref()
-            .map(|session| session.lock().input_modes())
+            .map(|session| self.taken(session.lock().input_modes()))
     }
 
     /// The same modes, as the last frame copied them, without the lock,
     /// for what the frame shows of them: the pointer's shape, and the moves
     /// that the platform tells.
     pub fn shown_modes(&self) -> Option<InputModes> {
-        self.session.as_ref().map(|_| self.snapshot.input_modes())
+        self.session
+            .as_ref()
+            .map(|_| self.taken(self.snapshot.input_modes()))
+    }
+
+    /// `modes` as the pane takes the mouse for its program: none of a
+    /// read-only pane's.
+    fn taken(&self, modes: InputModes) -> InputModes {
+        if self.read_only {
+            InputModes {
+                mouse_tracking: terminal::MouseTracking::None,
+                ..modes
+            }
+        } else {
+            modes
+        }
     }
 
     /// The pane's terminal, locked ahead of its I/O thread's next slice
@@ -959,6 +1050,17 @@ impl Pane {
     /// it; none for a pane whose program did not start.
     pub fn terminal(&self) -> Option<std::sync::MutexGuard<'_, Terminal>> {
         self.session.as_ref().map(Session::lock)
+    }
+
+    /// The pane's primary screen and scrollback as the bytes that write
+    /// them again, within `bound` bytes, as [`Terminal::archive`] gives
+    /// them: the folders of the commands of this machine, as the pane
+    /// tells it of the names that it kept, of no host, so that they stay
+    /// its own after a rename; none of a pane of no terminal.
+    pub fn archive(&self, bound: usize) -> Option<Vec<u8>> {
+        let mut machine = Machine::of(&self.hosts);
+        let terminal = self.terminal()?;
+        Some(terminal.archive_of_hosts(bound, |host| machine.is_local(host)))
     }
 
     /// How many times the pane's terminal was locked, as each lock waits
@@ -1095,7 +1197,7 @@ impl Pane {
             return Vec::new();
         };
         let commands = session.lock().commands_meeting(top, bottom);
-        let mut machine = Machine::default();
+        let mut machine = Machine::of(&self.hosts);
         commands
             .into_iter()
             .map(|marks| shell_command(&marks, &mut machine))
@@ -1108,7 +1210,7 @@ impl Pane {
             .as_ref()?
             .lock()
             .command(command)
-            .map(|marks| shell_command(&marks, &mut Machine::default()))
+            .map(|marks| shell_command(&marks, &mut Machine::of(&self.hosts)))
     }
 
     /// The command whose block holds the row numbered `row`, as
@@ -1118,7 +1220,7 @@ impl Pane {
             .as_ref()?
             .lock()
             .command_at(row)
-            .map(|marks| shell_command(&marks, &mut Machine::default()))
+            .map(|marks| shell_command(&marks, &mut Machine::of(&self.hosts)))
     }
 
     /// The command line that the shell edits at its prompt, as
@@ -1132,6 +1234,18 @@ impl Pane {
         // The terminal's marks first, as the processes' look costs more.
         let edited = session.lock().edited_command_line()?;
         self.shell_in_front().then_some(edited)
+    }
+
+    /// The command line that a shell on another machine edits at its
+    /// prompt, as the terminal's marks tell it, while the pane's
+    /// foreground reaches that machine, as [`Pane::remote`] tells it: the
+    /// host's own word, which no process of this machine confirms, so that
+    /// a line typed of it is the user's ask's, of a text that the app
+    /// fixed, never a plugin's.
+    pub fn remote_edited_command_line(&self) -> Option<String> {
+        self.remote()?;
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session.lock().edited_command_line()
     }
 
     /// The command line of the command of the id `command`, as
@@ -1329,6 +1443,60 @@ impl Pane {
         self.session.as_ref().map(Session::reader)
     }
 
+    /// Annotates the selection's cells with `note`, as
+    /// [`Terminal::annotate_selection`] does: its id, none where it took
+    /// none. The next frame shows it.
+    pub fn annotate_selection(&self, note: &str) -> Option<u64> {
+        self.session.as_ref()?.lock().annotate_selection(note)
+    }
+
+    /// Whether the selection's text would take an annotation: of the
+    /// primary screen, not all blank, of rows few enough, and over no
+    /// other annotation.
+    pub fn selection_annotatable(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.lock().selection_annotatable())
+    }
+
+    /// The annotation that holds the cell `at`, its column and its row's
+    /// number, as [`Terminal::annotation_at`] finds it: its id, its note
+    /// and the text that it annotates.
+    pub fn annotation_at(&self, at: (u16, i64)) -> Option<(u64, String, String)> {
+        let terminal = self.session.as_ref()?.lock();
+        let id = terminal.annotation_at(at)?;
+        Some((
+            id,
+            terminal.note(id)?.to_owned(),
+            terminal.annotated_text(id)?.to_owned(),
+        ))
+    }
+
+    /// The text that the annotation `id` annotates, if the pane keeps it.
+    pub fn annotated_text(&self, id: u64) -> Option<String> {
+        Some(self.session.as_ref()?.lock().annotated_text(id)?.to_owned())
+    }
+
+    /// The note of the annotation `id`, if the pane keeps it.
+    pub fn note(&self, id: u64) -> Option<String> {
+        Some(self.session.as_ref()?.lock().note(id)?.to_owned())
+    }
+
+    /// Gives the annotation `id` the note `note`, as [`Terminal::set_note`]
+    /// does; whether the pane keeps it.
+    pub fn set_note(&self, id: u64, note: &str) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.lock().set_note(id, note))
+    }
+
+    /// Takes the annotation `id` away; whether the pane kept it.
+    pub fn unannotate(&self, id: u64) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.lock().unannotate(id))
+    }
+
     /// Marks the cell `at`, its column and its row's number, as the one
     /// that a menu opened on, as [`Terminal::mark_cell`] does: the mark
     /// moves with its text.
@@ -1352,9 +1520,9 @@ impl Pane {
     }
 
     /// Tells the program that the pane gained or lost the focus, if it asked
-    /// to learn of it (mode 1004), while it runs.
+    /// to learn of it (mode 1004), while it runs, but of a read-only pane.
     pub fn focus(&self, focused: bool) {
-        if let Some(session) = self.session.as_ref().filter(|_| !self.kept) {
+        if let Some(session) = self.writable().filter(|_| !self.kept) {
             session.focus(focused);
         }
     }
@@ -1381,6 +1549,32 @@ impl Pane {
             .as_ref()
             .filter(|_| self.ended.is_none())
             .map_or_default(Session::foreground_names)
+    }
+
+    /// The number of the terminal's device, as
+    /// [`lokyr_session::Session::terminal_device`] gives it: none before
+    /// the program runs, nor once it ended.
+    pub fn terminal_device(&self) -> Option<u64> {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session.terminal_device()
+    }
+
+    /// The executable of the program in the terminal's foreground, by its
+    /// path, as [`lokyr_session::Session::foreground_executable`] gives
+    /// it: none before the program runs, nor once it ended.
+    pub fn foreground_executable(&self) -> Option<PathBuf> {
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        session.foreground_executable()
+    }
+
+    /// The arguments of the program in the terminal's foreground, its name
+    /// first, as [`lokyr_session::Session::foreground_arguments`] gives
+    /// them: none before the program runs, nor once it ended.
+    pub fn foreground_arguments(&self) -> Vec<String> {
+        self.session
+            .as_ref()
+            .filter(|_| self.ended.is_none())
+            .map_or_default(Session::foreground_arguments)
     }
 
     /// Whether a shell is in the terminal's foreground, whose line editor
@@ -1442,22 +1636,36 @@ impl Pane {
         self.opener.as_deref()
     }
 
-    /// Its title as its header shows it: its program's; or, of `places`,
-    /// its folder and the program in its foreground, as a tab without a
-    /// title shows them; none without either.
+    /// Gives its header `title`, a text of the app's own, in place of its
+    /// program's title and of its places: a pane of the app's that asks
+    /// its user something tells what it is by nothing that the program in
+    /// it, or the folder that it runs in, names.
+    pub fn set_own_title(&mut self, title: &str) {
+        self.own_title = Some(title.to_owned());
+    }
+
+    /// Its title as its header shows it: the one that the app gave it; or
+    /// its program's; or, of `places`, its folder and the program in its
+    /// foreground, as a tab without a title shows them, or its place on
+    /// another machine, as [`RemotePlace::title`] names it; none without
+    /// any.
     pub fn header_title(&self, places: bool) -> Option<String> {
+        if let Some(own) = &self.own_title {
+            return Some(own.clone());
+        }
         if !self.title.is_empty() {
             return Some(self.title.clone());
         }
         if !places {
             return None;
         }
+        let program = self.foreground_program().unwrap_or_default();
+        if let Some(remote) = self.told_host(&lokyr_pty::host_name(), &program) {
+            return Some(remote.title());
+        }
         let directory = self.working_directory()?;
         let name = directory_name(&directory, std::env::home_dir().as_deref());
-        Some(place_label(
-            &name,
-            &self.foreground_program().unwrap_or_default(),
-        ))
+        Some(place_label(&name, &program))
     }
 
     /// Its title of its parts, as a plugin that reads the processes reads
@@ -1465,12 +1673,28 @@ impl Pane {
     /// program gave it, and its folder, the one that its shell told last of
     /// this machine, of OSC 7, the path that it named of no look at the
     /// disk, or else the one that the system tells its program works in;
-    /// its home as `~`.
+    /// its home as `~`. Of its place on another machine, as
+    /// [`Pane::told_host`] finds it, the folder's whole path there and the
+    /// machine's name; of the `ssh` in its foreground, its destination's
+    /// host as typed.
     pub fn label(&self) -> lokyr_plugin_sdk::host::PaneLabel {
+        let program = self.foreground_program();
+        let here = lokyr_pty::host_name();
+        let title = (!self.title.is_empty()).then(|| self.title.clone());
+        let ssh_host = self.ssh_destination().map(|destination| destination.host);
+        if let Some(remote) = self.told_host(&here, program.as_deref().unwrap_or_default()) {
+            return lokyr_plugin_sdk::host::PaneLabel {
+                program,
+                title,
+                folder: Some(remote.path),
+                host: Some(remote.host),
+                ssh_host,
+            };
+        }
         let session = self.session.as_ref().filter(|_| self.ended.is_none());
         let told = session.and_then(|session| {
             let told = session.lock().working_directory().cloned()?;
-            lokyr_plugin_sdk::host::is_local_host(&told.host, &lokyr_pty::host_name())
+            self.is_here(&told.host, &here)
                 .then_some(told.path)
                 .filter(|path| path.starts_with('/'))
         });
@@ -1481,9 +1705,11 @@ impl Pane {
         let home = std::env::home_dir();
         let home = home.as_deref().and_then(std::path::Path::to_str);
         lokyr_plugin_sdk::host::PaneLabel {
-            program: self.foreground_program(),
-            title: (!self.title.is_empty()).then(|| self.title.clone()),
+            program,
+            title,
             folder: folder.map(|folder| lokyr_plugin_sdk::host::folder_label(&folder, home)),
+            host: None,
+            ssh_host,
         }
     }
 
@@ -1520,10 +1746,55 @@ impl Pane {
     pub fn told_directory(&self, host: &str) -> Option<PathBuf> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         let told = session.lock().working_directory().cloned()?;
-        if !lokyr_plugin_sdk::host::is_local_host(&told.host, host) {
+        if !self.is_here(&told.host, host) {
             return None;
         }
         Some(PathBuf::from(told.path)).filter(|path| path.is_dir())
+    }
+
+    /// Its place on another machine, as a shell there told it last, by OSC
+    /// 7, while `program`, the one in its foreground, is not a shell: the
+    /// machine's name and the folder's path there, of a remote shell's, as
+    /// over `ssh`, which its title names, and whose paths are no files of
+    /// this machine, whose name is `here`. None once a shell is in front
+    /// again, as its remote session ended, though a shell of no
+    /// integration tells no folder of its own after it; nor of no program
+    /// that the system names.
+    pub fn told_host(&self, here: &str, program: &str) -> Option<RemotePlace> {
+        if program.is_empty() || is_shell(program) {
+            return None;
+        }
+        let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
+        let told = session.lock().working_directory().cloned()?;
+        if self.is_here(&told.host, here) || !told.path.starts_with('/') {
+            return None;
+        }
+        Some(RemotePlace {
+            host: told.host,
+            path: told.path,
+        })
+    }
+
+    /// Its remote host, of two names, none of either: the one that a shell
+    /// on another machine told last, of OSC 7, while a program other than
+    /// a shell runs here, as [`Pane::told_host`] finds it, and the
+    /// destination of the `ssh` in its foreground as typed, as
+    /// [`Pane::ssh`] keeps it. Through nested sessions they may name two
+    /// machines: ssh's the first, the told one the last whose shell told
+    /// its folder.
+    pub fn remote(&self) -> Option<RemoteHost> {
+        let program = self.foreground_program().unwrap_or_default();
+        let told = self
+            .told_host(&lokyr_pty::host_name(), &program)
+            .map(|place| place.host);
+        let ssh = self.ssh_destination();
+        (told.is_some() || ssh.is_some()).then_some(RemoteHost { told, ssh })
+    }
+
+    /// The destination of the `ssh` in its foreground, as [`Pane::ssh`]
+    /// keeps it, of its arguments as typed.
+    pub fn ssh_destination(&self) -> Option<crate::ssh::Destination> {
+        crate::ssh::destination(&self.ssh()?.args)
     }
 
     /// The directory that a pane opened from it starts in, or that its
@@ -1568,17 +1839,17 @@ impl Pane {
     }
 
     /// Sends `text` to the program as it is, as typed keys would, and
-    /// brings the view back to the screen.
+    /// brings the view back to the screen, but to a read-only pane's.
     pub fn send_text(&self, text: &str) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.send(text);
         }
     }
 
     /// Pastes `text`, bracketed when the program asks, without its control
-    /// characters but tab and the line breaks.
+    /// characters but tab and the line breaks, but into a read-only pane.
     pub fn paste(&self, text: &str) {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.writable() {
             session.paste(text);
         }
     }
@@ -1814,13 +2085,18 @@ impl Pane {
     }
 
     /// The keymap's contexts that the pane holds, as a binding's `when`
-    /// names them: `alternate-screen` while its program shows a screen of
-    /// its own, and `selection` while it has a selection. As the last frame
-    /// showed them, without the lock; as the terminal has them now, once
-    /// the app changed the selection since.
+    /// names them: `pane.read-only` while it is read-only,
+    /// `alternate-screen` while its program shows a screen of its own, and
+    /// `selection` while it has a selection. As the last frame showed them,
+    /// without the lock; as the terminal has them now, once the app changed
+    /// the selection since.
     pub fn contexts(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.read_only {
+            names.push("pane.read-only");
+        }
         let Some(session) = &self.session else {
-            return Vec::new();
+            return names;
         };
         let (alternate, selection) = if self.selection_touched.load(Ordering::Relaxed) {
             let mut terminal = session.lock();
@@ -1834,7 +2110,6 @@ impl Pane {
                 self.snapshot.selection().is_some(),
             )
         };
-        let mut names = Vec::new();
         if alternate {
             names.push("alternate-screen");
         }
@@ -1858,6 +2133,20 @@ impl Pane {
     /// Whether it is left out of its window's broadcast of the typed input.
     pub fn broadcast_left(&self) -> bool {
         self.broadcast_left
+    }
+
+    /// Whether it is read-only: its program takes no input, as
+    /// [`Workspace::set_read_only`](super::Workspace::set_read_only) has it.
+    pub fn read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// The pane read-only, of `read_only`, as a kept window or a layout
+    /// opens it, before the workspace holds it.
+    #[must_use]
+    pub fn kept_read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
     }
 
     /// The status that its program tells of its session, OSC 21337's, if
@@ -1909,22 +2198,18 @@ impl Pane {
 
 /// Whether `program`, by its name, is a shell at its prompt, or tmux or
 /// screen, whose sessions go on without the pane, as a login shell's `-`
-/// leaves it.
+/// leaves it: the programs that closing a pane does not ask about.
 pub fn is_shell(program: &str) -> bool {
-    SHELLS.contains(&program.trim_start_matches('-'))
+    lokyr_pty::is_shell(program)
 }
-
-/// The programs that closing a pane does not ask about: shells at their
-/// prompt, and tmux and screen, whose sessions go on without the pane.
-const SHELLS: [&str; 19] = [
-    "login", "sh", "bash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh", "dash", "yash", "nu",
-    "pwsh", "elvish", "xonsh", "osh", "ysh", "tmux", "screen",
-];
 
 /// Whether `program` starts through `login`, whose own status tells
 /// nothing, as the login shell does, a command too.
 fn through_login(program: &Program) -> bool {
-    matches!(program, Program::LoginShell | Program::LoginCommand { .. })
+    matches!(
+        program,
+        Program::LoginShell | Program::LoginCommand { .. } | Program::LoginProgram { .. }
+    )
 }
 
 /// The status of a program that ended: its own, which `exit` gives; or, for
@@ -1953,6 +2238,52 @@ pub fn place_label(name: &str, program: &str) -> String {
     }
 }
 
+/// A pane's remote host, as [`Pane::remote`] finds it: the names that a
+/// profile of a host matches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteHost {
+    /// The machine's name as a shell there told it last, of OSC 7, as
+    /// [`Pane::told_host`] finds it.
+    pub told: Option<String>,
+    /// The destination of the `ssh` in its foreground, as typed: an alias
+    /// of ssh's config as it is, its user apart.
+    pub ssh: Option<crate::ssh::Destination>,
+}
+
+impl RemoteHost {
+    /// Its names, the told one first, then ssh's where it is another, of
+    /// any case.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        let told = self.told.as_deref();
+        let ssh = self
+            .ssh
+            .as_ref()
+            .map(|destination| destination.host.as_str())
+            .filter(|host| !told.is_some_and(|told| told.eq_ignore_ascii_case(host)));
+        told.into_iter().chain(ssh)
+    }
+}
+
+/// A pane's place on another machine, as [`Pane::told_host`] finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemotePlace {
+    /// The machine's name, as its shell told it.
+    pub host: String,
+    /// The folder's path there, from `/`.
+    pub path: String,
+}
+
+impl RemotePlace {
+    /// Its title, as a tab, a header and a window name it of no title of
+    /// their program's: the machine's name and the folder's last part,
+    /// `box: src`, or `/` of the root, of no program after them, as the
+    /// one in the foreground here is the session's own, as `ssh`.
+    pub fn title(&self) -> String {
+        let name = directory_name(std::path::Path::new(&self.path), None);
+        format!("{}: {name}", self.host)
+    }
+}
+
 /// A title's name of `directory`: its last part, `~` for `home`, and `/`
 /// for the root.
 pub fn directory_name(directory: &std::path::Path, home: Option<&std::path::Path>) -> String {
@@ -1968,7 +2299,7 @@ pub fn directory_name(directory: &std::path::Path, home: Option<&std::path::Path
 /// A command's marks, as the plugins read them.
 fn shell_command(
     marks: &lokyr_vt_core::terminal::CommandMarks,
-    machine: &mut Machine,
+    machine: &mut Machine<'_>,
 ) -> ShellCommand {
     let millis = |time: std::time::SystemTime| {
         time.duration_since(std::time::UNIX_EPOCH)
@@ -1993,20 +2324,33 @@ fn shell_command(
         started: marks.started.map(millis),
         ended: marks.ended.map(millis),
         folder,
+        remote: marks.foreign || host.is_some(),
         host,
     }
 }
 
 /// This machine's name, read once a read of commands needs it, as a
-/// folder of a host's name tells it.
-#[derive(Default)]
-struct Machine(Option<String>);
+/// folder of a host's name tells it, and the ones that a pane kept, as
+/// [`Pane::saw_host`] keeps them.
+struct Machine<'a> {
+    name: Option<String>,
+    hosts: &'a [String],
+}
 
-impl Machine {
+impl<'a> Machine<'a> {
+    /// This machine, of the names that a pane kept.
+    fn of(hosts: &'a [String]) -> Self {
+        Self { name: None, hosts }
+    }
+
     /// Whether `host`, as a shell told it of its folder, is this machine.
     fn is_local(&mut self, host: &str) -> bool {
-        let name = self.0.get_or_insert_with(lokyr_pty::host_name);
+        let name = self.name.get_or_insert_with(lokyr_pty::host_name);
         lokyr_plugin_sdk::host::is_local_host(host, name)
+            || self
+                .hosts
+                .iter()
+                .any(|name| lokyr_plugin_sdk::host::is_local_host(host, name))
     }
 }
 
@@ -2063,6 +2407,10 @@ mod tests {
         assert!(through_login(&Program::LoginShell));
         assert!(through_login(&Program::LoginCommand {
             command: "exec man -- ls".into()
+        }));
+        assert!(through_login(&Program::LoginProgram {
+            program: "/bin/echo".into(),
+            args: vec!["it".into()],
         }));
         assert!(!through_login(&Program::command("/bin/sh", ["-c", "true"])));
     }

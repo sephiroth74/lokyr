@@ -9,7 +9,7 @@ use lokyr_kernel::workspace::FloatingFrame;
 
 use super::*;
 
-fn command(fake: &mut Fake, app: &mut App, name: &str) {
+pub(super) fn command(fake: &mut Fake, app: &mut App, name: &str) {
     fake.send_app(app, AppEvent::Command(name.to_owned()));
 }
 
@@ -170,13 +170,21 @@ fn a_floating_pane_s_context_menu_moves_it_into_the_splits_and_a_split_one_float
 }
 
 /// The arguments of a popup of `command`, and of `more`.
-fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
+pub(super) fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
     let mut args = Args::new();
     args.insert("command".to_owned(), Value::String(command.to_owned()));
     for (name, value) in more {
         args.insert((*name).to_owned(), value.clone());
     }
     args
+}
+
+/// The text of the row numbered `row` of `pane`'s screen, empty of a row
+/// that shows none.
+pub(super) fn pane_row(app: &App, pane: PaneId, row: i64) -> String {
+    let pane = app.workspace.pane(pane).unwrap();
+    pane.line_text(row, 0)
+        .map_or_else(String::new, |(text, _)| text.trim_end().to_owned())
 }
 
 /// The text of the rows of `pane`'s screen that show some.
@@ -813,8 +821,30 @@ fn with_popper_keys(keys: &str, program: Program) -> (Fake, App, WindowId) {
     (fake, app, window)
 }
 
+/// [`with_popper`] of an app that draws its frames.
+pub(super) fn with_popper_drawn(program: Program) -> (Fake, App, WindowId) {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(Some(drawing), unpadded(), None)
+        .with_program(program)
+        .with_builtin(
+            POPPER,
+            Box::new(Popper {
+                command: Rc::new(RefCell::new("echo popup-ready; read line".to_owned())),
+                heard: Rc::default(),
+            }),
+        );
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    (fake, app, window)
+}
+
 /// The popup in front of the active tab of `window`.
-fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
+pub(super) fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
     let shown = app.windows[&window].window;
     let tab = app.workspace.window(shown)?.active_tab();
     let front = app.workspace.tab(tab)?.shown_floating().last()?.pane;
@@ -1115,4 +1145,29 @@ fn a_floating_pane_s_plain_header_shows_its_kept_title_cleaned_and_bounded() {
             .is_some_and(|kept| kept.contains('x'))
     });
     assert_eq!(header(&app), "x".repeat(256));
+}
+
+#[test]
+fn a_floating_card_s_folder_names_the_machine_that_it_is_on() {
+    use lokyr_kernel::plugins::host::PaneLabel;
+    let card_folder = super::super::frame::card_folder;
+    let label = |folder: Option<&str>, host: Option<&str>| PaneLabel {
+        program: Some("ssh".to_owned()),
+        title: None,
+        folder: folder.map(str::to_owned),
+        host: host.map(str::to_owned),
+        ssh_host: None,
+    };
+    // Of this Mac, its folder alone, shortened.
+    assert_eq!(
+        card_folder(&label(Some("~/projects/lokyr/src"), None)).as_deref(),
+        Some("~/…/src")
+    );
+    // Of another machine, after its name, of no character that moves the
+    // text around it.
+    assert_eq!(
+        card_folder(&label(Some("/srv/www/site"), Some("b\u{202E}ox"))).as_deref(),
+        Some("box: /…/site")
+    );
+    assert_eq!(card_folder(&label(None, Some("box"))), None);
 }

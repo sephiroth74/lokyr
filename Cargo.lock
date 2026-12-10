@@ -991,7 +991,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lokyr-app"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-app-core",
  "lokyr-font-coretext",
@@ -1016,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-app-core"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "accesskit",
  "libc",
@@ -1052,14 +1052,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-automation"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-blocks"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "unicode-width",
@@ -1067,28 +1067,28 @@ dependencies = [
 
 [[package]]
 name = "lokyr-command-header"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-command-palette"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-copy-mode"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-core-actions"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "unicode-width",
@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-differential"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -1107,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-e2e"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -1117,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-font-coretext"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-text-core",
  "objc2-app-kit 0.3.2",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-kernel"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1152,14 +1152,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-keymap-macos"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-links"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "regex-automata",
@@ -1167,7 +1167,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-pkg-model"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "ruzstd",
@@ -1181,7 +1181,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-core"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "accesskit",
  "raw-window-handle",
@@ -1190,7 +1190,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-macos"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -1210,7 +1210,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-macos-docktile"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "libc",
  "objc2 0.6.5",
@@ -1220,7 +1220,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-plugin-host-luau"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "mlua",
@@ -1230,14 +1230,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-plugin-manager"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-plugin-sdk"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -1245,14 +1245,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-progress"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-pty"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "libc",
  "thiserror",
@@ -1260,25 +1260,25 @@ dependencies = [
 
 [[package]]
 name = "lokyr-quick-terminal"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-quick-tips"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-render-core"
-version = "1.7.1"
+version = "1.8.0"
 
 [[package]]
 name = "lokyr-render-metal"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -1295,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-replay"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "insta",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-search"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "criterion",
  "lokyr-vt-core",
@@ -1320,14 +1320,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-search-plugin"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-session"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-pty",
  "lokyr-search",
@@ -1337,28 +1337,28 @@ dependencies = [
 
 [[package]]
 name = "lokyr-settings"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-splits"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-tabs"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-text-core"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -1367,7 +1367,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-themes"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "libc",
  "lokyr-plugin-sdk",
@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-ui-core"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "accesskit",
  "criterion",
@@ -1393,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-ui-gallery"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "accesskit",
  "lokyr-font-coretext",
@@ -2388,9 +2388,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -2398,18 +2398,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2418,9 +2418,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -2511,7 +2511,7 @@ checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
 name = "sleip-analyzer"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "cc",
  "lokyr-plugin-host-luau",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-cli"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "base64 0.23.1",
  "fluent-syntax",
@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-index"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -2557,7 +2557,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-resolver"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "pubgrub",
  "semver",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.7.1"
+version = "1.8.0"
 dependencies = [
  "anyhow",
  "cargo_metadata",

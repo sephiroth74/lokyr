@@ -73,16 +73,20 @@ use worker::{Called, Done, FromWorker, Job, Worker};
 
 /// The chain of commands that ran commands that a command's run is of:
 /// its id, which the app gives the run that starts it, a command that the
-/// user ran or that a call of no command's asked, 0 before; and how deep
-/// in it the command ran, 0 for the first. The app bounds a chain in
-/// depth and in its runs, as a command that runs itself twice would run
-/// twice as often at each step.
+/// user ran or that a call of no command's asked, 0 before; how deep in it
+/// the command ran, 0 for the first; and whether the user asked for it, of
+/// a command that they ran, as of a global key, while the workspace held
+/// it for theirs ([`Workspace::asked`]), which its calls keep whenever they
+/// end. The app bounds a chain in depth and in its runs, as a command that
+/// runs itself twice would run twice as often at each step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
     /// The chain's id, 0 for none yet.
     pub id: u64,
     /// How deep in it the command ran.
     pub depth: usize,
+    /// Whether it is of the user's ask.
+    pub asked: bool,
 }
 
 /// What a plugin asks of the app, which the app does once the plugin's
@@ -153,6 +157,9 @@ pub enum Request {
         window: WindowId,
         /// Where it shows, or `None` to hide it.
         place: Option<host::QuickPlace>,
+        /// Whether, as it shows, it leaves the focus to the window that
+        /// has it, as a [`Request::OpenQuickWindow`]'s may.
+        held: bool,
     },
     /// Close a window.
     CloseWindow(WindowId),
@@ -264,6 +271,10 @@ pub enum Request {
         view: ViewId,
         /// The node's key.
         key: Key,
+        /// Whether it waits while a pane has the keyboard, as the user
+        /// types into it or it hides its input, of a plugin other than
+        /// Lokyr's own: the node takes the focus at the pause.
+        held: bool,
     },
     /// Scroll the nearest scroll area around a node of a plugin's view as
     /// little as shows it, once the view shows it.
@@ -286,6 +297,10 @@ pub enum Request {
         window: WindowId,
         /// Its anchor, its role and what closes it.
         options: PanelOptions,
+        /// Whether what it takes of the keyboard, the focus as it opens
+        /// and the keys that it holds back, waits while a pane has the
+        /// keyboard, as a [`Request::FocusNode`]'s may.
+        held: bool,
     },
     /// Close a panel of a plugin's, which the plugins' host forgot as its
     /// plugin asked, and whose closing it tells.
@@ -592,6 +607,12 @@ pub struct Context<'a> {
     /// Whether the menus enable a command now, by its name, as its context
     /// and the focused pane say.
     pub enabled: &'a dyn Fn(&str) -> bool,
+    /// Whether a key that a plugin presses in a read-only pane, by the
+    /// pane's id, runs a command there or starts a sequence of keys, as the
+    /// keymap resolves it once the pane has its window's keyboard: a key
+    /// that no binding takes goes to the pane's program, which a read-only
+    /// pane refuses. False of any other pane.
+    pub read_only_key_runs: &'a dyn Fn(PaneId, keymap::Combo) -> bool,
     /// The themes that the app can show, the appearance in force and its
     /// theme.
     pub themes: &'a dyn Fn() -> host::Themes,
@@ -613,6 +634,11 @@ pub struct Context<'a> {
     /// The folders that the sessions' switcher lists, as a thread of their
     /// own lists them.
     pub session_folders: &'a crate::session_folders::Cache,
+    /// The tailnet's hosts, as a thread of their own looks at them on ask.
+    pub tailnet: &'a crate::tailnet::Cache,
+    /// The user's ssh folder, `~/.ssh`, whose config a read of its hosts
+    /// reads at the ask; none of no home.
+    pub ssh_folder: Option<&'a std::path::Path>,
     /// The items that the plugins added to the menu bar, as the menu bar
     /// shows them now: titled, of their keys, enabled and ticked.
     pub menu_bar: &'a dyn Fn() -> Vec<host::MenuBarItem>,
@@ -1490,6 +1516,7 @@ pub fn new_chain() -> Chain {
     Chain {
         id: new_id(),
         depth: 0,
+        asked: false,
     }
 }
 
@@ -2440,6 +2467,12 @@ impl Plugins {
         chain: Chain,
         context: &mut Context<'_>,
     ) -> Result<(), Error> {
+        // A command that the user ran now is of their ask, whenever its
+        // plugin runs it.
+        let chain = Chain {
+            asked: chain.asked || context.workspace.asked(),
+            ..chain
+        };
         if let Some(at) = self.owner(command) {
             return self.run_on(at, command, args, chain, context);
         }
@@ -2514,6 +2547,7 @@ impl Plugins {
         match runner {
             Runner::Main(plugin) => {
                 let before = self.out.requests.len();
+                let was = context.workspace.set_asked(chain.asked);
                 let ran = call(
                     (plugin.as_mut(), state),
                     context,
@@ -2522,6 +2556,7 @@ impl Plugins {
                     "on_command",
                     |plugin, cx| plugin.on_command(cx, command, args),
                 );
+                context.workspace.set_asked(was);
                 deepen(&mut self.out.requests[before..], chain);
                 ran
             }
@@ -2738,6 +2773,14 @@ impl Plugins {
             .map(|entry| entry.state.name.as_str())
             .collect();
         (strongest, names)
+    }
+
+    /// Whether a plugin holds `pane`'s cursor, as the copy mode does, which
+    /// shows the plugin's cursor in place of the program's.
+    pub fn holds_cursor(&self, pane: host::PaneId) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.state.held_cursors.contains(&pane))
     }
 
     /// The fade of the panes that have not their tab's keyboard, toward their
@@ -4147,6 +4190,7 @@ impl Plugins {
                         // asked, as it would have run then on the main
                         // thread.
                         let now = std::mem::replace(&mut context.focused, busy.focused);
+                        let was = context.workspace.set_asked(busy.chain.asked);
                         if busy.kept.is_none() {
                             busy.kept = Some(Kept::of(state));
                         }
@@ -4163,6 +4207,7 @@ impl Plugins {
                             host::Host::handle(&mut host, asked)
                         }));
                         context.focused = now;
+                        context.workspace.set_asked(was);
                         handled
                     }
                     None => Ok(Response::Failed(Error::new(
@@ -4252,7 +4297,9 @@ impl Plugins {
         if result.is_ok() {
             closed_panels(state, &mut sent, tally.closed);
             settle_replaced(state, context.workspace);
+            let was = context.workspace.set_asked(chain.asked);
             apply(writes, context, &mut sent, state);
+            context.workspace.set_asked(was);
         } else {
             // A call that failed leaves things as they were, as the main
             // thread's does: its writes, its requests and its reads go,
@@ -5374,13 +5421,15 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     found.show_row(first.1);
                 }
             }
+            // Checked again, as the ask was: a pane made read-only since
+            // keeps its output.
             Asked::ClearScrollback(id) => {
-                if let Some(pane) = pane(id) {
+                if let Some(pane) = pane(id).filter(|pane| !pane.read_only()) {
                     pane.clear_scrollback();
                 }
             }
             Asked::Clear(id) => {
-                if let Some(pane) = pane(id) {
+                if let Some(pane) = pane(id).filter(|pane| !pane.read_only()) {
                     pane.clear();
                 }
             }
@@ -5724,12 +5773,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
 /// The window with the focus and its pane with the keyboard, while the
 /// user types into it, or it hides its input, as at a password's prompt,
 /// as [`Workspace::keyboard_held`] tells, of a call of a plugin other than
-/// Lokyr's own; none otherwise, as Lokyr's own act of the user's keys.
+/// Lokyr's own; of no window with the focus, the one that the user left,
+/// as [`Workspace::left_window`] tells. None otherwise, as Lokyr's own act
+/// of the user's keys.
 fn held_keyboard(context: &Context<'_>, state: &State) -> Option<(WindowId, PaneId)> {
     if is_lokyrs_own(state) {
         return None;
     }
-    let window = context.focused?;
+    let window = context.workspace.left_window().or(context.focused)?;
     let pane = context.workspace.active_pane(window)?;
     context
         .workspace
@@ -6106,7 +6157,14 @@ fn own_call(state: &State, command: &str, args: Args) -> Result<Args, Error> {
 /// call of no command's, as `chain`'s id of 0 tells: so that each call's
 /// runs count against one chain's bound, however many it asks.
 fn deepen(requests: &mut [Request], chain: Chain) {
-    let chain = if chain.id == 0 { new_chain() } else { chain };
+    let chain = if chain.id == 0 {
+        Chain {
+            asked: chain.asked,
+            ..new_chain()
+        }
+    } else {
+        chain
+    };
     for request in requests {
         if let Request::Run { chain: asked, .. } | Request::PressKey { chain: asked, .. } = request
         {
@@ -6143,6 +6201,26 @@ fn opening(target: &str) -> Result<String, String> {
             "`{target}` is neither a URL nor a path that is absolute or from `~`"
         )),
     }
+}
+
+/// The address that opens the file `path` of the host that `pane`'s ssh
+/// logged into, at its `line` and `column`, in `editor`, as
+/// [`Editor::remote_url`](crate::config::Editor::remote_url) makes it of
+/// the destination of the ssh in the pane's foreground, as its command
+/// line names it; none of a pane of no ssh, nor of an editor or a
+/// destination of none.
+fn remote_address(
+    editor: &crate::config::Editor,
+    pane: &Pane,
+    (path, line, column): (&str, u32, Option<u32>),
+) -> Option<String> {
+    let destination = pane.ssh_destination()?;
+    editor.remote_url(
+        (destination.user.as_deref(), &destination.host),
+        path,
+        line,
+        column,
+    )
 }
 
 /// Whether opening `target` would open something: a URL of one of
@@ -6465,6 +6543,20 @@ impl Host<'_, '_> {
             return Ok(());
         }
         self.pane(pane).map(|_| ())
+    }
+
+    /// Whether the pane `pane` takes input and may be cleared, as
+    /// [`Host::known_pane`] has it there: `failed` of a read-only pane,
+    /// whose program takes none and which keeps its output.
+    fn writable_pane(&self, pane: host::PaneId) -> Result<(), Error> {
+        self.known_pane(pane)?;
+        if self.opens_pane(pane) {
+            return Ok(());
+        }
+        if self.pane(pane)?.read_only() {
+            return Err(Error::new(Code::Failed, host::read_only_pane(pane)));
+        }
+        Ok(())
     }
 
     /// The window that `view` shows in, if the view is one of the plugin's:
@@ -6809,6 +6901,14 @@ impl Host<'_, '_> {
                 }))
             }
             Asked::Opens(target) => Response::Boolean(opens(&target)),
+            Asked::OpensRemote(pane) => Response::Boolean(
+                remote_address(
+                    &self.context.config.links.editor,
+                    self.pane(pane)?,
+                    ("/", 1, None),
+                )
+                .is_some(),
+            ),
             Asked::FontSize => Response::FontSize(self.context.font_size),
             Asked::KeysOf { command, args } => Response::Text((self.context.keys)(&command, &args)),
             Asked::Message { id, args } => {
@@ -7183,7 +7283,17 @@ impl Host<'_, '_> {
                 }
                 Response::Text(title)
             }
-            Asked::PaneLabel(pane) => Response::PaneLabel(self.pane(pane)?.label()),
+            Asked::PaneLabel(pane) => Response::PaneLabel(Box::new(self.pane(pane)?.label())),
+            // Tailscale's command line, as the cache's thread ran it last,
+            // run off the main thread.
+            Asked::TailnetHosts => Response::TailnetHosts(Box::new(self.context.tailnet.hosts())),
+            // A few small files of the user's own, read at the ask, of no
+            // line run.
+            Asked::SshHosts => Response::SshHosts(
+                self.context
+                    .ssh_folder
+                    .map_or_else(Vec::new, crate::ssh::config::hosts),
+            ),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
             other => {
@@ -7211,23 +7321,27 @@ impl Host<'_, '_> {
             | Asked::Deselect(pane)
             | Asked::ShowCursor { pane, .. }
             | Asked::SelectAll(pane)
-            | Asked::ClearScrollback(pane)
+            | Asked::SetPaneBroadcast { pane, .. }
+            | Asked::Scroll { pane, .. } => {
+                self.known_pane(*pane)?;
+            }
+            // A read-only pane takes no input and keeps its output.
+            Asked::ClearScrollback(pane)
             | Asked::Clear(pane)
             | Asked::Paste { pane, .. }
             | Asked::PasteBroadcast { pane, .. }
             | Asked::SendTextBroadcast { pane, .. }
-            | Asked::SetPaneBroadcast { pane, .. }
-            | Asked::SendText { pane, .. }
-            | Asked::Scroll { pane, .. } => {
-                self.known_pane(*pane)?;
+            | Asked::SendText { pane, .. } => {
+                self.writable_pane(*pane)?;
             }
             Asked::SendKey { pane, keys } => {
                 lokyr_plugin_sdk::keys::typed_key(keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
-                self.known_pane(*pane)?;
+                self.writable_pane(*pane)?;
             }
             // Over a cell of the pane's screen.
             Asked::SendMouse { pane, input } => {
+                self.writable_pane(*pane)?;
                 let grid = self.pane(*pane)?.grid();
                 input
                     .check(grid.columns, grid.rows)
@@ -7250,6 +7364,7 @@ impl Host<'_, '_> {
             // A line runs at the shell's prompt alone, as it edits an empty
             // command line now.
             Asked::RunLine { pane, line } => {
+                self.writable_pane(*pane)?;
                 let edited = self.pane(*pane)?.edited_command_line();
                 host::check_run_line(*pane, edited.as_deref(), line)
                     .map_err(|why| Error::new(Code::Unavailable, why))?;
@@ -7777,6 +7892,29 @@ impl Host<'_, '_> {
                     column,
                 }
             }
+            Asked::OpenRemoteAt {
+                pane,
+                path,
+                line,
+                column,
+            } => {
+                host::check_remote_file(&path, line)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                let address = remote_address(
+                    &self.context.config.links.editor,
+                    self.pane(pane)?,
+                    (&path, line, column),
+                )
+                .ok_or_else(|| {
+                    Error::new(
+                        Code::Failed,
+                        "the pane's file opens in no editor: no ssh of a plain destination \
+                         runs in it, or the config's editor opens no remote file",
+                    )
+                })?;
+                // The editor's address, as a URL opens.
+                Request::Open(address)
+            }
             Asked::SetFontSize(size) => {
                 if let Some(size) = size {
                     Size::try_from(f64::from(size))
@@ -7828,9 +7966,13 @@ impl Host<'_, '_> {
                         format!("there is no quick window {}", window.0),
                     ));
                 }
+                // Shown, it takes the focus: of a third party's, not while
+                // the user types, as one that opens.
+                let held = place.is_some() && held_keyboard(self.context, self.state).is_some();
                 Request::ShowQuickWindow {
                     window: WindowId::of(window.0),
                     place,
+                    held,
                 }
             }
             Asked::OpenWindow {
@@ -8084,6 +8226,11 @@ impl Host<'_, '_> {
                 let combo = lokyr_plugin_sdk::keys::typed_key(&keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
                 self.known_pane(pane)?;
+                // A key of a binding runs its command in a read-only pane,
+                // as Command-C copies; any other would go to its program.
+                if !(self.context.read_only_key_runs)(PaneId::of(pane.0), combo) {
+                    self.writable_pane(pane)?;
+                }
                 Request::PressKey {
                     pane: PaneId::of(pane.0),
                     combo,
@@ -8136,6 +8283,7 @@ impl Host<'_, '_> {
                     plugin: self.state.name.clone(),
                     view,
                     key,
+                    held: held_keyboard(self.context, self.state).is_some(),
                 }
             }
             Asked::Reveal { view, key } => {
@@ -8177,6 +8325,7 @@ impl Host<'_, '_> {
                     id,
                     window,
                     options,
+                    held: held_keyboard(self.context, self.state).is_some(),
                 }
             }
             Asked::ClosePanel(id) => {
@@ -8715,6 +8864,12 @@ fn tab_info(workspace: &Workspace, tab: &crate::workspace::Tab, reads: bool) -> 
         pinned: marks.pinned,
         group: tab.group().map(Into::into),
         broadcast: workspace.broadcasts_tab(tab.id()),
+        read_only: tab
+            .panes()
+            .into_iter()
+            .filter(|&pane| workspace.pane(pane).is_some_and(Pane::read_only))
+            .map(Into::into)
+            .collect(),
         status: marks
             .status
             .filter(|_| reads)
@@ -8783,6 +8938,7 @@ fn any_tab_info(workspace: &Workspace, tab: TabId, reads: bool) -> Option<host::
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     })
 }
 

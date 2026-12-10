@@ -904,6 +904,7 @@ fn a_value_typed_is_written_as_typing_pauses_on_return_and_as_its_field_is_left(
             UiEventKind::Submit {
                 text: "mix(".to_owned(),
                 shift: false,
+                alt: false,
             },
         ),
     )
@@ -935,6 +936,7 @@ fn a_value_typed_is_written_as_typing_pauses_on_return_and_as_its_field_is_left(
                 UiEventKind::Submit {
                     text: text.to_owned(),
                     shift: false,
+                    alt: false,
                 },
             ),
         )
@@ -1196,6 +1198,7 @@ fn values_typed_are_written_as_the_editor_hides_and_left_behind_as_another_theme
             UiEventKind::Submit {
                 text: "mix(".to_owned(),
                 shift: false,
+                alt: false,
             },
         ),
     )

@@ -33,6 +33,9 @@ pub const AHEAD: usize = 50;
 /// template's.
 const ESTIMATE: f32 = 20.0;
 
+/// The points under a heading's text, above the bottom of its row.
+const HEADING_BELOW: f32 = 4.0;
+
 /// A row's least height, in points, of its list's or of its measure: so
 /// many rows fill a list at most, as rows of no height would never fill
 /// it, and each layout and scroll would walk every row.
@@ -79,6 +82,8 @@ pub struct ListState {
 /// shows them, laid out.
 pub struct Row {
     texts: Vec<String>,
+    /// Whether it is a heading's row, of the heading's own tree.
+    heading: bool,
     tree: Tree,
     layout: Layout,
 }
@@ -88,6 +93,7 @@ impl std::fmt::Debug for Row {
         formatter
             .debug_struct("Row")
             .field("texts", &self.texts)
+            .field("heading", &self.heading)
             .finish_non_exhaustive()
     }
 }
@@ -101,6 +107,11 @@ impl Row {
     /// Its layout, of the list's width.
     pub fn layout(&self) -> &Layout {
         &self.layout
+    }
+
+    /// Whether it is a heading's row.
+    pub fn heading(&self) -> bool {
+        self.heading
     }
 }
 
@@ -249,13 +260,15 @@ impl ListState {
         }
     }
 
-    /// Selects the item `index` of `list`, and shows its row: its event,
-    /// if the selection moved.
-    fn select(&mut self, list: &view::List, index: usize) -> Option<UiEventKind> {
+    /// Selects the item `index` of `list`, or where it is a heading the
+    /// nearest item that is not, after it where `forward`, else before it,
+    /// or the other way where none is, and shows its row: its event, if
+    /// the selection moved.
+    fn select(&mut self, list: &view::List, index: usize, forward: bool) -> Option<UiEventKind> {
         if list.count == 0 {
             return None;
         }
-        let index = index.min(list.count - 1);
+        let index = selectable(list, index.min(list.count - 1), forward)?;
         self.reveal(list, index);
         (self.selected != Some(index)).then(|| {
             self.selected = Some(index);
@@ -325,12 +338,22 @@ impl Lists {
             if let Some(selected) = state.selected
                 && selected >= list.count
             {
-                state.selected = list.count.checked_sub(1);
+                state.selected = list
+                    .count
+                    .checked_sub(1)
+                    .and_then(|last| selectable(list, last, false));
+            }
+            // A heading selected, as a render moved the items under the
+            // selection, gives it to the item after it.
+            if let Some(selected) = state.selected
+                && heading(list, selected)
+            {
+                state.selected = selectable(list, selected, true);
             }
             // A menu's list shows its first item selected, as a palette's,
             // whose Return runs it.
             if list.menu && state.selected.is_none() && list.count > 0 {
-                state.selected = Some(0);
+                state.selected = selectable(list, 0, true);
             }
             state.keep_within(list);
             // A render of other items, or of another count, as its plugin's
@@ -355,10 +378,18 @@ impl Lists {
                     let fresh = state
                         .rows
                         .get(&index)
-                        .is_none_or(|row| row.texts != item.texts);
+                        .is_none_or(|row| row.texts != item.texts || row.heading != item.heading);
                     if fresh {
-                        let row =
-                            build(&list.row, &item.texts, frame.width, (scale, &mut *measure));
+                        let row = if item.heading {
+                            build_heading(
+                                &list.row,
+                                &item.texts,
+                                frame.width,
+                                (scale, &mut *measure),
+                            )
+                        } else {
+                            build(&list.row, &item.texts, frame.width, (scale, &mut *measure))
+                        };
                         if list.row_height.is_none() {
                             state.heights.insert(index, height(&row));
                         }
@@ -427,7 +458,9 @@ impl Lists {
                 return None;
             }
             let state = self.states.get(key)?;
-            let index = state.row_at(list, (at.1 - frame.y) / layout.scale())?;
+            let index = state
+                .row_at(list, (at.1 - frame.y) / layout.scale())
+                .filter(|&index| !heading(list, index))?;
             Some((key.clone(), index))
         });
         let mut changed = false;
@@ -449,7 +482,7 @@ impl Lists {
             self.states
                 .entry(key.clone())
                 .or_default()
-                .select(list, item);
+                .select(list, item, true);
         }
     }
 
@@ -460,9 +493,12 @@ impl Lists {
         let (Some(Kind::List(list)), Some(key)) = (tree.kind(node), tree.key(node)) else {
             return Vec::new();
         };
+        if heading(list, item) {
+            return Vec::new();
+        }
         let state = self.states.entry(key.clone()).or_default();
         state
-            .select(list, item)
+            .select(list, item, true)
             .map(|kind| NodeEvent {
                 node,
                 key: key.clone(),
@@ -497,6 +533,8 @@ impl Lists {
         let last = list.count.checked_sub(1);
         let page = state.visible(list).len().saturating_sub(1).max(1);
         let selected = state.selected;
+        // Where each key moves the selection, and whether forward, which
+        // passes a heading by to the item after it, else before it.
         let to = match key.key {
             Key::Up => selected.map_or(last, |at| Some(at.saturating_sub(1))),
             Key::Down => selected.map_or(Some(0), |at| Some(at + 1)),
@@ -524,7 +562,8 @@ impl Lists {
         if key.action == KeyAction::Release {
             return Some(Vec::new());
         }
-        let kind = to.and_then(|to| state.select(list, to));
+        let forward = matches!(key.key, Key::Down | Key::PageDown | Key::Home);
+        let kind = to.and_then(|to| state.select(list, to, forward));
         Some(
             kind.map(|kind| NodeEvent {
                 node,
@@ -552,11 +591,11 @@ impl Lists {
         };
         let state = self.states.entry(key.clone()).or_default();
         let y = (at.1 - frame.y) / layout.scale();
-        // Below the last row, nothing.
-        let Some(index) = state.row_at(list, y) else {
+        // Below the last row, or on a heading, nothing.
+        let Some(index) = state.row_at(list, y).filter(|&index| !heading(list, index)) else {
             return Vec::new();
         };
-        let mut kinds: Vec<UiEventKind> = state.select(list, index).into_iter().collect();
+        let mut kinds: Vec<UiEventKind> = state.select(list, index, true).into_iter().collect();
         // A menu's row takes a click, as a menu's item does, the selected
         // one's too, and not the double click's second; another list's, a
         // double click, its first click selecting it.
@@ -627,6 +666,70 @@ fn lists(tree: &Tree) -> Vec<NodeId> {
     found
 }
 
+/// Whether the item `index` of `list` is a heading, of the items that its
+/// plugin gave.
+pub fn heading(list: &view::List, index: usize) -> bool {
+    index
+        .checked_sub(list.first)
+        .and_then(|at| list.items.get(at))
+        .is_some_and(|item| item.heading)
+}
+
+/// The item of `list` nearest `index` that is not a heading: `index`
+/// itself where it is not, else the first after it where `forward`, else
+/// the first before it, or the other way where none is that way; `None`
+/// of a list of headings alone.
+fn selectable(list: &view::List, index: usize, forward: bool) -> Option<usize> {
+    if !heading(list, index) {
+        return Some(index);
+    }
+    let after = || (index + 1..list.count).find(|&at| !heading(list, at));
+    let before = || (0..index).rev().find(|&at| !heading(list, at));
+    if forward {
+        after().or_else(before)
+    } else {
+        before().or_else(after)
+    }
+}
+
+/// The small text of a heading, `text`, of the secondary color and a
+/// semibold weight, at the bottom of its row, in line with `template`'s
+/// own edges, its padding at its sides.
+fn heading_node(template: &Node, text: &str) -> Node {
+    let edges = template.layout.padding;
+    Node::container(vec![Node::text(text).style(view::Style {
+        color: Some(view::Token::from("text.secondary")),
+        text_size: Some(view::TextSize::Small),
+        font_weight: Some(view::FontWeight::Semibold),
+        ..view::Style::default()
+    })])
+    .layout(view::Layout {
+        width: view::Length::Fraction(1.0),
+        padding: view::Edges {
+            top: 0.0,
+            right: edges.right,
+            bottom: HEADING_BELOW,
+            left: edges.left,
+        },
+        ..view::Layout::default()
+    })
+}
+
+/// A heading's row, of the first of `texts`, in line with `template`, laid
+/// out in `width` pixels at `scale`, its text measured by `measure`.
+fn build_heading(
+    template: &Node,
+    texts: &[String],
+    width: f32,
+    (scale, measure): (f32, &mut impl Measure),
+) -> Row {
+    let text = texts.first().map_or("", String::as_str);
+    let mut row = build(&heading_node(template, text), &[], width, (scale, measure));
+    row.texts = texts.to_vec();
+    row.heading = true;
+    row
+}
+
 /// A row of `template`, of `texts`, laid out in `width` pixels at
 /// `scale`, its texts measured by `measure`.
 fn build(
@@ -644,6 +747,7 @@ fn build(
     }
     Row {
         texts: texts.to_vec(),
+        heading: false,
         tree,
         layout,
     }
@@ -996,6 +1100,143 @@ mod tests {
             ]
         );
         assert_eq!(click(30.0, 2), []);
+    }
+
+    /// A menu's list `rows` of `count` items of rows of 20 points, all
+    /// given, those of `headings` headings, of a template inset 12 points.
+    fn headed(count: usize, headings: &[usize]) -> Node {
+        let mut root = list(count, 0..count, Some(20.0));
+        if let Kind::List(list) = &mut root.children[0].kind {
+            list.menu = true;
+            *list.row = Node::container(vec![Node::text("")]).layout(view::Layout {
+                padding: view::Edges {
+                    top: 0.0,
+                    right: 12.0,
+                    bottom: 0.0,
+                    left: 12.0,
+                },
+                ..view::Layout::default()
+            });
+            for &at in headings {
+                list.items[at].heading = true;
+                list.items[at].texts = vec![format!("group {at}"), "unused".to_owned()];
+            }
+        }
+        root
+    }
+
+    #[test]
+    fn the_keys_the_pointer_and_a_click_pass_a_heading_by() {
+        // Headings at 0, 3 and 6, of 8 items.
+        let (tree, layout, node) = laid(&headed(8, &[0, 3, 6]), 1.0);
+        let mut lists = Lists::new();
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        // A menu's first item selected, of its first that is not a heading.
+        assert_eq!(state(&lists).selected(), Some(1));
+        let press = |lists: &mut Lists, key| {
+            told(
+                lists
+                    .key(&tree, node, &pressed(key, Mods::NONE, KeyAction::Press))
+                    .unwrap(),
+            )
+        };
+        let select = |item| vec![UiEventKind::Select { item }];
+        // Up from the first item stays, the heading above it passed by.
+        assert_eq!(press(&mut lists, Key::Up), []);
+        assert_eq!(press(&mut lists, Key::Down), select(2));
+        assert_eq!(press(&mut lists, Key::Down), select(4));
+        assert_eq!(press(&mut lists, Key::Up), select(2));
+        assert_eq!(press(&mut lists, Key::End), select(7));
+        assert_eq!(press(&mut lists, Key::Home), select(1));
+        assert_eq!(press(&mut lists, Key::PageDown), select(5));
+        assert_eq!(press(&mut lists, Key::Down), select(7));
+        // A click on a heading, and the pointer over one, take nothing: of
+        // the rows from the item 3, which the last's selection shows, the
+        // heading of the item 6 is 70 points down.
+        assert_eq!(state(&lists).anchor(), (3, 0.0));
+        let frame = layout.frame(&tree, node).unwrap();
+        let at = |y: f32| (frame.x + 20.0, frame.y + y);
+        assert_eq!(told(lists.press((&tree, &layout), node, (at(70.0), 1))), []);
+        assert!(!lists.hover((&tree, &layout), Some((node, at(70.0)))));
+        assert_eq!(state(&lists).hovered(), None);
+        assert!(lists.hover((&tree, &layout), Some((node, at(50.0)))));
+        assert_eq!(state(&lists).hovered(), Some(5));
+        assert_eq!(
+            told(lists.press((&tree, &layout), node, (at(50.0), 1))),
+            [
+                UiEventKind::Select { item: 5 },
+                UiEventKind::Activate { item: 5 }
+            ]
+        );
+        // A plugin's select of a heading selects the item after it;
+        // accessibility's press of one, nothing.
+        lists.select(&tree, node, 0);
+        assert_eq!(state(&lists).selected(), Some(1));
+        assert!(lists.choose(&tree, node, 6).is_empty());
+        assert_eq!(state(&lists).selected(), Some(1));
+        assert_eq!(
+            told(lists.choose(&tree, node, 7)),
+            [UiEventKind::Select { item: 7 }]
+        );
+    }
+
+    #[test]
+    fn a_heading_s_row_is_its_first_text_small_and_secondary_in_line_with_the_template() {
+        let (tree, layout, _) = laid(&headed(4, &[0]), 2.0);
+        let mut lists = Lists::new();
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        let heading = state(&lists).row(0).unwrap();
+        assert!(heading.heading());
+        assert!(!state(&lists).row(1).unwrap().heading());
+        let row = heading.tree();
+        let root = row.root().unwrap();
+        let text = row.children(root)[0];
+        assert_eq!(row.kind(text), Some(&Kind::Text("group 0".to_owned())));
+        let style = row.style(text).unwrap();
+        assert_eq!(style.color, Some(view::Token::from("text.secondary")));
+        assert_eq!(style.text_size, Some(view::TextSize::Small));
+        assert_eq!(style.font_weight, Some(view::FontWeight::Semibold));
+        // At the template's inset, of 12 points, at a scale of 2.
+        let frame = heading.layout().frame(row, text).unwrap();
+        assert_eq!(frame.x, 24.0);
+        // An item that turns into a heading, as a render changes it, builds
+        // its row anew.
+        let (tree, layout, _) = laid(&headed(4, &[0, 1]), 2.0);
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert!(state(&lists).row(1).unwrap().heading());
+    }
+
+    #[test]
+    fn a_heading_moved_under_the_selection_gives_it_to_the_item_after_it() {
+        let (tree, layout, node) = laid(&headed(6, &[0]), 1.0);
+        let mut lists = Lists::new();
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        lists.select(&tree, node, 3);
+        assert_eq!(state(&lists).selected(), Some(3));
+        let (tree, layout, _) = laid(&headed(6, &[0, 3]), 1.0);
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert_eq!(state(&lists).selected(), Some(4));
+        // The last a heading, as the items grew fewer, before it.
+        let (tree, layout, _) = laid(&headed(3, &[0, 2]), 1.0);
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert_eq!(state(&lists).selected(), Some(1));
+        // A list of headings alone selects none.
+        let (tree, layout, node) = laid(&headed(2, &[0, 1]), 1.0);
+        let mut lists = Lists::new();
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert_eq!(state(&lists).selected(), None);
+        assert_eq!(
+            told(
+                lists
+                    .key(
+                        &tree,
+                        node,
+                        &pressed(Key::Down, Mods::NONE, KeyAction::Press)
+                    )
+                    .unwrap()
+            ),
+            []
+        );
     }
 
     #[test]

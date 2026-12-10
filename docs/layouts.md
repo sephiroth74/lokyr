@@ -25,7 +25,7 @@ To open a layout from a key of your own, bind `window.open-layout` with the layo
 
 ## Write a layout by hand
 
-A layout is a TOML file. This one opens two windows: the first of a tab split in two, a server on the left and a shell on the right, then a tab for the logs; the second of one tab, in your notes' folder.
+A layout is a TOML file. This one opens two windows: the first of a tab split in two, a server on the left and a shell on the right, then a read-only tab for the logs; the second of one tab, in your notes' folder.
 
 ```toml
 # The session's folder, which the switcher finds it by.
@@ -54,6 +54,7 @@ active = true          # the window shows this tab
 [window.tab.pane]
 folder = "~/src/api"
 command = "tail -f log/development.log"
+read-only = true       # takes none of your input, once its command runs
 
 [[window]]
 
@@ -78,6 +79,7 @@ folder = "~/notes"
 | `command` | A pane | A command line that its shell runs as it starts, as though you typed it. |
 | `focused` | A pane | Whether the pane has its tab's keyboard, rather than the tab's first pane. |
 | `zoomed` | A pane | Whether the pane takes its tab's whole room. |
+| `read-only` | A pane | Whether the pane is read-only: its program takes none of your keys, pastes or clicks, as [Windows and tabs](windows-and-tabs.md#make-a-pane-read-only) tells, while its `command` still runs as it opens · Since 1.8 |
 
 ## Limits
 

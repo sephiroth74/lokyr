@@ -175,6 +175,8 @@ impl InterfaceFace {
 /// color.
 const ICONS: &[(&str, char)] = &[
     ("add", '\u{ea60}'),
+    ("android", '\u{f17b}'),
+    ("apple", '\u{f179}'),
     ("arrow-down", '\u{ea9a}'),
     ("arrow-up", '\u{eaa1}'),
     ("bell", '\u{eaa2}'),
@@ -217,6 +219,7 @@ const ICONS: &[(&str, char)] = &[
     ("filter", '\u{eaf1}'),
     ("flutter", '\u{e7dd}'),
     ("folder", '\u{ea83}'),
+    ("freebsd", '\u{f30c}'),
     ("git", '\u{e702}'),
     ("git-branch", '\u{ec6f}'),
     ("github", '\u{ea84}'),
@@ -232,6 +235,7 @@ const ICONS: &[(&str, char)] = &[
     ("java", '\u{e738}'),
     ("javascript", '\u{e781}'),
     ("julia", '\u{e80d}'),
+    ("key", '\u{eb11}'),
     ("keyboard", '\u{ea65}'),
     ("kotlin", '\u{e81b}'),
     ("kubernetes", '\u{e81d}'),
@@ -239,6 +243,7 @@ const ICONS: &[(&str, char)] = &[
     ("layout-panel", '\u{ebf2}'),
     ("lightbulb", '\u{ea61}'),
     ("link", '\u{eb15}'),
+    ("linux", '\u{f17c}'),
     ("lock", '\u{ea75}'),
     ("lua", '\u{e826}'),
     ("maven", '\u{e82c}'),
@@ -270,6 +275,7 @@ const ICONS: &[(&str, char)] = &[
     ("scala", '\u{e737}'),
     ("screen-full", '\u{eb4c}'),
     ("search", '\u{ea6d}'),
+    ("server", '\u{eb50}'),
     ("settings", '\u{eb51}'),
     ("sparkle", '\u{ec10}'),
     ("split-horizontal", '\u{eb56}'),
@@ -287,6 +293,7 @@ const ICONS: &[(&str, char)] = &[
     ("warning", '\u{ea6c}'),
     ("whole-word", '\u{eb7e}'),
     ("window", '\u{eb7f}'),
+    ("windows", '\u{f17a}'),
     ("yarn", '\u{e8ec}'),
     ("zap", '\u{ea86}'),
     ("zig", '\u{e8ef}'),
@@ -355,6 +362,13 @@ mod tests {
         assert_eq!(icon("rust"), Some('\u{e7a8}'));
         assert_eq!(icon("python"), Some('\u{e73c}'));
         assert_eq!(icon("neovim"), Some('\u{f36f}'));
+        // The systems of hosts, of Font Awesome's brands and a codicon.
+        assert_eq!(icon("android"), Some('\u{f17b}'));
+        assert_eq!(icon("apple"), Some('\u{f179}'));
+        assert_eq!(icon("freebsd"), Some('\u{f30c}'));
+        assert_eq!(icon("linux"), Some('\u{f17c}'));
+        assert_eq!(icon("server"), Some('\u{eb50}'));
+        assert_eq!(icon("windows"), Some('\u{f17a}'));
         assert_eq!(icon("Terminal"), None);
         assert_eq!(icon(""), None);
         assert_eq!(icons().count(), ICONS.len() + DRAWN.len());

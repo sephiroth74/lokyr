@@ -448,6 +448,76 @@ pub struct SessionFolders {
     pub layouts: Vec<String>,
 }
 
+/// The user's ssh config, as a path from `~`, which `fs-read` of it or of
+/// its folder lets a plugin read the hosts of.
+pub const SSH_CONFIG: &str = "~/.ssh/config";
+
+/// The tailnet's hosts, as Tailscale's command line tells them: its state
+/// on this machine, this machine's own node, and the others, online first,
+/// then by their names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tailnet {
+    /// Tailscale's state on this machine; no host but where it runs.
+    #[serde(default)]
+    pub state: TailnetState,
+    /// This machine's own node, while Tailscale runs.
+    #[serde(default)]
+    pub this: Option<TailnetHost>,
+    /// The tailnet's other hosts.
+    #[serde(default)]
+    pub hosts: Vec<TailnetHost>,
+}
+
+/// Tailscale's state on this machine, as its command line tells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TailnetState {
+    /// Not looked at yet: the host looks, and a later ask has the hosts.
+    #[default]
+    Unknown,
+    /// It runs, logged in.
+    Running,
+    /// No command line of Tailscale's found: it is not installed.
+    Missing,
+    /// It is installed, and stopped.
+    Stopped,
+    /// It runs logged out, or was never logged in.
+    LoggedOut,
+    /// Its command line failed, as of a daemon that does not answer or
+    /// that starts.
+    Failed,
+}
+
+/// A host of the tailnet, as Tailscale's command line tells it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TailnetHost {
+    /// Its name, as the machine calls itself.
+    pub name: String,
+    /// Its MagicDNS name, of no dot at its end, as `box.tail1234.ts.net`,
+    /// where the tailnet has one.
+    #[serde(default)]
+    pub dns_name: Option<String>,
+    /// Its Tailscale addresses, as `100.64.0.2`.
+    #[serde(default)]
+    pub addresses: Vec<String>,
+    /// Its operating system, as `linux` or `macOS`.
+    #[serde(default)]
+    pub os: Option<String>,
+    /// Whether it is online.
+    #[serde(default)]
+    pub online: bool,
+    /// When it was seen last, in milliseconds since 1970-01-01 in UTC, of
+    /// one that is offline, if it ever was online.
+    #[serde(default)]
+    pub last_seen: Option<u64>,
+    /// Whether it runs Tailscale SSH, as it tells its SSH host keys.
+    #[serde(default)]
+    pub ssh: bool,
+    /// Its tags, as `tag:server`.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
 /// Whether a group's `name` and `color` are a group's: a name of
 /// [`MOST_GROUP_NAME`] characters at most and of no control character, and
 /// an RGB color; why not otherwise.
@@ -749,6 +819,10 @@ pub struct TabInfo {
     /// of a broadcast to the tab's.
     #[serde(default)]
     pub broadcast: bool,
+    /// Its panes that are read-only, whose programs take no input of the
+    /// keyboard, the mouse, a paste nor a plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_only: Vec<PaneId>,
 }
 
 /// The status that a program tells of its session, as iTerm2's OSC 21337
@@ -1094,6 +1168,25 @@ pub struct ShellCommand {
     /// than this one, as a shell's over ssh; none of this one.
     #[serde(default)]
     pub host: Option<String>,
+    /// Whether it may have run on another machine, whose line would run
+    /// something else on this one, or may not be the user's: of a
+    /// [`ShellCommand::host`], or as the pane's own shell was not in its
+    /// terminal's foreground as its prompt came, as a remote shell's over
+    /// ssh that tells no machine, or its prompt came while another command
+    /// ran, or its marks lack the token that the pane's own shell tells in
+    /// each of its marks once it told it, as a nested shell's or a file's
+    /// that `cat` shows. A plugin that runs a command's line again runs no
+    /// such line: at most, it pastes it at the prompt, for the user to read
+    /// before Return. Told to every plugin that reads the commands, of no
+    /// machine's name.
+    #[serde(default)]
+    pub remote: bool,
+}
+
+/// The message of a request of input or a clear of `pane`, which is
+/// read-only, as both hosts tell it.
+pub fn read_only_pane(pane: PaneId) -> String {
+    format!("the pane {} is read-only", pane.0)
 }
 
 /// The message of a request of a command that `pane` keeps not, by its id
@@ -1162,9 +1255,34 @@ pub struct PaneLabel {
     pub title: Option<String>,
     /// Its folder: the one that its shell told last, of OSC 7, of this
     /// machine, or else the one that the system tells that its program
-    /// works in; its home's part as `~`.
+    /// works in; its home's part as `~`. Of a shell on another machine, as
+    /// over `ssh`, the folder that it told, its whole path there.
     #[serde(default)]
     pub folder: Option<String>,
+    /// The other machine that its folder is on, by its name, as its shell
+    /// there told it, of OSC 7, while a program other than a shell runs
+    /// here, as `ssh`; none of this machine's.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// The host that the `ssh` in its terminal's foreground connects to,
+    /// its destination as typed: an alias of ssh's config as it is, of no
+    /// user; none of no ssh's session. A shell there may tell another
+    /// name, `host`, of nested sessions another machine.
+    #[serde(default)]
+    pub ssh_host: Option<String>,
+}
+
+impl PaneLabel {
+    /// Its folder as a card's header shows it, as [`short_folder`] gives
+    /// it, after the name of the other machine that it is on, as
+    /// `box: /…/src`; none of no folder.
+    pub fn shown_folder(&self) -> Option<String> {
+        let folder = short_folder(self.folder.as_deref()?);
+        Some(match &self.host {
+            Some(host) => format!("{host}: {folder}"),
+            None => folder,
+        })
+    }
 }
 
 /// `folder`, an absolute path, as a pane's label shows it: its part of
@@ -2114,6 +2232,44 @@ pub fn check_directory(directory: &str) -> Result<(), String> {
             "`{directory}` is not a path that is absolute or from `~`"
         ))
     }
+}
+
+/// The longest path of a file on another machine that a host opens.
+pub const MOST_REMOTE_PATH: usize = 4096;
+
+/// The longest user's or host's name of an ssh destination that a host
+/// opens a file of.
+pub const MOST_REMOTE_NAME: usize = 255;
+
+/// Checks the file `path` of another machine and its `line`, which an
+/// editor opens there, as a host takes them: an absolute path, of
+/// [`MOST_REMOTE_PATH`] bytes at most and of no control character, at a
+/// line from 1.
+pub fn check_remote_file(path: &str, line: u32) -> Result<(), String> {
+    if !path.starts_with('/') || path.len() > MOST_REMOTE_PATH || path.chars().any(char::is_control)
+    {
+        return Err(format!(
+            "a remote file's path is absolute, of {MOST_REMOTE_PATH} bytes at most and of no \
+             control character"
+        ));
+    }
+    if line == 0 {
+        return Err("a remote file's line counts from 1".to_owned());
+    }
+    Ok(())
+}
+
+/// Whether `name`, a user's or a host's of an ssh destination, is one that
+/// an editor's address of a file there takes: of letters, digits and `.`,
+/// `_` and `-`, of ASCII, that start with a letter or a digit, of
+/// [`MOST_REMOTE_NAME`] at most; no IPv6 address, nor one that the
+/// editor's ssh would read as an option.
+pub fn plain_name(name: &str) -> bool {
+    name.len() <= MOST_REMOTE_NAME
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
 impl BarPlace {
@@ -3343,6 +3499,19 @@ mod tests {
         assert_eq!(short_folder("/tmp"), "/tmp");
         assert_eq!(short_folder("/usr/local/bin"), "/…/bin");
         assert_eq!(short_folder("/"), "/");
+        // A label's, after the other machine that it is on.
+        let label = |folder: Option<&str>, host: Option<&str>| PaneLabel {
+            folder: folder.map(str::to_owned),
+            host: host.map(str::to_owned),
+            ..PaneLabel::default()
+        };
+        let shown = |folder, host| label(folder, host).shown_folder();
+        assert_eq!(shown(Some("~/src/rust"), None).as_deref(), Some("~/…/rust"));
+        assert_eq!(
+            shown(Some("/home/me/src"), Some("box")).as_deref(),
+            Some("box: /…/src")
+        );
+        assert_eq!(shown(None, Some("box")), None);
     }
 
     #[test]

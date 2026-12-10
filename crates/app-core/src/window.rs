@@ -10,7 +10,7 @@ use lokyr_kernel::keymap::Resolver;
 use lokyr_kernel::plugins::view::{Key as NodeKey, UiEventKind};
 use lokyr_kernel::workspace::{self, Grid, PaneId};
 use lokyr_platform_core::{
-    Appearance, Backdrop, ContentRect, Fill, KeyCode, KeyEvent, LayerPlace, MouseButton,
+    Appearance, Backdrop, ContentRect, Fill, KeyCode, KeyEvent, KeyState, LayerPlace, MouseButton,
     PointerArea, PointerShape, Sweep, Titlebar,
 };
 use lokyr_render_core::{CellBatch, Color, Item, Rect, Surface as _};
@@ -59,6 +59,9 @@ pub(crate) enum NativeMenu {
     /// A pop-up button's menu, of its view's id and its node's key, whose
     /// items' highlights and choice its plugin hears.
     PopUp(u32, lokyr_kernel::plugins::view::Key),
+    /// The menu of files dropped on a pane of a tailnet host's shell, whose
+    /// choice pastes their paths or sends them there.
+    Drop(crate::app::taildrop::DropChoice),
 }
 
 /// A drag of the edge of a window's tab bar's column: the bar's plugin,
@@ -182,6 +185,8 @@ pub(crate) struct Window<B: Backend> {
     /// The rooms of the active tab's floating panes, as the last frame
     /// laid them out, from the back to the front.
     pub(crate) floating_rooms: Vec<(PaneId, lokyr_ui_core::floating::Room)>,
+    /// Its panes' animations.
+    pub(crate) pane_motions: crate::app::pane_motion::Motions,
     /// The text that the input method composes, shown at the cursor.
     pub(crate) preedit: Option<Preedit>,
     /// Whether it has the keyboard's focus.
@@ -190,6 +195,9 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) blink: Blink,
     /// Whether its cursor blinked at its last frame.
     pub(crate) blinking: bool,
+    /// Whether its cursor showed a lock at its last frame, as its pane with
+    /// the keyboard hid what is typed.
+    pub(crate) cursor_locked: bool,
     /// Until when it flashes for its bell.
     pub(crate) flash_until: Option<Instant>,
     /// Whether its panes changed since its accessibility tree went last,
@@ -238,6 +246,10 @@ pub(crate) struct Window<B: Backend> {
     /// The keys whose presses the keymap took, whose releases go nowhere,
     /// each once.
     pub(crate) taken: Vec<KeyCode>,
+    /// The pane that took the press of each key that is down, of those
+    /// that went to a pane: its repeats go there, and nowhere else. A
+    /// key's goes as the key goes down again, or up.
+    pub(crate) key_panes: Vec<(KeyCode, PaneId)>,
     /// The selection that the mouse makes, or made last, which Shift's click
     /// extends.
     pub(crate) selecting: Option<Selecting>,
@@ -250,11 +262,23 @@ pub(crate) struct Window<B: Backend> {
     /// them out, in the layout's order; none while the tab shows them
     /// plain, of one pane or a zoomed one.
     pub(crate) cards: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
+    /// The rooms of its active tab's panes of the splits, as its layout
+    /// has them, in the layout's order: each its grid's room and its
+    /// header's over it, within its padding.
+    pub(crate) split_rooms: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
+    /// Where its active tab's panes of the splits show, as its last frame
+    /// laid them out, in the layout's order: each its room with its
+    /// padding around it and its scroll bar's room, its own, or the one
+    /// that it takes on its way to it while it slides.
+    pub(crate) tiles: Vec<(lokyr_kernel::workspace::PaneId, lokyr_render_core::Rect)>,
     pub(crate) divider_drag: Option<DividerDrag>,
     /// The floating pane that the pointer moves or resizes, while it does.
     pub(crate) floating_drag: Option<FloatingDrag>,
     /// The floating pane whose close button the pointer is over, if one.
     pub(crate) floating_close_hover: Option<PaneId>,
+    /// The note of the annotation that the pointer rests over, which shows
+    /// in a tooltip once it rested a while.
+    pub(crate) note_tip: Option<crate::app::annotations::NoteTip>,
     /// The floating pane whose close button the pointer's button is held
     /// on, from its press there until its release.
     pub(crate) floating_close_press: Option<PaneId>,
@@ -277,8 +301,12 @@ pub(crate) struct Window<B: Backend> {
     /// has ended.
     pub(crate) page: Option<String>,
     /// The last part of the directory of the program in its foreground, as
-    /// `lokyr`, and that program's name, as `zsh`, which its title shows.
+    /// `lokyr`, or its place on another machine, as `box: src`, and that
+    /// program's name, as `zsh`, which its title shows.
     pub(crate) place: (String, String),
+    /// Whether that place is on another machine, as a shell over `ssh`
+    /// told it, whose title names no program after it.
+    pub(crate) remote: bool,
     /// That directory, whole, as the title last looked, which stays once
     /// the program ended.
     pub(crate) directory: Option<PathBuf>,
@@ -410,6 +438,18 @@ pub(crate) struct Shown {
     pub(crate) fonts: u64,
     pub(crate) background: Color,
     pub(crate) items: Vec<Item>,
+    /// The atlas's frame that its drawings are of, by its number.
+    pub(crate) frame: u64,
+    /// Where its floating panes' drawings are in `items`, which a pane
+    /// that goes shows still.
+    pub(crate) floating: Vec<crate::app::pane_motion::Run>,
+    /// How many of `items`, from the first, are the splits': their panes'
+    /// drawings, their cards' and their views', which a pane of the splits
+    /// that goes shows still.
+    pub(crate) splits: usize,
+    /// Where the views of the splits' panes are in `items`, of those that
+    /// it draws after the splits' other drawings.
+    pub(crate) views: std::ops::Range<usize>,
 }
 
 /// A selection that the mouse's left button makes.
@@ -467,10 +507,12 @@ impl<B: Backend> Window<B> {
             window,
             views: Vec::new(),
             floating_rooms: Vec::new(),
+            pane_motions: crate::app::pane_motion::Motions::default(),
             preedit: None,
             focused,
             blink: Blink::new(now),
             blinking: false,
+            cursor_locked: false,
             flash_until: None,
             access_changed: false,
             access_focus: None,
@@ -490,13 +532,17 @@ impl<B: Backend> Window<B> {
             resolver: Resolver::new(),
             held_back: Vec::new(),
             taken: Vec::new(),
+            key_panes: Vec::new(),
             selecting: None,
             column_drag: None,
             dividers: Vec::new(),
             cards: Vec::new(),
+            split_rooms: Vec::new(),
+            tiles: Vec::new(),
             divider_drag: None,
             floating_drag: None,
             floating_close_hover: None,
+            note_tip: None,
             floating_close_press: None,
             bars: Vec::new(),
             bars_kept: std::collections::BTreeMap::new(),
@@ -507,6 +553,7 @@ impl<B: Backend> Window<B> {
             cursor_steady: None,
             page: None,
             place: (String::new(), String::new()),
+            remote: false,
             directory: None,
             live_resize: false,
             drawn_at: None,
@@ -560,6 +607,23 @@ impl<B: Backend> Window<B> {
     pub(crate) fn take(&mut self, code: KeyCode) {
         if !self.taken.contains(&code) {
             self.taken.push(code);
+        }
+    }
+
+    /// Whether `pane` takes `key`, which would go to it, to its program
+    /// or to what scrolls it: a key that goes down is its, and so is one
+    /// that the system repeats while it is held, of a press that went to
+    /// it. A repeat of a press that went elsewhere, to a view, a command, a
+    /// menu or another pane, is not: a key held goes on where it went
+    /// down. A release goes as it did.
+    pub(crate) fn pane_takes(&mut self, key: &KeyEvent, pane: PaneId) -> bool {
+        match key.state {
+            KeyState::Pressed => {
+                self.key_panes.push((key.code, pane));
+                true
+            }
+            KeyState::Repeated => self.key_panes.contains(&(key.code, pane)),
+            KeyState::Released => true,
         }
     }
 

@@ -312,8 +312,10 @@ impl<B: Backend> App<B> {
     /// Runs `command` of `args`, of the trigger `name`'s match in `pane`,
     /// as a key bound to it would: while `pane` has the keyboard in the
     /// window in front alone, so that output in a pane behind never acts
-    /// on another; once a [`PACE`], and the [`BURST`]th run within
-    /// [`BURST_WINDOW`] pausing the trigger, of a notice.
+    /// on another, and where the command's context holds, so that a write
+    /// to a read-only pane runs not, of no notice at each match; once a
+    /// [`PACE`], and the [`BURST`]th run within [`BURST_WINDOW`] pausing
+    /// the trigger, of a notice.
     fn run_for_match(
         &mut self,
         platform: &mut dyn Platform,
@@ -330,6 +332,25 @@ impl<B: Backend> App<B> {
         if !has_keys {
             eprintln!(
                 "lokyr: the trigger `{name}` runs no `{command}`, as its pane does not have the keyboard"
+            );
+            return;
+        }
+        let when = self
+            .commands
+            .get(command)
+            .and_then(|found| found.when.as_deref())
+            .and_then(|when| lokyr_kernel::keymap::When::parse(when).ok());
+        let holds = when.is_none_or(|when| {
+            let state = window.and_then(|window| self.windows.get(&window));
+            state
+                .zip(self.workspace.pane(pane))
+                .is_some_and(|(state, shown)| {
+                    super::input::key_context(&self.plugins, state, Some(shown)).holds_when(&when)
+                })
+        });
+        if !holds {
+            eprintln!(
+                "lokyr: the trigger `{name}` runs no `{command}`, as its context holds not in its pane, as of a read-only one"
             );
             return;
         }

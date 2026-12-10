@@ -84,7 +84,7 @@ fn settings_window(app: &App) -> Option<WindowId> {
 
 /// Runs `command`, which opens the settings, and their window, drawn, of
 /// the keyboard's focus.
-fn open(fake: &mut Fake, app: &mut App, command: &str) -> WindowId {
+pub(super) fn open(fake: &mut Fake, app: &mut App, command: &str) -> WindowId {
     fake.send_app(app, AppEvent::Command(command.to_owned()));
     let own = settings_window(app).expect("the settings' window");
     let state = app.windows.get_mut(&own).unwrap();
@@ -882,18 +882,41 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
         panic!("a list");
     };
     // The config's 19 sections and the triggers' table, the links' hints in
-    // the config's Links, then the 7 other plugins of a schema, the bindings
-    // of keys a page of their own.
-    let titles: Vec<&str> = sections
+    // the config's Links, under Lokyr's heading, then the 7 other plugins of
+    // a schema under the built-in plugins', each group in its titles'
+    // order; the bindings of keys a page of their own.
+    let rows: Vec<String> = sections
         .items
         .iter()
-        .map(|item| item.texts[1].as_str())
+        .map(|item| {
+            if item.heading {
+                format!("# {}", item.texts[0])
+            } else {
+                item.texts[1].clone()
+            }
+        })
+        .collect();
+    let titles: Vec<&str> = rows
+        .iter()
+        .filter(|row| !row.starts_with("# "))
+        .map(String::as_str)
         .collect();
     assert_eq!(titles.len(), 27, "{titles:?}");
-    assert_eq!(&titles[..3], ["Font", "Text", "Cursor"]);
-    assert_eq!(titles[19], "Triggers");
-    // The plugins' in the order that they register.
-    assert_eq!(&titles[20..22], ["Tabs", "Splits"]);
+    assert_eq!(rows[0], "# Lokyr");
+    assert_eq!(&titles[..3], ["Agents", "App", "Bell"]);
+    assert_eq!(rows[21], "# Built-In Plugins", "{rows:?}");
+    assert_eq!(
+        &titles[20..],
+        [
+            "Blocks",
+            "Command Header",
+            "Find",
+            "Quick Terminal",
+            "Quick Tips",
+            "Splits",
+            "Tabs"
+        ]
+    );
     assert!(!titles.contains(&"Hints"), "{titles:?}");
     assert!(!titles.contains(&"Keys"), "{titles:?}");
     assert_eq!(
@@ -904,14 +927,16 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
             .collect::<Vec<_>>()[..3],
         ["Settings", "Keys", "Themes"]
     );
-    // The first section's keys, of their values in force, in their
-    // fields.
-    assert_eq!(page_text(&app, own, "title"), "Font");
+    // The first section shown, selected under its heading; the search has
+    // the keyboard, as the settings open.
+    assert_eq!(page_text(&app, own, "title"), "Agents");
+    assert_eq!(page_sidebar(&app, own).1, Some(1));
+    assert_eq!(focused_key(&app, own), ("search".to_owned(), true));
+    // The font's keys, of their values in force, in their fields.
+    show_section(&mut fake, &mut app, own, "Font");
     assert_eq!(page_field(&app, own, "field:size"), "13");
     assert_eq!(page_text(&app, own, "default:size"), "");
     assert_eq!(page_button(&app, own, "choose:family"), "Not set");
-    // The search has the keyboard, as the settings open.
-    assert_eq!(focused_key(&app, own), ("search".to_owned(), true));
     // The arrows choose a plugin's section, as the list has the keyboard.
     let state = app.windows.get_mut(&own).unwrap();
     let view = state
@@ -921,19 +946,34 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
         .unwrap();
     let list = view.surface.tree.by_key(&"sections".into()).unwrap();
     assert!(state.focus.focus(view.id, &view.surface.tree, list));
-    // The config's sections and the triggers', then the plugins', the
-    // links' hints in the config's Links.
-    for _ in 0..20 {
-        tap(
-            &mut fake,
-            &mut app,
-            own,
-            KeyCode::ArrowDown,
-            Modifiers::NONE,
-        );
-    }
-    frames(&mut fake, &mut app, own);
-    assert_eq!(page_text(&app, own, "title"), "Tabs");
+    // From the first section, which the list selects still, the config's
+    // sections to the last, then past the plugins' heading to their first,
+    // back up past it, and down to the tabs', their last.
+    let tap_times = |fake: &mut Fake, app: &mut App, key: KeyCode, times: usize| {
+        for _ in 0..times {
+            tap(fake, app, own, key, Modifiers::NONE);
+        }
+        frames(fake, app, own);
+        page_text(app, own, "title")
+    };
+    assert_eq!(
+        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 19),
+        "Window"
+    );
+    assert_eq!(
+        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 1),
+        "Blocks"
+    );
+    assert_eq!(page_sidebar(&app, own).1, Some(22));
+    assert_eq!(
+        tap_times(&mut fake, &mut app, KeyCode::ArrowUp, 1),
+        "Window"
+    );
+    assert_eq!(page_sidebar(&app, own).1, Some(20));
+    assert_eq!(
+        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 7),
+        "Tabs"
+    );
     assert_eq!(page_button(&app, own, "choose:style"), "unified");
 }
 
@@ -1039,6 +1079,7 @@ fn each_kind_of_key_is_written_from_the_settings_page_into_the_file_its_comments
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    show_section(&mut fake, &mut app, own, "Font");
     assert_eq!(page_shown(&app, own), "settings");
     assert_eq!(page_field(&app, own, "field:size"), "14");
     let read = || std::fs::read_to_string(&path).unwrap();
@@ -1046,6 +1087,7 @@ fn each_kind_of_key_is_written_from_the_settings_page_into_the_file_its_comments
     let submit = |text: &str| UiEventKind::Submit {
         text: text.to_owned(),
         shift: false,
+        alt: false,
     };
     settings_event(&mut fake, &mut app, own, None, "field:size", submit("16"));
     settings_event(
@@ -1057,18 +1099,7 @@ fn each_kind_of_key_is_written_from_the_settings_page_into_the_file_its_comments
         submit("Menlo"),
     );
     // The window's section: a boolean's toggle and a choice's menu.
-    let window = lokyr_kernel::config::schema::sections(&Config::default())
-        .iter()
-        .position(|section| section.name == "window")
-        .unwrap();
-    settings_event(
-        &mut fake,
-        &mut app,
-        own,
-        None,
-        "sections",
-        UiEventKind::Select { item: window },
-    );
+    show_section(&mut fake, &mut app, own, "Window");
     settings_event(
         &mut fake,
         &mut app,
@@ -1097,14 +1128,7 @@ fn each_kind_of_key_is_written_from_the_settings_page_into_the_file_its_comments
     assert!(fake.alerts().is_empty());
     // A change of the file, which the page follows, its field holding the
     // new value.
-    settings_event(
-        &mut fake,
-        &mut app,
-        own,
-        None,
-        "sections",
-        UiEventKind::Select { item: 0 },
-    );
+    show_section(&mut fake, &mut app, own, "Font");
     std::fs::write(&path, read().replace("size = 16", "size = 20")).unwrap();
     app.reload(&mut fake);
     frames(&mut fake, &mut app, own);
@@ -1339,6 +1363,7 @@ fn a_style_is_picked_from_the_family_s_and_a_file_of_an_error_is_written_over_by
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    show_section(&mut fake, &mut app, own, "Font");
     // The style's menu, of the styles of the family in force.
     let styles = page_choices(&app, own, "choose:style");
     let at = styles.len() - 1;
@@ -1366,6 +1391,7 @@ fn a_style_is_picked_from_the_family_s_and_a_file_of_an_error_is_written_over_by
     let submit = UiEventKind::Submit {
         text: "16".to_owned(),
         shift: false,
+        alt: false,
     };
     settings_event(&mut fake, &mut app, own, None, "field:size", submit);
     assert_eq!(read(), "# mine\n[font]\nsise = 14\n");
@@ -1398,6 +1424,7 @@ fn a_number_s_field_steps_of_the_arrow_keys_and_a_field_left_is_written() {
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    show_section(&mut fake, &mut app, own, "Font");
     // The search has the keyboard as the settings open, Tab gives it to
     // the sidebar, then to the size's field, whose ↑ steps it.
     assert_eq!(focused_key(&app, own), ("search".to_owned(), true));
@@ -1458,23 +1485,13 @@ fn a_list_s_value_is_added_and_taken_away_in_the_file_and_its_default_given_back
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
-    let agents = lokyr_kernel::config::schema::sections(&Config::default())
-        .iter()
-        .position(|section| section.name == "agents")
-        .unwrap();
-    settings_event(
-        &mut fake,
-        &mut app,
-        own,
-        None,
-        "sections",
-        UiEventKind::Select { item: agents },
-    );
+    show_section(&mut fake, &mut app, own, "Agents");
     assert_eq!(page_text(&app, own, "item:programs:1"), "codex");
     let read = || std::fs::read_to_string(&path).unwrap();
     let submit = UiEventKind::Submit {
         text: "aider".to_owned(),
         shift: false,
+        alt: false,
     };
     settings_event(&mut fake, &mut app, own, None, "add:programs", submit);
     assert_eq!(
@@ -1535,19 +1552,7 @@ fn a_map_s_entries_are_written_from_the_settings_page_each_a_table_of_the_file()
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
-    let (titles, _) = page_sidebar(&app, own);
-    let hints = titles
-        .iter()
-        .position(|title| title == "Links")
-        .expect("the links' section");
-    settings_event(
-        &mut fake,
-        &mut app,
-        own,
-        None,
-        "sections",
-        UiEventKind::Select { item: hints },
-    );
+    show_section(&mut fake, &mut app, own, "Links");
     let at = |parts: &[&str]| parts.join("\u{1f}");
     // The config's Links, then the links plugin's hints under their title.
     assert_eq!(page_text(&app, own, "title"), "Links");
@@ -1571,6 +1576,7 @@ fn a_map_s_entries_are_written_from_the_settings_page_each_a_table_of_the_file()
         UiEventKind::Submit {
             text: "https://jira.example.com/b/$0".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert_eq!(
@@ -1642,7 +1648,6 @@ fn a_map_s_entries_are_written_from_the_settings_page_each_a_table_of_the_file()
 /// An app of the config file `text`, in a directory of its own for `test`,
 /// its settings window showing Links: the app, its file and the window.
 fn links_settings(test: &str, text: &str) -> (Fake, App, std::path::PathBuf, WindowId) {
-    use lokyr_kernel::plugins::view::UiEventKind;
     let directory = super::installed::shelf(test);
     let path = directory.join("config.toml");
     std::fs::write(&path, text).unwrap();
@@ -1658,19 +1663,7 @@ fn links_settings(test: &str, text: &str) -> (Fake, App, std::path::PathBuf, Win
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
-    let (titles, _) = page_sidebar(&app, own);
-    let links = titles
-        .iter()
-        .position(|title| title == "Links")
-        .expect("the links' section");
-    settings_event(
-        &mut fake,
-        &mut app,
-        own,
-        None,
-        "sections",
-        UiEventKind::Select { item: links },
-    );
+    show_section(&mut fake, &mut app, own, "Links");
     (fake, app, path, own)
 }
 
@@ -1734,8 +1727,27 @@ fn a_map_s_edit_keeps_the_file_s_entries_of_a_plugin_off_or_a_section_refused() 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
-/// The titles of the settings page's sidebar in `window`, and the place of
-/// the one selected.
+/// Shows the section titled `title` of the settings page in `window`, as a
+/// click on its row of the sidebar.
+fn show_section(fake: &mut Fake, app: &mut App, window: WindowId, title: &str) {
+    let (rows, _) = page_sidebar(app, window);
+    let at = rows
+        .iter()
+        .position(|row| row == title)
+        .unwrap_or_else(|| panic!("no section {title} in {rows:?}"));
+    settings_event(
+        fake,
+        app,
+        window,
+        None,
+        "sections",
+        lokyr_kernel::plugins::view::UiEventKind::Select { item: at },
+    );
+    assert_eq!(page_text(app, window, "title"), title);
+}
+
+/// The rows of the settings page's sidebar in `window`, a heading's `# `
+/// and its text, a section's its title, and the place of the one selected.
 fn page_sidebar(app: &App, window: WindowId) -> (Vec<String>, Option<usize>) {
     let surface = &page_view(app, window).expect("its page's view").surface;
     let key = "sections".into();
@@ -1746,7 +1758,13 @@ fn page_sidebar(app: &App, window: WindowId) -> (Vec<String>, Option<usize>) {
     let titles = sections
         .items
         .iter()
-        .map(|item| item.texts[1].clone())
+        .map(|item| {
+            if item.heading {
+                format!("# {}", item.texts[0])
+            } else {
+                item.texts[1].clone()
+            }
+        })
         .collect();
     let selected = surface
         .lists
@@ -1774,13 +1792,15 @@ fn a_search_of_the_settings_shows_its_sections_and_selects_the_one_chosen_of_the
         search("scrollbar"),
     );
     frames(&mut fake, &mut app, own);
-    // The sections of the key alone, the first chosen and selected, as the
-    // font's holds none.
-    let (titles, selected) = page_sidebar(&app, own);
-    assert!(!titles.is_empty() && titles.len() < all.len(), "{titles:?}");
-    assert!(!titles.contains(&"Font".to_owned()), "{titles:?}");
-    assert_eq!(selected, Some(0));
-    assert_eq!(page_text(&app, own, "title"), titles[0]);
+    // The sections of the key alone, under their headings, the first
+    // chosen and selected, as the first section, the agents', holds none.
+    let (rows, selected) = page_sidebar(&app, own);
+    assert!(!rows.is_empty() && rows.len() < all.len(), "{rows:?}");
+    assert!(!rows.contains(&"Agents".to_owned()), "{rows:?}");
+    assert_eq!(rows[0], "# Lokyr");
+    assert_eq!(selected, Some(1));
+    let first = rows[1].clone();
+    assert_eq!(page_text(&app, own, "title"), first);
     page_button(&app, own, "choose:scrollbar");
     // The search emptied, every section back, the chosen one selected of
     // their items, past the search's last.
@@ -1788,8 +1808,8 @@ fn a_search_of_the_settings_shows_its_sections_and_selects_the_one_chosen_of_the
     frames(&mut fake, &mut app, own);
     let (back, selected) = page_sidebar(&app, own);
     assert_eq!(back, all);
-    let at = all.iter().position(|title| *title == titles[0]).unwrap();
-    assert!(at >= titles.len(), "{at} of {titles:?}");
+    let at = all.iter().position(|title| *title == first).unwrap();
+    assert!(at >= rows.len(), "{at} of {rows:?}");
     assert_eq!(selected, Some(at));
     // Typed into, the search field holds its text; Escape empties it, its
     // keyboard kept, every section back; a second Escape goes out of it, to
@@ -2084,6 +2104,7 @@ fn the_settings_window_shows_no_notice_which_the_terminals_windows_do() {
 fn a_menu_s_highlighted_family_or_style_shows_in_the_panes_until_it_closes() {
     let (mut fake, mut app, _) = two_tabs();
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    show_section(&mut fake, &mut app, own, "Font");
     // The families' pop-up button, whose menu is the platform's own: its
     // item highlighted shows in the panes, and goes as the menu closes of
     // no choice.
@@ -2157,6 +2178,7 @@ fn a_family_chosen_in_the_settings_comments_out_the_styles_that_it_lacks_and_sho
     let first = fake.windows().next().unwrap();
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    show_section(&mut fake, &mut app, own, "Font");
     let at = page_choices(&app, own, "choose:family")
         .iter()
         .position(|family| family == "Mono")

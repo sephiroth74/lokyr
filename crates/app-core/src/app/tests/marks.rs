@@ -737,7 +737,8 @@ fn a_block_s_details_tell_its_times_and_its_folder_each_copied_of_a_click() {
 fn plugin_notice(app: &App) -> Option<String> {
     match app.diagnostics.shown()? {
         lokyr_kernel::diagnostics::Notice::Plugin { notice, .. } => Some(notice.text.clone()),
-        lokyr_kernel::diagnostics::Notice::Diagnostic(_) => None,
+        lokyr_kernel::diagnostics::Notice::Diagnostic(_)
+        | lokyr_kernel::diagnostics::Notice::Own(_) => None,
     }
 }
 

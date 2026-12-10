@@ -57,8 +57,18 @@ details-hours = { $hours } h { $minutes } min
 
 # Why a block's command does not run again: the notice's title, then its
 # text of a block of no command line, of a shell that is not at its prompt,
-# and of a command line that holds text.
+# of a command line that holds text, of a read-only pane, of a command that
+# ran on another machine, of its name, or may have, of a shell that `exec`
+# replaced by a program that marks no prompt; then the title and the text
+# of a command put at the prompt without running it, as Lokyr cannot tell
+# that the pane's own shell ran it.
 rerun-title = Can't Run the Command Again
 rerun-no-line = This block has no command line to run.
 rerun-busy = The shell isn't at its prompt: a command is still running. Run it again once the command ends.
 rerun-typed = The command line holds text. Clear it, then run the command again.
+rerun-read-only = This pane is read-only, so it takes no typing. Turn Read-Only off, then run the command again.
+rerun-remote = This command ran on { $host }, not on this Mac, so Lokyr doesn't run it again. Use Copy Command to run it there.
+rerun-remote-unnamed = This command may have run on another machine, such as over ssh, and your shell on this Mac isn't at its prompt. Use Copy Command to run it where it ran.
+rerun-exec = Your shell ran exec, which put another program in its place, and that program doesn't mark its prompt, so Lokyr can't tell when it waits at one. To run commands again there, load Lokyr's shell integration from its startup file.
+rerun-pasted-title = Check the Command
+rerun-pasted = Lokyr can't tell that this command ran in your shell on this Mac, so it put it at the prompt without running it. Read it, then press Return to run it here.

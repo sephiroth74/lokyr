@@ -4,6 +4,7 @@
 mod ahead;
 mod closing;
 mod io;
+mod keys;
 mod wake;
 
 use std::collections::BTreeMap;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, ReadAhead};
 pub use io::{PtyReader, PtyWriter};
+pub use keys::{Keys, output_size};
 
 use crate::{Error, Exit, Options, Program, Size};
 
@@ -47,6 +49,9 @@ pub struct Pty {
     /// elsewhere, the shell is the first process.
     login: bool,
     tty: PathBuf,
+    /// The token of the user's shell, which the shells' integration tells
+    /// in its marks, as [`Pty::shell_token`] gives it.
+    shell_token: Option<String>,
     /// The program that a look at the terminal's processes found last in
     /// a login shell's group, which the next looks take again while it is
     /// still in that group: for as long as it is a program, or for
@@ -98,6 +103,14 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         .and_then(|(shell, dir)| integration(shell, dir, &env))
         .unwrap_or_default();
     env.extend(injection.env);
+    // The shell's token, of the integration that it loads, by Lokyr or by
+    // the user's own files.
+    let shell_token = shell
+        .filter(|_| options.shell_integration.is_some())
+        .and_then(|_| shell_token());
+    if let Some(token) = &shell_token {
+        env.insert(SHELL_TOKEN.into(), token.into());
+    }
     let (program, args, arg0) = command_line(&options.program, &account, &injection.args);
     let spawn_error = |source| Error::Spawn {
         program: program.display().to_string(),
@@ -157,6 +170,7 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
     // would have with a lock. The app's other spawns go through this crate,
     // or have their children mark their descriptors as it does.
     let child = command.spawn().map_err(spawn_error)?;
+    named_after_exec(child.id(), &path);
     // The child has its copies of the terminal's side; the parent keeps
     // none, so that the master reads the end when the program goes.
     drop(command);
@@ -171,9 +185,10 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         login: cfg!(target_os = "macos")
             && matches!(
                 options.program,
-                Program::LoginShell | Program::LoginCommand { .. }
+                Program::LoginShell | Program::LoginCommand { .. } | Program::LoginProgram { .. }
             ),
         tty,
+        shell_token,
         found: Mutex::new(None),
     })
 }
@@ -188,6 +203,33 @@ impl Pty {
         ))
     }
 
+    /// A look at the program in the terminal's foreground, apart from the
+    /// PTY, of a descriptor of its own, as the thread that reads the output
+    /// makes it.
+    pub fn foreground(&self) -> std::io::Result<Foreground> {
+        Ok(Foreground {
+            master: self.master.try_clone()?,
+            pid: self.pid,
+            login: self.login,
+            tty: self.tty.clone(),
+            shell: None,
+        })
+    }
+
+    /// The token of the user's shell, of 32 hexadecimal digits, random, of
+    /// its environment's `LOKYR_SHELL_TOKEN`, which the shells' integration
+    /// reads and tells in its marks of OSC 133, so that the terminal tells
+    /// its own shell's marks from the output of the programs that it runs
+    /// and of other machines' shells, which never learn it. It stays in the
+    /// environment, so that a shell started again in the shell's place, as
+    /// by `exec`, tells it too; the programs that the shell runs can read
+    /// it, as they run as the user, and `ssh` sends it to no host. `None` of
+    /// a program other than a shell, or where the shells' integration is
+    /// off.
+    pub fn shell_token(&self) -> Option<&str> {
+        self.shell_token.as_deref()
+    }
+
     /// A writer of what is typed for the program.
     pub fn writer(&self) -> std::io::Result<PtyWriter> {
         Ok(PtyWriter::new(
@@ -199,6 +241,16 @@ impl Pty {
     /// The path of the terminal's device, as `tty` prints it.
     pub fn tty_name(&self) -> &Path {
         &self.tty
+    }
+
+    /// The number of the terminal's device, as `stat` tells its `st_rdev`:
+    /// what a program that the terminal runs finds of its own terminal,
+    /// as of a `stat` of its error output. None where it does not read.
+    pub fn terminal_device(&self) -> Option<u64> {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(&self.tty)
+            .ok()
+            .map(|metadata| metadata.rdev())
     }
 
     /// The process id of the program.
@@ -386,6 +438,31 @@ impl Pty {
         names
     }
 
+    /// The executable of the program in the terminal's foreground, by its
+    /// path: [`Pty::foreground_process`]'s, as the system tells it, none
+    /// where it does not, as of another user's.
+    pub fn foreground_executable(&self) -> Option<PathBuf> {
+        program_path(self.foreground_process()?)
+    }
+
+    /// The arguments of the program in the terminal's foreground, its name
+    /// first, as it was started: [`Pty::foreground_process`]'s, whole, as
+    /// those of an `ssh` tell its host. None of a program of more than
+    /// [`MOST_FOREGROUND_ARGUMENTS`], whose rest would go unread, nor
+    /// where [`Pty::foreground_program`] has none. Some microseconds: a
+    /// look as the foreground's program changes, rather than at each
+    /// output.
+    pub fn foreground_arguments(&self) -> Vec<String> {
+        let Some(process) = self.foreground_process() else {
+            return Vec::new();
+        };
+        let arguments = arguments_of(process, MOST_FOREGROUND_ARGUMENTS + 1);
+        if arguments.len() > MOST_FOREGROUND_ARGUMENTS {
+            return Vec::new();
+        }
+        arguments
+    }
+
     /// The names that each process of the terminal's foreground's group
     /// goes by, a list a process, the group's first first, then by their
     /// ids: its executable's file name, its first argument's, as a link
@@ -444,6 +521,17 @@ const MOST_NAMED: usize = 16;
 /// name, and those of an interpreter before its script's.
 const MOST_ARGUMENTS: usize = 8;
 
+/// The most arguments of a program that [`Pty::foreground_arguments`]
+/// reads.
+const MOST_FOREGROUND_ARGUMENTS: usize = 256;
+
+/// The first arguments of the process `pid`, its program's name first, as
+/// it was started, [`MOST_ARGUMENTS`] at most: none of another user's, or
+/// one that ended.
+fn arguments(pid: u32) -> Vec<String> {
+    arguments_of(pid, MOST_ARGUMENTS)
+}
+
 /// The file name of `path`, a program's or a script's, as `gemini` of
 /// `/opt/homebrew/bin/gemini`; none of an empty one.
 fn file_name(path: &str) -> Option<String> {
@@ -500,16 +588,16 @@ fn script_of(arguments: &[String]) -> Option<&str> {
 }
 
 /// The first arguments of the process `pid`, its program's name first, as
-/// it was started, [`MOST_ARGUMENTS`] at most: none of another user's, or
-/// one that ended.
+/// it was started, `most` at most: none of another user's, or one that
+/// ended.
 #[cfg(target_os = "macos")]
-fn arguments(pid: u32) -> Vec<String> {
+fn arguments_of(pid: u32, most: usize) -> Vec<String> {
     use std::sync::OnceLock;
 
     // The most bytes of a process's arguments and environment, which the
     // system bounds.
-    static MOST: OnceLock<usize> = OnceLock::new();
-    let most = *MOST.get_or_init(|| {
+    static ROOM: OnceLock<usize> = OnceLock::new();
+    let room = *ROOM.get_or_init(|| {
         let mut name = [libc::CTL_KERN, libc::KERN_ARGMAX];
         let mut most: libc::c_int = 0;
         let mut size = std::mem::size_of::<libc::c_int>();
@@ -534,7 +622,7 @@ fn arguments(pid: u32) -> Vec<String> {
         return Vec::new();
     };
     let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut buffer = vec![0u8; most];
+    let mut buffer = vec![0u8; room];
     let mut size = buffer.len();
     // SAFETY: `sysctl` writes at most `size` bytes into `buffer`, of that
     // size, and sets `size` to how many it wrote.
@@ -552,14 +640,14 @@ fn arguments(pid: u32) -> Vec<String> {
         return Vec::new();
     }
     buffer.truncate(size);
-    parse_procargs(&buffer)
+    parse_procargs(&buffer, most)
 }
 
 /// The arguments of `KERN_PROCARGS2`'s `buffer`: their count, a native
 /// integer, then the executable's path, the room after it of zeros, and
-/// the arguments, each ended by a zero; [`MOST_ARGUMENTS`] at most.
+/// the arguments, each ended by a zero; `most` at most.
 #[cfg(any(target_os = "macos", test))]
-fn parse_procargs(buffer: &[u8]) -> Vec<String> {
+fn parse_procargs(buffer: &[u8], most: usize) -> Vec<String> {
     const COUNT: usize = std::mem::size_of::<libc::c_int>();
     let Some(count) = buffer
         .get(..COUNT)
@@ -579,22 +667,26 @@ fn parse_procargs(buffer: &[u8]) -> Vec<String> {
     };
     rest[path_end + start..]
         .split(|&byte| byte == 0)
-        .take(count.min(MOST_ARGUMENTS))
+        .take(count.min(most))
         .map(|argument| String::from_utf8_lossy(argument).into_owned())
         .collect()
 }
 
 /// The first arguments of the process `pid`, its program's name first, as
-/// it was started, [`MOST_ARGUMENTS`] at most, from `/proc`: none of one
-/// that ended.
+/// it was started, `most` at most, from `/proc`: none of one that ended.
 #[cfg(not(target_os = "macos"))]
-fn arguments(pid: u32) -> Vec<String> {
+fn arguments_of(pid: u32, most: usize) -> Vec<String> {
     let Ok(line) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
         return Vec::new();
     };
+    // Each argument ends with a zero, an empty one too; a process of no
+    // arguments, as one that ended, has none.
+    let line = line.strip_suffix(&[0]).unwrap_or(&line);
+    if line.is_empty() {
+        return Vec::new();
+    }
     line.split(|&byte| byte == 0)
-        .filter(|argument| !argument.is_empty())
-        .take(MOST_ARGUMENTS)
+        .take(most)
         .map(|argument| String::from_utf8_lossy(argument).into_owned())
         .collect()
 }
@@ -848,18 +940,78 @@ fn working_directory(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
-/// The file name of the executable of the process `pid`.
+/// The path of the executable of the process `pid`.
 #[cfg(target_os = "macos")]
-fn program_name(pid: u32) -> Option<String> {
+fn program_path(pid: u32) -> Option<PathBuf> {
     let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     let pid = libc::c_int::try_from(pid).ok()?;
     // SAFETY: `proc_pidpath` writes at most the buffer's size into it, and
     // returns how many bytes it wrote, or 0 on failure.
     let length = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
     path.truncate(usize::try_from(length).ok().filter(|&length| length > 0)?);
-    let path = PathBuf::from(OsString::from_vec(path));
-    Some(path.file_name()?.to_string_lossy().into_owned())
+    Some(PathBuf::from(OsString::from_vec(path)))
 }
+
+/// The path of the executable of the process `pid`, none of one that
+/// ended, of another user's, or whose file is gone.
+#[cfg(not(target_os = "macos"))]
+fn program_path(pid: u32) -> Option<PathBuf> {
+    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    // A file that was removed or replaced reads as its old path and a mark.
+    (!path.as_os_str().as_bytes().ends_with(b" (deleted)")).then_some(path)
+}
+
+/// The file name of the executable of the process `pid`.
+#[cfg(target_os = "macos")]
+fn program_name(pid: u32) -> Option<String> {
+    Some(
+        program_path(pid)?
+            .file_name()?
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+/// The most that [`named_after_exec`] waits for the kernel to name a new
+/// process of its program.
+#[cfg(not(target_os = "macos"))]
+const NAMED_WITHIN: Duration = Duration::from_millis(100);
+
+/// Waits until the kernel names the process `pid`, which a spawn just
+/// started, of the program at `path` that it runs: Linux closes the
+/// descriptors marked closed on exec, which ends the spawn, before it gives
+/// the process its new name, so that a look in between reads the name of
+/// the thread that forked it, as a program other than a shell. Waits while
+/// the process has the forking thread's name, as a program that runs
+/// another at once, such as a shell's `-c` of one command, has neither
+/// name by then; not at all where the program's file name, cut to 15 bytes
+/// as the kernel cuts it, is that name. Of [`NAMED_WITHIN`] at most.
+#[cfg(not(target_os = "macos"))]
+fn named_after_exec(pid: u32, path: &Path) {
+    fn trimmed(name: &[u8]) -> &[u8] {
+        name.strip_suffix(b"\n").unwrap_or(name)
+    }
+    let Ok(forking) = std::fs::read("/proc/thread-self/comm") else {
+        return;
+    };
+    let forking = trimmed(&forking);
+    let program = path.file_name().map_or(&[][..], OsStr::as_bytes);
+    if forking == &program[..program.len().min(15)] {
+        return;
+    }
+    let deadline = Instant::now() + NAMED_WITHIN;
+    while let Ok(name) = std::fs::read(format!("/proc/{pid}/comm"))
+        && trimmed(&name) == forking
+        && Instant::now() < deadline
+    {
+        std::thread::yield_now();
+    }
+}
+
+/// On macOS, a look reads the process's executable's path, not a name
+/// that the kernel keeps apart.
+#[cfg(target_os = "macos")]
+fn named_after_exec(_pid: u32, _path: &Path) {}
 
 /// The name of the process `pid`, as the kernel keeps it: its executable's
 /// file name, cut to 15 bytes, which an upgrade of the executable leaves as
@@ -1583,6 +1735,23 @@ fn command_line(
         }
         Program::LoginShell => login_shell(account, None, extra),
         Program::LoginCommand { command } => login_shell(account, Some(command), extra),
+        Program::LoginProgram { program, args } => login_program(account, program, args),
+    }
+}
+
+/// The options and the command of the shell named `name` that run a
+/// program of the arguments after them, the program first, as a login
+/// shell, which reads the files that a login does: none of a shell whose
+/// language this does not know, nor of csh's, which loses an argument that
+/// is empty. `-l` makes a login shell of the shells that do not take the
+/// `-` before their name as one when they run a command, as bash.
+fn program_line(name: &OsStr) -> Option<(&'static str, &'static str)> {
+    match name.to_str()? {
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "ksh93" | "mksh" | "oksh" | "yash" | "ash" => {
+            Some(("-l", crate::RUN_ARGUMENTS))
+        }
+        "fish" => Some(("-l", "exec $argv")),
+        _ => None,
     }
 }
 
@@ -1636,6 +1805,73 @@ fn login_shell(
     ("/usr/bin/login".into(), args, None)
 }
 
+/// `program` of `args`, run by the user's login shell, through `login` as
+/// [`login_shell`] starts it: `bash`'s command, which runs the shell, is
+/// of the shell's name and path alone, and the program and its arguments
+/// are `bash`'s own arguments, which it gives the shell as they are, after
+/// the shell's command that runs them; a shell of no such command runs
+/// nothing of its files, and `bash` runs the program itself.
+#[cfg(target_os = "macos")]
+fn login_program(
+    account: &Account,
+    program: &Path,
+    args: &[OsString],
+) -> (PathBuf, Vec<OsString>, Option<OsString>) {
+    let name = account
+        .shell
+        .file_name()
+        .map_or_else(|| OsString::from("sh"), OsStr::to_owned);
+    let mut exec = b"( exec ".to_vec();
+    if let Some((option, line)) = program_line(&name) {
+        exec.extend_from_slice(b"-l -a ");
+        exec.extend(quoted(&name));
+        exec.push(b' ');
+        exec.extend(quoted(account.shell.as_os_str()));
+        exec.push(b' ');
+        exec.extend_from_slice(option.as_bytes());
+        exec.extend_from_slice(b" -c ");
+        exec.extend(quoted(OsStr::new(line)));
+        exec.push(b' ');
+    }
+    exec.extend_from_slice(
+        b"\"$@\" ); status=$?; printf '\\033]133;D;%d\\007' \"$status\"; exit \"$status\"",
+    );
+    let mut all: Vec<OsString> = vec![
+        "-flpq".into(),
+        account.name.clone(),
+        "/bin/bash".into(),
+        "--noprofile".into(),
+        "--norc".into(),
+        "-c".into(),
+        OsString::from_vec(exec),
+        "bash".into(),
+        program.into(),
+    ];
+    all.extend(args.iter().cloned());
+    ("/usr/bin/login".into(), all, None)
+}
+
+/// `program` of `args`, run by the user's login shell, with `-` before its
+/// name: the program and its arguments the shell's own arguments, after
+/// its command that runs them; the program itself, of a shell of no such
+/// command.
+#[cfg(not(target_os = "macos"))]
+fn login_program(
+    account: &Account,
+    program: &Path,
+    args: &[OsString],
+) -> (PathBuf, Vec<OsString>, Option<OsString>) {
+    let name = account.shell.file_name().unwrap_or(OsStr::new("sh"));
+    let Some((option, line)) = program_line(name) else {
+        return (program.to_owned(), args.to_vec(), None);
+    };
+    let mut arg0 = OsString::from("-");
+    arg0.push(name);
+    let mut all: Vec<OsString> = vec![option.into(), "-c".into(), line.into(), program.into()];
+    all.extend(args.iter().cloned());
+    (account.shell.clone(), all, Some(arg0))
+}
+
 /// The user's shell as a login shell, which runs `command` if one: with
 /// `-` before its name.
 #[cfg(not(target_os = "macos"))]
@@ -1672,7 +1908,20 @@ fn quoted(text: &OsStr) -> Vec<u8> {
 /// The variables that describe the terminal that started this one, which
 /// the program must not see: `TERMINFO` would send it to another
 /// terminal's description, `COLUMNS` and `LINES` to another size.
-const LEFT_OUT: [&str; 3] = ["TERMINFO", "COLUMNS", "LINES"];
+const LEFT_OUT: [&str; 4] = ["TERMINFO", "COLUMNS", "LINES", SHELL_TOKEN];
+
+/// The variable of the shell's token, as [`Pty::shell_token`] tells.
+const SHELL_TOKEN: &str = "LOKYR_SHELL_TOKEN";
+
+/// A new token for a shell, of 16 random bytes of the system's, in
+/// hexadecimal; `None` where the system gives none.
+fn shell_token() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    // SAFETY: the buffer is as long as the length given, which is within
+    // `getentropy`'s 256 bytes.
+    let status = unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) };
+    (status == 0).then(|| bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
 
 /// The `PATH` that a program takes where the environment has none, as
 /// `launchd` gives an app, before the app's command: the system's.
@@ -1738,6 +1987,78 @@ fn environment(
     env
 }
 
+/// A look at the program in a terminal's foreground, as [`Pty::foreground`]
+/// gives it.
+pub struct Foreground {
+    master: OwnedFd,
+    /// The terminal's first process.
+    pid: u32,
+    /// Whether that process is `login`, which starts the user's shell, as
+    /// [`Pty`] tells.
+    login: bool,
+    tty: PathBuf,
+    /// The shell that `login` started, once a look found it.
+    shell: Option<u32>,
+}
+
+impl Foreground {
+    /// Whether the terminal's own shell is in its foreground, as at its
+    /// prompt: the process group of the terminal's first process, or, of
+    /// `login`, of the shell that it started, which leads a group of its
+    /// own, as a shell of job control does, and a shell by its name, as
+    /// [`is_shell`] tells, but `login`, tmux and screen. False of any other
+    /// program, as `ssh`, a shell that the shell started, or a script that
+    /// runs another program, of no group, or of a name that cannot be read.
+    /// Some microseconds; the first look at `login`'s terminal looks at its
+    /// processes too, some hundreds.
+    pub fn is_own_shell(&mut self) -> bool {
+        // SAFETY: `tcgetpgrp` only reads the terminal's state, through a
+        // descriptor that `self` owns.
+        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
+        let Some(group) = u32::try_from(group).ok().filter(|&group| group != 0) else {
+            return false;
+        };
+        let own = if self.login {
+            // `login`'s own group runs a command of a shell of no job
+            // control, never the shell at its prompt.
+            group != self.pid && Some(group) == self.shell()
+        } else {
+            group == self.pid
+        };
+        own && program_name(group).is_some_and(|name| at_prompt(&name))
+    }
+
+    /// The shell that `login` started, as [`shell_of`] finds it among the
+    /// terminal's processes, once found; it keeps its process for as long
+    /// as the terminal lives, as one that `exec` replaces keeps it.
+    fn shell(&mut self) -> Option<u32> {
+        if self.shell.is_none() {
+            self.shell = shell_of(&terminal_processes(&self.tty), self.pid);
+        }
+        self.shell
+    }
+}
+
+/// Whether `program`, by its name, is a shell that may be at its prompt:
+/// a shell's, but `login`, which starts one, and tmux and screen, whose
+/// panes' shells are on terminals of their own.
+fn at_prompt(program: &str) -> bool {
+    is_shell(program) && !matches!(program, "login" | "tmux" | "screen")
+}
+
+/// Whether `program`, by its name, is a shell at its prompt, or tmux or
+/// screen, whose sessions go on without the pane, as a login shell's `-`
+/// leaves it.
+pub fn is_shell(program: &str) -> bool {
+    SHELLS.contains(&program.trim_start_matches('-'))
+}
+
+/// The shells, `login`, which starts the user's, and tmux and screen.
+const SHELLS: [&str; 19] = [
+    "login", "sh", "bash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh", "dash", "yash", "nu",
+    "pwsh", "elvish", "xonsh", "osh", "ysh", "tmux", "screen",
+];
+
 /// This machine's name, as a shell's `file` URLs of OSC 7 give it; empty if
 /// it has none.
 pub fn host_name() -> String {
@@ -1755,9 +2076,34 @@ pub fn host_name() -> String {
     String::from_utf8_lossy(&name[..end]).into_owned()
 }
 
+/// Stops the process group `group` at once, of SIGKILL, as a program that
+/// runs past its deadline: its leader and the children that it left, which
+/// may hold its output open. The caller holds the leader unwaited for, so
+/// that no other group takes its number. Whether the signal went.
+pub fn stop_group(group: u32) -> bool {
+    let Ok(group) = libc::pid_t::try_from(group) else {
+        return false;
+    };
+    if group <= 1 {
+        return false;
+    }
+    // SAFETY: a signal to a process group, which may be gone.
+    unsafe { libc::killpg(group, libc::SIGKILL) == 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shell_may_be_at_its_prompt_but_login_and_the_multiplexers() {
+        for name in ["zsh", "-zsh", "bash", "sh", "fish", "nu"] {
+            assert!(at_prompt(name), "{name}");
+        }
+        for name in ["login", "tmux", "screen", "ssh", "perl", "mosh-client", ""] {
+            assert!(!at_prompt(name), "{name}");
+        }
+    }
 
     #[test]
     fn the_shell_is_the_first_group_leader_under_the_terminal_s_first_process() {
@@ -1906,12 +2252,17 @@ mod tests {
         let mut buffer = 3i32.to_ne_bytes().to_vec();
         buffer.extend_from_slice(b"/opt/homebrew/bin/node\0\0\0\0node\0/opt/homebrew/bin/gemini\0--yolo\0HOME=/Users/x\0");
         assert_eq!(
-            parse_procargs(&buffer),
+            parse_procargs(&buffer, MOST_ARGUMENTS),
             ["node", "/opt/homebrew/bin/gemini", "--yolo"]
         );
+        // The first of them alone, where fewer are asked.
+        assert_eq!(
+            parse_procargs(&buffer, 2),
+            ["node", "/opt/homebrew/bin/gemini"]
+        );
         // Cut short, or of nothing.
-        assert!(parse_procargs(&buffer[..2]).is_empty());
-        assert!(parse_procargs(&3i32.to_ne_bytes()).is_empty());
+        assert!(parse_procargs(&buffer[..2], MOST_ARGUMENTS).is_empty());
+        assert!(parse_procargs(&3i32.to_ne_bytes(), MOST_ARGUMENTS).is_empty());
     }
 
     #[test]
@@ -2786,6 +3137,318 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    /// Arguments that a shell would read as its own words, were they in
+    /// its line: blanks, quotes, its expansions, an empty one, a line's
+    /// end and an option's dash.
+    const ODD: [&str; 13] = [
+        "",
+        "a b",
+        "it's",
+        "$(touch it)",
+        "*",
+        "-l",
+        "x\ny",
+        "\"q\"",
+        ";ls",
+        "\\",
+        "!!",
+        "$HOME",
+        "`id`",
+    ];
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_login_program_s_path_and_arguments_are_bash_s_own_never_its_line() {
+        let account = |shell: &str| Account {
+            name: "me".into(),
+            home: "/Users/me".into(),
+            shell: shell.into(),
+        };
+        let program = Program::LoginProgram {
+            program: "/Applications/Lokyr.app/Contents/MacOS/lokyr".into(),
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        let tail =
+            "\"$@\" ); status=$?; printf '\\033]133;D;%d\\007' \"$status\"; exit \"$status\"";
+        for (shell, exec) in [
+            (
+                "/bin/zsh",
+                "( exec -l -a 'zsh' '/bin/zsh' -l -c 'exec \"$0\" \"$@\"' ",
+            ),
+            (
+                "/opt/my shell/bash",
+                "( exec -l -a 'bash' '/opt/my shell/bash' -l -c 'exec \"$0\" \"$@\"' ",
+            ),
+            (
+                "/opt/homebrew/bin/fish",
+                "( exec -l -a 'fish' '/opt/homebrew/bin/fish' -l -c 'exec $argv' ",
+            ),
+            // Shells whose language is another: the program of no shell.
+            ("/bin/tcsh", "( exec "),
+            ("/bin/csh", "( exec "),
+            ("/usr/local/bin/nu", "( exec "),
+            ("/bin/-zsh", "( exec "),
+        ] {
+            let (path, args, arg0) = command_line(&program, &account(shell), &[]);
+            assert_eq!(path, Path::new("/usr/bin/login"), "{shell}");
+            assert_eq!(arg0, None);
+            let mut expected: Vec<OsString> = [
+                "-flpq",
+                "me",
+                "/bin/bash",
+                "--noprofile",
+                "--norc",
+                "-c",
+                &format!("{exec}{tail}"),
+                "bash",
+                "/Applications/Lokyr.app/Contents/MacOS/lokyr",
+            ]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+            expected.extend(ODD.iter().map(OsString::from));
+            assert_eq!(args, expected, "{shell}");
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_login_program_s_path_and_arguments_are_its_shell_s_own_never_its_line() {
+        let account = |shell: &str| Account {
+            name: "me".into(),
+            home: "/home/me".into(),
+            shell: shell.into(),
+        };
+        let program = Program::LoginProgram {
+            program: "/usr/bin/lokyr".into(),
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        for (shell, line) in [
+            ("/usr/bin/zsh", Some("exec \"$0\" \"$@\"")),
+            ("/bin/sh", Some("exec \"$0\" \"$@\"")),
+            ("/usr/bin/fish", Some("exec $argv")),
+            ("/usr/bin/tcsh", None),
+            ("/usr/bin/nu", None),
+        ] {
+            let (path, args, arg0) = command_line(&program, &account(shell), &[]);
+            let odd = ODD.iter().map(OsString::from);
+            match line {
+                Some(line) => {
+                    assert_eq!(path, Path::new(shell));
+                    let name = Path::new(shell).file_name().unwrap();
+                    assert_eq!(
+                        arg0,
+                        Some(OsString::from(format!("-{}", name.to_str().unwrap())))
+                    );
+                    let mut expected: Vec<OsString> = ["-l", "-c", line, "/usr/bin/lokyr"]
+                        .into_iter()
+                        .map(OsString::from)
+                        .collect();
+                    expected.extend(odd);
+                    assert_eq!(args, expected, "{shell}");
+                }
+                None => {
+                    assert_eq!(path, Path::new("/usr/bin/lokyr"), "{shell}");
+                    assert_eq!(arg0, None);
+                    assert_eq!(args, odd.collect::<Vec<_>>(), "{shell}");
+                }
+            }
+        }
+    }
+
+    /// A folder of the test's, which goes with it.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(test: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("lokyr-{test}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        /// An executable script of `text`, named `name`.
+        fn script(&self, name: &str, text: &str) -> PathBuf {
+            use std::os::unix::fs::PermissionsExt;
+            let path = self.0.join(name);
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The program of the tests of a login program: it tells `FROM_LOGIN`
+    /// and each of its arguments, a line each, and exits of `EXIT`.
+    const TELLS: &str = "#!/bin/sh\nprintf 'login=%s\\n' \"${FROM_LOGIN-}\"\nfor arg in \"$@\"; do \
+                         printf '[%s]\\n' \"$arg\"; done\nexit \"${EXIT:-0}\"\n";
+
+    /// What [`TELLS`] writes of `args`, as `from_login` gives its variable.
+    fn told(from_login: &str) -> String {
+        let mut told = format!("login={from_login}\n");
+        for arg in ODD {
+            told.push_str(&format!("[{arg}]\n"));
+        }
+        told
+    }
+
+    #[test]
+    fn a_login_program_runs_of_the_environment_of_each_shell_s_login_files() {
+        // Each shell that this machine has, of a home of the test's whose
+        // login files set a variable: the program gets it, and its own
+        // arguments whole, none of them read by the shell.
+        let folder = Folder::new("login-program-files");
+        let home = folder.0.join("home");
+        std::fs::create_dir_all(home.join(".config/fish")).unwrap();
+        for file in [".zprofile", ".profile", ".bash_profile"] {
+            std::fs::write(home.join(file), "export FROM_LOGIN=yes\n").unwrap();
+        }
+        std::fs::write(
+            home.join(".config/fish/config.fish"),
+            "set -gx FROM_LOGIN yes\n",
+        )
+        .unwrap();
+        let program = folder.script("tells", TELLS);
+        let witness = folder.0.join("it");
+        let mut ran = Vec::new();
+        for shell in [
+            "/bin/sh",
+            "/bin/bash",
+            "/bin/zsh",
+            "/bin/dash",
+            "/bin/ksh",
+            "/usr/bin/zsh",
+            "/usr/bin/dash",
+            "/opt/homebrew/bin/bash",
+            "/opt/homebrew/bin/fish",
+            "/usr/bin/fish",
+        ] {
+            if !Path::new(shell).is_file() {
+                continue;
+            }
+            let account = Account {
+                name: "me".into(),
+                home: home.clone(),
+                shell: shell.into(),
+            };
+            let login = Program::LoginProgram {
+                program: program.clone(),
+                args: ODD.iter().map(OsString::from).collect(),
+            };
+            let (path, args, arg0) = command_line(&login, &account, &[]);
+            // Past `login`, whose home would be the user's own.
+            let (path, args) = if cfg!(target_os = "macos") {
+                (PathBuf::from(&args[2]), args[3..].to_vec())
+            } else {
+                (path, args)
+            };
+            let mut command = std::process::Command::new(&path);
+            if let Some(arg0) = arg0 {
+                std::os::unix::process::CommandExt::arg0(&mut command, arg0);
+            }
+            let output = command
+                .args(&args)
+                .current_dir(&folder.0)
+                .env_clear()
+                .env("HOME", &home)
+                .env("XDG_CONFIG_HOME", home.join(".config"))
+                .env("PATH", "/usr/bin:/bin")
+                .env("EXIT", "7")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            let told = told("yes");
+            // The shell's status: the program's own, and on macOS the line
+            // that tells it through `login`.
+            if cfg!(target_os = "macos") {
+                assert_eq!(text, format!("{told}\x1b]133;D;7\x07"), "{shell}");
+            } else {
+                assert_eq!(text, told, "{shell}");
+            }
+            assert_eq!(output.status.code(), Some(7), "{shell}");
+            assert!(!witness.exists(), "{shell}");
+            ran.push(shell);
+        }
+        assert!(ran.len() >= 2, "{ran:?}");
+    }
+
+    #[test]
+    fn a_login_program_starts_through_login_of_the_shell_s_environment() {
+        use std::io::Read;
+
+        // A shell of the test's, of the POSIX language by its name, which
+        // sets a variable as login files do, and runs its command line.
+        let folder = Folder::new("login-program");
+        let shell = folder.script(
+            "sh",
+            "#!/bin/sh\nexport FROM_LOGIN=yes\nexec /bin/sh \"$@\"\n",
+        );
+        let program = folder.script("tells", TELLS);
+        let account = Account {
+            shell,
+            ..Account::current()
+        };
+        let login = Program::LoginProgram {
+            program,
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        let (path, args, _) = command_line(&login, &account, &[]);
+        let options = Options::new(
+            Program::Command {
+                program: path,
+                args,
+            },
+            "dumb",
+        );
+        let pty = spawn(&options).unwrap();
+        let mut text = String::new();
+        pty.reader().unwrap().read_to_string(&mut text).unwrap();
+        let text = text.replace("\r\n", "\n");
+        assert!(text.contains(&told("yes")), "{text:?}");
+        assert!(!text.contains("Last login"), "{text:?}");
+        if cfg!(target_os = "macos") {
+            assert!(text.contains("\x1b]133;D;0\x07"), "{text:?}");
+        }
+        assert!(!folder.0.join("it").exists());
+    }
+
+    #[test]
+    fn a_login_program_of_a_shell_of_another_language_runs_of_no_shell() {
+        use std::io::Read;
+
+        // A shell that runs nothing, named as one whose language is
+        // another: the program runs, its arguments whole.
+        let folder = Folder::new("login-program-other");
+        let shell = folder.script("nu", "#!/bin/sh\nexit 9\n");
+        let program = folder.script("tells", TELLS);
+        let account = Account {
+            shell,
+            ..Account::current()
+        };
+        let login = Program::LoginProgram {
+            program,
+            args: ODD.iter().map(OsString::from).collect(),
+        };
+        let (path, args, _) = command_line(&login, &account, &[]);
+        let options = Options::new(
+            Program::Command {
+                program: path,
+                args,
+            },
+            "dumb",
+        );
+        let pty = spawn(&options).unwrap();
+        let mut text = String::new();
+        pty.reader().unwrap().read_to_string(&mut text).unwrap();
+        let text = text.replace("\r\n", "\n");
+        assert!(text.contains(&told("")), "{text:?}");
+    }
+
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn the_login_shell_has_a_dash_before_its_name() {
@@ -2805,6 +3468,42 @@ mod tests {
         assert_eq!(program, Path::new("/usr/bin/fish"));
         assert_eq!(args, ["-c", "exec man -- ls"]);
         assert_eq!(arg0, Some("-fish".into()));
+    }
+
+    #[test]
+    fn stop_group_stops_a_group_whole_and_never_its_caller_s_nor_launchd_s() {
+        // Of no group, which would be the caller's own, nor launchd's.
+        assert!(!stop_group(0));
+        assert!(!stop_group(1));
+        assert!(!stop_group(u32::MAX));
+        // A group's leader and the child that it left, which holds their
+        // output open: both stopped, the output's end read.
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .args(["-c", "sleep 30 & echo ready; exec sleep 30"])
+            .stdout(std::process::Stdio::piped());
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command.spawn().unwrap();
+        let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+        // The child left running first, as the line after it tells.
+        let mut ready = String::new();
+        std::io::BufRead::read_line(&mut stdout, &mut ready).unwrap();
+        assert_eq!(ready, "ready\n");
+        let start = std::time::Instant::now();
+        assert!(stop_group(child.id()));
+        let mut output = Vec::new();
+        std::io::Read::read_to_end(&mut stdout, &mut output).unwrap();
+        // Read to its end long before the child left alone would end it.
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(20),
+            "{:?}",
+            start.elapsed()
+        );
+        let status = child.wait().unwrap();
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(libc::SIGKILL)
+        );
     }
 
     #[test]

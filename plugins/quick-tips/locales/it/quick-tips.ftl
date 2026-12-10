@@ -37,6 +37,12 @@ tip-links = Tieni premuto ⌘ su un link per sottolinearlo, poi fai clic per apr
 tip-prompt-click = Fai clic nella riga di comando per spostarci il cursore, in zsh, bash e fish; selezionane una parte e premi Backspace, o scrivi, per sostituirla.
 tip-copy-output = Premi { $keys } per copiare l'output dell'ultimo comando, senza il prompt; il menu contestuale copia quello di qualsiasi comando.
 tip-editor-line = Imposta editor in [links] a "vscode", "cursor" o "zed", e ⌘-clic su src/main.rs:42 apre il tuo editor alla riga 42.
+tip-remote-editor-line = In un pannello via ssh, ⌘-clic su src/main.rs:42 apre il file dell'host alla riga 42 in VS Code, Cursor o Zed, se editor in [links] lo nomina.
+tip-connect-to-host = Premi { $keys } per connetterti a un host della tua tailnet o del tuo ~/.ssh/config in un nuovo tab: Opzione-Invio lo apre in uno split, Maiuscole-Invio in una nuova finestra.
+tip-taildrop = Trascina dei file dal Finder su un pannello via ssh verso un host della tua tailnet e scegli Invia con Taildrop: una notifica dice a che punto è l'invio.
+tip-ssh-terminfo = Imposta term in [terminal] a "xterm-lokyr" per le sottolineature ondulate e i colori a 24 bit nei programmi che leggono terminfo. Via ssh, un host deve prima avere la voce terminfo di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
+tip-ssh-shells = I comandi di zsh, bash e fish via ssh hanno i loro segni, e i salti tra i loro prompt, quando il loro host ha l'integrazione di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….
+tip-ssh-remove = Per togliere l'integrazione di Lokyr da un host, scegli Shell › Rimuovi l'integrazione di Lokyr dall'host… con una sessione aperta lì: le tue righe nei suoi file di avvio restano come erano.
 tip-block-header = Sei risalito in un output lungo? Il prompt del comando resta in cima al pannello: fai clic per tornare al comando.
 tip-block-copy = Fai clic destro sull'output di un comando e apri Blocco per copiare il comando, il suo output o entrambi, o per selezionarne l'output o tutto il blocco. Lo stesso menu si apre col clic destro sulle righe fissate in cima.
 tip-block-details = Fai clic destro sull'output di un comando e scegli Blocco › Dettagli del blocco per vederne lo stato d'uscita, l'ora d'inizio, la durata e la cartella in cui è stato eseguito.
@@ -65,10 +71,15 @@ tip-layouts = Finestra › Sessioni › Salva sessione come layout… salva fine
 tip-session-switcher = Premi { $keys } per passare a una sessione o aprirne una nella cartella di un progetto: aggiungi folders = ["~/src/*"] a una sezione [sessions] della config per elencare i tuoi progetti.
 tip-last-session = Premi { $keys } per passare alla sessione che usavi prima, con le sue finestre dove le avevi lasciate.
 tip-floating = Premi { $keys } per un pannello che fluttua sopra il tab, per esempio una shell di appoggio; trascinane il titolo per spostarlo, e premi { $also } per nasconderlo e mostrarlo di nuovo.
+tip-read-only = Fai clic destro su un pannello e scegli Sola lettura, per esempio per un log che segui, e il suo programma non riceve più i tuoi tasti né ciò che incolli; un lucchetto lo segna, e di nuovo Sola lettura ti fa scrivere ancora.
+tip-annotate = Seleziona del testo, fai clic destro e scegli Annota… per aggiungere una nota, per esempio perché una riga di un log conta: una linea punteggiata segna il testo, e la nota compare quando il puntatore si ferma sopra.
 tip-popup = Associa un tasto a `pane.popup` con un comando, per esempio lazygit, per eseguirlo in un popup sopra il tab che si chiude quando il comando finisce.
 tip-broadcast = Premi { $keys } per scrivere in tutti i pannelli del tab insieme, o { $also } per tutti quelli della finestra, per esempio lo stesso comando su più server; un anello rosso segna ogni pannello, e gli stessi tasti la fermano.
 tip-smooth-scroll = Imposta smooth-scroll = true in [window] nella config, e il trackpad scorre il testo a pixel, continuando a scivolare quando alzi le dita; anche lo scatto della rotella del mouse scivola.
+tip-animations = I pannelli degli split scorrono al loro posto, e i pannelli flottanti e i popup entrano ed escono in dissolvenza. Imposta animations = false in [window] nella config, e compaiono e scompaiono subito, come allora la barra dei tab, la barra di ricerca e gli avvisi.
+tip-press-and-hold = Imposta press-and-hold = false in [keyboard] nella config, e una lettera tenuta premuta si ripete, come vogliono h, j, k e l di vim, invece di mostrarne gli accenti.
 tip-cursor-guide = Premi { $keys }, o Vista › Mostra la guida del cursore, per una banda sulla riga del cursore che mostra dov'è.
+tip-password-lock = A una richiesta di password, come quella di sudo, il cursore mostra un lucchetto: ciò che scrivi resta nascosto, e le altre app non leggono i tuoi tasti finché la richiesta non è finita.
 tip-transparency = Premi { $keys }, o Vista › Usa la trasparenza, per mostrare opaca una finestra traslucida mentre leggi, e di nuovo per vederci attraverso; la config resta com'è.
 tip-sleip = I plugin vengono dal registro: `sleip search` li elenca, e `sleip add` ne installa uno.
 tip-settings-window = Lokyr › Apri la finestra delle impostazioni mostra ogni impostazione per sezione, anche quelle dei plugin, con cosa fa, e la cambia nel tuo file di configurazione, commenti compresi.

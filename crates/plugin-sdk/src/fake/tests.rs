@@ -473,6 +473,70 @@ fn the_writes_apply_before_the_app_s_requests() {
 }
 
 #[test]
+fn a_read_only_pane_takes_no_input_nor_a_clear_as_the_app_has_it() {
+    use crate::host::{MouseDoes, MouseInput};
+    let mut host = FakeHost::new("acme/probe");
+    host.pane(PaneId(1)).edited_line = Some(String::new());
+    host.focus(Some(PaneId(1)));
+    host.set_tab_marks(
+        TabId(1),
+        TabMarks {
+            read_only: vec![PaneId(1)],
+            ..TabMarks::default()
+        },
+    );
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&log);
+    let mut probe = Probe::new(move |cx, _| {
+        let pane = PaneId(1);
+        let code = |done: Result<(), Error>| done.err().map(|error| (error.code, error.message));
+        let mut seen = seen.borrow_mut();
+        seen.push(code(cx.send_text(pane, "x")));
+        seen.push(code(cx.paste(pane, "x")));
+        seen.push(code(cx.paste_broadcast(pane, "x")));
+        seen.push(code(cx.send_text_broadcast(pane, "x")));
+        seen.push(code(cx.send_key(pane, "x")));
+        seen.push(code(cx.run_line(pane, "ls")));
+        seen.push(code(cx.send_mouse(
+            pane,
+            MouseInput {
+                action: MouseDoes::Press,
+                button: None,
+                column: 1,
+                row: 1,
+                shift: false,
+                control: false,
+                alt: false,
+                steps: None,
+            },
+        )));
+        seen.push(code(cx.clear(pane)));
+        seen.push(code(cx.clear_scrollback(pane)));
+        // A key pressed, which may run a command as Command-C's copy,
+        // and a selection, it takes.
+        seen.push(code(cx.press_key(pane, "cmd+c")));
+        seen.push(code(cx.select_all(pane)));
+        Ok(())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let refused = Some((Code::Failed, "the pane 1 is read-only".to_owned()));
+    let mut wanted = vec![refused; 9];
+    wanted.extend([None, None]);
+    assert_eq!(*log.borrow(), wanted);
+    // The selection a write, before the app's requests, as the app has it.
+    assert_eq!(
+        host.take_done(),
+        [
+            Request::SelectAll(PaneId(1)),
+            Request::PressKey {
+                pane: PaneId(1),
+                keys: "cmd+c".to_owned(),
+            },
+        ]
+    );
+}
+
+#[test]
 fn a_read_of_rows_gives_every_row_held_from_the_first_a_blank_one_empty() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));
@@ -2623,9 +2687,29 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
             program: Some("vim".to_owned()),
             title: Some("notes.md".to_owned()),
             folder: Some("~/src".to_owned()),
+            host: None,
+            ssh_host: None,
         }))
     );
     assert_eq!(host.pane_look(), crate::host::PaneLook::Plain);
+    // Of a folder on another machine: its whole path there, and the host.
+    let pane = host.pane(PaneId(1));
+    pane.program = Some("ssh".to_owned());
+    pane.title = None;
+    pane.directory = Some("/Users/me/src".to_owned());
+    pane.host = Some("box".to_owned());
+    pane.ssh_host = Some("build".to_owned());
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        label.borrow_mut().take(),
+        Some(Ok(crate::host::PaneLabel {
+            program: Some("ssh".to_owned()),
+            title: None,
+            folder: Some("/Users/me/src".to_owned()),
+            host: Some("box".to_owned()),
+            ssh_host: Some("build".to_owned()),
+        }))
+    );
     // Of neither: refused, the panes as cards.
     let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
     host.pane(PaneId(1));
@@ -2635,6 +2719,39 @@ fn the_fake_s_pane_label_takes_process_read_and_keeps_the_panes_look() {
         Some(Err(Code::MissingCapability))
     );
     assert_eq!(host.pane_look(), crate::host::PaneLook::Cards);
+}
+
+#[test]
+fn the_fake_s_tailnet_takes_tailnet_read_and_is_the_test_s() {
+    let read = Rc::new(RefCell::new(None));
+    let seen = Rc::clone(&read);
+    let mut probe = Probe::new(move |cx, _| {
+        *seen.borrow_mut() = Some(cx.tailnet_hosts().map_err(|error| error.code));
+        Ok(())
+    });
+    // Of the capability: a state `unknown` by default, as the app's
+    // before its first look, then the test's.
+    let mut host = FakeHost::new("acme/probe").with_capabilities(vec![Capability::TailnetRead]);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        read.borrow_mut().take(),
+        Some(Ok(crate::host::Tailnet::default()))
+    );
+    let tailnet = crate::host::Tailnet {
+        state: crate::host::TailnetState::Running,
+        this: None,
+        hosts: vec![crate::host::TailnetHost {
+            name: "pi".to_owned(),
+            ..crate::host::TailnetHost::default()
+        }],
+    };
+    host.set_tailnet(tailnet.clone());
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(read.borrow_mut().take(), Some(Ok(tailnet)));
+    // Of none: refused.
+    let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
+    let _ = host.command(&mut probe, "probe.go", Args::new());
+    assert_eq!(read.borrow_mut().take(), Some(Err(Code::MissingCapability)));
 }
 
 #[test]
@@ -2775,4 +2892,31 @@ fn a_smart_case_counts_a_regex_s_capital_letters_alone_as_the_app_s_host() {
     // Text's every capital letter.
     assert!(has_capital(r"\S", false));
     assert!(!has_capital("error", false));
+}
+
+#[test]
+fn the_fake_s_ssh_hosts_take_fs_read_of_the_ssh_config_and_are_the_test_s() {
+    let read = Rc::new(RefCell::new(None));
+    let seen = Rc::clone(&read);
+    let mut probe = Probe::new(move |cx, _| {
+        *seen.borrow_mut() = Some(cx.ssh_hosts().map_err(|error| error.code));
+        Ok(())
+    });
+    // Of the config's folder: none by default, then the test's.
+    let mut host = FakeHost::new("acme/probe")
+        .with_capabilities(vec![Capability::FsRead("~/.ssh".to_owned())]);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(read.borrow_mut().take(), Some(Ok(Vec::new())));
+    host.set_ssh_hosts(&["build", "pi"]);
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    assert_eq!(
+        read.borrow_mut().take(),
+        Some(Ok(vec!["build".to_owned(), "pi".to_owned()]))
+    );
+    // Of another folder, or none: refused.
+    for granted in [vec![Capability::FsRead("~/.config".to_owned())], Vec::new()] {
+        let mut host = FakeHost::new("acme/probe").with_capabilities(granted);
+        let _ = host.command(&mut probe, "probe.go", Args::new());
+        assert_eq!(read.borrow_mut().take(), Some(Err(Code::MissingCapability)));
+    }
 }

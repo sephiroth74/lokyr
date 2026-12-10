@@ -1,7 +1,8 @@
 //! A window's broadcast of the typed input: the keys, the input method's
 //! text and the user's pastes go to the pane that has its keyboard, or to
 //! every pane of its tab or of the window too, each encoded of its own
-//! terminal's modes, but the panes left out, which take their own alone.
+//! terminal's modes, but the panes left out, which take their own alone,
+//! and the read-only ones, which take none.
 //! What is typed while the pane's program hides its input, as a password's
 //! prompt does, goes to the panes that hide theirs alone, as the same
 //! password typed at several hosts' prompts: none of a shell that would
@@ -44,6 +45,30 @@ impl Workspace {
             if let Some(window) = self.window_of_pane(pane) {
                 self.broadcast_changed(window);
             }
+        }
+        true
+    }
+
+    /// Makes `pane` read-only, its program taking no input, or takes that
+    /// back; whether it is there. Its tab's mark, its window's broadcast
+    /// and its view change with it.
+    pub fn set_read_only(&mut self, pane: PaneId, read_only: bool) -> bool {
+        let Some(shown) = self.panes.get_mut(&pane) else {
+            return false;
+        };
+        if shown.read_only == read_only {
+            return true;
+        }
+        shown.read_only = read_only;
+        if let Some(tab) = self.tab_of(pane) {
+            self.changed(WorkspaceEvent::PaneChanged {
+                pane: pane.into(),
+                tab: tab.into(),
+            });
+            self.changed(WorkspaceEvent::TabChanged { tab: tab.into() });
+        }
+        if let Some(window) = self.window_of_pane(pane) {
+            self.broadcast_changed(window);
         }
         true
     }
@@ -114,7 +139,10 @@ impl Workspace {
         panes.extend(others.into_iter().filter(|&other| {
             other != pane
                 && self.panes.get(&other).is_some_and(|shown| {
-                    !shown.broadcast_left && !shown.is_kept() && (!hidden || shown.hides_input())
+                    !shown.broadcast_left
+                        && !shown.read_only
+                        && !shown.is_kept()
+                        && (!hidden || shown.hides_input())
                 })
         }));
         panes
@@ -145,12 +173,12 @@ impl Workspace {
     /// typed into it: a pane of a tab that broadcasts, as
     /// [`Workspace::broadcasts_tab`] tells it, that shows, not hidden by a
     /// zoom, nor a popup, which runs a command of its own, nor left out,
-    /// nor of a program that ended.
+    /// nor read-only, nor of a program that ended.
     pub fn takes_broadcast(&self, pane: PaneId) -> bool {
         let Some(shown) = self.panes.get(&pane) else {
             return false;
         };
-        if shown.broadcast_left || shown.is_kept() {
+        if shown.broadcast_left || shown.read_only || shown.is_kept() {
             return false;
         }
         self.tab_of(pane).is_some_and(|tab| {

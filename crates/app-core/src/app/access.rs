@@ -38,11 +38,18 @@ impl<B: Backend> App<B> {
         };
         let views = self.lay_out_panes(platform, window, size);
         let title = self.title_of(window);
-        // A pane that takes the window's broadcast tells it.
+        // A read-only pane tells it, and one that takes the window's
+        // broadcast, which a read-only one never does.
         let labels: Vec<String> = views
             .iter()
             .map(|view| {
-                self.texts.text(if self.takes_broadcast(view.pane) {
+                let read_only = self
+                    .workspace
+                    .pane(view.pane)
+                    .is_some_and(lokyr_kernel::workspace::Pane::read_only);
+                self.texts.text(if read_only {
+                    "access-pane-read-only"
+                } else if self.takes_broadcast(view.pane) {
                     "access-pane-broadcast"
                 } else {
                     "access-pane"

@@ -52,8 +52,10 @@ pub fn dismantle(node: Node) {
 /// sets, as `rust`, `python`, `git`, `docker`, `vim` or `claude`, and two that the host draws as
 /// macOS 27's search field draws them, `magnifying-glass` and
 /// `clear-circle`, its button's cross knocked out of a disc.
-pub const ICONS: [&str; 118] = [
+pub const ICONS: [&str; 125] = [
     "add",
+    "android",
+    "apple",
     "arrow-down",
     "arrow-up",
     "bell",
@@ -97,6 +99,7 @@ pub const ICONS: [&str; 118] = [
     "filter",
     "flutter",
     "folder",
+    "freebsd",
     "git",
     "git-branch",
     "github",
@@ -112,6 +115,7 @@ pub const ICONS: [&str; 118] = [
     "java",
     "javascript",
     "julia",
+    "key",
     "keyboard",
     "kotlin",
     "kubernetes",
@@ -119,6 +123,7 @@ pub const ICONS: [&str; 118] = [
     "layout-panel",
     "lightbulb",
     "link",
+    "linux",
     "lock",
     "lua",
     "magnifying-glass",
@@ -151,6 +156,7 @@ pub const ICONS: [&str; 118] = [
     "scala",
     "screen-full",
     "search",
+    "server",
     "settings",
     "sparkle",
     "split-horizontal",
@@ -168,6 +174,7 @@ pub const ICONS: [&str; 118] = [
     "warning",
     "whole-word",
     "window",
+    "windows",
     "yarn",
     "zap",
     "zig",
@@ -554,6 +561,13 @@ pub struct ListItem {
     /// and those after, as a sidebar's groups.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub divider: bool,
+    /// Whether its row is the title of the items after it, as a sidebar's
+    /// groups have: its first text alone, small and of the secondary
+    /// color, at the bottom of its row, in line with the template's own
+    /// edge; the selection, the pointer and the keys pass it by, and
+    /// accessibility tells it as a heading.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heading: bool,
 }
 
 /// A text field's own properties.
@@ -1342,6 +1356,10 @@ pub enum UiEventKind {
         /// Whether Shift was held, as Shift-Return goes the other way.
         #[serde(default)]
         shift: bool,
+        /// Whether Option was held, Alt elsewhere, as Option-Return opens
+        /// in a split what Return opens in a tab.
+        #[serde(default)]
+        alt: bool,
     },
     /// A toggle or a switch clicked, or pressed by Space or Return: the
     /// state asked of it, the other than its render's.
@@ -2447,6 +2465,7 @@ mod tests {
             UiEventKind::Submit {
                 text: "main".to_owned(),
                 shift: true,
+                alt: false,
             },
             UiEventKind::Toggle { on: true },
             UiEventKind::Select { item: 3 },
@@ -2469,7 +2488,7 @@ mod tests {
                 r#"{"kind":"drop-on-pane","pane":4,"edge":"bottom"},"#,
                 r#"{"kind":"drop-outside","x":640.0,"y":-20.5},"#,
                 r#"{"kind":"set-value","value":"main"},{"kind":"input-changed","text":"ma","revision":2},"#,
-                r#"{"kind":"submit","text":"main","shift":true},{"kind":"toggle","on":true},"#,
+                r#"{"kind":"submit","text":"main","shift":true,"alt":false},{"kind":"toggle","on":true},"#,
                 r#"{"kind":"select","item":3},{"kind":"highlight","item":2},"#,
                 r#"{"kind":"highlight","item":null},{"kind":"activate","item":3},"#,
                 r#"{"kind":"list-range","first":10,"count":105},{"kind":"cut","cut":true}]"#

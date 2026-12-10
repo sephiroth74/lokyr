@@ -100,6 +100,7 @@ padding-y = 4
 gutter = false                       # true | false: the commands' marks at the panes' left
 scrollbar = "always"                 # system | always | never: the panes' scroll bars
 smooth-scroll = true                 # true | false: scroll by pixels
+animations = false                   # true | false: the panes' and the views' slides and fades
 background-opacity = 0.9             # from 0 to 1
 background-blur = 20                 # points, from 0 to 100
 title-size = false                   # true | false: the grid's size in the title
@@ -120,6 +121,8 @@ unicode-widths = "8"                 # current | 8: the width tables
 ambiguous-width = 2                  # 1 | 2: the cells of an ambiguous character
 normalization = "nfc"                # none | nfc | nfd | hfs+
 shell-integration = false            # true | false: the shell tells its prompts and its folder
+ssh-integration = false              # true | false: ssh picks each session's TERM
+ssh-hosts-ignored = ["*.example.com"]   # hosts whose sessions keep xterm-256color
 image-memory = 128                   # MiB of a pane's inline images, 0 showing none
 
 [scrollback]
@@ -129,6 +132,7 @@ budget = 200                         # MiB that the windows' scrollbacks share
 
 [keyboard]
 option-as-meta = "left"              # none | left | right | both
+press-and-hold = false               # true | false: a held letter's accents, or its repeats
 
 [clipboard]
 read = "ask"                         # never | ask: a program's read of the clipboard
@@ -552,6 +556,8 @@ The shape of the cursor.
 
 Programs can choose among the first three alone, as DECSCUSR has no hollow block.
 
+While the program in the pane hides what you type, such as at a password's prompt of `sudo`, the cursor shows a lock in its cell in place of its shape, in its color, blinking as it does, until what you type shows again · Since 1.8.
+
 ### `blink`
 
 <sub>Platforms: macOS</sub>
@@ -885,7 +891,7 @@ When each pane shows its scroll bar, at its right edge: a knob whose length and 
 
 Default: `"system"`.
 
-- **As the view moves** through the scrollback, by the wheel, the keys, a search or the copy mode, a thin knob shows, and fades a second after; output that comes at the screen shows none. With Reduce motion in macOS's Accessibility settings, it goes at once.
+- **As the view moves** through the scrollback, by the wheel, the keys, a search or the copy mode, a thin knob shows, and fades a second after; output that comes at the screen shows none. With Reduce motion in macOS's Accessibility settings, or with [`animations`](#animations) off, it goes at once.
 - **The pointer** over the pane's right edge shows it, wider over its track. A drag of the knob moves the view to the line that its place gives; at the bottom, the view follows the output again. A click on the track moves a page toward it, or the view to the spot clicked, as Click in the scroll bar to in macOS's settings says; Option the other way. Held, a page goes on to the next until the knob reaches the pointer · Since 1.6.1
 - **A search's matches** show along it as marks, the current match's apart, while the find bar shows them, which keeps it shown.
 - **Shown as the view moves**, it takes no column of the grid: it lies over the padding at the pane's right and the cells next to it, 15 points wide; while it shows, it takes the presses there. A view that shows every row, and a program's own screen, as vim's or less's, have none.
@@ -908,6 +914,24 @@ Whether a trackpad, a mouse's wheel and the scroll bar scroll the panes by pixel
 - A program that takes the wheel, such as vim or less on its own screen, still gets whole steps.
 - While the text moves, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, easing the text toward where the scroll takes it, so that it moves at an even pace however the trackpad's events fall, rather than one frame for each row that the text crosses; at rest, it draws none.
 - It applies as you save the file.
+
+### `animations`
+
+<sub>Platforms: macOS · Since 1.8</sub>
+
+Whether Lokyr animates what it shows: the split panes that slide into place, the floating panes and the popups that fade into place and out of it, the slides and the fades of the tab bar, the find bar, the notices and the plugins' other views, the picture of a tab dragged out of its bar, which grows from the tab, and a scroll bar's fade.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- With `false`, everything shows in its place at once, as it does with Reduce motion in macOS's Accessibility settings, which stills Lokyr whatever this key says.
+- The [split panes](plugins/splits.md#the-panes) slide into place, in a fifth of a second: a pane that you split slides its edge to make room as the new one fades in, the panes beside a closed one slide over its room, and a zoomed pane's edges slide out to the tab's room and back. Each program learns its new size once, at the start; a divider's drag and a window's resize follow the pointer, without a slide.
+- A [floating pane or a popup](floating-panes.md) fades and grows into its place as it opens or shows, and out of it as it closes or hides, in a fifth of a second; it takes your keys at once.
+- The picture of a [tab dragged out of its bar](windows-and-tabs.md#drag-tabs) comes out of the tab as the tab leaves the bar: it fades in and grows to its size, with a small bounce, in a fifth of a second or so, and it shrinks and fades back into the tab. macOS animates the picture itself: Lokyr draws no frame for it.
+- While something animates, Lokyr draws a frame at every refresh of the display, 60 or 120 a second, for the animation's time, a fifth of a second or so; at rest, it draws none. A frame of a pane that animates takes about a millisecond of the CPU, and a key typed while a pane animates shows some 3 ms later, with the next of those frames: [what the animations cost](bench/animations-F5b-227.md).
+- The cursor's movement and its blinking have their own keys, [`movement`](#movement) and [`smooth-blink`](#smooth-blink), as scrolling by pixels has [`smooth-scroll`](#smooth-scroll), and the quick terminal its [`animation`](#animation).
+- It applies as you save the file: what animates then ends at once.
 
 ### `background-opacity`
 
@@ -1047,7 +1071,7 @@ The `TERM` that programs see, which tells them what the terminal can do: letters
 | a terminfo name, as `"xterm-256color"`, `"xterm-lokyr"`, `"xterm"`, `"vt220"` | `"xterm-256color"` |
 
 - It changes only what programs are told, never what the terminal does, which is the same whatever the name.
-- `"xterm-lokyr"` describes Lokyr itself, with the capabilities that the plain names lack, as undercurls and the keyboard protocol that reports every key; Lokyr carries its entry, and points programs to it, but a host that you reach over ssh lacks it, and its programs then fall back to plain behavior. A Lokyr that runs outside its bundle without the entry gives its windows `"xterm-256color"`, and the log tells it.
+- `"xterm-lokyr"` describes Lokyr itself, with the capabilities that the plain names lack, as styled and colored underlines, strikethrough, 24-bit color and synchronized updates; Lokyr carries its entry, and points programs to it. A host that you reach over ssh lacks it until you install it there, with Shell › Install Lokyr Integration on Host…, and `ssh` in your shell gives its sessions `xterm-256color` until then, as [`ssh-integration`](#ssh-integration) says. A Lokyr that runs outside its bundle without the entry gives its windows `"xterm-256color"`, and the log tells it.
 - It applies to the windows that open after the change: the programs of a window keep the `TERM` that they started with.
 - A name that no terminfo entry describes where programs look for one, in `~/.terminfo`, the directories of `TERMINFO_DIRS` and the system's, shows a notice across the windows' top, and `lokyr +validate-config` tells it: programs take a terminal that they know nothing of for a dumb one, and a shell's line editing then draws wrongly. Lokyr keeps the name, as a host that you reach over ssh can describe it.
 
@@ -1111,6 +1135,42 @@ Whether your shell loads Lokyr's integration, which reports where each prompt st
 - Lokyr loads it into zsh, bash and fish when they're your login shell, without changing your files. macOS's own bash, `/bin/bash`, which is version 3.2, gets it only when you add a line to `~/.bash_profile`, and a shell that you start from another one when you add it to that shell's startup file, as [Shell integration](shell-integration.md#set-it-up-by-hand) shows.
 - A change applies to the shells that start after it; the shells already open keep what they started with.
 - [Shell integration](shell-integration.md) explains what it gives you, such as the jumps between prompts, the gutter's marks and a click in the command line, how each shell loads it, how to add it by hand, and what to do when commands get no marks.
+- A shell on a host that you reach over ssh gets it once you install it there, in zsh and bash, with Shell › Install Lokyr Integration on Host…, as [ssh sessions](shell-integration.md#install-the-integration-on-a-host) tells. This key doesn't reach it: the host's shells load what its files say.
+
+### `ssh-integration`
+
+<sub>Platforms: macOS · Since 1.8</sub>
+
+Whether `ssh` in your shell picks the `TERM` of each session while [`term`](#term) is `"xterm-lokyr"`.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- Programs on a host need Lokyr's terminfo entry to know what `xterm-lokyr` does, and a host lacks it until you install it there. So a session gets `TERM=xterm-lokyr` toward a host where you installed the entry, and `TERM=xterm-256color`, which every host knows, toward any other.
+- `ssh` opens no connection of its own, and puts nothing on a host. Before your first session to a host that lacks the entry, it prints one line that names the host and how to install the entry, once for each host.
+- Shell › Install Lokyr Integration on Host… installs the entry on the host of the pane's ssh session, and the shell integration of zsh and bash, so that a remote shell's commands get their marks: a floating pane shows the `ssh` command that it runs, and runs nothing until you press Return. `lokyr +ssh-install -- host`, with the arguments that you give `ssh`, installs it from a command line. Lokyr remembers the host. Shell › Remove Lokyr Integration from Host… takes them away again, and so does `lokyr +ssh-install --remove -- host`.
+- `false` leaves `TERM` as it is: every session has `TERM=xterm-lokyr`, whatever the host holds, and `ssh` prints nothing.
+- With the default `term`, `"xterm-256color"`, `ssh` works as it always does.
+- `ssh` with a remote command, such as `ssh host ls`, with `-T`, `-N` or `-W`, or with its input redirected, works as it always does. So does your own `ssh` function. An `ssh` alias runs as you wrote it, and the `ssh` that it calls picks the `TERM`.
+- A remote command with a terminal that you ask for on the command line, such as `ssh -t host vim notes`, picks its `TERM` as a session does.
+- It works in zsh, bash and fish, through the [shell integration](#shell-integration). A change applies to the next `ssh`, in any shell. [ssh sessions](shell-integration.md#ssh-sessions) explains the install.
+
+### `ssh-hosts-ignored`
+
+<sub>Platforms: macOS · Since 1.8</sub>
+
+The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) is `"xterm-lokyr"`, whatever they hold.
+
+| Values | Default |
+|---|---|
+| a list of host patterns | `[]` |
+
+- A pattern matches the host as you type it, such as `build` in `ssh me@build`, or its name as your ssh config resolves it, such as `build.example.com`, whatever the case.
+- `*` stands for any characters and `?` for one, as in `"*.example.com"` or `"pi-?"`.
+- Use it for hosts where you'd rather keep Lokyr's terminfo entry out, such as shared machines: no notice comes at their first session. A notice's Ignore This Host adds its host here.
+- An install on a host that it names puts the entry there all the same, and says that the host's sessions keep `xterm-256color`.
+- A change applies to the next `ssh`.
 
 ### `image-memory`
 
@@ -1190,6 +1250,21 @@ Which Option keys act as Meta: they send an escape before the key, rather than t
 - `"left"` lets the right Option type those characters, and makes the left one Meta, for the shortcuts of shells and editors such as `Meta-b` and `Meta-f`.
 - An Option that acts as Meta does not compose either: its dead keys, such as Option and `e` on the US layout, send Meta and `e`.
 - With Meta, a key whose character is past ASCII sends the key in its place on the US layout: Meta and `ò` on the Italian layout send Meta and `;`.
+
+### `press-and-hold`
+
+<sub>Platforms: macOS · Since 1.8</sub>
+
+Whether a held letter offers its accents, as macOS does, rather than repeating.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `true`, the default, leaves it to macOS: a held letter types once, and shows its accents where it has some, such as `è` and `é` for `e`, to choose with a number or a click. A held arrow, Backspace or space repeats.
+- `false` makes every held key repeat, a letter too, as editors such as vim want for `hjkl`, and shows no accents. Accented letters still come from the keyboard layout and its dead keys, such as Option and `e` then `e` for `é` on the US layout.
+- It applies to Lokyr alone, and changes no setting of the system's: `true` keeps what you set for every app, as `defaults write -g ApplePressAndHoldEnabled -bool false` does.
+- It applies as you save the file.
 
 ## `[clipboard]`
 
@@ -1306,6 +1381,7 @@ The editor that a path's line opens in, as compilers, tests and AI agents print 
 - [`files`](#files) still decides first: `"ask"` asks before the editor opens, and `"reveal"` shows the file in the Finder.
 - A file whose own application is a terminal, as a source file that a terminal claims, or a script, opens in the editor too, as text, since nothing runs; with `"system"` it shows in the Finder, never running.
 - Where the editor is not installed, the file opens in its application, as `"system"` does; a folder always opens in the Finder.
+- In a pane where `ssh` runs, a file's line that the remote shell shows opens on that host, in `"vscode"`, `"vscode-insiders"`, `"cursor"` or `"zed"`, through the editor's own connection over ssh, of the destination that the `ssh` command named, as `vscode://vscode-remote/ssh-remote+<destination><path>:<line>:<column>`. A relative path is of the remote shell's folder, when the shell reports it. [`urls`](#urls) decides first, as this address is a link. A port or another option that only the `ssh` command line gives is not passed on: name the host in your ssh config instead. The other editors open no remote file, and a click tells where the file is.
 - It applies as you save the file.
 
 ## `[bell]`
@@ -1733,8 +1809,8 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
   - a table with the `command`, its `args`, as `{ command = "tabs.goto", args = { index = 1 } }`, and its context, `when`;
   - an array of such tables, for the keys in several contexts;
   - `false`, which takes away the defaults of the keys.
-- **The context**, `when`, says when a binding holds: the names `pane.focused`, `selection` and `alternate-screen`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
-  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen.
+- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `selection` and `alternate-screen`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
+  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8.
   - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection` and `alternate-screen` have no names but these.
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
@@ -1783,6 +1859,7 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `` cmd+shift+` `` | `window.previous` | Brings forward the previous window, the last before the first |
 | `ctrl+cmd+s` | `command-palette.sessions` | Opens the sessions' switcher in the palette: the sessions open, the one that shows marked Current, then the folders of [`[sessions] folders`](#sessions) and those where your shells worked last; Return switches to the session, or opens one in the folder, named after it, or switches to the one opened there already; Window › Sessions › Switch Session… runs it too · Since 1.5 |
 | `ctrl+cmd+l` | `window.switch-to-last-session` | Switches to the session that you used before the one that shows: its windows show where they were, the one that you used last in front, and the others hide, their programs running; Window › Sessions › Switch to Last Session runs it too · Since 1.5 |
+| `cmd+shift+k` | `command-palette.hosts` | Opens the hosts' picker in the palette: your tailnet's hosts while Tailscale runs, those online first, then the hosts that your ssh config names; Return connects to the one chosen in a new tab, Option-Return in a split and Shift-Return in a new window, by `ssh` at the new shell's first prompt; Shell › Connect to Host… runs it too · Since 1.8 |
 | `alt+cmd+i` | `window.broadcast-to-tab` | Sends what you type into the pane with the keyboard to every pane of its tab too, each as its own program takes it, a ring round each; again, to that pane alone · Since 1.5 |
 | `shift+alt+cmd+i` | `window.broadcast-to-window` | Sends what you type into the pane with the keyboard to every pane of the window too, of all its tabs; again, to that pane alone · Since 1.5 |
 | `shift+alt+cmd+f` | `pane.new-floating` | Floats a new pane over the tab's panes, its shell in the folder of the pane with the keyboard · Since 1.5 |
@@ -2180,7 +2257,7 @@ just = "zap"
 - A card's header, and a floating pane's, shows the icon of the program in its pane's foreground: yours, of this table, or Lokyr's own, as `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker` of `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, and `book` of `less` and `man`; an AI agent of [`[agents] programs`](#agents), whatever program runs it, its mark, `claude` of `claude`, `openai` of `codex`, `copilot` of `copilot`, `google` of `gemini` and `cursor` of `cursor-agent`, or else `sparkle`; and `terminal` of a shell and of any other program.
 - A program's name is in any case, and a version after it is left out: `python3.12` takes `python`'s icon.
 - An AI agent takes the icon of its own name, as `claude = "hubot"`, before the one of the program that runs it.
-- Lokyr's icons are `add`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `yarn`, `zap`, `zig`.
+- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
 - An entry of an icon that isn't Lokyr's, or of a name longer than 64 characters, is left out, its program keeping its own icon, and a notice reports it; the others hold.
 - It applies at once, as you save the file.
 

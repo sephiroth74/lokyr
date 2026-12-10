@@ -307,8 +307,9 @@ impl Default for BarTexts {
 }
 
 /// What accessibility calls a tab's marks: the output that came while it
-/// did not show, its bell, a program that runs, the protected input, and
-/// its agent's states; English's by default.
+/// did not show, its bell, a program that runs, the protected input, its
+/// agent's states, the broadcast and a read-only pane; English's by
+/// default.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MarkTexts {
     pub(crate) activity: String,
@@ -320,6 +321,7 @@ pub(crate) struct MarkTexts {
     pub(crate) error: String,
     pub(crate) done: String,
     pub(crate) broadcast: String,
+    pub(crate) read_only: String,
 }
 
 impl Default for MarkTexts {
@@ -334,6 +336,7 @@ impl Default for MarkTexts {
             error: "Agent Failed".to_owned(),
             done: "Agent Done".to_owned(),
             broadcast: "Broadcasting Input".to_owned(),
+            read_only: "Read-Only".to_owned(),
         }
     }
 }
@@ -1488,12 +1491,18 @@ fn narrow_marks(tab: &TabInfo, texts: &MarkTexts) -> Vec<Node> {
 
 /// The marks of [`marks`], each of its urgency's rank, the least the most
 /// urgent: an agent that waits or failed, the bell, the protected input's
-/// lock, another agent's state or the status's dot, the progress or the
-/// spinner, the output that came, and a program that runs.
+/// key, the broadcast and a read-only pane's lock, another agent's state or
+/// the status's dot, the progress or the spinner, the output that came, and
+/// a program that runs.
 fn ranked_marks(tab: &TabInfo, texts: &MarkTexts, at: ProgressAt) -> Vec<(u8, Node)> {
     let mut marks = Vec::new();
+    // The protected input's key, as a password is typed; a read-only
+    // pane's lock.
     if tab.secure {
-        marks.push((2, Node::icon("lock").label(texts.secure.as_str())));
+        marks.push((2, Node::icon("key").label(texts.secure.as_str())));
+    }
+    if !tab.read_only.is_empty() {
+        marks.push((2, Node::icon("lock").label(texts.read_only.as_str())));
     }
     // Its panes take the window's broadcast of the typed input, of the
     // color of their ring.

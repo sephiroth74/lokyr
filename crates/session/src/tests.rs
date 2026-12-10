@@ -963,6 +963,103 @@ fn a_restored_scrollback_shows_above_the_program_s_output_of_no_event() {
 }
 
 #[test]
+fn a_restored_command_is_another_machine_s_unless_its_archive_tells_it_this_one_s() {
+    // This machine's `make`, then `ssh`, which ran, and its remote shell's
+    // `rm x`, whose prompt came while `ssh` ran, kept as an archive writes
+    // them.
+    let mut kept = Terminal::new(40, 10, terminal::Options::default());
+    Parser::new().advance(
+        &mut kept,
+        concat!(
+            "\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\make\r\n\x1b]133;C\x1b\\built\r\n",
+            "\x1b]133;D;0\x1b\\\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\ssh far\r\n\x1b]133;C\x1b\\",
+            "\x1b]133;A\x1b\\far$ \x1b]133;B\x1b\\rm x\r\n\x1b]133;C\x1b\\\x1b]133;D;0\x1b\\",
+        )
+        .as_bytes(),
+    );
+    let archive = kept.archive(usize::MAX);
+    let foreign = |archive: Vec<u8>| {
+        // A program other than a shell in the foreground, whose output
+        // comes once the rows are read.
+        let mut options = sh("exec perl -e 'print qq(the new shell); <STDIN>'");
+        options.pty.size = Size {
+            cols: 40,
+            rows: 10,
+            ..options.pty.size
+        };
+        options.restored = Some(Restored::of(archive, "── Restored ──".to_owned()));
+        let session = Session::spawn(&options, || {}).unwrap();
+        wait_for(&session, "the program's output", |terminal| {
+            shows(terminal, "the new shell")
+        });
+        let terminal = session.lock();
+        let commands = terminal.commands();
+        commands
+            .iter()
+            .map(|command| command.foreign)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(foreign(archive.clone()), [false, false, true]);
+    // An archive of an older version, which tells none this machine's.
+    let older = String::from_utf8_lossy(&archive).replace(";lokyr_local", "");
+    assert_eq!(foreign(older.into_bytes()), [true, true, true]);
+}
+
+#[test]
+fn output_read_behind_its_program_makes_no_command_of_the_shell_s_own() {
+    // A shell of the integration's marks, of its token, which runs `cat` of
+    // a file whose text ends in the marks of a command of its own line:
+    // read once `cat` has ended and the shell is in the foreground again,
+    // whatever the read-ahead holds.
+    let dir = std::env::temp_dir().join(format!("lokyr-token-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let forged = dir.join("forged");
+    let mut text = "x".repeat(79);
+    text.push('\n');
+    let mut bytes = text.repeat(40_000).into_bytes();
+    bytes.extend_from_slice(
+        b"\x1b]133;D\x1b\\\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\ls\r\n\x1b]133;C;cmdline_url=rm\x1b\\",
+    );
+    std::fs::write(&forged, bytes).unwrap();
+    let shell = dir.join("shell");
+    std::fs::write(
+        &shell,
+        format!(
+            concat!(
+                "#!/bin/sh\n",
+                "t=\";lokyr_token=$LOKYR_SHELL_TOKEN\"\n",
+                r"printf '\033]133;A%s\007$ \033]133;B%s\007cat\r\n\033]133;C%s\007' ",
+                "\"$t\" \"$t\" \"$t\"\n",
+                "cat '{}'\n",
+                r"printf '\033]133;D;0%s\007\033]133;A%s\007$ done' ",
+                "\"$t\" \"$t\"\n",
+                "exec sleep 30\n",
+            ),
+            forged.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut options = options(shell.to_str().unwrap(), &[]);
+    options.pty.shell_integration = Some(dir.clone());
+    let session = Session::spawn(&options, || {}).unwrap();
+    wait_for(&session, "the shell's last prompt", |terminal| {
+        shows(terminal, "$ done")
+    });
+    let terminal = session.lock();
+    let commands: Vec<(bool, Option<String>)> = terminal
+        .commands()
+        .iter()
+        .map(|command| (command.foreign, terminal.command_line(command.id)))
+        .collect();
+    drop(terminal);
+    std::fs::remove_dir_all(&dir).unwrap();
+    let foreign: Vec<bool> = commands.iter().map(|command| command.0).collect();
+    assert_eq!(foreign, [false, true, false]);
+    assert_eq!(commands[1].1.as_deref(), Some("rm"));
+}
+
+#[test]
 fn a_replay_leaves_its_rows_alone() {
     // A file's bytes of modes, a folder, a bell and a title, past the rows
     // that an archive writes.
@@ -1037,6 +1134,53 @@ fn a_command_key_reaches_the_program_of_its_keyboard_flags_as_they_are_now() {
     });
     session.key(&key('j', command), KeyOptions::default());
     wait_for(&session, "⌘J", |terminal| shows(terminal, "got:1b;"));
+}
+
+#[test]
+fn a_key_sends_something_as_the_keyboard_flags_have_it_and_sends_nothing_of_the_look() {
+    // A program that prints each byte that it reads, then asks for every
+    // key of the kitty keyboard protocol once it reads `k`.
+    let script = r#"stty raw -echo; echo ready; while :; do c=$(dd bs=1 count=1 2>/dev/null); printf 'got:%s;' "$(printf %s "$c" | od -An -tx1 | tr -d ' ')"; [ "$c" = k ] && printf '\033[>9u'; done"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    wait_for(&session, "ready", |terminal| shows(terminal, "ready"));
+    let key = |key, mods, text| KeyEvent {
+        key,
+        action: KeyAction::Press,
+        mods,
+        text,
+        unmodified: text,
+        base_layout: None,
+    };
+    let command = Mods {
+        super_key: true,
+        ..Mods::NONE
+    };
+    let options = KeyOptions::default();
+    let shift = key(Key::Modifier(ModifierKey::LeftShift), Mods::NONE, "");
+    let command_j = key(Key::Char('j'), command, "");
+    // Of no flags, a letter sends, a modifier alone and ⌘J not.
+    assert!(session.sends_key(&key(Key::Char('a'), Mods::NONE, "a"), options));
+    assert!(!session.sends_key(&shift, options));
+    assert!(!session.sends_key(&command_j, options));
+    // Once the program asks for every key, both do.
+    session.key(&key(Key::Char('k'), Mods::NONE, "k"), options);
+    wait_for(&session, "the flags", |terminal| {
+        terminal.keyboard_flags() != lokyr_vt_core::terminal::KeyboardFlags::NONE
+    });
+    assert!(session.sends_key(&shift, options));
+    assert!(session.sends_key(&command_j, options));
+    // The looks sent nothing: the program read `k`, then the sequence of
+    // `x` alone, `CSI 120 u`.
+    session.key(&key(Key::Char('x'), Mods::NONE, "x"), options);
+    wait_for(&session, "x", |terminal| shows(terminal, "got:75;"));
+    // The rows joined, as the output wraps.
+    let text: String = {
+        let terminal = session.lock();
+        (0..terminal.rows()).map(|y| terminal.row_text(y)).collect()
+    };
+    assert!(text.contains("got:6b;"), "{text}");
+    assert!(!text.contains("got:61;"), "{text}");
+    assert_eq!(text.matches("got:1b;").count(), 1, "{text}");
 }
 
 /// Triggers of `patterns`, each case-sensitive.
@@ -1185,14 +1329,31 @@ fn a_trigger_s_flood_leaves_room_for_another_s_match() {
     // to its share of the room.
     let script = r#"awk 'BEGIN { for (i = 0; i < 3000; i++) { printf "info %d\n", i; if (i == 2500) printf "error here\n" } }'; printf 'end\n'; sleep 5"#;
     let session = triggered(script, 80, triggers(&["info", "error"]));
-    let found = matched_by(&session, "end");
+    // The room bounds the matches that wait at once, each take of them: a
+    // matcher that lags behind the output fills it again after a take.
+    wait_for(&session, "end", |terminal| shows(terminal, "end"));
+    let mut found = Vec::new();
+    let mut quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(200) {
+        let taken = session.take_trigger_matches();
+        assert!(
+            taken.len() <= crate::MOST_TRIGGER_MATCHES,
+            "{}",
+            taken.len()
+        );
+        if taken.is_empty() {
+            thread::sleep(Duration::from_millis(10));
+        } else {
+            found.extend(taken);
+            quiet = Instant::now();
+        }
+    }
     let errors = found.iter().filter(|found| found.trigger == 1).count();
     // Unless the matcher lagged, as under a load of other tests, and its
     // queue left a batch unmatched, which may be the one of the error.
     if session.unmatched_batches() == 0 {
         assert_eq!(errors, 1, "{} matches", found.len());
     }
-    assert!(found.len() <= crate::MOST_TRIGGER_MATCHES);
 }
 
 #[test]

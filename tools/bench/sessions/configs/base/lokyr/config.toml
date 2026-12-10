@@ -5,7 +5,8 @@
 # no blur; no blinking, of the cursor nor of the text, the cursor moving at
 # once; no bell's flash nor bounce; no quick tip at the start, and no
 # windows of a run before restored; smooth scrolling off, a feature of its
-# own config.
+# own config. The animations, `[window] animations`, are off here from the
+# A/B after 1.8.0, once the release before knows the key.
 [app]
 restore-windows = "never"
 

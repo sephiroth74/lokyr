@@ -7,10 +7,10 @@
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::Value;
+use lokyr_kernel::keymap;
 use lokyr_kernel::keymap::{Invocation, Pressed, Resolved, Resolver};
 use lokyr_kernel::plugins;
 use lokyr_kernel::workspace::{Pane, PaneId};
-use lokyr_kernel::{keymap, paste};
 use lokyr_platform_core::{
     Dropped, Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point,
     ScrollDelta, ScrollPhase, WindowId,
@@ -82,6 +82,12 @@ impl<B: Backend> App<B> {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
+        // A key that goes down or up is no pane's any more, wherever its
+        // last press went: one whose release never came, as to a dialog of
+        // the system's, goes down anew.
+        if key.state != KeyState::Repeated {
+            state.key_panes.retain(|&(code, _)| code != key.code);
+        }
         // A window of no pane, as of the settings tab, gives its keys to its
         // views' nodes and to the keymap alone.
         let pane = self.workspace.focused(state.window);
@@ -90,14 +96,19 @@ impl<B: Backend> App<B> {
             // A man page's keys scroll it, and close nothing, but in a mode
             // of the keyboard's, whose keys they are.
             if pane_keys && pane.is_kept() && state.page.is_some() && !held_back {
-                if pressed && let Some(scroll) = page_scroll(key) {
+                if pressed
+                    && let Some(scroll) = page_scroll(key)
+                    && state.pane_takes(key, pane.id())
+                {
                     pane.scroll(scroll);
                     platform.request_frame(window);
                 }
                 return;
             }
             if pane_keys && pane.is_kept() && !held_back {
-                if pressed && closes(key) {
+                // A key that goes down closes it: never one held since
+                // before, whose repeats would close what just ended.
+                if key.state == KeyState::Pressed && closes(key) {
                     let id = pane.id();
                     self.close_pane(platform, window, id);
                 }
@@ -113,7 +124,15 @@ impl<B: Backend> App<B> {
             return;
         }
         match self.resolve_key(window, key) {
+            // A key of a command that a read-only pane leaves out, as ⌘V's
+            // paste, runs none, and rings its bell as it goes down.
             Taken::Run(invocation) => {
+                if let Some(pane) = self.left_out_by_read_only(window, &invocation.command) {
+                    if pressed {
+                        self.refuses_input(platform, pane);
+                    }
+                    return;
+                }
                 self.workspace.commanded();
                 self.run(platform, &invocation.command, invocation.args);
             }
@@ -121,8 +140,40 @@ impl<B: Backend> App<B> {
             Taken::Program(keys) => {
                 // A node of a slot's view that has the focus takes them,
                 // and a mode of the keyboard's holds them back.
-                let keys = self.surface_keys(platform, window, keys);
+                let mut keys = self.surface_keys(platform, window, keys);
                 if keys.is_empty() || self.keys_held_back(window) {
+                    return;
+                }
+                // The pane takes them, but the repeats of a key whose press
+                // went elsewhere, as one that chose a command in a view or
+                // in a menu and is held still.
+                if let Some(state) = self.windows.get_mut(&window)
+                    && let Some(taker) = self.workspace.focused(state.window).map(Pane::id)
+                {
+                    keys.retain(|key| state.pane_takes(key, taker));
+                    if keys.is_empty() {
+                        return;
+                    }
+                }
+                // A read-only pane takes none, a key that goes down ringing
+                // its bell, of what its program would have taken: neither a
+                // modifier alone nor a key with Command held that no
+                // binding took, which a writable pane's program takes not
+                // either, but of a program that asked for every key.
+                if let Some(taker) = self
+                    .windows
+                    .get(&window)
+                    .and_then(|state| self.workspace.focused(state.window))
+                    .filter(|pane| pane.read_only())
+                {
+                    let sends = keys.iter().any(|key| {
+                        keys::terminal_key(key)
+                            .is_some_and(|event| taker.sends_key(&event, options))
+                    });
+                    let taker = taker.id();
+                    if pressed && sends {
+                        self.refuses_input(platform, taker);
+                    }
                     return;
                 }
                 if pressed {
@@ -366,6 +417,24 @@ impl<B: Backend> App<B> {
             return;
         }
         let options = keys::options(self.config.keyboard.option_as_meta);
+        // A read-only pane shows no composition, and its commit rings the
+        // bell.
+        if let Some(taker) = self
+            .windows
+            .get(&window)
+            .and_then(|state| self.workspace.focused(state.window))
+            .filter(|pane| pane.read_only())
+            .map(Pane::id)
+        {
+            if let Some(state) = self.windows.get_mut(&window) {
+                state.preedit = None;
+            }
+            if matches!(ime, Ime::Commit(_)) {
+                self.refuses_input(platform, taker);
+            }
+            platform.request_frame(window);
+            return;
+        }
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -434,24 +503,22 @@ impl<B: Backend> App<B> {
     }
 
     /// A drop on `window`: files paste their paths, as a shell's
-    /// arguments; text pastes as a paste does.
+    /// arguments, or, on a pane whose shell runs on a tailnet host, offer
+    /// to go there with Taildrop; text pastes as a paste does.
     pub(super) fn dropped(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
         dropped: Dropped,
     ) {
-        let text = match dropped {
-            Dropped::Files(paths) => {
-                let paths: Vec<String> = paths
-                    .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .collect();
-                paste::dropped_paths(paths.iter().map(String::as_str))
+        match dropped {
+            Dropped::Files(files) => {
+                if !self.offer_taildrop(platform, window, &files) {
+                    self.paste_dropped(platform, window, &files);
+                }
             }
-            Dropped::Text(text) => text,
-        };
-        self.paste_into(platform, window, text);
+            Dropped::Text(text) => self.paste_into(platform, window, text),
+        }
     }
 
     /// What the keymap does with `key`, in `window`: runs a command, holds
@@ -499,46 +566,11 @@ impl<B: Backend> App<B> {
         };
         // A node of a slot's view that has the focus leaves out the pane's
         // contexts.
-        let mut context = if state.pane_has_focus() {
-            context(self.workspace.focused(state.window))
-        } else {
-            keymap::Context::new(Vec::<&str>::new())
-        };
-        if state.pane_has_focus()
-            && let Some(pane) = self.workspace.focused(state.window)
-        {
-            hold_selected_blocks(&self.plugins, pane, &mut context);
-        }
-        // The plugins' panels: `<namespace>.open` of each that shows, not
-        // of one whose pane another tab or a zoomed pane hides, and
-        // `<namespace>.focused` of the one whose node has the keyboard; and
-        // each of a panel of its own, `<namespace>.<panel>.open` and
-        // `<namespace>.<panel>.focused`, of the panel's id.
-        let focused_view = match state.focus.target() {
-            lokyr_ui_core::focus::Target::Node { panel, .. } => Some(panel),
-            lokyr_ui_core::focus::Target::Pane => None,
-        };
-        for view in &state.chrome {
-            let namespace = view.plugin.rsplit('/').next().unwrap_or_default();
-            let shows = view
-                .placed
-                .as_ref()
-                .is_none_or(|placed| super::panels::anchor_shows(state, &placed.options.anchor));
-            let panel = match &view.view {
-                lokyr_kernel::plugins::ui::ViewId::Panel(panel) => Some(panel.0.as_str()),
-                _ => None,
-            };
-            if let (Some(panel), true) = (panel, shows) {
-                context.hold(format!("{namespace}.open"));
-                context.hold(format!("{namespace}.{panel}.open"));
-            }
-            if focused_view == Some(view.id) {
-                context.hold(format!("{namespace}.focused"));
-                if let Some(panel) = panel {
-                    context.hold(format!("{namespace}.{panel}.focused"));
-                }
-            }
-        }
+        let pane = state
+            .pane_has_focus()
+            .then(|| self.workspace.focused(state.window))
+            .flatten();
+        let context = key_context(&self.plugins, state, pane);
         // A field that has the keyboard takes its editing keys before the
         // keymap, as macOS's fields take theirs before the menus', but where
         // a binding of a context that holds takes the key, as the palette's
@@ -597,7 +629,7 @@ impl<B: Backend> App<B> {
     /// Where `position` is in the cells of `pane`, one of `window`'s, as the
     /// drawn frame showed them: of its rows a share of a row up, while its
     /// view is scrolled by one.
-    fn pointer_in(
+    pub(super) fn pointer_in(
         &self,
         platform: &dyn Platform,
         window: WindowId,
@@ -739,6 +771,10 @@ impl<B: Backend> App<B> {
         let Some(button) = mouse::button(button) else {
             return;
         };
+        // A press hides an annotation's note.
+        if pressed {
+            self.dismiss_note_tip(platform, window);
+        }
         // A press at a column's edge drags it, which takes its release, as
         // a divider's drag takes its own.
         if self.column_button(platform, window, (platform_button, pressed), position) {
@@ -1352,6 +1388,10 @@ impl<B: Backend> App<B> {
         if !dragging && !held && !taken && self.plugins.focus_follows_mouse() {
             self.follow_pointer(platform, window, position);
         }
+        // An annotation's note waits to show where the pointer rests over
+        // its text, but in a drag and over a view.
+        let resting = (!dragging && !held && !taken).then_some(position);
+        self.note_hovered(platform, window, resting);
         // The plugins that follow the pointer learn that it left the panes.
         if taken {
             self.tell_pointer(platform, window, None, mods);
@@ -1493,6 +1533,8 @@ impl<B: Backend> App<B> {
             return;
         };
         let delta = state.mouse.along_axis(delta, phase, momentum);
+        // A scroll hides an annotation's note, whose text moves.
+        self.dismiss_note_tip(platform, window);
         // A slot's view under the pointer takes it.
         if self.surface_scrolled(platform, window, delta, position) {
             return;
@@ -2081,6 +2123,51 @@ pub(super) fn editing_field<B: Backend>(state: &crate::window::Window<B>) -> boo
                 Some(plugins::view::Kind::Field(field)) if !field.records
             )
     })
+}
+
+/// The context of the keys in the window of `state` as the keymap
+/// resolves them: of `pane`, where it has the keyboard, and of the blocks
+/// that a plugin selected there; of none, where a node of a slot's view
+/// has it; and its plugins' panels': `<namespace>.open` of each that
+/// shows, not of one whose pane another tab or a zoomed pane hides, and
+/// `<namespace>.focused` of the one whose node has the keyboard; and each
+/// of a panel of its own, `<namespace>.<panel>.open` and
+/// `<namespace>.<panel>.focused`, of the panel's id.
+pub(super) fn key_context<B: Backend>(
+    plugins: &plugins::Plugins,
+    state: &crate::window::Window<B>,
+    pane: Option<&Pane>,
+) -> keymap::Context {
+    let mut context = context(pane);
+    if let Some(pane) = pane {
+        hold_selected_blocks(plugins, pane, &mut context);
+    }
+    let focused_view = match state.focus.target() {
+        lokyr_ui_core::focus::Target::Node { panel, .. } if pane.is_none() => Some(panel),
+        _ => None,
+    };
+    for view in &state.chrome {
+        let namespace = view.plugin.rsplit('/').next().unwrap_or_default();
+        let shows = view
+            .placed
+            .as_ref()
+            .is_none_or(|placed| super::panels::anchor_shows(state, &placed.options.anchor));
+        let panel = match &view.view {
+            lokyr_kernel::plugins::ui::ViewId::Panel(panel) => Some(panel.0.as_str()),
+            _ => None,
+        };
+        if let (Some(panel), true) = (panel, shows) {
+            context.hold(format!("{namespace}.open"));
+            context.hold(format!("{namespace}.{panel}.open"));
+        }
+        if focused_view == Some(view.id) {
+            context.hold(format!("{namespace}.focused"));
+            if let Some(panel) = panel {
+                context.hold(format!("{namespace}.{panel}.focused"));
+            }
+        }
+    }
+    context
 }
 
 /// Holds in `context` the plugins of `plugins` that selected a block of

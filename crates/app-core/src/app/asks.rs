@@ -188,6 +188,7 @@ impl<B: Backend> App<B> {
             let text = (button == 0).then(|| text.unwrap_or_default().to_owned());
             self.plugins.answer(&plugin, id, text);
         }
+        self.note_answered(platform, alert, button, text);
         // The title given, or the window's own, for none.
         if let Some(window) = self.title_asks.remove(&alert)
             && button == 0
@@ -246,6 +247,7 @@ impl<B: Backend> App<B> {
         self.saves.values().any(|save| Some(save.window) == shown)
             || self.close_asks.values().any(|&asked| asked == window)
             || self.title_asks.values().any(|&asked| asked == window)
+            || self.note_asks.values().any(|ask| ask.window == window)
             || self.asks_session_on(window)
             || self.part_asks.values().any(|(asked, _)| *asked == window)
             || self.text_asks.values().any(|(asked, ..)| *asked == window)
@@ -305,7 +307,8 @@ impl<B: Backend> App<B> {
     /// Pastes `text` into `window`'s program as a paste of the clipboard
     /// does, and into the other panes that the window broadcasts the input
     /// to: each bracketed where its program asks, and asking first, once
-    /// for all, where `confirm-paste` says so of one of them.
+    /// for all, where `confirm-paste` says so of one of them; nothing into
+    /// a read-only pane, whose bell rings.
     pub(super) fn paste_into(
         &mut self,
         platform: &mut dyn Platform,
@@ -315,7 +318,8 @@ impl<B: Backend> App<B> {
         let Some(id) = self.focused(window) else {
             return;
         };
-        if self.workspace.pane(id).is_none() {
+        // A read-only pane takes none, and rings its bell.
+        if self.workspace.pane(id).is_none() || self.refuses_input(platform, id) {
             return;
         }
         let panes = self.workspace.broadcast_panes(id);

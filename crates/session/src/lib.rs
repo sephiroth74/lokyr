@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Next, Pty, PtyWriter, ReadAhead, Size};
+use lokyr_pty::{Exit, Foreground, Next, Pty, PtyWriter, ReadAhead, Size};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::Parser;
@@ -340,6 +340,7 @@ impl Session {
             .and_then(|reader| reader.read_ahead(SLICE))
             .map_err(Error::Threads)?;
         let writer = pty.writer().map_err(Error::Threads)?;
+        let foreground = pty.foreground().map_err(Error::Threads)?;
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
         let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
@@ -349,6 +350,8 @@ impl Session {
         if let Some((width, height)) = options.cell_size {
             terminal.set_cell_size(width, height);
         }
+        // The marks of the shell's integration tell its token.
+        terminal.set_shell_token(pty.shell_token());
         let shared = Arc::new(Shared {
             terminal: FairMutex::new(terminal),
             queue: Queue::default(),
@@ -377,7 +380,9 @@ impl Session {
             let shared = Arc::clone(&shared);
             thread::Builder::new()
                 .name("session-io".into())
-                .spawn(move || read_output(&shared, output, sync_timeout, restored.as_ref()))
+                .spawn(move || {
+                    read_output(&shared, output, foreground, sync_timeout, restored.as_ref());
+                })
                 .map_err(Error::Threads)?;
         }
         {
@@ -525,10 +530,28 @@ impl Session {
         self.pty.foreground_process_group()
     }
 
+    /// The number of the terminal's device, as
+    /// [`Pty::terminal_device`] gives it.
+    pub fn terminal_device(&self) -> Option<u64> {
+        self.pty.terminal_device()
+    }
+
     /// The names that the programs in the terminal's foreground go by, as
     /// [`Pty::foreground_names`] gives them.
     pub fn foreground_names(&self) -> Vec<String> {
         self.pty.foreground_names()
+    }
+
+    /// The executable of the program in the terminal's foreground, as
+    /// [`Pty::foreground_executable`] gives it.
+    pub fn foreground_executable(&self) -> Option<std::path::PathBuf> {
+        self.pty.foreground_executable()
+    }
+
+    /// The arguments of the program in the terminal's foreground, its name
+    /// first, as [`Pty::foreground_arguments`] gives them.
+    pub fn foreground_arguments(&self) -> Vec<String> {
+        self.pty.foreground_arguments()
     }
 
     /// The names that each process of the terminal's foreground's group
@@ -616,14 +639,21 @@ impl Session {
         let mut bytes = Vec::new();
         {
             let mut terminal = self.lock();
-            let flags = terminal.keyboard_flags();
-            if event.mods.super_key && flags == lokyr_vt_core::terminal::KeyboardFlags::NONE {
+            if !encode_key(&terminal, event, options, &mut bytes) {
                 return;
             }
-            input::encode_key(event, &terminal.input_modes(), flags, options, &mut bytes);
             typed(&mut terminal, &bytes);
         }
         self.write(bytes);
+    }
+
+    /// Whether [`Session::key`] would send something of `event`, as the
+    /// terminal's modes and keyboard flags have it now, sending nothing: a
+    /// modifier alone sends nothing but to a program that asked for every
+    /// key, nor a key with Command held of no keyboard flags.
+    pub fn sends_key(&self, event: &KeyEvent<'_>, options: KeyOptions) -> bool {
+        let mut bytes = Vec::new();
+        encode_key(&self.lock(), event, options, &mut bytes) && !bytes.is_empty()
     }
 
     /// Sends what a click of the left button at column `col` of the row
@@ -830,6 +860,23 @@ fn push_keys(terminal: &Terminal, key: input::Key, times: usize, bytes: &mut Vec
     }
 }
 
+/// Encodes what `event` sends into `bytes`, as `terminal`'s modes and
+/// keyboard flags have it, with the keyboard's `options`; false of a key
+/// with Command held, of no keyboard flags, which reaches no program.
+fn encode_key(
+    terminal: &Terminal,
+    event: &KeyEvent<'_>,
+    options: KeyOptions,
+    bytes: &mut Vec<u8>,
+) -> bool {
+    let flags = terminal.keyboard_flags();
+    if event.mods.super_key && flags == lokyr_vt_core::terminal::KeyboardFlags::NONE {
+        return false;
+    }
+    input::encode_key(event, &terminal.input_modes(), flags, options, bytes);
+    true
+}
+
 /// Brings the view of `terminal` back to the screen for `bytes`, input
 /// that the user sent, if it sends anything: a modifier alone sends
 /// nothing, and leaves the view.
@@ -863,7 +910,9 @@ fn replay(shared: &Shared, parser: &mut Parser, restored: &Restored) {
         let mut terminal = shared.terminal.lock_in_turn();
         let spacing = terminal.block_spacing();
         terminal.set_block_spacing(false);
+        terminal.set_reading_archive(true);
         parser.advance(&mut *terminal, bytes);
+        terminal.set_reading_archive(false);
         terminal.set_block_spacing(spacing);
         terminal.take_events();
         terminal.take_replies();
@@ -871,6 +920,8 @@ fn replay(shared: &Shared, parser: &mut Parser, restored: &Restored) {
     for part in rows.chunks(SLICE) {
         read(parser, part);
     }
+    // An annotation's start in a slice waits for its end in a later one.
+    shared.terminal.lock_in_turn().end_reading_archive();
     let after_text = shared.terminal.lock_in_turn().cursor_cell().0 > 0;
     let mut line = String::new();
     if after_text {
@@ -885,7 +936,11 @@ fn replay(shared: &Shared, parser: &mut Parser, restored: &Restored) {
     // folder, the tab's color and the bells, which the new shell tells.
     line.push_str(LEFT_AS_NEW);
     read(parser, line.as_bytes());
-    shared.terminal.lock_in_turn().forget_told();
+    let mut terminal = shared.terminal.lock_in_turn();
+    terminal.forget_told();
+    // The archive told which of its commands were this machine's.
+    terminal.take_new_commands();
+    drop(terminal);
     shared.changed(false);
 }
 
@@ -905,6 +960,7 @@ const LEFT_AS_NEW: &str = concat!(
 fn read_output(
     shared: &Arc<Shared>,
     mut output: ReadAhead,
+    mut foreground: Foreground,
     sync_timeout: Duration,
     restored: Option<&Restored>,
 ) {
@@ -958,6 +1014,19 @@ fn read_output(
         parser.advance(&mut *terminal, &slice);
         // Its buffer goes back to the reader.
         drop(slice);
+        // The prompts that came are the terminal's own shell's while it is
+        // in the foreground, as it draws them, and another machine's
+        // otherwise, as of `ssh`, whose remote shell marks its commands:
+        // a look at once, some microseconds, under the lock, so that no
+        // read finds them of this machine's meanwhile. The output is read
+        // behind the program, which may have ended as its marks are read:
+        // a shell that tells its token tells whose they are itself.
+        if let Some(first) = terminal.take_new_commands()
+            && !terminal.tells_shell_token()
+            && !foreground.is_own_shell()
+        {
+            terminal.set_foreign_since(first);
+        }
         let matched = matching.after(&mut terminal);
         let told = started || matched || terminal.has_events() || terminal.bells() != bells;
         if terminal.output_scrolls_view() {

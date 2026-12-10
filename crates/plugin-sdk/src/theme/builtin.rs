@@ -114,6 +114,7 @@ pub const LIGHT_TOKENS: &[TokenColor] = &[
     ("blocks.failed", 0xd63b3b, 0.08),
     ("trigger.highlight", 0xffd60a, 0.45),
     ("trigger.mark", 0xd9a400, 1.0),
+    ("annotation", 0x9a6700, 1.0),
 ];
 
 /// The interface's colors in the dark variant.
@@ -216,6 +217,7 @@ pub const DARK_TOKENS: &[TokenColor] = &[
     ("blocks.failed", 0xff5f57, 0.12),
     ("trigger.highlight", 0xffd60a, 0.35),
     ("trigger.mark", 0xffd60a, 1.0),
+    ("annotation", 0xffd60a, 1.0),
 ];
 
 /// The sixteen colors of a variant, from black to bright white.

@@ -1,0 +1,53 @@
+# A release's quick check, about 7 minutes, before its A/B's steps: a
+# round of each of the measures that a change of the app's work most
+# often moves, A against B, two cycles. A window at rest, 10 seconds 20
+# seconds after its launch, and its memory; a key's latency; a wheel's
+# scroll and a frame's time on the CPU; and 256 MiB of plain text and the
+# lines of numbers on screen. A regression that it finds is fixed before
+# the steps run, which take an hour and more, the Mac left alone.
+terminals = ["lokyr-a", "lokyr-b"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-a", b = "lokyr-b" }
+pause = 2
+cycles = 2
+season = 2
+folder = "/tmp/lokyr/ttybench/sessions/ab-check-{date}"
+
+[[run]]
+tool = "idle"
+args = ["--settle", "20", "--duration", "10", "--interval", "1"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17"]
+rounds = 1
+
+[[run]]
+tool = "latency"
+args = ["--keys", "50"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "plain", "--seconds", "6"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "256"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "numbers"]
+rounds = 1
+
+[[budget]]
+metric = "interrupt_wakeups_per_s"
+stat = "mean"
+at-most = 0.5
+
+[[budget]]
+metric = "latency_ms"
+at-most = 33.3

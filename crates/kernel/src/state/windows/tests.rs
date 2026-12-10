@@ -45,6 +45,7 @@ fn sample() -> Kept {
         directory: Some(directory.to_owned()),
         scrollback: None,
         command: None,
+        read_only: false,
     };
     Kept {
         sessions: Vec::new(),
@@ -143,6 +144,7 @@ fn sample() -> Kept {
                             directory: None,
                             scrollback: None,
                             command: None,
+                            read_only: false,
                         }),
                         second: Box::new(pane("/e")),
                     },
@@ -231,6 +233,7 @@ fn a_newer_or_unreadable_file_is_left_aside() {
                 directory: None,
                 scrollback: None,
                 command: None,
+                read_only: false,
             },
             active: 0,
             zoomed: None,
@@ -467,6 +470,7 @@ fn each_pane_names_its_scrollback_s_file_in_the_layout_s_order() {
             directory: Some("/tmp".to_owned()),
             scrollback: None,
             command: None,
+            read_only: false,
         }
     );
 }
@@ -538,6 +542,7 @@ fn a_session_that_never_showed_keeps_its_windows_and_their_files_new_names() {
                 directory: None,
                 scrollback: Some("7.scrollback".to_owned()),
                 command: None,
+                read_only: false,
             },
             active: 0,
             zoomed: None,
@@ -666,6 +671,7 @@ fn sessions_past_the_bounds_keep_within_them_the_active_one_whole() {
                     directory: None,
                     scrollback: None,
                     command: None,
+                    read_only: false,
                 },
                 active: 0,
                 zoomed: None,
@@ -821,4 +827,88 @@ fn a_tab_keeps_its_floating_panes_their_frames_and_whether_they_show() {
     );
     assert_eq!(held.active_pane(), held.layout().panes()[0]);
     let _ = floating;
+}
+
+#[test]
+fn a_read_only_pane_is_kept_and_opens_again_read_only() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(idle());
+    let tab = workspace.window(window).unwrap().active_tab();
+    let first = workspace.tab(tab).unwrap().active_pane();
+    let second = workspace
+        .split(
+            first,
+            workspace::Direction::Horizontal,
+            idle(),
+            workspace::Side::Second,
+        )
+        .unwrap();
+    let floating = workspace
+        .float_pane(
+            tab,
+            idle(),
+            workspace::FloatingFrame::new(0.1, 0.2, 0.5, 0.4),
+        )
+        .unwrap();
+    assert!(workspace.set_read_only(second, true));
+    assert!(workspace.set_read_only(floating, true));
+    let kept = Kept::of(
+        &workspace,
+        &[(window, None)],
+        Some(window),
+        |_| None,
+        |_, _| None,
+    );
+    let held = &kept.windows[0].tabs[0];
+    let read_only = |layout: &Layout| {
+        matches!(
+            layout,
+            Layout::Pane {
+                read_only: true,
+                ..
+            }
+        )
+    };
+    let Layout::Split {
+        first: a,
+        second: b,
+        ..
+    } = &held.layout
+    else {
+        panic!("{:?}", held.layout);
+    };
+    assert!(!read_only(a));
+    assert!(read_only(b));
+    assert!(read_only(&held.floating[0].pane));
+    // Written of its key alone where it is read-only, and read back so.
+    let state = state("read-only");
+    write(&state, &kept).unwrap();
+    let text = fs::read_to_string(state.join("windows.json")).unwrap();
+    assert_eq!(text.matches("\"read-only\": true").count(), 2, "{text}");
+    assert!(!text.contains("\"read-only\": false"), "{text}");
+    let read = read(&state).unwrap().unwrap();
+    assert_eq!(read, kept);
+    let _ = fs::remove_dir_all(&state);
+    // Opened again as it was.
+    let mut again = Workspace::new();
+    let opened = read.windows[0].open(&mut again, |_| idle()).unwrap();
+    let tab = again.window(opened).unwrap().active_tab();
+    let held = again.tab(tab).unwrap();
+    let panes = held.layout().panes();
+    let is = |pane| again.pane(pane).unwrap().read_only();
+    assert!(!is(panes[0]));
+    assert!(is(panes[1]));
+    assert!(is(held.floating()[0].pane));
+}
+
+#[test]
+fn a_kept_pane_of_no_read_only_key_takes_input() {
+    let pane: Layout = serde_json::from_str(r#"{"pane":{"directory":"/tmp"}}"#).unwrap();
+    assert!(matches!(
+        pane,
+        Layout::Pane {
+            read_only: false,
+            ..
+        }
+    ));
 }

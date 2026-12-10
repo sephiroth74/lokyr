@@ -268,33 +268,24 @@ impl<B: Backend> App<B> {
     /// Floats a new pane, a popup of `popup`'s or not, over the active tab
     /// of the window that acts, or has the focus, of `program`, the app's
     /// for none, in `folder`, the focused pane's for none, in the frame
-    /// that `frame` gives of how many floating panes the tab has; whether
-    /// it opened. A popup of a plugin, as `popup` names it, is that
+    /// that `frame` gives of how many floating panes the tab has; the
+    /// pane that opened. A popup of a plugin, as `popup` names it, is that
     /// plugin's, which takes the keyboard as the user pauses.
-    fn float_new(
+    pub(super) fn float_new(
         &mut self,
         platform: &mut dyn Platform,
         program: Option<&Program>,
         folder: Option<&str>,
         popup: Option<Option<String>>,
         frame: impl FnOnce(usize) -> FloatingFrame,
-    ) -> bool {
-        let Some(window) = self.acting.or_else(|| platform.focused_window()) else {
-            return false;
-        };
-        let Some(shown) = self.windows.get(&window).map(|state| state.window) else {
-            return false;
-        };
-        let Some(tab) = self
+    ) -> Option<PaneId> {
+        let window = self.acting.or_else(|| platform.focused_window())?;
+        let shown = self.windows.get(&window).map(|state| state.window)?;
+        let tab = self
             .workspace
             .window(shown)
-            .map(lokyr_kernel::workspace::Window::active_tab)
-        else {
-            return false;
-        };
-        let Some(count) = self.workspace.tab(tab).map(|held| held.floating().len()) else {
-            return false;
-        };
+            .map(lokyr_kernel::workspace::Window::active_tab)?;
+        let count = self.workspace.tab(tab).map(|held| held.floating().len())?;
         let near = self.workspace.focused(shown).map(Pane::id);
         let dark = platform.appearance() == lokyr_platform_core::Appearance::Dark;
         let mut panes = spawn::Spawner {
@@ -331,7 +322,7 @@ impl<B: Backend> App<B> {
             self.arm_popup_timer(platform);
             platform.request_frame(window);
         }
-        opened.is_some()
+        opened
     }
 
     /// Shows the floating panes of the active tab of the window that acts,

@@ -46,8 +46,8 @@ pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::TriggerMatch;
 pub use pane::{
-    ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, Restored, Settings,
-    TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
+    ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
+    Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
 pub use waiting::{POPUP_PAUSE, WaitingSession};
@@ -608,6 +608,9 @@ pub struct Workspace {
     /// The session that a plugin switched to or made as the user typed,
     /// which shows at the pause.
     waiting_session: Option<WaitingSession>,
+    /// Whether a plugin's view waits for the keyboard too, which the app
+    /// keeps.
+    waiting_view: bool,
     /// The windows that a plugin opened as the user typed, which leave the
     /// focus to the window that has it as they show.
     held_windows: Vec<WindowId>,
@@ -615,6 +618,22 @@ pub struct Workspace {
     /// pause to wait for, since the last began to wait, which spaces their
     /// looks out.
     popups_looked: u32,
+    /// The terminals' windows that the app told to have the focus, the
+    /// latest last, each once, of the open ones and the one that closed
+    /// last.
+    fronted: Vec<WindowId>,
+    /// Whether the user left the terminals' windows: the one that had the
+    /// focus last gave it up as none of them took it, the app behind
+    /// another or the settings' window in front, and none had it since,
+    /// whichever window closed meanwhile.
+    left: bool,
+    /// When the user came back to a terminals' window from none.
+    returned_at: Option<Instant>,
+    /// Whether the call under way is of a command that the user ran, as of
+    /// a global key or the menu bar: what comes of it is the user's ask,
+    /// while they are away too. It lasts the app's turn of the command,
+    /// and the calls of the command's chain, whenever they end.
+    asked: bool,
 }
 
 /// The most recent folders that the workspace keeps.
@@ -667,12 +686,20 @@ impl Workspace {
     }
 
     /// Marks the quick window `window` hidden or shown, as the app hides it
-    /// or shows it; whether it is open.
+    /// or shows it; whether it is open. Hidden, it takes no keyboard: its
+    /// panes that waited for it wait no more.
     pub fn set_window_hidden(&mut self, window: WindowId, hidden: bool) -> bool {
         let Some(shown) = self.windows.get_mut(&window) else {
             return false;
         };
         shown.hidden = hidden;
+        if hidden {
+            let (tab_of, tabs) = (&self.tab_of, &self.tabs);
+            self.waiting_keyboard.retain(|pane| {
+                let tab = tab_of.get(pane).and_then(|tab| tabs.get(tab));
+                tab.is_none_or(|tab| tab.window != window)
+            });
+        }
         true
     }
 
@@ -1143,8 +1170,18 @@ impl Workspace {
             // The commands' times, from the look that found a command's
             // start to the one that finds its end, without a timer.
             let mut took = Vec::new();
+            let mut told_folder = false;
             for event in &happened.events {
                 match *event {
+                    // A folder told of this machine, of the names that the
+                    // system gave it since the pane started, which it keeps
+                    // the one of now among: the one that the system finds
+                    // the shell working in, among the recent ones.
+                    terminal::Event::WorkingDirectory(ref told) => {
+                        let here = lokyr_pty::host_name();
+                        pane.saw_host(&here);
+                        told_folder |= pane.is_here(&told.host, &here);
+                    }
                     terminal::Event::CommandStarted(command) => {
                         pane.command_started = Some((command, now));
                         pane.commands_told = true;
@@ -1170,7 +1207,6 @@ impl Workspace {
             let before = active.and_then(|tab| self.tabs.get(&tab)).map(Tab::look);
             let mut tab = active.and_then(|tab| self.tabs.get_mut(&tab));
             let mut retitled = false;
-            let mut told_folder = false;
             for event in happened.events {
                 let event = match event {
                     terminal::Event::TitleChanged => {
@@ -1215,15 +1251,6 @@ impl Workspace {
                     }
                     terminal::Event::StatusChanged | terminal::Event::SessionStatusChanged => {
                         continue;
-                    }
-                    // A folder told of this machine: the one that the system
-                    // finds the shell working in, among the recent ones.
-                    terminal::Event::WorkingDirectory(told) => {
-                        told_folder |= sdk::is_local_host(&told.host, &lokyr_pty::host_name());
-                        Event::Terminal {
-                            pane: id,
-                            event: terminal::Event::WorkingDirectory(told),
-                        }
                     }
                     event => Event::Terminal { pane: id, event },
                 };
@@ -1700,7 +1727,66 @@ impl Workspace {
         if focused {
             self.mark(tab, |marks| marks.bell = false);
         }
+        // The settings' window takes the user from the terminals' as
+        // another app does; a window whose pane waits for the keyboard,
+        // which a plugin opened, is none that the user left or came back
+        // to, as it takes the focus and leaves it to the user's; nor is one
+        // that the app never told to have the focus one that the user left,
+        // as a window that opens behind.
+        let waits = self
+            .active_pane(window)
+            .is_some_and(|pane| self.waits_for_keyboard(pane));
+        if self.settings_window() != Some(window) && !waits {
+            if focused {
+                let open = &self.windows;
+                self.fronted
+                    .retain(|&fronted| fronted != window && open.contains_key(&fronted));
+                self.fronted.push(window);
+                if std::mem::take(&mut self.left) {
+                    self.returned_at = Some(Instant::now());
+                }
+            } else if self.fronted.last() == Some(&window) && !self.terminal_focused() {
+                self.left = true;
+            }
+        }
         true
+    }
+
+    /// Whether the user is away from the terminals' windows: one had the
+    /// focus and gave it up, none taking it since, whatever closed
+    /// meanwhile. Not before any had the focus, as the app started behind.
+    pub(super) fn away(&self) -> bool {
+        self.left && !self.terminal_focused()
+    }
+
+    /// Whether a terminals' window has the keyboard's focus, as the app
+    /// told it.
+    fn terminal_focused(&self) -> bool {
+        let settings = self.settings_window();
+        self.windows
+            .iter()
+            .any(|(&id, window)| window.focused && Some(id) != settings)
+    }
+
+    /// The terminals' window that the user left, while none of them has the
+    /// focus, as the app is behind another or the settings' window is in
+    /// front: its keyboard stays with its pane until the user is back, as
+    /// [`Workspace::popups_ready`] and a plugin's calls hold it. Of one
+    /// that closed since, the one that had the focus before it, still
+    /// open, or else another terminals' window, as the user is away all
+    /// the same and a third party's calls are held of every window; none
+    /// before any had the focus.
+    pub fn left_window(&self) -> Option<WindowId> {
+        if !self.away() {
+            return None;
+        }
+        let settings = self.settings_window();
+        self.fronted
+            .iter()
+            .rev()
+            .find(|fronted| self.windows.contains_key(fronted))
+            .or_else(|| self.windows.keys().find(|&&open| Some(open) != settings))
+            .copied()
     }
 
     /// Gives `window` the title that the app shows in its titlebar, of
@@ -2204,6 +2290,18 @@ impl Workspace {
         self.agents = settings;
     }
 
+    /// Keeps the ssh session that runs in the foreground of `pane`, as the
+    /// app finds it, `seen`, or none as it leaves; whether the pane is open
+    /// and held another.
+    pub fn set_pane_ssh(&mut self, pane: PaneId, seen: Option<crate::ssh::Seen>) -> bool {
+        let Some(shown) = self.panes.get_mut(&pane) else {
+            return false;
+        };
+        let changed = shown.ssh != seen;
+        shown.ssh = seen;
+        changed
+    }
+
     /// Marks `pane` of the AI agent of the program `name` that runs in its
     /// foreground, as the app finds it, or of none: an agent of another
     /// name starts anew, of no state; whether the pane is open.
@@ -2281,9 +2379,33 @@ impl Workspace {
 
     /// The user ran a command, of a key, a menu or a click on a plugin's
     /// view, rather than typing: a plugin's popup that comes of it takes
-    /// the keyboard at once, as [`Workspace::open_plugin_popup`] tells.
+    /// the keyboard at once, as [`Workspace::open_plugin_popup`] tells,
+    /// while the user is away too, as of a global key, of the command's
+    /// turn and chain alone ([`Workspace::turn_ended`]), and the pause
+    /// after the user's return ends.
     pub fn commanded(&mut self) {
         self.commanded = true;
+        self.returned_at = None;
+        self.asked = true;
+    }
+
+    /// Whether the call under way is of a command that the user ran, as
+    /// [`Workspace::commanded`] and [`Workspace::set_asked`] tell.
+    pub fn asked(&self) -> bool {
+        self.asked
+    }
+
+    /// Notes whether the call under way is of a command that the user ran,
+    /// of the chain of commands that it is of, as a plugin's call of a
+    /// thread of its own ends after the turn of its command: what it was.
+    pub fn set_asked(&mut self, asked: bool) -> bool {
+        std::mem::replace(&mut self.asked, asked)
+    }
+
+    /// The app's turn ended: a command that the user ran in it asks for
+    /// nothing more, but in the calls of its chain, which keep its ask.
+    pub fn turn_ended(&mut self) {
+        self.asked = false;
     }
 
     /// How many agents wait for the user, of every pane.

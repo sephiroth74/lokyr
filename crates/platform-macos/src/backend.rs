@@ -1,6 +1,5 @@
 //! The [`Platform`] that the app's handler talks to.
 
-use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::{Rc, Weak};
@@ -8,10 +7,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use lokyr_platform_core::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTaps, Error, Fill, GlobalKey, Layer, LayerPlace, MainMenu, MenuItem, MenuRole, Modifier,
-    Platform, Point, PointerArea, PointerShape, PopUpButton, QuickPlace, SavePanelId, ScreenPoint,
-    ScreenRect, Scrollers, Shortcut, Size, Sweep, Target, TimerId, Titlebar, Usage, Waker,
-    WindowAttributes, WindowEvent, WindowHandle, WindowId, WindowSize,
+    DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Layer, LayerPlace, MainMenu,
+    MenuItem, MenuRole, Modifier, Platform, Point, PointerArea, PointerShape, PopUpButton,
+    QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target,
+    TimerId, Titlebar, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle, WindowId,
+    WindowSize,
 };
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
@@ -24,7 +24,7 @@ use objc2_foundation::{NSData, NSLocale, NSPoint, NSRect, NSSize, NSString, NSTi
 use raw_window_handle::{AppKitWindowHandle, RawWindowHandle};
 
 use crate::awake::KeptAwake;
-use crate::drag_image::DragImage;
+use crate::drag_image;
 use crate::full_screen::{Deferral, Waiting};
 use crate::global_keys::GlobalKeys;
 use crate::menu::MenuTarget;
@@ -77,8 +77,8 @@ pub(crate) struct Backend {
     save_panels: HashMap<SavePanelId, Option<(Retained<NSSavePanel>, WindowId)>>,
     /// The timers that have not fired, or whose firing waits its turn.
     timers: HashMap<TimerId, Retained<NSTimer>>,
-    /// Which Option keys act as Meta, which every window's view reads.
-    option_as_meta: Rc<Cell<(bool, bool)>>,
+    /// What the app said of the keyboard, which every window's view reads.
+    keyboard: Rc<crate::text_input::Keyboard>,
     /// The target of the main menu's items, which the menu does not retain.
     menu_target: Option<Retained<MenuTarget>>,
     /// The commands whose menu items are dimmed, and those whose items are
@@ -109,7 +109,7 @@ pub(crate) struct Backend {
     /// The app's updates, where its bundle has the updater.
     updates: Updates,
     /// The drag's image, while it shows.
-    drag_image: Option<DragImage>,
+    drag_image: Option<drag_image::DragImage>,
     /// The target of the color panel's choices, once it shows.
     color_target: Option<Retained<crate::color_panel::ColorTarget>>,
     /// The windows that leave full screen to hide, as their session hides,
@@ -138,7 +138,7 @@ impl Backend {
             alerts: HashMap::new(),
             save_panels: HashMap::new(),
             timers: HashMap::new(),
-            option_as_meta: Rc::new(Cell::new((false, false))),
+            keyboard: Rc::default(),
             menu_target: None,
             disabled: Rc::default(),
             checked: Rc::default(),
@@ -601,7 +601,7 @@ impl Platform for Backend {
             self.shared.clone(),
             id,
             attributes,
-            Rc::clone(&self.option_as_meta),
+            Rc::clone(&self.keyboard),
         );
         // Down and to the right of the window with the focus, else of the
         // front one, as that of a sheet, which has the focus, or any while
@@ -645,7 +645,7 @@ impl Platform for Backend {
             self.shared.clone(),
             id,
             title,
-            Rc::clone(&self.option_as_meta),
+            Rc::clone(&self.keyboard),
         );
         self.windows.insert(id, window);
         Ok(id)
@@ -836,11 +836,17 @@ impl Platform for Backend {
             .map(|(&id, _)| id)
     }
 
-    fn show_drag_image(&mut self, frame: ScreenRect) {
-        let frame = screens::in_appkit(frame, screens::top(self.mtm));
+    fn show_drag_image(&mut self, image: DragImage, from: Option<DragMotion>) {
+        let top = screens::top(self.mtm);
+        let shown = drag_image::Shown {
+            frame: screens::in_appkit(image.frame, top),
+            part: screens::in_appkit(image.part, top),
+            whole: image.whole,
+        };
+        let from = from.map(|from| drag_motion(from, top));
         match &self.drag_image {
-            Some(image) => image.place(frame),
-            None => self.drag_image = Some(DragImage::new(self.mtm, frame)),
+            Some(image) => image.place(shown, from),
+            None => self.drag_image = Some(drag_image::DragImage::new(self.mtm, shown, from)),
         }
     }
 
@@ -852,9 +858,9 @@ impl Platform for Backend {
         Some(unsafe { WindowHandle::borrow_raw(raw) })
     }
 
-    fn hide_drag_image(&mut self, to: Option<ScreenRect>) {
+    fn hide_drag_image(&mut self, to: Option<DragMotion>) {
         if let Some(image) = self.drag_image.take() {
-            image.hide(to.map(|to| screens::in_appkit(to, screens::top(self.mtm))));
+            image.hide(to.map(|to| drag_motion(to, screens::top(self.mtm))));
         }
     }
 
@@ -1122,7 +1128,11 @@ impl Platform for Backend {
     }
 
     fn set_option_as_meta(&mut self, left: bool, right: bool) {
-        self.option_as_meta.set((left, right));
+        self.keyboard.option_as_meta.set((left, right));
+    }
+
+    fn set_press_and_hold(&mut self, on: bool) {
+        self.keyboard.press_and_hold.set(on);
     }
 
     fn set_recording_keys(&mut self, on: bool) {
@@ -1353,6 +1363,15 @@ impl Platform for Backend {
                 .ns_window()
                 .setAppearance(appearance::named(appearance).as_deref());
         }
+    }
+}
+
+/// `motion`, of the screens' plane, in AppKit's coordinates, whose top is
+/// `top`.
+fn drag_motion(motion: DragMotion, top: f64) -> drag_image::Motion {
+    drag_image::Motion {
+        at: screens::in_appkit(motion.at, top),
+        time: motion.duration,
     }
 }
 

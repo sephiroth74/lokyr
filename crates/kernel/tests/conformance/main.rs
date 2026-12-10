@@ -608,6 +608,7 @@ struct Kernel {
     /// The plugins of the world, as a read of them tells.
     plugin_infos: Vec<host::PluginInfo>,
     folders: lokyr_kernel::session_folders::Cache,
+    tailnet: lokyr_kernel::tailnet::Cache,
     /// The config in force, the default.
     config: lokyr_kernel::config::Config,
 }
@@ -693,6 +694,9 @@ impl Kernel {
             clock: Instant::now(),
             plugin_infos: scenarios::plugins(),
             folders: lokyr_kernel::session_folders::Cache::default(),
+            // Of no look of the machine's, a state `unknown` whatever the
+            // look's time.
+            tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
             config: lokyr_kernel::config::Config::default(),
             world: World {
                 window: host::WindowId(window.get()),
@@ -725,6 +729,7 @@ impl Kernel {
             confirm_paste: lokyr_kernel::config::ConfirmPaste::Auto,
             keys: &keys,
             enabled: &|_| true,
+            read_only_key_runs: &|_, combo| combo.mods.cmd,
             themes: &themes,
             theme_tokens: &lokyr_plugin_sdk::fake::theme_tokens_of,
             theme_value: &|_, _, _| Ok(()),
@@ -732,6 +737,8 @@ impl Kernel {
             font_styles: &lokyr_plugin_sdk::fake::font_styles,
             layouts: &Vec::new,
             session_folders: &self.folders,
+            tailnet: &self.tailnet,
+            ssh_folder: None,
             menu_bar: &scenarios::menu_bar,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -1270,11 +1277,15 @@ fn kind(request: &Request) -> usize {
         Request::PaneLabel(_) => 169,
         Request::SetPaneLook(_) => 170,
         Request::SetProgramIcons(_) => 171,
+        Request::TailnetHosts => 172,
+        Request::SshHosts => 173,
+        Request::OpensRemote(_) => 174,
+        Request::OpenRemoteAt { .. } => 175,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 172;
+const KINDS: usize = 176;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

@@ -100,19 +100,15 @@ impl LayerView {
         view
     }
 
-    /// A view of a layer that fills its window, as its content view, and
-    /// shows, which the window's whole content is.
-    pub(crate) fn filling(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
+    /// A view of a layer at `frame` in the view that it goes into, which
+    /// shows, and keeps its frame as that view resizes.
+    pub(crate) fn within(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(LayerViewIvars {
             blink: Cell::new(None),
         });
         // SAFETY: `NSView`'s `initWithFrame:` has this signature.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
         view.setWantsLayer(true);
-        view.setAutoresizingMask(
-            NSAutoresizingMaskOptions::ViewWidthSizable
-                | NSAutoresizingMaskOptions::ViewHeightSizable,
-        );
         view
     }
 

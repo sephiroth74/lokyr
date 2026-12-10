@@ -19,6 +19,15 @@ use lokyr_plugin_sdk::view::FontWeight;
 /// The radius of the box's corners, in points.
 const RADIUS: f64 = 8.0;
 
+/// A floating pane's shadow, in points: how far down it falls, and its
+/// blur.
+const SHADOW_DOWN: f64 = 4.0;
+const SHADOW_BLUR: f64 = 16.0;
+
+/// How far past a floating pane's box its shadow reaches at most, in
+/// points: the room around the box that holds all that the pane draws.
+pub const SHADOW_REACH: f64 = SHADOW_DOWN + 2.0 * SHADOW_BLUR;
+
 /// The room between the box's edges and the grid, at its sides and its
 /// bottom, in points, past its corners' curve.
 const INSET: f64 = 6.0;
@@ -90,6 +99,60 @@ pub struct Room {
     /// Its close button, a square at the header's right end, over the
     /// grid's right edge.
     pub close: Rect,
+}
+
+impl Room {
+    /// The room between the box's edges and its grid's room, at its sides
+    /// and its bottom, in pixels.
+    pub fn inset(&self) -> u32 {
+        u32::try_from(self.grid.x.saturating_sub(self.outer.x)).unwrap_or(0)
+    }
+
+    /// What the box holds below its header, from edge to edge: its grid's
+    /// room and the insets round it, where all that its pane draws is.
+    pub fn held(&self) -> Rect {
+        Rect {
+            y: self.outer.y.saturating_add_unsigned(self.header.height),
+            height: self.outer.height.saturating_sub(self.header.height),
+            ..self.outer
+        }
+    }
+
+    /// This room as its box takes `outer`, as of a box whose edges move:
+    /// its header of the same height across the box's top, its grid's room
+    /// within the same insets, and its close button, of its size, at the
+    /// header's right end.
+    #[must_use]
+    pub fn sized(&self, outer: Rect) -> Self {
+        let inset = self.inset();
+        let header = Rect {
+            height: self.header.height.min(outer.height),
+            ..outer
+        };
+        let grid = Rect {
+            x: outer.x.saturating_add_unsigned(inset),
+            y: outer.y.saturating_add_unsigned(header.height),
+            width: outer.width.saturating_sub(2 * inset),
+            height: outer.height.saturating_sub(header.height + inset),
+        };
+        let close = Rect {
+            x: grid
+                .x
+                .saturating_add_unsigned(grid.width)
+                .saturating_sub_unsigned(self.close.width)
+                .max(grid.x),
+            y: outer
+                .y
+                .saturating_add(self.close.y.saturating_sub(self.outer.y)),
+            ..self.close
+        };
+        Self {
+            outer,
+            header,
+            grid,
+            close,
+        }
+    }
 }
 
 /// A floating pane's frame over its tab's room: its top left corner and its
@@ -220,8 +283,8 @@ pub fn frame(
         border_color: look.border,
         shadow: look.shadow.map(|color| Shadow {
             x: 0.0,
-            y: (4.0 * scale) as f32,
-            blur: (16.0 * scale) as f32,
+            y: (SHADOW_DOWN * scale) as f32,
+            blur: (SHADOW_BLUR * scale) as f32,
             color,
         }),
         arc: None,
@@ -372,8 +435,8 @@ pub fn card_frame<B: FontBackend>(
         radius,
         shadow: look.shadow.map(|color| Shadow {
             x: 0.0,
-            y: (4.0 * scale) as f32,
-            blur: (16.0 * scale) as f32,
+            y: (SHADOW_DOWN * scale) as f32,
+            blur: (SHADOW_BLUR * scale) as f32,
             color,
         }),
         ..Shape::filled(room.outer, look.fill)
@@ -516,6 +579,45 @@ mod tests {
             y,
             width,
             height,
+        }
+    }
+
+    #[test]
+    fn a_room_whose_box_takes_another_size_is_laid_out_as_one_of_that_size() {
+        let content = Rect {
+            x: 10,
+            y: 20,
+            width: 1000,
+            height: 600,
+        };
+        for card in [false, true] {
+            let small = room(shares(0.25, 0.25, 0.5, 0.5), content, (16, 32), 2.0, card);
+            let large = room(shares(0.1, 0.5, 0.8, 0.4), content, (16, 32), 2.0, card);
+            assert_ne!(small.outer, large.outer);
+            // Its header across the box's top, its grid's room within its
+            // insets and its button at the header's right end, as the room
+            // of a box of that size from the start.
+            assert_eq!(small.sized(large.outer), large);
+            assert_eq!(large.sized(small.outer), small);
+            assert_eq!(small.sized(small.outer), small);
+            // What it holds: all of the box under its header.
+            assert_eq!(small.inset(), 12);
+            let held = small.held();
+            assert_eq!((held.x, held.width), (small.outer.x, small.outer.width));
+            assert_eq!(held.y, small.grid.y);
+            assert_eq!(held.height, small.grid.height + small.inset());
+            // A box too small for its header and insets holds nothing.
+            let tiny = small.sized(Rect {
+                width: 10,
+                height: 10,
+                ..small.outer
+            });
+            assert_eq!(
+                (tiny.header.height, tiny.grid.width, tiny.grid.height),
+                (10, 0, 0)
+            );
+            assert_eq!(tiny.close.x, tiny.grid.x);
+            assert_eq!(tiny.held().height, 0);
         }
     }
 

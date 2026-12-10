@@ -492,6 +492,23 @@ pub enum Item {
     PushClip(Rect),
     /// The end of the latest clip.
     PopClip,
+    /// The drawings that follow, up to the matching [`Item::PopGroup`], are
+    /// drawn together first, apart, over nothing, then shown as one: what
+    /// they draw within `from` fills `to`, scaled to it smoothly, of
+    /// `opacity`, as a pane that fades and grows into its place. The clips
+    /// in force hold what shows; the group's own clips are its own. A group
+    /// within a group is drawn as its drawings alone, and so is a group of
+    /// a backend that draws none apart.
+    PushGroup {
+        /// The part of the frame that the group's drawings are kept of.
+        from: Rect,
+        /// Where it shows.
+        to: Rect,
+        /// How much of it shows, from 0 to 1.
+        opacity: f32,
+    },
+    /// The end of the latest group.
+    PopGroup,
 }
 
 /// A picture that a renderer holds, which [`Renderer::make_picture`] drew

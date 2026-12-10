@@ -236,6 +236,7 @@ fn return_goes_to_the_match_s_pane_and_opens_the_find_bar_there_of_it() {
         UiEventKind::Submit {
             text: "error".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert!(
@@ -285,6 +286,7 @@ fn return_goes_to_the_match_s_pane_and_opens_the_find_bar_there_of_it() {
         UiEventKind::Submit {
             text: "absent".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert!(
@@ -365,6 +367,7 @@ fn find_in_all_tabs_searches_of_the_find_bar_s_toggles_and_its_case() {
         UiEventKind::Submit {
             text: "error".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert_eq!(query(&plugin), Some(wanted));
@@ -545,7 +548,11 @@ fn returned_all(host: &mut FakeHost, plugin: &mut Search) -> Vec<Request> {
         host,
         plugin,
         ALL_FIELD,
-        UiEventKind::Submit { text, shift: false },
+        UiEventKind::Submit {
+            text,
+            shift: false,
+            alt: false,
+        },
     )
 }
 

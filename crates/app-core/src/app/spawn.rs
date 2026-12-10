@@ -119,6 +119,29 @@ pub(super) fn popup_program(shell: Option<&Path>, command: &str) -> Program {
     }
 }
 
+/// The program of `program` of `args` that needs the user's environment, as
+/// the install on a host's: run by the login shell, of what its login files
+/// set, or by `shell` as the tests give one, of its command that runs a
+/// program of its arguments, which no shell reads as its words.
+pub(super) fn login_program(
+    shell: Option<&Path>,
+    program: PathBuf,
+    args: Vec<std::ffi::OsString>,
+) -> Program {
+    match shell {
+        Some(shell) => {
+            let mut all = vec![
+                "-c".into(),
+                lokyr_pty::RUN_ARGUMENTS.into(),
+                program.into_os_string(),
+            ];
+            all.extend(args);
+            Program::command(shell, all)
+        }
+        None => Program::LoginProgram { program, args },
+    }
+}
+
 /// The grid of a new pane beside no pane, which the window's layout then
 /// gives its own.
 const ALONE: Grid = Grid {

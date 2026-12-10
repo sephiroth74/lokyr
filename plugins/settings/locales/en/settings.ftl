@@ -79,6 +79,12 @@ theme-dark-only = Dark Only
 theme-both = Light and Dark
 theme-both-cancel = Cancel
 
+# The sidebar's groups' headings: Lokyr's own sections, its plugins', and
+# those of the plugins that you installed.
+sidebar-lokyr = Lokyr
+sidebar-built-in = Built-In Plugins
+sidebar-third-party = Third-Party Plugins
+
 # The sidebar's sections, the config's, then the plugins'.
 section-font = Font
 section-text = Text

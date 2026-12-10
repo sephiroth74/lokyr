@@ -6,6 +6,7 @@ use lokyr_pty::Program;
 use lokyr_vt_core::terminal::Colors;
 
 use super::floating::LEAST_SHARE;
+use super::pane::MOST_HOSTS;
 use super::*;
 use crate::l10n::Texts;
 use lokyr_plugin_sdk::event::WorkspaceEvent as Change;
@@ -1806,11 +1807,50 @@ fn a_pane_s_header_is_told_as_its_title_or_its_place_changes_and_not_of_the_same
 }
 
 #[test]
+fn a_pane_s_header_shows_the_title_that_the_app_gave_it_whatever_its_program_s_and_its_places() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(
+        r#"cd /tmp; read line; printf '\033]2;Theirs\007'; exec sleep 30"#,
+    ));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    let told = Change::PaneChanged {
+        pane: id.into(),
+        tab: tab.into(),
+    };
+    let header = |workspace: &Workspace, places| workspace.pane(id).unwrap().header_title(places);
+    // The app's own title, in place of its folder and its program, told
+    // as the workspace looks, with its places and without.
+    workspace.look_at_headers(&[id]);
+    changes(&mut workspace);
+    workspace.pane_mut(id).unwrap().set_own_title("Ours");
+    workspace.look_at_headers(&[id]);
+    assert!(changes(&mut workspace).contains(&told));
+    assert_eq!(workspace.pane(id).unwrap().kept_header(), Some("Ours"));
+    assert_eq!(header(&workspace, true).as_deref(), Some("Ours"));
+    assert_eq!(header(&workspace, false).as_deref(), Some("Ours"));
+    // Its program gives it a title, which its label tells: its header
+    // keeps the app's.
+    workspace.pane(id).unwrap().text("\n");
+    let start = Instant::now();
+    while workspace.pane(id).unwrap().label().title.as_deref() != Some("Theirs") {
+        assert!(start.elapsed() < Duration::from_secs(10), "no title");
+        workspace.collect(&workspace.pane_ids(), Instant::now());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    workspace.look_at_headers(&[id]);
+    assert_eq!(workspace.pane(id).unwrap().kept_header(), Some("Ours"));
+    assert_eq!(header(&workspace, true).as_deref(), Some("Ours"));
+    assert_eq!(header(&workspace, false).as_deref(), Some("Ours"));
+}
+
+#[test]
 fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_changes() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane(concat!(
         r#"printf '\033]2;Build\007\033]7;file://localhost/tmp/one\007'; read line; "#,
-        r#"printf '\033]7;file://far.example/srv\007'; cd /; exec sleep 30"#,
+        r#"printf '\033]7;file://far.example/srv\007'; cd /; read line; "#,
+        r#"printf '\033]2;\007'; exec sleep 30"#,
     )));
     let tab = workspace.window(window).unwrap().active_tab();
     let id = workspace.tab(tab).unwrap().active_pane();
@@ -1833,33 +1873,247 @@ fn a_pane_s_label_holds_its_program_its_title_and_its_folder_and_tells_their_cha
     }
     workspace.look_at_headers(&[id]);
     changes(&mut workspace);
-    // A folder of another host's: the one that the system tells, and the
-    // program in the foreground, told as they change though its header's
+    // A folder of another host's while the shell is in front: the one that
+    // the system tells, of no host, told as it changes though its header's
     // title, its program's, stays.
-    workspace.pane(id).unwrap().text("\n");
-    let start = Instant::now();
-    let mut seen = Vec::new();
-    loop {
-        let now = label(&workspace);
-        if now.folder.as_deref() == Some("/") && now.program.as_deref() == Some("sleep") {
-            break;
+    let until = |workspace: &mut Workspace,
+                 folder: &str,
+                 program: fn(&str) -> bool,
+                 title: Option<&str>| {
+        let start = Instant::now();
+        let mut seen = Vec::new();
+        loop {
+            let now = workspace.pane(id).unwrap().label();
+            if now.folder.as_deref() == Some(folder)
+                && now.program.as_deref().is_some_and(program)
+                && now.title.as_deref() == title
+            {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "{now:?}");
+            workspace.collect(&workspace.pane_ids(), Instant::now());
+            workspace.look_at_headers(&[id]);
+            seen.extend(changes(workspace));
+            std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(start.elapsed() < Duration::from_secs(10), "{now:?}");
-        workspace.collect(&workspace.pane_ids(), Instant::now());
         workspace.look_at_headers(&[id]);
-        seen.extend(changes(&mut workspace));
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    workspace.look_at_headers(&[id]);
-    seen.extend(changes(&mut workspace));
+        seen.extend(changes(workspace));
+        seen
+    };
+    workspace.pane(id).unwrap().text("\n");
+    let seen = until(&mut workspace, "/", is_shell, Some("Build"));
+    assert_eq!(label(&workspace).host, None);
     assert_eq!(
         workspace.pane(id).unwrap().header_title(true).as_deref(),
         Some("Build")
     );
     assert!(seen.contains(&told), "{seen:?}");
+    let here = lokyr_pty::host_name();
+    assert_eq!(workspace.pane(id).unwrap().told_host(&here, "bash"), None);
+    // While a program other than a shell runs, as `ssh`, the place on that
+    // host, its whole path, which its header names of no title.
+    workspace.pane(id).unwrap().text("\n");
+    let seen = until(&mut workspace, "/srv", |program| program == "sleep", None);
+    assert_eq!(label(&workspace).host.as_deref(), Some("far.example"));
+    assert_eq!(
+        workspace.pane(id).unwrap().header_title(true).as_deref(),
+        Some("far.example: srv")
+    );
+    assert!(seen.contains(&told), "{seen:?}");
+    let remote = workspace.pane(id).unwrap().told_host(&here, "sleep");
+    assert_eq!(
+        remote
+            .as_ref()
+            .map(|remote| (remote.host.as_str(), remote.path.as_str())),
+        Some(("far.example", "/srv"))
+    );
+    // Of this machine by its name, or of no program that the system names,
+    // none.
+    for (here, program) in [("far.example", "sleep"), (here.as_str(), "")] {
+        assert_eq!(workspace.pane(id).unwrap().told_host(here, program), None);
+    }
     // Looked at again, the same, it tells nothing.
     workspace.look_at_headers(&[id]);
     assert!(!changes(&mut workspace).contains(&told));
+}
+
+#[test]
+fn a_folder_told_of_a_name_that_this_mac_had_as_the_pane_started_is_this_mac_s() {
+    // The shell tells the name of its own start, which the system gave the
+    // Mac then, the network changing it since, from `x.fritz.box` to
+    // `x.local`: its folder and a command of its own; then a remote
+    // shell's folder, as over `ssh`.
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        r"cd /tmp; printf '\033]7;file://x.fritz.box/tmp\007\033]133;A\007$ \033]133;B\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007'; read line; ",
+        r"printf '\033]7;file://x.fritz.box/tmp\007'; read line; ",
+        r"printf '\033]7;file://far.example/srv\007'; read line",
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    let here = "x.local";
+    let place = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .told_host(here, "sleep")
+            .map(|place| (place.host, place.path))
+    };
+    let commands = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.remote, command.host))
+            .collect::<Vec<_>>()
+    };
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace).is_some() && commands(workspace).len() == 1
+    });
+    // Of a name that the pane never kept, another machine's.
+    let fritz = || Some("x.fritz.box".to_owned());
+    assert_eq!(
+        place(&workspace),
+        Some((fritz().unwrap(), "/tmp".to_owned()))
+    );
+    assert_eq!(commands(&workspace), [(true, fritz())]);
+    assert!(workspace.recent_folders().is_empty());
+    // Of the name that the system gave the Mac as the pane started, this
+    // Mac's while a program runs, and its command's too.
+    workspace.pane_mut(id).unwrap().saw_host("x.fritz.box");
+    assert_eq!(place(&workspace), None);
+    assert_eq!(
+        workspace.pane(id).unwrap().told_directory(here),
+        Some(std::path::PathBuf::from("/tmp"))
+    );
+    assert_eq!(commands(&workspace), [(false, None)]);
+    // Told again, a recent folder of this Mac's.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        !workspace.recent_folders().is_empty()
+    });
+    let real = |folder: &str| std::fs::canonicalize(folder).unwrap();
+    assert_eq!(workspace.recent_folders().len(), 1);
+    assert_eq!(real(&workspace.recent_folders()[0]), real("/tmp"));
+    // A remote shell's folder, another machine's still.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace).is_some_and(|(host, _)| host == "far.example")
+    });
+    assert_eq!(
+        place(&workspace),
+        Some(("far.example".to_owned(), "/srv".to_owned()))
+    );
+}
+
+#[test]
+fn a_restored_command_of_this_mac_s_old_name_stays_this_mac_s() {
+    // A command of this Mac's marks, its folder told of a name that the
+    // Mac had as the pane started, and one of another machine's.
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(concat!(
+        r"printf '\033]7;file://old-name.local/tmp\007\033]133;A\007$ \033]133;B\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007\033]133;A\007$ \033]133;B\007",
+        r"\033]7;file://far.example/srv\007\033]133;C\007\r\n\033]133;D;0\007'; read line",
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    let commands = |workspace: &Workspace, id| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.remote, command.host))
+            .collect::<Vec<_>>()
+    };
+    workspace.pane_mut(id).unwrap().saw_host("old-name.local");
+    collect_while_not(&mut workspace, |workspace| {
+        commands(workspace, id).len() == 2
+    });
+    let far = || Some("far.example".to_owned());
+    assert_eq!(commands(&workspace, id), [(false, None), (true, far())]);
+    // Kept at the quit, then read back into a pane that never had the old
+    // name, as after a rename between two runs: this Mac's command takes
+    // no host, and Run Command Again stays offered; the other machine's
+    // keeps its own.
+    let archive = workspace.pane(id).unwrap().archive(usize::MAX).unwrap();
+    let text = String::from_utf8_lossy(&archive);
+    assert!(text.contains("\x1b]7;file:///tmp\x1b\\"), "{text:?}");
+    assert!(!text.contains("old-name"), "{text:?}");
+    let window = workspace.open_window(pane("read line"));
+    let restored = workspace.active_pane(window).unwrap();
+    {
+        let pane = workspace.pane(restored).unwrap();
+        let mut terminal = pane.terminal().unwrap();
+        terminal.set_reading_archive(true);
+        lokyr_vt_core::parser::Parser::new().advance(&mut *terminal, &archive);
+        terminal.end_reading_archive();
+    }
+    assert!(
+        !workspace
+            .pane(restored)
+            .unwrap()
+            .is_here("old-name.local", "")
+    );
+    assert_eq!(
+        commands(&workspace, restored),
+        [(false, None), (true, far())]
+    );
+}
+
+#[test]
+fn a_pane_keeps_this_mac_s_names_from_its_start_on() {
+    // The system's name as the pane starts, which its shell tells.
+    let here = lokyr_pty::host_name();
+    if here.is_empty() {
+        return;
+    }
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&format!(
+        r"printf '\033]7;file://{here}/tmp\007'; read line"
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    // Kept as the pane started, before its shell tells anything.
+    assert!(
+        workspace
+            .pane(id)
+            .unwrap()
+            .is_here(&here, "renamed.example")
+    );
+    let place =
+        |workspace: &Workspace, now: &str| workspace.pane(id).unwrap().told_host(now, "sleep");
+    collect_while_not(&mut workspace, |workspace| {
+        place(workspace, "renamed.example").is_none()
+            && workspace.pane(id).unwrap().told_directory(&here).is_some()
+    });
+    // Of a name never this Mac's, another machine's.
+    assert!(place(&workspace, "renamed.example").is_none());
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(!pane.is_here("renamed.example", ""));
+    assert!(pane.is_here(&here, "renamed.example"));
+    // The names kept, of a case, at most `MOST_HOSTS`, the first staying.
+    let names: Vec<String> = (0..MOST_HOSTS + 4).map(|n| format!("n{n}")).collect();
+    for name in &names {
+        pane.saw_host(name);
+        pane.saw_host(&name.to_uppercase());
+    }
+    assert!(pane.is_here(&here, ""));
+    let kept = MOST_HOSTS + 4 - (MOST_HOSTS - 1);
+    for (n, name) in names.iter().enumerate() {
+        assert_eq!(pane.is_here(name, ""), n >= kept, "{name}");
+    }
+}
+
+#[test]
+fn a_place_on_another_machine_is_titled_of_its_host_and_its_folder_s_last_part() {
+    let place = |host: &str, path: &str| RemotePlace {
+        host: host.to_owned(),
+        path: path.to_owned(),
+    };
+    assert_eq!(place("box", "/home/me/src").title(), "box: src");
+    assert_eq!(place("box", "/home/me/src/").title(), "box: src");
+    assert_eq!(place("box.lan", "/").title(), "box.lan: /");
 }
 
 #[test]
@@ -2070,6 +2324,265 @@ fn an_agent_works_is_done_and_waits_as_its_program_and_the_user_tell() {
             ..
         }
     )));
+}
+
+#[test]
+fn a_pane_keeps_the_ssh_session_of_its_foreground_until_it_leaves() {
+    use crate::ssh::Seen;
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("read line"));
+    let id = workspace.active_pane(window).unwrap();
+    let seen = |line: &str| Seen {
+        program: "/usr/bin/ssh".into(),
+        args: line.split(' ').map(str::to_owned).collect(),
+        directory: Some("/tmp".into()),
+    };
+    let kept = |workspace: &Workspace| workspace.pane(id).unwrap().ssh().cloned();
+    assert_eq!(kept(&workspace), None);
+    // The session that the app finds, told once.
+    assert!(workspace.set_pane_ssh(id, Some(seen("-p 2222 me@build"))));
+    assert!(!workspace.set_pane_ssh(id, Some(seen("-p 2222 me@build"))));
+    assert_eq!(kept(&workspace), Some(seen("-p 2222 me@build")));
+    // Another session takes its place.
+    assert!(workspace.set_pane_ssh(id, Some(seen("me@other"))));
+    assert_eq!(kept(&workspace), Some(seen("me@other")));
+    // Gone from the foreground: none.
+    assert!(workspace.set_pane_ssh(id, None));
+    assert!(!workspace.set_pane_ssh(id, None));
+    assert_eq!(kept(&workspace), None);
+    // A pane that closed keeps nothing.
+    assert!(workspace.close_window(window));
+    assert!(!workspace.set_pane_ssh(id, Some(seen("me@build"))));
+    // Nor does one that keeps the screen of a program that ended, as an
+    // ssh that was the pane's own program and failed: its foreground holds
+    // nothing.
+    let texts = Texts::new("en", &crate::l10n::KERNEL);
+    let mut ended = pane("exit 3");
+    ended.ssh = Some(seen("me@build"));
+    assert_eq!(ended.ssh(), Some(&seen("me@build")));
+    let start = Instant::now();
+    while ended
+        .exited(crate::config::CloseOnExit::Clean, Instant::now(), &texts)
+        .is_none()
+    {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the program ends"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(ended.is_kept());
+    assert_eq!(ended.ssh(), None);
+}
+
+#[test]
+fn a_command_whose_prompt_came_of_a_program_other_than_the_pane_s_own_shell_is_remote() {
+    // bash, of job control, marks `ls` and the prompt of `ssh`, here, in
+    // `/tmp`; then `ssh`'s remote shell, a job of its own group, marks its
+    // prompts, the first of no folder of its own, the second's of OSC 7
+    // of no machine; then bash again, once the job ended.
+    let script = concat!(
+        r"set -m; printf '\e]7;file:///tmp\a\e]133;A\a$ \e]133;B\a\e]133;C\a\r\nout\r\n",
+        r"\e]133;D;0\a\e]133;A\a$ \e]133;B\a'; read line; printf '\e]133;C\a\r\n'; ",
+        r#"/bin/sh -c "printf '\033]133;A\007far$ \033]133;B\007\033]133;C\007\r\n"#,
+        r"\033]133;D;0\007\033]133;A\007far$ \033]133;B\007\033]7;file:///srv\007",
+        r"\033]133;C\007\r\n\033]133;D;0\007\033]133;A\007far$ \033]133;B\007'; ",
+        r#"read line"; printf '\e]133;D;0\a\e]133;A\a$ \e]133;B\a'; read line"#,
+    );
+    let program = Program::command("/bin/bash", ["-c", script]);
+    let pane = Pane::spawn(
+        &program,
+        &Environment::default(),
+        &Settings::default(),
+        grid(),
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        || {},
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane);
+    let id = workspace.active_pane(window).unwrap();
+    let commands = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .commands_meeting(i64::MIN, i64::MAX)
+            .into_iter()
+            .map(|command| (command.id, command.remote, command.folder, command.host))
+            .collect::<Vec<_>>()
+    };
+    let until = |workspace: &mut Workspace, count: usize| {
+        collect_while_not(workspace, |workspace| commands(workspace).len() == count);
+    };
+    let tmp = || Some("/tmp".to_owned());
+    // bash's own: this machine's.
+    until(&mut workspace, 2);
+    assert_eq!(
+        commands(&workspace),
+        [(1, false, tmp(), None), (2, false, None, None)]
+    );
+    // The remote shell's: another machine's, of this machine's folder told
+    // before them, or of OSC 7 of no machine.
+    workspace.pane(id).unwrap().text("\n");
+    until(&mut workspace, 5);
+    assert_eq!(
+        commands(&workspace),
+        [
+            (1, false, tmp(), None),
+            (2, false, tmp(), None),
+            (3, true, tmp(), None),
+            (4, true, Some("/srv".to_owned()), None),
+            (5, true, None, None),
+        ]
+    );
+    // bash's own again, its prompt of no output's in place of the last.
+    workspace.pane(id).unwrap().text("\n");
+    collect_while_not(&mut workspace, |workspace| {
+        commands(workspace)
+            .last()
+            .is_some_and(|command| command.0 == 6)
+    });
+    assert_eq!(commands(&workspace)[4], (6, false, None, None));
+}
+
+#[test]
+fn a_pane_s_remote_host_is_its_ssh_s_destination_and_the_name_its_shell_told_until_each_leaves() {
+    use crate::ssh::{Destination, Seen};
+    let mut workspace = Workspace::new();
+    // A shell, then a program other than a shell that tells a folder of
+    // another machine, as a shell over ssh does, then a shell again.
+    let window = workspace.open_window(pane(concat!(
+        "read line; exec perl -e '$| = 1; ",
+        r#"print "\e]7;file://far.example/srv\a"; <STDIN>; "#,
+        r#"exec "/bin/sh", "-c", "read line"'"#,
+    )));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let id = workspace.tab(tab).unwrap().active_pane();
+    let told = Change::PaneChanged {
+        pane: id.into(),
+        tab: tab.into(),
+    };
+    let seen = |line: &str| Seen {
+        program: "/usr/bin/ssh".into(),
+        args: line.split(' ').map(str::to_owned).collect(),
+        directory: Some("/tmp".into()),
+    };
+    let build = || Destination {
+        user: Some("me".to_owned()),
+        host: "build".to_owned(),
+    };
+    let remote = |workspace: &Workspace| workspace.pane(id).unwrap().remote();
+    let names = |workspace: &Workspace| {
+        remote(workspace).map(|remote| remote.names().map(str::to_owned).collect::<Vec<_>>())
+    };
+    // Until `done` holds of the pane, its output read, its label looked at
+    // again; the changes that the looks told.
+    let until = |workspace: &mut Workspace, done: &dyn Fn(&Workspace) -> bool| {
+        let start = Instant::now();
+        let mut changed = Vec::new();
+        while !done(workspace) {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "{:?} {:?}",
+                remote(workspace),
+                workspace.pane(id).unwrap().foreground_program()
+            );
+            workspace.collect(&workspace.pane_ids(), Instant::now());
+            workspace.look_at_headers(&[id]);
+            changed.extend(changes(workspace));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        workspace.look_at_headers(&[id]);
+        changed.extend(changes(workspace));
+        changed
+    };
+    let shell = |workspace: &Workspace| {
+        workspace
+            .pane(id)
+            .unwrap()
+            .foreground_program()
+            .is_some_and(|program| is_shell(&program))
+    };
+    // A shell here: none.
+    until(&mut workspace, &shell);
+    assert_eq!(remote(&workspace), None);
+    assert_eq!(workspace.pane(id).unwrap().label().ssh_host, None);
+    // Of an ssh in front, its destination as typed, its options' values
+    // skipped, its user apart; its label's ssh host, told as it changes.
+    assert!(workspace.set_pane_ssh(id, Some(seen("-p 2222 -l me build"))));
+    assert_eq!(
+        remote(&workspace),
+        Some(RemoteHost {
+            told: None,
+            ssh: Some(build()),
+        })
+    );
+    assert_eq!(names(&workspace), Some(vec!["build".to_owned()]));
+    workspace.look_at_headers(&[id]);
+    assert!(changes(&mut workspace).contains(&told));
+    let label = workspace.pane(id).unwrap().kept_label().clone();
+    assert_eq!(
+        (label.ssh_host.as_deref(), label.host.as_deref()),
+        (Some("build"), None)
+    );
+    // A shell there tells its name, of OSC 7, while a program other than
+    // a shell runs here: both, the told one first.
+    workspace.pane(id).unwrap().text("\n");
+    let changed = until(&mut workspace, &|workspace| {
+        remote(workspace).is_some_and(|remote| remote.told.is_some())
+    });
+    assert!(changed.contains(&told), "{changed:?}");
+    assert_eq!(
+        remote(&workspace),
+        Some(RemoteHost {
+            told: Some("far.example".to_owned()),
+            ssh: Some(build()),
+        })
+    );
+    assert_eq!(
+        names(&workspace),
+        Some(vec!["far.example".to_owned(), "build".to_owned()])
+    );
+    let label = workspace.pane(id).unwrap().kept_label().clone();
+    assert_eq!(
+        (label.ssh_host.as_deref(), label.host.as_deref()),
+        (Some("build"), Some("far.example"))
+    );
+    // A shell in front again: the told name goes, ssh's stays while the
+    // app finds it.
+    workspace.pane(id).unwrap().text("\n");
+    let changed = until(&mut workspace, &|workspace| {
+        shell(workspace) && remote(workspace).is_some_and(|remote| remote.told.is_none())
+    });
+    assert!(changed.contains(&told), "{changed:?}");
+    assert_eq!(names(&workspace), Some(vec!["build".to_owned()]));
+    // The ssh gone from the foreground: none, told.
+    assert!(workspace.set_pane_ssh(id, None));
+    assert_eq!(remote(&workspace), None);
+    workspace.look_at_headers(&[id]);
+    assert!(changes(&mut workspace).contains(&told));
+    assert_eq!(workspace.pane(id).unwrap().kept_label().ssh_host, None);
+    // An ssh of no session's destination that the pane kept: none.
+    assert!(workspace.set_pane_ssh(id, Some(seen("-p"))));
+    assert_eq!(remote(&workspace), None);
+}
+
+#[test]
+fn a_remote_host_s_names_are_the_told_one_then_ssh_s_where_it_is_another() {
+    use crate::ssh::Destination;
+    let remote = |told: Option<&str>, ssh: Option<&str>| RemoteHost {
+        told: told.map(str::to_owned),
+        ssh: ssh.map(|host| Destination {
+            user: None,
+            host: host.to_owned(),
+        }),
+    };
+    let names = |remote: RemoteHost| remote.names().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(names(remote(Some("box"), Some("prod"))), ["box", "prod"]);
+    assert_eq!(names(remote(Some("box"), None)), ["box"]);
+    assert_eq!(names(remote(None, Some("prod"))), ["prod"]);
+    // The same machine of any case, once.
+    assert_eq!(names(remote(Some("Box.lan"), Some("box.LAN"))), ["Box.lan"]);
 }
 
 #[test]
@@ -3472,6 +3985,98 @@ fn a_broadcast_reaches_the_panes_that_show_but_popups_and_a_zoom_s_hidden_ones()
 }
 
 #[test]
+fn a_read_only_pane_s_program_takes_no_input_until_it_takes_input_again() {
+    use lokyr_vt_core::input::{MouseAction, MouseButton, MouseEvent};
+    // The program learns of the focus and takes the mouse's presses, says
+    // so in its title, then names its title of the first line that it
+    // reads.
+    let (mut workspace, id, title) = stepped(
+        "printf '\\033[?1004h\\033[?1000h\\033]2;ready\\007'; read a; printf '\\033]2;%s\\007' \"$a\"; sleep 30",
+    );
+    collect_while_not(&mut workspace, |workspace| title(workspace) == "ready");
+    let press = MouseEvent {
+        action: MouseAction::Press(MouseButton::Left),
+        mods: lokyr_vt_core::input::Mods::NONE,
+        col: 2,
+        row: 1,
+        x: 20,
+        y: 20,
+    };
+    assert!(workspace.pane(id).unwrap().takes_mouse(&press));
+    assert!(workspace.set_read_only(id, true));
+    let pane = workspace.pane(id).unwrap();
+    assert!(pane.read_only());
+    assert!(pane.contexts().contains(&"pane.read-only"));
+    // Neither the keys, the input method's text, a paste, a plugin's text,
+    // the focus, the mouse nor a click at the prompt reach it.
+    crate::typed::send(pane, lokyr_plugin_sdk::keys::Combo::parse("k").unwrap());
+    pane.text("text");
+    pane.paste("paste");
+    pane.send_text("sent\n");
+    pane.focus(false);
+    pane.focus(true);
+    assert!(!pane.takes_mouse(&press));
+    assert!(!pane.mouse(&press));
+    assert!(!pane.prompt_click(0, 0));
+    // Taken back, what it takes next is its first line.
+    assert!(workspace.set_read_only(id, false));
+    let pane = workspace.pane(id).unwrap();
+    assert!(!pane.contexts().contains(&"pane.read-only"));
+    assert!(pane.takes_mouse(&press));
+    pane.send_text("open\n");
+    collect_while_not(&mut workspace, |workspace| title(workspace) != "ready");
+    assert_eq!(title(&workspace), "open");
+}
+
+#[test]
+fn a_read_only_pane_takes_no_broadcast_and_its_change_is_told_once() {
+    use lokyr_plugin_sdk::host::BroadcastTo;
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let b = workspace
+        .split(a, Direction::Horizontal, pane("sleep 30"), Side::Second)
+        .unwrap();
+    assert!(workspace.set_broadcast(window, BroadcastTo::Tab));
+    workspace.take_events();
+    assert!(workspace.set_read_only(b, true));
+    // What is typed into the other pane reaches it alone; it takes none.
+    assert_eq!(workspace.broadcast_panes(a), [a]);
+    assert!(!workspace.takes_broadcast(b));
+    assert!(workspace.takes_broadcast(a));
+    // Its pane, its tab and its window's broadcast told, once; the same
+    // again tells nothing.
+    assert!(workspace.set_read_only(b, true));
+    let told: Vec<Change> = workspace
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Changed(change) => Some(change),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            Change::PaneChanged {
+                pane: b.into(),
+                tab: tab.into(),
+            },
+            Change::TabChanged { tab: tab.into() },
+            Change::BroadcastChanged {
+                window: window.into(),
+            },
+        ]
+    );
+    // Taken back, it takes the broadcast again.
+    assert!(workspace.set_read_only(b, false));
+    assert_eq!(workspace.broadcast_panes(a), [a, b]);
+    // Of no pane there, nothing.
+    assert!(!workspace.set_read_only(PaneId::new(), true));
+}
+
+#[test]
 fn a_plugin_s_popup_takes_the_keyboard_once_the_user_pauses() {
     let frame = FloatingFrame::centered(0.8, 0.7);
     let mut workspace = Workspace::new();
@@ -3602,6 +4207,261 @@ fn a_command_that_the_user_runs_ends_the_typing_that_a_plugin_s_popup_waits_for(
         .unwrap();
     assert_eq!(active(&workspace), a);
     assert!(workspace.waits_for_keyboard(waits));
+}
+
+#[test]
+fn a_view_that_waits_for_the_keyboard_looks_again_as_a_pane_does_and_takes_it_at_the_pause() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let user = workspace.tab(tab).unwrap().active_pane();
+    assert!(workspace.set_window_focused(window, false));
+    assert!(workspace.set_window_focused(window, true));
+    // Nothing waits: no look, and the keyboard free of no key typed.
+    let start = Instant::now();
+    assert_eq!(workspace.popups_due(start), None);
+    assert!(workspace.keyboard_free(window, start));
+    // Looks in vain before, which space the next ones out.
+    for _ in 0..4 {
+        assert_eq!(workspace.popups_ready(start), []);
+    }
+    // A view waits as the user types: a look at the pause after the key,
+    // the keyboard the user's until then.
+    workspace.typed(user);
+    let typed = Instant::now();
+    assert_eq!(workspace.popups_due(typed), None);
+    workspace.set_view_waiting(true);
+    let due = workspace.popups_due(typed).unwrap();
+    assert!(due > typed && due <= typed + POPUP_PAUSE, "{due:?}");
+    assert!(!workspace.keyboard_free(window, typed));
+    assert!(!workspace.keyboard_free(window, due - Duration::from_millis(1)));
+    assert!(workspace.keyboard_free(window, due));
+    // Past the pause it looks soon, as one that began to wait, of a view
+    // that waits on, as for a panel of the window that holds the keyboard.
+    let later = workspace.popups_due(due).unwrap();
+    assert!(later > due && later <= due + POPUP_PAUSE, "{later:?}");
+    // The user away, it looks no more, and the keyboard stays theirs, of
+    // their window and of any other; back, a pause after.
+    workspace.commanded();
+    assert!(workspace.set_window_focused(window, false));
+    let long_after = typed + POPUP_PAUSE * 100;
+    assert_eq!(workspace.popups_due(long_after), None);
+    assert!(!workspace.keyboard_free(window, long_after));
+    let back = Instant::now();
+    assert!(workspace.set_window_focused(window, true));
+    assert!(!workspace.keyboard_free(window, back));
+    let due = workspace.popups_due(back).unwrap();
+    assert!(due >= back + POPUP_PAUSE, "{due:?}");
+    assert!(workspace.keyboard_free(window, due));
+    // A window that is none of the workspace's has no keyboard to give.
+    let gone = workspace.open_window(pane("sleep 30"));
+    workspace.close_window(gone);
+    assert!(!workspace.keyboard_free(gone, due));
+    // None waits any more: no look.
+    workspace.set_view_waiting(false);
+    assert_eq!(workspace.popups_due(due), None);
+    // A quick window's pane that waits waits no more once its window
+    // hides, which takes no keyboard; another window's waits on.
+    let quick = workspace.open_quick_window(pane("sleep 30"), WindowId::new());
+    let quick_pane = workspace.active_pane(quick).unwrap();
+    let other = workspace.open_window(pane("sleep 30"));
+    let other_pane = workspace.active_pane(other).unwrap();
+    workspace.wait_for_keyboard(quick_pane);
+    workspace.wait_for_keyboard(other_pane);
+    assert!(workspace.set_window_hidden(quick, false));
+    assert!(workspace.waits_for_keyboard(quick_pane));
+    assert!(workspace.set_window_hidden(quick, true));
+    assert!(!workspace.waits_for_keyboard(quick_pane));
+    assert!(workspace.waits_for_keyboard(other_pane));
+}
+
+#[test]
+fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() {
+    let frame = FloatingFrame::centered(0.8, 0.7);
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    let active = |workspace: &Workspace| workspace.tab(tab).unwrap().active_pane();
+    // No window had the focus yet: none that the user left, of one told
+    // to have none as it opens either.
+    assert_eq!(workspace.left_window(), None);
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), None);
+    assert!(workspace.set_window_focused(window, true));
+    assert_eq!(workspace.left_window(), None);
+    // A popup that waits as the user types; the user leaves for another
+    // app: it waits on, long past the pause, of no look meanwhile.
+    workspace.typed(a);
+    let typed = Instant::now();
+    let popup = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, typed)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(popup));
+    // A command that the user runs before leaving ends the typing, which
+    // holds nothing from here on.
+    workspace.commanded();
+    workspace.turn_ended();
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), Some(window));
+    let long_after = typed + POPUP_PAUSE * 100;
+    assert_eq!(workspace.popups_due(long_after), None);
+    assert_eq!(workspace.popups_ready(long_after), []);
+    assert_eq!(active(&workspace), a);
+    // A session that waits shows no sooner.
+    let session = workspace
+        .new_waiting_session_as(SessionId::new(), "away")
+        .unwrap();
+    workspace.wait_for_session(WaitingSession {
+        session,
+        first_window: true,
+        directory: None,
+    });
+    assert_eq!(workspace.session_ready(long_after), None);
+    // A popup that comes while the user is away waits too, of no key
+    // typed: the user's next keys there may come unseen.
+    let away = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(away));
+    assert_eq!(active(&workspace), a);
+    assert!(workspace.keyboard_held(window, long_after));
+    // A command that the user runs while away, as of a global key, is the
+    // user's ask: what comes of it in its turn takes the keyboard; what
+    // waited waits on. A turn later, what comes waits again: the user is
+    // away still.
+    workspace.commanded();
+    assert!(!workspace.keyboard_held(window, long_after));
+    let asked = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(!workspace.waits_for_keyboard(asked));
+    assert_eq!(workspace.popups_ready(long_after), []);
+    workspace.turn_ended();
+    assert!(workspace.keyboard_held(window, long_after));
+    let later = workspace
+        .open_plugin_popup(tab, pane("sleep 30"), frame, long_after)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(later));
+    assert!(workspace.close_pane(asked));
+    assert!(workspace.close_pane(later));
+    assert!(workspace.focus_pane(a));
+    // The calls of the command's chain keep its ask, as
+    // [`Workspace::set_asked`] gives it them.
+    assert!(!workspace.set_asked(true));
+    assert!(!workspace.keyboard_held(window, long_after));
+    assert!(workspace.set_asked(false));
+    assert!(workspace.keyboard_held(window, long_after));
+    // Back, the user's command takes what waited; the next time that the
+    // user leaves, it holds again.
+    assert!(workspace.set_window_focused(window, true));
+    workspace.commanded();
+    assert_eq!(workspace.popups_ready(long_after), [popup, away]);
+    workspace.turn_ended();
+    workspace.wait_for_keyboard(popup);
+    workspace.wait_for_keyboard(away);
+    assert!(workspace.set_window_focused(window, false));
+    assert!(workspace.keyboard_held(window, long_after));
+    // The settings' window in front is none of the terminals': the user is
+    // away still.
+    let settings = workspace.open_settings_window("Settings");
+    assert!(workspace.set_window_focused(settings, true));
+    assert_eq!(workspace.left_window(), Some(window));
+    assert_eq!(workspace.popups_ready(long_after), []);
+    assert!(workspace.set_window_focused(settings, false));
+    assert_eq!(workspace.left_window(), Some(window));
+    // The user is back: the pause from then, whatever the last key's time.
+    assert!(workspace.set_window_focused(window, true));
+    let back = Instant::now();
+    assert_eq!(workspace.left_window(), None);
+    assert_eq!(workspace.popups_ready(back), []);
+    assert_eq!(workspace.session_ready(back), None);
+    let due = workspace.popups_due(back).unwrap();
+    assert!(due > back && due <= back + POPUP_PAUSE, "{:?}", due - back);
+    assert_eq!(workspace.popups_ready(back + POPUP_PAUSE), [popup, away]);
+    assert!(workspace.session_ready(back + POPUP_PAUSE).is_some());
+    // A command that the user runs once back ends that pause.
+    workspace.wait_for_keyboard(popup);
+    assert!(workspace.set_window_focused(window, false));
+    assert!(workspace.set_window_focused(window, true));
+    assert_eq!(workspace.popups_ready(Instant::now()), []);
+    workspace.commanded();
+    assert_eq!(workspace.popups_ready(Instant::now()), [popup]);
+    workspace.turn_ended();
+    // A window whose pane waits for the keyboard, as a plugin opened it,
+    // takes the focus and leaves it: the user left the other one.
+    assert!(workspace.set_window_focused(window, false));
+    let opened = workspace.open_window(pane("sleep 30"));
+    let waiting = workspace.active_pane(opened).unwrap();
+    workspace.begin_waiting_for_keyboard(waiting);
+    assert!(workspace.set_window_focused(opened, true));
+    assert_eq!(workspace.left_window(), None);
+    assert!(workspace.set_window_focused(opened, false));
+    assert_eq!(workspace.left_window(), Some(window));
+    // The window that the user left closes, as a third party may close
+    // it: the user is away still, what waits waiting on, of no look, the
+    // window that is open holding the keyboard for the user.
+    assert!(workspace.close_window(window));
+    assert_eq!(workspace.left_window(), Some(opened));
+    let later = Instant::now() + POPUP_PAUSE * 100;
+    assert_eq!(workspace.popups_due(later), None);
+    assert_eq!(workspace.popups_ready(later), []);
+    assert!(workspace.waits_for_keyboard(waiting));
+    let opened_tab = workspace.window(opened).unwrap().active_tab();
+    let popup = workspace
+        .open_plugin_popup(opened_tab, pane("sleep 30"), frame, later)
+        .unwrap();
+    assert!(workspace.waits_for_keyboard(popup));
+    assert!(workspace.keyboard_held(opened, later));
+}
+
+#[test]
+fn the_window_left_closed_leaves_the_one_that_had_the_focus_before_it() {
+    let mut workspace = Workspace::new();
+    // A window that never had the focus, opened first.
+    let behind = workspace.open_window(pane("sleep 30"));
+    assert!(workspace.set_window_focused(behind, false));
+    let first = workspace.open_window(pane("sleep 30"));
+    let second = workspace.open_window(pane("sleep 30"));
+    // The user goes from one to the other, many times: each kept once.
+    for _ in 0..10 {
+        assert!(workspace.set_window_focused(second, false));
+        assert!(workspace.set_window_focused(first, true));
+        assert!(workspace.set_window_focused(first, false));
+        assert!(workspace.set_window_focused(second, true));
+    }
+    assert_eq!(workspace.fronted, [first, second]);
+    assert!(workspace.set_window_focused(second, false));
+    assert_eq!(workspace.left_window(), Some(second));
+    // A third party closes the window that the user left: the user is
+    // away still, from the one that they had before it, whose keyboard
+    // stays where they left it.
+    assert!(workspace.close_window(second));
+    assert_eq!(workspace.left_window(), Some(first));
+    let later = Instant::now() + POPUP_PAUSE * 100;
+    assert!(workspace.keyboard_held(first, later));
+    // Back, of the focus of any of them.
+    assert!(workspace.set_window_focused(first, true));
+    assert_eq!(workspace.left_window(), None);
+    assert!(!workspace.keyboard_held(first, later));
+}
+
+#[test]
+fn nothing_looks_again_while_no_window_ever_had_the_focus() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let tab = workspace.window(window).unwrap().active_tab();
+    let a = workspace.tab(tab).unwrap().active_pane();
+    // The app starts behind another: its window, told to have no focus,
+    // is none that the user left, whose pane waits for the keyboard all
+    // the same, of no look until a window has the focus.
+    assert!(workspace.set_window_focused(window, false));
+    assert_eq!(workspace.left_window(), None);
+    workspace.begin_waiting_for_keyboard(a);
+    let now = Instant::now();
+    assert_eq!(workspace.popups_due(now), None);
+    assert!(workspace.set_window_focused(window, true));
+    assert!(workspace.popups_due(now).is_some());
 }
 
 #[test]

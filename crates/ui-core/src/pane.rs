@@ -243,6 +243,9 @@ pub struct TextLook {
     /// The cursor guide's color, the band across the cursor's row under
     /// the text, where it shows.
     pub cursor_guide: Option<Color>,
+    /// The color of the dotted line under the text that a note annotates,
+    /// where the annotations show.
+    pub annotation: Option<Color>,
 }
 
 impl Default for TextLook {
@@ -252,6 +255,7 @@ impl Default for TextLook {
             blink_shown: true,
             minimum_contrast: 1.0,
             cursor_guide: None,
+            annotation: None,
         }
     }
 }
@@ -368,6 +372,35 @@ pub fn decorate(batch: &mut CellBatch, snapshot: &Snapshot, cell: &CellMetrics) 
             top: cell.underline_top,
             thickness: cell.underline_thickness,
             color: span.look.underline_color.map_or(text, color),
+        });
+    }
+}
+
+/// Lays a dotted line of `color` under the cells of `snapshot`'s
+/// annotations in `batch`, its grid as [`cells_with`] laid it out, at the
+/// underline's place; nothing of no color.
+pub fn annotate(
+    batch: &mut CellBatch,
+    snapshot: &Snapshot,
+    cell: &CellMetrics,
+    color: Option<Color>,
+) {
+    let Some(color) = color else {
+        return;
+    };
+    for span in snapshot.annotations() {
+        if span.row >= batch.rows || span.first >= batch.columns || span.first > span.last {
+            continue;
+        }
+        let last = span.last.min(batch.columns - 1);
+        batch.lines.push(CellLine {
+            column: span.first,
+            row: span.row,
+            columns: last - span.first + 1,
+            style: LineStyle::Dotted,
+            top: cell.underline_top,
+            thickness: cell.underline_thickness,
+            color,
         });
     }
 }
@@ -1506,6 +1539,55 @@ pub fn cursor_cells(
         cells.lines.clear();
     }
     Some((column, row, cells))
+}
+
+/// The character of the lock that the cursor shows while the program hides
+/// what is typed, as a password's prompt does: the interface's icon `lock`,
+/// of the private use area, which the symbols' font draws to fit a cell.
+pub const LOCK: char = '\u{ea75}';
+
+/// Shows `batch`'s cursor as a lock, as while its program hides what is
+/// typed: the lock's glyph, of the cursor's color, over the middle of the
+/// cursor's cells, in place of its shape and of the text and the lines that
+/// those cells hold; their backgrounds as they are. Nothing of a batch of
+/// no cursor, nor where the font draws no lock, whose shape stays.
+pub fn lock_cursor(batch: &mut CellBatch, cell: &CellMetrics, glyphs: &mut dyn Glyphs) {
+    let Some(cursor) = batch.cursor else {
+        return;
+    };
+    let first = usize::from(cursor.row) * usize::from(batch.columns) + usize::from(cursor.column);
+    let background = batch
+        .backgrounds
+        .get(first)
+        .copied()
+        .unwrap_or(Color::CLEAR);
+    let mut text = [0; 4];
+    let shown = CellText {
+        text: LOCK.encode_utf8(&mut text),
+        style: &Style::DEFAULT,
+        wide: false,
+        dark: luma(background) < luma(cursor.color),
+    };
+    let Some(found) = glyphs.glyph(&shown).filter(|found| found.region.width > 0) else {
+        return;
+    };
+    batch.cursor = None;
+    let covered = cursor.column..cursor.column + cursor.columns;
+    batch
+        .glyphs
+        .retain(|glyph| glyph.row != cursor.row || !covered.contains(&glyph.column));
+    cut_lines_of(batch, &mut BTreeMap::from([(cursor.row, vec![covered])]));
+    // Over a wide character's two cells, in their middle.
+    let middle = i32::from(cursor.columns.saturating_sub(1)) * cell.width as i32 / 2;
+    batch.glyphs.push(CellGlyph {
+        column: cursor.column,
+        row: cursor.row,
+        region: found.region,
+        x: found.left + middle,
+        y: i32::try_from(cell.baseline).unwrap_or(i32::MAX) - found.top,
+        color: cursor.color,
+        smoothed: found.smoothed,
+    });
 }
 
 /// The cell of `snapshot`'s cursor, its column and row, and whether it is
@@ -2937,6 +3019,43 @@ mod tests {
     }
 
     #[test]
+    fn annotations_lay_a_dotted_line_of_their_color_under_their_text() {
+        use lokyr_vt_core::parser::Parser;
+        use lokyr_vt_core::terminal::{Options, Snapshot, Terminal};
+
+        let mut terminal = Terminal::new(8, 3, Options::default());
+        Parser::new().advance(&mut terminal, b"abcdefgh\r\nxyz\r\nlast");
+        // From the first row into the second, then one of the third.
+        assert!(terminal.annotate((6, 0), (1, 1), "two rows").is_some());
+        assert!(terminal.annotate((0, 2), (3, 2), "last").is_some());
+        let mut shown = Snapshot::default();
+        terminal.snapshot(&mut shown);
+        let mut asked = Vec::new();
+        let mut batch = cells(&shown, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
+        let lines = batch.lines.len();
+        // Of no color, nothing.
+        annotate(&mut batch, &shown, &cell(), None);
+        assert_eq!(batch.lines.len(), lines);
+        let yellow = Color::from_rgb8(0xff, 0xd6, 0x0a);
+        annotate(&mut batch, &shown, &cell(), Some(yellow));
+        let laid: Vec<(u16, u16, u16, LineStyle)> = batch.lines[lines..]
+            .iter()
+            .map(|line| (line.row, line.column, line.columns, line.style))
+            .collect();
+        assert_eq!(
+            laid,
+            [
+                (0, 6, 2, LineStyle::Dotted),
+                (1, 0, 2, LineStyle::Dotted),
+                (2, 0, 4, LineStyle::Dotted),
+            ]
+        );
+        assert!(batch.lines[lines..].iter().all(|line| line.color == yellow
+            && line.top == cell().underline_top
+            && line.thickness == cell().underline_thickness));
+    }
+
+    #[test]
     fn a_decoration_s_label_shows_once_over_its_first_cells_of_its_colors() {
         use lokyr_vt_core::parser::Parser;
         use lokyr_vt_core::terminal::{Label, Look, Options, Snapshot, Terminal};
@@ -4010,5 +4129,150 @@ mod tests {
             ]
         );
         assert_eq!(shapes(Some(2))[0], (40, 32, chosen));
+    }
+
+    #[test]
+    fn a_locked_cursor_shows_the_lock_in_place_of_its_shape_and_its_cell_s_text() {
+        // The cursor on `b`, underlined, after `a`.
+        let shown = snapshot(6, 2, "a\x1b[4mbc\x1b[0m\x1b[2D");
+        let block = CursorLook {
+            shape: CursorShape::Block,
+            thickness: 2,
+            length: 1.0,
+        };
+        let mut asked = Vec::new();
+        let mut batch = cells(
+            &shown,
+            &cell(),
+            4,
+            30,
+            None,
+            Some(block),
+            &mut atlas(&mut asked),
+        );
+        let own = batch.cursor.unwrap();
+        asked.clear();
+        lock_cursor(&mut batch, &cell(), &mut atlas(&mut asked));
+        // The lock asked of the font, of the default style, in a cell of
+        // its own.
+        assert_eq!(asked, [(LOCK.to_string(), false, false)]);
+        assert_eq!(batch.cursor, None);
+        // `a` and `c` stay, `b` goes, and the lock of the cursor's color
+        // at its cell, from the baseline.
+        let glyphs: Vec<(u16, u16, u32)> = batch
+            .glyphs
+            .iter()
+            .map(|glyph| (glyph.column, glyph.row, glyph.region.x))
+            .collect();
+        assert_eq!(
+            glyphs,
+            [(0, 0, 'a' as u32), (2, 0, 'c' as u32), (1, 0, LOCK as u32)]
+        );
+        let lock = batch.glyphs[2];
+        assert_eq!(lock.color, own.color);
+        assert_eq!((lock.x, lock.y), (1, cell().baseline as i32 - 10));
+        // The underline goes from the cursor's cell alone.
+        let lines: Vec<(u16, u16)> = batch
+            .lines
+            .iter()
+            .map(|line| (line.column, line.columns))
+            .collect();
+        assert_eq!(lines, [(2, 1)]);
+        // Over a wide character, in the middle of its two cells.
+        let wide = snapshot(6, 1, "a日\x1b[2D");
+        let mut batch = cells(
+            &wide,
+            &cell(),
+            0,
+            0,
+            None,
+            Some(block),
+            &mut atlas(&mut asked),
+        );
+        assert_eq!(batch.cursor.unwrap().columns, 2);
+        lock_cursor(&mut batch, &cell(), &mut atlas(&mut asked));
+        let lock = batch.glyphs.last().unwrap();
+        assert_eq!((lock.column, lock.x), (1, 1 + cell().width as i32 / 2));
+        assert_eq!(batch.glyphs.len(), 2);
+        // Drawn as light text on a dark cell, of a light cursor on a dark
+        // background, and as dark text of the other way round.
+        let gray = |level: f32| Color {
+            red: level,
+            green: level,
+            blue: level,
+            alpha: 1.0,
+        };
+        for (background, cursor, dark) in
+            [(gray(0.0), gray(1.0), true), (gray(1.0), gray(0.0), false)]
+        {
+            let mut batch = cells(
+                &shown,
+                &cell(),
+                0,
+                0,
+                None,
+                Some(block),
+                &mut atlas(&mut asked),
+            );
+            let at = usize::from(batch.columns) + 1;
+            batch.backgrounds[at] = background;
+            batch.cursor.as_mut().unwrap().row = 1;
+            batch.cursor.as_mut().unwrap().color = cursor;
+            let mut told = None;
+            lock_cursor(&mut batch, &cell(), &mut |shown: &CellText<'_>| {
+                told = Some(shown.dark);
+                atlas(&mut Vec::new())(shown)
+            });
+            assert_eq!(told, Some(dark));
+        }
+    }
+
+    #[test]
+    fn a_locked_cursor_of_its_own_layer_shows_the_lock_alone_and_one_of_no_lock_keeps_its_shape() {
+        let shown = snapshot(12, 1, "Password: ");
+        let bar = CursorLook {
+            shape: CursorShape::Bar,
+            thickness: 2,
+            length: 1.0,
+        };
+        let mut asked = Vec::new();
+        let grid = cells(&shown, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
+        let (column, row, mut apart) = cursor_cells(&grid, &shown, bar, &cell(), None).unwrap();
+        assert_eq!((column, row), (10, 0));
+        lock_cursor(&mut apart, &cell(), &mut atlas(&mut asked));
+        assert_eq!(apart.cursor, None);
+        let glyphs: Vec<(u16, u16, u32)> = apart
+            .glyphs
+            .iter()
+            .map(|glyph| (glyph.column, glyph.row, glyph.region.x))
+            .collect();
+        assert_eq!(glyphs, [(0, 0, LOCK as u32)]);
+        // The grid shows the cell's background, which the layer leaves clear.
+        assert!(apart.backgrounds.iter().all(|color| color.alpha == 0.0));
+        // A font that draws no lock, or a lock of no pixels, leaves the
+        // cursor's shape.
+        let (_, _, mut kept) = cursor_cells(&grid, &shown, bar, &cell(), None).unwrap();
+        let before = kept.clone();
+        lock_cursor(&mut kept, &cell(), &mut |_: &CellText<'_>| None);
+        assert_eq!(kept, before);
+        lock_cursor(&mut kept, &cell(), &mut |_: &CellText<'_>| {
+            Some(AtlasGlyph {
+                region: AtlasRegion {
+                    texture: Texture::Coverage,
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                },
+                left: 0,
+                top: 0,
+                smoothed: false,
+            })
+        });
+        assert_eq!(kept, before);
+        // And a batch of no cursor stays as it is.
+        let mut none = grid.clone();
+        lock_cursor(&mut none, &cell(), &mut atlas(&mut asked));
+        assert_eq!(none, grid);
     }
 }

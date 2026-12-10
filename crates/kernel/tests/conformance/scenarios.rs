@@ -1114,6 +1114,7 @@ fn tabs(world: &World) -> Scenario {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let other = |id, active, pane| TabInfo {
         id,
@@ -1679,6 +1680,14 @@ fn sessions(world: &World) -> Scenario {
                         ..SessionFolders::default()
                     }),
                 ),
+                // Of no look at the tailnet yet, as either host's.
+                (
+                    Request::TailnetHosts,
+                    Response::TailnetHosts(Box::default()),
+                ),
+                // Of no ssh folder of the kernel's host, nor hosts of the
+                // fake's.
+                (Request::SshHosts, Response::SshHosts(Vec::new())),
             ]),
             // The hidden session's last window closed: it goes, the one that
             // shows staying.
@@ -2015,6 +2024,7 @@ fn groups(world: &World) -> Scenario {
         pinned: false,
         group,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let shown = |name: &str, color, folded, tabs| GroupInfo {
         id: group(0),
@@ -2584,6 +2594,35 @@ fn links(world: &World) -> Scenario {
                 (
                     Request::Open("https://lokyr.dev/x".to_owned()),
                     Response::Done,
+                ),
+                // A remote file of the pane's, which opens of no ssh in it,
+                // and a path that is not absolute, which never opens.
+                (Request::OpensRemote(pane), Response::Boolean(false)),
+                (
+                    Request::OpenRemoteAt {
+                        pane,
+                        path: "/srv/a.rs".to_owned(),
+                        line: 3,
+                        column: Some(2),
+                    },
+                    failed(
+                        Code::Failed,
+                        "the pane's file opens in no editor: no ssh of a plain destination runs \
+                         in it, or the config's editor opens no remote file",
+                    ),
+                ),
+                (
+                    Request::OpenRemoteAt {
+                        pane,
+                        path: "src/a.rs".to_owned(),
+                        line: 3,
+                        column: None,
+                    },
+                    failed(
+                        Code::Failed,
+                        "a remote file's path is absolute, of 4096 bytes at most and of no \
+                         control character",
+                    ),
                 ),
                 (
                     Request::Decorate {
@@ -4480,6 +4519,7 @@ fn workspace(world: &World) -> Scenario {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let split = |ratio| Layout::Split {
         direction: Direction::Vertical,
