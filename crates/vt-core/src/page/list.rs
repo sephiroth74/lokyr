@@ -869,7 +869,9 @@ impl PageList {
     /// that leave the range go into the scrollback, with their cells and
     /// their pins, as the screen's top row does when the whole screen
     /// scrolls; those of a range below rows that two pages hold are
-    /// dropped, as [`PageList::shift_rows_up`] drops them. So this is for a
+    /// dropped, as [`PageList::shift_rows_up`] drops them. A range from the
+    /// first row so scrolls as a terminal's primary screen scrolls a region
+    /// from its top, keeping its rows; a range below the first row is for a
     /// screen whose scrollback is not shown.
     ///
     /// `top` is at most `bottom`, which is a row of the screen.

@@ -380,9 +380,10 @@ enum RegionScroll {
     /// The margins hold the whole screen, which scrolls, its top rows into
     /// the scrollback.
     Screen,
-    /// The alternate screen's region of whole rows from the first, of few
-    /// rows below it, as a status line leaves: the whole screen scrolls,
-    /// and the rows below move back.
+    /// A region of whole rows from the first: the whole screen scrolls, its
+    /// top rows into the scrollback, and the rows below move back. On the
+    /// primary screen, whatever the rows below; on the alternate, of few
+    /// rows below, as a status line leaves, where it is the faster.
     Below,
     /// The alternate screen's region of whole rows, of few rows outside
     /// it: the whole screen scrolls, and the rows outside move back.
