@@ -323,6 +323,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 10 December 2026 | [The VT core's scroll, measured again](scroll-PF-06.md) |
 | 9 December 2026 | [1.8.0's startup of its notarized DMG](startup-F5b-187.md) |
 | 9 December 2026 | [1.8.0 against 1.7.1](ab-F5b-187.md) |
 | 5 December 2026 | [What the panes' animations cost](animations-F5b-227.md) |
