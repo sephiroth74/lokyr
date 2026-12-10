@@ -198,9 +198,9 @@ impl Widths {
     /// Whether `c`, whose properties are `properties`, takes cells of its
     /// own after the base of a cluster, which then takes two: a codepoint
     /// that has a width, but an emoji modifier, which colours the emoji
-    /// before it, and a prepended character, as `uucode` and Ghostty count
-    /// them. Marks that do not space, joiners, variation selectors and the
-    /// Hangul vowels and final consonants have no width.
+    /// before it, and a prepended character. Marks that do not space,
+    /// joiners, variation selectors and the Hangul vowels and final
+    /// consonants have no width.
     pub fn spaces_in_cluster(self, c: char, properties: Properties) -> bool {
         spaces_with_width(self.char_width_with(c, properties), c, properties)
     }
@@ -209,14 +209,14 @@ impl Widths {
     unstable! {
     /// The cells that a cluster takes once `c`, whose properties are
     /// `properties`, joins it, from `cells`, one or two, as a terminal that
-    /// reads each codepoint as it comes counts them, as Ghostty does: a
-    /// codepoint that takes cells of its own, [`Widths::spaces_in_cluster`],
-    /// makes two; VS16 after a pictographic or a keycap base makes two, and
-    /// VS15 after one makes one, `base` giving the cluster's base for them
-    /// alone; anything else leaves it as many. The tables of Unicode 8 knew
-    /// no emoji presentation, and leave it as many too. A cluster built a
-    /// codepoint at a time takes the cells of [`Widths::cluster_width`] but
-    /// where the room for a second cell lacked as it widened.
+    /// reads each codepoint as it comes counts them: a codepoint that takes
+    /// cells of its own, [`Widths::spaces_in_cluster`], makes two; VS16
+    /// after a pictographic or a keycap base makes two, and VS15 after one
+    /// makes one, `base` giving the cluster's base for them alone; anything
+    /// else leaves it as many. The tables of Unicode 8 knew no emoji
+    /// presentation, and leave it as many too. A cluster built a codepoint
+    /// at a time takes the cells of [`Widths::cluster_width`] but where the
+    /// room for a second cell lacked as it widened.
     pub fn joined_cells(
         self,
         cells: u8,
