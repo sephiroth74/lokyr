@@ -1,0 +1,28 @@
+# The animations' scenario at rest, about 11 minutes: B of the panes'
+# animations off against on, after its plugin opened and closed a popup and
+# a split twenty times each, which ends some 26 seconds after the launch: 30
+# seconds of rest, 45 seconds after the launch, in each of four cycles. A
+# window whose panes animated wakes nothing more at rest.
+terminals = ["lokyr-b-animations-once-off", "lokyr-b-animations-once-on"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-b-animations-once-off", b = "lokyr-b-animations-once-on" }
+pause = 2
+cycles = 4
+season = 1
+folder = "/tmp/lokyr/ttybench/sessions/scenario-animations-rest-{date}"
+
+[[run]]
+tool = "idle"
+args = ["--settle", "45", "--duration", "30", "--interval", "1"]
+rounds = 1
+
+[[budget]]
+metric = "interrupt_wakeups_per_s"
+stat = "mean"
+at-most = 0.5
+change-at-most = 0.1
+
+[[budget]]
+metric = "package_idle_wakeups_per_s"
+stat = "mean"
+at-most = 0

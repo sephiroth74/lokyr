@@ -56,3 +56,4 @@ bar-mark-waiting = Agente in attesa
 bar-mark-error = Agente in errore
 bar-mark-done = Agente: fatto
 bar-mark-broadcast = Input trasmesso
+bar-mark-read-only = Sola lettura

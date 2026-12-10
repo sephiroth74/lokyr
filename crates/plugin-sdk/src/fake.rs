@@ -94,6 +94,17 @@ pub struct FakePane {
     pub selected_cells: Option<Vec<crate::image::CellRow>>,
     /// The working directory of its program in the foreground.
     pub directory: Option<String>,
+    /// The other machine that a shell there told its folder of, as a read
+    /// of its label gives it, of `directory` its path there; none of this
+    /// machine's.
+    pub host: Option<String>,
+    /// The host of the `ssh` in its foreground, its destination as typed,
+    /// as a read of its label gives it.
+    pub ssh_host: Option<String>,
+    /// The user that the `ssh` in its foreground logs in as, where its
+    /// command line names one, which an editor's address of a file there
+    /// takes.
+    pub ssh_user: Option<String>,
     /// The name of its program in the foreground, as a read of its label
     /// gives it.
     pub program: Option<String>,
@@ -321,6 +332,9 @@ impl Default for FakePane {
             styles: BTreeMap::new(),
             selection: None,
             directory: None,
+            host: None,
+            ssh_host: None,
+            ssh_user: None,
             program: None,
             title: None,
             commands: Vec::new(),
@@ -545,6 +559,8 @@ pub struct TabMarks {
     pub status: Option<host::TabStatus>,
     /// Whether it is pinned, at its window's start.
     pub pinned: bool,
+    /// Its panes that are read-only.
+    pub read_only: Vec<host::PaneId>,
 }
 
 /// What a tab's leaving did to its window, which is told after the tab's
@@ -656,6 +672,14 @@ pub struct FakeHost {
     /// The folders that the sessions' switcher lists, as the test gave
     /// them.
     session_folders: SessionFolders,
+    /// The tailnet's hosts, as the test gave them: of a state `unknown`
+    /// by default, as the app's before its first look.
+    tailnet: host::Tailnet,
+    /// The hosts of the user's ssh config, as the test gave them.
+    ssh_hosts: Vec<String>,
+    /// Whether the editor that the config names opens a file of another
+    /// machine, as the test said: none by default, as the system's.
+    editor_opens_remote: bool,
     /// The keys of commands of their arguments, as the test gave them.
     keys: Vec<(String, Args, String)>,
     /// The registry's commands of the app's and of other plugins', before
@@ -854,6 +878,9 @@ impl FakeHost {
                 home: std::env::home_dir().map(|home| home.to_string_lossy().into_owned()),
                 ..SessionFolders::default()
             },
+            tailnet: host::Tailnet::default(),
+            ssh_hosts: Vec::new(),
+            editor_opens_remote: false,
             active_session: FIRST_SESSION,
             session_uses: 0,
             window_sessions: BTreeMap::new(),
@@ -1140,6 +1167,8 @@ impl FakeHost {
     /// Gives `tab` the `marks` that a read of the tabs tells, as the host
     /// finds them, which `tab-changed` tells as they change.
     pub fn set_tab_marks(&mut self, tab: TabId, marks: TabMarks) -> &mut Self {
+        // The tabs of the panes held so far, whose marks these are.
+        self.settle();
         let before = self.look(tab);
         if let Some(found) = self.tabs.get_mut(&tab) {
             found.marks = marks;
@@ -1383,6 +1412,38 @@ impl FakeHost {
     pub fn set_session_folders(&mut self, folders: SessionFolders) -> &mut Self {
         self.session_folders = folders;
         self
+    }
+
+    /// Gives the tailnet's hosts, which a read of them tells.
+    pub fn set_tailnet(&mut self, tailnet: host::Tailnet) -> &mut Self {
+        self.tailnet = tailnet;
+        self
+    }
+
+    /// Gives the hosts of the user's ssh config, which a read of them
+    /// tells.
+    pub fn set_ssh_hosts(&mut self, hosts: &[&str]) -> &mut Self {
+        self.ssh_hosts = hosts.iter().map(|&host| host.to_owned()).collect();
+        self
+    }
+
+    /// Says whether the editor that the config names opens a file of
+    /// another machine, over the ssh of a pane's foreground, as an editor
+    /// of a name whose address takes a host does.
+    pub fn set_editor_opens_remote(&mut self, opens: bool) -> &mut Self {
+        self.editor_opens_remote = opens;
+        self
+    }
+
+    /// Whether a file of `pane`'s opens in the config's editor over the
+    /// ssh of its foreground, as the app's host tells it: of an editor
+    /// that opens one, and an ssh of a destination of plain names.
+    fn opens_remote(&self, pane: PaneId) -> Result<bool, Error> {
+        let held = self.held(pane)?;
+        let plain = crate::host::plain_name;
+        Ok(self.editor_opens_remote
+            && held.ssh_host.as_deref().is_some_and(plain)
+            && held.ssh_user.as_deref().is_none_or(plain))
     }
 
     /// Gives `tab` its floating panes, which a read of them tells, as the
@@ -2832,6 +2893,7 @@ impl FakeHost {
                 Some(crate::host::BroadcastTo::Tab) => window.active == id,
                 _ => false,
             },
+            read_only: marks.read_only.clone(),
         })
     }
 
@@ -4681,6 +4743,23 @@ impl Calling<'_> {
         self.host.held(pane).map(|_| ())
     }
 
+    /// That `pane` is known, as [`Self::known_pane`] has it, and takes
+    /// input and may be cleared: `failed` of a pane that its tab's marks
+    /// tell read-only.
+    fn writable_pane(&self, pane: PaneId) -> Result<(), Error> {
+        self.known_pane(pane)?;
+        if !self.opens_pane(pane)
+            && self
+                .host
+                .tabs
+                .values()
+                .any(|tab| tab.marks.read_only.contains(&pane))
+        {
+            return Err(Error::new(Code::Failed, host::read_only_pane(pane)));
+        }
+        Ok(())
+    }
+
     /// That `pane` is no popup, held or that the call's writes so far
     /// open, as a popup stays over its tab; `failed` otherwise.
     fn not_popup(&self, pane: PaneId) -> Result<(), Error> {
@@ -4785,14 +4864,16 @@ impl Calling<'_> {
             Request::PaneLabel(pane) => {
                 let held = host.held(*pane)?;
                 let home = host.session_folders.home.as_deref();
-                Response::PaneLabel(host::PaneLabel {
+                Response::PaneLabel(Box::new(host::PaneLabel {
                     program: held.program.clone(),
                     title: held.title.clone().filter(|title| !title.is_empty()),
-                    folder: held
-                        .directory
-                        .as_deref()
-                        .map(|folder| host::folder_label(folder, home)),
-                })
+                    folder: held.directory.as_deref().map(|folder| match held.host {
+                        Some(_) => folder.to_owned(),
+                        None => host::folder_label(folder, home),
+                    }),
+                    host: held.host.clone(),
+                    ssh_host: held.ssh_host.clone(),
+                }))
             }
             Request::SelectionText(pane) => Response::Text(host.held(*pane)?.selection.clone()),
             Request::LineText { pane, row, reach } => {
@@ -4976,6 +5057,7 @@ impl Calling<'_> {
             Request::Opens(target) => {
                 Response::Boolean(opening(target).is_ok() && !host.missing.contains(target))
             }
+            Request::OpensRemote(pane) => Response::Boolean(host.opens_remote(*pane)?),
             Request::FontSize => Response::FontSize(host.font_size),
             Request::TabBarPlace => Response::TabBarPlace(host.bar_place),
             Request::Themes => Response::Themes(host.themes.clone()),
@@ -5026,6 +5108,8 @@ impl Calling<'_> {
                     ..folders.clone()
                 })
             }
+            Request::TailnetHosts => Response::TailnetHosts(Box::new(host.tailnet.clone())),
+            Request::SshHosts => Response::SshHosts(host.ssh_hosts.clone()),
             Request::Plugins => Response::Plugins(host.plugins.clone()),
             Request::MenuBarItems => Response::MenuBarItems(host.menu_bar.clone()),
             Request::Settings => Response::Settings(host.settings.clone()),
@@ -5339,30 +5423,49 @@ impl Calling<'_> {
             | Request::Deselect(pane)
             | Request::ShowCursor { pane, .. }
             | Request::SelectAll(pane)
-            | Request::ClearScrollback(pane)
-            | Request::Clear(pane)
-            | Request::Paste { pane, .. }
-            | Request::PasteBroadcast { pane, .. }
-            | Request::SendTextBroadcast { pane, .. }
             | Request::SetPaneBroadcast { pane, .. }
-            | Request::SendText { pane, .. }
             | Request::Scroll { pane, .. }
             | Request::FocusPane(pane)
             | Request::ClosePane { pane, .. } => {
                 self.known_pane(*pane)?;
                 Response::Done
             }
+            // A read-only pane takes no input and keeps its output.
+            Request::ClearScrollback(pane)
+            | Request::Clear(pane)
+            | Request::Paste { pane, .. }
+            | Request::PasteBroadcast { pane, .. }
+            | Request::SendTextBroadcast { pane, .. }
+            | Request::SendText { pane, .. } => {
+                self.writable_pane(*pane)?;
+                Response::Done
+            }
             Request::SendMouse { pane, input } => {
+                self.writable_pane(*pane)?;
                 let (columns, rows) = self.host.held(*pane)?.grid;
                 input
                     .check(columns, rows)
                     .map_err(|message| Error::new(Code::Failed, message))?;
                 Response::Done
             }
-            Request::SendKey { pane, keys } | Request::PressKey { pane, keys } => {
+            Request::SendKey { pane, keys } => {
                 crate::keys::typed_key(keys)
                     .map_err(|message| Error::new(Code::WrongKind, message))?;
-                self.known_pane(*pane)?;
+                self.writable_pane(*pane)?;
+                Response::Done
+            }
+            // A key pressed may run a command, as Command-C's copy, which a
+            // read-only pane takes: the fake takes a key of Command for one,
+            // and any other for its program's, which a read-only pane
+            // refuses.
+            Request::PressKey { pane, keys } => {
+                let combo = crate::keys::typed_key(keys)
+                    .map_err(|message| Error::new(Code::WrongKind, message))?;
+                if combo.mods.cmd {
+                    self.known_pane(*pane)?;
+                } else {
+                    self.writable_pane(*pane)?;
+                }
                 Response::Done
             }
             Request::PaneToNewWindow(pane) => {
@@ -5391,6 +5494,7 @@ impl Calling<'_> {
                 Response::Done
             }
             Request::RunLine { pane, line } => {
+                self.writable_pane(*pane)?;
                 let edited = self.host.held(*pane)?.edited_line.as_deref();
                 host::check_run_line(*pane, edited, line)
                     .map_err(|why| Error::new(Code::Unavailable, why))?;
@@ -6027,6 +6131,20 @@ impl Calling<'_> {
             }
             Request::OpenAt { target, line, .. } => {
                 opening_at(target, *line).map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
+            Request::OpenRemoteAt {
+                pane, path, line, ..
+            } => {
+                crate::host::check_remote_file(path, *line)
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                if !self.host.opens_remote(*pane)? {
+                    return Err(Error::new(
+                        Code::Failed,
+                        "the pane's file opens in no editor: no ssh of a plain destination \
+                         runs in it, or the config's editor opens no remote file",
+                    ));
+                }
                 Response::Done
             }
             Request::NewTab {

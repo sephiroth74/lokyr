@@ -21,8 +21,8 @@ use lokyr_font_coretext::CoreText;
 use lokyr_plugin_sdk::host::{Color, GroupId, GroupInfo, PaneId, TabId, TabInfo, WindowId};
 use lokyr_plugin_sdk::message::Data;
 use lokyr_plugin_sdk::view::{
-    self, Align, Border, ControlSize, Direction, Edges, Kind, Layout as Box, Length, Node, Shadow,
-    Style,
+    self, Align, Border, ControlSize, Direction, Edges, Kind, Layout as Box, Length, ListItem,
+    Node, Shadow, Style,
 };
 use lokyr_render_core::{CellBatch, CursorShape, DisplayList, Item, Rect, Renderer};
 use lokyr_render_metal::{Gpu, MetalRenderer};
@@ -1234,9 +1234,12 @@ fn check_tree_of(
     let frame = layout.frame(&tree, tree.root().unwrap()).unwrap();
     let (width, height) = (frame.width as u32, frame.height as u32);
     let (focused, hovered, pressed, tip) = states(&tree);
-    // The texts that the fields' nodes give.
+    // The texts that the fields' nodes give, and the lists' rows that
+    // show.
     let mut fields = Fields::new();
     fields.updated(&tree);
+    let mut lists = Lists::new();
+    lists.lay_out(&tree, &layout, &mut drawing.font);
     drawing.font.begin_frame();
     let mut items = paint(
         &tree,
@@ -1250,7 +1253,7 @@ fn check_tree_of(
             fields: &fields,
             hovered,
             pressed,
-            lists: &Lists::new(),
+            lists: &lists,
             motion: None,
             fills: Fills::All,
             pictures: &lokyr_ui_core::paint::NO_PICTURES,
@@ -1570,6 +1573,52 @@ fn the_commands_blocks_draw_as_their_golden_images() {
 fn the_cursor_s_shapes_draw_as_their_golden_image() {
     for scale in [1, 2] {
         check(&cursors(), scale);
+    }
+}
+
+#[test]
+fn the_cursor_s_lock_draws_as_its_golden_image() {
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        // A password's prompt, whose block shows the lock in its place.
+        let scene = Scene {
+            name: "cursor-lock",
+            columns: 13,
+            rows: 1,
+            text: "Password: ".to_owned(),
+            cursor: Some(CursorShape::Block),
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (mut batch, background) = drawing.batch(&scene, origin);
+        let cell = *drawing.font.cell();
+        cells::lock_cursor(&mut batch, &cell, &mut drawing.font);
+        assert!(batch.cursor.is_none(), "the font has no lock");
+        let width = u32::from(scene.columns) * batch.cell_width + 2 * MARGIN;
+        let height = u32::from(scene.rows) * batch.cell_height + 2 * MARGIN;
+        let list = DisplayList {
+            background,
+            items: vec![Item::Cells(batch)],
+            frame: drawing.font.atlas_frame(),
+        };
+        let updates = drawing.font.texture_updates();
+        drawing.renderer.update_textures(&updates).unwrap();
+        let pixels = drawing
+            .renderer
+            .draw_offscreen(&list, width, height)
+            .unwrap();
+        let most = (f64::from(width * height) * SHARE) as usize;
+        compare(
+            &format!("{}-{scale}x", scene.name),
+            (width, height, &pixels),
+            most,
+        );
     }
 }
 
@@ -2102,6 +2151,91 @@ fn a_view_tree_draws_as_its_golden_images_light_and_dark() {
 }
 
 #[test]
+fn a_list_s_headings_draw_as_their_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_tree_of(
+                "list-headings",
+                &headings_tree(),
+                (dark, scale, 180.0),
+                |_| (None, None, None, None),
+                &lokyr_ui_core::paint::NO_PREVIEWS,
+            );
+        }
+    }
+}
+
+/// A sidebar's list of three groups, each under its heading, as the
+/// settings window's: rows of an icon and a title, the first item after
+/// the first heading selected, as a menu's list selects it.
+fn headings_tree() -> Node {
+    use lokyr_plugin_sdk::view::TextSize;
+    let row = Node::container(vec![
+        Node::icon("").style(Style {
+            color: Some("accent".into()),
+            ..Style::default()
+        }),
+        Node::text("").style(Style {
+            text_size: Some(TextSize::Title),
+            ..Style::default()
+        }),
+    ])
+    .layout(Box {
+        gap: 8.0,
+        align: Align::Center,
+        height: Length::Points(28.0),
+        padding: Edges {
+            top: 0.0,
+            right: 12.0,
+            bottom: 0.0,
+            left: 10.0,
+        },
+        ..Box::default()
+    });
+    let heading = |title: &str| ListItem {
+        texts: vec![title.to_owned()],
+        heading: true,
+        ..ListItem::default()
+    };
+    let item = |icon: &str, title: &str| ListItem {
+        texts: vec![icon.to_owned(), title.to_owned()],
+        ..ListItem::default()
+    };
+    let items = vec![
+        heading("Lokyr"),
+        item("text-size", "Font"),
+        item("symbol-color", "Theme"),
+        item("window", "Window"),
+        heading("Built-In Plugins"),
+        item("browser", "Tabs"),
+        heading("Third-Party Plugins"),
+        item("extensions", "Snippets"),
+    ];
+    let count = items.len();
+    let mut list = Node::list(row, count, (0, items))
+        .key("sections")
+        .layout(Box {
+            width: Length::Fraction(1.0),
+            height: Length::Points(28.0 * count as f32),
+            ..Box::default()
+        });
+    if let Kind::List(list) = &mut list.kind {
+        list.row_height = Some(28.0);
+        list.menu = true;
+    }
+    Node::container(vec![list]).layout(Box {
+        direction: Direction::Column,
+        padding: Edges {
+            top: 6.0,
+            right: 0.0,
+            bottom: 6.0,
+            left: 0.0,
+        },
+        ..Box::default()
+    })
+}
+
+#[test]
 fn buttons_toggles_switches_separators_and_a_tooltip_draw_as_their_golden_images() {
     for dark in [false, true] {
         for scale in [1, 2] {
@@ -2224,6 +2358,169 @@ fn the_theme_editor_s_previews_draw_in_the_theme_shown_as_their_golden_images() 
 }
 
 #[test]
+fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
+    // A title as long as a plugin gives one, which ends cut under its
+    // plugin's name; and a name longer than a line, in two, its title and
+    // its text under them.
+    let long = "Lokyr: an update is ready, and it restarts every terminal that is open now";
+    let name = "an-organization-of-a-long-name/a-plugin-of-a-name-that-goes-on";
+    let lines = [
+        "Three lines matched in the last command's".to_owned(),
+        "output, and the build went on.".to_owned(),
+    ];
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let mut card = |plugin: &str, title: &str, look| {
+                let heading = notice_heading_lines(&mut drawing.font, plugin);
+                notice_card(
+                    &NoticeLook {
+                        heading: &heading,
+                        title: Some(title),
+                        lines: &lines,
+                        look,
+                        named: plugin,
+                        buttons: ("Copy the details", "Close"),
+                        actions: &[],
+                    },
+                    false,
+                )
+            };
+            let room = |card: Node| {
+                Node::container(vec![card]).layout(Box {
+                    padding: Edges::all(8.0),
+                    ..Box::default()
+                })
+            };
+            let titled = room(card("acme/triggers", long, ("warning", "progress.paused")));
+            let named = room(card(name, "Build", ("info", "accent")));
+            check_tree("notice-title", &titled, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+            check_tree("notice-name", &named, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
+fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
+    let lines = [
+        "Sent 2 files to box. Receive Here moves what waits in its".to_owned(),
+        "Taildrop inbox into the pane's folder.".to_owned(),
+    ];
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "Taildrop");
+            let card = notice_card(
+                &NoticeLook {
+                    heading: &heading,
+                    title: None,
+                    lines: &lines,
+                    look: ("check", "text.success"),
+                    named: "Taildrop",
+                    buttons: ("Copy the details", "Close"),
+                    actions: &[("taildrop-receive:taildrop-1", "Receive Here")],
+                },
+                false,
+            );
+            let room = Node::container(vec![card]).layout(Box {
+                padding: Edges::all(8.0),
+                ..Box::default()
+            });
+            check_tree("notice-action", &room, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
+fn lokyr_s_own_notice_draws_its_actions_buttons_in_a_row_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
+    let lines = [
+        "This host lacks Lokyr's terminfo entry, so this".to_owned(),
+        "session's TERM is xterm-256color.".to_owned(),
+    ];
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "build");
+            let card = notice_card(
+                &NoticeLook {
+                    heading: &heading,
+                    title: None,
+                    lines: &lines,
+                    look: ("info", "accent"),
+                    named: "build",
+                    buttons: ("Copy the details", "Close"),
+                    actions: &[
+                        ("ssh-install:1:build", "Install on Host"),
+                        ("ssh-ignore:build", "Ignore This Host"),
+                    ],
+                },
+                false,
+            );
+            let room = Node::container(vec![card]).layout(Box {
+                padding: Edges::all(8.0),
+                ..Box::default()
+            });
+            check_tree("notice-actions", &room, (dark, scale), |_| {
+                (None, None, None, None)
+            });
+        }
+    }
+}
+
+#[test]
+fn a_notice_s_heading_breaks_by_the_width_of_its_own_face_and_leaves_the_font_as_it_was() {
+    use lokyr_plugin_sdk::view::FontWeight;
+    use lokyr_ui_core::tree::Typeset;
+    let Some(mut drawing) = Drawing::new(2.0) else {
+        return;
+    };
+    let font = &mut drawing.font;
+    let width = |font: &mut Font<CoreText>, text: &str| {
+        font.interface_carets(text)
+            .last()
+            .map_or(0.0, |&(_, end)| end)
+    };
+    // The card's room for its heading, in points.
+    let room = 264.0;
+    // The longest name of narrow letters that the regular face holds in
+    // a line: the heading's own face, a heavier one, holds it not.
+    let mut name = "owner/".to_owned();
+    while width(font, &format!("{name}l")) <= room {
+        name.push('l');
+    }
+    let regular = width(font, &name);
+    let lines = lokyr_app_core::notice_heading_lines(font, &name);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines.concat(), name);
+    // The font measures as before it, of the regular face.
+    assert_eq!(width(font, &name), regular);
+    // Each line within the room, of the heading's face.
+    font.set_typeset(Typeset {
+        weight: FontWeight::Semibold,
+        ..Typeset::default()
+    });
+    for line in &lines {
+        assert!(width(font, line) <= room, "{line}");
+    }
+    assert!(width(font, &name) > room);
+}
+
+#[test]
 fn progresses_draw_as_their_golden_images() {
     for dark in [false, true] {
         for scale in [1, 2] {
@@ -2260,6 +2557,7 @@ fn bar_tabs() -> Vec<TabInfo> {
         pinned: false,
         group: None,
         broadcast: false,
+        read_only: Vec::new(),
     };
     let mut colored = tab(1, "lokyr — vim", false);
     colored.color = Some(Color::Rgb(0x3a, 0x7b, 0xe6));
@@ -2399,6 +2697,7 @@ impl BarTabs {
                             pinned: false,
                             group: None,
                             broadcast: false,
+                            read_only: Vec::new(),
                         }
                     })
                     .collect();
@@ -3344,7 +3643,9 @@ fn check_floating(dark: bool, scale: u32) {
         shadow: tokens.get("shadow"),
         title: tokens.get("text").unwrap(),
         close: tokens.get("text.secondary").unwrap(),
+        close_lit: tokens.get("text").unwrap(),
         close_hover: tokens.get("button.hover.bg").unwrap(),
+        close_pressed: tokens.get("button.pressed.bg").unwrap(),
     };
     let cell = *drawing.font.cell();
     let font = &mut drawing.font;
@@ -3354,7 +3655,7 @@ fn check_floating(dark: bool, scale: u32) {
         look,
         &cell,
         f64::from(scale),
-        false,
+        floating::Close::Rest,
         |shown| font.glyph(shown),
     ));
     items.push(Item::Cells(inner_batch));
@@ -3374,6 +3675,76 @@ fn check_floating(dark: bool, scale: u32) {
     let variant = if dark { "dark" } else { "light" };
     compare(
         &format!("floating-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
+/// A read-only pane of a few lines of output, in the dark theme or the
+/// light one: its lock's badge over its grid's top right corner, of a
+/// panel's background and border.
+fn check_read_only(dark: bool, scale: u32) {
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let text = (1..=6)
+        .map(|n| format!("12:00:0{n} GET /api/items 200 in {n} ms"))
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    let scene = Scene {
+        name: "read-only",
+        columns: 44,
+        rows: 6,
+        text,
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        // No match: the theme's terminal colors of the variant alone.
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let (batch, background) = drawing.batch(&scene, (MARGIN as i32, MARGIN as i32));
+    let grid = Rect {
+        x: MARGIN as i32,
+        y: MARGIN as i32,
+        width: 44 * batch.cell_width,
+        height: 6 * batch.cell_height,
+    };
+    let look = lokyr_ui_core::badge::Look {
+        fill: tokens.get("panel.bg").unwrap(),
+        border: tokens.get("panel.border").unwrap(),
+        icon: tokens.get("text.secondary").unwrap(),
+    };
+    let mut items = vec![Item::Cells(batch)];
+    items.extend(lokyr_ui_core::badge::badge(
+        grid,
+        "lock",
+        look,
+        &mut drawing.font,
+        (f64::from(scale), dark),
+    ));
+    let (width, height) = (grid.width + 2 * MARGIN, grid.height + 2 * MARGIN);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("read-only-{variant}-{scale}x"),
         (width, height, &pixels),
         most,
     );
@@ -3532,6 +3903,173 @@ fn check_cards(dark: bool, scale: u32) {
     );
 }
 
+/// A split half-way through its slide, of cards or of plain panes, in the
+/// dark theme or the light one: the pane that is split in its room, whose
+/// right edge slides from the tab's to the divider's place, of its grid at
+/// the end already, the rest of its room its background; and the new pane
+/// in the room that opens at its right, half clear and smaller than it,
+/// its text of its own size, cut where its room ends.
+fn check_split_mid_way(as_cards: bool, dark: bool, scale: u32) {
+    use lokyr_render_core::Shape;
+    use lokyr_ui_core::cards::{self, Card};
+    use lokyr_ui_core::motion::{self, Transform};
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let scene = |name, text: &str| Scene {
+        name,
+        columns: 26,
+        rows: 8,
+        text: text.to_owned(),
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let scale_of = f64::from(scale);
+    // The gap round the cards and between them; a divider's line between
+    // plain panes.
+    let gap = if as_cards { cards::gap(scale_of) } else { 0 };
+    let between = if as_cards { gap } else { scale };
+    let padding = 4 * scale;
+    let cell = *drawing.font.cell();
+    let at = |pixels: u32| i32::try_from(pixels).unwrap();
+    // Each pane's room at the end: 26 columns and 8 rows, its padding
+    // round them.
+    let (room_width, room_height) = (26 * cell.width + 2 * padding, 8 * cell.height + 2 * padding);
+    let (width, height) = (2 * room_width + between + 2 * gap, room_height + 2 * gap);
+    let to_first = Rect {
+        x: at(gap),
+        y: at(gap),
+        width: room_width,
+        height: room_height,
+    };
+    let to_second = Rect {
+        x: to_first.x + at(room_width + between),
+        ..to_first
+    };
+    // The first had the tab's whole room, of no card; the second's opens
+    // at its right edge.
+    let whole = Rect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    };
+    let opens = Rect {
+        x: to_second.x + at(to_second.width),
+        width: 0,
+        ..to_second
+    };
+    let part = motion::COMES.curve.at(0.5);
+    let first_room = Transform::filling(whole)
+        .toward(Transform::filling(to_first), part)
+        .room;
+    let small = Transform {
+        room: opens,
+        fills: true,
+        opacity: 0.0,
+        scale: motion::SMALL,
+    };
+    let shows = small.toward(Transform::filling(to_second), part);
+    let second_room = shows.room;
+    assert!(first_room.width > to_first.width && second_room.width < to_second.width);
+    let (first, second) = (
+        scene(
+            "first",
+            "$ cargo build --release\r\n   Compiling lokyr-app\r\n    Finished `release`\r\n$ ls\r\nCargo.toml  crates  docs\r\n$ ",
+        ),
+        scene(
+            "second",
+            "$ git status --short\r\n M crates/app/src/main.rs\r\n$ ",
+        ),
+    );
+    let corner = |room: Rect| (room.x + at(padding), room.y + at(padding));
+    let (first_batch, background) = drawing.batch(&first, corner(first_room));
+    let (second_batch, _) = drawing.batch(&second, corner(second_room));
+    let shadow = (lokyr_ui_core::floating::SHADOW_REACH * scale_of).ceil() as u32;
+    let group = shows.frame(shadow).expect("a pane that comes");
+    let held =
+        |room: Rect, batch: CellBatch| [Item::PushClip(room), Item::Cells(batch), Item::PopClip];
+    let mut items = Vec::new();
+    let under = if as_cards {
+        let look = cards::Look {
+            gap: tokens.get("pane.gap").unwrap(),
+            border: tokens.get("pane.card.border").unwrap(),
+            focused_border: tokens.get("pane.card.focus").unwrap(),
+            outline: tokens.get("pane.card.outline").unwrap(),
+            shadow: tokens.get("shadow").unwrap(),
+            sides: if dark { cards::SIDES } else { 1.0 },
+            knockout: false,
+        };
+        let (first, second) = (
+            Card {
+                room: first_room,
+                fill: tokens.get("pane.card.bg.inactive").unwrap(),
+                focused: false,
+            },
+            Card {
+                room: second_room,
+                fill: background,
+                focused: true,
+            },
+        );
+        items.push(cards::boxes(&[first], look, scale_of));
+        items.extend(held(first_room, first_batch));
+        items.push(cards::edges(&[first], look, scale_of));
+        items.push(group);
+        items.push(cards::boxes(&[second], look, scale_of));
+        items.extend(held(second_room, second_batch));
+        items.push(cards::edges(&[second], look, scale_of));
+        items.push(Item::PopGroup);
+        look.gap
+    } else {
+        items.push(Item::Shapes(vec![Shape::filled(first_room, background)]));
+        items.extend(held(first_room, first_batch));
+        // The divider's line along the first one's right edge.
+        items.push(Item::Rect {
+            rect: Rect {
+                x: first_room.x + at(first_room.width),
+                y: 0,
+                width: scale,
+                height,
+            },
+            color: tokens.get("pane.divider").unwrap(),
+        });
+        items.push(group);
+        items.push(Item::Shapes(vec![Shape::filled(second_room, background)]));
+        items.extend(held(second_room, second_batch));
+        items.push(Item::PopGroup);
+        background
+    };
+    let list = DisplayList {
+        background: under,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let panes = if as_cards { "cards" } else { "plain" };
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("split-mid-way-{panes}-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
 /// Two cards side by side and, over them, a floating pane that has the
 /// keyboard and a popup, each a card of a header of its program's icon,
 /// its title and its folder, the popup's close button under the pointer, in
@@ -3628,8 +4166,9 @@ fn check_floating_cards(dark: bool, scale: u32) {
         height: height - 2 * gap,
     };
     let secondary = tokens.get("text.secondary").unwrap();
-    // The floating pane, of the keyboard, at the left; the popup, at the
-    // right, lower, its close button under the pointer.
+    // The floating pane, of the keyboard, at the left, its close button
+    // pressed; the popup, at the right, lower, its close button under the
+    // pointer.
     let panes = [
         (
             Shares {
@@ -3681,7 +4220,9 @@ fn check_floating_cards(dark: bool, scale: u32) {
                 secondary
             },
             secondary,
+            close_lit: tokens.get("text").unwrap(),
             close_hover: tokens.get("button.hover.bg").unwrap(),
+            close_pressed: tokens.get("button.pressed.bg").unwrap(),
         };
         items.extend(floating::card_frame(
             &room,
@@ -3689,7 +4230,14 @@ fn check_floating_cards(dark: bool, scale: u32) {
             card,
             &mut drawing.font,
             (scale_of, focused),
-            (!focused, dark),
+            (
+                if focused {
+                    floating::Close::Pressed
+                } else {
+                    floating::Close::Hovered
+                },
+                dark,
+            ),
         ));
         items.push(Item::Cells(batch));
     }
@@ -3728,6 +4276,26 @@ fn panes_as_cards_draw_as_their_golden_images() {
     for dark in [false, true] {
         for scale in [1, 2] {
             check_cards(dark, scale);
+        }
+    }
+}
+
+#[test]
+fn a_split_half_way_through_its_slide_draws_as_its_golden_images() {
+    for as_cards in [false, true] {
+        for dark in [false, true] {
+            for scale in [1, 2] {
+                check_split_mid_way(as_cards, dark, scale);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_read_only_pane_s_lock_draws_as_its_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_read_only(dark, scale);
         }
     }
 }

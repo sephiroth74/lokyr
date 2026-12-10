@@ -124,3 +124,33 @@ env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/four-panes-cards", LOKYR_
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
 env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/four-panes-plain", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-animations-off]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-off", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-animations-on]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-on", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-animations-once-off]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-once-off", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-animations-once-on]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-once-on", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-animations-beside-off]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-off", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-animations-beside-on]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-on", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "description": "What the scenario opens and closes: a popup and a split in turn without end, the same twenty times each, or a split beside the first pane without end, the keyboard kept on the first pane.",
+      "type": "string",
+      "enum": ["loop", "once", "beside"],
+      "default": "loop"
+    }
+  }
+}

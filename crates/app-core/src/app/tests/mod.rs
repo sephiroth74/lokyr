@@ -19,6 +19,7 @@ use crate::fakes;
 
 mod access;
 mod agents;
+mod annotations;
 mod asks;
 mod automation;
 mod awake;
@@ -44,6 +45,7 @@ mod docs;
 mod luau_commands;
 mod marks;
 mod menus;
+mod motion;
 mod notices;
 mod numbers;
 mod opens;
@@ -51,12 +53,15 @@ mod packages;
 mod panels;
 mod panes;
 mod parts;
+mod password_lock;
+mod read_only;
 mod reloads;
 mod restore;
 mod saves;
 mod scrollbars;
 mod sessions;
 mod settings_tab;
+mod ssh;
 mod surfaces;
 #[cfg(feature = "plugin-tabs")]
 mod tabs;
@@ -1002,6 +1007,23 @@ fn a_changed_config_applies_whole_once_its_changes_settle() {
     std::fs::remove_file(&path).unwrap();
     change(&mut fake, &mut app);
     assert_eq!(app.config, Config::default());
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn press_and_hold_follows_the_config_from_the_start() {
+    let (mut fake, mut app, path) = with_file("held", "[keyboard]\npress-and-hold = false\n");
+    assert!(!fake.press_and_hold());
+    std::fs::write(&path, "[keyboard]\noption-as-meta = \"left\"\n").unwrap();
+    change(&mut fake, &mut app);
+    assert!(fake.press_and_hold());
+    std::fs::write(&path, "[keyboard]\npress-and-hold = false\n").unwrap();
+    change(&mut fake, &mut app);
+    assert!(!fake.press_and_hold());
+    // A file that goes gives the system's own back.
+    std::fs::remove_file(&path).unwrap();
+    change(&mut fake, &mut app);
+    assert!(fake.press_and_hold());
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -2047,6 +2069,69 @@ fn a_kept_screen_keeps_its_title_s_place() {
 }
 
 #[test]
+fn a_window_and_its_tab_name_a_place_on_another_machine_while_its_session_runs() {
+    // A folder told of another host, as a shell over `ssh` tells it, then
+    // a program other than a shell in front, as `ssh`.
+    let mut fake = Fake::default();
+    let mut app = app(
+        unpadded(),
+        shell(
+            "cd /usr; printf '\\033]7;file://far.example/srv/www\\a'; echo ready; read line; exec sleep 30",
+        ),
+    );
+    app.title_look = Some(TITLE_LOOK);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let pane = app.focused(window).unwrap();
+    let title = |fake: &Fake| fake.window(window).unwrap().title.clone();
+    let label = |app: &App| {
+        let tab = app.workspace.tab_of(pane).unwrap();
+        app.workspace.tab(tab).unwrap().label().to_owned()
+    };
+    // The shell in front: its folder here, and its name.
+    run_until(&mut fake, &mut app, |fake, _| {
+        title(fake).starts_with("usr — ")
+    });
+    assert!(label(&app).starts_with("usr — "), "{}", label(&app));
+    // The program in front: the host and the folder's last part, of no
+    // program after them, the folder here kept for a new window.
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).and_then(Pane::running).as_deref() == Some("sleep")
+    });
+    app.look_at_place(window);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(label(&app), "far.example: www");
+    let shown = title(&fake);
+    assert!(
+        shown == "far.example: www"
+            || shown.starts_with("far.example: www — ") && !shown.contains("sleep"),
+        "{shown}"
+    );
+    assert_eq!(
+        app.directory_of(window).as_deref(),
+        Some(std::path::Path::new("/usr"))
+    );
+    // The tab's own look, as its pane's output comes, names it alike.
+    let tab = app.workspace.tab_of(pane).unwrap();
+    app.workspace
+        .set_tab_place(tab, Some("elsewhere".to_owned()));
+    assert_eq!(label(&app), "elsewhere");
+    app.look_at_tab_place(pane);
+    assert_eq!(label(&app), "far.example: www");
+    // A new tab or a split starts here too, in the folder of the program
+    // in front, not in the one on the other machine.
+    assert_eq!(
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .new_pane_directory()
+            .as_deref(),
+        Some(std::path::Path::new("/usr"))
+    );
+}
+
+#[test]
 fn a_window_takes_its_program_s_title() {
     let program = shell(
         "stty raw -echo; printf '\\033]2;x\\a'; echo ready; head -c 1 >/dev/null; printf '\\033]2;\\a'; sleep 10",
@@ -2405,6 +2490,17 @@ fn ended(close: CloseOnExit, script: &str) -> (Fake, App, WindowId) {
 
 fn key() -> WindowEvent {
     typed(lokyr_platform_core::KeyCode::KeyA, "a", false)
+}
+
+/// `event`, a key's press, as the system repeats it.
+fn repeated(event: WindowEvent) -> WindowEvent {
+    let WindowEvent::Key(key) = event else {
+        unreachable!("a key");
+    };
+    WindowEvent::Key(KeyEvent {
+        state: KeyState::Repeated,
+        ..key
+    })
 }
 
 /// A key, of `code`, that types `text`, with Command held or not.
@@ -4355,6 +4451,53 @@ fn a_trigger_s_command_runs_in_its_pane_and_one_that_feeds_itself_pauses() {
     std::fs::write(&path, config).unwrap();
     app.reload(&mut fake);
     assert!(!app.diagnostics.tells(&About::Triggers));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_trigger_s_write_to_a_read_only_pane_runs_not_and_tells_nothing() {
+    // A command that writes to the pane, as a key bound to it would, of a
+    // match in a read-only pane that has the keyboard.
+    let directory = std::env::temp_dir().join(format!(
+        "lokyr-app-trigger-read-only-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("config.toml");
+    let config = "[triggers.answer]\npattern = '^ping$'\naction = \"command\"\ncommand = \"pane.send-text\"\nargs = { text = \"pong\\r\" }\n";
+    std::fs::write(&path, config).unwrap();
+    let go = directory.join("go");
+    let mut fake = Fake::default();
+    let mut app = App::new(None, Config::read(&path).unwrap(), Some(path.clone())).with_program(
+        shell(&format!(
+            "while [ ! -e '{}' ]; do sleep 0.02; done; echo ping; echo ping; exec cat",
+            go.display()
+        )),
+    );
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let pane = app.focused(window).unwrap();
+    assert!(app.workspace.set_read_only(pane, true));
+    std::fs::write(&go, "").unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        screen(app, window)
+            .iter()
+            .filter(|line| *line == "ping")
+            .count()
+            == 2
+    });
+    for _ in 0..3 {
+        std::thread::sleep(triggers::PACE * 3);
+        fake.deliver_wake(&mut app);
+    }
+    assert!(
+        !screen(&app, window)
+            .iter()
+            .any(|line| line.contains("pong"))
+    );
+    assert!(app.diagnostics.shown().is_none());
     let _ = std::fs::remove_dir_all(&directory);
 }
 

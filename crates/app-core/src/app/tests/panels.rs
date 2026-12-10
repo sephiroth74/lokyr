@@ -14,6 +14,7 @@ use lokyr_kernel::plugins::view::{
 use lokyr_platform_core::Ime;
 use lokyr_text_core::FontConfig;
 
+use super::floating::{pane_row, pane_rows};
 use super::*;
 use crate::fakes;
 use crate::window::NativeMenu;
@@ -378,6 +379,65 @@ fn an_overlay_across_a_pane_s_top_takes_its_width_and_leaves_the_keys_to_the_pan
     run_until(&mut fake, &mut app, |_, app| {
         row(app, window, 1).trim() == "a"
     });
+    // Of a read-only pane, short of its lock at the top right; of its whole
+    // width again once the pane takes input.
+    let scale = fake.window(window).unwrap().size.scale;
+    let lock = lokyr_ui_core::badge::kept_width(rect, scale);
+    assert!(lock > 0);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    for (read_only, width) in [(true, rect.width - lock), (false, rect.width)] {
+        fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
+        let pane = app.focused(window).unwrap();
+        assert_eq!(app.workspace.pane(pane).unwrap().read_only(), read_only);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        let frame = panel_frame(&app, window, "overlay").expect("the overlay");
+        assert_eq!(frame.width, width as f32, "read-only: {read_only}");
+    }
+}
+
+#[test]
+fn a_pane_s_overlay_waits_for_its_pane_that_animates_to_be_in_its_place() {
+    use lokyr_ui_core::motion::Transform;
+    let (mut fake, mut app, window, _) = paneler(reader(""));
+    // A floating pane with the keyboard, and an overlay across its top.
+    fake.send_app(&mut app, AppEvent::Command(NEW_FLOATING.to_owned()));
+    let pane = app.focused(window).unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(pane)
+            .is_some_and(|pane| pane.snapshot().rows() > 0 && row_of(pane, 0) == "ready")
+    });
+    command(&mut fake, &mut app, window, "paneler.overlay");
+    frames_until_drawn(&mut fake, &mut app, window);
+    let frame = panel_frame(&app, window, "overlay").expect("the overlay");
+    let (_, room) = app.windows[&window].floating_rooms[0];
+    assert_eq!((frame.x, frame.y), (room.grid.x as f32, room.grid.y as f32));
+    // The frame's drawings, but its groups' marks.
+    let drawn = |app: &App| {
+        let shown = app.windows[&window].shown.as_ref().expect("a frame");
+        let marks = |item: &&Item| matches!(item, Item::PushGroup { .. } | Item::PopGroup);
+        (
+            shown.items.iter().filter(|item| !marks(item)).count(),
+            shown.items.iter().filter(marks).count(),
+        )
+    };
+    let (at_rest, _) = drawn(&app);
+    // While its pane animates, the frame draws the pane in its group and
+    // nothing of the overlay, which would show whole over it.
+    let started = Instant::now();
+    app.motion_clock.set(started);
+    app.animates = true;
+    let pace = lokyr_ui_core::motion::COMES;
+    let ways = (Transform::away(room.outer), Transform::rest(room.outer));
+    app.animate_pane(&mut fake, window, pane, ways, pace);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let (moving, marks) = drawn(&app);
+    assert_eq!(marks, 2);
+    assert!(moving < at_rest, "{moving} of {at_rest}");
+    // In its place, the overlay again.
+    app.motion_clock.set(started + pace.lasts);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(drawn(&app), (at_rest, 0));
 }
 
 #[test]
@@ -1465,6 +1525,101 @@ fn a_panel_over_the_cursor_s_cell_hides_the_cursor_s_layer() {
     frames(&mut fake, &mut app, window);
     assert!(panel_frame(&app, window, "command-palette").is_none());
     assert!(cursor(&fake).is_some());
+}
+
+#[test]
+fn a_return_held_as_it_runs_the_palette_s_choice_types_nothing_into_the_pane_that_opens() {
+    let none = Modifiers::NONE;
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let program = shell("echo ready; cat");
+    let mut app = App::new(Some(drawing), unpadded(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    let first = app.focused(window).unwrap();
+    // The palette, of the command that floats a new pane, its choice.
+    let shifted = Modifiers { shift: true, ..CMD };
+    fake.send(
+        &mut app,
+        window,
+        key_event(KeyCode::KeyP, "P", shifted, true),
+    );
+    frames(&mut fake, &mut app, window);
+    let named = Ime::Commit("New Floating Pane".to_owned());
+    fake.send(&mut app, window, WindowEvent::Ime(named));
+    frames(&mut fake, &mut app, window);
+    let titles = palette_titles(&app, window);
+    assert_eq!(
+        titles.first().map(String::as_str),
+        Some("New Floating Pane")
+    );
+    // Return runs it: its press is the palette's. The pane that opens
+    // takes the keyboard, and the key, held still, repeats: its repeats
+    // type nothing there.
+    let enter = key_event(KeyCode::Enter, "\r", none, true);
+    fake.send(&mut app, window, enter.clone());
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window).is_some_and(|pane| pane != first)
+            && panel_frame(app, window, "command-palette").is_none()
+    });
+    let floating = app.focused(window).unwrap();
+    for _ in 0..3 {
+        fake.send(&mut app, window, repeated(enter.clone()));
+    }
+    // Nor do they count as the user's typing there, which what waits for
+    // the keyboard, and an agent that waits for an answer, look at.
+    let shown = app.windows[&window].window;
+    assert!(!app.workspace.keyboard_held(shown, Instant::now()));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating) == ["ready"]
+    });
+    // Released, a key typed there is typed on the line after its
+    // program's own, of no line that the held key left before it.
+    fake.send(
+        &mut app,
+        window,
+        key_event(KeyCode::Enter, "\r", none, false),
+    );
+    fake.send(&mut app, window, key_event(KeyCode::KeyX, "x", none, true));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, floating).iter().any(|row| row == "x")
+    });
+    assert_eq!(pane_row(&app, floating, 0), "ready");
+    assert_eq!(pane_row(&app, floating, 1), "x");
+}
+
+#[test]
+fn a_held_key_of_a_command_repeats_its_command() {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let program = shell("echo ready; read line");
+    let mut app = App::new(Some(drawing), unpadded(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    let tabs = |app: &App| {
+        app.workspace
+            .window(app.windows[&window].window)
+            .unwrap()
+            .tabs()
+            .len()
+    };
+    // Command-T, the keymap's: a tab at its press, and one more at each
+    // of its repeats, whichever pane has the keyboard by then.
+    let new_tab = key_event(KeyCode::KeyT, "t", CMD, true);
+    fake.send(&mut app, window, new_tab.clone());
+    run_until(&mut fake, &mut app, |_, app| tabs(app) == 2);
+    for more in [3, 4] {
+        fake.send(&mut app, window, repeated(new_tab.clone()));
+        run_until(&mut fake, &mut app, |_, app| tabs(app) == more);
+    }
 }
 
 #[test]

@@ -3,7 +3,7 @@
 The releases' A/B and the comparison of the terminals, as sessions of [ttybench](https://github.com/sephiroth74/ttybench), the toolkit that measures terminal emulators on macOS: each session a file of the terminals and the tools that it runs, in balanced orders, whose report, charts and page ttybench writes into its folder at its end.
 
 - [`terminals.toml`](terminals.toml): the terminals, `lokyr-a` and `lokyr-b` the two copies of an A/B, `lokyr` the installed app, and the terminals that the comparison measures beside it.
-- [`configs/base`](configs/base): each terminal's config, alike: Menlo at 13 points, 120 × 40 cells, no ligatures, a cursor that doesn't blink, an opaque window. Lokyr's is the releases' config of the least work, smooth scrolling off. [`configs/smooth-scroll`](configs/smooth-scroll) turns Lokyr's smooth scrolling on, the feature `smooth-scroll`, and [`configs/blur`](configs/blur) makes its window translucent of a blur, the feature `blur`, which the sessions measure of Lokyr alone and tell skipped of the others.
+- [`configs/base`](configs/base): each terminal's config, alike: Menlo at 13 points, 120 × 40 cells, no ligatures, a cursor that doesn't blink, an opaque window. Lokyr's is the releases' config of the least work, smooth scrolling off. It names no key that the release before does not know, as a copy refuses a config of an unknown key: so the animations of 1.8, `[window] animations`, stay at their default in 1.8.0's A/B, alike for both copies, whose steps open no pane while they measure but the latency's split beside, before its keys; the base turns them off from the A/B after 1.8.0, their cost a scenario of its own. [`configs/smooth-scroll`](configs/smooth-scroll) turns Lokyr's smooth scrolling on, the feature `smooth-scroll`, and [`configs/blur`](configs/blur) makes its window translucent of a blur, the feature `blur`, which the sessions measure of Lokyr alone and tell skipped of the others.
 - [`ab/`](ab): a release's quick check, [`ab/check.toml`](ab/check.toml), and its A/B in six steps of a few minutes each, and the first frame's step of Instruments' traces, `1-first-frame`, each of its own balanced orders, AB BA BA AB, so that the Mac is free between them, and [`ab/dry.toml`](ab/dry.toml), every step's tools of the least rounds, to check everything end to end first; [`release.py`](release.py), a release's tier of them in one command.
 - [`candidate/`](candidate): a release candidate's startup at rest, of its notarized DMG against the last release's.
 - [`compare/`](compare): the terminals compared, in fourteen steps of a tool each, and its two dry runs.
@@ -84,6 +84,9 @@ A feature that the release before lacks has no A/B of the two copies: its scenar
 - [`scenarios/floating.toml`](scenarios/floating.toml): a window at rest, its memory and its frames, of B alone and of B of a popup of `cat` at rest over its pane.
 - [`scenarios/triggers.toml`](scenarios/triggers.toml): `cat` of 1 GiB of plain text on the screen of B of no trigger, of one and of ten, none of which matches the text.
 - [`scenarios/four-panes.toml`](scenarios/four-panes.toml): a tab of four panes of B, as cards against plain, the measured pane on the left under the window's middle and three beside it: a window at rest, its memory, a wheel's scroll by lines and a frame's time on the CPU, and the GPU's time of the same scroll.
+- [`scenarios/animations.toml`](scenarios/animations.toml): B of the panes' animations off against on, while the scenario's plugin opens and closes a popup, then a split, in turn, a step every 300 ms, the same opens and closes for both: the frames on the GPU and on the display, the CPU and the GPU's time. What the config of the animations tells more is their cost; a frame's time on the CPU is the CPU that it takes more over the frames that it draws more.
+- [`scenarios/animations-rest.toml`](scenarios/animations-rest.toml): the window at rest after the plugin opened and closed a popup and a split twenty times each, of the animations off against on.
+- [`scenarios/animations-keys.toml`](scenarios/animations-keys.toml): a key's latency while the plugin splits the pane beside the one that takes the keys and closes the new pane, of the animations off against on; the measured pane keeps its room and the keyboard, as the measure watches its typed line, which a popup would cover.
 
 ```sh
 just bench-session scenarios/broadcast
@@ -91,6 +94,9 @@ just bench-session scenarios/hidden-session
 just bench-session scenarios/floating
 just bench-session scenarios/triggers
 just bench-session scenarios/four-panes
+just bench-session scenarios/animations
+just bench-session scenarios/animations-rest
+just bench-session scenarios/animations-keys
 ```
 
 ## The terminals compared

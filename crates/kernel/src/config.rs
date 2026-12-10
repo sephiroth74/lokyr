@@ -42,6 +42,7 @@
 //!
 //! [keyboard]
 //! option-as-meta = "none"   # none | left | right | both
+//! press-and-hold = true     # a held letter's accents, or its repeats
 //!
 //! [clipboard]
 //! read = "never"            # never | ask: a program's read of the clipboard
@@ -380,6 +381,13 @@ pub struct TerminalConfig {
     /// Whether the user's shell, zsh, bash or fish, loads the shells'
     /// integration, which tells the prompts' marks and the folder.
     pub shell_integration: bool,
+    /// Whether the shells' integration picks the `TERM` of an interactive
+    /// ssh session of `xterm-lokyr`: the terminal's own toward a host that
+    /// holds its terminfo entry, `xterm-256color` toward any other.
+    pub ssh_integration: bool,
+    /// The hosts whose sessions of `xterm-lokyr` always go of
+    /// `xterm-256color`, whatever they hold, by patterns of `*` and `?`.
+    pub ssh_hosts_ignored: Vec<String>,
     /// The memory that a pane's inline images take at most, none showing
     /// of 0.
     pub image_memory: ImageMemory,
@@ -437,6 +445,8 @@ impl Default for TerminalConfig {
             ambiguous_width: AmbiguousWidth::default(),
             normalization: TextNormalization::default(),
             shell_integration: true,
+            ssh_integration: true,
+            ssh_hosts_ignored: Vec::new(),
             image_memory: ImageMemory::default(),
         }
     }
@@ -652,12 +662,25 @@ impl<const DEFAULT: u32> TryFrom<f64> for Memory<DEFAULT> {
 const MIB: usize = 1024 * 1024;
 
 /// The `[keyboard]` section: how keys reach programs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct KeyboardConfig {
     /// Which Option keys act as Meta, sending an escape before the key,
     /// rather than typing the characters that the layout gives them.
     pub option_as_meta: OptionAsMeta,
+    /// Whether a held letter offers its accents, as the system's press
+    /// and hold does, rather than repeating; `false` makes every held key
+    /// repeat.
+    pub press_and_hold: bool,
+}
+
+impl Default for KeyboardConfig {
+    fn default() -> Self {
+        Self {
+            option_as_meta: OptionAsMeta::default(),
+            press_and_hold: true,
+        }
+    }
 }
 
 /// The `[clipboard]` section: what programs do with the clipboard, whose
@@ -741,6 +764,28 @@ pub const EDITORS: [(&str, &str); 7] = [
     ),
 ];
 
+/// The editors of a name that open a file of another machine over ssh, of
+/// an address of their own, as each documents it or is known to take it:
+/// the host's `{destination}`, `[user@]host` as ssh's command line named
+/// it, which the editor's own ssh connects to as the user's config tells,
+/// and the file's `{path}`, `{line}` and `{column}`. The line is always
+/// there, as the first four open a folder of an address of none.
+pub const REMOTE_EDITORS: [(&str, &str); 4] = [
+    (
+        "vscode",
+        "vscode://vscode-remote/ssh-remote+{destination}{path}:{line}:{column}",
+    ),
+    (
+        "vscode-insiders",
+        "vscode-insiders://vscode-remote/ssh-remote+{destination}{path}:{line}:{column}",
+    ),
+    (
+        "cursor",
+        "cursor://vscode-remote/ssh-remote+{destination}{path}:{line}:{column}",
+    ),
+    ("zed", "zed://ssh/{destination}{path}:{line}:{column}"),
+];
+
 impl Editor {
     /// The address that opens the file at the absolute `path` at its
     /// `line` and `column`, from 1, the first column of none; none of the
@@ -752,21 +797,75 @@ impl Editor {
             Self::Named(at) => EDITORS.get(*at)?.1,
             Self::Template(template) => template.as_str(),
         };
-        let mut escaped = String::new();
-        for byte in path.bytes() {
-            if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-                escaped.push(char::from(byte));
-            } else {
-                escaped.push_str(&format!("%{byte:02X}"));
-            }
-        }
-        Some(
-            template
-                .replace("{path}", &escaped)
-                .replace("{line}", &line.to_string())
-                .replace("{column}", &column.unwrap_or(1).to_string()),
-        )
+        Some(filled(template, path, line, column))
     }
+
+    /// Whether the editor opens a file of another machine, as one of
+    /// [`REMOTE_EDITORS`] does.
+    pub fn opens_remote(&self) -> bool {
+        self.remote_template().is_some()
+    }
+
+    /// The address that opens the file at the absolute `path` of `host`,
+    /// logged in as `user`, at its `line` and `column`, as
+    /// [`url`](Self::url) escapes it, in an editor of [`REMOTE_EDITORS`];
+    /// none of another editor, of a relative path, or of a host or a user
+    /// that [`plain_name`](lokyr_plugin_sdk::host::plain_name) refuses, as
+    /// an IPv6 address, or one that would read as an option of the
+    /// editor's ssh.
+    pub fn remote_url(
+        &self,
+        (user, host): (Option<&str>, &str),
+        path: &str,
+        line: u32,
+        column: Option<u32>,
+    ) -> Option<String> {
+        let template = self.remote_template()?;
+        let plain = lokyr_plugin_sdk::host::plain_name;
+        if !path.starts_with('/') || !plain(host) || !user.is_none_or(plain) {
+            return None;
+        }
+        let destination = match user {
+            Some(user) => format!("{user}@{host}"),
+            None => host.to_owned(),
+        };
+        Some(filled(
+            &template.replace("{destination}", &destination),
+            path,
+            line,
+            column,
+        ))
+    }
+
+    /// The remote address's template of the editor, of
+    /// [`REMOTE_EDITORS`]; none of another one.
+    fn remote_template(&self) -> Option<&'static str> {
+        let Self::Named(at) = self else {
+            return None;
+        };
+        let (name, _) = EDITORS.get(*at)?;
+        REMOTE_EDITORS
+            .iter()
+            .find(|(remote, _)| remote == name)
+            .map(|(_, template)| *template)
+    }
+}
+
+/// `template` of the file's `path`, escaped as a URL's path takes it, its
+/// `line` and its `column`, the first of none.
+fn filled(template: &str, path: &str, line: u32, column: Option<u32>) -> String {
+    let mut escaped = String::new();
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
+            escaped.push(char::from(byte));
+        } else {
+            escaped.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    template
+        .replace("{path}", &escaped)
+        .replace("{line}", &line.to_string())
+        .replace("{column}", &column.unwrap_or(1).to_string())
 }
 
 impl From<Editor> for String {
@@ -1331,6 +1430,10 @@ pub struct WindowConfig {
     /// Whether a trackpad, a mouse's wheel and the scroll bar scroll the
     /// panes by pixels, rather than by whole rows.
     pub smooth_scroll: bool,
+    /// Whether the panes animate as they come and go, and the chrome's
+    /// views slide and fade: `false`, as the system's reduced motion, ends
+    /// every animation at once.
+    pub animations: bool,
     /// The opacity of the default background.
     pub background_opacity: Opacity,
     /// The blur of what shows through the default background.
@@ -1359,6 +1462,7 @@ impl Default for WindowConfig {
             gutter: true,
             scrollbar: Scrollbar::default(),
             smooth_scroll: false,
+            animations: true,
             background_opacity: Opacity::default(),
             background_blur: Blur::default(),
             title_size: true,
@@ -2951,6 +3055,35 @@ mod tests {
         Config::parse(text, Path::new("config.toml"))
     }
 
+    #[test]
+    fn the_window_animates_unless_its_key_turns_the_animations_off() {
+        // On by default, and of a file that tells nothing of them.
+        assert!(Config::default().window.animations);
+        assert!(parse("[window]\ncolumns = 80\n").unwrap().window.animations);
+        // Off as the key says, the section's other keys as they were.
+        let off = parse("[window]\nanimations = false\n").unwrap();
+        assert!(!off.window.animations);
+        assert_eq!(
+            WindowConfig {
+                animations: true,
+                ..off.window
+            },
+            WindowConfig::default()
+        );
+        assert!(
+            parse("[window]\nanimations = true\n")
+                .unwrap()
+                .window
+                .animations
+        );
+        // A boolean alone, told at the value's place.
+        let error = parse("[window]\nanimations = \"off\"\n").unwrap_err();
+        assert!(error.to_string().contains("2:14"), "{error}");
+        assert!(error.to_string().contains("expected a boolean"), "{error}");
+        // A config of no plugins keeps them on, as the defaults.
+        assert!(Config::without_plugins().window.animations);
+    }
+
     /// The error of `text`, with its line and column, and its message.
     fn error(text: &str) -> (Option<(usize, usize)>, String) {
         let error = parse(text).expect_err("an invalid config");
@@ -3112,6 +3245,94 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_file_s_line_opens_in_an_editor_that_opens_one_over_ssh() {
+        let editor = |text: &str| {
+            parse(&format!("[links]\neditor = \"{text}\"\n"))
+                .unwrap()
+                .links
+                .editor
+        };
+        let at = |editor: &Editor, destination: (Option<&str>, &str)| {
+            editor.remote_url(destination, "/srv/My App/ß.rs", 42, Some(7))
+        };
+        // Each editor of its address, the host's destination of its user, the
+        // path escaped as a local file's.
+        let opened = [
+            (
+                "vscode",
+                "vscode://vscode-remote/ssh-remote+me@build/srv/My%20App/%C3%9F.rs:42:7",
+            ),
+            (
+                "vscode-insiders",
+                "vscode-insiders://vscode-remote/ssh-remote+me@build/srv/My%20App/%C3%9F.rs:42:7",
+            ),
+            (
+                "cursor",
+                "cursor://vscode-remote/ssh-remote+me@build/srv/My%20App/%C3%9F.rs:42:7",
+            ),
+            ("zed", "zed://ssh/me@build/srv/My%20App/%C3%9F.rs:42:7"),
+        ];
+        for (name, url) in opened {
+            let editor = editor(name);
+            assert!(editor.opens_remote(), "{name}");
+            assert_eq!(at(&editor, (Some("me"), "build")).as_deref(), Some(url));
+        }
+        assert_eq!(opened.len(), REMOTE_EDITORS.len());
+        // Of no user, the host alone, as the editor's ssh takes the config's;
+        // of no column, the first.
+        let vscode = editor("vscode");
+        assert_eq!(
+            vscode
+                .remote_url((None, "build-01.example.org"), "/a.rs", 3, None)
+                .as_deref(),
+            Some("vscode://vscode-remote/ssh-remote+build-01.example.org/a.rs:3:1")
+        );
+        assert_eq!(
+            vscode.remote_url((Some("deploy_bot"), "10.0.0.7"), "/a.rs", 3, None),
+            Some("vscode://vscode-remote/ssh-remote+deploy_bot@10.0.0.7/a.rs:3:1".to_owned())
+        );
+        // The editors that open none, of their own address or of none.
+        for other in [
+            "system",
+            "windsurf",
+            "sublime",
+            "textmate",
+            "jetbrains://idea/navigate?path={path}&line={line}",
+        ] {
+            let editor = editor(other);
+            assert!(!editor.opens_remote(), "{other}");
+            assert_eq!(at(&editor, (Some("me"), "build")), None, "{other}");
+        }
+        // A relative path, and the names that are not plain: an option, an
+        // IPv6 address, a space, a slash, a `+`, an `@` of more, a name
+        // longer than an address takes, and none.
+        assert_eq!(
+            vscode.remote_url((None, "build"), "src/a.rs", 3, None),
+            None
+        );
+        let long = "a".repeat(256);
+        for (user, host) in [
+            (None, "-oProxyCommand=x"),
+            (Some("-l"), "build"),
+            (None, "fe80::1"),
+            (None, "build host"),
+            (None, "build/x"),
+            (None, "a+b"),
+            (Some("me@x"), "build"),
+            (None, ".build"),
+            (Some("_me"), "build"),
+            (None, long.as_str()),
+            (Some(long.as_str()), "build"),
+            (None, ""),
+            (Some(""), "build"),
+            (None, "bü"),
+        ] {
+            assert_eq!(at(&vscode, (user, host)), None, "{user:?} {host}");
+        }
+        assert!(at(&vscode, (None, &"a".repeat(255))).is_some());
+    }
+
+    #[test]
     fn the_inline_images_memory_is_from_none_to_a_gib() {
         let memory = |text: &str| {
             parse(&format!("[terminal]\n{text}\n")).map(|config| config.terminal.image_memory)
@@ -3188,6 +3409,7 @@ mod tests {
 
             [keyboard]
             option-as-meta = "left"
+            press-and-hold = false
 
             [clipboard]
             read = "ask"
@@ -3346,6 +3568,15 @@ long-command = 0
             assert!(message.contains(wanted), "{text}: {message}");
         }
         assert_eq!(config.keyboard.option_as_meta.sides(), (true, false));
+        assert!(!config.keyboard.press_and_hold);
+        assert!(Config::default().keyboard.press_and_hold);
+        // A section of the other key alone keeps press and hold.
+        assert!(
+            parse("[keyboard]\noption-as-meta = \"both\"\n")
+                .unwrap()
+                .keyboard
+                .press_and_hold
+        );
         assert_eq!(
             config.cursor,
             CursorConfig {
@@ -3977,6 +4208,8 @@ long-command = 0
                 "ambiguous-width",
                 "normalization",
                 "shell-integration",
+                "ssh-integration",
+                "ssh-hosts-ignored",
                 "image-memory"
             ]
         );
@@ -3989,7 +4222,10 @@ long-command = 0
             ["sound", "flash", "bounce", "mark-title"]
         );
         assert_eq!(keys::<NotificationsConfig>(), ["long-command"]);
-        assert_eq!(keys::<KeyboardConfig>(), ["option-as-meta"]);
+        assert_eq!(
+            keys::<KeyboardConfig>(),
+            ["option-as-meta", "press-and-hold"]
+        );
         assert_eq!(
             keys::<AppConfig>(),
             [
@@ -4017,6 +4253,7 @@ long-command = 0
                 "gutter",
                 "scrollbar",
                 "smooth-scroll",
+                "animations",
                 "background-opacity",
                 "background-blur",
                 "title-size",

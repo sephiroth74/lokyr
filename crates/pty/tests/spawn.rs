@@ -337,6 +337,30 @@ fn a_login_command_s_program_is_its_command_s_and_not_login_s() {
 }
 
 #[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn a_login_program_is_its_own_and_not_login_s_nor_its_shell_s() {
+    // A program of the login shell, by its arguments, in `login`'s own
+    // group: the program's, whatever its arguments say.
+    let program = Program::LoginProgram {
+        program: "/bin/sleep".into(),
+        args: vec!["30".into()],
+    };
+    let pty = spawn(&Options::new(program, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let start = std::time::Instant::now();
+    while pty.foreground_program().as_deref() != Some("sleep") {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            pty.foreground_program()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(pty.foreground_program().as_deref(), Some("sleep"));
+}
+
+#[test]
 fn a_resize_reaches_the_program() {
     let script = r#"trap 'echo "winch $(stty size)"' WINCH; echo "ready $(stty size)"; while :; do sleep 0.05; done"#;
     let pty = spawn(&Options::new(sh(script), "xterm-256color")).unwrap();
@@ -596,6 +620,97 @@ fn each_process_of_the_foreground_has_its_own_names() {
 }
 
 #[test]
+fn the_program_in_the_foreground_has_its_executable_s_path() {
+    // The program itself, the group's first process: its file, as the
+    // system names it, its links resolved.
+    let cat = Program::command("/bin/cat", [] as [&str; 0]);
+    let pty = spawn(&Options::new(cat, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let wanted = std::fs::canonicalize("/bin/cat").unwrap();
+    let start = std::time::Instant::now();
+    // Once the child ran its program, which the fork was not yet.
+    while pty.foreground_program().as_deref() != Some("cat") {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let executable = pty.foreground_executable().unwrap();
+    assert_eq!(std::fs::canonicalize(executable).unwrap(), wanted);
+}
+
+/// A program whose file was removed as it ran has no path to run again:
+/// the system tells its old path with a mark, which is no file's.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_program_in_the_foreground_has_no_path_once_its_file_is_gone() {
+    let folder = std::fs::canonicalize(temp_dir("removed-program")).unwrap();
+    let copy = folder.join("cat");
+    std::fs::copy("/bin/cat", &copy).unwrap();
+    // A file just written is busy while another test's fork holds it open:
+    // the test goes on once the system runs it.
+    let start = std::time::Instant::now();
+    let pty = loop {
+        let cat = Program::command(copy.to_str().unwrap(), [] as [&str; 0]);
+        match spawn(&Options::new(cat, "xterm-256color")) {
+            Ok(pty) => break pty,
+            Err(error) => {
+                assert!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "the copy never ran: {error:?}"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    };
+    let _idle = pty.reader().unwrap();
+    // Once the child ran its program, which the fork was not yet.
+    while pty.foreground_executable().as_deref() != Some(copy.as_path()) {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::fs::remove_file(&copy).unwrap();
+    assert_eq!(pty.foreground_program().as_deref(), Some("cat"));
+    assert_eq!(pty.foreground_executable(), None);
+    // Nor of a file of another content at that path.
+    std::fs::write(&copy, "another").unwrap();
+    assert_eq!(pty.foreground_executable(), None);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_program_in_the_foreground_has_its_arguments_whole() {
+    // A shell that waits for the program that it forked, the group's first
+    // process: its arguments, more than a program's names take, an empty
+    // one among them.
+    let arguments_of = |count: usize| {
+        let mut arguments = vec!["-c".to_owned(), "cat; true".to_owned()];
+        arguments.extend((0..count).map(|at| match at {
+            3 => String::new(),
+            _ => format!("argument {at}"),
+        }));
+        arguments
+    };
+    let started = |count: usize| {
+        let sh = Program::command("/bin/sh", arguments_of(count));
+        let pty = spawn(&Options::new(sh, "xterm-256color")).unwrap();
+        let idle = pty.reader().unwrap();
+        // Once the shell runs its command, another process beside it.
+        let start = std::time::Instant::now();
+        while pty.foreground_process_names().len() < 2 {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        (pty, idle)
+    };
+    let (pty, _idle) = started(20);
+    let arguments = pty.foreground_arguments();
+    assert!(arguments[0].ends_with("sh"), "{arguments:?}");
+    assert_eq!(arguments[1..], arguments_of(20), "{arguments:?}");
+    // A program of more than the most reads as none, rather than cut.
+    let (pty, _idle) = started(300);
+    assert!(pty.foreground_arguments().is_empty());
+}
+
+#[test]
 fn the_program_in_the_foreground_has_its_directory() {
     // The shell, and then, after a line, a job of its own group, in
     // another directory.
@@ -629,6 +744,58 @@ fn the_program_in_the_foreground_has_its_directory() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn the_terminal_s_own_shell_is_in_its_foreground_as_it_reads_alone() {
+    // bash, which reads; a job of its own group that a shell runs, as a
+    // script that runs `ssh`; bash again; then another program in bash's
+    // place, as `exec` makes it.
+    let script = concat!(
+        "set -m; stty -echo; echo ready; read line; ",
+        "/bin/sh -c 'echo job; read line'; echo back; read line; ",
+        "exec perl -e 'print qq(perl\\n); <STDIN>'",
+    );
+    let bash = Program::command("/bin/bash", ["-c", script]);
+    let pty = spawn(&Options::new(bash, "xterm-256color")).unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    let mut foreground = pty.foreground().unwrap();
+    let mut writer = pty.writer().unwrap();
+    output.until("ready");
+    assert!(foreground.is_own_shell());
+    writer.write_all(b"\n").unwrap();
+    output.until("job");
+    assert!(!foreground.is_own_shell());
+    writer.write_all(b"\n").unwrap();
+    output.until("back");
+    assert!(foreground.is_own_shell());
+    writer.write_all(b"\n").unwrap();
+    output.until("perl");
+    assert!(!foreground.is_own_shell());
+}
+
+#[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn the_shell_that_login_starts_is_the_terminal_s_own_as_it_reads_alone() {
+    // `login`'s shell, which runs a shell of job control in its place, at
+    // its prompt, then a job of its own group.
+    let command = Program::LoginCommand {
+        command: "exec /bin/bash --norc --noprofile -i".into(),
+    };
+    let pty = spawn(&Options::new(command, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let mut foreground = pty.foreground().unwrap();
+    let start = std::time::Instant::now();
+    while !foreground.is_own_shell() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no shell");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    pty.writer().unwrap().write_all(b"sleep 30\n").unwrap();
+    while foreground.is_own_shell() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no job");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(pty.foreground_program().as_deref(), Some("sleep"));
 }
 
 #[test]
@@ -966,4 +1133,31 @@ fn a_password_s_prompt_hides_the_input_and_raw_mode_does_not() {
     step("hidden", true);
     step("back", false);
     step("raw", false);
+}
+
+#[test]
+fn a_new_program_is_its_own_at_once_and_not_the_spawning_thread_s() {
+    // A process takes its program's name some instants after the spawn
+    // ends on some systems, and the spawning thread's until then; a look
+    // at once, as the app's at a pane's first output, reads the program's.
+    // Many spawns at once, from threads of names of no program, widen that
+    // window as the system's load does. `sleep` rather than `sh`, which
+    // runs another shell on some systems.
+    let threads: Vec<_> = (0..8)
+        .map(|thread| {
+            std::thread::Builder::new()
+                .name(format!("spawner-{thread}"))
+                .spawn(|| {
+                    for _ in 0..40 {
+                        let sleep = Program::command("/bin/sleep", ["30"]);
+                        let pty = spawn(&Options::new(sleep, "xterm-256color")).unwrap();
+                        assert_eq!(pty.foreground_program().as_deref(), Some("sleep"));
+                    }
+                })
+                .unwrap()
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
 }

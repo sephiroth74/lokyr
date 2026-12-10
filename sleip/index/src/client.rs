@@ -60,8 +60,14 @@ impl Client {
     /// A client of rustls of ring, of the system's trust store.
     pub fn new() -> Self {
         // The process's provider of rustls, ring, once; a second time
-        // finds it there.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // finds it there. rustls deprecates ring's provider as it has no
+        // post-quantum key exchange, which keeps what a connection carries
+        // secret from a recording decrypted later: these connections carry
+        // the registry's public files alone, each checked against the
+        // signed index, and no credential.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::Rustls)
             .root_certs(ureq::tls::RootCerts::PlatformVerifier)

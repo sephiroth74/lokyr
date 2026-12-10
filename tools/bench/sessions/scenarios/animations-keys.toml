@@ -1,0 +1,27 @@
+# The animations' scenario of the keys, about 8 minutes: a key's latency of
+# B of the panes' animations off against on, while its plugin splits the
+# pane beside the one that takes the keys and closes the new pane, a step
+# every 300 ms, the measured pane's room its own all along; 100 keys a run,
+# eight cycles. The budgets are the releases', of a display at 60 Hz. Leave
+# the Mac alone before the session starts.
+terminals = ["lokyr-b-animations-beside-off", "lokyr-b-animations-beside-on"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-b-animations-beside-off", b = "lokyr-b-animations-beside-on" }
+pause = 2
+cycles = 8
+season = 4
+folder = "/tmp/lokyr/ttybench/sessions/scenario-animations-keys-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "100"]
+rounds = 1
+
+[[budget]]
+metric = "latency_ms"
+at-most = 33.3
+
+[[budget]]
+metric = "latency_ms"
+stat = "p99"
+at-most = 75

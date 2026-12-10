@@ -109,7 +109,7 @@ impl Selected {
 }
 
 /// A cell of a list, by the index of its row, oldest first, and its column.
-type At = (usize, u16);
+pub(super) type At = (usize, u16);
 
 /// The selection that a terminal holds.
 #[derive(Debug)]
@@ -143,6 +143,14 @@ pub struct CellPin {
 }
 
 impl CellPin {
+    /// The cell pin of `pin`, a pin of the primary screen's list.
+    pub(super) fn primary(pin: PinId) -> Self {
+        Self {
+            pin,
+            alternate: false,
+        }
+    }
+
     /// Its pin in the primary screen's list, of a cell of that screen.
     pub(super) fn primary_pin(&self) -> Option<PinId> {
         (!self.alternate).then_some(self.pin)
@@ -361,7 +369,7 @@ pub(super) fn row_at(rows: &PageList, index: usize) -> Option<ListRow<'_>> {
 
 /// Whether the row at `index` wraps into the next: it soft-wraps, and the
 /// next goes on from it, as rows that scroll regions move do not.
-fn wraps(rows: &PageList, index: usize) -> bool {
+pub(super) fn wraps(rows: &PageList, index: usize) -> bool {
     let mut both = rows.rows_from(index);
     let (Some(row), Some(next)) = (both.next(), both.next()) else {
         return false;
@@ -486,6 +494,32 @@ fn blank_from(row: ListRow<'_>, from: u16) -> bool {
             Content::Char('\0' | ' ') | Content::BgPalette(_) | Content::BgRgb(_)
         )
     })
+}
+
+/// The text of the cells of `rows` from `start` to `end`, in reading
+/// order, both included, as a selection of them reads, whatever the rows'
+/// width: rows that soft-wrap joined to the next, each line's ending spaces
+/// dropped, a line's own and the last's where the rest of its row shows
+/// nothing, clusters whole.
+pub(super) fn cells_text(rows: &PageList, (start, end): (At, At)) -> String {
+    let cols = rows.cols();
+    let mut text = String::new();
+    for (index, row) in (start.0..=end.0).zip(rows.rows_from(start.0)) {
+        let first = if index == start.0 { start.1 } else { 0 };
+        let to = if index == end.0 { end.1 + 1 } else { cols };
+        push_cells(&mut text, row, first.min(cols)..to.min(cols));
+        let last = index == end.0;
+        if !last && to >= cols && wraps(rows, index) {
+            continue;
+        }
+        if !last || (!wraps(rows, index) && blank_from(row, to)) {
+            trim_line(&mut text);
+        }
+        if !last {
+            text.push('\n');
+        }
+    }
+    text
 }
 
 /// Appends the text of the cells of `row` in `columns` to `text`: a cell
@@ -1077,7 +1111,10 @@ impl Terminal {
     ///
     /// With `copied`, the rows that a snapshot copied of the view that the
     /// map maps, only those are looked at.
-    fn settle_selection(&mut self, copied: Option<(&ViewMap, &[bool])>) -> Option<(At, At)> {
+    pub(super) fn settle_selection(
+        &mut self,
+        copied: Option<(&ViewMap, &[bool])>,
+    ) -> Option<(At, At)> {
         let alternate = self.alternate_active;
         let rows = if alternate {
             &self.alternate.rows
@@ -1175,26 +1212,16 @@ impl Terminal {
         let bounds = self.settle_selection(None)?;
         let selection = self.selection.as_ref()?;
         let rows = &self.screen().rows;
+        if selection.shape == SelectionShape::Cells {
+            return Some(cells_text(rows, bounds));
+        }
         let cols = rows.cols();
         let (start, end) = bounds;
         let mut text = String::new();
         for (index, row) in (start.0..=end.0).zip(rows.rows_from(start.0)) {
-            let columns = selection.columns(index, bounds, cols);
-            let to = columns.end;
-            push_cells(&mut text, row, columns);
-            let last = index == end.0;
-            if selection.shape == SelectionShape::Cells && !last && to == cols && wraps(rows, index)
-            {
-                continue;
-            }
-            let line_ends = match selection.shape {
-                SelectionShape::Rectangle => true,
-                SelectionShape::Cells => !last || (!wraps(rows, index) && blank_from(row, to)),
-            };
-            if line_ends {
-                trim_line(&mut text);
-            }
-            if !last {
+            push_cells(&mut text, row, selection.columns(index, bounds, cols));
+            trim_line(&mut text);
+            if index != end.0 {
                 text.push('\n');
             }
         }

@@ -15,11 +15,17 @@ command-window-broadcast-to-tab = Trasmetti l'input ai pannelli del tab
 command-window-broadcast-to-window = Trasmetti l'input ai pannelli della finestra
 command-pane-leave-broadcast = Esci dalla trasmissione
 command-pane-join-broadcast = Unisciti alla trasmissione
+command-pane-toggle-read-only = Sola lettura
+command-pane-annotate = Annota…
+command-pane-edit-annotation = Modifica annotazione…
+command-pane-remove-annotation = Rimuovi annotazione
 command-pane-new-floating = Nuovo pannello flottante
 command-pane-toggle-floating = Mostra o nascondi i pannelli flottanti
 command-pane-float = Rendi flottante il pannello
 command-pane-move-into-splits = Sposta il pannello nelle divisioni
 command-pane-popup = Apri popup
+command-pane-install-host-integration = Installa l'integrazione di Lokyr sull'host…
+command-pane-remove-host-integration = Rimuovi l'integrazione di Lokyr dall'host…
 command-window-goto = Vai alla finestra
 command-window-next-agent = Vai al prossimo agente
 command-window-next = Passa alla finestra successiva
@@ -98,6 +104,7 @@ consent-capability-pane-view = scorrere e selezionare nei pannelli, cancellarli,
 consent-capability-decorate = disegnare sopra il testo dei pannelli
 consent-capability-pointer-read = vedere dove si trova il puntatore sui pannelli
 consent-capability-keep-awake = tenere svegli il Mac e lo schermo, il che impedisce il blocco dello schermo e consuma la batteria
+consent-capability-tailnet-read = vedere gli host della tua rete Tailscale, i loro nomi, indirizzi e sistemi, e quali sono online
 consent-capability-appearance-write = mostrare in anteprima temi e famiglie di font, e indicare quelli scelti nel file di configurazione
 consent-capability-packages = installare, aggiornare e rimuovere plugin, che eseguono codice proprio
 consent-capability-automation = rispondere alle richieste di script e comandi rapidi di altre app, che eseguono comandi e leggono il testo dei pannelli
@@ -174,6 +181,15 @@ set-title-message = Il titolo della finestra
 set-title-detail = Lascialo vuoto per quello della finestra: il titolo del programma, o la sua cartella, poi il programma in esecuzione.
 set-title-set = Imposta
 set-title-cancel = Annulla
+
+# The question of an annotation's note, which a field holds, and its
+# buttons, the default one first: Annotate of a new one, Save of one that
+# is there.
+annotate-message = Annota «{ $text }»
+annotate-detail = La nota appare quando il puntatore resta sul testo. Lasciala vuota per togliere l'annotazione.
+annotate-add = Annota
+annotate-save = Salva
+annotate-cancel = Annulla
 rename-session-message = Il nome della sessione
 rename-session-detail = Compare nella barra del titolo delle finestre della sessione, accanto al loro numero. Lascialo vuoto per non darne.
 rename-session-rename = Rinomina
@@ -236,13 +252,14 @@ notice-plugin-failed = { $plugin }
 notice-plugin-fault = { $plugin } si è fermato
 notice-repeated = { $title } · { $times } volte
 notice-copy = Copia i dettagli
-notice-plugin-titled = { $title } — { $plugin }
+notice-plugin-titled = { $plugin } — { $title }
 notice-close = Chiudi
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that
 # takes its window's broadcast of the typed input.
 access-pane = Terminale
 access-pane-broadcast = Terminale, input trasmesso
+access-pane-read-only = Terminale, sola lettura
 
 theme-install-message = Installare il tema «{ $name }»?
 theme-install-detail = Lokyr lo copia nella sua cartella dei temi, { $folder }, dove la sezione [theme] della configurazione può nominarlo.
@@ -358,3 +375,88 @@ tools-temporary-message = Prima sposta Lokyr nella cartella Applicazioni
 tools-temporary-detail = Lokyr è aperto dalla sua immagine disco, o da una copia che macOS tiene da parte finché non viene spostato: i collegamenti non porterebbero più a nulla quando sparisce. Sposta Lokyr nella cartella Applicazioni, aprilo da lì, poi installa gli strumenti da riga di comando.
 tools-failed-message = Non è stato possibile installare gli strumenti da riga di comando
 tools-failed-detail = { $value }
+
+ssh-install-ask = Installare l'integrazione di Lokyr sull'host di questa sessione ssh?
+ssh-install-ask-detail = Mette sull'host la voce terminfo di Lokyr, così i programmi lì sanno cosa fa il terminale, e l'integrazione con la shell di zsh, bash e fish, così i tuoi comandi lì hanno i loro segni: una riga nei file di avvio di zsh e bash la carica, e fish legge un file suo. Lokyr esegue questo comando: una volta per il nome dell'host, poi per collegarsi e installare, senza terminale e senza inoltrare nulla. ssh può chiedere quello che chiede a un login.
+ssh-install-ask-folder = in { $folder }
+ssh-install-ask-keys = Non viene eseguito nulla finché non premi Invio. Esc annulla.
+ssh-install-too-long = Il comando è lungo { $length } caratteri, troppo per mostrarlo intero qui: non è stato eseguito nulla. Da una shell, lokyr +ssh-install -- con gli argomenti che dai a ssh installa l'integrazione.
+ssh-install-no-room = Il comando non entra in una finestra di { $columns } colonne e { $rows } righe, quindi non si può mostrare intero: non è stato eseguito nulla. Prova con una finestra più grande. Oppure, da una shell, lokyr +ssh-install -- con gli argomenti che dai a ssh installa l'integrazione.
+ssh-install-no-terminal = lokyr: +ssh-install --ask chiede in un terminale, e il suo output non lo è, o non dice le sue dimensioni: non è stato eseguito nulla
+ssh-install-title = Installa l'integrazione di Lokyr sull'host
+ssh-install-no-program = lokyr: { $program } non è il file di un programma
+ssh-install-no-session = lokyr: questi non sono gli argomenti di una sessione ssh verso un host
+ssh-install-installing = Installazione dell'integrazione di Lokyr su { $host }
+ssh-install-up-to-date = Niente da fare: Lokyr ricorda che { $host } ha la sua integrazione.
+ssh-install-again = Per installarla di nuovo, togli la riga dell'host da { $path }
+ssh-install-installed = Installata: { $host } ha la voce di xterm-lokyr.
+ssh-install-there-already = { $host } non può compilare la voce e ne ha già una, lasciata com'è.
+ssh-install-failed = La voce terminfo non è installata: { $host } non può riceverla, perché manca tic o una tua cartella in cui scriverla.
+ssh-install-not-run = Non installata: l'installazione su { $host } non è arrivata alla fine.
+ssh-install-no-connection = Non installata: ssh non si è collegato a { $host }.
+ssh-install-from-shell = Se l'ssh di questa sessione si collega dalla sua shell, esegui lì lokyr +ssh-install -- con gli argomenti che dai a ssh: si collega con l'ambiente di quella shell, come un agent che impostano i suoi file di avvio.
+ssh-install-files-failed = L'integrazione di Lokyr con zsh e bash non è installata: sull'host non si può scrivere in { $folder }.
+ssh-install-files-unnamed = L'integrazione di Lokyr con zsh e bash non è installata: il nome della sua cartella sull'host contiene un a capo.
+ssh-install-shell-added = { $shell } carica l'integrazione di Lokyr con la shell: in { $file } è stata aggiunta una riga che la carica.
+ssh-install-shell-already = { $shell } carica l'integrazione di Lokyr con la shell: { $file } ha già la sua riga.
+ssh-install-shell-updated = { $shell } carica l'integrazione di Lokyr con la shell: in { $file } è stata aggiornata la riga che la carica.
+ssh-install-fish-added = fish carica l'integrazione di Lokyr con la shell dal suo file, { $file }.
+ssh-install-fish-theirs = { $file } non è di Lokyr, quindi l'installazione lo lascia com'è, e fish non carica l'integrazione di Lokyr con la shell. Rinominalo, poi installa di nuovo.
+ssh-install-shell-unwritable = Non si può scrivere in { $file }, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell. Rendilo scrivibile, poi installa di nuovo.
+ssh-install-shell-unnamed = Un file di avvio di { $shell } ha un a capo nel nome, quindi { $shell } non carica da lì l'integrazione di Lokyr con la shell.
+ssh-install-no-shell = Sull'host non ci sono né zsh, né bash, né fish, quindi nessuna shell lì carica l'integrazione di Lokyr con la shell.
+ssh-install-next = Le prossime sessioni verso questo host avranno TERM={ $term }. In una sessione già aperta, esegui:
+ssh-install-next-ignored = ssh-hosts-ignored nomina questo host, quindi le sue prossime sessioni terranno TERM={ $term }. Per usare la voce in una sessione, esegui lì:
+ssh-install-next-term = Le prossime sessioni verso questo host terranno TERM={ $term }, perché term in [terminal] non è "xterm-lokyr". Per usare la voce in una sessione, esegui lì:
+ssh-install-shells-open = I comandi delle prossime sessioni verso questo host avranno i loro segni. In una sessione già aperta, riavvia la sua shell:
+ssh-install-close = Premi un tasto per chiudere.
+ssh-remove-ask = Rimuovere l'integrazione di Lokyr dall'host di questa sessione ssh?
+ssh-remove-ask-detail = Toglie quello che un'installazione ha messo lì: la voce terminfo di Lokyr nelle tue cartelle, i file dell'integrazione con la shell, il file di fish e le righe che la caricano dai file di avvio di zsh e bash, lasciando le tue righe come erano. Lokyr esegue questo comando: una volta per il nome dell'host, poi per collegarsi e rimuovere, senza terminale e senza inoltrare nulla. ssh può chiedere quello che chiede a un login.
+ssh-remove-too-long = Il comando è lungo { $length } caratteri, troppo per mostrarlo intero qui: non è stato eseguito nulla. Da una shell, lokyr +ssh-install --remove -- con gli argomenti che dai a ssh rimuove l'integrazione.
+ssh-remove-no-room = Il comando non entra in una finestra di { $columns } colonne e { $rows } righe, quindi non si può mostrare intero: non è stato eseguito nulla. Prova con una finestra più grande. Oppure, da una shell, lokyr +ssh-install --remove -- con gli argomenti che dai a ssh rimuove l'integrazione.
+ssh-remove-title = Rimuovi l'integrazione di Lokyr dall'host
+ssh-remove-removing = Rimozione dell'integrazione di Lokyr da { $host }
+ssh-remove-removed = Rimossa: su { $host } non resta nulla dell'integrazione di Lokyr.
+ssh-remove-nothing = Niente da rimuovere: { $host } non ha nulla dell'integrazione di Lokyr.
+ssh-remove-part = Su { $host } resta una parte dell'integrazione di Lokyr:
+ssh-remove-not-run = Non rimossa: la rimozione su { $host } non è arrivata alla fine, o non vi ha trovato una home. Le sue prossime sessioni avranno TERM=xterm-256color.
+ssh-remove-no-connection = Non rimossa: ssh non si è collegato a { $host }.
+ssh-remove-from-shell = Se l'ssh di questa sessione si collega dalla sua shell, esegui lì lokyr +ssh-install --remove -- con gli argomenti che dai a ssh: si collega con l'ambiente di quella shell, come un agent che impostano i suoi file di avvio.
+ssh-remove-entry-removed = La voce terminfo di xterm-lokyr non è più nelle tue cartelle sull'host.
+ssh-remove-entry-kept = L'host ha ancora una voce di xterm-lokyr, in una cartella che la rimozione non può cambiare o non tocca, come quella del sistema.
+ssh-remove-files-removed = I file dell'integrazione di Lokyr con la shell non sono più in { $folder }.
+ssh-remove-files-failed = In { $folder } restano file dell'integrazione di Lokyr con la shell che non si possono rimuovere.
+ssh-remove-files-unnamed = I file dell'integrazione di Lokyr con la shell restano: il nome della loro cartella sull'host contiene un a capo.
+ssh-remove-shell-removed = { $file } non carica più l'integrazione di Lokyr con la shell per { $shell }: la sua riga non c'è più.
+ssh-remove-shell-unwritable = Non si può scrivere in { $file }, quindi la sua riga che carica l'integrazione di Lokyr con la shell per { $shell } resta. Rendilo scrivibile, poi rimuovi di nuovo.
+ssh-remove-shell-cut = Non è riuscita la scrittura di un file di avvio di { $shell }, che potrebbe essere rimasto troncato. Le sue righe, senza quella che carica l'integrazione di Lokyr con la shell, sono intere in { $file }: ridai a quel file il nome che precede il numero.
+ssh-remove-shell-unnamed = Un file di avvio di { $shell } ha un a capo nel nome, quindi la sua riga resta.
+ssh-remove-fish-removed = fish non carica più l'integrazione di Lokyr con la shell: { $file } non c'è più.
+ssh-remove-fish-failed = Non si può rimuovere { $file }, quindi fish carica ancora l'integrazione di Lokyr con la shell.
+ssh-remove-fish-unnamed = La cartella di configurazione di fish sull'host ha un a capo nel nome, quindi il suo file dell'integrazione di Lokyr con la shell resta.
+ssh-remove-next = Le prossime sessioni verso questo host avranno TERM=xterm-256color. In una sessione già aperta, esegui:
+ssh-remove-shells-open = Una sessione già aperta tiene l'integrazione con la shell finché la sua shell non riparte:
+ssh-lacking = Questo host non ha la voce terminfo di Lokyr, quindi il TERM di questa sessione è xterm-256color.
+ssh-lacking-install = Installa sull'host
+ssh-lacking-ignore = Ignora questo host
+ssh-lacking-gone = La sessione verso { $host } è terminata. Per installarvi l'integrazione di Lokyr, scegli { menu-shell } › { command-pane-install-host-integration } in una sessione verso l'host.
+ssh-lacking-ignored = Le sessioni verso { $host } mantengono TERM=xterm-256color, e nessun avviso lo dirà più. L'impostazione ssh-hosts-ignored lo nomina.
+
+# The menu of files dropped on a pane whose shell runs on a tailnet host.
+drop-paste-paths = Incolla i percorsi
+drop-taildrop = Invia con Taildrop a { $host }
+# The notices of a Taildrop send: its files, as the others name them.
+taildrop-files = { $count ->
+    [one] { $name }
+   *[other] { $count } file
+}
+taildrop-sending = Invio di { $files } a { $host }… { $percent } %
+taildrop-stop = Ferma
+taildrop-sent = Invio di { $files } a { $host } completato.
+taildrop-sent-inbox = Invio di { $files } a { $host } completato. Ricevi qui sposta ciò che attende nella sua casella di Taildrop nella cartella del pannello.
+taildrop-receive = Ricevi qui
+taildrop-stopped = Invio di { $files } a { $host } fermato.
+taildrop-failed = Impossibile inviare { $files } a { $host }: { $reason }
+taildrop-no-cli = La riga di comando di Tailscale non è installata
+taildrop-pane-gone = Il pannello è chiuso. Per ricevere i file, esegui `{ $line }` sull'host.
+taildrop-receive-refused = Ricevi qui scrive `{ $line }` al prompt del pannello quando è vuoto, il pannello non è in sola lettura e la shell dell'host ha l'integrazione di Lokyr. Eseguilo tu sull'host.

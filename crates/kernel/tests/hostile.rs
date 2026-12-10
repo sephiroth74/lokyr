@@ -66,6 +66,7 @@ struct App {
     images: Blank,
     config: lokyr_kernel::config::Config,
     folders: lokyr_kernel::session_folders::Cache,
+    tailnet: lokyr_kernel::tailnet::Cache,
 }
 
 impl App {
@@ -78,6 +79,9 @@ impl App {
             images: Blank(0),
             config: lokyr_kernel::config::Config::default(),
             folders: lokyr_kernel::session_folders::Cache::default(),
+            // Of no look of the machine's, a state `unknown` whatever the
+            // look's time.
+            tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
         }
     }
 
@@ -93,6 +97,7 @@ impl App {
             confirm_paste: lokyr_kernel::config::ConfirmPaste::Auto,
             keys: &|_, _| None,
             enabled: &|_| true,
+            read_only_key_runs: &|_, _| false,
             themes: &themes,
             theme_tokens: &lokyr_plugin_sdk::fake::theme_tokens_of,
             theme_value: &|_, _, _| Ok(()),
@@ -100,6 +105,8 @@ impl App {
             font_styles: &|_| Vec::new(),
             layouts: &Vec::new,
             session_folders: &self.folders,
+            tailnet: &self.tailnet,
+            ssh_folder: None,
             menu_bar: &Vec::new,
             plugins: &[],
             config: &self.config,

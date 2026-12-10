@@ -42,6 +42,12 @@ tip-links = Hold ⌘ over a link to underline it, then click to open it.
 tip-prompt-click = Click in the command line to move the cursor there, in zsh, bash and fish; select part of it and press Backspace, or type, to replace it.
 tip-copy-output = Press { $keys } to copy the output of the last command, without its prompt; its context menu copies any command's.
 tip-editor-line = Set editor under [links] to "vscode", "cursor" or "zed", and ⌘-click on src/main.rs:42 opens your editor at line 42.
+tip-remote-editor-line = In a pane over ssh, ⌘-click on src/main.rs:42 opens the host's file at line 42 in VS Code, Cursor or Zed, once editor under [links] names it.
+tip-connect-to-host = Press { $keys } to connect to a host of your tailnet or of your ~/.ssh/config in a new tab: Option-Return opens it in a split, Shift-Return in a new window.
+tip-taildrop = Drop files from the Finder on a pane over ssh to a host of your tailnet, and choose Send with Taildrop: a notice tells how far the files have gone.
+tip-ssh-terminfo = Set term under [terminal] to "xterm-lokyr" for styled underlines and 24-bit color in the programs that read terminfo. Over ssh, a host needs Lokyr's terminfo entry first: with a session open, choose Shell › Install Lokyr Integration on Host….
+tip-ssh-shells = Commands in zsh, bash and fish over ssh get their marks, and jumps between their prompts, once their host has Lokyr's integration: with a session open, choose Shell › Install Lokyr Integration on Host….
+tip-ssh-remove = To take Lokyr's integration off a host, choose Shell › Remove Lokyr Integration from Host… with a session open there: your own lines in its startup files stay as they were.
 tip-block-header = Scrolled up through a long output? The command's prompt stays at the pane's top: click it to go back to the command.
 tip-block-copy = Right-click a command's output and open Block to copy the command, its output or both, or to select its output or its whole block. Right-click its pinned rows at the top for the same menu.
 tip-block-details = Right-click a command's output and choose Block › Block Details to see its exit status, when it started, how long it ran and the folder where it ran.
@@ -70,10 +76,15 @@ tip-layouts = Window › Sessions › Save Session as Layout… saves your windo
 tip-session-switcher = Press { $keys } to switch to a session, or to open one in a project's folder: add folders = ["~/src/*"] to a [sessions] section of your config to list your projects.
 tip-last-session = Press { $keys } to switch to the session that you used before, its windows where you left them.
 tip-floating = Press { $keys } for a pane that floats over the tab, such as a scratch shell; drag its title to move it, and press { $also } to hide it and show it again.
+tip-read-only = Right-click a pane and choose Read-Only, such as for a log that you follow, and its program takes none of your keys or pastes; a lock marks it, and Read-Only again lets you type into it.
+tip-annotate = Select some text, right-click it and choose Annotate… to add a note, such as why a line of a log matters: a dotted line marks the text, and the note shows when the pointer rests over it.
 tip-popup = Bind a key to `pane.popup` with a command, such as lazygit, to run it in a popup over the tab that closes as the command ends.
 tip-broadcast = Press { $keys } to type into every pane of the tab at once, or { $also } for every pane of the window, such as the same command on several servers; a red ring marks each pane, and the same keys stop it.
 tip-smooth-scroll = Set smooth-scroll = true under [window] in the config, and the trackpad scrolls the text by pixels, gliding on as you lift your fingers; a mouse wheel's step glides too.
+tip-animations = Split panes slide into place, and floating panes and popups fade in and out. Set animations = false under [window] in the config, and they show and hide at once, as the tab bar, the find bar and the notices do then.
+tip-press-and-hold = Set press-and-hold = false under [keyboard] in the config, and a held letter repeats, as vim's h, j, k and l want, rather than showing its accents.
 tip-cursor-guide = Press { $keys }, or View › Show Cursor Guide, for a band across the cursor's row that shows where it is.
+tip-password-lock = At a password's prompt, such as sudo's, the cursor shows a lock: what you type stays hidden, and other apps can't read your keys until the prompt is done.
 tip-transparency = Press { $keys }, or View › Use Transparency, to show a translucent window opaque while you read, and again to see through it; your config stays as it is.
 tip-sleip = Plugins come from the registry: `sleip search` lists them, and `sleip add` installs one.
 tip-settings-window = Lokyr › Open Settings Window shows every setting by its section, the plugins' too, with what it does, and changes it in your config file, its comments kept.

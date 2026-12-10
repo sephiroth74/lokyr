@@ -14,9 +14,12 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// The drawable's size, in pixels.
+// The target's size, in pixels, and where its top left corner is in the
+// frame: the frame's own for a drawable, a group's corner for the texture
+// that a group of drawings is drawn into, apart.
 struct Viewport {
     float2 size;
+    float2 origin;
 };
 
 // A grid's top left corner and a cell's size, in pixels, and its columns.
@@ -63,8 +66,9 @@ static float2 corner(uint vertex_id) {
     return float2(vertex_id & 1, vertex_id >> 1);
 }
 
-static float4 clip_space(float2 pixel, float2 viewport) {
-    return float4(pixel.x / viewport.x * 2.0 - 1.0, 1.0 - pixel.y / viewport.y * 2.0, 0.0, 1.0);
+static float4 clip_space(float2 pixel, Viewport viewport) {
+    float2 at = (pixel - viewport.origin) / viewport.size;
+    return float4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
 }
 
 vertex Fragment rect_vertex(uint vertex_id [[vertex_id]],
@@ -73,7 +77,7 @@ vertex Fragment rect_vertex(uint vertex_id [[vertex_id]],
                             constant Viewport &viewport [[buffer(1)]]) {
     Rect rect = rects[instance];
     Fragment out;
-    out.position = clip_space(rect.position + corner(vertex_id) * rect.size, viewport.size);
+    out.position = clip_space(rect.position + corner(vertex_id) * rect.size, viewport);
     out.color = rect.color;
     out.atlas = uint2(0);
     out.texture = 0;
@@ -89,7 +93,7 @@ vertex Fragment background_vertex(uint vertex_id [[vertex_id]],
                                   constant Grid &grid [[buffer(2)]]) {
     float2 cell = float2(instance % grid.columns, instance / grid.columns);
     Fragment out;
-    out.position = clip_space(grid.origin + (cell + corner(vertex_id)) * grid.cell, viewport.size);
+    out.position = clip_space(grid.origin + (cell + corner(vertex_id)) * grid.cell, viewport);
     out.color = colors[instance];
     out.atlas = uint2(0);
     out.texture = 0;
@@ -124,7 +128,7 @@ vertex Fragment glyph_vertex(uint vertex_id [[vertex_id]],
     Glyph glyph = glyphs[instance];
     float2 local = corner(vertex_id) * glyph.size;
     Fragment out;
-    out.position = clip_space(glyph.position + local, viewport.size);
+    out.position = clip_space(glyph.position + local, viewport);
     out.color = glyph.color;
     out.atlas = glyph.atlas;
     out.texture = glyph.texture;
@@ -185,12 +189,13 @@ vertex LineFragment line_vertex(uint vertex_id [[vertex_id]],
     Line line = lines[instance];
     float2 local = corner(vertex_id) * line.size;
     LineFragment out;
-    out.position = clip_space(line.position + local, viewport.size);
+    out.position = clip_space(line.position + local, viewport);
     out.color = line.color;
     out.style = line.style;
     out.thickness = line.thickness;
     out.period = line.period;
-    out.origin = line.origin;
+    // Against the fragment's own place, which is the target's.
+    out.origin = line.origin - viewport.origin.x;
     out.size = line.size;
     out.local = local;
     return out;
@@ -273,8 +278,9 @@ vertex ShapeFragment shape_vertex(uint vertex_id [[vertex_id]],
                                   constant Viewport &viewport [[buffer(1)]]) {
     Shape shape = shapes[instance];
     ShapeFragment out;
-    out.position = clip_space(shape.position + corner(vertex_id) * shape.size, viewport.size);
-    out.center = shape.center;
+    out.position = clip_space(shape.position + corner(vertex_id) * shape.size, viewport);
+    // Against the fragment's own place, which is the target's.
+    out.center = shape.center - viewport.origin;
     out.extent = shape.extent;
     out.radius = min(shape.radius, min(shape.extent.x, shape.extent.y));
     out.border = shape.border;
@@ -496,10 +502,14 @@ fragment Knockout shape_knockout_fragment(ShapeFragment in [[stage_in]]) {
 struct Picture {
     float2 position;
     float2 size;
+    // How much of it shows, from 0 to 1.
+    float opacity;
+    float unused;
 };
 
 struct PictureFragment {
     float4 position [[position]];
+    float opacity [[flat]];
     // Where in the picture, from 0 to 1.
     float2 at;
 };
@@ -509,13 +519,14 @@ vertex PictureFragment picture_vertex(uint vertex_id [[vertex_id]],
                                       constant Viewport &viewport [[buffer(1)]]) {
     float2 at = corner(vertex_id);
     PictureFragment out;
-    out.position = clip_space(picture.position + at * picture.size, viewport.size);
+    out.position = clip_space(picture.position + at * picture.size, viewport);
     out.at = at;
+    out.opacity = picture.opacity;
     return out;
 }
 
 fragment float4 picture_fragment(PictureFragment in [[stage_in]],
                                  texture2d<float> picture [[texture(0)]]) {
     constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);
-    return picture.sample(smooth, in.at);
+    return picture.sample(smooth, in.at) * in.opacity;
 }

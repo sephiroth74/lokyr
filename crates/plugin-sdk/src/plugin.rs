@@ -846,6 +846,28 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// The tailnet's hosts, of `tailnet-read`, as Tailscale's command line
+    /// tells them: Tailscale's state on this machine, this machine's node
+    /// and the others; of a state `unknown` while the host's first look
+    /// runs, which a later ask has.
+    pub fn tailnet_hosts(&mut self) -> Result<crate::host::Tailnet, Error> {
+        match self.request(Request::TailnetHosts) {
+            Response::TailnetHosts(tailnet) => Ok(*tailnet),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// The hosts that the user's ssh config names, of
+    /// `fs-read:~/.ssh/config`: each `Host` line's names but its patterns,
+    /// in the file's order, of the files that its `Include`s name under
+    /// `~/.ssh` too, each name once.
+    pub fn ssh_hosts(&mut self) -> Result<Vec<String>, Error> {
+        match self.request(Request::SshHosts) {
+            Response::SshHosts(hosts) => Ok(hosts),
+            other => Err(failed(other)),
+        }
+    }
+
     /// The day of the system's clock, in days since 1970-01-01, in UTC.
     pub fn day(&mut self) -> Result<u64, Error> {
         match self.request(Request::Day) {
@@ -1166,6 +1188,38 @@ impl<'a> Cx<'a> {
             Response::Boolean(opens) => Ok(opens),
             other => Err(failed(other)),
         }
+    }
+
+    /// Whether [`open_remote_at`](Self::open_remote_at) would open a file
+    /// of `pane`'s: ssh runs in its foreground, of a destination of plain
+    /// names, and the editor that the user's config names opens a file of
+    /// another machine.
+    pub fn opens_remote(&mut self, pane: PaneId) -> Result<bool, Error> {
+        match self.request(Request::OpensRemote(pane)) {
+            Response::Boolean(opens) => Ok(opens),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Opens the file at the absolute `path` of the machine that `pane`'s
+    /// ssh logged into, at its `line` and `column`, from 1, in the editor
+    /// that the user's config names, of its address of the host as ssh's
+    /// command line names it, once this call returns; as the user's config
+    /// says, the address asks the user first, as a URL does. Fails where
+    /// [`opens_remote`](Self::opens_remote) says no.
+    pub fn open_remote_at(
+        &mut self,
+        pane: PaneId,
+        path: &str,
+        line: u32,
+        column: Option<u32>,
+    ) -> Result<(), Error> {
+        self.done(Request::OpenRemoteAt {
+            pane,
+            path: path.to_owned(),
+            line,
+            column,
+        })
     }
 
     /// Selects everything of `pane`, its scrollback and its screen, as
@@ -1907,7 +1961,7 @@ impl<'a> Cx<'a> {
     /// a plugin that reads the processes (`process-read`).
     pub fn pane_label(&mut self, pane: PaneId) -> Result<crate::host::PaneLabel, Error> {
         match self.request(Request::PaneLabel(pane)) {
-            Response::PaneLabel(label) => Ok(label),
+            Response::PaneLabel(label) => Ok(*label),
             other => Err(failed(other)),
         }
     }

@@ -19,12 +19,51 @@ use lokyr_plugin_sdk::view::FontWeight;
 /// The radius of the box's corners, in points.
 const RADIUS: f64 = 8.0;
 
+/// A floating pane's shadow, in points: how far down it falls, and its
+/// blur.
+const SHADOW_DOWN: f64 = 4.0;
+const SHADOW_BLUR: f64 = 16.0;
+
+/// How far past a floating pane's box its shadow reaches at most, in
+/// points: the room around the box that holds all that the pane draws.
+pub const SHADOW_REACH: f64 = SHADOW_DOWN + 2.0 * SHADOW_BLUR;
+
 /// The room between the box's edges and the grid, at its sides and its
 /// bottom, in points, past its corners' curve.
 const INSET: f64 = 6.0;
 
 /// The room above and below the header's title, in points.
 const HEADER_MARGIN: f64 = 3.0;
+
+/// How a floating pane's close button shows, as the pointer has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Close {
+    /// The pointer elsewhere: its cross alone.
+    #[default]
+    Rest,
+    /// The pointer over it: its cross lit, on its hover's background.
+    Hovered,
+    /// The pointer's button held on it: on its press's background.
+    Pressed,
+}
+
+impl Close {
+    /// The button's background and its cross's color, of the colors of
+    /// its cross at rest and `lit`, and of its backgrounds `hover` and
+    /// `pressed`.
+    fn colors(
+        self,
+        rest: Color,
+        lit: Color,
+        (hover, pressed): (Color, Color),
+    ) -> (Option<Color>, Color) {
+        match self {
+            Self::Rest => (None, rest),
+            Self::Hovered => (Some(hover), lit),
+            Self::Pressed => (Some(pressed), lit),
+        }
+    }
+}
 
 /// The radius of the corners of the close button's hover, in points.
 const CLOSE_RADIUS: f64 = 4.0;
@@ -60,6 +99,60 @@ pub struct Room {
     /// Its close button, a square at the header's right end, over the
     /// grid's right edge.
     pub close: Rect,
+}
+
+impl Room {
+    /// The room between the box's edges and its grid's room, at its sides
+    /// and its bottom, in pixels.
+    pub fn inset(&self) -> u32 {
+        u32::try_from(self.grid.x.saturating_sub(self.outer.x)).unwrap_or(0)
+    }
+
+    /// What the box holds below its header, from edge to edge: its grid's
+    /// room and the insets round it, where all that its pane draws is.
+    pub fn held(&self) -> Rect {
+        Rect {
+            y: self.outer.y.saturating_add_unsigned(self.header.height),
+            height: self.outer.height.saturating_sub(self.header.height),
+            ..self.outer
+        }
+    }
+
+    /// This room as its box takes `outer`, as of a box whose edges move:
+    /// its header of the same height across the box's top, its grid's room
+    /// within the same insets, and its close button, of its size, at the
+    /// header's right end.
+    #[must_use]
+    pub fn sized(&self, outer: Rect) -> Self {
+        let inset = self.inset();
+        let header = Rect {
+            height: self.header.height.min(outer.height),
+            ..outer
+        };
+        let grid = Rect {
+            x: outer.x.saturating_add_unsigned(inset),
+            y: outer.y.saturating_add_unsigned(header.height),
+            width: outer.width.saturating_sub(2 * inset),
+            height: outer.height.saturating_sub(header.height + inset),
+        };
+        let close = Rect {
+            x: grid
+                .x
+                .saturating_add_unsigned(grid.width)
+                .saturating_sub_unsigned(self.close.width)
+                .max(grid.x),
+            y: outer
+                .y
+                .saturating_add(self.close.y.saturating_sub(self.outer.y)),
+            ..self.close
+        };
+        Self {
+            outer,
+            header,
+            grid,
+            close,
+        }
+    }
 }
 
 /// A floating pane's frame over its tab's room: its top left corner and its
@@ -158,22 +251,27 @@ pub struct Look {
     pub title: Color,
     /// Its close button's cross.
     pub close: Color,
+    /// Its close button's cross under the pointer.
+    pub close_lit: Color,
     /// Its close button's background under the pointer.
     pub close_hover: Color,
+    /// Its close button's background while the pointer's button is held
+    /// on it.
+    pub close_pressed: Color,
 }
 
 /// The drawings of `room`'s frame, under its grid's cells: its box, the
 /// line under its header, its `title`, of glyphs of `cell`'s size that
 /// `glyph` gives, a cell a character, cut with an ellipsis where it would
-/// reach the close button, and the button's cross, on its hover's
-/// background where the pointer `hovers` it, on a display of `scale`.
+/// reach the close button, and the button's cross, on its background as
+/// the pointer has it, `close`, on a display of `scale`.
 pub fn frame(
     room: &Room,
     title: &str,
     look: Look,
     cell: &CellMetrics,
     scale: f64,
-    hovers: bool,
+    close: Close,
     mut glyph: impl FnMut(&CellText<'_>) -> Option<AtlasGlyph>,
 ) -> Vec<Item> {
     let border = scale.round().max(1.0) as f32;
@@ -185,8 +283,8 @@ pub fn frame(
         border_color: look.border,
         shadow: look.shadow.map(|color| Shadow {
             x: 0.0,
-            y: (4.0 * scale) as f32,
-            blur: (16.0 * scale) as f32,
+            y: (SHADOW_DOWN * scale) as f32,
+            blur: (SHADOW_BLUR * scale) as f32,
             color,
         }),
         arc: None,
@@ -249,13 +347,18 @@ pub fn frame(
     // The close button's cross, in its square's middle.
     let pen =
         room.close.x + i32::try_from(room.close.width.saturating_sub(cell.width) / 2).unwrap_or(0);
-    place("×", pen, look.close, &mut glyphs);
+    let (under, cross) = close.colors(
+        look.close,
+        look.close_lit,
+        (look.close_hover, look.close_pressed),
+    );
+    place("×", pen, cross, &mut glyphs);
     let mut shapes = vec![shape];
-    if hovers {
+    if let Some(under) = under {
         shapes.push(Shape {
             rect: room.close,
             radius: (CLOSE_RADIUS * scale) as f32,
-            fill: look.close_hover,
+            fill: under,
             border: 0.0,
             border_color: Color::CLEAR,
             shadow: None,
@@ -302,8 +405,13 @@ pub struct CardLook {
     pub title: Color,
     /// Its folder's, and its close button's cross.
     pub secondary: Color,
+    /// Its close button's cross under the pointer.
+    pub close_lit: Color,
     /// Its close button's background under the pointer.
     pub close_hover: Color,
+    /// Its close button's background while the pointer's button is held
+    /// on it.
+    pub close_pressed: Color,
 }
 
 /// The drawings of `room`'s frame as a card, under its grid's cells: its
@@ -312,23 +420,23 @@ pub struct CardLook {
 /// `header`'s icon, title, bold, and folder, in the interface's face of
 /// `font`, of thin strokes as the dark appearance has them where `dark`,
 /// the title first cut of an ellipsis as the room ends, the folder after it
-/// where room is left; and its close button's cross, on its hover's
-/// background where the pointer `hovers` it, on a display of `scale`.
+/// where room is left; and its close button's cross, on its background as
+/// the pointer has it, `close`, on a display of `scale`.
 pub fn card_frame<B: FontBackend>(
     room: &Room,
     header: Header<'_>,
     look: CardLook,
     font: &mut Font<B>,
     (scale, focused): (f64, bool),
-    (hovers, dark): (bool, bool),
+    (close, dark): (Close, bool),
 ) -> Vec<Item> {
     let radius = cards::radius(scale);
     let mut shapes = vec![Shape {
         radius,
         shadow: look.shadow.map(|color| Shadow {
             x: 0.0,
-            y: (4.0 * scale) as f32,
-            blur: (16.0 * scale) as f32,
+            y: (SHADOW_DOWN * scale) as f32,
+            blur: (SHADOW_BLUR * scale) as f32,
             color,
         }),
         ..Shape::filled(room.outer, look.fill)
@@ -339,10 +447,15 @@ pub fn card_frame<B: FontBackend>(
         focused,
     };
     shapes.extend(cards::around(&[card], look.cards, scale));
-    if hovers {
+    let (under, cross) = close.colors(
+        look.secondary,
+        look.close_lit,
+        (look.close_hover, look.close_pressed),
+    );
+    if let Some(under) = under {
         shapes.push(Shape {
             radius: (CLOSE_RADIUS * scale) as f32,
-            ..Shape::filled(room.close, look.close_hover)
+            ..Shape::filled(room.close, under)
         });
     }
     let scale = scale as f32;
@@ -416,16 +529,16 @@ pub fn card_frame<B: FontBackend>(
         );
     }
     // The close button's cross, in its square's middle.
-    let close = room.close;
+    let button = room.close;
     let corner = (
-        close.x as f32 + (close.width as f32 - side) / 2.0,
-        close.y as f32 + (close.height as f32 - side) / 2.0,
+        button.x as f32 + (button.width as f32 - side) / 2.0,
+        button.y as f32 + (button.height as f32 - side) / 2.0,
     );
     if let Some(glyph) = font.interface_icon(
         "close",
         (corner.0.round(), corner.1.round()),
         side,
-        look.secondary,
+        cross,
         dark,
     ) {
         glyphs.push(glyph);
@@ -466,6 +579,45 @@ mod tests {
             y,
             width,
             height,
+        }
+    }
+
+    #[test]
+    fn a_room_whose_box_takes_another_size_is_laid_out_as_one_of_that_size() {
+        let content = Rect {
+            x: 10,
+            y: 20,
+            width: 1000,
+            height: 600,
+        };
+        for card in [false, true] {
+            let small = room(shares(0.25, 0.25, 0.5, 0.5), content, (16, 32), 2.0, card);
+            let large = room(shares(0.1, 0.5, 0.8, 0.4), content, (16, 32), 2.0, card);
+            assert_ne!(small.outer, large.outer);
+            // Its header across the box's top, its grid's room within its
+            // insets and its button at the header's right end, as the room
+            // of a box of that size from the start.
+            assert_eq!(small.sized(large.outer), large);
+            assert_eq!(large.sized(small.outer), small);
+            assert_eq!(small.sized(small.outer), small);
+            // What it holds: all of the box under its header.
+            assert_eq!(small.inset(), 12);
+            let held = small.held();
+            assert_eq!((held.x, held.width), (small.outer.x, small.outer.width));
+            assert_eq!(held.y, small.grid.y);
+            assert_eq!(held.height, small.grid.height + small.inset());
+            // A box too small for its header and insets holds nothing.
+            let tiny = small.sized(Rect {
+                width: 10,
+                height: 10,
+                ..small.outer
+            });
+            assert_eq!(
+                (tiny.header.height, tiny.grid.width, tiny.grid.height),
+                (10, 0, 0)
+            );
+            assert_eq!(tiny.close.x, tiny.grid.x);
+            assert_eq!(tiny.held().height, 0);
         }
     }
 

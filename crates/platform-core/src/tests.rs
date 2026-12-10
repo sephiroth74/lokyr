@@ -775,7 +775,7 @@ fn the_fake_s_windows_cascade_and_show_on_top_where_they_came_forward() {
 }
 
 #[test]
-fn the_fake_s_drag_image_shows_moves_and_hides() {
+fn the_fake_s_drag_image_shows_moves_changes_and_hides() {
     let mut fake = Fake::new(2.0);
     assert_eq!(fake.drag_image(), None);
     let frame = ScreenRect {
@@ -784,22 +784,46 @@ fn the_fake_s_drag_image_shows_moves_and_hides() {
         width: 320.0,
         height: 200.0,
     };
-    fake.show_drag_image(frame);
-    assert_eq!(fake.drag_image(), Some(frame));
-    let moved = ScreenRect { x: 30.0, ..frame };
-    fake.show_drag_image(moved);
-    assert_eq!(fake.drag_image(), Some(moved));
-    let back = ScreenRect {
-        x: 0.0,
-        y: 0.0,
+    let part = ScreenRect {
+        x: 40.0,
+        y: 50.0,
         width: 160.0,
         height: 28.0,
     };
-    fake.hide_drag_image(Some(back));
+    let image = DragImage {
+        frame,
+        part,
+        whole: true,
+    };
+    let motion = |x: f64| DragMotion {
+        at: ScreenRect { x, y: 0.0, ..part },
+        duration: Duration::from_millis(200),
+    };
+    // It grows from a place, then moves at once, then shrinks to its part.
+    fake.show_drag_image(image, Some(motion(0.0)));
+    assert_eq!(fake.drag_image(), Some(image));
+    let moved = DragImage {
+        frame: ScreenRect { x: 30.0, ..frame },
+        part: ScreenRect { x: 60.0, ..part },
+        whole: true,
+    };
+    fake.show_drag_image(moved, None);
+    assert_eq!(fake.drag_image(), Some(moved));
+    let shrunk = DragImage {
+        whole: false,
+        ..moved
+    };
+    fake.show_drag_image(shrunk, Some(motion(60.0)));
+    assert_eq!(fake.drag_image(), Some(shrunk));
+    assert_eq!(
+        fake.drag_image_motions(),
+        [(image, motion(0.0)), (shrunk, motion(60.0))]
+    );
+    fake.hide_drag_image(Some(motion(5.0)));
     assert_eq!(fake.drag_image(), None);
     // Hidden, a hide does nothing.
     fake.hide_drag_image(None);
-    assert_eq!(fake.drag_image_hides(), [Some(back)]);
+    assert_eq!(fake.drag_image_hides(), [Some(motion(5.0))]);
 }
 
 #[test]

@@ -9,7 +9,7 @@ use lokyr_kernel::workspace::FloatingFrame;
 
 use super::*;
 
-fn command(fake: &mut Fake, app: &mut App, name: &str) {
+pub(super) fn command(fake: &mut Fake, app: &mut App, name: &str) {
     fake.send_app(app, AppEvent::Command(name.to_owned()));
 }
 
@@ -170,13 +170,21 @@ fn a_floating_pane_s_context_menu_moves_it_into_the_splits_and_a_split_one_float
 }
 
 /// The arguments of a popup of `command`, and of `more`.
-fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
+pub(super) fn popup_of(command: &str, more: &[(&str, Value)]) -> Args {
     let mut args = Args::new();
     args.insert("command".to_owned(), Value::String(command.to_owned()));
     for (name, value) in more {
         args.insert((*name).to_owned(), value.clone());
     }
     args
+}
+
+/// The text of the row numbered `row` of `pane`'s screen, empty of a row
+/// that shows none.
+pub(super) fn pane_row(app: &App, pane: PaneId, row: i64) -> String {
+    let pane = app.workspace.pane(pane).unwrap();
+    pane.line_text(row, 0)
+        .map_or_else(String::new, |(text, _)| text.trim_end().to_owned())
 }
 
 /// The text of the rows of `pane`'s screen that show some.
@@ -408,8 +416,9 @@ fn a_popup_shows_of_its_own_and_leaves_the_hidden_floating_panes_hidden() {
 }
 
 #[test]
-fn a_floating_pane_s_close_button_shows_its_hover_and_closes_it() {
-    let (mut fake, mut app, window) = started_running(idle());
+fn a_floating_pane_s_close_button_shows_its_hover_and_its_press_and_closes_it_of_a_click() {
+    let (mut fake, mut app, window) = super::scrollbars::drawn(Config::default(), idle());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
     let first = app.focused(window).unwrap();
     command(&mut fake, &mut app, NEW_FLOATING);
     let floating = app.focused(window).unwrap();
@@ -429,12 +438,79 @@ fn a_floating_pane_s_close_button_shows_its_hover_and_closes_it() {
     fake.send(&mut app, window, moved(close, Modifiers::NONE));
     fake.send(&mut app, window, WindowEvent::MouseExited);
     assert_eq!(app.windows[&window].floating_close_hover, None);
-    // A click on it closes the pane, of a shell alone, at once, which
-    // starts no move.
+    // The moves come to the app over the button, as nothing else there
+    // asks for them, and the pointer is the hand.
+    fake.send(&mut app, window, moved(close, Modifiers::NONE));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let shown = fake.window(window).unwrap();
+    let over = |origin: Point, size: Size| {
+        (origin.x..origin.x + size.width).contains(&close.x)
+            && (origin.y..origin.y + size.height).contains(&close.y)
+    };
+    assert!(
+        shown
+            .move_areas
+            .iter()
+            .any(|area| over(area.origin, area.size)
+                && area.size.width == f64::from(room.close.width) / scale),
+        "{:?}",
+        shown.move_areas
+    );
+    let pointer = shown
+        .pointer_areas
+        .iter()
+        .find(|area| over(area.origin, area.size))
+        .map(|area| area.shape);
+    assert_eq!(pointer, Some(PointerShape::PointingHand));
+    // The button's background in the window's last frame, if it has one.
+    let under = |app: &App| {
+        let shown = app.windows[&window].shown.as_ref()?;
+        shown.items.iter().find_map(|item| match item {
+            Item::Shapes(shapes) => shapes
+                .iter()
+                .find(|shape| shape.rect == room.close)
+                .map(|shape| shape.fill),
+            _ => None,
+        })
+    };
+    let hover = under(&app).expect("the hover's background");
+    // A press on it shows it pressed, of another background, and closes
+    // nothing yet, nor starts a move.
+    fake.send(&mut app, window, click(true, close, Modifiers::NONE, 1));
+    assert!(app.workspace.pane(floating).is_some());
+    assert!(app.windows[&window].floating_drag.is_none());
+    assert_eq!(app.windows[&window].floating_close_press, Some(floating));
+    assert_eq!(
+        fake.window(window).unwrap().held_pointer,
+        Some(PointerShape::PointingHand)
+    );
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let pressed = under(&app).expect("the press's background");
+    assert_ne!(pressed, hover);
+    // Moved off it, the button's held still, it shows at rest, and
+    // pressed again as the pointer comes back.
+    let inside = middle(room.grid);
+    fake.send(&mut app, window, moved(inside, Modifiers::NONE));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(under(&app), None);
+    fake.send(&mut app, window, moved(close, Modifiers::NONE));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(under(&app), Some(pressed));
+    // Released off it, the pane stays.
+    fake.send(&mut app, window, moved(inside, Modifiers::NONE));
+    fake.send(&mut app, window, click(false, inside, Modifiers::NONE, 1));
+    assert!(app.workspace.pane(floating).is_some());
+    assert_eq!(app.windows[&window].floating_close_press, None);
+    assert_eq!(fake.window(window).unwrap().held_pointer, None);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(under(&app), None);
+    // A click on it, its press and its release there, closes the pane, of
+    // a shell alone, at once.
     fake.send(&mut app, window, click(true, close, Modifiers::NONE, 1));
     fake.send(&mut app, window, click(false, close, Modifiers::NONE, 1));
     assert!(app.workspace.pane(floating).is_none());
     assert!(app.windows[&window].floating_drag.is_none());
+    assert_eq!(app.windows[&window].floating_close_press, None);
     assert_eq!(app.focused(window), Some(first));
 }
 
@@ -590,6 +666,34 @@ fn gutter_mark_and_box(app: &App, window: WindowId) -> Option<(Option<usize>, us
 }
 
 #[test]
+fn a_new_floating_pane_s_first_frame_keeps_the_window_s_background() {
+    let (mut fake, mut app, window) = super::scrollbars::drawn(Config::default(), idle());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let background = |app: &App| app.windows[&window].shown.as_ref().unwrap().background;
+    let before = background(&app);
+    assert_ne!(before, Color::BLACK);
+    // The new pane takes the keyboard, and the window its background, of
+    // the theme's colors before its terminal's first screen is copied, as
+    // its box's first frame gives it its size.
+    command(&mut fake, &mut app, NEW_FLOATING);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(background(&app), before);
+    // Its box too, of the same color.
+    let (_, room) = app.windows[&window].floating_rooms[0];
+    let shown = app.windows[&window].shown.as_ref().unwrap();
+    let boxed = shown.items.iter().find_map(|item| match item {
+        Item::Shapes(shapes) => shapes.iter().find(|shape| shape.rect == room.outer),
+        _ => None,
+    });
+    let fill = boxed.expect("the box").fill;
+    assert_eq!(
+        (fill.red, fill.green, fill.blue),
+        (before.red, before.green, before.blue)
+    );
+}
+
+#[test]
 fn a_floating_pane_s_gutter_marks_draw_over_its_box() {
     // A command that ended, of a gutter's mark, then a prompt.
     let program = shell(
@@ -717,8 +821,30 @@ fn with_popper_keys(keys: &str, program: Program) -> (Fake, App, WindowId) {
     (fake, app, window)
 }
 
+/// [`with_popper`] of an app that draws its frames.
+pub(super) fn with_popper_drawn(program: Program) -> (Fake, App, WindowId) {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(Some(drawing), unpadded(), None)
+        .with_program(program)
+        .with_builtin(
+            POPPER,
+            Box::new(Popper {
+                command: Rc::new(RefCell::new("echo popup-ready; read line".to_owned())),
+                heard: Rc::default(),
+            }),
+        );
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    (fake, app, window)
+}
+
 /// The popup in front of the active tab of `window`.
-fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
+pub(super) fn front_popup(app: &App, window: WindowId) -> Option<PaneId> {
     let shown = app.windows[&window].window;
     let tab = app.workspace.window(shown)?.active_tab();
     let front = app.workspace.tab(tab)?.shown_floating().last()?.pane;
@@ -1019,4 +1145,29 @@ fn a_floating_pane_s_plain_header_shows_its_kept_title_cleaned_and_bounded() {
             .is_some_and(|kept| kept.contains('x'))
     });
     assert_eq!(header(&app), "x".repeat(256));
+}
+
+#[test]
+fn a_floating_card_s_folder_names_the_machine_that_it_is_on() {
+    use lokyr_kernel::plugins::host::PaneLabel;
+    let card_folder = super::super::frame::card_folder;
+    let label = |folder: Option<&str>, host: Option<&str>| PaneLabel {
+        program: Some("ssh".to_owned()),
+        title: None,
+        folder: folder.map(str::to_owned),
+        host: host.map(str::to_owned),
+        ssh_host: None,
+    };
+    // Of this Mac, its folder alone, shortened.
+    assert_eq!(
+        card_folder(&label(Some("~/projects/lokyr/src"), None)).as_deref(),
+        Some("~/…/src")
+    );
+    // Of another machine, after its name, of no character that moves the
+    // text around it.
+    assert_eq!(
+        card_folder(&label(Some("/srv/www/site"), Some("b\u{202E}ox"))).as_deref(),
+        Some("box: /…/site")
+    );
+    assert_eq!(card_folder(&label(None, Some("box"))), None);
 }

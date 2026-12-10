@@ -278,6 +278,9 @@ pub struct Pane {
     /// Whether it takes its tab's whole room.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub zoomed: bool,
+    /// Whether it is read-only, its program taking no input.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 /// A split of a layout: how its parts lie, the first's share, and the
@@ -614,7 +617,11 @@ impl Part {
     /// order, the one of `active` focused and the one of `zoomed` zoomed.
     fn of(kept: &windows::Layout, active: usize, zoomed: Option<usize>, index: &mut usize) -> Self {
         match kept {
-            windows::Layout::Pane { directory, .. } => {
+            windows::Layout::Pane {
+                directory,
+                read_only,
+                ..
+            } => {
                 let at = *index;
                 *index += 1;
                 Self::Pane(Pane {
@@ -622,6 +629,7 @@ impl Part {
                     command: None,
                     focused: at == active && at > 0,
                     zoomed: zoomed == Some(at),
+                    read_only: *read_only,
                 })
             }
             windows::Layout::Split {
@@ -671,6 +679,7 @@ impl Part {
                     .map(|folder| lokyr_plugin_sdk::host::home_expanded(&folder.0)),
                 scrollback: None,
                 command: pane.command.clone().map(|command| command.0),
+                read_only: pane.read_only,
             },
             Self::Split(split) => windows::Layout::Split {
                 direction: match split.direction {

@@ -143,7 +143,7 @@ fn ran(requests: &[Request]) -> Vec<String> {
 fn the_palette_opens_at_the_window_s_top_of_the_commands_that_run_without_arguments() {
     let (mut host, mut plugin) = host();
     let commands: Vec<&str> = host.commands().iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(commands, [OPEN, THEME, AGENTS, SESSIONS, MOVE]);
+    assert_eq!(commands, [OPEN, THEME, AGENTS, SESSIONS, HOSTS, MOVE]);
     run(&mut host, &mut plugin, OPEN, Args::new());
     let options = host
         .panels()
@@ -162,8 +162,8 @@ fn the_palette_opens_at_the_window_s_top_of_the_commands_that_run_without_argume
     );
     assert!(options.close_escape && options.close_outside);
     // In the registry's order, but those of an argument, the dimmed ones
-    // and its own opening; its theme picker, its agents' list and its
-    // sessions' switcher last, its own.
+    // and its own opening; its theme picker, its agents' list, its
+    // sessions' switcher and its hosts' picker last, its own.
     assert_eq!(
         shown(&mut host, &mut plugin),
         [
@@ -173,7 +173,8 @@ fn the_palette_opens_at_the_window_s_top_of_the_commands_that_run_without_argume
             "New Tab",
             "Choose Theme…",
             "Show Agents…",
-            "Switch Session…"
+            "Switch Session…",
+            "Connect to Host…",
         ]
     );
 }
@@ -199,6 +200,7 @@ fn typing_ranks_the_commands_and_return_runs_the_first_as_the_user_s() {
         UiEventKind::Submit {
             text: "co".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert_eq!(ran(&submitted), ["pane.copy"]);
@@ -219,7 +221,7 @@ fn the_arrows_move_the_selection_and_a_double_click_runs_its_command() {
     );
     // Not past the ends.
     run(&mut host, &mut plugin, MOVE, delta(10));
-    assert_eq!(plugin.open.as_ref().unwrap().selected, 6);
+    assert_eq!(plugin.open.as_ref().unwrap().selected, 7);
     run(&mut host, &mut plugin, MOVE, delta(-10));
     assert_eq!(plugin.open.as_ref().unwrap().selected, 0);
     run(&mut host, &mut plugin, MOVE, delta(2));
@@ -230,6 +232,7 @@ fn the_arrows_move_the_selection_and_a_double_click_runs_its_command() {
         UiEventKind::Submit {
             text: String::new(),
             shift: false,
+            alt: false,
         },
     );
     assert_eq!(ran(&submitted), ["pane.paste"]);
@@ -323,7 +326,8 @@ fn the_recent_commands_come_first_and_the_state_keeps_them() {
             "New Tab",
             "Choose Theme…",
             "Show Agents…",
-            "Switch Session…"
+            "Switch Session…",
+            "Connect to Host…",
         ]
     );
     let Data::Map(state) = host.state() else {
@@ -363,6 +367,7 @@ fn a_palette_runs_its_choice_of_user_commands_alone() {
                 kind: UiEventKind::Submit {
                     text: String::new(),
                     shift: false,
+                    alt: false,
                 },
             },
         )
@@ -458,6 +463,7 @@ fn the_theme_picker_previews_the_selected_theme_and_names_the_chosen_one() {
         UiEventKind::Submit {
             text: "rose".to_owned(),
             shift: false,
+            alt: false,
         },
     );
     assert!(submitted.contains(&Request::SetTheme {
@@ -566,6 +572,7 @@ fn the_agents_list_shows_the_most_urgent_first_and_brings_the_chosen_one_forward
         UiEventKind::Submit {
             text: String::new(),
             shift: false,
+            alt: false,
         },
     );
     assert!(
@@ -708,6 +715,7 @@ fn submit(host: &mut FakeHost, plugin: &mut Palette) -> Vec<Request> {
         UiEventKind::Submit {
             text: String::new(),
             shift: false,
+            alt: false,
         },
     )
 }
@@ -963,4 +971,609 @@ fn the_switcher_lists_the_layouts_after_the_sessions_and_opens_one() {
         )),
         "{requests:?}"
     );
+}
+
+/// The time of the hosts' tests, in milliseconds since 1970.
+const NOW: u64 = 1_800_000_000_000;
+
+/// A host of the tailnet of the tests, online or not.
+fn peer(name: &str, os: &str, online: bool, ssh: bool) -> TailnetHost {
+    TailnetHost {
+        name: name.to_owned(),
+        dns_name: Some(format!("{name}.tail1234.ts.net")),
+        addresses: vec![format!("100.64.0.{}", name.len())],
+        os: Some(os.to_owned()),
+        online,
+        last_seen: None,
+        ssh,
+        tags: Vec::new(),
+    }
+}
+
+/// A host of the hosts' picker, of a tailnet that runs of `hosts` and of
+/// the ssh config's `configured`, at [`NOW`].
+fn hosts_host(hosts: Vec<TailnetHost>, configured: &[&str]) -> (FakeHost, Palette) {
+    let (mut host, plugin) = host();
+    host.set_tailnet(Tailnet {
+        state: TailnetState::Running,
+        this: None,
+        hosts,
+    });
+    host.set_ssh_hosts(configured);
+    host.set_local_time(lokyr_plugin_sdk::host::LocalTime {
+        time: NOW,
+        offset: 0,
+    });
+    (host, plugin)
+}
+
+/// The rows that the palette's list shows, each of its texts.
+fn rows(host: &mut FakeHost, plugin: &mut Palette) -> Vec<Vec<String>> {
+    let tree = host.render(plugin, &panel()).expect("the palette");
+    let mut left = vec![&tree];
+    while let Some(node) = left.pop() {
+        if let lokyr_plugin_sdk::view::Kind::List(list) = &node.kind {
+            return list.items.iter().map(|item| item.texts.clone()).collect();
+        }
+        left.extend(&node.children);
+    }
+    Vec::new()
+}
+
+/// The text of the palette's line of no entry, if it shows.
+fn none_line(host: &mut FakeHost, plugin: &mut Palette) -> Option<String> {
+    let tree = host.render(plugin, &panel()).expect("the palette");
+    let mut left = vec![&tree];
+    while let Some(node) = left.pop() {
+        if node.key.as_ref().is_some_and(|key| key.0 == NONE)
+            && let lokyr_plugin_sdk::view::Kind::Text(text) = &node.kind
+        {
+            return Some(text.clone());
+        }
+        left.extend(&node.children);
+    }
+    None
+}
+
+/// Submits the palette's field of Shift or Option held, as Shift-Return
+/// and Option-Return do.
+fn submit_of(host: &mut FakeHost, plugin: &mut Palette, shift: bool, alt: bool) -> Vec<Request> {
+    on_panel(
+        host,
+        plugin,
+        FIELD,
+        UiEventKind::Submit {
+            text: String::new(),
+            shift,
+            alt,
+        },
+    )
+}
+
+#[test]
+fn the_hosts_picker_lists_the_tailnet_s_hosts_then_the_ssh_config_s_each_of_its_marks() {
+    let mut offline = peer("nas", "windows", false, false);
+    offline.last_seen = Some(NOW - 3 * 3_600_000 - 5);
+    let mut long_gone = peer("old", "freebsd", false, true);
+    long_gone.last_seen = Some(NOW - 2 * 86_400_000);
+    let mut yesterday = peer("vm", "linux", false, false);
+    yesterday.last_seen = Some(NOW - 86_400_000 - 5);
+    // Online, of a time seen that no mark tells.
+    let mut back = peer("back", "linux", true, false);
+    back.last_seen = Some(NOW - 60_000);
+    let (mut host, mut plugin) = hosts_host(
+        vec![
+            peer("pi", "linux", true, true),
+            peer("mac", "macOS", true, false),
+            peer("phone", "android", true, false),
+            peer("odd", "plan9", true, false),
+            back,
+            offline,
+            long_gone,
+            yesterday,
+            peer("never", "linux", false, false),
+        ],
+        &["build", "pi"],
+    );
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    let shown: Vec<Vec<String>> = rows(&mut host, &mut plugin);
+    let expected: Vec<Vec<String>> = [
+        ["linux", "pi", "Tailscale SSH"],
+        ["apple", "mac", "Tailnet"],
+        ["android", "phone", "Tailnet"],
+        ["server", "odd", "Tailnet"],
+        ["linux", "back", "Tailnet"],
+        ["windows", "nas", "Tailnet · Seen 3 h ago"],
+        ["freebsd", "old", "Tailscale SSH · Seen 2 d ago"],
+        ["linux", "vm", "Tailnet · Seen 1 d ago"],
+        ["linux", "never", "Tailnet"],
+        ["remote", "build", "SSH Config"],
+        ["remote", "pi", "SSH Config"],
+    ]
+    .iter()
+    .map(|row| row.iter().map(|&text| text.to_owned()).collect())
+    .collect();
+    assert_eq!(shown, expected);
+    // Its list's row: the icon, then the title, then the marks.
+    let tree = host.render(&mut plugin, &panel()).unwrap();
+    let mut left = vec![&tree];
+    let mut template = None;
+    while let Some(node) = left.pop() {
+        if let lokyr_plugin_sdk::view::Kind::List(list) = &node.kind {
+            template = Some(list.row.clone());
+        }
+        left.extend(&node.children);
+    }
+    let template = template.unwrap();
+    assert!(matches!(
+        template.children[0].kind,
+        lokyr_plugin_sdk::view::Kind::Icon(_)
+    ));
+    // The commands' palette keeps rows of no icon.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    run(&mut host, &mut plugin, OPEN, Args::new());
+    assert!(
+        rows(&mut host, &mut plugin)
+            .iter()
+            .all(|row| row.len() == 2)
+    );
+}
+
+#[test]
+fn the_hosts_picker_finds_a_host_by_its_name_its_magicdns_name_its_address_or_its_system() {
+    let (mut host, mut plugin) = hosts_host(
+        vec![
+            peer("pi", "linux", true, true),
+            peer("mac", "macOS", true, false),
+        ],
+        &["build"],
+    );
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    for (query, found) in [
+        ("bui", vec!["build"]),
+        ("mac", vec!["mac"]),
+        ("tail1234", vec!["pi", "mac"]),
+        ("100.64.0.3", vec!["mac"]),
+        ("linux", vec!["pi"]),
+        ("zzz", vec![]),
+    ] {
+        typed(&mut host, &mut plugin, query);
+        let titles: Vec<String> = rows(&mut host, &mut plugin)
+            .into_iter()
+            .map(|row| row[1].clone())
+            .collect();
+        assert_eq!(titles, found, "{query}");
+    }
+    // Of none found: the line of no host.
+    assert_eq!(
+        none_line(&mut host, &mut plugin).as_deref(),
+        Some("No hosts")
+    );
+}
+
+#[test]
+fn a_host_whose_name_a_shell_reads_as_more_than_a_name_is_left_out() {
+    let mut odd = peer("odd", "linux", true, false);
+    odd.dns_name = Some("-oProxyCommand=x".to_owned());
+    let mut none = peer("none", "linux", true, false);
+    none.dns_name = None;
+    none.addresses = Vec::new();
+    none.name = "bad name".to_owned();
+    let (mut host, mut plugin) = hosts_host(
+        vec![odd, none],
+        &[
+            "ok-host_1.lan",
+            "me@[fe80::1%en0]",
+            "-oProxyCommand=touch",
+            "a~b",
+            "$(x)",
+            "has space",
+            "é",
+            "café",
+            "~home",
+            "=ls",
+            "user@10.0.0.2:22",
+        ],
+    );
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    let names: Vec<String> = plugin
+        .open
+        .as_ref()
+        .unwrap()
+        .commands
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect();
+    // A tailnet's host of an odd MagicDNS name, by its address.
+    assert_eq!(names, ["100.64.0.3", "ok-host_1.lan", "user@10.0.0.2:22"]);
+    let longest = format!("a{}", "b".repeat(254));
+    assert!(is_destination(&longest));
+    assert!(!is_destination(&format!("{longest}c")));
+    assert!(!is_destination(""));
+}
+
+/// What `requests` type into the panes: the lines run and the texts sent.
+fn lines(requests: Vec<Request>) -> Vec<Request> {
+    requests
+        .into_iter()
+        .filter(|request| matches!(request, Request::RunLine { .. } | Request::SendText { .. }))
+        .collect()
+}
+
+/// The pane that the picker's last connection waits for.
+fn connecting(plugin: &Palette) -> Option<PaneId> {
+    plugin
+        .connecting
+        .last()
+        .and_then(|connecting| connecting.pane)
+}
+
+#[test]
+fn return_connects_in_a_new_tab_once_its_shell_shows_its_prompt() {
+    let (mut host, mut plugin) = hosts_host(vec![peer("pi", "linux", true, true)], &["build"]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    let requests = submit(&mut host, &mut plugin);
+    assert!(
+        requests.iter().any(|request| matches!(
+            request,
+            Request::NewTab {
+                window: WindowId(1),
+                index: None,
+                directory: None,
+                ..
+            }
+        )),
+        "{requests:?}"
+    );
+    assert!(plugin.open.is_none());
+    let pane = connecting(&plugin).expect("the new tab's pane");
+    assert_ne!(pane, PANE);
+    // The new tab shows, its pane of the keyboard, as a new tab's.
+    assert_eq!(host.keyboard(), Some(pane));
+    // Its shell starts: no prompt yet, nothing typed.
+    host.pane(pane).edited_line = None;
+    host.take_done();
+    for _ in 0..3 {
+        host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    }
+    assert!(host.take_done().is_empty());
+    // Its prompt shows: the line runs there, once.
+    host.pane(pane).edited_line = Some(String::new());
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        lines(host.take_done()),
+        [Request::RunLine {
+            pane,
+            line: "ssh pi.tail1234.ts.net".to_owned(),
+        }]
+    );
+    assert!(plugin.connecting.is_empty());
+    assert_eq!(plugin.connect_timer, None);
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_done().is_empty());
+    // A click on a config's host connects in a tab too, by its alias.
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    let requests = on_panel(
+        &mut host,
+        &mut plugin,
+        LIST,
+        UiEventKind::Activate { item: 1 },
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|request| matches!(request, Request::NewTab { .. })),
+        "{requests:?}"
+    );
+    let pane = connecting(&plugin).unwrap();
+    assert_eq!(host.keyboard(), Some(pane));
+    host.pane(pane).edited_line = Some(String::new());
+    host.take_done();
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        lines(host.take_done()),
+        [Request::RunLine {
+            pane,
+            line: "ssh build".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn option_return_connects_in_a_split_and_shift_return_in_a_new_window() {
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &["build"]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    let requests = submit_of(&mut host, &mut plugin, false, true);
+    assert!(
+        requests.iter().any(|request| matches!(
+            request,
+            Request::Split {
+                pane: PANE,
+                direction: SplitDirection::Horizontal,
+                side: Side::Second,
+                ..
+            }
+        )),
+        "{requests:?}"
+    );
+    assert!(
+        !requests
+            .iter()
+            .any(|request| matches!(request, Request::NewTab { .. }))
+    );
+    let split = connecting(&plugin).expect("the split's pane");
+    // The split's new pane takes the keyboard, as a split's.
+    assert_eq!(host.keyboard(), Some(split));
+    host.pane(split).edited_line = Some(String::new());
+    host.take_done();
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        lines(host.take_done()),
+        [Request::RunLine {
+            pane: split,
+            line: "ssh build".to_owned(),
+        }]
+    );
+    // Shift-Return: a new window, whose pane connects once it opens; the
+    // focus back on the first pane, the window of the test stands for the
+    // new one of a single pane.
+    host.focus(Some(PANE));
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    let requests = submit_of(&mut host, &mut plugin, true, false);
+    assert!(
+        requests.contains(&Request::OpenWindow {
+            directory: None,
+            environment: Default::default(),
+        }),
+        "{requests:?}"
+    );
+    assert_eq!(plugin.connecting.len(), 1);
+    assert_eq!(connecting(&plugin), None);
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    host.post(Event::Workspace(WorkspaceEvent::WindowOpened {
+        window: WindowId(1),
+    }));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(connecting(&plugin), Some(PANE));
+    host.pane(PANE).edited_line = Some(String::new());
+    host.take_done();
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        lines(host.take_done()),
+        [Request::RunLine {
+            pane: PANE,
+            line: "ssh build".to_owned(),
+        }]
+    );
+    // A window opened of none of its: no pane connects.
+    host.post(Event::Workspace(WorkspaceEvent::WindowOpened {
+        window: WindowId(1),
+    }));
+    host.deliver(&mut plugin).unwrap();
+    assert!(plugin.connecting.is_empty());
+}
+
+#[test]
+fn a_window_that_opens_late_has_its_whole_wait_for_its_prompt_and_a_tab_keeps_its_pane() {
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &["build", "web"]);
+    // A tab that waits for its prompt.
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    submit(&mut host, &mut plugin);
+    let tab = connecting(&plugin).unwrap();
+    host.pane(tab).edited_line = Some("typing".to_owned());
+    // A window, which opens as its wait nears its end.
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    typed(&mut host, &mut plugin, "web");
+    submit_of(&mut host, &mut plugin, true, false);
+    for _ in 1..PROMPT_LOOKS - 1 {
+        host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    }
+    host.post(Event::Workspace(WorkspaceEvent::WindowOpened {
+        window: WindowId(1),
+    }));
+    host.deliver(&mut plugin).unwrap();
+    // The tab keeps its pane, the window's takes the new window's.
+    assert_eq!(plugin.connecting[0].pane, Some(tab));
+    assert_eq!(plugin.connecting[1].pane, Some(PANE));
+    host.pane(PANE).edited_line = None;
+    host.take_done();
+    for _ in 0..3 {
+        host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    }
+    assert!(lines(host.take_done()).is_empty());
+    host.pane(PANE).edited_line = Some(String::new());
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        lines(host.take_done()),
+        [Request::RunLine {
+            pane: PANE,
+            line: "ssh web".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn a_shell_of_no_prompt_has_the_line_typed_ahead_once_its_wait_ends() {
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &["build", "web"]);
+    // A shell that marks no prompt: typed ahead past the wait, once.
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    submit(&mut host, &mut plugin);
+    let quiet = connecting(&plugin).unwrap();
+    host.pane(quiet).edited_line = None;
+    // One whose line the user began: nothing typed into it.
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    typed(&mut host, &mut plugin, "web");
+    submit(&mut host, &mut plugin);
+    let typing = connecting(&plugin).unwrap();
+    host.pane(typing).edited_line = Some("ls".to_owned());
+    // A window that never opens: forgotten.
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    submit_of(&mut host, &mut plugin, true, false);
+    assert_eq!(plugin.connecting.len(), 3);
+    host.take_done();
+    for _ in 1..PROMPT_LOOKS {
+        host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    }
+    assert!(host.take_done().is_empty());
+    assert_eq!(plugin.connecting.len(), 3);
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        lines(host.take_done()),
+        [Request::SendText {
+            pane: quiet,
+            text: "ssh build\r".to_owned(),
+        }]
+    );
+    assert!(plugin.connecting.is_empty());
+    assert_eq!(plugin.connect_timer, None);
+    // The window that opens after is none of its.
+    host.post(Event::Workspace(WorkspaceEvent::WindowOpened {
+        window: WindowId(1),
+    }));
+    host.deliver(&mut plugin).unwrap();
+    host.advance(PROMPT_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_done().is_empty());
+}
+
+#[test]
+fn the_hosts_picker_asks_for_the_tailnet_again_until_tailscale_s_state_is_known() {
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &[]);
+    host.set_tailnet(Tailnet::default());
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert!(plugin.hosts_timer.is_some());
+    assert_eq!(
+        none_line(&mut host, &mut plugin).as_deref(),
+        Some("Looking for hosts…")
+    );
+    host.take_reads();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_reads().contains(&Request::TailnetHosts));
+    // Tailscale stopped: no host, and the line tells it.
+    host.set_tailnet(Tailnet {
+        state: TailnetState::Stopped,
+        ..Tailnet::default()
+    });
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(
+        none_line(&mut host, &mut plugin).as_deref(),
+        Some("No hosts: Tailscale is stopped")
+    );
+    assert_eq!(plugin.hosts_timer, None);
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.set_tailnet(Tailnet::default());
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    host.take_reads();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(host.take_reads().contains(&Request::TailnetHosts));
+    // The host's look ends: its hosts, of the text as typed, and no more
+    // asks.
+    typed(&mut host, &mut plugin, "p");
+    host.set_tailnet(Tailnet {
+        state: TailnetState::Running,
+        this: None,
+        hosts: vec![
+            peer("pi", "linux", true, true),
+            peer("mac", "macOS", true, false),
+        ],
+    });
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    let titles: Vec<String> = rows(&mut host, &mut plugin)
+        .into_iter()
+        .map(|row| row[1].clone())
+        .collect();
+    assert_eq!(titles, ["pi"]);
+    assert_eq!(plugin.hosts_timer, None);
+    host.take_reads();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(!host.take_reads().contains(&Request::TailnetHosts));
+    // Of a state that stays unknown, it stops after its asks.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.set_tailnet(Tailnet::default());
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    for _ in 0..TAILNET_ASKS {
+        host.take_reads();
+        host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+        assert!(host.take_reads().contains(&Request::TailnetHosts));
+    }
+    assert_eq!(plugin.hosts_timer, None);
+    host.take_reads();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(!host.take_reads().contains(&Request::TailnetHosts));
+    // Closed while it asks, it asks no more.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert_eq!(plugin.hosts_timer, None);
+    host.take_reads();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(!host.take_reads().contains(&Request::TailnetHosts));
+}
+
+#[test]
+fn the_hosts_picker_asks_no_more_of_a_tailnet_known_as_it_opens() {
+    let (mut host, mut plugin) = hosts_host(vec![peer("pi", "linux", true, true)], &[]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(plugin.hosts_timer, None);
+    host.take_reads();
+    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    assert!(!host.take_reads().contains(&Request::TailnetHosts));
+}
+
+#[test]
+fn the_line_of_no_host_tells_tailscale_s_state() {
+    for (state, line) in [
+        (TailnetState::Unknown, "Looking for hosts…"),
+        (TailnetState::Running, "No hosts"),
+        (TailnetState::Missing, "No hosts"),
+        (TailnetState::Stopped, "No hosts: Tailscale is stopped"),
+        (TailnetState::LoggedOut, "No hosts: Tailscale is logged out"),
+        (TailnetState::Failed, "No hosts: Tailscale didn't answer"),
+    ] {
+        let (mut host, mut plugin) = hosts_host(Vec::new(), &[]);
+        host.set_tailnet(Tailnet {
+            state,
+            ..Tailnet::default()
+        });
+        run(&mut host, &mut plugin, HOSTS, Args::new());
+        assert_eq!(
+            none_line(&mut host, &mut plugin).as_deref(),
+            Some(line),
+            "{state:?}"
+        );
+    }
+    // The config's hosts show whatever Tailscale's state.
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &["build"]);
+    host.set_tailnet(Tailnet {
+        state: TailnetState::Stopped,
+        ..Tailnet::default()
+    });
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(rows(&mut host, &mut plugin).len(), 1);
+    assert_eq!(none_line(&mut host, &mut plugin), None);
+}
+
+#[test]
+fn the_hosts_picker_s_texts_are_the_catalogs() {
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &[]);
+    let mut seen = peer("nas", "linux", false, false);
+    seen.last_seen = Some(NOW - 120_000);
+    host.set_tailnet(Tailnet {
+        state: TailnetState::Running,
+        this: None,
+        hosts: vec![seen],
+    });
+    host.set_message("palette-host-tailnet", &[], Some("Rete"));
+    host.set_message(
+        "palette-host-seen",
+        &[("ago", Data::Text("2 min".to_owned()))],
+        Some("Visto 2 min fa"),
+    );
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(rows(&mut host, &mut plugin)[0][2], "Rete · Visto 2 min fa");
 }

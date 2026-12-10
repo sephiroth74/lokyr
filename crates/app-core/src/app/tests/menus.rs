@@ -86,7 +86,11 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "Split",
             "Pane",
             "-",
-            "Broadcast Input"
+            "Broadcast Input",
+            "-",
+            "Connect to Host… shift+cmd+k",
+            "Install Lokyr Integration on Host…",
+            "Remove Lokyr Integration from Host…"
         ]
     );
     assert_eq!(
@@ -99,6 +103,7 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "Select All cmd+a",
             "Clear cmd+k",
             "Select Command Output shift+cmd+a",
+            "Annotate…",
             "-",
             "Copy Mode shift+cmd+c",
             "-",
@@ -219,7 +224,11 @@ fn the_menus_follow_the_keys_of_the_config() {
             "Split",
             "Pane",
             "-",
-            "Broadcast Input"
+            "Broadcast Input",
+            "-",
+            "Connect to Host… shift+cmd+k",
+            "Install Lokyr Integration on Host…",
+            "Remove Lokyr Integration from Host…"
         ]
     );
     assert_eq!(
@@ -232,6 +241,7 @@ fn the_menus_follow_the_keys_of_the_config() {
             "Select All cmd+w",
             "Clear cmd+k",
             "Select Command Output shift+cmd+a",
+            "Annotate…",
             "-",
             "Copy Mode shift+cmd+c",
             "-",
@@ -330,7 +340,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 148);
+    assert_eq!(app.keymap.bindings().len(), 149);
 }
 
 #[test]
@@ -362,6 +372,8 @@ fn the_app_s_commands_take_the_capabilities_of_what_they_do_of_a_plugin() {
         "app.make-default-terminal",
         "app.install-command-line-tools",
         "pane.search-web",
+        "pane.install-host-integration",
+        "pane.remove-host-integration",
         "app.about",
     ]);
     let run = |name: &str, granted: &[Capability]| {
@@ -402,8 +414,15 @@ fn the_app_s_commands_take_the_capabilities_of_what_they_do_of_a_plugin() {
         Capability::Open,
         Capability::Config,
     ];
-    assert!(run("app.make-default-terminal", &all).is_err());
-    assert!(run("app.make-default-terminal", &[Capability::UserCommands]).is_ok());
+    for name in [
+        "app.make-default-terminal",
+        "pane.install-host-integration",
+        "pane.remove-host-integration",
+    ] {
+        assert!(run(name, &[]).is_err(), "{name}");
+        assert!(run(name, &all).is_err(), "{name}");
+        assert!(run(name, &[Capability::UserCommands]).is_ok(), "{name}");
+    }
 }
 
 #[test]
@@ -463,7 +482,14 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("app.settings", "Settings…", Category::App),
             ("app.settings-window", "Open Settings Window", Category::App),
+            ("pane.annotate", "Annotate…", Category::Edit),
+            ("pane.edit-annotation", "Edit Annotation…", Category::Edit),
             ("pane.float", "Float Pane", Category::Panes),
+            (
+                "pane.install-host-integration",
+                "Install Lokyr Integration on Host…",
+                Category::Panes
+            ),
             ("pane.join-broadcast", "Join Broadcast", Category::Panes),
             ("pane.leave-broadcast", "Leave Broadcast", Category::Panes),
             ("pane.look-up", "Look Up", Category::Edit),
@@ -480,12 +506,23 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("pane.new-floating", "New Floating Pane", Category::Panes),
             ("pane.popup", "Open Popup", Category::Panes),
+            (
+                "pane.remove-annotation",
+                "Remove Annotation",
+                Category::Edit
+            ),
+            (
+                "pane.remove-host-integration",
+                "Remove Lokyr Integration from Host…",
+                Category::Panes
+            ),
             ("pane.search-web", "Search the Web", Category::Edit),
             (
                 "pane.toggle-floating",
                 "Show or Hide Floating Panes",
                 Category::Panes
             ),
+            ("pane.toggle-read-only", "Read-Only", Category::Panes),
             (
                 "window.broadcast-off",
                 "Stop Broadcasting Input",
@@ -565,7 +602,9 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             "Close Window",
             "Set Title…",
             "New Floating Pane",
-            "Show or Hide Floating Panes"
+            "Show or Hide Floating Panes",
+            "Install Lokyr Integration on Host…",
+            "Remove Lokyr Integration from Host…"
         ]
     );
     // A command that takes no argument rejects one, and does nothing.
@@ -615,6 +654,7 @@ fn the_menus_take_the_config_s_language_and_change_with_it() {
             "Seleziona tutto cmd+a",
             "Cancella cmd+k",
             "Seleziona output del comando shift+cmd+a",
+            "Annota…",
             "-",
             "Modalità copia shift+cmd+c",
             "-",
@@ -691,6 +731,12 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
             "Clear",
             "Select Command Output",
             "Copy Mode",
+            "-",
+            // The selection's annotation, of a cell that holds none.
+            "Annotate…",
+            "-",
+            // The input's: the pane taken out of what is typed.
+            "Read-Only",
             "-",
             "Rename Tab…",
             "-",
@@ -879,6 +925,18 @@ fn the_man_page_of_the_selection_opens_in_a_window_of_its_own() {
     fake.send(&mut app, page, typed(KeyCode::ArrowDown, "", false));
     fake.send(&mut app, page, WindowEvent::Frame);
     assert_eq!(row(&app, page, 0), "line 1");
+    // The key held scrolls on at each repeat; released, a repeat of it
+    // that no press came before, as of a key that went down elsewhere,
+    // scrolls nothing.
+    let held = || repeated(typed(KeyCode::ArrowDown, "", false));
+    fake.send(&mut app, page, held());
+    fake.send(&mut app, page, WindowEvent::Frame);
+    assert_eq!(row(&app, page, 0), "line 2");
+    let released = key_event(KeyCode::ArrowDown, "", none, false);
+    fake.send(&mut app, page, released);
+    fake.send(&mut app, page, held());
+    fake.send(&mut app, page, WindowEvent::Frame);
+    assert_eq!(row(&app, page, 0), "line 2");
     fake.send(&mut app, page, typed(KeyCode::KeyQ, "q", false));
     fake.send(&mut app, page, typed(KeyCode::End, "", false));
     fake.send(&mut app, page, WindowEvent::Frame);
@@ -2105,6 +2163,7 @@ fn the_shell_menu_s_splits_and_panes_go_into_their_submenus_of_their_keys() {
             ("Equalize Panes", false),
             ("Move Pane to New Tab", false),
             ("Move Pane to New Window", false),
+            ("Read-Only", false),
             ("Close Pane", false),
         ])
     );

@@ -10,10 +10,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTap, DoubleTaps, Error, Fill, GlobalKey, Handler, Held, Layer, LayerPlace, MainMenu,
-    Modifier, Platform, Point, PointerArea, PointerShape, QuickPlace, SavePanelId, ScreenPoint,
-    ScreenRect, Scrollers, Shortcut, Size, Sweep, Target, TargetKind, TimerId, Titlebar, ToolLink,
-    Usage, Waker, WindowAttributes, WindowEvent, WindowHandle, WindowId, WindowSize,
+    DoubleTap, DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Handler, Held, Layer,
+    LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea, PointerShape, QuickPlace,
+    SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target, TargetKind,
+    TimerId, Titlebar, ToolLink, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle,
+    WindowId, WindowSize,
 };
 
 /// The scale of the fake's display when a test sets none: a Retina one.
@@ -220,10 +221,12 @@ pub struct Fake {
     /// The windows from the front one back, as they opened and came
     /// forward.
     order: Vec<WindowId>,
-    /// The drag's image, while it shows, and the places that it slid back
-    /// to as it hid, from the first, `None` of one hidden at once.
-    drag_image: Option<ScreenRect>,
-    drag_image_hides: Vec<Option<ScreenRect>>,
+    /// The drag's image, while it shows; how it came or changed, each time
+    /// that it did not at once, from the first; and how it went as it hid,
+    /// each time, `None` of one hidden at once.
+    drag_image: Option<DragImage>,
+    drag_image_motions: Vec<(DragImage, DragMotion)>,
+    drag_image_hides: Vec<Option<DragMotion>>,
     focused: Option<WindowId>,
     menu: Option<MainMenu>,
     /// How many times the app set the main menu, and how many windows were
@@ -264,6 +267,8 @@ pub struct Fake {
     timers: BTreeMap<TimerId, Instant>,
     /// Which Option keys act as Meta.
     option_as_meta: (bool, bool),
+    /// Whether a held letter offers its accents, as the app last told.
+    press_and_hold: bool,
     /// Whether the keys are recorded, as the app last told.
     recording_keys: bool,
     /// Whether a field that edits text has the keyboard, as the app told.
@@ -370,6 +375,7 @@ impl Fake {
             windows: BTreeMap::new(),
             order: Vec::new(),
             drag_image: None,
+            drag_image_motions: Vec::new(),
             drag_image_hides: Vec::new(),
             focused: None,
             menu: None,
@@ -391,6 +397,7 @@ impl Fake {
             alerts: Vec::new(),
             timers: BTreeMap::new(),
             option_as_meta: (false, false),
+            press_and_hold: true,
             recording_keys: false,
             editing_text: false,
             app_icons: Vec::new(),
@@ -775,14 +782,20 @@ impl Fake {
         }
     }
 
-    /// The drag's image's frame on the screen, while it shows.
-    pub fn drag_image(&self) -> Option<ScreenRect> {
+    /// The drag's image, as the app last showed it, while it shows.
+    pub fn drag_image(&self) -> Option<DragImage> {
         self.drag_image
     }
 
-    /// Where the drag's image slid as it hid, each time, from the first:
+    /// The drag's image as it came or changed other than at once, each
+    /// time, from the first, and how.
+    pub fn drag_image_motions(&self) -> &[(DragImage, DragMotion)] {
+        &self.drag_image_motions
+    }
+
+    /// How the drag's image went as it hid, each time, from the first:
     /// `None` of one hidden at once.
-    pub fn drag_image_hides(&self) -> &[Option<ScreenRect>] {
+    pub fn drag_image_hides(&self) -> &[Option<DragMotion>] {
         &self.drag_image_hides
     }
 
@@ -851,6 +864,12 @@ impl Fake {
     /// the right one.
     pub fn option_as_meta(&self) -> (bool, bool) {
         self.option_as_meta
+    }
+
+    /// Whether a held letter offers its accents, as the app last told, or
+    /// as the system has it before.
+    pub fn press_and_hold(&self) -> bool {
+        self.press_and_hold
     }
 
     /// Whether the keys are recorded, as the app last told.
@@ -1529,8 +1548,11 @@ impl Platform for Fake {
         })
     }
 
-    fn show_drag_image(&mut self, frame: ScreenRect) {
-        self.drag_image = Some(frame);
+    fn show_drag_image(&mut self, image: DragImage, from: Option<DragMotion>) {
+        self.drag_image = Some(image);
+        if let Some(from) = from {
+            self.drag_image_motions.push((image, from));
+        }
     }
 
     fn drag_image_handle(&self) -> Option<WindowHandle<'_>> {
@@ -1538,7 +1560,7 @@ impl Platform for Fake {
         None
     }
 
-    fn hide_drag_image(&mut self, to: Option<ScreenRect>) {
+    fn hide_drag_image(&mut self, to: Option<DragMotion>) {
         if self.drag_image.take().is_some() {
             self.drag_image_hides.push(to);
         }
@@ -1666,6 +1688,10 @@ impl Platform for Fake {
 
     fn set_option_as_meta(&mut self, left: bool, right: bool) {
         self.option_as_meta = (left, right);
+    }
+
+    fn set_press_and_hold(&mut self, on: bool) {
+        self.press_and_hold = on;
     }
 
     fn set_recording_keys(&mut self, on: bool) {

@@ -62,7 +62,7 @@ fn click_in(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId) {
 /// `window` of two panes side by side, the first running `first`, the
 /// second `second`, of the keyboard and the focus, once both showed
 /// `ready-` and their names, `a` and `b`.
-fn two_panes(first: Program, second: &Program) -> (Fake, App, WindowId, PaneId, PaneId) {
+pub(super) fn two_panes(first: Program, second: &Program) -> (Fake, App, WindowId, PaneId, PaneId) {
     two_panes_of(unpadded(), first, second, false)
 }
 
@@ -1571,7 +1571,7 @@ fn a_paste_under_broadcast_answered_later_reaches_the_panes_that_take_it_then() 
 
 /// The rectangles of `window`'s last frame of the color of the theme's
 /// `token`.
-fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::Rect> {
+pub(super) fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::Rect> {
     let state = &app.windows[&window];
     let color = state
         .chrome_tokens
@@ -1593,7 +1593,7 @@ fn rects_of(app: &App, window: WindowId, token: &str) -> Vec<lokyr_render_core::
 
 /// The panes of `window`'s last frame whose cards have a ring along their
 /// edges, of the theme's `token`, wider than a card's border.
-fn ringed_cards(app: &App, window: WindowId, token: &str) -> Vec<PaneId> {
+pub(super) fn ringed_cards(app: &App, window: WindowId, token: &str) -> Vec<PaneId> {
     let state = &app.windows[&window];
     let color = state
         .chrome_tokens

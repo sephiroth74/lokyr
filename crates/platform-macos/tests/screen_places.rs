@@ -2,7 +2,9 @@
 //! content's top left corner has its frame there; the window that shows
 //! at a point is the front one of the app's there, and none where the app
 //! has none; the drag's image, over them, which the pointer goes through,
-//! is none of them, and has a layer while it shows.
+//! is none of them, of the room that it starts from too, and has a layer
+//! while it shows: as it grows from a place, shrinks to its part and
+//! grows again, and until it hides, sliding back or at once.
 
 #[cfg(target_os = "macos")]
 mod common;
@@ -14,8 +16,8 @@ mod probe {
     use std::time::{Duration, Instant};
 
     use lokyr_platform_core::{
-        AppEvent, Handler, Platform, ScreenPoint, ScreenRect, Size, WindowAttributes, WindowEvent,
-        WindowId,
+        AppEvent, DragImage, DragMotion, Handler, Platform, ScreenPoint, ScreenRect, Size,
+        WindowAttributes, WindowEvent, WindowId,
     };
 
     use crate::common;
@@ -29,9 +31,12 @@ mod probe {
         /// The windows at the first's alone, at both's, and off the
         /// screens.
         at: Vec<Option<WindowId>>,
-        /// The windows at both's under the drag's image, and whether the
-        /// image had a layer as it showed and once it hid.
-        under_image: Option<Option<WindowId>>,
+        /// The windows under the drag's image, at both's, and under the
+        /// room that its part starts from, at the first's alone; and
+        /// whether the image had a layer: as it grew, once it shrank to its
+        /// part, grew again and moved, once it hid sliding back, and of a
+        /// second one, as it showed and once it hid.
+        under_image: Vec<Option<WindowId>>,
         handles: Vec<bool>,
         /// When the second window opened, from which the probe waits for
         /// the window server to show it.
@@ -104,13 +109,60 @@ mod probe {
                 platform.window_at(BOTH),
                 platform.window_at(off),
             ];
-            platform.show_drag_image(ScreenRect {
-                x: BOTH.x - 50.0,
-                y: BOTH.y - 50.0,
-                width: 100.0,
-                height: 100.0,
-            });
-            seen.under_image = Some(platform.window_at(BOTH));
+            // An image over both windows, whose part starts over the first
+            // alone, up and to the left of it.
+            let image = DragImage {
+                frame: ScreenRect {
+                    x: BOTH.x - 50.0,
+                    y: BOTH.y - 50.0,
+                    width: 100.0,
+                    height: 100.0,
+                },
+                part: ScreenRect {
+                    x: BOTH.x - 40.0,
+                    y: BOTH.y - 40.0,
+                    width: 60.0,
+                    height: 20.0,
+                },
+                whole: true,
+            };
+            let from = |at: ScreenRect| DragMotion {
+                at,
+                duration: Duration::from_millis(200),
+            };
+            let start = ScreenRect {
+                x: FIRST_ALONE.x - 30.0,
+                y: FIRST_ALONE.y - 10.0,
+                ..image.part
+            };
+            platform.show_drag_image(image, Some(from(start)));
+            seen.under_image = vec![platform.window_at(BOTH), platform.window_at(FIRST_ALONE)];
+            seen.handles.push(platform.drag_image_handle().is_some());
+            // Its part alone, where it is, then whole again, and elsewhere.
+            let shrunk = DragImage {
+                whole: false,
+                ..image
+            };
+            platform.show_drag_image(shrunk, Some(from(image.part)));
+            seen.handles.push(platform.drag_image_handle().is_some());
+            platform.show_drag_image(image, Some(from(image.part)));
+            let moved = |rect: ScreenRect| ScreenRect {
+                x: rect.x + 10.0,
+                y: rect.y + 5.0,
+                ..rect
+            };
+            let further = DragImage {
+                frame: moved(image.frame),
+                part: moved(image.part),
+                whole: true,
+            };
+            platform.show_drag_image(further, None);
+            seen.handles.push(platform.drag_image_handle().is_some());
+            // It slides back to where it started, and one after it shows
+            // and hides at once.
+            platform.hide_drag_image(Some(from(start)));
+            seen.handles.push(platform.drag_image_handle().is_some());
+            platform.show_drag_image(image, None);
             seen.handles.push(platform.drag_image_handle().is_some());
             platform.hide_drag_image(None);
             seen.handles.push(platform.drag_image_handle().is_some());
@@ -154,8 +206,12 @@ mod probe {
         assert_eq!(first_frame.width, 320.0, "{seen:?}");
         assert!(first_frame.height > 200.0, "the titlebar's too: {seen:?}");
         assert_eq!(seen.at, [Some(first), Some(second), None], "{seen:?}");
-        assert_eq!(seen.under_image, Some(Some(second)), "{seen:?}");
-        assert_eq!(seen.handles, [true, false], "{seen:?}");
+        assert_eq!(seen.under_image, [Some(second), Some(first)], "{seen:?}");
+        assert_eq!(
+            seen.handles,
+            [true, true, true, false, true, false],
+            "{seen:?}"
+        );
         println!("screen_places: ok");
     }
 }

@@ -23,6 +23,8 @@ app.settings	cmd+,
 app.settings-window
 command-palette.agents
 command-palette.agents	cmd+alt+shift+a		
+command-palette.hosts
+command-palette.hosts	cmd+shift+k		
 command-palette.move
 command-palette.move	down	delta=1	command-palette.focused
 command-palette.move	up	delta=-1	command-palette.focused
@@ -105,13 +107,16 @@ links.new-tab
 links.new-window
 links.open
 links.open	cmd+click		
+pane.annotate
 pane.clear
 pane.clear	cmd+k		
 pane.copy
 pane.copy	cmd+c		
 pane.copy-output
 pane.copy-output	cmd+alt+shift+c		
+pane.edit-annotation
 pane.float
+pane.install-host-integration
 pane.join-broadcast
 pane.leave-broadcast
 pane.look-up
@@ -127,6 +132,8 @@ pane.prompt-next
 pane.prompt-next	cmd+down		
 pane.prompt-previous
 pane.prompt-previous	cmd+up		
+pane.remove-annotation
+pane.remove-host-integration
 pane.scroll-bottom
 pane.scroll-bottom	cmd+end		
 pane.scroll-line-down
@@ -149,6 +156,7 @@ pane.select-output	cmd+shift+a
 pane.send-text
 pane.toggle-floating
 pane.toggle-floating	cmd+alt+f		
+pane.toggle-read-only
 plugin-manager.open
 quick-tips.show
 search.find-all

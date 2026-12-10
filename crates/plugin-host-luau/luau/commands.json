@@ -389,6 +389,15 @@
   },
   {
     "capabilities": [],
+    "category": "tabs",
+    "name": "command-palette.hosts",
+    "params": [],
+    "plugin": "lokyr/command-palette",
+    "title": "Connect to Host…",
+    "when": null
+  },
+  {
+    "capabilities": [],
     "category": "view",
     "name": "command-palette.move",
     "params": [
@@ -693,13 +702,24 @@
     "when": null
   },
   {
+    "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.annotate",
+    "params": [],
+    "plugin": null,
+    "title": "Annotate…",
+    "when": "selection && !alternate-screen"
+  },
+  {
     "capabilities": [],
     "category": "edit",
     "name": "pane.clear",
     "params": [],
     "plugin": "lokyr/core-actions",
     "title": "Clear",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [
@@ -743,6 +763,28 @@
   },
   {
     "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.edit-annotation",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": null,
+    "title": "Edit Annotation…",
+    "when": null
+  },
+  {
+    "capabilities": [
       "workspace-write"
     ],
     "category": "panes",
@@ -750,6 +792,17 @@
     "params": [],
     "plugin": null,
     "title": "Float Pane",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "user-commands"
+    ],
+    "category": "panes",
+    "name": "pane.install-host-integration",
+    "params": [],
+    "plugin": null,
+    "title": "Install Lokyr Integration on Host…",
     "when": null
   },
   {
@@ -839,7 +892,7 @@
     "params": [],
     "plugin": "lokyr/core-actions",
     "title": "Paste",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [
@@ -897,6 +950,39 @@
     "plugin": "lokyr/core-actions",
     "title": "Jump to Previous Prompt",
     "when": "pane.focused"
+  },
+  {
+    "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.remove-annotation",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": null,
+    "title": "Remove Annotation",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "user-commands"
+    ],
+    "category": "panes",
+    "name": "pane.remove-host-integration",
+    "params": [],
+    "plugin": null,
+    "title": "Remove Lokyr Integration from Host…",
+    "when": null
   },
   {
     "capabilities": [],
@@ -1014,7 +1100,7 @@
     ],
     "plugin": "lokyr/core-actions",
     "title": "Send Text",
-    "when": "pane.focused"
+    "when": "pane.focused && !pane.read-only"
   },
   {
     "capabilities": [
@@ -1025,6 +1111,18 @@
     "params": [],
     "plugin": null,
     "title": "Show or Hide Floating Panes",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "workspace-write",
+      "pty-write"
+    ],
+    "category": "panes",
+    "name": "pane.toggle-read-only",
+    "params": [],
+    "plugin": null,
+    "title": "Read-Only",
     "when": null
   },
   {

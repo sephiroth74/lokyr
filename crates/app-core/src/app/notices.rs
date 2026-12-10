@@ -139,9 +139,10 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Shows `pane`'s program's notification, of `title`, or, when that is
-    /// empty, of the title that the user gave its window, or its window's
-    /// name, and `body`, as the system's, while its window has no focus:
+    /// Shows `pane`'s program's notification, of `title`, or, when that
+    /// shows nothing, as an empty one or one of hidden characters alone,
+    /// of the title that the user gave its window, or its window's name,
+    /// and `body`, as the system's, while its window has no focus:
     /// one within [`NOTIFICATION_PAUSE`] of the last of the window shows
     /// nothing, a long title or text shows its start, and neither keeps a
     /// control character, but the text's line breaks, nor one that hides
@@ -157,13 +158,20 @@ impl<B: Backend> App<B> {
             return;
         };
         let now = Instant::now();
-        let title = if title.is_empty() {
-            self.windows
+        // A program's texts, which show under Lokyr's name, of no
+        // character that hides or turns the text around it; a title that
+        // shows nothing once they are gone is none.
+        let cleaned = lokyr_kernel::plugins::text::cleaned;
+        let title = cleaned(title, NOTIFICATION_TITLE, false);
+        let title = if super::notice_card::shows_nothing(&title) {
+            let named = self
+                .windows
                 .get(&window)
                 .and_then(|state| state.user_title.clone())
-                .unwrap_or_else(|| self.window_name(window))
+                .unwrap_or_else(|| self.window_name(window));
+            cleaned(&named, NOTIFICATION_TITLE, false)
         } else {
-            title.to_owned()
+            title
         };
         let Some(state) = self.windows.get_mut(&window) else {
             return;
@@ -176,10 +184,7 @@ impl<B: Backend> App<B> {
             return;
         }
         state.notified_at = Some(now);
-        // A program's texts, which show under Lokyr's name, of no
-        // character that hides or turns the text around it.
-        let title = lokyr_kernel::plugins::text::cleaned(&title, NOTIFICATION_TITLE, false);
-        let body = lokyr_kernel::plugins::text::cleaned(body, NOTIFICATION_BODY, true);
+        let body = cleaned(body, NOTIFICATION_BODY, true);
         self.notified_last += 1;
         platform.notify(window, self.notified_last, &title, &body);
         if self.notified.len() >= MOST_NOTIFIED {

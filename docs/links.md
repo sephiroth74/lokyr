@@ -71,6 +71,24 @@ A file opens in your editor even when a terminal claims its type, such as a scri
 
 **Try it**: with `editor = "vscode"` in your config, run `echo /etc/hosts:3` and ⌘-click the path: VS Code opens the file at line 3.
 
+### Open a file on an ssh host
+
+<sub>Platforms: macOS · Since 1.8 · [`[links] editor`](CONFIGURATION.md#editor)</sub>
+
+In a pane where `ssh` runs, a path with its line names a file on the host. When the host holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows), ⌘-click on it opens the file on that host, at its line, in an editor that connects over ssh: VS Code, VS Code Insiders and Cursor with their Remote - SSH extension, or Zed. Lokyr gives the editor the host as you typed it after `ssh`, such as `me@build`, and the editor makes its own connection, as your ssh config tells it.
+
+```toml
+[links]
+editor = "vscode"   # or "vscode-insiders", "cursor", "zed"
+```
+
+- A relative path is read from the remote shell's folder.
+- The file's address is a link, so [`[links] urls`](CONFIGURATION.md#urls) decides whether Lokyr asks first. The question shows the whole address, such as `vscode://vscode-remote/ssh-remote+me@build/srv/app/main.rs:42:7`.
+- Hints open the file the same way, and ⌘ underlines the path.
+- A path with no line, a path from `~`, and any path in a pane whose editor can't open a remote file, open nothing. A notice names the host.
+
+**Try it**: with `editor = "vscode"`, run `ssh` to a host that holds the integration, then `echo /etc/hosts:3` there, and ⌘-click the path: VS Code opens the host's `/etc/hosts` at line 3.
+
 ## Choose whether Lokyr asks first
 
 Before it opens a URL or a file, Lokyr asks you, showing it in full, so that a link whose text says something else can't surprise you. A folder opens at once.
@@ -217,7 +235,8 @@ Hints read the screen's lines once, when you press ⇧⌘E, and cost nothing whi
 
 - **macOS's own `ls` prints no links**: GNU's does, with `--hyperlink`, such as Homebrew's `gls`.
 - **A URL that a program cuts with its own line breaks** opens only the part you click. Lokyr joins only the rows that a line wraps over.
-- **A path on another machine**, such as one that a program prints over `ssh`, doesn't open: Lokyr looks for it on this Mac.
+- **A path on another machine**, such as one that a program prints over `ssh`, doesn't open: Lokyr looks for it on this Mac. Once the host holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows), Lokyr knows that the pane's paths are the host's: ⌘-click on one opens nothing on your Mac, even where a file of the same path is there, and a notice names the host. Open Link leaves it out unless it opens on the host, Copy Link Address, New Window at Folder and New Tab at Folder leave it out, and its hint copies it unless it opens on the host. URLs open as they do in any pane. A path with its line opens on the host in an editor that connects over ssh, as [Open a file on an ssh host](#open-a-file-on-an-ssh-host) tells. · Since 1.8
+- **A remote file opens through the host's name** that you typed after `ssh`: the editor connects on its own, as your ssh config tells it. A port, a jump host or another option that only the `ssh` command line gives isn't passed on, so name the host in your ssh config instead. When you run `ssh` again on the host, to a second one, the editor opens the path on the first. · Since 1.8
 - **Hints label the screen**, not the scrollback above it: scroll to bring a link into view first. · Since 1.3
 - **Patterns open only** `http`, `https`, `mailto` and `file` URLs and paths, not other schemes such as `vscode:`. · Since 1.3
 
@@ -225,7 +244,7 @@ Hints read the screen's lines once, when you press ⇧⌘E, and cost nothing whi
 
 ### ⌘-click on a path does nothing
 
-**Why**: the path doesn't exist on this Mac, or it's relative to a folder other than the one of the program in front, such as a path that `make` prints from a subfolder.
+**Why**: the path doesn't exist on this Mac, or it's relative to a folder other than the one of the program in front, such as a path that `make` prints from a subfolder. In a pane whose shell runs on another machine, such as over `ssh`, a notice tells you that the path is on that machine: it opens there only with its line, in an editor that connects over ssh, as [Open a file on an ssh host](#open-a-file-on-an-ssh-host) tells.
 
 **Fix**: run the command from the folder that the paths start from, or ⌘-click a path from `/`.
 

@@ -138,7 +138,7 @@ struct Curated {
 
 /// The curated tips, the most useful first: a new action, feature or
 /// shortcut of the app adds its own, its message in every catalog.
-const CURATED: [Curated; 70] = [
+const CURATED: [Curated; 81] = [
     command("palette", "tip-palette", PALETTE, Arg::None),
     plain("agents", "tip-agents"),
     plain("agent-status", "tip-agent-status"),
@@ -178,6 +178,17 @@ const CURATED: [Curated; 70] = [
     plain("links", "tip-links"),
     plain("prompt-click", "tip-prompt-click"),
     plain("editor-line", "tip-editor-line"),
+    plain("remote-editor-line", "tip-remote-editor-line"),
+    command(
+        "connect-to-host",
+        "tip-connect-to-host",
+        "command-palette.hosts",
+        Arg::None,
+    ),
+    plain("taildrop", "tip-taildrop"),
+    plain("ssh-terminfo", "tip-ssh-terminfo"),
+    plain("ssh-shells", "tip-ssh-shells"),
+    plain("ssh-remove", "tip-ssh-remove"),
     command(
         "copy-output",
         "tip-copy-output",
@@ -243,6 +254,8 @@ const CURATED: [Curated; 70] = [
         Arg::None,
     ),
     plain("popup", "tip-popup"),
+    plain("read-only", "tip-read-only"),
+    plain("annotate", "tip-annotate"),
     command("hints", "tip-hints", "links.hints", Arg::None),
     command(
         "goto-tab",
@@ -271,12 +284,15 @@ const CURATED: [Curated; 70] = [
     plain("itermcolors", "tip-itermcolors"),
     plain("float", "tip-float"),
     plain("smooth-scroll", "tip-smooth-scroll"),
+    plain("animations", "tip-animations"),
+    plain("press-and-hold", "tip-press-and-hold"),
     command(
         "cursor-guide",
         "tip-cursor-guide",
         "window.toggle-cursor-guide",
         Arg::None,
     ),
+    plain("password-lock", "tip-password-lock"),
     command(
         "transparency",
         "tip-transparency",

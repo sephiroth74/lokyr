@@ -46,6 +46,8 @@ export type Cx = {
     git_branch: (folder: string) -> (string?, string?, number?),
     agents: () -> ({ AgentInfo }?, string?, number?),
     session_folders: () -> (SessionFolders?, string?, number?),
+    tailnet_hosts: () -> (Tailnet?, string?, number?),
+    ssh_hosts: () -> ({ string }?, string?, number?),
     plugins: () -> ({ PluginInfo }?, string?, number?),
     settings: () -> (Settings?, string?, number?),
     font_styles: (text: string) -> ({ string }?, string?, number?),
@@ -101,6 +103,8 @@ export type Cx = {
     open: (target: string) -> (true?, string?, number?),
     open_at: (target: string, line: number, column: number?) -> (true?, string?, number?),
     opens: (target: string) -> (boolean?, string?, number?),
+    opens_remote: (pane: PaneId) -> (boolean?, string?, number?),
+    open_remote_at: (pane: PaneId, path: string, line: number, column: number?) -> (true?, string?, number?),
     select_all: (pane: PaneId) -> (true?, string?, number?),
     clear_scrollback: (pane: PaneId) -> (true?, string?, number?),
     clear: (pane: PaneId) -> (true?, string?, number?),
@@ -263,7 +267,7 @@ export type UiEvent =
     | { view: ViewId, key: string, kind: "blur" }
     | { view: ViewId, key: string, kind: "set-value", value: string }
     | { view: ViewId, key: string, kind: "input-changed", text: string, revision: number }
-    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean }
+    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean, alt: boolean }
     | { view: ViewId, key: string, kind: "toggle", on: boolean }
     | { view: ViewId, key: string, kind: "select", item: number }
     | { view: ViewId, key: string, kind: "activate", item: number }
@@ -837,6 +841,7 @@ export type LineText = {
 export type ListItem = {
     texts: { string }?,
     divider: boolean?,
+    heading: boolean?,
 }
 
 export type LocalTime = {
@@ -952,6 +957,8 @@ export type PaneLabel = {
     program: string?,
     title: string?,
     folder: string?,
+    host: string?,
+    ssh_host: string?,
 }
 
 export type PaneLook =
@@ -1194,6 +1201,7 @@ export type ShellCommand = {
     ended: number?,
     folder: string?,
     host: string?,
+    remote: boolean?,
 }
 
 export type Side =
@@ -1264,6 +1272,7 @@ export type TabInfo = {
     pinned: boolean?,
     group: GroupId?,
     broadcast: boolean?,
+    read_only: { PaneId }?,
 }
 
 export type TabKind =
@@ -1281,6 +1290,31 @@ export type TabStatus = {
     color: Color?,
     detail: string?,
 }
+
+export type Tailnet = {
+    state: TailnetState?,
+    this: TailnetHost?,
+    hosts: { TailnetHost }?,
+}
+
+export type TailnetHost = {
+    name: string,
+    dns_name: string?,
+    addresses: { string }?,
+    os: string?,
+    online: boolean?,
+    last_seen: number?,
+    ssh: boolean?,
+    tags: { string }?,
+}
+
+export type TailnetState =
+    | "unknown"
+    | "running"
+    | "missing"
+    | "stopped"
+    | "logged-out"
+    | "failed"
 
 export type TextSize =
     | "regular"

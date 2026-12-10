@@ -60,6 +60,9 @@ impl Terminal {
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {
         self.moved();
+        // The shell's note of its token holds for the prompt that follows
+        // it alone, which a line feed ends.
+        self.own_prompt_due = false;
         self.index_ending_line();
         if self.input.newline {
             self.carriage_return();

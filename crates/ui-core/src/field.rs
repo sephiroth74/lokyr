@@ -618,6 +618,7 @@ impl Fields {
                 kind: UiEventKind::Submit {
                     text: state.text.clone(),
                     shift,
+                    alt: option,
                 },
             }]);
         }
@@ -1288,9 +1289,11 @@ mod tests {
                     .into_iter()
                     .map(|event| match event.kind {
                         UiEventKind::InputChanged { text, .. } => format!("input {text}"),
-                        UiEventKind::Submit { text, shift } => {
-                            format!("submit {text}{}", if shift { " shift" } else { "" })
-                        }
+                        UiEventKind::Submit { text, shift, alt } => format!(
+                            "submit {text}{}{}",
+                            if shift { " shift" } else { "" },
+                            if alt { " alt" } else { "" }
+                        ),
                         other => format!("{other:?}"),
                     })
                     .collect(),
@@ -1645,6 +1648,15 @@ mod tests {
         assert_eq!(
             field.press(Key::Keypad(Keypad::Enter), NONE, "\u{3}"),
             Some(vec!["submit main".to_owned()])
+        );
+        // Shift and Option held, each told.
+        assert_eq!(
+            field.press(Key::Enter, mods(true, false, false, false), "\r"),
+            Some(vec!["submit main shift".to_owned()])
+        );
+        assert_eq!(
+            field.press(Key::Enter, mods(false, false, true, false), "\r"),
+            Some(vec!["submit main alt".to_owned()])
         );
         assert_eq!(
             field.press(Key::Char('w'), mods(false, false, false, true), ""),

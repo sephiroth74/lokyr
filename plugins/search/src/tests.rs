@@ -66,7 +66,16 @@ fn typed(host: &mut FakeHost, plugin: &mut Search, text: &str) -> Vec<Request> {
 /// Return, or Shift-Return, in the bar's field.
 fn returned(host: &mut FakeHost, plugin: &mut Search, shift: bool) -> Vec<Request> {
     let text = plugin.find.as_ref().unwrap().text.clone();
-    on_bar(host, plugin, FIELD, UiEventKind::Submit { text, shift })
+    on_bar(
+        host,
+        plugin,
+        FIELD,
+        UiEventKind::Submit {
+            text,
+            shift,
+            alt: false,
+        },
+    )
 }
 
 /// Runs `name`, its events delivered after it, and returns its requests.

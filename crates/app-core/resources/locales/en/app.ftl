@@ -23,11 +23,17 @@ command-window-broadcast-to-tab = Broadcast Input to the Tab's Panes
 command-window-broadcast-to-window = Broadcast Input to the Window's Panes
 command-pane-leave-broadcast = Leave Broadcast
 command-pane-join-broadcast = Join Broadcast
+command-pane-toggle-read-only = Read-Only
+command-pane-annotate = Annotate…
+command-pane-edit-annotation = Edit Annotation…
+command-pane-remove-annotation = Remove Annotation
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
 command-pane-move-into-splits = Move Pane into Splits
 command-pane-popup = Open Popup
+command-pane-install-host-integration = Install Lokyr Integration on Host…
+command-pane-remove-host-integration = Remove Lokyr Integration from Host…
 command-app-about = About Lokyr
 command-app-quit = Quit Lokyr
 command-app-check-for-updates = Check for Updates…
@@ -99,6 +105,7 @@ consent-capability-pane-view = scroll and select in the panes, clear them, and c
 consent-capability-decorate = draw over the panes' text
 consent-capability-pointer-read = see where the pointer is over the panes
 consent-capability-keep-awake = keep the Mac and its display awake, which keeps the screen from locking and uses the battery
+consent-capability-tailnet-read = see the hosts of your Tailscale network, their names, addresses and systems, and which are online
 consent-capability-appearance-write = preview themes and font families, and name the ones chosen in the config file
 consent-capability-packages = install, update and remove plugins, which run code of their own
 consent-capability-automation = answer the requests of scripts and shortcuts from other apps, which run commands and read the panes' text
@@ -195,6 +202,15 @@ set-title-message = The window's title
 set-title-detail = Leave it empty for the window's own: the program's title, or its folder, then the program that runs.
 set-title-set = Set
 set-title-cancel = Cancel
+
+# The question of an annotation's note, which a field holds, and its
+# buttons, the default one first: Annotate of a new one, Save of one that
+# is there.
+annotate-message = Annotate “{ $text }”
+annotate-detail = The note shows when the pointer rests over the text. Leave it empty to remove the annotation.
+annotate-add = Annotate
+annotate-save = Save
+annotate-cancel = Cancel
 rename-session-message = The session's name
 rename-session-detail = It shows in the titlebar of the session's windows, beside their numbers. Leave it empty for none.
 rename-session-rename = Rename
@@ -276,14 +292,16 @@ notice-plugin-fault = { $plugin } stopped
 # The title of a notice that came several times, of how many.
 notice-repeated = { $title } · { $times } times
 notice-copy = Copy the details
-# The title of a plugin's notice of a title of its own, beside the plugin's name.
-notice-plugin-titled = { $title } — { $plugin }
+# A plugin's notice of a title of its own, in a line, as its copy and a
+# screen reader tell it: the plugin's name, then the title.
+notice-plugin-titled = { $plugin } — { $title }
 notice-close = Close
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that
 # takes its window's broadcast of the typed input.
 access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
+access-pane-read-only = Terminal, Read-Only
 
 # The question of a theme's file that the Finder opens with Lokyr, or that
 # is dropped on its icon, and its buttons, the default one first; and the
@@ -423,3 +441,103 @@ tools-temporary-message = Move Lokyr to the Applications folder first
 tools-temporary-detail = Lokyr runs from its disk image, or from a copy that macOS keeps aside until it is moved: the links would lead nowhere once it goes. Move Lokyr to the Applications folder, open it from there, then install the command line tools.
 tools-failed-message = The command line tools could not be installed
 tools-failed-detail = { $value }
+
+# The lines of the install of Lokyr's integration on the host of an ssh
+# session, `lokyr +ssh-install`, which the menus' item runs in a floating
+# pane: what it asks before anything runs, over the command and its
+# folder; the host that it found; how the install ended, of the terminfo
+# entry, of the shell integration's files and of each shell's startup
+# files; what comes next; and why it runs nothing.
+ssh-install-ask = Install Lokyr's integration on the host of this ssh session?
+ssh-install-ask-detail = It puts Lokyr's terminfo entry there, so that the programs on the host know what the terminal does, and the shell integration of zsh, bash and fish, so that your commands there get their marks: a line in the startup files of zsh and bash loads it, and fish reads a file of its own. Lokyr runs this command: once for the host's name, then to connect and install, with no terminal and nothing forwarded. ssh may ask what it asks at a login.
+ssh-install-ask-folder = in { $folder }
+ssh-install-ask-keys = Nothing runs until you press Return. Esc cancels.
+ssh-install-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the integration.
+ssh-install-no-room = The command does not fit in a window of { $columns } columns and { $rows } rows, so it cannot show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install -- with the arguments that you give ssh installs the integration.
+ssh-install-no-terminal = lokyr: +ssh-install --ask asks in a terminal, and its output is none, or one that tells no size: nothing ran
+ssh-install-title = Install Lokyr Integration on Host
+ssh-install-no-program = lokyr: { $program } is not a program's file
+ssh-install-no-session = lokyr: these are not the arguments of an ssh session to a host
+ssh-install-installing = Installing Lokyr's integration on { $host }
+ssh-install-up-to-date = Nothing to do: Lokyr remembers that { $host } holds its integration.
+ssh-install-again = To install it again, remove the host's line from { $path }
+ssh-install-installed = Installed: { $host } holds the entry of xterm-lokyr.
+ssh-install-there-already = { $host } cannot compile the entry and holds one already, kept as it is.
+ssh-install-failed = The terminfo entry is not installed: { $host } cannot take it, as it has no tic or no folder of yours to write it in.
+ssh-install-not-run = Not installed: the install did not run to its end on { $host }.
+ssh-install-no-connection = Not installed: ssh did not connect to { $host }.
+ssh-install-from-shell = If this session's ssh connects from its own shell, run lokyr +ssh-install -- there, with the arguments that you give ssh: it connects with that shell's environment, such as an agent that the shell's startup files set.
+ssh-install-files-failed = Lokyr's shell integration of zsh and bash is not installed: { $folder } can't be written on the host.
+ssh-install-files-unnamed = Lokyr's shell integration of zsh and bash is not installed: the name of its folder on the host has a line break.
+ssh-install-shell-added = { $shell } loads Lokyr's shell integration: a line that loads it was added to { $file }.
+ssh-install-shell-already = { $shell } loads Lokyr's shell integration: { $file } has its line already.
+ssh-install-shell-updated = { $shell } loads Lokyr's shell integration: the line that loads it in { $file } was updated.
+ssh-install-fish-added = fish loads Lokyr's shell integration from its own file, { $file }.
+ssh-install-fish-theirs = { $file } isn't Lokyr's, so the install leaves it as it is, and fish doesn't load Lokyr's shell integration. Rename it, then install again.
+ssh-install-shell-unwritable = { $file } can't be written, so { $shell } doesn't load Lokyr's shell integration from it. Make it writable, then install again.
+ssh-install-shell-unnamed = A startup file of { $shell } has a line break in its name, so { $shell } doesn't load Lokyr's shell integration from it.
+ssh-install-no-shell = None of zsh, bash and fish is on the host, so no shell there loads Lokyr's shell integration.
+ssh-install-next = The next sessions to this host get TERM={ $term }. In a session that is open, run:
+ssh-install-next-ignored = ssh-hosts-ignored names this host, so its next sessions keep TERM={ $term }. To use the entry in a session, run there:
+ssh-install-next-term = The next sessions to this host keep TERM={ $term }, as term under [terminal] is not "xterm-lokyr". To use the entry in a session, run there:
+ssh-install-shells-open = Commands in the next sessions to this host get their marks. In a session that is open, start its shell again:
+ssh-install-close = Press a key to close.
+# The lines of the removal of Lokyr's integration from the host of an ssh
+# session, `lokyr +ssh-install --remove`, which the menus' item runs in a
+# floating pane, as the install's: what it asks, how the removal ended, of
+# the terminfo entry, of the shell integration's files and of each shell's
+# startup files, and what a session that is open does.
+ssh-remove-ask = Remove Lokyr's integration from the host of this ssh session?
+ssh-remove-ask-detail = It takes away what an install put there: Lokyr's terminfo entry in your folders, the files of the shell integration, fish's file, and the lines that load it from the startup files of zsh and bash, your own lines as they were. Lokyr runs this command: once for the host's name, then to connect and remove, with no terminal and nothing forwarded. ssh may ask what it asks at a login.
+ssh-remove-too-long = The command is { $length } characters long, too long to show whole here: nothing ran. From a shell, lokyr +ssh-install --remove -- with the arguments that you give ssh removes the integration.
+ssh-remove-no-room = The command does not fit in a window of { $columns } columns and { $rows } rows, so it cannot show whole: nothing ran. Try a larger window. Or, from a shell, lokyr +ssh-install --remove -- with the arguments that you give ssh removes the integration.
+ssh-remove-title = Remove Lokyr Integration from Host
+ssh-remove-removing = Removing Lokyr's integration from { $host }
+ssh-remove-removed = Removed: nothing of Lokyr's integration is left on { $host }.
+ssh-remove-nothing = Nothing to remove: { $host } holds nothing of Lokyr's integration.
+ssh-remove-part = Part of Lokyr's integration stays on { $host }:
+ssh-remove-not-run = Not removed: the removal did not run to its end on { $host }, or found no home there. Its next sessions get TERM=xterm-256color.
+ssh-remove-no-connection = Not removed: ssh did not connect to { $host }.
+ssh-remove-from-shell = If this session's ssh connects from its own shell, run lokyr +ssh-install --remove -- there, with the arguments that you give ssh: it connects with that shell's environment, such as an agent that the shell's startup files set.
+ssh-remove-entry-removed = The terminfo entry of xterm-lokyr is gone from your folders on the host.
+ssh-remove-entry-kept = The host still holds an entry of xterm-lokyr, in a folder that the removal can't change or doesn't touch, such as the system's.
+ssh-remove-files-removed = The files of Lokyr's shell integration are gone from { $folder }.
+ssh-remove-files-failed = { $folder } still holds files of Lokyr's shell integration that can't be removed.
+ssh-remove-files-unnamed = The files of Lokyr's shell integration stay: the name of their folder on the host has a line break.
+ssh-remove-shell-removed = { $file } no longer loads Lokyr's shell integration for { $shell }: its line is gone.
+ssh-remove-shell-unwritable = { $file } can't be written, so its line that loads Lokyr's shell integration for { $shell } stays. Make it writable, then remove again.
+ssh-remove-shell-cut = A write of a startup file of { $shell } failed and may have cut it. Its lines, without the one that loads Lokyr's shell integration, are whole in { $file }: give that file back the name before its number.
+ssh-remove-shell-unnamed = A startup file of { $shell } has a line break in its name, so its line stays.
+ssh-remove-fish-removed = fish no longer loads Lokyr's shell integration: { $file } is gone.
+ssh-remove-fish-failed = { $file } can't be removed, so fish still loads Lokyr's shell integration.
+ssh-remove-fish-unnamed = fish's config folder on the host has a line break in its name, so its file of Lokyr's shell integration stays.
+ssh-remove-next = The next sessions to this host get TERM=xterm-256color. In a session that is open, run:
+ssh-remove-shells-open = A session that is open keeps the shell integration until its shell starts again:
+# The notice of a host that lacks the entry, as its first session starts,
+# headed by the host, and its buttons.
+ssh-lacking = This host lacks Lokyr's terminfo entry, so this session's TERM is xterm-256color.
+ssh-lacking-install = Install on Host
+ssh-lacking-ignore = Ignore This Host
+# The notice of Install on Host once the session has ended.
+ssh-lacking-gone = The session to { $host } has ended. To install Lokyr's integration there, choose { menu-shell } › { command-pane-install-host-integration } in a session to it.
+# The notice of Ignore This Host, once the config names the host.
+ssh-lacking-ignored = Sessions to { $host } keep TERM=xterm-256color, and no notice tells about it again. The ssh-hosts-ignored setting names it.
+
+# The menu of files dropped on a pane whose shell runs on a tailnet host.
+drop-paste-paths = Paste Paths
+drop-taildrop = Send with Taildrop to { $host }
+# The notices of a Taildrop send: its files, as the others name them.
+taildrop-files = { $count ->
+    [one] { $name }
+   *[other] { $count } files
+}
+taildrop-sending = Sending { $files } to { $host }… { $percent } %
+taildrop-stop = Stop
+taildrop-sent = Sent { $files } to { $host }.
+taildrop-sent-inbox = Sent { $files } to { $host }. Receive Here moves what waits in its Taildrop inbox into the pane's folder.
+taildrop-receive = Receive Here
+taildrop-stopped = Stopped sending { $files } to { $host }.
+taildrop-failed = Couldn't send { $files } to { $host }: { $reason }
+taildrop-no-cli = Tailscale's command line isn't installed
+taildrop-pane-gone = The pane is closed. To receive the files, run `{ $line }` on the host.
+taildrop-receive-refused = Receive Here types `{ $line }` at the pane's prompt while it's empty, the pane isn't read-only, and the host's shell has Lokyr's integration. Run it there yourself.

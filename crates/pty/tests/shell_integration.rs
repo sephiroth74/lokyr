@@ -44,7 +44,7 @@ fn found(paths: &[&str]) -> Option<PathBuf> {
 /// answer to its query of the primary device attributes, which fish waits
 /// for before its prompt, is written back.
 struct Shell {
-    _pty: Pty,
+    pty: Pty,
     writer: PtyWriter,
     chunks: mpsc::Receiver<Vec<u8>>,
     text: String,
@@ -69,12 +69,34 @@ impl Shell {
             "xterm-256color",
         );
         options.shell_integration = integrated.then(scripts);
+        Self::of_options(options, home)
+    }
+
+    /// The shell at `path`, of the integration, in a home of
+    /// [`ssh_home`]: of the terminal's own `TERM` and entry, the app's
+    /// resources beside its fake command, and its fake `ssh` first in
+    /// `PATH`.
+    fn of_ssh(path: &Path, home: &Path) -> Self {
+        let mut options = Options::new(Program::command(path, Vec::<String>::new()), "xterm-lokyr");
+        options.shell_integration = Some(scripts());
+        options.terminfo_dir = Some(home.join("terminfo"));
+        options.resources_dir = Some(home.join("app").join("Resources"));
+        let path = format!(
+            "{}:{}",
+            home.join("bin").display(),
+            inherited("PATH", "/usr/bin:/bin")
+        );
+        options.env.push(("PATH".into(), path.into()));
+        Self::of_options(options, home)
+    }
+
+    fn of_options(mut options: Options, home: &Path) -> Self {
         options.working_directory = Some(home.to_owned());
-        options.env = vec![
+        options.env.extend([
             ("HOME".into(), home.into()),
             ("BASH_SILENCE_DEPRECATION_WARNING".into(), "1".into()),
             ("ZDOTDIR".into(), home.into()),
-        ];
+        ]);
         let pty = spawn(&options).unwrap();
         let mut reader = pty.reader().unwrap();
         let mut answer = pty.writer().unwrap();
@@ -95,12 +117,17 @@ impl Shell {
         });
         let writer = pty.writer().unwrap();
         Self {
-            _pty: pty,
+            pty,
             writer,
             chunks,
             text: String::new(),
             from: 0,
         }
+    }
+
+    /// The option of the shell's token, as its integration's marks tell it.
+    fn told(&self) -> String {
+        format!(";lokyr_token={}", self.pty.shell_token().unwrap())
     }
 
     /// Everything read since the last line typed, until `needle` came.
@@ -218,7 +245,10 @@ fn zsh_tells_each_command_s_line_with_its_output_s_mark() {
     shell.until("line> ");
     shell.run("echo é  x%y");
     // Its bytes but letters, digits and `/._~-` escaped, of UTF-8.
-    shell.until("\x1b]133;C;cmdline_url=echo%20%C3%A9%20%20x%25y\x07");
+    let told = shell.told();
+    shell.until(&format!(
+        "\x1b]133;C;cmdline_url=echo%20%C3%A9%20%20x%25y{told}\x07"
+    ));
     shell.until("\x1b]133;D;0");
 }
 
@@ -258,9 +288,10 @@ fn zsh_tells_the_line_that_runs_where_a_history_hook_leaves_the_typed_one_empty(
     shell.run("for word in one two");
     shell.run("do echo $word; done");
     shell.until("first-left-empty");
-    shell.until(concat!(
-        "\x1b]133;C;cmdline_url=",
-        "for%20word%20in%20one%20two%0Ado%0A%09echo%20%24word%0Adone\x07",
+    let told = shell.told();
+    shell.until(&format!(
+        "\x1b]133;C;cmdline_url={}{told}\x07",
+        "for%20word%20in%20one%20two%0Ado%0A%09echo%20%24word%0Adone",
     ));
     shell.until("\x1b]133;D;0");
 }
@@ -467,6 +498,120 @@ fn fish_takes_the_folder_out_of_its_data_dirs_and_marks_its_prompts() {
 }
 
 #[test]
+fn each_shell_tells_its_token_in_its_marks_and_so_does_one_started_again_in_its_place() {
+    let shells = [
+        found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]),
+        modern_bash(),
+        found(&[
+            "/opt/homebrew/bin/fish",
+            "/usr/local/bin/fish",
+            "/usr/bin/fish",
+        ]),
+    ];
+    // The marks of `text`, each of the token's option `told`: fish 4 and
+    // later, which mark their prompts themselves, of a note before each.
+    let check = |name: &str, prompt: &str, text: &str, told: &str| {
+        if name == "fish" && text.contains("\x1b]133;A;click_events") {
+            for text in [prompt, text] {
+                let note = format!("\x1b]133;T{told}\x07");
+                let at = text.find(&note).unwrap_or_else(|| panic!("{text:?}"));
+                assert!(text[at..].contains("\x1b]133;A"), "{text:?}");
+            }
+        } else {
+            for mark in ["A;cl=line", "B", "C", "D;0"] {
+                let mark = format!("\x1b]133;{mark}");
+                let at = text
+                    .find(&mark)
+                    .unwrap_or_else(|| panic!("{name}: {mark:?} in {text:?}"));
+                assert!(
+                    text[at..].split('\x07').next().unwrap().ends_with(told),
+                    "{name}: {text:?}"
+                );
+            }
+        }
+    };
+    let scripts = scripts();
+    // Startup files that load the integration themselves, as the page tells
+    // for a shell started from another, so that a shell started again by
+    // `exec` loads it too.
+    let zshrc = format!(
+        "PS1=\"${{PROMPT_NAME:-shell}}> \"\nsource '{}'\n",
+        scripts.join("zsh/lokyr-integration").display()
+    );
+    let bashrc = format!(
+        "PS1=\"${{PROMPT_NAME:-shell}}> \"\nsource '{}'\n",
+        scripts.join("bash/lokyr.bash").display()
+    );
+    let config_fish = format!(
+        "set -q PROMPT_NAME; or set -g PROMPT_NAME shell\n\
+         function fish_prompt; echo -n \"$PROMPT_NAME> \"; end\n\
+         source '{}'\n",
+        scripts
+            .join("fish/vendor_conf.d/lokyr-shell-integration.fish")
+            .display()
+    );
+    for path in shells.into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let home = home(
+            &format!("token-{name}"),
+            &[
+                (".zshrc", &zshrc),
+                (".bashrc", &bashrc),
+                (".config/fish/config.fish", &config_fish),
+            ],
+        );
+        let mut shell = Shell::start(&path, &home);
+        let told = shell.told();
+        let token = told.trim_start_matches(";lokyr_token=").to_owned();
+        let prompt = shell.until("shell> ").to_owned();
+        // The token stays in the environment, so a command reads it.
+        shell.run("printenv LOKYR_SHELL_TOKEN");
+        shell.until(&format!("{token}\r\n"));
+        let text = shell.until("shell> ").to_owned();
+        check(&name, &prompt, &text, &told);
+        // A shell started again in its place, of the same process, tells it
+        // too.
+        shell.run(&format!(
+            "export PROMPT_NAME=again; exec '{}'",
+            path.display()
+        ));
+        let prompt = shell.until("again> ").to_owned();
+        // A command whose line holds no output of its own: fish's arithmetic
+        // is `math`.
+        shell.run(if name == "fish" {
+            "echo second-(math 6 '*' 7)"
+        } else {
+            "echo second-$((6 * 7))"
+        });
+        shell.until("second-42");
+        let text = shell.until("again> ").to_owned();
+        check(&name, &prompt, &text, &told);
+    }
+}
+
+#[test]
+fn a_shell_s_token_is_its_own_where_it_loads_the_integration_alone() {
+    let shell = |args: &[&str], integrated: bool| {
+        let mut options = Options::new(
+            Program::command("/bin/sh", args.iter().copied()),
+            "xterm-256color",
+        );
+        options.shell_integration = integrated.then(scripts);
+        spawn(&options).unwrap().shell_token().map(str::to_owned)
+    };
+    let token = shell(&[], true).unwrap();
+    assert_eq!(token.len(), 32);
+    assert!(
+        token.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{token}"
+    );
+    assert_ne!(shell(&[], true), Some(token));
+    // A shell's command, or a shell where the integration is off.
+    assert_eq!(shell(&["-c", "sleep 5"], true), None);
+    assert_eq!(shell(&[], false), None);
+}
+
+#[test]
 fn macos_s_own_bash_loads_nothing() {
     if !cfg!(target_os = "macos") {
         return;
@@ -540,4 +685,917 @@ fn another_shell_or_a_shell_of_arguments_loads_nothing() {
     );
     assert!(text.starts_with(&expected), "{text:?}, not {expected:?}");
     let _ = (pty, Path::new(&home));
+}
+
+/// A home of the test's for the shells' `ssh`, of `files`, or none where
+/// this machine's `tic` cannot compile the terminal's entry: the entry in
+/// `terminfo`; the app's command, `app/MacOS/lokyr`, a script that tells
+/// its arguments and answers the session's `TERM` as the app does,
+/// `xterm-256color` of the host `old` and the shell's own otherwise, but
+/// of the host `down`, where it fails after a word, and of `mute`, where
+/// it tells nothing; and an `ssh` in `bin` that tells the `TERM` that it
+/// ran of and each of its arguments.
+fn ssh_home(test: &str, files: &[(&str, &str)]) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let lokyr = "#!/bin/sh\n\
+        echo \"lokyr-asked:$*\" >&2\n\
+        for last; do :; done\n\
+        case \"$last\" in\n\
+        old) echo xterm-256color ;;\n\
+        down) echo wrong; exit 3 ;;\n\
+        mute) ;;\n\
+        *) echo \"$TERM\" ;;\n\
+        esac\n";
+    let ssh = "#!/bin/sh\n\
+        printf 'ssh-ran:TERM=%s:' \"$TERM\"\n\
+        for arg; do printf '[%s]' \"$arg\"; done\n\
+        printf '\\n'\n";
+    let mut all = vec![
+        ("app/MacOS/lokyr", lokyr),
+        ("app/Resources/.keep", ""),
+        ("bin/ssh", ssh),
+    ];
+    all.extend_from_slice(files);
+    let home = home(test, &all);
+    for script in ["app/MacOS/lokyr", "bin/ssh"] {
+        std::fs::set_permissions(home.join(script), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+    }
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../vt-core/terminfo/xterm-lokyr.terminfo");
+    let compiled = std::process::Command::new("tic")
+        .args(["-x", "-o"])
+        .arg(home.join("terminfo"))
+        .arg(source)
+        .output()
+        .is_ok_and(|output| output.status.success());
+    compiled.then_some(home)
+}
+
+/// The shell's `ssh` of the terminal's own `TERM` runs ssh of the `TERM`
+/// that the app tells, of the arguments as typed, a remote command's among
+/// them, the shell's own `TERM` kept; of the shell's own where the app's
+/// command fails, whatever it printed, or tells nothing; an ssh whose
+/// input is no terminal, which asks the host for none, runs as it is, the
+/// app not asked.
+fn ssh_runs_of_the_app_s_term(shell: &mut Shell) {
+    shell.run("ssh -p 2222 'my host'");
+    shell.until("lokyr-asked:+ssh-term -- -p 2222 my host");
+    shell.through("ssh-ran:TERM=xterm-lokyr:[-p][2222][my host]");
+    shell.run("ssh old");
+    shell.through("ssh-ran:TERM=xterm-256color:[old]");
+    // A remote command's ssh is the app's to tell of as any other, by its
+    // arguments: one that asks for a terminal has its TERM picked too.
+    shell.run("ssh -t host echo old");
+    shell.until("lokyr-asked:+ssh-term -- -t host echo old");
+    shell.through("ssh-ran:TERM=xterm-256color:[-t][host][echo][old]");
+    for host in ["down", "mute"] {
+        shell.run(&format!("ssh {host}; echo \"term-{host}=$TERM\""));
+        let text = shell.through(&format!("term-{host}=xterm-lokyr"));
+        let ran = format!("ssh-ran:TERM=xterm-lokyr:[{host}]");
+        assert!(text.contains(&ran), "{text:?}");
+        assert!(text.contains("lokyr-asked"), "{text:?}");
+    }
+    shell.run("ssh old </dev/null; echo \"redirected=$TERM\"");
+    let text = shell.through("redirected=xterm-lokyr");
+    assert!(text.contains("ssh-ran:TERM=xterm-lokyr:[old]"), "{text:?}");
+    assert!(!text.contains("lokyr-asked"), "{text:?}");
+}
+
+/// An alias of the user's for `ssh`, of `-p 2222` before it, runs as they
+/// wrote it, and the ssh that it calls is the shell's, which asks the app;
+/// an alias of another program asks nothing.
+fn an_alias_of_ssh_runs_as_written(shell: &mut Shell) {
+    shell.run("ssh old");
+    shell.until("lokyr-asked:+ssh-term -- -p 2222 old");
+    shell.through("ssh-ran:TERM=xterm-256color:[-p][2222][old]");
+    shell.run("alias ssh='echo users-alias'");
+    shell.run("ssh new");
+    let text = shell.through("users-alias new");
+    assert!(!text.contains("lokyr-asked"), "{text:?}");
+}
+
+#[test]
+fn zsh_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        eprintln!("no zsh here");
+        return;
+    };
+    let Some(home) = ssh_home("zsh-ssh", &[(".zshrc", "PS1='zsh> '\n")]) else {
+        eprintln!("no tic here");
+        return;
+    };
+    let mut shell = Shell::of_ssh(&zsh, &home);
+    shell.until("zsh> ");
+    ssh_runs_of_the_app_s_term(&mut shell);
+    let rc = "PS1='zsh> '\nalias ssh='ssh -p 2222'\n";
+    let Some(home) = ssh_home("zsh-ssh-alias", &[(".zshrc", rc)]) else {
+        return;
+    };
+    let mut shell = Shell::of_ssh(&zsh, &home);
+    shell.until("zsh> ");
+    an_alias_of_ssh_runs_as_written(&mut shell);
+    // The user's own function stays theirs.
+    let rc = "PS1='zsh> '\nssh() { echo users-function \"$@\" }\n";
+    let Some(home) = ssh_home("zsh-ssh-own", &[(".zshrc", rc)]) else {
+        return;
+    };
+    let mut shell = Shell::of_ssh(&zsh, &home);
+    shell.until("zsh> ");
+    shell.run("ssh new");
+    let text = shell.through("users-function new");
+    assert!(!text.contains("lokyr-asked"), "{text:?}");
+}
+
+#[test]
+fn bash_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
+    let Some(bash) = modern_bash() else {
+        eprintln!("no bash of 4 or later here");
+        return;
+    };
+    let Some(home) = ssh_home("bash-ssh", &[(".bashrc", "PS1='bash> '\nset -u\n")]) else {
+        eprintln!("no tic here");
+        return;
+    };
+    let mut shell = Shell::of_ssh(&bash, &home);
+    shell.until("bash> ");
+    ssh_runs_of_the_app_s_term(&mut shell);
+    let rc = "PS1='bash> '\nalias ssh='ssh -p 2222'\n";
+    let Some(home) = ssh_home("bash-ssh-alias", &[(".bashrc", rc)]) else {
+        return;
+    };
+    let mut shell = Shell::of_ssh(&bash, &home);
+    shell.until("bash> ");
+    an_alias_of_ssh_runs_as_written(&mut shell);
+    // The user's own function stays theirs.
+    let rc = "PS1='bash> '\nssh() { echo users-function \"$@\"; }\n";
+    let Some(home) = ssh_home("bash-ssh-own", &[(".bashrc", rc)]) else {
+        return;
+    };
+    let mut shell = Shell::of_ssh(&bash, &home);
+    shell.until("bash> ");
+    shell.run("ssh new");
+    let text = shell.through("users-function new");
+    assert!(!text.contains("lokyr-asked"), "{text:?}");
+}
+
+#[test]
+fn fish_s_ssh_runs_of_the_term_that_the_app_tells_and_leaves_the_user_s_own() {
+    let Some(fish) = found(&[
+        "/opt/homebrew/bin/fish",
+        "/usr/local/bin/fish",
+        "/usr/bin/fish",
+    ]) else {
+        eprintln!("no fish here");
+        return;
+    };
+    let config = "function fish_prompt; echo -n 'fish> '; end\n";
+    let Some(home) = ssh_home("fish-ssh", &[(".config/fish/config.fish", config)]) else {
+        eprintln!("no tic here");
+        return;
+    };
+    let mut shell = Shell::of_ssh(&fish, &home);
+    shell.until("fish> ");
+    ssh_runs_of_the_app_s_term(&mut shell);
+    // The user's own function, of their functions' folder, stays theirs.
+    let Some(home) = ssh_home(
+        "fish-ssh-own",
+        &[
+            (".config/fish/config.fish", config),
+            (
+                ".config/fish/functions/ssh.fish",
+                "function ssh; echo users-function $argv; end\n",
+            ),
+        ],
+    ) else {
+        return;
+    };
+    let mut shell = Shell::of_ssh(&fish, &home);
+    shell.until("fish> ");
+    shell.run("ssh new");
+    let text = shell.through("users-function new");
+    assert!(!text.contains("lokyr-asked"), "{text:?}");
+}
+
+/// The line of a host's startup file that loads its integration's `file`,
+/// as an install adds it, of bash or zsh.
+fn host_line(file: &str) -> String {
+    let named = format!("\"$HOME\"'/.local/share/lokyr/shell-integration/{file}'");
+    let guard = if file.ends_with(".bash") {
+        "[ -n \"${BASH_VERSION-}\" ] && "
+    } else {
+        ""
+    };
+    format!("if {guard}[ -r {named} ]; then . {named}; fi # lokyr-shell-integration\n")
+}
+
+/// A home of the test's as a host's that an install took, of `rc`, the
+/// shell's startup file, its own lines `own` before the line that loads
+/// the integration, which comes `times` times.
+fn host_home(test: &str, rc: &str, own: &str, times: usize) -> PathBuf {
+    let file = if rc == ".zshrc" {
+        "lokyr.zsh"
+    } else {
+        "lokyr.bash"
+    };
+    let text = format!("{own}{}", host_line(file).repeat(times));
+    let (zsh, bash) = (
+        lokyr_pty::host_integration::zsh(),
+        lokyr_pty::host_integration::bash(),
+    );
+    home(
+        test,
+        &[
+            (rc, &text),
+            (".local/share/lokyr/shell-integration/lokyr.zsh", &zsh),
+            (".local/share/lokyr/shell-integration/lokyr.bash", &bash),
+        ],
+    )
+}
+
+/// The shell at `path`, of no integration of the app's, of `term`, in
+/// `home`.
+fn on_host(path: &Path, home: &Path, term: &str) -> Shell {
+    let options = Options::new(Program::command(path, Vec::<String>::new()), term);
+    Shell::of_options(options, home)
+}
+
+/// A host's integration in an interactive `shell` whose prompt is
+/// `prompt`: the marks of each command and prompt, once, and the folder of
+/// the host's name.
+fn marks_once_on_a_host(shell: &mut Shell, prompt: &str, home: &Path) {
+    shell.until(prompt);
+    shell.run("true; false");
+    let text = shell.through(&format!("{prompt}\x1b]133;B"));
+    marks_in_order(&text, 1, &url_path(home));
+    assert_eq!(text.matches("\x1b]133;A").count(), 1, "{text:?}");
+    assert_eq!(text.matches("\x1b]133;C").count(), 1, "{text:?}");
+    shell.run("cd 'a b'");
+    let folder = url_path(&home.join("a b"));
+    shell.until(&format!("\x1b]7;file://{}{folder}\x07", host()));
+}
+
+#[test]
+fn zsh_on_a_host_marks_its_commands_once_of_its_rc_s_line() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        eprintln!("no zsh here");
+        return;
+    };
+    // The line twice, as of a file that loads another that holds it too.
+    let home = host_home("zsh-host", ".zshrc", "PS1='host> '\n", 2);
+    let mut shell = on_host(&zsh, &home, "xterm-256color");
+    marks_once_on_a_host(&mut shell, "host> ", &home);
+    // The prompt's hooks once, and no ssh of the app's.
+    shell.run("print -r -- hooks=${(j:,:)precmd_functions} ssh=${+functions[ssh]}");
+    shell.until("hooks=_lokyr_precmd ssh=0");
+}
+
+#[test]
+fn bash_on_a_host_marks_its_commands_once_of_its_rc_s_line() {
+    let Some(bash) = modern_bash() else {
+        eprintln!("no bash of 4 or later here");
+        return;
+    };
+    let home = host_home("bash-host", ".bashrc", "PS1='host> '\n", 2);
+    let mut shell = on_host(&bash, &home, "xterm-256color");
+    marks_once_on_a_host(&mut shell, "host> ", &home);
+    // Of bash 5.1, an array whose first entry holds the user's commands,
+    // of none here: the prompt's first command alone.
+    shell.run(
+        "echo \"commands=$(printf '%s|' \"${PROMPT_COMMAND[@]//$'\\n'/,}\")\"; \
+         type -t ssh || echo no-ssh",
+    );
+    shell.until(if runs_arrays(&bash) {
+        "commands=_lokyr_prompt_start|_lokyr_prompt_end|"
+    } else {
+        "commands=_lokyr_prompt_start,,_lokyr_prompt_end|"
+    });
+    shell.until("no-ssh");
+}
+
+/// The bashes of this machine, of 4 or later and macOS's own 3.2, which
+/// a Mac that is a host has.
+fn host_bashes() -> Vec<PathBuf> {
+    let mut bashes: Vec<PathBuf> = modern_bash().into_iter().collect();
+    if cfg!(target_os = "macos") && Path::new("/bin/bash").is_file() {
+        bashes.push(PathBuf::from("/bin/bash"));
+    }
+    bashes
+}
+
+/// Whether the bash at `path` runs each entry of an array of the prompt's
+/// commands, of 5.1 or later.
+fn runs_arrays(path: &Path) -> bool {
+    let output = std::process::Command::new(path)
+        .args([
+            "-c",
+            "((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)))",
+        ])
+        .status()
+        .unwrap();
+    output.success()
+}
+
+/// bash-preexec, of its 0.7's ways: its install at the first prompt; its
+/// first and last commands of the prompt's, which it puts back at the
+/// edges as each prompt comes, the last telling its DEBUG trap that the
+/// next command is the user's, unless a function runs it, and which a
+/// command of the prompt's that runs first uses up. The trap counts the
+/// user's commands that it saw.
+const PREEXEC: &str = r#"__bp_first='__bp_precmd_invoke_cmd "$_"'
+__bp_arrays() { ((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1))); }
+__bp_take() {
+    local i
+    if __bp_arrays; then
+        for i in "${!PROMPT_COMMAND[@]}"; do
+            PROMPT_COMMAND[i]="${PROMPT_COMMAND[i]//"$1"/}"
+            [ -n "${PROMPT_COMMAND[i]}" ] || unset -v 'PROMPT_COMMAND[i]'
+        done
+    else
+        PROMPT_COMMAND="${PROMPT_COMMAND//"$1"/}"
+    fi
+}
+__bp_wrap() {
+    local text
+    if __bp_arrays; then
+        local IFS=$'\n'
+        text="${PROMPT_COMMAND[*]-}"
+        IFS=$' \t\n'
+    else
+        text="${PROMPT_COMMAND-}"
+    fi
+    if [[ "$text" == "$__bp_first"$'\n'* && "$text" == *$'\n'__bp_interactive_mode ]]; then
+        return 0
+    fi
+    __bp_take "$__bp_first"
+    __bp_take __bp_interactive_mode
+    PROMPT_COMMAND="$__bp_first"$'\n'"${PROMPT_COMMAND-}"
+    if __bp_arrays; then
+        PROMPT_COMMAND+=(__bp_interactive_mode)
+    else
+        PROMPT_COMMAND+=$'\n'__bp_interactive_mode
+    fi
+}
+__bp_precmd_invoke_cmd() {
+    local ret=$?
+    __bp_wrap
+    return $ret
+}
+__bp_interactive_mode() {
+    if [[ "${1-}" != force ]] && ((${#FUNCNAME[*]} > 1)); then
+        return 0
+    fi
+    BP_MODE=on
+}
+__bp_debug() {
+    if [ "${BP_MODE-}" = on ]; then
+        BP_MODE=
+        case "$BASH_COMMAND" in
+            _lokyr* | __bp*) ;;
+            *) BP_SEEN=$((${BP_SEEN-0} + 1)) ;;
+        esac
+    fi
+    : "$1"
+}
+__bp_install() {
+    __bp_take __bp_install
+    __bp_wrap
+    trap '__bp_debug "$_"' DEBUG
+    __bp_interactive_mode force
+}
+if __bp_arrays; then
+    PROMPT_COMMAND+=(__bp_install)
+else
+    PROMPT_COMMAND="${PROMPT_COMMAND-}"$'\n'__bp_install
+fi
+"#;
+
+/// What the integration's `_lokyr_edges` makes of each of `texts` in
+/// `bash`, of `script`, which sets the prompt's commands of each and
+/// prints them; the texts in short, as `words` names them.
+fn edges_made(bash: &Path, script: &str, texts: &[&str]) -> Vec<String> {
+    let integration = lokyr_pty::host_integration::bash();
+    let home = home("bash-edges", &[("lokyr.bash", integration.as_str())]);
+    let output = std::process::Command::new(bash)
+        .args(["--norc", "--noprofile", "-i", "-c", script, "bash"])
+        .args(texts.iter().map(|text| words(text)))
+        .env("HOME", &home)
+        .env("TERM", "xterm-256color")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("edges="))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The prompt's commands in short: the integration's first and last,
+/// its copy that does nothing, and bash-preexec's first and last.
+fn words(text: &str) -> String {
+    text.replace('S', "_lokyr_prompt_start")
+        .replace('E', "_lokyr_prompt_end")
+        .replace('I', "_lokyr_inert")
+        .replace('M', "__bp_interactive_mode")
+        .replace('F', "__bp_precmd_invoke_cmd \"$_\"")
+}
+
+#[test]
+fn bash_s_prompt_commands_go_back_to_their_edges() {
+    // Of a bash before 5.1, the prompt's commands are one text, of lines
+    // apart (`|` here): each text, then what the integration made of it.
+    let texts = [
+        ("", "S||E"),
+        ("S||E; tool", "S||I; tool|E"),
+        ("S|history -a|E", "S|history -a|E"),
+        ("history -a", "S|history -a|E"),
+        ("tool;S|ua|E", "S|tool;I|ua|E"),
+        ("S|ua|E|tool", "S|ua|I|tool|E"),
+        ("S|ua;E|E", "S|ua;I|E"),
+        // bash-preexec's first and last commands, outside the prompt's.
+        ("F|S|ua|E|M", "F|S|ua|E|M"),
+        ("F|S||E|M", "F|S||E|M"),
+        ("F|tool;S|ua|E|M", "F|S|tool;I|ua|E|M"),
+        ("S|ua|E|M|tool", "S|ua|I|M|tool|E"),
+        ("ua|F|S|E", "S|ua|F|I|E"),
+        ("M", "S|M|E"),
+    ];
+    let script = r#". "$HOME/lokyr.bash"
+_lokyr_arrays=0
+for text in "$@"; do
+    PROMPT_COMMAND="${text//|/$'\n'}"
+    _lokyr_edges
+    printf 'edges=%s\n' "${PROMPT_COMMAND//$'\n'/|}"
+done
+"#;
+    // Of bash 5.1, an array, its entries apart (`/` here).
+    let arrays = [
+        ("", "S/E"),
+        ("S|ua/E", "S|ua/E"),
+        ("S/E", "S/E"),
+        // A file's commands appended to the first entry of the prompt's
+        // first command alone, which put the user's on a line of their
+        // own; of an older first entry, its line's end first.
+        ("S; tool/E", "S|tool/E"),
+        ("S;tool/E", "S|tool/E"),
+        ("S|; tool/E", "S|tool/E"),
+        ("S| ; tool/E", "S|tool/E"),
+        ("S|ua; tool/E", "S|ua; tool/E"),
+        ("F|S/E/M", "F|S/E/M"),
+        ("F|S; tool/E/M", "F|S|tool/E/M"),
+        ("history -a/E", "S|history -a/E"),
+        ("tool;S|ua/E", "S|tool;I|ua/E"),
+        ("tool/S|ua/E", "S|tool/ua/E"),
+        ("S|ua/E/tool", "S|ua/tool/E"),
+        ("S|ua;E/E", "S|ua;I/E"),
+        ("S|ua/S/E", "S|ua/E"),
+        ("F|S|ua/E/M", "F|S|ua/E/M"),
+        ("F|tool;S|ua/E/M", "F|S|tool;I|ua/E/M"),
+        ("S|ua/E/M/tool", "S|ua/M/tool/E"),
+    ];
+    let array_script = r#". "$HOME/lokyr.bash"
+for text in "$@"; do
+    IFS=/ read -r -a parts <<<"$text"
+    PROMPT_COMMAND=()
+    for part in "${parts[@]}"; do
+        PROMPT_COMMAND+=("${part//|/$'\n'}")
+    done
+    _lokyr_edges
+    made=$(printf '%s/' "${PROMPT_COMMAND[@]//$'\n'/|}")
+    printf 'edges=%s\n' "${made%/}"
+done
+"#;
+    for bash in host_bashes() {
+        let mut cases = vec![(script, &texts[..])];
+        if runs_arrays(&bash) {
+            cases.push((array_script, &arrays[..]));
+        }
+        for (script, texts) in cases {
+            let given: Vec<&str> = texts.iter().map(|(text, _)| *text).collect();
+            let made = edges_made(&bash, script, &given);
+            let wanted: Vec<String> = texts.iter().map(|(_, made)| words(made)).collect();
+            assert_eq!(made, wanted, "{bash:?}");
+        }
+    }
+}
+
+#[test]
+fn bash_on_a_host_keeps_its_marks_whatever_comes_after_its_line() {
+    let line = host_line("lokyr.bash");
+    let integration = lokyr_pty::host_integration::bash();
+    let file = ".local/share/lokyr/shell-integration/lokyr.bash";
+    // A prompt tool's init after the line, of a status of its own and a
+    // prompt that it sets anew; the prompt's commands that a login file
+    // read after `.bashrc` replaces; a tool put before them; of bash 5.1,
+    // an init that puts its own first in an array of the user's; and, of
+    // bash 4.4, a tool put before them beside a trap of the user's, which
+    // the prompt's commands alone set right; and bash-preexec's install at
+    // the first prompt, after the line or before it, whose first and last
+    // commands stay outside the prompt's.
+    let tool = "tool() { TOOL_RAN=$((${TOOL_RAN-0} + 1)); return 0; }\n";
+    let star = "star() { PS1='star> '; return 0; }\n";
+    let cases = [
+        (
+            "starship",
+            format!(
+                "PS1='plain> '\n{line}{star}\
+                 if [[ \"$(declare -p PROMPT_COMMAND 2>&1)\" == \"declare -a\"* ]]; then\n\
+                 PROMPT_COMMAND=(star \"${{PROMPT_COMMAND[@]}}\")\nelse\n\
+                 PROMPT_COMMAND=\"star;$PROMPT_COMMAND\"\nfi\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "star> ",
+        ),
+        (
+            "history",
+            format!("PS1='host> '\n{line}"),
+            ". \"$HOME/.bashrc\"\nPROMPT_COMMAND='history -a; TOOL_RAN=$((${TOOL_RAN-0} + 1))'\n",
+            "host> ",
+        ),
+        (
+            "tool",
+            format!("PS1='host> '\n{line}{tool}PROMPT_COMMAND=\"tool;$PROMPT_COMMAND\"\n"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        // A tool's commands appended after the line's, in each way that
+        // files write it.
+        (
+            "append",
+            format!("PS1='host> '\n{line}{tool}PROMPT_COMMAND=\"$PROMPT_COMMAND; tool\"\n"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "append-plus",
+            format!("PS1='host> '\n{line}{tool}PROMPT_COMMAND+=\"; tool\"\n"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "append-guarded",
+            format!(
+                "PS1='host> '\n{line}{tool}\
+                 PROMPT_COMMAND=\"${{PROMPT_COMMAND:+$PROMPT_COMMAND; }}tool\"\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "trap",
+            format!(
+                "PS1='host> '\ntrap 'USER_TRAP=yes' DEBUG\n{line}{tool}\
+                 PROMPT_COMMAND=\"tool;$PROMPT_COMMAND\"\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "preexec",
+            format!("PS1='host> '\n{line}{PREEXEC}"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "preexec-first",
+            format!("PS1='host> '\n{PREEXEC}{line}"),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+        (
+            "array",
+            format!(
+                "PS1='host> '\nua() {{ :; }}\nPROMPT_COMMAND=(ua)\n{line}{tool}\
+                 PROMPT_COMMAND=(tool \"${{PROMPT_COMMAND[@]}}\")\n"
+            ),
+            ". \"$HOME/.bashrc\"\n",
+            "host> ",
+        ),
+    ];
+    for bash in host_bashes() {
+        let arrays = runs_arrays(&bash);
+        for (name, rc, profile, prompt) in &cases {
+            if (*name == "array" && !arrays)
+                || (matches!(*name, "trap" | "preexec" | "preexec-first") && !modern(&bash))
+            {
+                continue;
+            }
+            let test = format!("bash-after-{name}-{}", arrays);
+            // As an ssh session's, a login shell, whose login file reads
+            // `.bashrc`.
+            let files = [
+                (".bashrc", rc.as_str()),
+                (".bash_profile", profile),
+                (file, integration.as_str()),
+            ];
+            let home = home(&test, &files);
+            let options = Options::new(Program::command(&bash, ["-l"]), "xterm-256color");
+            let mut shell = Shell::of_options(options, &home);
+            let at = format!("{prompt}\x1b]133;B");
+            // The first prompt's marks and folder too.
+            let text = shell.through(&at);
+            for mark in ["\x1b]133;A", "\x1b]7;"] {
+                assert_eq!(text.matches(mark).count(), 1, "{bash:?} {name}: {text:?}");
+            }
+            assert!(!text.contains("syntax error"), "{bash:?} {name}: {text:?}");
+            for (command, status) in [("false", 1), ("true", 0), ("false", 1)] {
+                shell.run(command);
+                let text = shell.through(&at);
+                assert!(!text.contains("syntax error"), "{bash:?} {name}: {text:?}");
+                marks_in_order(&text, status, &url_path(&home));
+                for mark in ["\x1b]133;A", "\x1b]133;C", "\x1b]133;D", "\x1b]7;"] {
+                    assert_eq!(text.matches(mark).count(), 1, "{bash:?} {name}: {text:?}");
+                }
+            }
+            // The user's own commands of the prompt still run, each time;
+            // the trap that waited for the first prompt gone of a bash that
+            // has none of its own past it.
+            shell.run("echo \"ran=${TOOL_RAN-none}= seen=${BP_SEEN-0}= trap=[$(trap -p DEBUG)]\"");
+            let text = shell.through(&at);
+            if !matches!(*name, "starship" | "preexec" | "preexec-first") {
+                assert!(text.contains("ran=4="), "{bash:?} {name}: {text:?}");
+            }
+            if name.starts_with("preexec") {
+                // The three commands and this one.
+                assert!(text.contains("seen=4="), "{bash:?} {name}: {text:?}");
+            }
+            let trap = if *name == "trap" {
+                "trap=[trap -- 'USER_TRAP=yes' DEBUG]"
+            } else if name.starts_with("preexec") {
+                "trap=[trap -- '__bp_debug \"$_\"' DEBUG]"
+            } else if modern(&bash) {
+                "trap=[]"
+            } else {
+                "trap=[trap -- '_lokyr_debug \"$_\"' DEBUG]"
+            };
+            assert!(text.contains(trap), "{bash:?} {name}: {text:?}");
+            // The prompt's commands and the prompt settled: the same at the
+            // next prompt, of one first and one last command of the
+            // integration's.
+            let mut seen = Vec::new();
+            for _ in 0..2 {
+                shell.run("echo \"pc=[${PROMPT_COMMAND[*]//$'\\n'/|} ${#PS1}]\"");
+                let text = shell.through(&at);
+                let commands = text.rsplit("pc=[").next().unwrap();
+                let commands = commands.split(']').next().unwrap().to_owned();
+                for command in ["_lokyr_prompt_start", "_lokyr_prompt_end"] {
+                    let count = commands.matches(command).count();
+                    assert_eq!(count, 1, "{bash:?} {name}: {commands:?}");
+                }
+                seen.push(commands);
+            }
+            assert_eq!(seen[0], seen[1], "{bash:?} {name}");
+        }
+    }
+}
+
+#[test]
+fn a_host_s_integration_marks_nothing_in_a_terminal_that_tells_none() {
+    for (paths, rc) in [
+        (
+            &["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"][..],
+            ".zshrc",
+        ),
+        (
+            &["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"],
+            ".bashrc",
+        ),
+    ] {
+        let Some(path) = found(paths) else {
+            eprintln!("no shell of {rc} here");
+            continue;
+        };
+        for term in ["dumb", "linux"] {
+            let home = host_home(&format!("host-{term}{rc}"), rc, "PS1='plain> '\n", 1);
+            let mut shell = on_host(&path, &home, term);
+            shell.until("plain> ");
+            shell.run("echo \"integration=${_lokyr_integration-none}\"");
+            let text = shell.through("plain> ");
+            assert!(text.contains("integration=none"), "{rc} {term}: {text:?}");
+            assert!(!text.contains("\x1b]133;"), "{rc} {term}: {text:?}");
+            assert!(!text.contains("\x1b]7;"), "{rc} {term}: {text:?}");
+        }
+    }
+}
+
+#[test]
+fn a_host_s_integration_loads_nothing_in_a_shell_that_is_not_interactive() {
+    // A remote command's shell, as scp's and rsync's, which bash's
+    // `.bashrc` may load all the same: of a terminal's TERM, nothing of
+    // the integration, nor anything printed past the command's own.
+    for (paths, rc, login) in [
+        (
+            &["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"][..],
+            ".zshrc",
+            false,
+        ),
+        (
+            &["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"],
+            ".bashrc",
+            false,
+        ),
+        (
+            &["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"],
+            ".bash_profile",
+            true,
+        ),
+    ] {
+        let Some(path) = found(paths) else {
+            eprintln!("no shell of {rc} here");
+            continue;
+        };
+        let home = host_home(&format!("host-command{rc}"), rc, "", 1);
+        let mut command = std::process::Command::new(&path);
+        if login {
+            command.arg("-l");
+        }
+        let output = command
+            .args([
+                "-c",
+                &format!(
+                    ". \"$HOME/{rc}\"; true; false; echo \"integration=${{_lokyr_integration-none}}\""
+                ),
+            ])
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("TERM", "xterm-256color")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "integration=none\n",
+            "{rc}"
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stderr), "", "{rc}");
+    }
+}
+
+#[test]
+fn the_app_s_own_integration_loads_on_a_mac_that_is_its_own_host() {
+    // A Mac where an install over ssh to itself left its lines: the app's
+    // panes load the app's integration, whose ssh asks the app, the host's
+    // stepping aside, and each prompt is marked once.
+    for (paths, rc) in [
+        (
+            &["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"][..],
+            ".zshrc",
+        ),
+        (
+            &[
+                "/opt/homebrew/bin/bash",
+                "/usr/local/bin/bash",
+                "/usr/bin/bash",
+                "/bin/bash",
+            ],
+            ".bashrc",
+        ),
+    ] {
+        let Some(path) = found(paths).filter(|path| rc == ".zshrc" || modern(path)) else {
+            eprintln!("no shell of {rc} here");
+            continue;
+        };
+        let file = if rc == ".zshrc" {
+            "lokyr.zsh"
+        } else {
+            "lokyr.bash"
+        };
+        let text = format!("PS1='own> '\n{}", host_line(file));
+        let (zsh, bash) = (
+            lokyr_pty::host_integration::zsh(),
+            lokyr_pty::host_integration::bash(),
+        );
+        let Some(home) = ssh_home(
+            &format!("own-host{rc}"),
+            &[
+                (rc, &text),
+                (".local/share/lokyr/shell-integration/lokyr.zsh", &zsh),
+                (".local/share/lokyr/shell-integration/lokyr.bash", &bash),
+            ],
+        ) else {
+            eprintln!("no tic here");
+            return;
+        };
+        let mut shell = Shell::of_ssh(&path, &home);
+        marks_once_on_a_host(&mut shell, "own> ", &home);
+        shell.run("ssh old");
+        shell.until("lokyr-asked:+ssh-term -- old");
+        shell.through("ssh-ran:TERM=xterm-256color:[old]");
+    }
+}
+
+/// The fish that this machine has, if any.
+fn host_fish() -> Option<PathBuf> {
+    found(&[
+        "/opt/homebrew/bin/fish",
+        "/usr/local/bin/fish",
+        "/usr/bin/fish",
+    ])
+}
+
+/// A home of the test's as a host's that an install took, of fish's file
+/// in its conf.d, of a prompt `prompt`.
+fn fish_host_home(test: &str, prompt: &str) -> PathBuf {
+    let config = format!("function fish_prompt; echo -n '{prompt}'; end\n");
+    home(
+        test,
+        &[
+            (".config/fish/config.fish", &config),
+            (
+                ".config/fish/conf.d/lokyr.fish",
+                &lokyr_pty::host_integration::fish(),
+            ),
+        ],
+    )
+}
+
+#[test]
+fn fish_on_a_host_marks_its_commands_once_of_its_conf_d_file() {
+    let Some(fish) = host_fish() else {
+        eprintln!("no fish here");
+        return;
+    };
+    let home = fish_host_home("fish-host", "host> ");
+    let mut shell = on_host(&fish, &home, "xterm-256color");
+    marks_once_on_a_host(&mut shell, "host> ", &home);
+    // No ssh of the app's; the words that the output tells made as it
+    // runs, which the line's echo is not.
+    shell.run("functions -q ssh; and echo ssh-(echo own); or echo ssh-(echo none)");
+    shell.until("ssh-none");
+}
+
+#[test]
+fn fish_s_file_on_a_host_marks_nothing_where_it_should_not() {
+    let Some(fish) = host_fish() else {
+        eprintln!("no fish here");
+        return;
+    };
+    // A terminal that tells no marks: none of the file's functions.
+    for term in ["dumb", "linux"] {
+        let home = fish_host_home(&format!("fish-host-{term}"), "plain> ");
+        let mut shell = on_host(&fish, &home, term);
+        shell.until("plain> ");
+        shell.run(
+            "functions -q __lokyr_prompt_start; and echo marks-(echo some); \
+             or echo marks-(echo none); echo end-(echo of)",
+        );
+        let text = shell.until("end-of").to_owned();
+        assert!(text.contains("marks-none"), "{term}: {text:?}");
+    }
+    // A shell that is not interactive, as a remote command's, which reads
+    // the conf.d all the same: nothing of it, nor anything printed past
+    // the command's own.
+    let home = fish_host_home("fish-host-command", "plain> ");
+    let output = std::process::Command::new(&fish)
+        .args([
+            "-c",
+            "true; false; functions -q __lokyr_prompt_start; and echo some; or echo none",
+        ])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("TERM", "xterm-256color")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "none\n");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+}
+
+#[test]
+fn fish_s_own_integration_loads_on_a_mac_that_is_its_own_host() {
+    // A Mac where an install over ssh to itself left fish's file: the
+    // app's panes load the app's integration too, whose ssh asks the app,
+    // and each prompt is marked once.
+    let Some(fish) = host_fish() else {
+        eprintln!("no fish here");
+        return;
+    };
+    let config = "function fish_prompt; echo -n 'own> '; end\n";
+    let file = lokyr_pty::host_integration::fish();
+    let Some(home) = ssh_home(
+        "own-host-fish",
+        &[
+            (".config/fish/config.fish", config),
+            (".config/fish/conf.d/lokyr.fish", &file),
+        ],
+    ) else {
+        eprintln!("no tic here");
+        return;
+    };
+    let mut shell = Shell::of_ssh(&fish, &home);
+    marks_once_on_a_host(&mut shell, "own> ", &home);
+    shell.run("ssh old");
+    shell.until("lokyr-asked:+ssh-term -- old");
+    shell.through("ssh-ran:TERM=xterm-256color:[old]");
+}
+
+/// Whether the bash at `path` is of 4 or later.
+fn modern(path: &Path) -> bool {
+    std::process::Command::new(path)
+        .args(["-c", "((BASH_VERSINFO[0] >= 4))"])
+        .status()
+        .is_ok_and(|status| status.success())
 }

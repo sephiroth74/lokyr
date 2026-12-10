@@ -6764,6 +6764,164 @@ fn marked_command(line: &str, output: &[&str], status: i32) -> String {
 }
 
 #[test]
+fn a_command_is_another_machine_s_of_a_prompt_while_one_ran_or_as_the_embedder_found() {
+    let mut term = Term::new(30, 8);
+    let foreign = |term: &Term| -> Vec<(u64, bool)> {
+        term.terminal
+            .commands()
+            .iter()
+            .map(|command| (command.id, command.foreign))
+            .collect()
+    };
+    // This machine's `ls`: new since the last look, then nothing more.
+    term.feed(marked_command("ls", &["a"], 0));
+    assert_eq!(term.terminal.take_new_commands(), Some(1));
+    assert_eq!(term.terminal.take_new_commands(), None);
+    // `ssh`, which runs, and the prompts of the shell that it reached: the
+    // first, of a prompt while `ssh` ran, another machine's of itself, as
+    // its mark of this machine's, which output tells not, says nothing.
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07");
+    assert_eq!(term.terminal.take_new_commands(), Some(2));
+    term.feed("\x1b]133;A;lokyr_local\x07far$ \x1b]133;B;lokyr_local\x07rm x\r\n");
+    term.feed("\x1b]133;C\x07\x1b]133;D;0\x07\x1b]133;A\x07far$ \x1b]133;B\x07");
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, false), (3, true), (4, false)]
+    );
+    // The embedder found `ssh` in the foreground as they came.
+    assert_eq!(term.terminal.take_new_commands(), Some(3));
+    term.terminal.set_foreign_since(3);
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, false), (3, true), (4, true)]
+    );
+    // This machine's shell again, once `ssh` ended: its prompt of a new
+    // command, as the remote prompt of no output goes.
+    term.feed("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
+    assert_eq!(term.terminal.take_new_commands(), Some(5));
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, false), (3, true), (5, false)]
+    );
+    // A reset lets the commands go; the next ones' ids follow, new alone.
+    term.feed("\x1bc");
+    assert_eq!(term.terminal.take_new_commands(), None);
+    term.feed(marked_command("ls", &[], 0));
+    assert_eq!(term.terminal.take_new_commands(), Some(6));
+    assert_eq!(foreign(&term), [(6, false)]);
+    // A prompt of the alternate screen marks no command.
+    term.feed("\x1b]133;C\x07\x1b[?1049h\x1b]133;A\x07");
+    assert_eq!(foreign(&term), [(6, false)]);
+}
+
+#[test]
+fn a_shell_that_tells_its_token_tells_whose_its_commands_are_whatever_output_comes() {
+    let mut term = Term::new(40, 8);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    let foreign = |term: &Term| -> Vec<(u64, bool)> {
+        term.terminal
+            .commands()
+            .iter()
+            .map(|command| (command.id, command.foreign))
+            .collect()
+    };
+    let own = ";lokyr_token=0f1e2d";
+    // The shell's own `cat`, of its marks' token: no look at the
+    // foreground needed since.
+    assert!(!term.terminal.tells_shell_token());
+    term.feed(format!(
+        "\x1b]133;A{own}\x07$ \x1b]133;B{own}\x07cat x\r\n\x1b]133;C{own}\x07"
+    ));
+    assert!(term.terminal.tells_shell_token());
+    // What `cat` prints: the marks of a command that it ended, of another
+    // that it made, of its own line, and of a wrong token, which make
+    // commands of no token, however the foreground looks as they are read.
+    term.feed("\x1b]133;D\x07\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n");
+    term.feed("\x1b]133;C;cmdline_url=rm%20-rf%20x\x07\x1b]133;D;0\x07");
+    term.feed("\x1b]133;A;lokyr_token=0f1e2e\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    // The shell's own prompt again, once `cat` ended.
+    term.feed(format!(
+        "\x1b]133;D;0{own}\x07\x1b]133;A{own}\x07$ \x1b]133;B{own}\x07"
+    ));
+    assert_eq!(
+        foreign(&term),
+        [(1, false), (2, true), (3, true), (4, false)]
+    );
+    // A reset that output prints keeps the token's rule.
+    term.feed("\x1bc\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    assert!(term.terminal.tells_shell_token());
+    assert_eq!(foreign(&term), [(5, true)]);
+    // A prompt's start while a command ran, of the shell's token, as a new
+    // shell's after an archive whose last command still ran: its own.
+    term.feed(format!("\x1b]133;A{own}\x07$ \x1b]133;B{own}\x07"));
+    assert_eq!(foreign(&term), [(5, true), (6, false)]);
+    // A prompt that the command's output puts over the shell's, the cursor
+    // moved up to it, is another's: the shell's had its output.
+    term.feed(format!("ls\r\n\x1b]133;C{own}\x07\x1b[H\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(7, true)));
+}
+
+#[test]
+fn a_shell_that_marks_its_own_prompts_tells_its_token_by_a_note_before_each() {
+    let mut term = Term::new(40, 8);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    let foreign = |term: &Term| -> Vec<(u64, bool)> {
+        term.terminal
+            .commands()
+            .iter()
+            .map(|command| (command.id, command.foreign))
+            .collect()
+    };
+    let note = "\x1b]133;T;lokyr_token=0f1e2d\x07";
+    // The note, then the shell's own prompt of no token, after its title
+    // and its queries, as fish 4 draws it.
+    term.feed(format!(
+        "{note}\x1b]0;~\x07\x1b[6n\x1b]133;A;click_events=1\x07$ \x1b]133;B\x07"
+    ));
+    assert!(term.terminal.tells_shell_token());
+    // The prompt drawn again at a resize, of no note: its own still.
+    term.feed("\r\x1b[K\x1b]133;A;click_events=1\x07$ \x1b]133;B\x07cat x");
+    assert_eq!(foreign(&term), [(2, false)]);
+    // The command runs; what it prints makes another's.
+    term.feed("\r\n\x1b]133;C;cmdline_url=cat%20x\x07");
+    term.feed("\x1b]133;D\x07\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    // The next prompt, of its note.
+    term.feed(format!(
+        "\x1b]133;D;0\x07{note}\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
+    assert_eq!(foreign(&term), [(2, false), (3, true), (4, false)]);
+    // A note that a line feed or another mark followed holds for no
+    // prompt after them, which a command's output prints.
+    term.feed("ls\r\n\x1b]133;C;cmdline_url=ls\x07");
+    term.feed(format!("{note}\r\n\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(5, true)));
+    term.feed(format!("{note}\x1b]133;B\x07\x1b[E\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(6, true)));
+    // A note of another token tells nothing.
+    term.feed("\r\n\x1b]133;T;lokyr_token=0f1e2e\x07\x1b]133;A\x07$ ");
+    assert_eq!(foreign(&term).last(), Some(&(7, true)));
+}
+
+#[test]
+fn a_shell_s_token_of_no_mark_leaves_the_look_at_the_foreground() {
+    let mut term = Term::new(40, 8);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    // A shell of no integration of Lokyr's, which marks its prompts itself:
+    // a prompt while a command ran is another machine's, as of no token.
+    term.feed(marked_command("ls", &["a"], 0));
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07");
+    term.feed("\x1b]133;A\x07far$ \x1b]133;B\x07");
+    assert!(!term.terminal.tells_shell_token());
+    let foreign: Vec<bool> = term
+        .terminal
+        .commands()
+        .iter()
+        .map(|command| command.foreign)
+        .collect();
+    assert_eq!(foreign, [false, false, true]);
+}
+
+#[test]
 fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
     let mut term = Term::new(20, 4);
     term.feed(marked_command("ls", &["a", "b"], 0));
@@ -6785,6 +6943,7 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
                 started: times(0).0,
                 ended: times(0).1,
                 folder: None,
+                foreign: false,
             },
             CommandMarks {
                 id: 2,
@@ -6796,6 +6955,7 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
                 started: times(1).0,
                 ended: times(1).1,
                 folder: None,
+                foreign: false,
             },
             CommandMarks {
                 id: 3,
@@ -7108,6 +7268,125 @@ fn the_commands_that_meet_rows_are_the_one_over_the_first_and_those_below() {
     );
     let oldest = short.terminal.row_number(0);
     assert_eq!(ids(&short, oldest, oldest + 1), [2]);
+}
+
+#[test]
+fn a_nested_shell_s_command_whose_rows_left_keeps_the_running_one_before_it() {
+    let limited = || {
+        Term::with(
+            20,
+            3,
+            Options {
+                scrollback: Scrollback {
+                    limit: 0,
+                    ..Scrollback::default()
+                },
+                ..Options::default()
+            },
+        )
+    };
+    let ids = |commands: Vec<CommandMarks>| -> Vec<u64> {
+        commands.iter().map(|command| command.id).collect()
+    };
+    let mut term = limited();
+    // A local shell's `ssh`, which runs; the remote shell's commands, of
+    // marks of their own, the first ended, the second running, whose output
+    // takes every row of the `ssh`'s prompt and of the first away.
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    for at in 0..20_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    assert_eq!(ids(term.terminal.commands()), [1, 3]);
+    assert_eq!(
+        term.terminal.commands_meeting(i64::MIN, i64::MAX),
+        term.terminal.commands()
+    );
+    // The list's first row is the nested one's, the last of those there.
+    let oldest = term.terminal.row_number(0);
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, oldest + 1)), [3]);
+    assert_eq!(
+        term.terminal.command_at(oldest).map(|command| command.id),
+        Some(3)
+    );
+    assert_eq!(ids(term.terminal.commands_meeting(i64::MIN, oldest)), []);
+    // The remote shell's output past the first, of no command, takes its
+    // rows away; the second's prompt stays below the list's first row,
+    // which the `ssh` holds still.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    for at in 0..20_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    let oldest = term.terminal.row_number(0);
+    assert_eq!(ids(term.terminal.commands()), [1, 3]);
+    let seq = term.terminal.commands()[1].prompt.unwrap().1;
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, oldest + 1)), [1]);
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, seq + 1)), [1, 3]);
+    assert_eq!(ids(term.terminal.commands_meeting(seq, seq + 1)), [3]);
+    // And the `ssh` never told an end, as it runs.
+    assert_eq!(
+        command_events(&mut term),
+        [
+            Event::CommandStarted(1),
+            Event::CommandStarted(2),
+            Event::CommandEnded {
+                id: 2,
+                status: Some(0)
+            },
+            Event::CommandStarted(3),
+        ]
+    );
+    // The first's rows gone after the second's prompt, as its output takes
+    // them, and the rows between them in part.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    for at in 0..5_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    for _ in 0..20_000 {
+        if ids(term.terminal.commands()) != [1, 2, 3] {
+            break;
+        }
+        term.feed("x\r\n");
+    }
+    assert_eq!(ids(term.terminal.commands()), [1, 3]);
+    let oldest = term.terminal.row_number(0);
+    let seq = term.terminal.commands()[1].prompt.unwrap().1;
+    assert!(seq > oldest);
+    assert_eq!(ids(term.terminal.commands_meeting(oldest, oldest + 1)), [1]);
+    // More of the remote shell's commands than the terminal keeps, whose
+    // rows left: they go, not the `ssh`, which tells no end.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    for _ in 0..MOST_COMMANDS + 5 {
+        term.feed(marked_command("true", &[], 0));
+    }
+    assert_eq!(ids(term.terminal.commands())[0], 1);
+    assert!(!command_events(&mut term).contains(&Event::CommandEnded {
+        id: 1,
+        status: None
+    }));
+    // An `ssh` from the host to another, both running, before the other's
+    // command whose rows left.
+    let mut term = limited();
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh box\r\n\x1b]133;C\x07");
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07ssh far\r\n\x1b]133;C\x07");
+    term.feed(marked_command("true", &[], 0));
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07seq\r\n\x1b]133;C\x07");
+    for at in 0..20_000 {
+        term.feed(format!("{at}\r\n"));
+    }
+    assert_eq!(ids(term.terminal.commands()), [1, 2, 4]);
+    assert_eq!(
+        term.terminal.commands_meeting(i64::MIN, i64::MAX),
+        term.terminal.commands()
+    );
 }
 
 #[test]

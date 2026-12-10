@@ -1,0 +1,29 @@
+# The animations' scenario, about 15 minutes: B of the panes' animations off
+# against on, while its plugin opens and closes a popup, then a split, in
+# turn, a step every 300 ms, the same opens and closes for both: the frames
+# on the GPU and on the display over 12 seconds, the CPU of 24 seconds, 5
+# seconds after the launch, and the GPU's time of 12 seconds, in each of
+# four cycles. What the animations' config tells more is their cost. Leave
+# the Mac alone, and the mouse and the trackpad.
+terminals = ["lokyr-b-animations-off", "lokyr-b-animations-on"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-b-animations-off", b = "lokyr-b-animations-on" }
+pause = 2
+cycles = 4
+season = 1
+folder = "/tmp/lokyr/ttybench/sessions/scenario-animations-{date}"
+
+[[run]]
+tool = "frames"
+args = ["--workload", "rest", "--seconds", "12"]
+rounds = 1
+
+[[run]]
+tool = "idle"
+args = ["--settle", "5", "--duration", "24", "--interval", "1"]
+rounds = 1
+
+[[run]]
+tool = "gpu"
+args = ["--workload", "rest", "--seconds", "12"]
+rounds = 1

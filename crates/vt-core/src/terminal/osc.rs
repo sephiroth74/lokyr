@@ -179,10 +179,18 @@ impl Terminal {
             b"99" => self.desktop_notification(rest, end),
             b"777" => {
                 let mut fields = rest.splitn(3, |&byte| byte == b';');
-                if fields.next() == Some(b"notify") {
-                    let title = text(fields.next().unwrap_or_default());
-                    let body = text(fields.next().unwrap_or_default());
-                    self.notify(title, body);
+                match fields.next() {
+                    Some(b"notify") => {
+                        let title = text(fields.next().unwrap_or_default());
+                        let body = text(fields.next().unwrap_or_default());
+                        self.notify(title, body);
+                    }
+                    // An annotation's mark of Lokyr's archive, which no
+                    // other output tells.
+                    Some(kind @ (b"lokyr-note-start" | b"lokyr-note-end")) => {
+                        self.read_archived_note(kind, fields);
+                    }
+                    _ => {}
                 }
             }
             _ => {}
@@ -247,16 +255,34 @@ impl Terminal {
     /// zone, which the `B` after it ends without marking the input again;
     /// `P`'s other kinds change nothing.
     ///
-    /// Lokyr's archive of a pane, [`Terminal::archive`], tells three options
+    /// Lokyr's archive of a pane, [`Terminal::archive`], tells four options
     /// of its own: `A`'s `lokyr_spaced`, that the blank row before the
     /// prompt is there already; `C`'s `lokyr_started=` and `D`'s
     /// `lokyr_ended=`, the times of the command's start and end in
     /// milliseconds since the Unix epoch, in place of the times of their
-    /// reading.
+    /// reading; and each mark's `lokyr_local`, that its command was this
+    /// machine's, which counts while [`Terminal::set_reading_archive`] has
+    /// the archive read alone. Lokyr's shells' integration tells each mark's
+    /// `lokyr_token=`, the token of [`Terminal::set_shell_token`], and a
+    /// kind of its own, `T`, a note of the token before a prompt that a
+    /// shell marks itself, so that the next prompt's start, before another
+    /// mark or a line feed, is the shell's own. Where the shell tells its
+    /// token, a command that a mark of none makes is another's, as
+    /// [`super::CommandMarks::foreign`] tells; otherwise, a prompt's start
+    /// while a command runs makes its command another machine's.
     fn mark_prompt(&mut self, fields: &[u8]) {
         let mut fields = fields.split(|&byte| byte == b';');
         let kind = fields.next().unwrap_or_default();
         let options = fields.clone();
+        let token = self.told_shell_token(options.clone());
+        if kind == b"T" {
+            self.own_prompt_due = token;
+            return;
+        }
+        let own = token || std::mem::take(&mut self.own_prompt_due);
+        // Whose the command that the mark makes is, as its token tells,
+        // where the shell tells one.
+        let origin = self.shell_told_token.then_some(own);
         if kind == b"P" {
             if fields.any(|field| field == b"k=r") {
                 self.start_right_prompt();
@@ -300,7 +326,15 @@ impl Terminal {
             _ => None,
         };
         let kept_space = kind == b"A" && options.clone().any(|option| option == b"lokyr_spaced");
-        let started = mark.is_some_and(|mark| self.mark_command(mark, kept_space));
+        let started = mark.is_some_and(|mark| self.mark_command(mark, kept_space, origin));
+        // An archive's command of this machine's tells it at its marks.
+        if self.reading_archive
+            && mark.is_some()
+            && !self.alternate_active
+            && options.clone().any(|option| option == b"lokyr_local")
+        {
+            self.mark_last_local();
+        }
         self.take_archived_times(options, kind == b"C" && started, kind == b"D");
         // The line that the mark that starts the command tells alone, as a
         // program that the command runs may print the mark too.
@@ -318,6 +352,11 @@ impl Terminal {
         // tells more, a `redraw` of this mark too. One at the prompt is the
         // shell's own, as it draws its prompt again after a resize.
         let nested = kind == b"A" && self.command_running;
+        // Its command is another machine's, as far as the terminal tells,
+        // where the shell's token does not tell it.
+        if nested && origin.is_none() && !self.alternate_active {
+            self.mark_last_foreign();
+        }
         match kind {
             b"C" => self.command_running = true,
             b"A" | b"D" => self.command_running = false,
@@ -532,7 +571,7 @@ pub(super) fn decimal(digits: &[u8]) -> Option<u32> {
 
 /// `bytes` with each `%` and two hexadecimal digits replaced by the byte
 /// they stand for, as URLs encode them.
-fn percent_decoded(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn percent_decoded(bytes: &[u8]) -> Vec<u8> {
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut rest = bytes;
     while let Some((&byte, after)) = rest.split_first() {

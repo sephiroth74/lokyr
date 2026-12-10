@@ -19,6 +19,7 @@
 pub mod access;
 pub mod action;
 pub mod animation;
+pub mod badge;
 pub mod cards;
 pub mod chrome;
 pub mod cursor;
@@ -30,6 +31,7 @@ pub mod image;
 pub mod interface;
 pub mod layout;
 pub mod list;
+pub mod motion;
 pub mod paint;
 pub mod pane;
 pub mod panel;

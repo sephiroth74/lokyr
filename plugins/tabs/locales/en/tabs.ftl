@@ -69,3 +69,4 @@ bar-mark-waiting = Agent Waiting
 bar-mark-error = Agent Failed
 bar-mark-done = Agent Done
 bar-mark-broadcast = Broadcasting Input
+bar-mark-read-only = Read-Only

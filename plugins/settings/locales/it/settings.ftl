@@ -78,6 +78,12 @@ theme-dark-only = Solo scuro
 theme-both = Chiaro e scuro
 theme-both-cancel = Annulla
 
+# Le intestazioni dei gruppi della barra laterale: le sezioni di Lokyr, dei
+# suoi plugin e dei plugin che hai installato.
+sidebar-lokyr = Lokyr
+sidebar-built-in = Plugin integrati
+sidebar-third-party = Plugin di terze parti
+
 # Le sezioni della barra laterale, della config, poi dei plugin.
 section-font = Font
 section-text = Testo
