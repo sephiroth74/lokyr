@@ -108,3 +108,27 @@ cargo xtask release publish X.Y.Z --target <the merge commit> --built <the relea
 ```
 
 `just release` runs `check`, `build` and `draft`, and each one runs alone as `cargo xtask release <step> X.Y.Z`. A draft that the CI made is replaced. Then deploy the site, `gh workflow run site.yml --ref main`, and update the cask: `cargo xtask cask X.Y.Z`, then commit and push the tap.
+
+## The VT core's crate
+
+The VT core is published on crates.io as `lokyr-vt-core`. It has a version of its own, the `version` of `crates/vt-core/Cargo.toml`, apart from the app's. Its releases are made by hand, from a clean tree, of a commit that is already pushed.
+
+1. Raise its version as semantic versioning asks of what changed in its API. `cargo semver-checks --package lokyr-vt-core --default-features` tells the least version that the changes need. The `unstable` feature is outside that promise, so the check leaves it out. While the version is 0.x, a change that breaks the API raises the minor.
+2. When the core changed since its README's throughput was measured, measure it again with `just bench` on a machine left alone, and update the README's table and its date. The table holds the crate's own figures alone, and the crate's README, front docs and manifest name no other crate.
+3. Commit, then run every check of the release:
+
+   ```sh
+   just vt-core-release
+   ```
+
+   It stops on changes that no commit holds, and on a README or front docs that name another crate. It runs `vt-core-stable` and `vt-core-msrv`. It runs the dry run of publishing, then unpacks the package into a folder of its own, out of the workspace, and tests it with the stable toolchain, with its features and without. It builds the docs as docs.rs does, with a nightly, every feature and `--cfg docsrs`, of no warning. Once crates.io has a version, it checks the API against it with cargo-semver-checks (`cargo install cargo-semver-checks --locked`). Last, it runs the three fuzz targets at once for an hour each, `just vt-core-release 600` for 10 minutes. Each target runs its saved inputs first, before that time starts, some minutes more for the terminal's. A slow input that it saves, a `slow-unit-*` of `fuzz/artifacts`, fails nothing; a crash, a timeout or a run out of memory fails the check.
+4. Publish it, then tag the commit published and push the tag:
+
+   ```sh
+   cargo publish --locked -p lokyr-vt-core
+   git tag vt-core-vX.Y.Z
+   git push origin vt-core-vX.Y.Z
+   ```
+
+   A version on crates.io cannot be replaced, only yanked. The tag, like the app's, can be neither moved nor deleted on GitHub.
+5. Check that docs.rs built its docs, at `https://docs.rs/lokyr-vt-core/X.Y.Z`.
