@@ -202,10 +202,12 @@ impl Snapshot {
     }
     }
 
+    unstable! {
     /// The spans of the annotations that the view shows, as the last
     /// update found them, row by row.
     pub fn annotations(&self) -> &[Annotated] {
         &self.annotations
+    }
     }
 
     /// The images' placements that the view shows, as the last update

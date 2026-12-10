@@ -150,6 +150,7 @@ fn trimmed(rows: &PageList, (start, end): (At, At)) -> Option<(At, At)> {
 }
 
 impl Terminal {
+    unstable! {
     /// Annotates the selection's cells with `note`, from its first to its
     /// last in reading order, a rectangle's too, the blank ones at either
     /// end left out, as [`Terminal::annotate`] does; its id, none where it
@@ -158,7 +159,9 @@ impl Terminal {
         let (start, end) = self.settle_selection(None)?;
         self.annotate_at((start, end), note)
     }
+    }
 
+    unstable! {
     /// Whether [`Terminal::annotate_selection`] would annotate the
     /// selection.
     pub fn selection_annotatable(&mut self) -> bool {
@@ -166,7 +169,9 @@ impl Terminal {
             .and_then(|bounds| self.annotatable(bounds))
             .is_some()
     }
+    }
 
+    unstable! {
     /// Annotates the primary screen's cells from `from` to `to`, each by
     /// its column and its row's number, in reading order, with `note`, the
     /// blank ones at either end left out; its id, which the terminal
@@ -181,6 +186,7 @@ impl Terminal {
         let start = (self.row_index(from.1)?, from.0);
         let end = (self.row_index(to.1)?, to.0);
         self.annotate_at((start, end), note)
+    }
     }
 
     /// Annotates the cells from `start` to `end` of the active screen's
@@ -249,6 +255,7 @@ impl Terminal {
         })
     }
 
+    unstable! {
     /// The annotation that holds the primary screen's cell `at`, its column
     /// and its row's number, while that screen is the active one: its id.
     pub fn annotation_at(&self, at: (u16, i64)) -> Option<u64> {
@@ -264,7 +271,9 @@ impl Terminal {
             })
             .map(|annotation| annotation.id)
     }
+    }
 
+    unstable! {
     /// The note of the annotation `id`, if the terminal keeps it.
     pub fn note(&self, id: u64) -> Option<&str> {
         self.annotations
@@ -272,7 +281,9 @@ impl Terminal {
             .find(|annotation| annotation.id == id)
             .map(|annotation| &*annotation.note)
     }
+    }
 
+    unstable! {
     /// The text that the annotation `id` annotates, its lines joined as a
     /// selection of its cells reads, if the terminal keeps it.
     pub fn annotated_text(&self, id: u64) -> Option<&str> {
@@ -281,7 +292,9 @@ impl Terminal {
             .find(|annotation| annotation.id == id)
             .map(|annotation| &*annotation.text)
     }
+    }
 
+    unstable! {
     /// Gives the annotation `id` the note `note`, as [`Terminal::annotate`]
     /// keeps one; whether the terminal keeps it.
     pub fn set_note(&mut self, id: u64, note: &str) -> bool {
@@ -295,7 +308,9 @@ impl Terminal {
         annotation.note = kept_note(note);
         true
     }
+    }
 
+    unstable! {
     /// Takes the annotation `id` away; whether the terminal kept it.
     pub fn unannotate(&mut self, id: u64) -> bool {
         let Some(at) = self
@@ -310,7 +325,9 @@ impl Terminal {
         self.unpin_cell(&annotation.end);
         true
     }
+    }
 
+    unstable! {
     /// The ids of the annotations that the terminal keeps, oldest first,
     /// but those whose rows left and those whose text a program wrote over.
     pub fn annotations(&self) -> Vec<u64> {
@@ -323,6 +340,7 @@ impl Terminal {
             })
             .map(|annotation| annotation.id)
             .collect()
+    }
     }
 
     /// The index of the primary screen's first row whose text a program
