@@ -144,7 +144,7 @@ impl Terminal {
             self.events.push(Event::ColorsChanged);
         }
         self.left_right_margins = false;
-        self.margins = Margins::screen(self.cols, self.rows);
+        self.set_margins(Margins::screen(self.cols, self.rows));
         self.charsets = Charsets::default();
         self.pen = Style::DEFAULT;
         self.pen_changed();
@@ -271,7 +271,7 @@ impl Terminal {
     /// left.
     fn screen_alignment(&mut self) {
         self.moved();
-        self.margins = Margins::screen(self.cols, self.rows);
+        self.set_margins(Margins::screen(self.cols, self.rows));
         let fill = Cell::EMPTY.with_content(Content::Char('E'));
         let cols = self.cols;
         let screen = self.screen_mut();

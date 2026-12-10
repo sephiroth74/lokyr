@@ -1,0 +1,536 @@
+Benchmarking search/literal, 100000 lines
+Benchmarking search/literal, 100000 lines: Warming up for 3.0000 s
+Benchmarking search/literal, 100000 lines: Collecting 10 samples in estimated 5.8618 s (220 iterations)
+Benchmarking search/literal, 100000 lines: Analyzing
+search/literal, 100000 lines
+                        time:   [26.645 ms 26.750 ms 26.812 ms]
+                        change: [−0.0947% +1.0333% +2.0200%] (p = 0.08 > 0.05)
+                        No change in performance detected.
+Benchmarking search/regex, 100000 lines
+Benchmarking search/regex, 100000 lines: Warming up for 3.0000 s
+Benchmarking search/regex, 100000 lines: Collecting 10 samples in estimated 6.2594 s (220 iterations)
+Benchmarking search/regex, 100000 lines: Analyzing
+search/regex, 100000 lines
+                        time:   [28.466 ms 28.555 ms 28.640 ms]
+                        change: [+2.8459% +3.4850% +4.0947%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking search/literal, 1000000 lines
+Benchmarking search/literal, 1000000 lines: Warming up for 3.0000 s
+Benchmarking search/literal, 1000000 lines: Collecting 10 samples in estimated 5.4319 s (20 iterations)
+Benchmarking search/literal, 1000000 lines: Analyzing
+search/literal, 1000000 lines
+                        time:   [270.62 ms 271.37 ms 272.08 ms]
+                        change: [+1.4974% +1.8313% +2.1344%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Benchmarking search/regex, 1000000 lines
+Benchmarking search/regex, 1000000 lines: Warming up for 3.0000 s
+Benchmarking search/regex, 1000000 lines: Collecting 10 samples in estimated 5.8115 s (20 iterations)
+Benchmarking search/regex, 1000000 lines: Analyzing
+search/regex, 1000000 lines
+                        time:   [291.76 ms 292.17 ms 292.61 ms]
+                        change: [+1.7184% +2.2185% +2.5882%] (p = 0.00 < 0.05)
+                        Performance has regressed.
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+Benchmarking search/literal, a line of 1000000 cells
+Benchmarking search/literal, a line of 1000000 cells: Warming up for 3.0000 s
+Benchmarking search/literal, a line of 1000000 cells: Collecting 10 samples in estimated 5.0459 s (1870 iterations)
+Benchmarking search/literal, a line of 1000000 cells: Analyzing
+search/literal, a line of 1000000 cells
+                        time:   [2.6842 ms 2.6912 ms 2.6980 ms]
+                        change: [−0.9439% +0.2237% +1.0092%] (p = 0.75 > 0.05)
+                        No change in performance detected.
+Benchmarking search/regex, a line of 1000000 cells
+Benchmarking search/regex, a line of 1000000 cells: Warming up for 3.0000 s
+Benchmarking search/regex, a line of 1000000 cells: Collecting 10 samples in estimated 5.0602 s (1870 iterations)
+Benchmarking search/regex, a line of 1000000 cells: Analyzing
+search/regex, a line of 1000000 cells
+                        time:   [2.7163 ms 2.7185 ms 2.7208 ms]
+                        change: [+0.0789% +0.8876% +1.5926%] (p = 0.04 < 0.05)
+                        Change within noise threshold.
+Benchmarking search/find_all, 100000 lines
+Benchmarking search/find_all, 100000 lines: Warming up for 3.0000 s
+Benchmarking search/find_all, 100000 lines: Collecting 10 samples in estimated 6.3588 s (220 iterations)
+Benchmarking search/find_all, 100000 lines: Analyzing
+search/find_all, 100000 lines
+                        time:   [28.739 ms 28.761 ms 28.793 ms]
+                        change: [−0.5365% −0.3028% −0.0788%] (p = 0.03 < 0.05)
+                        Change within noise threshold.
+
+Benchmarking triggers/1 of 100000 plain lines
+Benchmarking triggers/1 of 100000 plain lines: Warming up for 3.0000 s
+Benchmarking triggers/1 of 100000 plain lines: Collecting 20 samples in estimated 5.0261 s (420 iterations)
+Benchmarking triggers/1 of 100000 plain lines: Analyzing
+triggers/1 of 100000 plain lines
+                        time:   [12.046 ms 12.090 ms 12.121 ms]
+                        change: [−3.3322% −2.8265% −2.3268%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Benchmarking triggers/10 of 100000 plain lines
+Benchmarking triggers/10 of 100000 plain lines: Warming up for 3.0000 s
+Benchmarking triggers/10 of 100000 plain lines: Collecting 20 samples in estimated 6.5093 s (420 iterations)
+Benchmarking triggers/10 of 100000 plain lines: Analyzing
+triggers/10 of 100000 plain lines
+                        time:   [15.290 ms 15.332 ms 15.365 ms]
+                        change: [−3.7773% −3.1074% −2.5425%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) low severe
+
+Benchmarking snapshot after a scroll of a row/folds/0
+Benchmarking snapshot after a scroll of a row/folds/0: Warming up for 3.0000 s
+Benchmarking snapshot after a scroll of a row/folds/0: Collecting 100 samples in estimated 5.0010 s (8.2M iterations)
+Benchmarking snapshot after a scroll of a row/folds/0: Analyzing
+snapshot after a scroll of a row/folds/0
+                        time:   [606.38 ns 607.29 ns 608.36 ns]
+                        change: [−1.4323% −1.2087% −0.9809%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+Found 10 outliers among 100 measurements (10.00%)
+  1 (1.00%) low severe
+  1 (1.00%) low mild
+  4 (4.00%) high mild
+  4 (4.00%) high severe
+Benchmarking snapshot after a scroll of a row/folds/10
+Benchmarking snapshot after a scroll of a row/folds/10: Warming up for 3.0000 s
+Benchmarking snapshot after a scroll of a row/folds/10: Collecting 100 samples in estimated 5.0019 s (4.2M iterations)
+Benchmarking snapshot after a scroll of a row/folds/10: Analyzing
+snapshot after a scroll of a row/folds/10
+                        time:   [1.1769 µs 1.1781 µs 1.1795 µs]
+                        change: [−0.7901% −0.5909% −0.3930%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+Found 10 outliers among 100 measurements (10.00%)
+  1 (1.00%) low severe
+  4 (4.00%) low mild
+  4 (4.00%) high mild
+  1 (1.00%) high severe
+Benchmarking snapshot after a scroll of a row/folds/99
+Benchmarking snapshot after a scroll of a row/folds/99: Warming up for 3.0000 s
+Benchmarking snapshot after a scroll of a row/folds/99: Collecting 100 samples in estimated 5.0121 s (1.5M iterations)
+Benchmarking snapshot after a scroll of a row/folds/99: Analyzing
+snapshot after a scroll of a row/folds/99
+                        time:   [3.3405 µs 3.3444 µs 3.3487 µs]
+                        change: [−0.6564% −0.4288% −0.2179%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+Found 3 outliers among 100 measurements (3.00%)
+  1 (1.00%) low severe
+  1 (1.00%) high mild
+  1 (1.00%) high severe
+
+Benchmarking a slice's line ends/scrollback/10 MiB
+Benchmarking a slice's line ends/scrollback/10 MiB: Warming up for 3.0000 s
+Benchmarking a slice's line ends/scrollback/10 MiB: Collecting 20 samples in estimated 5.0295 s (29k iterations)
+Benchmarking a slice's line ends/scrollback/10 MiB: Analyzing
+a slice's line ends/scrollback/10 MiB
+                        time:   [173.17 µs 173.61 µs 174.11 µs]
+                        change: [+0.7163% +0.9792% +1.2358%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+Found 3 outliers among 20 measurements (15.00%)
+  1 (5.00%) low mild
+  2 (10.00%) high mild
+Benchmarking a slice's line ends/scrollback/1 GiB
+Benchmarking a slice's line ends/scrollback/1 GiB: Warming up for 3.0000 s
+Benchmarking a slice's line ends/scrollback/1 GiB: Collecting 20 samples in estimated 5.0308 s (22k iterations)
+Benchmarking a slice's line ends/scrollback/1 GiB: Analyzing
+a slice's line ends/scrollback/1 GiB
+                        time:   [233.59 µs 233.74 µs 233.90 µs]
+                        change: [−0.6837% −0.5219% −0.3359%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+Found 4 outliers among 20 measurements (20.00%)
+  1 (5.00%) low mild
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+
+Benchmarking a frame of 1024 decorations/scrollback/10 MiB
+Benchmarking a frame of 1024 decorations/scrollback/10 MiB: Warming up for 3.0000 s
+Benchmarking a frame of 1024 decorations/scrollback/10 MiB: Collecting 100 samples in estimated 5.0082 s (581k iterations)
+Benchmarking a frame of 1024 decorations/scrollback/10 MiB: Analyzing
+a frame of 1024 decorations/scrollback/10 MiB
+                        time:   [8.6169 µs 8.6362 µs 8.6574 µs]
+                        change: [−0.4588% −0.1902% +0.1147%] (p = 0.22 > 0.05)
+                        No change in performance detected.
+Found 4 outliers among 100 measurements (4.00%)
+  1 (1.00%) low mild
+  3 (3.00%) high mild
+Benchmarking a frame of 1024 decorations/scrollback/1 GiB
+Benchmarking a frame of 1024 decorations/scrollback/1 GiB: Warming up for 3.0000 s
+Benchmarking a frame of 1024 decorations/scrollback/1 GiB: Collecting 100 samples in estimated 5.0741 s (187k iterations)
+Benchmarking a frame of 1024 decorations/scrollback/1 GiB: Analyzing
+a frame of 1024 decorations/scrollback/1 GiB
+                        time:   [27.156 µs 27.179 µs 27.207 µs]
+                        change: [−0.3655% −0.1785% −0.0164%] (p = 0.04 < 0.05)
+                        Change within noise threshold.
+Found 14 outliers among 100 measurements (14.00%)
+  1 (1.00%) low severe
+  2 (2.00%) low mild
+  6 (6.00%) high mild
+  5 (5.00%) high severe
+
+Benchmarking reflow/120 to 80 columns/1000
+Benchmarking reflow/120 to 80 columns/1000: Warming up for 3.0000 s
+Benchmarking reflow/120 to 80 columns/1000: Collecting 20 samples in estimated 5.0789 s (9030 iterations)
+Benchmarking reflow/120 to 80 columns/1000: Analyzing
+reflow/120 to 80 columns/1000
+                        time:   [318.80 µs 321.02 µs 324.59 µs]
+                        thrpt:  [3.0808 Melem/s 3.1151 Melem/s 3.1367 Melem/s]
+                 change:
+                        time:   [−0.0563% +1.3407% +2.6659%] (p = 0.07 > 0.05)
+                        thrpt:  [−2.5966% −1.3229% +0.0563%]
+                        No change in performance detected.
+Benchmarking reflow/120 to 80 columns/10000
+Benchmarking reflow/120 to 80 columns/10000: Warming up for 3.0000 s
+Benchmarking reflow/120 to 80 columns/10000: Collecting 20 samples in estimated 5.8381 s (1050 iterations)
+Benchmarking reflow/120 to 80 columns/10000: Analyzing
+reflow/120 to 80 columns/10000
+                        time:   [2.8776 ms 2.8828 ms 2.8873 ms]
+                        thrpt:  [3.4635 Melem/s 3.4688 Melem/s 3.4751 Melem/s]
+                 change:
+                        time:   [−1.5544% −1.2646% −0.9257%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.9343% +1.2808% +1.5790%]
+                        Change within noise threshold.
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+Benchmarking reflow/120 to 80 columns/50000
+Benchmarking reflow/120 to 80 columns/50000: Warming up for 3.0000 s
+
+Warning: Unable to complete 20 samples in 5.0s. You may wish to increase target time to 6.0s, enable flat sampling, or reduce sample count to 10.
+Benchmarking reflow/120 to 80 columns/50000: Collecting 20 samples in estimated 6.0082 s (210 iterations)
+Benchmarking reflow/120 to 80 columns/50000: Analyzing
+reflow/120 to 80 columns/50000
+                        time:   [14.673 ms 14.706 ms 14.745 ms]
+                        thrpt:  [3.3909 Melem/s 3.4001 Melem/s 3.4076 Melem/s]
+                 change:
+                        time:   [−1.4932% −1.1400% −0.8087%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.8153% +1.1531% +1.5158%]
+                        Change within noise threshold.
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+
+Benchmarking snapshot after a scroll of a row, of no fold
+Benchmarking snapshot after a scroll of a row, of no fold: Warming up for 3.0000 s
+Benchmarking snapshot after a scroll of a row, of no fold: Collecting 100 samples in estimated 5.0004 s (8.1M iterations)
+Benchmarking snapshot after a scroll of a row, of no fold: Analyzing
+snapshot after a scroll of a row, of no fold
+                        time:   [611.77 ns 612.45 ns 613.25 ns]
+                        change: [−2.1576% −1.9003% −1.6092%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 15 outliers among 100 measurements (15.00%)
+  3 (3.00%) low severe
+  1 (1.00%) low mild
+  1 (1.00%) high mild
+  10 (10.00%) high severe
+
+Benchmarking snapshot after a scroll of a row, of a selection, decorations and matches
+Benchmarking snapshot after a scroll of a row, of a selection, decorations and matches: Warming up for 3.0000 s
+Benchmarking snapshot after a scroll of a row, of a selection, decorations and matches: Collecting 100 samples in estimated 5.0663 s (146k iterations)
+Benchmarking snapshot after a scroll of a row, of a selection, decorations and matches: Analyzing
+snapshot after a scroll of a row, of a selection, decorations and matches
+                        time:   [34.560 µs 34.604 µs 34.647 µs]
+                        change: [−1.2288% −1.0034% −0.7600%] (p = 0.00 < 0.05)
+                        Change within noise threshold.
+Found 3 outliers among 100 measurements (3.00%)
+  3 (3.00%) high severe
+
+Benchmarking parser/plain
+Benchmarking parser/plain: Warming up for 3.0000 s
+Benchmarking parser/plain: Collecting 100 samples in estimated 5.2585 s (71k iterations)
+Benchmarking parser/plain: Analyzing
+parser/plain            time:   [74.032 µs 74.146 µs 74.263 µs]
+                        thrpt:  [13.150 GiB/s 13.170 GiB/s 13.191 GiB/s]
+                 change:
+                        time:   [−0.4745% −0.1491% +0.1816%] (p = 0.38 > 0.05)
+                        thrpt:  [−0.1813% +0.1493% +0.4768%]
+                        No change in performance detected.
+Found 9 outliers among 100 measurements (9.00%)
+  6 (6.00%) low mild
+  1 (1.00%) high mild
+  2 (2.00%) high severe
+Benchmarking parser/colored
+Benchmarking parser/colored: Warming up for 3.0000 s
+Benchmarking parser/colored: Collecting 100 samples in estimated 8.2174 s (10k iterations)
+Benchmarking parser/colored: Analyzing
+parser/colored          time:   [814.82 µs 815.50 µs 816.24 µs]
+                        thrpt:  [1.1964 GiB/s 1.1975 GiB/s 1.1985 GiB/s]
+                 change:
+                        time:   [−1.2819% −1.0761% −0.8966%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.9047% +1.0878% +1.2985%]
+                        Change within noise threshold.
+Found 7 outliers among 100 measurements (7.00%)
+  1 (1.00%) low severe
+  2 (2.00%) low mild
+  2 (2.00%) high mild
+  2 (2.00%) high severe
+Benchmarking parser/unicode
+Benchmarking parser/unicode: Warming up for 3.0000 s
+Benchmarking parser/unicode: Collecting 100 samples in estimated 9.6717 s (10k iterations)
+Benchmarking parser/unicode: Analyzing
+parser/unicode          time:   [954.08 µs 955.36 µs 956.94 µs]
+                        thrpt:  [1.0205 GiB/s 1.0222 GiB/s 1.0236 GiB/s]
+                 change:
+                        time:   [−1.3836% −1.2169% −1.0522%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.0634% +1.2319% +1.4030%]
+                        Performance has improved.
+Found 7 outliers among 100 measurements (7.00%)
+  1 (1.00%) low mild
+  3 (3.00%) high mild
+  3 (3.00%) high severe
+Benchmarking parser/clusters
+Benchmarking parser/clusters: Warming up for 3.0000 s
+Benchmarking parser/clusters: Collecting 100 samples in estimated 9.5760 s (10k iterations)
+Benchmarking parser/clusters: Analyzing
+parser/clusters         time:   [939.91 µs 944.42 µs 949.30 µs]
+                        thrpt:  [1.0286 GiB/s 1.0339 GiB/s 1.0389 GiB/s]
+                 change:
+                        time:   [−1.1399% −0.7973% −0.4467%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.4487% +0.8037% +1.1530%]
+                        Change within noise threshold.
+Found 10 outliers among 100 measurements (10.00%)
+  1 (1.00%) low mild
+  5 (5.00%) high mild
+  4 (4.00%) high severe
+Benchmarking parser/moves
+Benchmarking parser/moves: Warming up for 3.0000 s
+Benchmarking parser/moves: Collecting 100 samples in estimated 9.2126 s (10k iterations)
+Benchmarking parser/moves: Analyzing
+parser/moves            time:   [915.22 µs 916.36 µs 917.56 µs]
+                        thrpt:  [1.0377 GiB/s 1.0391 GiB/s 1.0404 GiB/s]
+                 change:
+                        time:   [+0.3926% +0.6253% +0.8697%] (p = 0.00 < 0.05)
+                        thrpt:  [−0.8622% −0.6214% −0.3910%]
+                        Change within noise threshold.
+Found 7 outliers among 100 measurements (7.00%)
+  1 (1.00%) low severe
+  5 (5.00%) high mild
+  1 (1.00%) high severe
+
+Benchmarking terminal/plain
+Benchmarking terminal/plain: Warming up for 3.0000 s
+Benchmarking terminal/plain: Collecting 100 samples in estimated 6.4598 s (20k iterations)
+Benchmarking terminal/plain: Analyzing
+terminal/plain          time:   [304.08 µs 304.31 µs 304.55 µs]
+                        thrpt:  [3.2064 GiB/s 3.2090 GiB/s 3.2114 GiB/s]
+                 change:
+                        time:   [−1.4107% −1.2353% −1.0514%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.0626% +1.2507% +1.4309%]
+                        Performance has improved.
+Found 11 outliers among 100 measurements (11.00%)
+  1 (1.00%) low severe
+  1 (1.00%) low mild
+  4 (4.00%) high mild
+  5 (5.00%) high severe
+Benchmarking terminal/colored
+Benchmarking terminal/colored: Warming up for 3.0000 s
+Benchmarking terminal/colored: Collecting 100 samples in estimated 5.1151 s (1800 iterations)
+Benchmarking terminal/colored: Analyzing
+terminal/colored        time:   [2.8180 ms 2.8219 ms 2.8261 ms]
+                        thrpt:  [353.84 MiB/s 354.37 MiB/s 354.86 MiB/s]
+                 change:
+                        time:   [−1.5264% −1.3373% −1.1506%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.1640% +1.3554% +1.5501%]
+                        Performance has improved.
+Found 7 outliers among 100 measurements (7.00%)
+  6 (6.00%) high mild
+  1 (1.00%) high severe
+Benchmarking terminal/unicode
+Benchmarking terminal/unicode: Warming up for 3.0000 s
+Benchmarking terminal/unicode: Collecting 100 samples in estimated 5.3754 s (1400 iterations)
+Benchmarking terminal/unicode: Analyzing
+terminal/unicode        time:   [3.7772 ms 3.7803 ms 3.7839 ms]
+                        thrpt:  [264.28 MiB/s 264.53 MiB/s 264.74 MiB/s]
+                 change:
+                        time:   [+1.6727% +1.7876% +1.9067%] (p = 0.00 < 0.05)
+                        thrpt:  [−1.8710% −1.7562% −1.6452%]
+                        Performance has regressed.
+Found 2 outliers among 100 measurements (2.00%)
+  1 (1.00%) high mild
+  1 (1.00%) high severe
+Benchmarking terminal/clusters
+Benchmarking terminal/clusters: Warming up for 3.0000 s
+Benchmarking terminal/clusters: Collecting 100 samples in estimated 5.3973 s (1000 iterations)
+Benchmarking terminal/clusters: Analyzing
+terminal/clusters       time:   [5.3307 ms 5.3389 ms 5.3481 ms]
+                        thrpt:  [186.97 MiB/s 187.29 MiB/s 187.58 MiB/s]
+                 change:
+                        time:   [−1.5236% −1.1427% −0.8313%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.8382% +1.1559% +1.5472%]
+                        Change within noise threshold.
+Found 7 outliers among 100 measurements (7.00%)
+  4 (4.00%) high mild
+  3 (3.00%) high severe
+Benchmarking terminal/moves
+Benchmarking terminal/moves: Warming up for 3.0000 s
+Benchmarking terminal/moves: Collecting 100 samples in estimated 5.2149 s (2400 iterations)
+Benchmarking terminal/moves: Analyzing
+terminal/moves          time:   [2.1698 ms 2.1727 ms 2.1758 ms]
+                        thrpt:  [448.13 MiB/s 448.78 MiB/s 449.38 MiB/s]
+                 change:
+                        time:   [−0.0715% +0.1165% +0.2984%] (p = 0.22 > 0.05)
+                        thrpt:  [−0.2975% −0.1164% +0.0715%]
+                        No change in performance detected.
+Found 3 outliers among 100 measurements (3.00%)
+  2 (2.00%) high mild
+  1 (1.00%) high severe
+
+Benchmarking feed/plain
+Benchmarking feed/plain: Warming up for 3.0000 s
+Benchmarking feed/plain: Collecting 100 samples in estimated 6.4783 s (20k iterations)
+Benchmarking feed/plain: Analyzing
+feed/plain              time:   [305.86 µs 306.12 µs 306.43 µs]
+                        thrpt:  [3.1868 GiB/s 3.1900 GiB/s 3.1927 GiB/s]
+                 change:
+                        time:   [−1.4673% −1.2564% −1.0411%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.0521% +1.2723% +1.4891%]
+                        Performance has improved.
+Found 15 outliers among 100 measurements (15.00%)
+  2 (2.00%) low severe
+  7 (7.00%) high mild
+  6 (6.00%) high severe
+Benchmarking feed/colored
+Benchmarking feed/colored: Warming up for 3.0000 s
+Benchmarking feed/colored: Collecting 100 samples in estimated 5.2645 s (1900 iterations)
+Benchmarking feed/colored: Analyzing
+feed/colored            time:   [2.7565 ms 2.7658 ms 2.7776 ms]
+                        thrpt:  [360.01 MiB/s 361.55 MiB/s 362.78 MiB/s]
+                 change:
+                        time:   [−0.5305% −0.1536% +0.2981%] (p = 0.48 > 0.05)
+                        thrpt:  [−0.2972% +0.1539% +0.5333%]
+                        No change in performance detected.
+Found 7 outliers among 100 measurements (7.00%)
+  3 (3.00%) high mild
+  4 (4.00%) high severe
+Benchmarking feed/unicode
+Benchmarking feed/unicode: Warming up for 3.0000 s
+Benchmarking feed/unicode: Collecting 100 samples in estimated 5.3455 s (1400 iterations)
+Benchmarking feed/unicode: Analyzing
+feed/unicode            time:   [3.7969 ms 3.8002 ms 3.8037 ms]
+                        thrpt:  [262.90 MiB/s 263.14 MiB/s 263.37 MiB/s]
+                 change:
+                        time:   [+1.7862% +1.9120% +2.0281%] (p = 0.00 < 0.05)
+                        thrpt:  [−1.9878% −1.8761% −1.7549%]
+                        Performance has regressed.
+Found 7 outliers among 100 measurements (7.00%)
+  6 (6.00%) high mild
+  1 (1.00%) high severe
+Benchmarking feed/clusters
+Benchmarking feed/clusters: Warming up for 3.0000 s
+Benchmarking feed/clusters: Collecting 100 samples in estimated 5.4444 s (1000 iterations)
+Benchmarking feed/clusters: Analyzing
+feed/clusters           time:   [5.3916 ms 5.4023 ms 5.4144 ms]
+                        thrpt:  [184.67 MiB/s 185.09 MiB/s 185.46 MiB/s]
+                 change:
+                        time:   [−0.1076% +0.2024% +0.5070%] (p = 0.21 > 0.05)
+                        thrpt:  [−0.5044% −0.2020% +0.1077%]
+                        No change in performance detected.
+Found 9 outliers among 100 measurements (9.00%)
+  2 (2.00%) high mild
+  7 (7.00%) high severe
+Benchmarking feed/moves
+Benchmarking feed/moves: Warming up for 3.0000 s
+Benchmarking feed/moves: Collecting 100 samples in estimated 5.0072 s (2300 iterations)
+Benchmarking feed/moves: Analyzing
+feed/moves              time:   [2.1666 ms 2.1701 ms 2.1737 ms]
+                        thrpt:  [448.56 MiB/s 449.30 MiB/s 450.03 MiB/s]
+                 change:
+                        time:   [+5.3986% +5.6073% +5.8322%] (p = 0.00 < 0.05)
+                        thrpt:  [−5.5108% −5.3096% −5.1220%]
+                        Performance has regressed.
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+
+Benchmarking grid/scroll
+Benchmarking grid/scroll: Warming up for 3.0000 s
+Benchmarking grid/scroll: Collecting 100 samples in estimated 5.0649 s (10k iterations)
+Benchmarking grid/scroll: Analyzing
+grid/scroll             time:   [468.25 µs 468.81 µs 469.45 µs]
+                        thrpt:  [213.02 Melem/s 213.30 Melem/s 213.56 Melem/s]
+                 change:
+                        time:   [−0.3943% −0.1318% +0.1794%] (p = 0.38 > 0.05)
+                        thrpt:  [−0.1791% +0.1319% +0.3959%]
+                        No change in performance detected.
+Found 13 outliers among 100 measurements (13.00%)
+  1 (1.00%) low severe
+  2 (2.00%) low mild
+  5 (5.00%) high mild
+  5 (5.00%) high severe
+Benchmarking grid/write
+Benchmarking grid/write: Warming up for 3.0000 s
+Benchmarking grid/write: Collecting 100 samples in estimated 5.0382 s (2000 iterations)
+Benchmarking grid/write: Analyzing
+grid/write              time:   [2.4977 ms 2.5022 ms 2.5074 ms]
+                        thrpt:  [39.882 Melem/s 39.965 Melem/s 40.036 Melem/s]
+                 change:
+                        time:   [−0.1490% +0.1036% +0.3877%] (p = 0.44 > 0.05)
+                        thrpt:  [−0.3862% −0.1035% +0.1492%]
+                        No change in performance detected.
+Found 12 outliers among 100 measurements (12.00%)
+  3 (3.00%) high mild
+  9 (9.00%) high severe
+
+Benchmarking noting/plain
+Benchmarking noting/plain: Warming up for 3.0000 s
+Benchmarking noting/plain: Collecting 100 samples in estimated 7.2075 s (15k iterations)
+Benchmarking noting/plain: Analyzing
+noting/plain            time:   [462.73 µs 463.08 µs 463.44 µs]
+                        thrpt:  [2.1071 GiB/s 2.1088 GiB/s 2.1104 GiB/s]
+                 change:
+                        time:   [−0.6539% −0.4959% −0.3446%] (p = 0.00 < 0.05)
+                        thrpt:  [+0.3458% +0.4983% +0.6582%]
+                        Change within noise threshold.
+Found 15 outliers among 100 measurements (15.00%)
+  1 (1.00%) low severe
+  2 (2.00%) low mild
+  6 (6.00%) high mild
+  6 (6.00%) high severe
+Benchmarking noting/colored
+Benchmarking noting/colored: Warming up for 3.0000 s
+Benchmarking noting/colored: Collecting 100 samples in estimated 5.0052 s (1500 iterations)
+Benchmarking noting/colored: Analyzing
+noting/colored          time:   [3.2923 ms 3.2955 ms 3.2989 ms]
+                        thrpt:  [303.12 MiB/s 303.44 MiB/s 303.73 MiB/s]
+                 change:
+                        time:   [−1.2575% −1.1312% −1.0028%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.0130% +1.1442% +1.2735%]
+                        Performance has improved.
+Found 8 outliers among 100 measurements (8.00%)
+  7 (7.00%) high mild
+  1 (1.00%) high severe
+Benchmarking noting/unicode
+Benchmarking noting/unicode: Warming up for 3.0000 s
+Benchmarking noting/unicode: Collecting 100 samples in estimated 5.2803 s (1300 iterations)
+Benchmarking noting/unicode: Analyzing
+noting/unicode          time:   [4.0558 ms 4.0619 ms 4.0689 ms]
+                        thrpt:  [245.76 MiB/s 246.19 MiB/s 246.56 MiB/s]
+                 change:
+                        time:   [+1.4232% +1.9468% +2.3102%] (p = 0.00 < 0.05)
+                        thrpt:  [−2.2580% −1.9096% −1.4032%]
+                        Performance has regressed.
+Found 12 outliers among 100 measurements (12.00%)
+  6 (6.00%) high mild
+  6 (6.00%) high severe
+Benchmarking noting/clusters
+Benchmarking noting/clusters: Warming up for 3.0000 s
+Benchmarking noting/clusters: Collecting 100 samples in estimated 5.5134 s (1000 iterations)
+Benchmarking noting/clusters: Analyzing
+noting/clusters         time:   [5.5135 ms 5.5322 ms 5.5542 ms]
+                        thrpt:  [180.03 MiB/s 180.74 MiB/s 181.36 MiB/s]
+                 change:
+                        time:   [+0.6433% +1.1550% +1.6630%] (p = 0.00 < 0.05)
+                        thrpt:  [−1.6358% −1.1418% −0.6392%]
+                        Change within noise threshold.
+Found 11 outliers among 100 measurements (11.00%)
+  6 (6.00%) high mild
+  5 (5.00%) high severe
+Benchmarking noting/moves
+Benchmarking noting/moves: Warming up for 3.0000 s
+Benchmarking noting/moves: Collecting 100 samples in estimated 5.1395 s (2300 iterations)
+Benchmarking noting/moves: Analyzing
+noting/moves            time:   [2.1953 ms 2.1980 ms 2.2010 ms]
+                        thrpt:  [443.00 MiB/s 443.59 MiB/s 444.14 MiB/s]
+                 change:
+                        time:   [+1.4129% +1.5725% +1.7394%] (p = 0.00 < 0.05)
+                        thrpt:  [−1.7096% −1.5481% −1.3932%]
+                        Performance has regressed.
+Found 5 outliers among 100 measurements (5.00%)
+  4 (4.00%) high mild
+  1 (1.00%) high severe
+

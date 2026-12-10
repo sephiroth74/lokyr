@@ -412,6 +412,7 @@ impl PageList {
 
     /// The page that holds row `y` of the screen, to change, and the row in
     /// it.
+    #[inline]
     pub fn screen_row_mut(&mut self, y: u16) -> (&mut Page, u16) {
         let (index, row) = self.locate(y);
         (self.page_at_mut(index), row)
@@ -868,7 +869,9 @@ impl PageList {
     /// that leave the range go into the scrollback, with their cells and
     /// their pins, as the screen's top row does when the whole screen
     /// scrolls; those of a range below rows that two pages hold are
-    /// dropped, as [`PageList::shift_rows_up`] drops them. So this is for a
+    /// dropped, as [`PageList::shift_rows_up`] drops them. A range from the
+    /// first row so scrolls as a terminal's primary screen scrolls a region
+    /// from its top, keeping its rows; a range below the first row is for a
     /// screen whose scrollback is not shown.
     ///
     /// `top` is at most `bottom`, which is a row of the screen.
@@ -895,21 +898,44 @@ impl PageList {
         for _ in 0..n {
             self.scroll_up();
         }
+        if bottom < self.rows - 1 {
+            self.rows_below_back(bottom, n);
+        }
+    }
+
+    /// Scrolls the screen's rows but its last `below` up one row, as
+    /// [`PageList::scroll_rows_up`] scrolls the rows from the first to the
+    /// one above them: the top row goes into the scrollback, and the rows
+    /// below stay, as a line feed scrolls a region of all the rows but a
+    /// status line's.
+    ///
+    /// `below` is at least one row, and fewer than the screen's.
+    pub fn scroll_up_above(&mut self, below: u16) {
+        debug_assert!(below > 0 && below < self.rows, "{below} rows below");
+        self.scroll_up();
+        self.rows_below_back(self.rows - 1 - below, 1);
+    }
+
+    /// Moves the rows below `bottom` back down `n` rows, after a scroll of
+    /// the whole screen up `n` rows, over the rows that came in at the
+    /// bottom, which go to the end of the range above: the last rows of the
+    /// tail page, unless two pages hold them.
+    #[inline(always)]
+    fn rows_below_back(&mut self, bottom: u16, n: u16) {
         let last = self.rows - 1;
-        if bottom < last {
-            // The rows below the range move back down, over the rows that
-            // came in at the bottom, which go to the end of the range: the
-            // last rows of the tail page, unless two pages hold them.
-            let span = last - bottom + n;
-            let (tail, len) = (self.tail, self.node_len(self.tail));
-            if len >= span {
-                let rows = len - span..len;
-                self.page_at_mut(tail)
-                    .rotate_empty_rows_down(rows.clone(), n);
-                self.rotate_pins(tail, rows, n, true);
-            } else {
-                self.shift_rows_down_over_empty(bottom + 1 - n, last, n);
+        let span = last - bottom + n;
+        // The scroll left the tail page warm, of its new rows.
+        let Node { page, pins, .. } = &mut self.nodes[self.tail as usize];
+        let page = page.as_mut().expect("a linked node has a page");
+        let len = page.len();
+        if len >= span {
+            let rows = len - span..len;
+            page.rotate_empty_rows_down(rows.clone(), n);
+            if !pins.is_empty() {
+                pins.rotate(&mut self.pins, rows, n, true);
             }
+        } else {
+            self.shift_rows_down_over_empty(bottom + 1 - n, last, n);
         }
     }
 
@@ -1883,17 +1909,30 @@ impl PageList {
 
     /// Adds an empty row at the bottom, in a new page if the last one is
     /// full.
+    #[inline]
     fn push_row(&mut self) {
-        let needs_page = self.tail == NONE || self.page_at(self.tail).is_full();
-        if needs_page {
-            let page = self.new_page();
-            self.link(page);
+        if self.tail != NONE {
+            let tail = self.tail;
+            if self.page_at_mut(tail).push_row().is_some() {
+                self.total_rows += 1;
+                return;
+            }
         }
+        self.push_row_on_new_page();
+    }
+
+    /// [`PageList::push_row`], of a list whose tail page is full or that
+    /// has none, once in hundreds of rows.
+    #[cold]
+    #[inline(never)]
+    fn push_row_on_new_page(&mut self) {
+        let page = self.new_page();
+        self.link(page);
         let tail = self.tail;
         self.page_at_mut(tail).push_row();
         self.total_rows += 1;
         // Another list's screen may have passed the shared budget.
-        if needs_page && self.is_over() {
+        if self.is_over() {
             self.enforce();
         }
     }
@@ -2051,7 +2090,9 @@ impl PageList {
     /// The node and the row in its page of row `y` of the screen.
     #[inline(always)]
     fn locate(&self, y: u16) -> (u32, u16) {
-        assert!(y < self.rows, "row {y} is past the screen");
+        if y >= self.rows {
+            row_past_screen(y);
+        }
         // The tail page holds the whole screen, but for the rows after it
         // reaches a new page.
         if let Some(page) = &self.nodes[self.tail as usize].page
@@ -2101,6 +2142,16 @@ impl Drop for PageList {
             budget.give(self.memory);
         }
     }
+}
+
+/// The panic of a row past the screen, out of the way of the paths that
+/// look the row up, which keep `y` in a register rather than in memory for
+/// a message.
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn row_past_screen(y: u16) -> ! {
+    panic!("row {y} is past the screen")
 }
 
 #[cfg(test)]
@@ -3666,6 +3717,40 @@ mod tests {
             }
             prop_assert_eq!(scrolled.memory(), counted(&scrolled));
             assert_pins_listed(&scrolled);
+        }
+
+        /// The scroll of all the rows but the last few, as a line feed
+        /// scrolls a region above a status line, leaves the screen, its
+        /// pins and the scrollback as the scroll of that range does,
+        /// wherever the screen is in its pages.
+        #[test]
+        fn scrolling_above_the_last_rows_is_scrolling_their_range(
+            past in 0_u32..48,
+            below in 1_u16..23,
+        ) {
+            let build = || {
+                let mut list = PageList::new(80, 24, pages(80, 4));
+                // The screen ends from 36 rows before a page's end to 12
+                // after, so that the rows may straddle two pages.
+                scroll(&mut list, 0, u32::from(Capacity::standard(80).rows) - 36 + past);
+                let pins: Vec<PinId> = (0..24).map(|y| pin_at(&mut list, 0, y)).collect();
+                (list, pins)
+            };
+            let (mut above, above_pins) = build();
+            let (mut range, range_pins) = build();
+            above.scroll_up_above(below);
+            range.scroll_rows_up(0, 23 - below, 1);
+            prop_assert_eq!(screen_numbers(&above), screen_numbers(&range));
+            prop_assert_eq!(above.scrollback_rows(), range.scrollback_rows());
+            for (y, (&above_pin, &range_pin)) in (0..).zip(above_pins.iter().zip(&range_pins)) {
+                prop_assert_eq!(
+                    above.pin_position(above_pin).map(|position| number_at(&above, position)),
+                    range.pin_position(range_pin).map(|position| number_at(&range, position)),
+                    "the pin of row {}", y
+                );
+            }
+            prop_assert_eq!(above.memory(), counted(&above));
+            assert_pins_listed(&above);
         }
     }
 

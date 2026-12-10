@@ -56,6 +56,13 @@ impl Terminal {
         }
     }
 
+    /// CR then LF, the end of a line, as [`Terminal::control`] of each
+    /// executes them.
+    pub(super) fn carriage_return_line_feed(&mut self) {
+        self.carriage_return();
+        self.line_feed();
+    }
+
     /// LF: one row down, scrolling the scroll region up at its bottom
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {

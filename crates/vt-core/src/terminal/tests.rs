@@ -830,12 +830,12 @@ fn moved(term: &mut Term, x: u16, y: u16, sequences: &str) -> (u16, u16, bool) {
 /// Margins at rows 1 to 3 and columns 2 to 7 of a screen of 10 by 5.
 fn with_margins() -> Term {
     let mut term = Term::new(10, 5);
-    term.terminal.margins = Margins {
+    term.terminal.set_margins(Margins {
         top: 1,
         bottom: 3,
         left: 2,
         right: 7,
-    };
+    });
     term
 }
 
@@ -1268,8 +1268,11 @@ fn il_and_dl_move_the_rows_below_the_cursor() {
 #[test]
 fn il_and_dl_stay_within_the_scroll_region() {
     let mut term = numbered_rows();
-    term.terminal.margins.top = 1;
-    term.terminal.margins.bottom = 3;
+    term.terminal.set_margins(Margins {
+        top: 1,
+        bottom: 3,
+        ..term.terminal.margins
+    });
     term.feed("\x1b[3;1H\x1b[L");
     assert_eq!(term.screen(), ["0", "1", "", "2", "4"]);
     term.feed("\x1b[2;1H\x1b[M");
@@ -1303,8 +1306,11 @@ fn su_and_sd_scroll_the_region() {
     term.feed("\x1b[T");
     assert_eq!(term.screen(), ["", "2", "3", "4", ""]);
     let mut term = numbered_rows();
-    term.terminal.margins.top = 1;
-    term.terminal.margins.bottom = 3;
+    term.terminal.set_margins(Margins {
+        top: 1,
+        bottom: 3,
+        ..term.terminal.margins
+    });
     term.feed("\x1b[S");
     assert_eq!(term.screen(), ["0", "2", "3", "", "4"]);
     assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
@@ -1446,7 +1452,8 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
     // Regions that leave more than a few rows out, which the alternate
     // screen scrolls by their own rows, or as a whole where they span two
     // pages, which rows of 1000 cells, a few dozen to a page, make them do
-    // at some places of the screen among its pages.
+    // at some places of the screen among its pages; and regions from the
+    // first row above a few, whose rows below move back across pages.
     let rows_of_a_page = usize::from(crate::page::Capacity::standard(1000).rows);
     let around = rows_of_a_page - 40;
     for scrolled in [
@@ -1457,7 +1464,7 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
         around + 20,
         rows_of_a_page,
     ] {
-        for (top, bottom) in [(2, 24), (10, 30)] {
+        for (top, bottom) in [(2, 24), (10, 30), (1, 39), (1, 36)] {
             let mut primary = Term::new(1000, 40);
             let mut alternate = Term::new(1000, 40);
             alternate.feed("\x1b[?1049h");
@@ -1479,6 +1486,80 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
             }
         }
     }
+}
+
+/// The texts of every row, the scrollback's and the screen's, oldest first.
+fn every_row(term: &Term) -> Vec<String> {
+    let rows = term.terminal.read_rows(i64::MIN, usize::MAX);
+    rows.into_iter().map(|row| row.text).collect()
+}
+
+#[test]
+fn the_primary_screen_keeps_the_rows_that_leave_a_region_from_its_first_row() {
+    // A status line on the last row, the region above it, as a progress
+    // bar at the bottom sets: the region's rows go into the scrollback in
+    // order, the empty rows above the cursor among them, and the status
+    // line stays.
+    let mut term = Term::new(10, 5);
+    term.feed("b1\r\nb2\r\n\x1b[5;1Hstatus\x1b[1;4r\x1b[4;1H");
+    let lines: String = (1..=8).map(|n| format!("\r\nr{n}")).collect();
+    term.feed(&lines);
+    assert_eq!(term.screen(), ["r5", "r6", "r7", "r8", "status"]);
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 8);
+    let kept = ["b1", "b2", "", "", "r1", "r2", "r3", "r4"];
+    assert_eq!(every_row(&term)[..8], kept);
+    // The rows that come in take the erase's background, below the region
+    // alone.
+    term.terminal.set_pen(blue_background());
+    term.feed("\r\n");
+    assert_eq!(term.cell(5, 3).content(), Content::BgPalette(4));
+    assert_eq!(term.terminal.row_text(4), "status");
+    assert_eq!(every_row(&term)[8], "r5");
+    // SU of more than a row, and the region reset.
+    term.feed("\x1b[2S\x1b[r");
+    assert_eq!(term.screen(), ["r8", "", "", "", "status"]);
+    assert_eq!(
+        every_row(&term)[..11],
+        [&kept[..], &["r5", "r6", "r7"]].concat()
+    );
+    assert_eq!(term.cursor(), (0, 0, false), "the region's reset homes it");
+}
+
+#[test]
+fn dl_at_the_first_row_sends_the_rows_into_the_scrollback() {
+    let mut term = numbered_rows();
+    term.feed("\x1b[1;1H\x1b[M");
+    assert_eq!(term.screen(), ["1", "2", "3", "4", ""]);
+    assert_eq!(every_row(&term), ["0", "1", "2", "3", "4", ""]);
+    // Of a region from the first row, the rows below it staying.
+    term.feed("\x1b[1;3r\x1b[1;2H\x1b[2M");
+    assert_eq!(term.screen(), ["3", "", "", "4", ""]);
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 3);
+    assert_eq!(term.cursor(), (0, 0, false), "to the left margin");
+    // From another row, the rows deleted are dropped.
+    term.feed("\x1b[2;1H\x1b[M");
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 3);
+}
+
+#[test]
+fn only_the_primary_screen_s_whole_rows_from_its_first_go_into_the_scrollback() {
+    // A region from the second row.
+    let mut term = numbered_rows();
+    term.feed("\x1b[2;4r\x1b[4;1H\n\n");
+    assert_eq!(term.screen(), ["0", "3", "", "", "4"]);
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
+    // Left and right margins.
+    let mut term = numbered_rows();
+    term.feed("\x1b[?69h\x1b[1;3s\x1b[1;4r\x1b[4;1H\n\x1b[1;1H\x1b[M");
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
+    // The alternate screen's region from the first row leaves the primary
+    // screen's scrollback as it was.
+    let mut term = numbered_rows();
+    term.feed("\x1b[?1049h\x1b[1;4r\x1b[4;1H");
+    term.feed("\n".repeat(20));
+    term.feed("\x1b[?1049l");
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
+    assert_eq!(term.screen(), ["0", "1", "2", "3", "4"]);
 }
 
 #[test]
@@ -2411,12 +2492,15 @@ fn pins_follow_the_text_that_editing_moves() {
         rows.pin_position(c).map(|p| (p.page, p.row)),
         Some(rows.screen_row_id(1))
     );
-    // IL pushes the last row out, and DL takes a out.
+    // IL pushes the last row out, and DL at the first row sends a into the
+    // scrollback, its pin with it.
     term.feed("\x1b[r\x1b[H\x1b[L\x1b[2M");
     assert_eq!(
         chars(&term, &[a, c, d, f]),
-        [None, Some('c'), Some('d'), None]
+        [Some('a'), Some('c'), Some('d'), None]
     );
+    assert_eq!(term.terminal.primary.rows.scrollback_rows(), 2);
+    assert!(!term.screen().iter().any(|row| row.contains('a')));
     // Between the side margins, only the cells there move.
     term.feed("\x1b[3Hklmno\x1b[6Hfghij");
     let [m, g, h, i] = [(2, 2), (1, 5), (2, 5), (3, 5)].map(|(x, y)| pin(&mut term, x, y));

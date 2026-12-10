@@ -316,6 +316,17 @@ mod tests {
     }
 
     #[test]
+    fn lf_executes_wherever_cr_does() {
+        for state in STATES {
+            let cr = TABLE[state as usize][usize::from(b'\r')];
+            if cr.action == Action::Execute {
+                assert_eq!(cr.next, state, "{state:?}");
+                assert_eq!(TABLE[state as usize][usize::from(b'\n')], cr, "{state:?}");
+            }
+        }
+    }
+
+    #[test]
     fn can_sub_and_esc_work_from_every_state() {
         for state in STATES {
             for byte in [0x18, 0x1A] {

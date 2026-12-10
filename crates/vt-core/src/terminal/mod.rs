@@ -372,6 +372,31 @@ impl Margins {
     }
 }
 
+/// How a scroll of the region up goes, of the margins, the screen's size
+/// and the screen in use, which the terminal keeps as they change, so that
+/// a line feed at the bottom margin tests one value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RegionScroll {
+    /// The margins hold the whole screen, which scrolls, its top rows into
+    /// the scrollback.
+    Screen,
+    /// A region of whole rows from the first: the whole screen scrolls, its
+    /// top rows into the scrollback, and the rows below move back. On the
+    /// primary screen, whatever the rows below; on the alternate, of few
+    /// rows below, as a status line leaves, where it is the faster.
+    Below,
+    /// The alternate screen's region of whole rows, of few rows outside
+    /// it: the whole screen scrolls, and the rows outside move back.
+    Outside,
+    /// As [`RegionScroll::Outside`], of more rows outside, though fewer
+    /// than in it: the region's rows rotate in their page, if one holds
+    /// them, or the whole screen scrolls.
+    Rotate,
+    /// Any other region: its rows shift, between the left and right
+    /// margins.
+    Shift,
+}
+
 /// What DECSC saves of a screen, and DECRC brings back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct SavedCursor {
@@ -445,6 +470,9 @@ pub struct Terminal {
     /// Whether each column is a tab stop.
     tab_stops: Box<[bool]>,
     margins: Margins,
+    /// How the region scrolls, of the margins, the size and the screen in
+    /// use, which [`Terminal::set_margins`] and the switch of screens keep.
+    region_scroll: RegionScroll,
     /// Left and right margin mode (DECLRMM): DECSLRM can set the left and
     /// right margins, which are otherwise the edges of the screen.
     left_right_margins: bool,
@@ -753,6 +781,7 @@ impl Terminal {
             insert: false,
             tab_stops: (0..cols).map(|x| x > 0 && x.is_multiple_of(8)).collect(),
             margins: Margins::screen(cols, rows),
+            region_scroll: RegionScroll::Screen,
             left_right_margins: false,
             origin: false,
             cursor_style: None,
@@ -982,6 +1011,7 @@ impl Terminal {
             self.clear_selection();
         }
         self.alternate_active = alternate;
+        self.region_scroll = self.region_scroll_now();
         self.moved();
     }
     }
@@ -1243,7 +1273,7 @@ impl Terminal {
             })
             .collect();
         (self.cols, self.rows) = (cols, rows);
-        self.margins = Margins::screen(cols, rows);
+        self.set_margins(Margins::screen(cols, rows));
     }
 
     /// Takes the size that a program asked for, `cols` by `rows`, at once,
@@ -1342,8 +1372,11 @@ impl Terminal {
     pub fn set_left_right_margin_mode(&mut self, on: bool) {
         self.left_right_margins = on;
         if !on {
-            self.margins.left = 0;
-            self.margins.right = self.cols - 1;
+            self.set_margins(Margins {
+                left: 0,
+                right: self.cols - 1,
+                ..self.margins
+            });
         }
     }
     }
@@ -1653,6 +1686,16 @@ impl Handler for Terminal {
 
     fn execute(&mut self, byte: u8) {
         self.control(byte);
+    }
+
+    fn execute_run(&mut self, controls: &[u8]) {
+        if controls == b"\r\n" {
+            self.carriage_return_line_feed();
+        } else {
+            for &byte in controls {
+                self.control(byte);
+            }
+        }
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], final_byte: u8) {

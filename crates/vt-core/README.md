@@ -64,23 +64,23 @@ cargo run --example snapshot -- /tmp/ls.txt ls -C /
 
 ## How fast
 
-The bytes fed in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: a file of 1 GiB of source code, as `cat` prints it, and the scenarios of vtebench, a suite of terminals' benchmarks. The median of 5 runs. Measured on 5 December 2026 on an Apple M5 Pro, macOS 27.2, Rust 1.100.1, a release build, on a machine that ran other builds meanwhile.
+The bytes fed in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: a file of 1 GiB of source code, as `cat` prints it, and the scenarios of vtebench, a suite of terminals' benchmarks. The median of 5 runs, the mean of two passes of them. Measured on 10 December 2026 on an Apple M5 Pro, macOS 27.2.1, Rust 1.100.1, a release build, on a machine left alone.
 
 | Scenario | Throughput |
 |---|---:|
-| `cat` of 1 GiB of source code | 878.0 MiB/s |
-| light_cells | 4,478.7 MiB/s |
-| medium_cells | 339.1 MiB/s |
-| dense_cells | 552.2 MiB/s |
-| sync_medium_cells | 337.3 MiB/s |
-| unicode | 390.1 MiB/s |
-| cursor_motion | 434.4 MiB/s |
-| scrolling | 167.0 MiB/s |
-| scrolling_fullscreen | 3,825.4 MiB/s |
-| scrolling_top_region | 141.6 MiB/s |
-| scrolling_bottom_region | 152.6 MiB/s |
-| scrolling_top_small_region | 121.9 MiB/s |
-| scrolling_bottom_small_region | 119.3 MiB/s |
+| `cat` of 1 GiB of source code | 1,078.9 MiB/s |
+| light_cells | 4,598.6 MiB/s |
+| medium_cells | 351.6 MiB/s |
+| dense_cells | 567.5 MiB/s |
+| sync_medium_cells | 367.5 MiB/s |
+| unicode | 406.6 MiB/s |
+| cursor_motion | 484.6 MiB/s |
+| scrolling | 245.9 MiB/s |
+| scrolling_fullscreen | 4,523.8 MiB/s |
+| scrolling_top_region | 202.1 MiB/s |
+| scrolling_bottom_region | 233.2 MiB/s |
+| scrolling_top_small_region | 163.6 MiB/s |
+| scrolling_bottom_small_region | 160.8 MiB/s |
 
 The tool is [`lokyr-throughput`](https://github.com/sephiroth74/lokyr/tree/main/tools/differential) of Lokyr's repository, and `just bench` runs it.
 
