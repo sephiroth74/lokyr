@@ -6,6 +6,8 @@
 
 It knows nothing about windows, GPUs or plugins, so it can be tested headless and fuzzed. Three crates sit around it: `pty` (child processes), `session` (I/O thread and snapshots) and `search` (search over the grid).
 
+It is published on crates.io as [`lokyr-vt-core`](https://crates.io/crates/lokyr-vt-core), a library for any Rust program that emulates a terminal, of a version apart from Lokyr's. Its API is on [docs.rs](https://docs.rs/lokyr-vt-core). Its `unstable` feature holds what Lokyr builds on the grid, such as the search's matches, the folds and the selection, outside semantic versioning's promise.
+
 ## Goals
 
 - **xterm compatibility** for everything real programs use (vim and Neovim, tmux, htop, less, fzf, modern shells), verified with esctest and vttest.
