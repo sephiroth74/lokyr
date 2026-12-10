@@ -121,7 +121,7 @@ The VT core is published on crates.io as `lokyr-vt-core`. It has a version of it
    just vt-core-release
    ```
 
-   It stops on changes that no commit holds, and on a README or front docs that name another crate. It runs `vt-core-stable` and `vt-core-msrv`. It runs the dry run of publishing, then unpacks the package into a folder of its own, out of the workspace, and tests it with the stable toolchain, with its features and without. It builds the docs as docs.rs does, with a nightly, every feature and `--cfg docsrs`, of no warning. Once crates.io has a version, it checks the API against it with cargo-semver-checks (`cargo install cargo-semver-checks --locked`). Last, it runs the three fuzz targets at once for an hour: `just vt-core-release 600` runs them for 10 minutes.
+   It stops on changes that no commit holds, and on a README or front docs that name another crate. It runs `vt-core-stable` and `vt-core-msrv`. It runs the dry run of publishing, then unpacks the package into a folder of its own, out of the workspace, and tests it with the stable toolchain, with its features and without. It builds the docs as docs.rs does, with a nightly, every feature and `--cfg docsrs`, of no warning. Once crates.io has a version, it checks the API against it with cargo-semver-checks (`cargo install cargo-semver-checks --locked`). Last, it runs the three fuzz targets at once for an hour each, `just vt-core-release 600` for 10 minutes. Each target runs its saved inputs first, before that time starts, some minutes more for the terminal's. A slow input that it saves, a `slow-unit-*` of `fuzz/artifacts`, fails nothing; a crash, a timeout or a run out of memory fails the check.
 4. Publish it, then tag the commit published and push the tag:
 
    ```sh
