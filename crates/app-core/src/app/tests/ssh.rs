@@ -1226,6 +1226,13 @@ fn click_action(fake: &mut Fake, app: &mut App, window: WindowId) {
     click_key(fake, app, key);
 }
 
+/// Whether the command line told a call of its arguments, a whole line:
+/// the shell makes `calls` as it opens it, before it writes the line, which
+/// a stop in between would leave out.
+fn told_a_call(session: &Session) -> bool {
+    std::fs::read_to_string(session.folder.join("calls")).is_ok_and(|calls| calls.ends_with('\n'))
+}
+
 /// The script of Tailscale's command line that keeps each call's
 /// arguments, a line, and its input, a file of its number.
 const KEEPS: &str = r#"echo "$*" >> calls; cat > "got-$(wc -l < calls | tr -d ' ')""#;
@@ -1348,9 +1355,7 @@ fn a_send_tells_how_far_it_went_and_stops_or_fails_of_its_reason() {
     let at = Point { x: 10.0, y: 10.0 };
     drop_files(&mut fake, &mut app, window, &files, at);
     choose(&mut fake, &mut app, window, "drop:taildrop");
-    run_until(&mut fake, &mut app, |_, _| {
-        session.folder.join("calls").exists()
-    });
+    run_until(&mut fake, &mut app, |_, _| told_a_call(&session));
     let (told, action) = own_notice(&app).expect("a notice");
     assert!(told.starts_with("Sending 2 files to box… "), "{told}");
     assert!(told.ends_with(" %"), "{told}");
@@ -1384,9 +1389,7 @@ fn a_send_tells_how_far_it_went_and_stops_or_fails_of_its_reason() {
     let _ = std::fs::remove_file(session.folder.join("calls"));
     drop_files(&mut fake, &mut app, window, &files, at);
     choose(&mut fake, &mut app, window, "drop:taildrop");
-    run_until(&mut fake, &mut app, |_, _| {
-        session.folder.join("calls").exists()
-    });
+    run_until(&mut fake, &mut app, |_, _| told_a_call(&session));
     // Its notice closed: no other comes as it goes on, the first file's
     // bytes in the command's input, which keeps them.
     let key = match app.diagnostics.shown() {
@@ -1533,9 +1536,7 @@ fn the_last_window_s_close_that_quits_stops_a_send_under_way() {
         Point { x: 10.0, y: 10.0 },
     );
     choose(&mut fake, &mut app, window, "drop:taildrop");
-    run_until(&mut fake, &mut app, |_, _| {
-        session.folder.join("calls").exists()
-    });
+    run_until(&mut fake, &mut app, |_, _| told_a_call(&session));
     let sending = app.taildrop.sends.last().unwrap().sending.clone();
     let start = Instant::now();
     while sending.sent().bytes == 0 {
