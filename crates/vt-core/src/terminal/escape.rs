@@ -202,6 +202,7 @@ impl Terminal {
             scroll_on_output: self.scroll_on_output,
             alternate_scroll: self.configured_alternate_scroll,
             image_memory: self.images.limit(),
+            clock: self.clock,
         };
         let (bells, updates, replies, reply_bytes, cell_size) = (
             self.bells,

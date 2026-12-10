@@ -11,6 +11,10 @@ alias t := test
 # variable of the environment wins.
 set dotenv-path := "private/lokyr.env"
 
+# The oldest Rust that builds the VT core, as `rust-version` of its manifest
+# says, which `vt-core-msrv` builds it with.
+vt_core_msrv := "1.99.0"
+
 # The nightly toolchain that cargo-fuzz needs, pinned like the main one:
 # bump it in a dedicated commit.
 fuzz_toolchain := "nightly-2026-11-30"
@@ -160,11 +164,23 @@ linux +recipes:
         {{ linux_image }} just {{ recipes }}
 
 # CI's Linux job, in the container of Linux's checks, of no minute of CI's.
-test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "check-links" "check-config-guide" "check-theme-guide" "check-dist" "deny" "test-portable")
+test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "check-links" "check-config-guide" "check-theme-guide" "check-dist" "deny" "test-portable" "vt-core-stable")
 
 # Test the platform-independent crates on the host (used by the Linux CI job), every suite even after one fails.
 test-portable:
     cargo test --locked --no-fail-fast {{ portable }}
+
+# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning.
+vt-core-stable:
+    cargo clippy --locked -p lokyr-vt-core --all-targets -- -D warnings
+    cargo test --locked -p lokyr-vt-core
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --no-deps
+
+# Check that the VT core builds with the oldest Rust that its manifest names, every target, with its `unstable` feature and without: installs that toolchain if it is not there.
+vt-core-msrv:
+    rustup toolchain install {{ vt_core_msrv }} --profile minimal --no-self-update
+    cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets
+    cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets --features unstable
 
 # Check advisories, licenses, banned crates and sources.
 deny:
@@ -251,7 +267,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:

@@ -5179,6 +5179,80 @@ fn reflow_text() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 1..80).prop_map(|pieces| pieces.concat())
 }
 
+/// What a terminal shows and owes after its bytes: the screen's rows, the
+/// cursor, the title and the replies.
+fn told(terminal: &mut Terminal) -> (Vec<String>, Cursor, String, Vec<u8>) {
+    (
+        (0..terminal.rows()).map(|y| terminal.row_text(y)).collect(),
+        terminal.cursor(),
+        terminal.title().to_owned(),
+        terminal.take_replies(),
+    )
+}
+
+/// Bytes of text, controls, sequences and strings, whole and cut short.
+fn stream() -> impl Strategy<Value = Vec<u8>> {
+    let piece = prop_oneof![
+        "[ -~]{0,12}".prop_map(String::into_bytes),
+        Just("è 世界 👨‍👩‍👧 e\u{301}".as_bytes().to_vec()),
+        Just(b"\r\n".to_vec()),
+        Just(b"\x1b[1;31m".to_vec()),
+        Just(b"\x1b[38;2;10;20;30m".to_vec()),
+        Just(b"\x1b[2;3H".to_vec()),
+        Just(b"\x1b[6n".to_vec()),
+        Just(b"\x1b[?1049h".to_vec()),
+        Just(b"\x1b[?1049l".to_vec()),
+        Just(b"\x1b]2;a title\x07".to_vec()),
+        Just(b"\x1b]8;;https://lokyr.dev\x1b\\link\x1b]8;;\x1b\\".to_vec()),
+        Just(b"\x1bP+q544e\x1b\\".to_vec()),
+        Just(b"\x1b[".to_vec()),
+        Just(b"\x1b]2;cut".to_vec()),
+        prop::collection::vec(any::<u8>(), 0..6),
+    ];
+    prop::collection::vec(piece, 0..16).prop_map(|pieces| pieces.concat())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// The bytes fed whole, fed in two parts cut anywhere, and given to a
+    /// parser of the caller's, make the same screen, cursor, title and
+    /// replies.
+    #[test]
+    fn feed_takes_the_bytes_split_anywhere_as_a_parser_of_the_caller_s_does(
+        bytes in stream(),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let cut = cut.index(bytes.len() + 1);
+        let mut whole = Terminal::new(20, 4, Options::default());
+        whole.feed(&bytes);
+        let mut split = Terminal::new(20, 4, Options::default());
+        split.feed(&bytes[..cut]);
+        split.feed(&bytes[cut..]);
+        let mut driven = Term::new(20, 4);
+        driven.feed(&bytes);
+        let whole = told(&mut whole);
+        prop_assert_eq!(&told(&mut split), &whole, "cut at {}", cut);
+        prop_assert_eq!(&told(&mut driven.terminal), &whole);
+    }
+}
+
+#[test]
+fn feed_keeps_a_sequence_cut_at_every_byte() {
+    let bytes = "\x1b[1;31mrosso\x1b[0m è \x1b]2;titolo\x1b\\世界\x1b[6n".as_bytes();
+    let mut whole = Terminal::new(20, 2, Options::default());
+    whole.feed(bytes);
+    let whole = told(&mut whole);
+    assert_eq!(whole.0[0], "rosso è 世界");
+    assert_eq!(whole.2, "titolo");
+    assert_eq!(whole.3, b"\x1b[1;13R");
+    let mut each = Terminal::new(20, 2, Options::default());
+    for byte in bytes {
+        each.feed(&[*byte]);
+    }
+    assert_eq!(told(&mut each), whole);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -6986,6 +7060,40 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
         .map(|(_, row)| row)
         .collect();
     assert!(rows.windows(2).all(|pair| pair[0] < pair[1]), "{after:?}");
+}
+
+#[test]
+fn a_command_s_times_and_a_running_one_s_archive_are_the_clock_s_that_the_options_give() {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    fn noon() -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+    }
+    let run = || {
+        let options = Options {
+            clock: noon,
+            ..Options::default()
+        };
+        let mut terminal = Terminal::new(40, 6, options);
+        terminal.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07true\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
+        terminal.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07sleep 9\r\n\x1b]133;C\x07");
+        terminal
+    };
+    let terminal = run();
+    let ended = terminal.command(1).unwrap();
+    assert_eq!((ended.started, ended.ended), (Some(noon()), Some(noon())));
+    let running = terminal.last_command().unwrap();
+    assert_eq!((running.started, running.ended), (Some(noon()), None));
+    // The archive ends the running command at the clock's time: two runs
+    // write the same bytes.
+    let archive = terminal.archive(usize::MAX);
+    let text = String::from_utf8_lossy(&archive);
+    assert!(text.contains("lokyr_ended=1800000000000"), "{text}");
+    assert_eq!(run().archive(usize::MAX), archive);
+    // A full reset keeps the clock, and the terminal's own parser goes on.
+    let mut terminal = run();
+    terminal.feed(b"\x1bc\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    assert_eq!(terminal.row_text(0), "$ ls");
+    assert_eq!(terminal.last_command().unwrap().started, Some(noon()));
 }
 
 #[test]

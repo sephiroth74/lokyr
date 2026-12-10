@@ -19,14 +19,25 @@ use thiserror::Error;
 use grapheme::GraphemeTable;
 
 pub use cell::{Cell, Content, Semantic, Width};
-pub use hyperlink::{Hyperlink, HyperlinkId, HyperlinkTable};
-pub use list::{
-    Budget, Grow, ListRow, PageId, PageList, SCROLLBACK_BUDGET_BYTES, SCROLLBACK_BYTES, Scrollback,
-};
-pub use pin::{PinId, Position};
-pub use row::{Row, RowFlag};
-pub use style::{Color, Rgb, Style, StyleId, StyleTable, Underline};
+unstable! {
+    pub use hyperlink::{Hyperlink, HyperlinkId, HyperlinkTable};
+}
+pub use list::{Budget, SCROLLBACK_BUDGET_BYTES, SCROLLBACK_BYTES, Scrollback};
+unstable! {
+    pub use list::{Grow, ListRow, PageId, PageList};
+}
+unstable! {
+    pub use pin::{PinId, Position};
+}
+unstable! {
+    pub use row::{Row, RowFlag};
+}
+pub use style::{Color, Rgb, Style, StyleId, Underline};
+unstable! {
+    pub use style::StyleTable;
+}
 
+unstable! {
 /// A table of a page has no room left, so the page must grow.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum TableFull {
@@ -43,23 +54,35 @@ pub enum TableFull {
     #[error("the hyperlink table has no room for another linked cell")]
     LinkedCells,
 }
+}
 
+unstable! {
 /// The memory of a standard page, from which its capacity follows.
 pub const PAGE_BYTES: usize = 512 * 1024;
+}
 
+unstable! {
 /// How many styles a standard page has room for, the default one aside.
 pub const PAGE_STYLES: u16 = 256;
+}
 
+unstable! {
 /// How many cells of a standard page can have a grapheme of several
 /// codepoints.
 pub const PAGE_GRAPHEMES: u16 = 128;
+}
 
+unstable! {
 /// How many link targets a standard page has room for.
 pub const PAGE_HYPERLINKS: u16 = 32;
+}
 
+unstable! {
 /// How many cells of a standard page can be part of a link.
 pub const PAGE_LINKED_CELLS: u16 = 512;
+}
 
+unstable! {
 /// How much a page holds: its width, its rows and the capacity of its
 /// tables. The page's memory follows from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +99,7 @@ pub struct Capacity {
     pub hyperlinks: u16,
     /// The cells that are part of links.
     pub linked_cells: u16,
+}
 }
 
 impl Capacity {
@@ -137,6 +161,7 @@ impl Capacity {
     }
 }
 
+unstable! {
 /// What a copy into a page does when one of the page's tables is full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhenFull {
@@ -148,7 +173,9 @@ pub enum WhenFull {
     /// fit, or its link. For a page that cannot grow any more.
     Drop,
 }
+}
 
+unstable! {
 /// A block of the grid: a fixed number of rows of a fixed width, with the
 /// tables that their cells refer to.
 ///
@@ -173,6 +200,7 @@ pub struct Page {
     styles: StyleTable,
     graphemes: GraphemeTable,
     hyperlinks: HyperlinkTable,
+}
 }
 
 impl Page {

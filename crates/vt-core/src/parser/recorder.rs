@@ -10,6 +10,7 @@ use super::{Handler, Params, StringEnd};
 /// size limit keeps no payload: how much of it arrived depends on the reads,
 /// and the handler discards it anyway.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Action {
     /// Text printed, by [`Handler::print`] or [`Handler::print_ascii`].
     Print(String),

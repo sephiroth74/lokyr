@@ -14,6 +14,7 @@ use crate::parser::Params;
 /// What the terminal knows of its window, which programs ask about and ask
 /// to change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Window {
     /// The place of its top left on the display, in pixels: across, which
     /// is negative on a display left of the main one.

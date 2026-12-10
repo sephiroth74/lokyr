@@ -122,6 +122,7 @@ fn page_row_is_empty(page: &Page, row: u16) -> bool {
 
 /// What the pages of a list may take.
 #[derive(Clone, Debug)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Scrollback {
     /// The bytes of the list's pages, those of its screen and of its pool
     /// included: [`SCROLLBACK_BYTES`] by default.

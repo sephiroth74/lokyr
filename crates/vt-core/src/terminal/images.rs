@@ -51,6 +51,7 @@ const ANONYMOUS: u32 = 1 << 31;
 
 /// How an image's bytes are encoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum ImageFormat {
     /// PNG.
     Png,
@@ -71,6 +72,7 @@ pub enum ImageFormat {
 /// An image that a terminal keeps: its bytes as they came, and its size in
 /// pixels.
 #[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Image {
     /// Its id, the program's, or the terminal's of one that it did not
     /// number.
@@ -90,6 +92,7 @@ pub struct Image {
 /// be above the view, the image drawn over the rectangle, under the text
 /// or over it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Placed {
     /// The image.
     pub image: Arc<Image>,
@@ -114,6 +117,7 @@ pub struct Placed {
 /// A rectangle of an image's pixels: its left, its top, its width and its
 /// height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Source {
     /// Its left.
     pub x: u32,
@@ -127,6 +131,7 @@ pub struct Source {
 
 /// A size that a program gives an image, of a side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Side {
     /// The image's own, or its proportions' of the other side.
     #[default]
@@ -587,6 +592,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Keeps the image of `data`, in `format`, of `width` by `height`
     /// pixels, as `id`, the program's or, of none, one of the terminal's,
     /// in place of one of that id, `lasting` without a placement or going
@@ -655,7 +661,9 @@ impl Terminal {
         );
         Some(id)
     }
+    }
 
+    unstable! {
     /// Lets the image `id` go, with its placements.
     pub fn drop_image(&mut self, id: u32) {
         let gone: Vec<Placement> = {
@@ -670,6 +678,7 @@ impl Terminal {
         for placement in gone {
             self.unpin_cell(&placement.pin);
         }
+    }
     }
 
     /// Lets the oldest image go, one of no placement before the others;
@@ -690,6 +699,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Places the kept image `id` at the cursor, as `placing` asks: over
     /// the cells that its size takes, of the cell's size in pixels, within
     /// the screen's width; the cursor past its last column on its last row,
@@ -815,6 +825,7 @@ impl Terminal {
             }
         }
         true
+    }
     }
 
     /// Lets the image `id` go if it lasts with its placements alone and
@@ -949,12 +960,14 @@ impl Terminal {
         self.row_number(self.screen().rows.scrollback_rows())
     }
 
+    unstable! {
     /// The kept images, by their ids, and the bytes that they take.
     pub fn kept_images(&self) -> (Vec<u32>, usize) {
         (
             self.images.kept.keys().copied().collect(),
             self.images.bytes,
         )
+    }
     }
 
     /// The placements that the view `map` shows of the active screen's

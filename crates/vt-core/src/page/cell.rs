@@ -29,6 +29,7 @@ const _: () = assert!(size_of::<Cell>() == 8);
 
 /// What a cell shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Content {
     /// A character. U+0000 means the cell is empty.
     Char(char),
@@ -61,6 +62,7 @@ pub enum Width {
 /// What part of a shell's output a cell belongs to, as semantic prompts
 /// (OSC 133) mark it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Semantic {
     /// The output of a command, and anything unmarked.
     #[default]

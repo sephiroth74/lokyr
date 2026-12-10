@@ -609,6 +609,7 @@ fn trim_line(text: &mut String) {
 }
 
 impl Terminal {
+    unstable! {
     /// Selects from the cell `from`, its column and its row's number, of
     /// the screen or of its scrollback, to the cell `to`, either before the
     /// other, in `shape`, grown to `unit`, with `separators` ending the
@@ -665,7 +666,9 @@ impl Terminal {
         }
         self.take_selection((start, end), shape);
     }
+    }
 
+    unstable! {
     /// The text of the logical line that the row numbered `row` is in, of
     /// the screen or of its scrollback, as far as `reach` rows before it
     /// and after it: its rows that soft-wrap joined, with the cell of each
@@ -708,7 +711,9 @@ impl Terminal {
         }
         Some((text, cells))
     }
+    }
 
+    unstable! {
     /// The target of the OSC 8 link that the cell at `column` of the row
     /// numbered `row` is part of, if it is one's.
     pub fn link_at(&self, column: u16, row: i64) -> Option<String> {
@@ -717,7 +722,9 @@ impl Terminal {
             .link(column)
             .map(|uri| String::from_utf8_lossy(uri).into_owned())
     }
+    }
 
+    unstable! {
     /// Selects every cell of the active screen and of its scrollback, to
     /// the last row that shows something, or the cursor's, which is later:
     /// the empty rows below them are left out.
@@ -734,7 +741,9 @@ impl Terminal {
         let last = (shown, rows.cols() - 1);
         self.take_selection(((0, 0), last), SelectionShape::Cells);
     }
+    }
 
+    unstable! {
     /// Anchors the selection that the mouse makes at the cell `at`, its
     /// column and its row's number: a pin, which output moves with its
     /// text, as it scrolls the text into the scrollback, and a resize as it
@@ -744,12 +753,15 @@ impl Terminal {
         self.drop_selection_anchor();
         self.selection_anchor = self.pin_nearest(at);
     }
+    }
 
+    unstable! {
     /// The cell that the selection by the mouse grows from, by its column
     /// and its row's number, while its text is in the list and its screen
     /// is the active one.
     pub fn selection_anchor(&self) -> Option<(u16, i64)> {
         self.pinned_cell(self.selection_anchor.as_ref()?)
+    }
     }
 
     /// Lets the selection's anchor go, if there is one.
@@ -759,6 +771,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Marks the cell `at`, its column and its row's number, as the one
     /// that a menu opened on, whose commands run later: a pin, as the
     /// selection's anchor is, which output moves with its text. A row past
@@ -768,21 +781,27 @@ impl Terminal {
         self.unmark_cell();
         self.cell_mark = self.pin_nearest(at);
     }
+    }
 
+    unstable! {
     /// The cell that [`Terminal::mark_cell`] marked, by its column and its
     /// row's number, while its text is in the list and its screen is the
     /// active one.
     pub fn marked_cell(&self) -> Option<(u16, i64)> {
         self.pinned_cell(self.cell_mark.as_ref()?)
     }
+    }
 
+    unstable! {
     /// Lets the cell's mark go, if there is one.
     pub fn unmark_cell(&mut self) {
         if let Some(mark) = self.cell_mark.take() {
             self.unpin_cell(&mark);
         }
     }
+    }
 
+    unstable! {
     /// Holds a cursor of the embedder's at the active screen's cell `at`,
     /// its column and its row's number, of the row past the list's ends at
     /// the nearest end's and of the last column past it, which takes the
@@ -798,12 +817,15 @@ impl Terminal {
         }
         self.held_cursor = at.and_then(|at| self.pin_nearest(at));
     }
+    }
 
+    unstable! {
     /// The cell of the cursor that [`Terminal::hold_cursor`] holds, by its
     /// column and its row's number, while its text is in the list and its
     /// screen is the active one.
     pub fn held_cursor(&self) -> Option<(u16, i64)> {
         self.pinned_cell(self.held_cursor.as_ref()?)
+    }
     }
 
     /// Where the held cursor shows in the view `map`, as the snapshot takes
@@ -823,6 +845,7 @@ impl Terminal {
         Some(place)
     }
 
+    unstable! {
     /// The cell of the terminal's own cursor, by its column and its row's
     /// number, of the active screen.
     pub fn cursor_cell(&self) -> (u16, i64) {
@@ -830,7 +853,9 @@ impl Terminal {
         let index = self.screen().rows.scrollback_rows() + usize::from(cursor.y);
         (cursor.x, self.row_number(index))
     }
+    }
 
+    unstable! {
     /// A pin of the active screen's cell `at`, its column and its row's
     /// number, which keeps its text as [`CellPin`] tells; `None` for a row
     /// that the list does not hold, or a column past the rows' last.
@@ -840,6 +865,7 @@ impl Terminal {
             return None;
         }
         self.pin_index(index, at.0)
+    }
     }
 
     /// A pin of the active screen's cell `at`, of the row past the list's
@@ -860,6 +886,7 @@ impl Terminal {
         Some(CellPin { pin, alternate })
     }
 
+    unstable! {
     /// `pin`, a pin of the active screen's list, as a search of
     /// [`Terminal::screen_rows_mut`] makes one, as a cell pin of that
     /// screen, which [`Terminal::pinned_cell`] tells and
@@ -870,12 +897,15 @@ impl Terminal {
             alternate: self.alternate_active,
         }
     }
+    }
 
+    unstable! {
     /// Where `pin`'s cell is, by its column and its row's number, while its
     /// text is in the list and its screen is the active one.
     pub fn pinned_cell(&self, pin: &CellPin) -> Option<(u16, i64)> {
         let rows = &self.screen().rows;
         self.pinned_cell_by(pin, |page, row| rows.row_index(page, row))
+    }
     }
 
     /// [`Terminal::pinned_cell`], of `index`, which gives a row's index in
@@ -952,6 +982,7 @@ impl Terminal {
         Some(text)
     }
 
+    unstable! {
     /// The texts of the rows of the active screen and of its scrollback
     /// numbered from `first`, `count` at most, those that the list holds,
     /// from its first if `first` left it, read in one pass, oldest first.
@@ -984,7 +1015,9 @@ impl Terminal {
         }
         read
     }
+    }
 
+    unstable! {
     /// The styles of the row numbered `row`, as runs: each the columns
     /// from the first to the last of one style, with the style; `None` for
     /// a row that the list does not hold.
@@ -992,7 +1025,9 @@ impl Terminal {
         let list_row = row_at(&self.screen().rows, self.row_index(row)?)?;
         Some(runs_of(list_row, 0..list_row.cols()))
     }
+    }
 
+    unstable! {
     /// The cells of the rows that the view shows, from its top, as the
     /// screen draws them: a fold's placeholder's, or a row's past the
     /// list's last, of none.
@@ -1015,7 +1050,9 @@ impl Terminal {
             })
             .collect()
     }
+    }
 
+    unstable! {
     /// The cells of `count` rows of the active screen from the row numbered
     /// `first`, whole, as [`Terminal::view_cells`] gives the view's, as many
     /// as the screen's list holds from it; none of a first row that it does
@@ -1031,7 +1068,9 @@ impl Terminal {
                 .collect(),
         )
     }
+    }
 
+    unstable! {
     /// The cells of the rows that the selection takes, if there is one,
     /// `most` rows at most from its first: of each row the columns that it
     /// takes, a rectangle's alike on every row.
@@ -1049,7 +1088,9 @@ impl Terminal {
                 .collect(),
         )
     }
+    }
 
+    unstable! {
     /// Lets `pin` go, from its own screen's list, which then tells nothing
     /// of it; a pin whose row went needs nothing more.
     pub fn unpin_cell(&mut self, pin: &CellPin) {
@@ -1060,7 +1101,9 @@ impl Terminal {
         };
         rows.unpin(pin.pin);
     }
+    }
 
+    unstable! {
     /// Lets the selection go, if there is one.
     pub fn clear_selection(&mut self) {
         let Some(selection) = self.selection.take() else {
@@ -1073,6 +1116,7 @@ impl Terminal {
         };
         rows.unpin(selection.start);
         rows.unpin(selection.end);
+    }
     }
 
     /// Pins the selection from `bounds`' first cell to its last, in
@@ -1160,6 +1204,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// The selection, as the view shows it, if there is one: its ends at
     /// their rows of the view, a fold's placeholder's in one, negative above
     /// the view and past its last below it.
@@ -1169,7 +1214,9 @@ impl Terminal {
         let map = self.view_map(top, &rows);
         self.selected_in(&map, start, end)
     }
+    }
 
+    unstable! {
     /// The selection, by its first cell and its last, each of its column
     /// and its row's number, if there is one, and its shape.
     pub fn selected_cells(&mut self) -> Option<SelectedCells> {
@@ -1180,6 +1227,7 @@ impl Terminal {
             (start.1, self.row_number(start.0)),
             (end.1, self.row_number(end.0)),
         ))
+    }
     }
 
     /// The selection, as the view `map` shows it, once the rows of the view
@@ -1204,6 +1252,7 @@ impl Terminal {
         })
     }
 
+    unstable! {
     /// The selection's text, if there is one: rows that soft-wrap joined to
     /// the next, each line's ending spaces dropped, a line's own and the
     /// selection's where the rest of its row shows nothing, clusters whole,
@@ -1226,6 +1275,7 @@ impl Terminal {
             }
         }
         Some(text)
+    }
     }
 }
 

@@ -4,6 +4,7 @@ use super::Params;
 
 /// How a control string (OSC, DCS or APC) ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum StringEnd {
     /// The string terminator, ST (`ESC \`).
     St,

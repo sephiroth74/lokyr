@@ -38,6 +38,9 @@ libc = "0.2.190"
 miniz_oxide = "0.9.1"
 # Sleip's `dev`, which ends as the user interrupts it, its lockfile's entry taken back.
 signal-hook = "0.4.5"
+# A program in a PTY, for the VT core's examples that run one, of no unsafe
+# code of theirs.
+pty-process = "0.5.4"
 # Sleip's resolver, PubGrub, whose readable conflicts it tells.
 pubgrub = "0.4.0"
 # Literal search over the grid's text.
@@ -159,7 +162,8 @@ lokyr-tabs = { path = "plugins/tabs" }
 lokyr-text-core = { path = "crates/text-core" }
 lokyr-themes = { path = "crates/themes" }
 lokyr-ui-core = { path = "crates/ui-core" }
-lokyr-vt-core = { path = "crates/vt-core" }
+# Published on crates.io, of a version of its own.
+lokyr-vt-core = { path = "crates/vt-core", version = "0.1.0", features = ["unstable"] }
 
 # Members opt in with `[lints] workspace = true`.
 [workspace.lints.rust]

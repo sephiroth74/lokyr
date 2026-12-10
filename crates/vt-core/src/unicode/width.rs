@@ -4,6 +4,7 @@ use super::{EastAsianWidth, GraphemeBreak, Mark, Properties, properties};
 
 /// How text splits into cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Mode {
     /// A cell per grapheme cluster, as UAX #29 segments them, as wide as the
     /// whole cluster.
@@ -17,6 +18,7 @@ pub enum Mode {
 
 /// Which width tables to follow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Tables {
     /// Those of the Unicode version of the tables.
     #[default]
@@ -29,6 +31,7 @@ pub enum Tables {
 /// How the terminal counts the cells of text, which must match how the
 /// programs count them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Widths {
     /// How text splits into cells.
     pub mode: Mode,
@@ -66,6 +69,7 @@ impl Widths {
         self.char_width_with(c, properties(c))
     }
 
+    unstable! {
     /// The cells that `c`, whose properties are `properties`, takes on its
     /// own, as [`Widths::char_width`] counts them, for a caller that has
     /// looked them up already.
@@ -104,6 +108,7 @@ impl Widths {
             EastAsianWidth::Ambiguous | EastAsianWidth::Narrow => 1,
         }
     }
+    }
 
     /// Whether the unicode mode counts with the current tables, which give
     /// some characters the cells of `wcwidth` 0.9 rather than Markus Kuhn's.
@@ -138,7 +143,7 @@ impl Widths {
     /// pictographic or a keycap base makes two cells, VS15 one; a pair of
     /// regional indicators, a flag, makes two; and so does an emoji ZWJ
     /// sequence. Past emoji presentation, a codepoint after the base that
-    /// takes cells of its own, [`Widths::spaces_in_cluster`], makes two: a
+    /// takes cells of its own, `Widths::spaces_in_cluster`, makes two: a
     /// vowel sign that spaces, as Bengali's া after ক, or a consonant that a
     /// virama joins, as in Devanagari's क्ष, as `wcwidth` 0.9 and the
     /// programs that count codepoint by codepoint give them. The tables of
@@ -189,26 +194,29 @@ impl Widths {
         width
     }
 
+    unstable! {
     /// Whether `c`, whose properties are `properties`, takes cells of its
     /// own after the base of a cluster, which then takes two: a codepoint
     /// that has a width, but an emoji modifier, which colours the emoji
-    /// before it, and a prepended character, as `uucode` and Ghostty count
-    /// them. Marks that do not space, joiners, variation selectors and the
-    /// Hangul vowels and final consonants have no width.
+    /// before it, and a prepended character. Marks that do not space,
+    /// joiners, variation selectors and the Hangul vowels and final
+    /// consonants have no width.
     pub fn spaces_in_cluster(self, c: char, properties: Properties) -> bool {
         spaces_with_width(self.char_width_with(c, properties), c, properties)
     }
+    }
 
+    unstable! {
     /// The cells that a cluster takes once `c`, whose properties are
     /// `properties`, joins it, from `cells`, one or two, as a terminal that
-    /// reads each codepoint as it comes counts them, as Ghostty does: a
-    /// codepoint that takes cells of its own, [`Widths::spaces_in_cluster`],
-    /// makes two; VS16 after a pictographic or a keycap base makes two, and
-    /// VS15 after one makes one, `base` giving the cluster's base for them
-    /// alone; anything else leaves it as many. The tables of Unicode 8 knew
-    /// no emoji presentation, and leave it as many too. A cluster built a
-    /// codepoint at a time takes the cells of [`Widths::cluster_width`] but
-    /// where the room for a second cell lacked as it widened.
+    /// reads each codepoint as it comes counts them: a codepoint that takes
+    /// cells of its own, [`Widths::spaces_in_cluster`], makes two; VS16
+    /// after a pictographic or a keycap base makes two, and VS15 after one
+    /// makes one, `base` giving the cluster's base for them alone; anything
+    /// else leaves it as many. The tables of Unicode 8 knew no emoji
+    /// presentation, and leave it as many too. A cluster built a codepoint
+    /// at a time takes the cells of [`Widths::cluster_width`] but where the
+    /// room for a second cell lacked as it widened.
     pub fn joined_cells(
         self,
         cells: u8,
@@ -224,7 +232,9 @@ impl Widths {
             base,
         )
     }
+    }
 
+    unstable! {
     /// [`Widths::joined_cells`], for a caller that has `width`, the cells
     /// that `c` takes on its own, as [`Widths::char_width_with`] gives them.
     #[inline]
@@ -252,7 +262,9 @@ impl Widths {
             _ => cells,
         }
     }
+    }
 
+    unstable! {
     /// Whether `c`, whose properties are `properties`, joining a cluster
     /// that takes `cells` cells, one or two, as [`Widths::cluster_width`]
     /// gives them, leaves it as many: a wide cluster narrows only with VS15;
@@ -263,7 +275,9 @@ impl Widths {
     pub fn keeps_cells(self, cells: u8, c: char, properties: Properties) -> bool {
         self.keeps_cells_of(cells, c, properties, self.char_width_with(c, properties))
     }
+    }
 
+    unstable! {
     /// [`Widths::keeps_cells`], for a caller that has `width`, the cells
     /// that `c` takes on its own, as [`Widths::char_width_with`] gives them.
     #[inline]
@@ -276,6 +290,7 @@ impl Widths {
                 && !properties.extended_pictographic
                 && !spaces_with_width(width, c, properties)
         }
+    }
     }
 }
 
