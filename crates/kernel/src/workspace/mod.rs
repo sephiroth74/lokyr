@@ -2826,6 +2826,10 @@ impl Workspace {
             return false;
         };
         let panes = moved.panes();
+        // Its keyboard on a floating pane, which shows: the tab's floating
+        // panes show with it, as a floating pane focused shows them, so that
+        // the keys go to a pane drawn; a popup shows of its own.
+        let floats = moved.is_floating(moved.active) && !moved.is_popup(moved.active);
         let Some(target) = self.tabs.get_mut(&into) else {
             return false;
         };
@@ -2835,6 +2839,7 @@ impl Workspace {
         // Its floating panes float over the tab that takes it, its split
         // pane the tab's.
         target.floating.extend(moved.floating);
+        target.floating_shown |= floats;
         target.split_active = moved.split_active;
         for &moved_pane in &panes {
             self.tab_of.insert(moved_pane, into);
