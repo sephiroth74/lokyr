@@ -1052,7 +1052,10 @@ pub trait Platform {
 
     /// Shows a notification of the system's, of `title` and `body`, for
     /// `window`, of the app's number `id`: a click on it comes as
-    /// [`AppEvent::NotificationClicked`] of both.
+    /// [`AppEvent::NotificationClicked`] of both. The system may keep the
+    /// notifications of an earlier launch, whose windows and numbers this
+    /// launch has too: a click on one of them comes as none, and a new one
+    /// takes none's place.
     /// The first asks the user for the permission to show them, which the
     /// system keeps; without it, nothing shows. On the Mac, the application
     /// needs its bundle's identifier: from outside its bundle, nothing shows.
