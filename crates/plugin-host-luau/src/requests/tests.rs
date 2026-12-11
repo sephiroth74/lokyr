@@ -61,6 +61,39 @@ fn failure(body: &str) -> String {
 }
 
 #[test]
+fn a_request_s_arguments_stop_converting_as_the_call_s_deadline_passes() {
+    // Half a million values, within a conversion's most, which the
+    // activation makes within its long deadline and a command's call of
+    // 5 ms gives a request: they stop converting as the call's deadline
+    // passes, so that the host takes no request, rather than converting
+    // whole, the request taken, and failing after. A busy machine converts
+    // them slower still, past the deadline sooner.
+    let entry = r#"
+local big = {}
+return {
+    activate = function() for i = 1, 500000 do big[i] = i end end,
+    on_command = function(cx) cx.emit("acme.big", "acme.big/1", big) end,
+}
+"#;
+    let package = Arc::new(Package::new([(ENTRY.to_owned(), entry.to_owned())]));
+    let deadlines = Deadlines {
+        activate: std::time::Duration::from_secs(10),
+        command: std::time::Duration::from_millis(5),
+        ..Deadlines::default()
+    };
+    let vm = Vm::new(&package, "acme/test", Execution::Native, deadlines).unwrap();
+    let mut host = Recording::default();
+    let ran = {
+        let mut cx = Cx::new(&mut host, "acme/test");
+        vm.call(Callback::Activate, &mut cx, |_| Ok(Vec::new()))
+            .unwrap();
+        vm.call(Callback::Command, &mut cx, |_| Ok(Vec::new()))
+    };
+    assert!(matches!(ran, Err(Failure::PastDeadline)), "{ran:?}");
+    assert!(host.asked.is_empty(), "{} requests taken", host.asked.len());
+}
+
+#[test]
 fn every_request_of_the_sdk_is_a_function_of_cx_by_its_rust_name() {
     let Err(Traced::Variants(variants)) = Request::deserialize(Tracing) else {
         panic!("a request is a variant");
