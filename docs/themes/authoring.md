@@ -98,7 +98,7 @@ A theme's file is TOML of sections, of 1 MiB at most, as an `.itermcolors` file 
 | `selection-text` | The selected text | The text's own color |
 | `bold` | Bold text of the default color | Its own color |
 | `underline` | An underline's color | The text's color |
-| `cursor-text`, `link` | The text under a block cursor, and a link's color | Read, and not applied yet |
+| `cursor-text`, `link` | The text under a block cursor, and a link's color | Read and kept in the file, and not applied yet: the Theme Editor leaves them out |
 
 ### The interface's colors
 

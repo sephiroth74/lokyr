@@ -1583,7 +1583,7 @@ active = { bg = "#1e1e20", fg = "#ffffff" }
 ```
 
 - **Colors** are `#rrggbb`, or `#rrggbbaa` of an opacity, in sRGB.
-- **`[terminal]`** gives the terminal's colors: `background`, `foreground` and the 16 colors of `palette`, black to bright white, which every theme gives itself or through the theme that it extends; `cursor`, `cursor-text`, `selection`, `selection-text`, `bold`, `link` and `underline`, which it can give.
+- **`[terminal]`** gives the terminal's colors: `background`, `foreground` and the 16 colors of `palette`, black to bright white, which every theme gives itself or through the theme that it extends; `cursor`, `selection`, `selection-text`, `bold` and `underline`, which it can give; and `cursor-text` and `link`, which Lokyr reads and does not use yet, so that the Theme Editor leaves them out.
 - **What a theme leaves out** follows its terminal's colors: the tab bar, the panels, the fields, the buttons and the find bar's highlights take colors of its background, its text and its palette, so that a theme of `[terminal]` alone colors all of Lokyr.
 - **The other sections** give the interface's colors by their names: `[search]` the find bar's highlights, `match` and `current`; `[tabs]` the tab bar's, as `bar.bg`, `active.bg`, `active.fg`, `inactive.fg` and `hover.bg`; `[interface]` the rest of Lokyr's, as `panel.bg`, `field.bg`, `accent` or `text.secondary`.
 - **A theme gives colors alone**: the tab bar's look, its place and the rest stay in the config, as [`[plugins.tabs]`](#pluginstabs) has them; the command's header names the theme's tokens that it takes, as [`[plugins.blocks]`](#pluginsblocks) has them.

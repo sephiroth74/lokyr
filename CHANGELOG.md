@@ -19,6 +19,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- The Theme Editor's swatches, token rows and preview parts take VoiceOver's press, and the pointer shows a hand over them. The Editor no longer lists `cursor-text` and `link`, which Lokyr does not use yet and which changed nothing; a theme's file keeps them.
 - The find bar keeps its current match through a resize when the match holds wide characters, such as `漢字`, across a wrapped row, rather than losing it as the row reflows.
 - A tab dropped on another tab's pane, its keyboard on a floating pane, shows that tab's floating panes, rather than leaving them hidden and sending the keys to a pane not drawn.
 - The output of a program that keeps a status line or a progress bar on the last row, such as `apt install`'s, stays in the scrollback: when you scroll back after it, you find its lines in order, rather than the lines from before it alone. The lines that scroll out at the top of the rows above the status line go into the scrollback, as do the lines that a program deletes at the screen's first row, while the status line stays where it is. A full-screen program's own screen, such as vim's, and a region that starts below the first row or between left and right margins scroll as before.
