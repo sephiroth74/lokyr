@@ -12,6 +12,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - Lokyr's terminal core is a library of its own, [`lokyr-vt-core` on crates.io](https://crates.io/crates/lokyr-vt-core), for any Rust program that emulates a terminal: the escape sequences' parser, the terminal's state and its grid, of a version apart from Lokyr's.
 
+### Changed
+
+- The dots that a tab shows while its program prints cost macOS less: they light and fade at 12 frames a second rather than at each refresh of the display, which looks the same, and the system's window server, which draws them, spends about a tenth of a core less while a program prints.
+
 ### Fixed
 
 - The output of a program that keeps a status line or a progress bar on the last row, such as `apt install`'s, stays in the scrollback: when you scroll back after it, you find its lines in order, rather than the lines from before it alone. The lines that scroll out at the top of the rows above the status line go into the scrollback, as do the lines that a program deletes at the screen's first row, while the status line stays where it is. A full-screen program's own screen, such as vim's, and a region that starts below the first row or between left and right margins scroll as before.
