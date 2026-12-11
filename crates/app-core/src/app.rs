@@ -1090,6 +1090,10 @@ pub struct App<B: Backend> {
     /// names, resolved as a preview first shows, `None` of the names that
     /// resolve to no theme.
     previews: lokyr_ui_core::paint::Previews,
+    /// How many times the previews made the built-in themes, which a
+    /// test counts.
+    #[cfg(test)]
+    pub(crate) built_in_previews_made: usize,
     /// The id of the last image that the app kept.
     last_image: u64,
     /// What the app keeps from idle sleep, as the platform last took it,
@@ -1377,6 +1381,8 @@ impl<B: Backend> App<B> {
             written: std::sync::Arc::default(),
             pictures: BTreeMap::new(),
             previews: lokyr_ui_core::paint::Previews::new(),
+            #[cfg(test)]
+            built_in_previews_made: 0,
             last_image: 0,
             awake: (host::Awake::Off, String::new()),
             double_taps: Vec::new(),
@@ -2210,12 +2216,15 @@ impl<B: Backend> App<B> {
     /// show, of the themes' folder beside the config file, held or built
     /// in, as `[theme]`'s themes resolve, once each: a name of no theme
     /// keeps none, and its preview draws nothing, until the themes' list
-    /// changes.
+    /// changes. Every frame asks, so that one of no new name does nothing.
     pub(super) fn keep_previews(&mut self, names: Vec<String>) {
         let (built_in, read): (Vec<String>, Vec<String>) = names
             .into_iter()
             .filter(|name| !self.previews.contains_key(name))
             .partition(|name| [themes::LIGHT, themes::DARK].contains(&name.as_str()));
+        if built_in.is_empty() && read.is_empty() {
+            return;
+        }
         let places = self.theme_places();
         // The folder's and the held ones of the read off the main thread,
         // which their previews show as placeholders until it gives their
@@ -2230,7 +2239,15 @@ impl<B: Backend> App<B> {
                 catalog.refresh(places.clone(), self.waker.as_ref(), Instant::now());
             }
         }
-        // The built-in ones here, of no file.
+        // The built-in ones here, of no file, made for a new one alone, as
+        // the themes' rules make them dear.
+        if built_in.is_empty() {
+            return;
+        }
+        #[cfg(test)]
+        {
+            self.built_in_previews_made += 1;
+        }
         let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
         for name in built_in {
             let colors = places
