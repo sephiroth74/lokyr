@@ -134,7 +134,7 @@ impl<B: Backend> App<B> {
             .collect();
         for alert in asked {
             self.consent_asks.remove(&alert);
-            platform.dismiss_alert(alert);
+            self.dismiss_alert(platform, alert);
         }
     }
 
@@ -148,7 +148,7 @@ impl<B: Backend> App<B> {
         capabilities: Vec<Capability>,
     ) {
         let alert = question(&self.texts, &plugin, &capabilities);
-        let asked = platform.show_alert(None, &alert);
+        let asked = self.show_alert(platform, None, &alert);
         self.consent_asks.insert(asked, (plugin, capabilities));
     }
 

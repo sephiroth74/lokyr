@@ -122,7 +122,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let alert = platform.show_alert(None, &alert);
+        let alert = self.show_alert(platform, None, &alert);
         self.script_asks.insert(alert, script);
     }
 

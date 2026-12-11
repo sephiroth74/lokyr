@@ -169,7 +169,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: Some(note.to_owned()),
         };
-        let asked = platform.show_alert(Some(window), &alert);
+        let asked = self.show_alert(platform, Some(window), &alert);
         self.note_asks.insert(
             asked,
             NoteAsk {

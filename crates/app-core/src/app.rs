@@ -1121,6 +1121,8 @@ pub struct App<B: Backend> {
     tab_drag: Option<tab_drag::TabDrag<B>>,
     /// The question before quitting, while it waits for its answer.
     quit_ask: Option<AlertId>,
+    /// The alerts of no window, each on its own, until their answers.
+    lone_alerts: BTreeSet<AlertId>,
     /// Whether the config in force is the defaults, as the start's file did
     /// not apply.
     config_fell_back: bool,
@@ -1392,6 +1394,7 @@ impl<B: Backend> App<B> {
             placing_size: None,
             tab_drag: None,
             quit_ask: None,
+            lone_alerts: BTreeSet::new(),
             config_fell_back: false,
             config_error: None,
             update_checks: false,
@@ -2751,7 +2754,7 @@ impl<B: Backend> App<B> {
             input: None,
         };
         let window = self.acting.or_else(|| platform.focused_window());
-        platform.show_alert(window, &alert);
+        self.show_alert(platform, window, &alert);
     }
 
     fn open_window(&mut self, platform: &mut dyn Platform) {

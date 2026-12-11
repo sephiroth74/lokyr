@@ -24,6 +24,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The output of a program that keeps a status line or a progress bar on the last row, such as `apt install`'s, stays in the scrollback: when you scroll back after it, you find its lines in order, rather than the lines from before it alone. The lines that scroll out at the top of the rows above the status line go into the scrollback, as do the lines that a program deletes at the screen's first row, while the status line stays where it is. A full-screen program's own screen, such as vim's, and a region that starts below the first row or between left and right margins scroll as before.
 - The Settings window can no longer be made so small that its pages spill out of it: it keeps at least 800 by 520 points, in which every page shows whole. The Theme Editor's previews still need the window's full width, at which it opens.
 - The Theme Editor's terminal sample is no longer cut at its right edge when the terminal's font is larger than the default: the Settings window opens wide enough for it, within the screen.
+- The quick terminal stays shown under a question of Lokyr's that comes on its own, such as the one before quitting while a program runs, a plugin's request for permissions or a theme's install, rather than hiding behind it as the question takes the focus.
 
 ## [1.8.0] - 2026-12-09
 
