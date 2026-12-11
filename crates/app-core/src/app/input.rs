@@ -937,6 +937,44 @@ impl<B: Backend> App<B> {
         }
     }
 
+    /// Ends `window`'s drags and presses whose release it will not hear, as
+    /// it loses the focus to another app or a sheet mid-press, as their
+    /// releases end them: a tab bar's column tells its plugin its width; a
+    /// divider, a floating pane and a scroll bar let the pointer go, of the
+    /// shape of what lies under it; and the program of the pane that held
+    /// the mouse learns of each button's release where it last learned the
+    /// pointer was. A floating pane's close button pressed closes nothing.
+    pub(super) fn let_go(&mut self, platform: &mut dyn Platform, window: WindowId) {
+        use lokyr_platform_core::MouseButton as Button;
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        if state.floating_close_press.take().is_some() {
+            state.pointer_held = None;
+            platform.hold_pointer(window, None);
+            platform.request_frame(window);
+        }
+        let buttons = state.mouse.let_go();
+        // A release's own ends, of no place: the left button's, which each
+        // drag takes.
+        let (up, nowhere) = ((Button::Left, false), Point::default());
+        self.column_button(platform, window, up, nowhere);
+        self.divider_button(platform, window, (Button::Left, false, 0), nowhere);
+        self.floating_button(platform, window, up, nowhere);
+        self.bar_button(platform, window, up, (nowhere, Modifiers::NONE));
+        if let Some((pane, buttons, Some(pointer))) = buttons
+            && let Some(pane) = self.workspace.pane(pane).filter(|pane| !pane.is_kept())
+        {
+            for button in buttons {
+                pane.mouse(&mouse_event(
+                    MouseAction::Release(button),
+                    Modifiers::NONE,
+                    pointer,
+                ));
+            }
+        }
+    }
+
     /// The left button's press at the edge of `window`'s tab bar's column,
     /// at `position`, which starts the edge's drag, or a release that ends
     /// one, as the bar's plugin learns of the column's width then: whether
