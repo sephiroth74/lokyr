@@ -506,6 +506,15 @@ impl Platform for Backend {
         NSScreen::mainScreen(self.mtm).map_or(1.0, |screen| screen.backingScaleFactor())
     }
 
+    fn screen_room(&self) -> Option<Size> {
+        let visible = NSScreen::mainScreen(self.mtm)?.visibleFrame().size;
+        let bar = crate::window::under_bar(NSSize::new(0.0, 0.0), self.mtm).height;
+        Some(Size {
+            width: visible.width,
+            height: (visible.height - bar).max(0.0),
+        })
+    }
+
     fn usage(&self) -> Option<Usage> {
         let pid = libc::pid_t::try_from(std::process::id()).ok()?;
         // SAFETY: the struct is plain data, which zeros make valid.

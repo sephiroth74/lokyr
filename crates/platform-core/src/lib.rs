@@ -543,6 +543,12 @@ pub trait Platform {
     /// 2 on the Mac.
     fn screen_scale(&self) -> f64;
 
+    /// The room of the screen that a new window opens on, in points of a
+    /// window's content below its titlebar, as [`WindowAttributes::size`]
+    /// counts it: the screen's visible part, past the menu bar and the
+    /// Dock, less a titlebar; none where the system does not tell.
+    fn screen_room(&self) -> Option<Size>;
+
     /// What the process has used of the machine so far, as the system
     /// counts it; none where the system does not tell.
     fn usage(&self) -> Option<Usage>;

@@ -885,7 +885,7 @@ const TITLED: NSWindowStyleMask = NSWindowStyleMask::Titled
 
 /// The size of a window's content that runs under its titlebar, of the
 /// size `below` it: the bar's height taller.
-fn under_bar(below: NSSize, mtm: MainThreadMarker) -> NSSize {
+pub(crate) fn under_bar(below: NSSize, mtm: MainThreadMarker) -> NSSize {
     let rect = NSRect::new(NSPoint::ZERO, below);
     let bar = NSWindow::frameRectForContentRect_styleMask(rect, TITLED, mtm)
         .size

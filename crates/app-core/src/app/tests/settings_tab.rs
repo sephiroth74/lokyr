@@ -2654,3 +2654,116 @@ fn the_settings_window_keeps_a_least_size_that_every_page_fits() {
     }
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// Opens the settings' window of an app whose terminal's font is `size`
+/// points, on a screen of `room` where one is told, and shows the Theme
+/// Editor; the app, its platform, and the window.
+fn editor_at(size: f64, room: Option<Size>) -> (Fake, App, WindowId, std::path::PathBuf) {
+    let directory = super::installed::shelf(&format!("settings-editor-{size}"));
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "# mine\n").unwrap();
+    let font = FontConfig {
+        size: lokyr_text_core::Size::try_from(size).unwrap(),
+        ..FontConfig::default()
+    };
+    let mut fake = Fake::default();
+    fake.screen_room = room;
+    let mut app = App::new(
+        Some(Drawing::new(font).unwrap()),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(idle());
+    fake.start(&mut app);
+    let first = fake.windows().next().unwrap();
+    app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
+    let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    let themes = app
+        .settings
+        .pages
+        .iter()
+        .position(|page| page.id == "themes")
+        .expect("the Themes page");
+    click_tab(&mut fake, &mut app, own, themes);
+    app.ui_events.push((
+        "lokyr/settings".to_owned(),
+        UiEvent {
+            view: ViewId::Page("themes".to_owned()),
+            key: "themes-side:editor".into(),
+            kind: lokyr_kernel::plugins::view::UiEventKind::Click,
+        },
+    ));
+    let shown = |app: &App| {
+        page_view(app, own).is_some_and(|view| {
+            view.surface
+                .tree
+                .by_key(&"editor-terminal".into())
+                .is_some()
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !shown(&app) && Instant::now() < deadline {
+        fake.send_app(&mut app, AppEvent::Wake);
+        frames(&mut fake, &mut app, own);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(shown(&app), "the Editor's terminal's specimen");
+    (fake, app, own, directory)
+}
+
+/// How far the Theme Editor's terminal's specimen and the scroll bar
+/// beside it go past their card's room, its padding of 4 points in, in
+/// points: none of a specimen that shows whole.
+fn specimen_spill(fake: &Fake, app: &App, window: WindowId) -> f32 {
+    let view = page_view(app, window).expect("the page's view");
+    let (tree, layout) = (&view.surface.tree, &view.surface.layout);
+    let scale = fake.window(window).unwrap().size.scale as f32;
+    let bar = tree
+        .by_key(&"editor-part:scrollbar".into())
+        .expect("the specimen's scroll bar");
+    let row = tree.parent(bar).expect("the specimen's card");
+    let card = layout.frame(tree, row).expect("its frame");
+    let room = card.x + card.width - 4.0 * scale;
+    tree.children(row)
+        .iter()
+        .filter_map(|&child| layout.frame(tree, child))
+        .map(|at| (at.x + at.width - room) / scale)
+        .fold(f32::MIN, f32::max)
+}
+
+#[test]
+fn the_settings_window_opens_wide_enough_for_the_editor_s_specimen_of_the_font() {
+    let window = super::super::settings_tab::WINDOW;
+    // The default font's specimen fits the window of its own size; a
+    // larger font's opens it wider, so that it shows whole, and no wider.
+    for size in [13.0, 18.0, 24.0] {
+        let (mut fake, mut app, own, directory) = editor_at(size, None);
+        let opened = fake.window(own).unwrap().size.points;
+        assert!(opened.width >= window.width, "{size}: {opened:?}");
+        assert_eq!(opened.height, window.height, "{size}");
+        let spill = specimen_spill(&fake, &app, own);
+        assert!(spill <= 0.5, "{size} at {}: {spill} past", opened.width);
+        if size == 13.0 {
+            assert_eq!(opened.width, window.width);
+        } else {
+            assert!(opened.width > window.width, "{size}: {opened:?}");
+            fake.send(
+                &mut app,
+                own,
+                WindowEvent::Resized(points(opened.width - 2.0, opened.height)),
+            );
+            frames(&mut fake, &mut app, own);
+            let spill = specimen_spill(&fake, &app, own);
+            assert!(spill >= 1.0, "{size} at {}: {spill}", opened.width - 2.0);
+        }
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+    // No wider than the screen that it opens on.
+    let room = Size {
+        width: 1100.0,
+        height: 900.0,
+    };
+    let (fake, _app, own, directory) = editor_at(24.0, Some(room));
+    assert_eq!(fake.window(own).unwrap().size.points.width, room.width);
+    let _ = std::fs::remove_dir_all(&directory);
+}

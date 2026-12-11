@@ -125,7 +125,7 @@ impl<B: Backend> App<B> {
     }
 
     /// The size of a cell, in pixels, of the font at a display's `scale`.
-    fn cell_pixels(&mut self, scale: f64) -> (u32, u32) {
+    pub(super) fn cell_pixels(&mut self, scale: f64) -> (u32, u32) {
         match &mut self.drawing {
             Some(drawing) => {
                 drawing.font.set_scale(scale as f32);
