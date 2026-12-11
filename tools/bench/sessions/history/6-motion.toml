@@ -1,0 +1,19 @@
+# The history, step 6 of 6, of Instruments' traces: the window dragged,
+# then resized, 10 seconds each, opaque, of the display's record alone.
+# Leave the mouse and the trackpad alone; each trace goes once read.
+terminals = ["lokyr-100", "lokyr-140", "lokyr-161", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-100", b = "lokyr-180" }
+pause = 2
+cycles = 4
+folder = "/tmp/lokyr/ttybench/sessions/history-6-motion-{date}"
+
+[[run]]
+tool = "motion"
+args = ["--kind", "drag", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "motion"
+args = ["--kind", "resize", "--seconds", "10"]
+rounds = 1
