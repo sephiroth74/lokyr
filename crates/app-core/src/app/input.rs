@@ -637,13 +637,19 @@ impl<B: Backend> App<B> {
         position: Point,
     ) -> Option<Pointer> {
         let pane = self.workspace.pane(id)?;
-        let size = platform.window_size(window)?;
+        let scale = platform.window_scale(window)?;
+        // A pane that no frame drew yet starts where the window's first
+        // pane does.
+        let origin = match self.drawn_origin(window, id) {
+            Some(origin) => origin,
+            None => self.origin(platform.window_size(window)?),
+        };
         let grid = pane.grid();
         let up = rows_up(pane.snapshot(), u32::from(grid.cell_height));
         Some(mouse::pointer(
             position,
-            size.scale,
-            self.pane_origin(window, id, size),
+            scale,
+            origin,
             grid,
             u32::try_from(up).unwrap_or(0),
         ))
@@ -657,7 +663,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Point,
     ) -> Option<PaneId> {
-        let scale = platform.window_size(window)?.scale;
+        let scale = platform.window_scale(window)?;
         let (x, y) = (position.x * scale, position.y * scale);
         let state = self.windows.get(&window)?;
         let within = |rect: &lokyr_render_core::Rect| {
@@ -697,7 +703,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Point,
     ) -> Option<PaneId> {
-        let scale = platform.window_size(window)?.scale;
+        let scale = platform.window_scale(window)?;
         let (x, y) = (position.x * scale, position.y * scale);
         let state = self.windows.get(&window)?;
         let within = |rect: &lokyr_render_core::Rect| {
@@ -942,7 +948,7 @@ impl<B: Backend> App<B> {
         (button, pressed): (lokyr_platform_core::MouseButton, bool),
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let Some(state) = self.windows.get_mut(&window) else {
@@ -1539,7 +1545,7 @@ impl<B: Backend> App<B> {
         if self.surface_scrolled(platform, window, delta, position) {
             return;
         }
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return;
         };
         let Some(target) = self.pane_under(platform, window, position) else {

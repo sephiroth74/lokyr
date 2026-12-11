@@ -593,6 +593,13 @@ impl Window {
         size_of(&self.ns_window)
     }
 
+    /// The scale of the window's backing store, as its size has it, of
+    /// none of the layout's rectangles nor the buttons' frames that its
+    /// size reads.
+    pub(crate) fn scale(&self) -> f64 {
+        self.ns_window.backingScaleFactor()
+    }
+
     pub(crate) fn is_focused(&self) -> bool {
         self.ns_window.isKeyWindow()
     }

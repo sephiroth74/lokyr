@@ -257,7 +257,7 @@ impl<B: Backend> App<B> {
     /// Opens `window`'s view of the settings tab, under its other panels,
     /// of no keyboard yet.
     fn open_settings_view(&mut self, platform: &mut dyn Platform, window: WindowId) {
-        let scale = platform.window_size(window).map_or(1.0, |size| size.scale) as f32;
+        let scale = platform.window_scale(window).unwrap_or(1.0) as f32;
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };

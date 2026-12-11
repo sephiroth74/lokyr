@@ -341,7 +341,7 @@ impl<B: Backend> App<B> {
         (button, pressed): (MouseButton, bool),
         (position, mods): (Point, Modifiers),
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let jump = platform.scrollers().jump_to_spot != (mods.left_alt || mods.right_alt);
@@ -447,7 +447,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale as f32) else {
+        let Some(scale) = platform.window_scale(window).map(|scale| scale as f32) else {
             return false;
         };
         // A held page follows the pointer along the track, and pages again
@@ -526,7 +526,7 @@ impl<B: Backend> App<B> {
     /// the view's place now, or where its glide takes it, and the view not
     /// at its end that way.
     fn pages_again(&self, platform: &dyn Platform, window: WindowId) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let Some(state) = self.windows.get(&window) else {
@@ -615,7 +615,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Option<Point>,
     ) {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return;
         };
         let Some(state) = self.windows.get_mut(&window) else {
@@ -653,7 +653,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Point,
     ) -> Option<PaneId> {
-        let scale = platform.window_size(window)?.scale;
+        let scale = platform.window_scale(window)?;
         self.windows
             .get(&window)?
             .bars

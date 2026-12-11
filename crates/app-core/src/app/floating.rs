@@ -397,7 +397,7 @@ impl<B: Backend> App<B> {
         (button, pressed): (MouseButton, bool),
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let Some(state) = self.windows.get_mut(&window) else {
@@ -520,7 +520,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Option<Point>,
     ) {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return;
         };
         let Some(state) = self.windows.get_mut(&window) else {

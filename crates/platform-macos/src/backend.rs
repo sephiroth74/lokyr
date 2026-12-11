@@ -702,6 +702,10 @@ impl Platform for Backend {
         self.windows.get(&window).map(Window::size)
     }
 
+    fn window_scale(&self, window: WindowId) -> Option<f64> {
+        self.windows.get(&window).map(Window::scale)
+    }
+
     fn refresh_interval(&self, window: WindowId) -> Option<Duration> {
         self.windows.get(&window).map(Window::refresh_interval)
     }
