@@ -95,22 +95,11 @@ impl Window {
             NSPoint::ZERO,
             NSSize::new(attributes.size.width, attributes.size.height),
         );
-        let titled = NSWindowStyleMask::Titled
-            | NSWindowStyleMask::Closable
-            | NSWindowStyleMask::Miniaturizable
-            | NSWindowStyleMask::Resizable;
         // The content runs under the titlebar, so that the terminal's
         // background is the bar's too: it is the bar's height taller, for
         // the size asked to be the one below the bar.
-        let bar = NSWindow::frameRectForContentRect_styleMask(below, titled, mtm)
-            .size
-            .height
-            - below.size.height;
-        let content = NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(below.size.width, below.size.height + bar.max(0.0)),
-        );
-        let style = titled | NSWindowStyleMask::FullSizeContentView;
+        let content = NSRect::new(NSPoint::ZERO, under_bar(below.size, mtm));
+        let style = TITLED | NSWindowStyleMask::FullSizeContentView;
         // SAFETY: a new window, of a valid style, which `setReleasedWhenClosed`
         // below keeps from being released twice.
         let ns_window = unsafe {
@@ -333,6 +322,14 @@ impl Window {
 
     /// Keeps the window above the other applications' windows, or puts it
     /// back among them; in full screen, from when it leaves it.
+    /// Keeps its content at least `size`, in points below its titlebar, as
+    /// the user resizes it.
+    pub(crate) fn set_min_size(&self, size: Size) {
+        let below = NSSize::new(size.width, size.height);
+        self.ns_window
+            .setContentMinSize(under_bar(below, self.ns_window.mtm()));
+    }
+
     pub(crate) fn set_floating(&self, floating: bool) {
         self.delegate.ivars().floating.set(floating);
         let full_screen = self
@@ -877,6 +874,24 @@ fn scroll_phase(phase: NSEventPhase) -> Option<ScrollPhase> {
     } else {
         None
     }
+}
+
+/// The style of a window's frame: a titlebar and its buttons, and edges
+/// that resize it.
+const TITLED: NSWindowStyleMask = NSWindowStyleMask::Titled
+    .union(NSWindowStyleMask::Closable)
+    .union(NSWindowStyleMask::Miniaturizable)
+    .union(NSWindowStyleMask::Resizable);
+
+/// The size of a window's content that runs under its titlebar, of the
+/// size `below` it: the bar's height taller.
+fn under_bar(below: NSSize, mtm: MainThreadMarker) -> NSSize {
+    let rect = NSRect::new(NSPoint::ZERO, below);
+    let bar = NSWindow::frameRectForContentRect_styleMask(rect, TITLED, mtm)
+        .size
+        .height
+        - below.height;
+    NSSize::new(below.width, below.height + bar.max(0.0))
 }
 
 /// The size of a window's content, in points and in the pixels of its

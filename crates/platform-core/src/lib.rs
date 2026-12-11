@@ -728,6 +728,11 @@ pub trait Platform {
     /// back among them: in full screen, from when it leaves it.
     fn set_window_floating(&mut self, window: WindowId, floating: bool);
 
+    /// Keeps `window`'s content at least `size`, in points below its
+    /// titlebar, as [`WindowAttributes::size`] counts it, as it is
+    /// resized by its edges or its corners.
+    fn set_window_min_size(&mut self, window: WindowId, size: Size);
+
     /// Moves `window` so that its content's top left corner is at `origin`
     /// on the screens, or as near as keeps its titlebar on a screen, as a
     /// window opened for a tab dropped there goes under the pointer.

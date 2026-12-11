@@ -2543,3 +2543,114 @@ fn the_settings_window_draws_of_lokyr_s_own_theme_and_a_view_s_part_of_the_theme
     assert_eq!(terminal.background, rgb(0x102030));
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// How far the nodes of the page's view in `window` spill past its right
+/// edge, and past its bottom out of a scroll area, in points, and the key
+/// of the node that spills most past its right edge.
+fn page_spill(fake: &Fake, app: &App, window: WindowId) -> (f32, f32, String) {
+    use lokyr_kernel::plugins::view::Kind;
+    let view = page_view(app, window).expect("the page's view");
+    let frame = view.frame.expect("its frame");
+    let (tree, layout) = (&view.surface.tree, &view.surface.layout);
+    let scale = fake.window(window).unwrap().size.scale as f32;
+    let (mut right, mut bottom, mut worst) = (0.0_f32, 0.0_f32, String::new());
+    let mut nodes: Vec<(lokyr_ui_core::tree::NodeId, bool)> =
+        tree.root().into_iter().map(|root| (root, false)).collect();
+    while let Some((id, scrolled)) = nodes.pop() {
+        if let Some(at) = layout.frame(tree, id) {
+            let past = (at.x + at.width - frame.width) / scale;
+            if past > right {
+                right = past;
+                worst = tree.key(id).map_or_else(String::new, |key| key.0.clone());
+            }
+            if !scrolled {
+                bottom = bottom.max((at.y + at.height - frame.height) / scale);
+            }
+        }
+        let inside = scrolled || matches!(tree.kind(id), Some(Kind::Scroll | Kind::List(_)));
+        nodes.extend(tree.children(id).iter().map(|&child| (child, inside)));
+    }
+    (right, bottom, worst)
+}
+
+#[test]
+fn the_settings_window_keeps_a_least_size_that_every_page_fits() {
+    let directory = super::installed::shelf("settings-least");
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "# mine\n").unwrap();
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(
+        Some(drawing),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(idle());
+    fake.start(&mut app);
+    let first = fake.windows().next().unwrap();
+    app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
+    let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    // The platform keeps the window no smaller, by its edges or corners;
+    // the terminals' windows of no least size.
+    let least = super::super::settings_tab::LEAST;
+    assert_eq!(fake.window(own).unwrap().min_size, Some(least));
+    assert_eq!(fake.window(first).unwrap().min_size, None);
+    // At that size each page shows whole: no node past its right edge,
+    // nor past its bottom but in a scroll area. The Themes page of either
+    // appearance, its cards loaded; not the Theme Editor, whose previews a
+    // window narrower than it opens cuts.
+    fake.send(
+        &mut app,
+        own,
+        WindowEvent::Resized(points(least.width, least.height)),
+    );
+    frames(&mut fake, &mut app, own);
+    let pages: Vec<String> = app
+        .settings
+        .pages
+        .iter()
+        .map(|page| page.id.clone())
+        .collect();
+    assert!(pages.len() >= 4, "{pages:?}");
+    let has = |app: &App, key: &str| {
+        page_view(app, own).is_some_and(|view| view.surface.tree.by_key(&key.into()).is_some())
+    };
+    for (at, id) in pages.iter().enumerate() {
+        click_tab(&mut fake, &mut app, own, at);
+        assert_eq!(&page_shown(&app, own), id);
+        let sides: &[&str] = if id == "themes" {
+            &["light", "dark"]
+        } else {
+            &[""]
+        };
+        for side in sides {
+            if !side.is_empty() {
+                app.ui_events.push((
+                    "lokyr/settings".to_owned(),
+                    UiEvent {
+                        view: ViewId::Page("themes".to_owned()),
+                        key: format!("themes-side:{side}").as_str().into(),
+                        kind: lokyr_kernel::plugins::view::UiEventKind::Click,
+                    },
+                ));
+                let card = format!(
+                    "theme:{side}:Lokyr {}",
+                    if *side == "light" { "Light" } else { "Dark" }
+                );
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !has(&app, &card) && Instant::now() < deadline {
+                    fake.send_app(&mut app, AppEvent::Wake);
+                    frames(&mut fake, &mut app, own);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(has(&app, &card), "{card}");
+            }
+            let (right, bottom, worst) = page_spill(&fake, &app, own);
+            assert!(
+                right <= 0.0 && bottom <= 0.0,
+                "{id} {side}: {right} past the right edge ({worst}), {bottom} past the bottom"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}

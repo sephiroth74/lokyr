@@ -37,6 +37,15 @@ const WINDOW: Size = Size {
     height: 700.0,
 };
 
+/// The least size of the settings' window, in points: every page shows
+/// whole in it, but the Theme Editor, whose tokens' column and previews
+/// of their own widths a window narrower than [`WINDOW`] cuts at its right
+/// edge.
+pub(super) const LEAST: Size = Size {
+    width: 800.0,
+    height: 520.0,
+};
+
 /// The room about the settings' tabs' box, in points.
 const PADDING: f32 = 6.0;
 
@@ -87,8 +96,8 @@ pub(super) fn settings_view() -> ViewId {
 
 impl<B: Backend> App<B> {
     /// Opens the settings in a window of their own, of the size of macOS's
-    /// System Settings, which neither a number nor the restore takes; or
-    /// brings the one open forward.
+    /// System Settings and no smaller than [`LEAST`], which neither a
+    /// number nor the restore takes; or brings the one open forward.
     pub(super) fn open_settings_tab(&mut self, platform: &mut dyn Platform) {
         self.refresh_pages();
         let title = self.texts.text("settings-tab-title");
@@ -114,6 +123,7 @@ impl<B: Backend> App<B> {
         };
         match platform.create_window(&attributes) {
             Ok(window) => {
+                platform.set_window_min_size(window, LEAST);
                 let shown = self.workspace.open_settings_window(&title);
                 self.attach(platform, window, shown, None);
                 platform.focus_window(window);

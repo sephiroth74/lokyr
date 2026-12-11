@@ -820,6 +820,12 @@ impl Platform for Backend {
         }
     }
 
+    fn set_window_min_size(&mut self, window: WindowId, size: Size) {
+        if let Some(open) = self.windows.get(&window) {
+            open.set_min_size(size);
+        }
+    }
+
     fn set_window_origin(&mut self, window: WindowId, origin: ScreenPoint) {
         if let Some(open) = self.windows.get(&window) {
             open.set_content_origin(origin);

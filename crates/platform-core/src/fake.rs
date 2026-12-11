@@ -128,6 +128,9 @@ pub struct FakeWindow {
     pub origin: ScreenPoint,
     /// Whether it floats above the other applications' windows.
     pub floating: bool,
+    /// The least size of its content, in points below its titlebar, as the
+    /// app gave it.
+    pub min_size: Option<Size>,
     /// Whether the app hid it, as the windows of a session that is not
     /// active hide.
     pub hidden: bool,
@@ -1259,6 +1262,7 @@ impl Platform for Fake {
                 accessibility: Vec::new(),
                 origin,
                 floating: false,
+                min_size: None,
                 hidden: false,
             },
         );
@@ -1305,6 +1309,7 @@ impl Platform for Fake {
                 accessibility: Vec::new(),
                 origin: ScreenPoint::default(),
                 floating: false,
+                min_size: None,
                 hidden: false,
             },
         );
@@ -1531,6 +1536,12 @@ impl Platform for Fake {
     fn set_window_floating(&mut self, window: WindowId, floating: bool) {
         if let Some(state) = self.windows.get_mut(&window) {
             state.floating = floating;
+        }
+    }
+
+    fn set_window_min_size(&mut self, window: WindowId, size: Size) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.min_size = Some(size);
         }
     }
 
