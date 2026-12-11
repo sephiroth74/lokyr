@@ -4631,6 +4631,64 @@ fn a_floating_pane_or_a_popup_with_the_keyboard_leaves_the_tab_its_split_panes_l
 }
 
 #[test]
+fn a_tab_dropped_on_a_pane_keeps_its_keyboard_on_a_pane_that_shows() {
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    // A tab whose floating panes hide, and a tab dropped on its pane.
+    let hidden = |workspace: &mut Workspace, index: usize| {
+        let tab = workspace.open_tab(window, pane("sleep 30"), index).unwrap();
+        let split = workspace.tab(tab).unwrap().active_pane();
+        let floating = workspace
+            .float_pane(tab, pane("sleep 30"), FloatingFrame::centered(0.5, 0.5))
+            .unwrap();
+        assert!(workspace.set_floating_shown(tab, false));
+        (tab, split, floating)
+    };
+    // Its keyboard on a floating pane: the floating panes show, the
+    // target's and its own, so that the keys go to a pane drawn.
+    let (target, into, below) = hidden(&mut workspace, 1);
+    let moving = workspace.open_tab(window, pane("sleep 30"), 2).unwrap();
+    let keyboard = workspace
+        .float_pane(moving, pane("sleep 30"), FloatingFrame::centered(0.4, 0.4))
+        .unwrap();
+    assert_eq!(workspace.tab(moving).unwrap().active_pane(), keyboard);
+    assert!(workspace.tab_into_pane(moving, into, Edge::Right));
+    let shown = workspace.tab(target).unwrap();
+    assert_eq!(shown.active_pane(), keyboard);
+    assert!(shown.floating_shown());
+    assert!(shown.shown_panes().contains(&keyboard));
+    assert!(shown.shown_panes().contains(&below));
+    // Its keyboard on a popup, which shows of its own: the target's other
+    // floating panes stay hidden.
+    let (target, into, below) = hidden(&mut workspace, 3);
+    let moving = workspace.open_tab(window, pane("sleep 30"), 4).unwrap();
+    let popup = workspace
+        .open_popup(moving, pane("sleep 30"), FloatingFrame::centered(0.8, 0.7))
+        .unwrap();
+    assert_eq!(workspace.tab(moving).unwrap().active_pane(), popup);
+    assert!(workspace.tab_into_pane(moving, into, Edge::Right));
+    let shown = workspace.tab(target).unwrap();
+    assert_eq!(shown.active_pane(), popup);
+    assert!(!shown.floating_shown());
+    assert!(shown.shown_panes().contains(&popup));
+    assert!(!shown.shown_panes().contains(&below));
+    // Its keyboard on its split pane: they stay hidden too.
+    let (target, into, below) = hidden(&mut workspace, 5);
+    let moving = workspace.open_tab(window, pane("sleep 30"), 6).unwrap();
+    let split = workspace.tab(moving).unwrap().active_pane();
+    let floating = workspace
+        .float_pane(moving, pane("sleep 30"), FloatingFrame::centered(0.4, 0.4))
+        .unwrap();
+    assert!(workspace.focus_pane(split));
+    assert!(workspace.tab_into_pane(moving, into, Edge::Right));
+    let shown = workspace.tab(target).unwrap();
+    assert_eq!(shown.active_pane(), split);
+    assert!(!shown.floating_shown());
+    assert!(!shown.shown_panes().contains(&below));
+    assert!(!shown.shown_panes().contains(&floating));
+}
+
+#[test]
 fn floating_panes_float_take_the_keyboard_hide_together_and_close() {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane("sleep 30"));
