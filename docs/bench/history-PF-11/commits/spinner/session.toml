@@ -1,0 +1,15 @@
+# Today's code, h0, against h1 of 1.6.2's foreground look, each with the
+# tabs plugin, whose single tab's title shows a spinner while a program
+# other than a shell prints, and without it; 1 GiB of plain text.
+terminals = ["b-h0", "b-h1", "b-h0-nt", "b-h1-nt"]
+terminals-file = "terminals.toml"
+ab = { a = "b-h0", b = "b-h1" }
+pause = 2
+cycles = 8
+season = 1
+folder = "/tmp/lokyr/pf09/runs/spinner-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "1024"]
+rounds = 1
