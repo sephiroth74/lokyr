@@ -323,6 +323,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 11 December 2026 | [The app from 1.0.0 to 1.8.0, one session](history-PF-08.md) |
 | 10 December 2026 | [The VT core's scroll, measured again](scroll-PF-06.md) |
 | 9 December 2026 | [1.8.0's startup of its notarized DMG](startup-F5b-187.md) |
 | 9 December 2026 | [1.8.0 against 1.7.1](ab-F5b-187.md) |
