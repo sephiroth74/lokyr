@@ -11,6 +11,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Added
 
 - Lokyr's terminal core is a library of its own, [`lokyr-vt-core` on crates.io](https://crates.io/crates/lokyr-vt-core), for any Rust program that emulates a terminal: the escape sequences' parser, the terminal's state and its grid, of a version apart from Lokyr's.
+- A search field at the top of the settings window's Themes page: type part of a theme's name, such as `solar`, and the page shows the themes whose names hold every word, whatever their case.
 
 ### Changed
 

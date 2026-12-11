@@ -214,6 +214,10 @@ const SEARCH: &str = "search";
 /// The key of the Keys part's field that filters its bindings.
 const KEYS_FILTER: &str = "keys-filter";
 
+/// The key of the Themes page's field that filters its cards by their
+/// themes' names.
+const THEMES_FILTER: &str = "themes-filter";
+
 /// The platforms that Lokyr runs on, of which a key that applies on every
 /// one names none.
 const PLATFORMS: &[&str] = &["macos"];
@@ -275,10 +279,12 @@ pub struct SettingsPage {
     /// Whether a font's family or style shows in the panes as a menu's
     /// item is highlighted, until the menu closes.
     previewing: bool,
-    /// Whether its page of the themes shows, and the appearance whose
-    /// themes it shows, the one in force's until its sidebar chooses one.
+    /// Whether its page of the themes shows, the appearance whose themes
+    /// it shows, the one in force's until its sidebar chooses one, and the
+    /// words of its filter, which the page as it shows anew empties.
     themes_shown: bool,
     themes_variant: Option<ThemeVariant>,
+    themes_filter: String,
     /// The Theme Editor, of the themes page's sidebar, and whether it
     /// shows there in place of an appearance's themes.
     editor: editor::Editor,
@@ -587,6 +593,7 @@ impl Plugin for SettingsPage {
                 Event::PageShown(page) if page == THEMES => {
                     self.themes_shown = true;
                     self.themes_variant = None;
+                    self.themes_filter.clear();
                     self.in_editor = false;
                     cx.request_render(themes_page())?;
                 }
@@ -748,6 +755,13 @@ impl Plugin for SettingsPage {
         // or its context menu; an appearance of the sidebar, whose themes
         // show.
         if event.view == themes_page() {
+            if let (UiEventKind::InputChanged { text, .. }, THEMES_FILTER) = (&event.kind, key) {
+                if *text == self.themes_filter {
+                    return Ok(());
+                }
+                text.clone_into(&mut self.themes_filter);
+                return cx.request_render(themes_page());
+            }
             if let (UiEventKind::Click, Some(row)) = (&event.kind, key.strip_prefix(SIDE)) {
                 let variant = match row {
                     "light" => Some(ThemeVariant::Light),
@@ -1046,7 +1060,8 @@ impl Plugin for SettingsPage {
         }
         if *view == themes_page() {
             let editor = self.in_editor.then_some(&self.editor);
-            return Some(themes_tree(cx, self.themes_variant, editor));
+            let filter = words(&self.themes_filter);
+            return Some(themes_tree(cx, self.themes_variant, editor, &filter));
         }
         if *view == keys_page() {
             let settings = page_settings(cx).ok()?;
@@ -4018,6 +4033,7 @@ fn themes_tree(
     cx: &mut Cx<'_>,
     chosen: Option<ThemeVariant>,
     editor: Option<&editor::Editor>,
+    filter: &[String],
 ) -> Node {
     let themes = cx.themes().ok();
     let settings = cx.settings().ok();
@@ -4108,6 +4124,13 @@ fn themes_tree(
             .key("description")
             .style(secondary())
             .layout(wrapped()),
+        // The filter of the cards by their themes' names, as the Keys
+        // page's of its bindings.
+        search_field(cx, THEMES_FILTER, "themes-filter").layout(Layout {
+            width: Length::Points(280.0),
+            min_width: Length::Points(0.0),
+            ..Layout::default()
+        }),
     ];
     if themes.as_ref().is_none_or(|themes| themes.loading) {
         // A progress while the app reads the themes' list.
@@ -4147,9 +4170,18 @@ fn themes_tree(
         let names: Vec<&str> = themes
             .iter()
             .flat_map(|themes| &themes.themes)
-            .filter(|theme| theme.variant == variant)
+            .filter(|theme| {
+                theme.variant == variant && (filter.is_empty() || holds(filter, &[&theme.name]))
+            })
             .map(|theme| theme.name.as_str())
             .collect();
+        if names.is_empty() && !filter.is_empty() {
+            children.push(empty(
+                "symbol-color",
+                (message(cx, "themes-filter-none", &[]), "themes-no-match"),
+                message(cx, "themes-filter-none-line", &[]),
+            ));
+        }
         for (row, chunk) in names.chunks(CARDS_ACROSS).enumerate() {
             let mut cards: Vec<Node> = chunk
                 .iter()
