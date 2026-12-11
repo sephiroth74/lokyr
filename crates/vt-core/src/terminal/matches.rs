@@ -14,8 +14,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use super::Terminal;
 use super::folds::{self, ViewMap};
 use super::selection::{CellPin, row_at};
-use crate::page::PinId;
 use crate::page::{Content, Width};
+use crate::page::{ListRow, PinId};
 
 /// A span of a search's matches, as the view shows it: the cells of a row
 /// of the view from a column to another, both included.
@@ -613,16 +613,14 @@ impl Terminal {
         if (from.page, from.row) == (to.page, to.row) && from.col <= to.col {
             let row = self.screen().rows.row_of(from.page, from.row)?;
             let mut hasher = DefaultHasher::new();
-            for x in from.col..=to.col.min(row.cols() - 1) {
-                hash_cell(&mut hasher, row.cell(x).content(), row.grapheme(x));
-            }
+            hash_cells(&mut hasher, &row, from.col, to.col);
             return Some(hasher.finish());
         }
         self.text_print(self.pins_cells(start, end)?)
     }
 
     /// The print of the text of the cells from `start` to `end`, in reading
-    /// order, a cell without a character a space; `None` of a row that the
+    /// order, as [`hash_cells`] reads each row's; `None` of a row that the
     /// active screen does not hold.
     fn text_print(&self, (start, end): MatchCells) -> Option<u64> {
         let mut hasher = DefaultHasher::new();
@@ -635,9 +633,7 @@ impl Terminal {
             } else {
                 row.cols() - 1
             };
-            for x in first..=last.min(row.cols() - 1) {
-                hash_cell(&mut hasher, row.cell(x).content(), row.grapheme(x));
-            }
+            hash_cells(&mut hasher, &row, first, last);
         }
         Some(hasher.finish())
     }
@@ -783,6 +779,24 @@ fn join_last_parts(parts: &mut BTreeMap<i64, Vec<Span>>) {
 
 /// Adds to `hasher` a cell of `content` and `grapheme`, the codepoints of
 /// its cluster after the first, a cell without a character a space.
+/// Hashes the text of `row`'s cells from `first` to `last`, as a search
+/// reads a line: a cell without a character a space, a wide character's
+/// second cell left out, and the row's last cell too where it is the empty
+/// one that a wide character that did not fit left, so that a text keeps
+/// its print as a reflow moves a wide character across a wrap.
+fn hash_cells(hasher: &mut DefaultHasher, row: &ListRow<'_>, first: u16, last: u16) {
+    let end = row.cols() - 1;
+    for x in first..=last.min(end) {
+        let cell = row.cell(x);
+        match cell.width() {
+            Width::SpacerTail => continue,
+            Width::SpacerHead if x == end => continue,
+            _ => {}
+        }
+        hash_cell(hasher, cell.content(), row.grapheme(x));
+    }
+}
+
 fn hash_cell(hasher: &mut DefaultHasher, content: Content, grapheme: &[char]) {
     match content {
         Content::Char('\0') | Content::BgPalette(_) | Content::BgRgb(_) => ' '.hash(hasher),
@@ -957,6 +971,35 @@ mod tests {
         assert_eq!(terminal.drop_matches_from(1, first), 0);
         assert!(terminal.matches_of(1, 0, 10).is_empty());
         assert_eq!(terminal.drop_matches_from(9, first), 0);
+    }
+
+    #[test]
+    fn a_current_match_of_wide_characters_across_a_wrap_keeps_its_text_through_a_reflow() {
+        // Nine columns and a wide character that does not fit the tenth: it
+        // wraps, the row's last cell left empty, a spacer.
+        let mut terminal = Terminal::new(10, 4, Options::default());
+        feed(&mut terminal, "abcdefghi漢字");
+        let first = terminal.row_number(0);
+        let found = ((8, first), (1, first + 1));
+        add(&mut terminal, 1, first, &[found]);
+        assert!(terminal.show_matches(1, true, Some(found)));
+        assert_eq!(terminal.current_match(1), (Some((0, found)), 1));
+        // Wider, the wide character on the first row, the spacer gone; then
+        // as it was, and narrower, of no spacer either: the match keeps its
+        // text, and is the current one still.
+        for (columns, cells) in [
+            (11, ((8, first), (10, first))),
+            (10, found),
+            (9, ((8, first), (1, first + 1))),
+            (10, found),
+        ] {
+            terminal.resize(columns, 4);
+            assert_eq!(
+                terminal.current_match(1),
+                (Some((0, cells)), 1),
+                "{columns} columns"
+            );
+        }
     }
 
     #[test]
