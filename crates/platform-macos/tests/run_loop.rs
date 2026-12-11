@@ -65,9 +65,12 @@ mod probe {
     struct Seen {
         started: bool,
         size: Option<WindowSize>,
+        /// The window's scale, as the platform reads it apart from its
+        /// size.
+        scale: Option<f64>,
         /// The window's title, as AppKit has it.
         title: Option<String>,
-        /// Whether a window that was never opened has no size.
+        /// Whether a window that was never opened has no size nor scale.
         unknown_window_has_no_size: bool,
         /// The scale of the content view's layer, if it is a `CAMetalLayer`.
         metal_layer_scale: Option<f64>,
@@ -132,8 +135,10 @@ mod probe {
             let mut seen = self.seen.borrow_mut();
             seen.started = true;
             seen.size = platform.window_size(window);
+            seen.scale = platform.window_scale(window);
+            let unknown = WindowId::new(u64::MAX);
             seen.unknown_window_has_no_size =
-                platform.window_size(WindowId::new(u64::MAX)).is_none();
+                platform.window_size(unknown).is_none() && platform.window_scale(unknown).is_none();
             let handle = platform
                 .window_handle(window)
                 .expect("the window has a handle");
@@ -252,6 +257,7 @@ mod probe {
         assert_eq!(size.points, points);
         assert_eq!(f64::from(size.pixels.width), points.width * size.scale);
         assert_eq!(f64::from(size.pixels.height), points.height * size.scale);
+        assert_eq!(seen.scale, Some(size.scale), "{seen:?}");
         assert_eq!(seen.title.as_deref(), Some(TITLE), "{seen:?}");
         assert!(seen.unknown_window_has_no_size, "{seen:?}");
         assert_eq!(seen.metal_layer_scale, Some(size.scale), "{seen:?}");

@@ -618,6 +618,13 @@ pub trait Platform {
     /// The size of a window's content.
     fn window_size(&self, window: WindowId) -> Option<WindowSize>;
 
+    /// The pixels a point of a window's backing store, its size's `scale`,
+    /// which the pointer's and the wheel's events ask at each of them: a
+    /// platform that reads it for less than the whole size reads it alone.
+    fn window_scale(&self, window: WindowId) -> Option<f64> {
+        self.window_size(window).map(|size| size.scale)
+    }
+
     /// The shortest time between two refreshes of the display that a
     /// window is on: a sixtieth of a second at 60 Hz.
     fn refresh_interval(&self, window: WindowId) -> Option<Duration>;

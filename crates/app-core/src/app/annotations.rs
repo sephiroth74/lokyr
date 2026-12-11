@@ -218,7 +218,7 @@ impl<B: Backend> App<B> {
         position: Option<Point>,
     ) {
         let over = position.and_then(|position| self.note_under(platform, window, position));
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return;
         };
         let Some(state) = self.windows.get_mut(&window) else {

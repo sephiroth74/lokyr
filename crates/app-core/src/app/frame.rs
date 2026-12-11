@@ -364,16 +364,22 @@ impl<B: Backend> App<B> {
         pane: PaneId,
         size: WindowSize,
     ) -> (u32, u32) {
-        self.windows
-            .get(&window)
-            .and_then(|state| state.views.iter().find(|view| view.pane == pane))
-            .map_or_else(
-                || self.origin(size),
-                |view| {
-                    let at = |pixels: i32| u32::try_from(pixels).unwrap_or(0);
-                    (at(view.rect.x), at(view.rect.y))
-                },
-            )
+        self.drawn_origin(window, pane)
+            .unwrap_or_else(|| self.origin(size))
+    }
+
+    /// Where `pane` of `window` has its grid's first cell, in pixels from
+    /// the content's top left corner, as the last frame laid it out; none
+    /// before a frame drew it.
+    pub(super) fn drawn_origin(&self, window: WindowId, pane: PaneId) -> Option<(u32, u32)> {
+        let view = self
+            .windows
+            .get(&window)?
+            .views
+            .iter()
+            .find(|view| view.pane == pane)?;
+        let at = |pixels: i32| u32::try_from(pixels).unwrap_or(0);
+        Some((at(view.rect.x), at(view.rect.y)))
     }
 
     /// `room`, in pixels, within the padding between the grid and the
