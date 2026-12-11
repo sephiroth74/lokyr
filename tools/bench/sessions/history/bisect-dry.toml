@@ -1,0 +1,21 @@
+# A dry run of the bisection, some 6 minutes: each of the ten releases'
+# copies launched in both of its tools of the least work, to check the new
+# copies, the config and ttybench end to end before `bisect-output` and
+# `bisect-scroll`; its figures measure nothing worth telling.
+terminals = ["lokyr-100", "lokyr-110", "lokyr-120", "lokyr-130", "lokyr-140", "lokyr-161", "lokyr-162", "lokyr-170", "lokyr-171", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-161", b = "lokyr-180" }
+pause = 2
+cycles = 1
+season = 2
+folder = "/tmp/lokyr/ttybench/sessions/history-bisect-dry-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "64"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "4"]
+rounds = 1
