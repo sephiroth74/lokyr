@@ -29,12 +29,29 @@ use crate::drawing::Backend;
 /// The id of the settings tab's view among the app's own views.
 pub(super) const SETTINGS: &str = "settings-tab";
 
-/// The size of the settings' window of their own, in points: wider than
-/// macOS's System Settings opens, as the Themes page's Editor shows its
-/// tokens' column beside a terminal's specimen of 52 columns.
-const WINDOW: Size = Size {
+/// The size of the settings' window of their own, in points, of the
+/// terminal's font of the default size: wider than macOS's System Settings
+/// opens, as the Themes page's Editor shows its tokens' column beside a
+/// terminal's specimen of 52 columns. A larger font's specimen opens it
+/// wider, as [`App::settings_window_size`] says.
+pub(super) const WINDOW: Size = Size {
     width: 1040.0,
     height: 700.0,
+};
+
+/// The width of the Theme Editor's parts beside its terminal's specimen,
+/// in points: the sidebar, the tokens' column, the previews' paddings, and
+/// the scroll bar's room beside the specimen, which a window gives the
+/// specimen the rest of.
+pub(super) const BESIDE_SPECIMEN: f64 = 567.0;
+
+/// The least size of the settings' window, in points: every page shows
+/// whole in it, but the Theme Editor, whose tokens' column and previews
+/// of their own widths a window narrower than it opens cuts at its right
+/// edge.
+pub(super) const LEAST: Size = Size {
+    width: 800.0,
+    height: 520.0,
 };
 
 /// The room about the settings' tabs' box, in points.
@@ -86,9 +103,10 @@ pub(super) fn settings_view() -> ViewId {
 }
 
 impl<B: Backend> App<B> {
-    /// Opens the settings in a window of their own, of the size of macOS's
-    /// System Settings, which neither a number nor the restore takes; or
-    /// brings the one open forward.
+    /// Opens the settings in a window of their own, of the size that
+    /// [`App::settings_window_size`] says and no smaller than [`LEAST`],
+    /// which neither a number nor the restore takes; or brings the one open
+    /// forward.
     pub(super) fn open_settings_tab(&mut self, platform: &mut dyn Platform) {
         self.refresh_pages();
         let title = self.texts.text("settings-tab-title");
@@ -106,7 +124,7 @@ impl<B: Backend> App<B> {
         }
         let attributes = WindowAttributes {
             title: title.clone(),
-            size: WINDOW,
+            size: self.settings_window_size(platform),
             remember: false,
             restore: false,
             restore_size: false,
@@ -114,12 +132,38 @@ impl<B: Backend> App<B> {
         };
         match platform.create_window(&attributes) {
             Ok(window) => {
+                platform.set_window_min_size(window, LEAST);
                 let shown = self.workspace.open_settings_window(&title);
                 self.attach(platform, window, shown, None);
                 platform.focus_window(window);
             }
             Err(error) => eprintln!("lokyr: {error}"),
         }
+    }
+
+    /// The size that the settings' window opens at, in points: [`WINDOW`],
+    /// or wider where the Theme Editor's terminal's specimen, of 52 columns
+    /// of the terminal's cells, takes more than that leaves it, as a larger
+    /// font's does; no wider than the screen that it opens on, as
+    /// `platform` tells it.
+    pub(super) fn settings_window_size(&mut self, platform: &dyn Platform) -> Size {
+        let scale = platform.screen_scale();
+        let (width, height) = self.cell_pixels(scale);
+        let cell = (
+            (f64::from(width) / scale) as f32,
+            (f64::from(height) / scale) as f32,
+        );
+        let (specimen, _) = lokyr_ui_core::specimen::natural(cell);
+        let mut size = Size {
+            width: WINDOW
+                .width
+                .max((BESIDE_SPECIMEN + f64::from(specimen)).ceil()),
+            ..WINDOW
+        };
+        if let Some(room) = platform.screen_room() {
+            size.width = size.width.min(room.width).max(LEAST.width);
+        }
+        size
     }
 
     /// Shows the settings tab at the page `page` of the plugin `plugin`, in

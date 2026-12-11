@@ -543,6 +543,12 @@ pub trait Platform {
     /// 2 on the Mac.
     fn screen_scale(&self) -> f64;
 
+    /// The room of the screen that a new window opens on, in points of a
+    /// window's content below its titlebar, as [`WindowAttributes::size`]
+    /// counts it: the screen's visible part, past the menu bar and the
+    /// Dock, less a titlebar; none where the system does not tell.
+    fn screen_room(&self) -> Option<Size>;
+
     /// What the process has used of the machine so far, as the system
     /// counts it; none where the system does not tell.
     fn usage(&self) -> Option<Usage>;
@@ -727,6 +733,11 @@ pub trait Platform {
     /// Keeps `window` above the other applications' windows, or puts it
     /// back among them: in full screen, from when it leaves it.
     fn set_window_floating(&mut self, window: WindowId, floating: bool);
+
+    /// Keeps `window`'s content at least `size`, in points below its
+    /// titlebar, as [`WindowAttributes::size`] counts it, as it is
+    /// resized by its edges or its corners.
+    fn set_window_min_size(&mut self, window: WindowId, size: Size);
 
     /// Moves `window` so that its content's top left corner is at `origin`
     /// on the screens, or as near as keeps its titlebar on a screen, as a
