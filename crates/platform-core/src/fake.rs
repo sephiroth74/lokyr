@@ -191,6 +191,9 @@ pub struct FakeDefinition {
 #[derive(Debug)]
 pub struct Fake {
     scale: f64,
+    /// The room of the screen that a new window opens on, which
+    /// [`Platform::screen_room`] tells; none by default.
+    pub screen_room: Option<Size>,
     /// The system's appearance, and the app's own.
     appearance: Appearance,
     own_appearance: Option<Appearance>,
@@ -360,6 +363,7 @@ impl Fake {
     pub fn new(scale: f64) -> Self {
         Self {
             scale,
+            screen_room: None,
             appearance: Appearance::Light,
             own_appearance: None,
             keyboard_navigation: false,
@@ -1178,6 +1182,10 @@ impl Platform for Fake {
 
     fn screen_scale(&self) -> f64 {
         self.scale
+    }
+
+    fn screen_room(&self) -> Option<Size> {
+        self.screen_room
     }
 
     fn process_started(&self) -> Option<SystemTime> {
