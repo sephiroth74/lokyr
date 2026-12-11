@@ -88,6 +88,7 @@ objc2-quartz-core = { workspace = true, features = [
     "CAAnimation",
     "CABase",
     "CADisplayLink",
+    "CAFrameRateRange",
     "CALayer",
     "CAMediaTiming",
     "CAMediaTimingFunction",
