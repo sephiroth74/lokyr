@@ -1,0 +1,20 @@
+# Today's code, h0; of 1.6.2's foreground look, h1; of the built-in themes
+# made only when a preview needs them, h2; of both, h3: a wheel's scroll by
+# lines of plain and of wide text, a frame's time on the CPU.
+terminals = ["b-h0", "b-h1", "b-h2", "b-h3"]
+terminals-file = "terminals.toml"
+ab = { a = "b-h0", b = "b-h3" }
+pause = 2
+cycles = 6
+season = 1
+folder = "/tmp/lokyr/pf09/runs/fixes-scroll-{date}"
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "plain", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "10"]
+rounds = 1
