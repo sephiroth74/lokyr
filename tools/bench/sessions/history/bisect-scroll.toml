@@ -1,0 +1,20 @@
+# The bisection of a wheel's scroll's frame CPU, each minor from 1.0.0 to
+# 1.4.0 and each release from 1.6.1 to 1.8.0, as `5-scroll` found a step in
+# each span: by lines, a frame each step, of plain lines and of wide
+# characters. Leave the mouse and the trackpad alone.
+terminals = ["lokyr-100", "lokyr-110", "lokyr-120", "lokyr-130", "lokyr-140", "lokyr-161", "lokyr-162", "lokyr-170", "lokyr-171", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-100", b = "lokyr-180" }
+pause = 2
+cycles = 6
+folder = "/tmp/lokyr/ttybench/sessions/history-bisect-scroll-{date}"
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "plain", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "10"]
+rounds = 1
