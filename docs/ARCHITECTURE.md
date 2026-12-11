@@ -182,8 +182,8 @@ sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model
 | `plugins/*` depend only on `plugin-sdk`, plus a whitelist of utility crates | Proves the public API is sufficient | `xtask check-deps` |
 | First-party plugins use `#![forbid(unsafe_code)]`; clippy `disallowed-methods` forbids threads, blocking I/O and clocks | They follow the same rules as Luau plugins | clippy in CI |
 | Luau (`mlua`) only in `plugin-host-luau`, and Luau's analyzer only in `sleip-analyzer`, a crate of Sleip's that the app never links, which links the libraries of Luau that `mlua` builds, so that a binary holds one Luau | The C++ runtime stays behind one crate and one feature, and the app holds no analyzer | `cargo-deny` (`wrappers`) |
-| HTTP/TLS (`hyper`, `reqwest`, `rustls`, …) only in `sleip/*` | No networking code of the app's own; Sparkle's updater, a framework, is its one network client | `cargo-deny` (`bans` + `wrappers`) |
-| No async runtime (`tokio`, `async-std`, …) in the app | Fewer threads, less memory, fewer dependencies | `cargo-deny` |
+| HTTP/TLS (`ureq`, `rustls`) only in `sleip/*`, and no other HTTP stack (`hyper`, `reqwest`, …) | No networking code of the app's own; Sparkle's updater, a framework, is its one network client | `cargo-deny` (`bans` + `wrappers`) |
+| No async runtime (`tokio`, `async-std`, …), Sleip's blocking client included | Fewer threads, less memory, fewer dependencies | `cargo-deny` |
 | Only `app` picks the backends, via `cfg(target_os)` | Core crates stay portable | `xtask check-deps` (`backends-only-in-app`) |
 | Platform-independent crates (`vt-core`, `pty`, `session`, `search`, `kernel`, `*-core`) build and pass their tests on Linux, and expose no macOS types | Keeps Linux possible after 1.0 | Linux CI job, and `xtask check-deps` on Linux's dependencies |
 
@@ -205,7 +205,7 @@ Versions and maturity must be rechecked when coding starts.
 | UI | `taffy`, `accesskit` | |
 | Formats and config | `plist`, `toml_edit` (errors with line and column), `serde`, `ciborium` (CBOR), `notify` | |
 | Plugins | `mlua` with the `luau` and `luau-jit` features, from vendored sources | Luau ships every week or two; pin it and upgrade deliberately |
-| Sleip | `pubgrub`, `reqwest` + `rustls`, `ed25519-dalek`, `zstd`, `tar` | ed25519 signatures before Sigstore |
+| Sleip | `pubgrub`, `ureq` + `rustls`, `ed25519-dalek`, `ruzstd`, `tar` | ed25519 signatures before Sigstore |
 | Tests and benchmarks | `insta`, `proptest`, `cargo-fuzz`, `criterion`, `gungraun` (formerly iai-callgrind) | |
 
 ## Conventions

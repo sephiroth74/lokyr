@@ -316,7 +316,7 @@ The plugin API has its own version, `plugin-sdk`'s, experimental until its 1.0 (
 |---|---|
 | `Cargo.toml` | Workspace, `[workspace.dependencies]`, `[workspace.lints]`, profiles (`panic = "unwind"`, LTO in release) |
 | `rust-toolchain.toml` | Pinned stable toolchain and targets (`aarch64-apple-darwin`, `x86_64-unknown-linux-gnu` for CI) |
-| `deny.toml` | Licenses, advisories, bans (HTTP/TLS and async runtimes only where allowed, via `wrappers`) |
+| `deny.toml` | Licenses, advisories, bans (HTTP/TLS only where allowed, via `wrappers`; no async runtime) |
 | `justfile` | `build`, `test`, `lint`, `bench`, `fuzz`, `bundle` |
 | `.github/workflows/ci.yml` | macOS arm64 (everything) and Linux x86_64 (platform-independent crates) |
 | `tools/xtask/src/main.rs` | `check-deps`, later `gen-dist`, `ucd`, `terminfo`, `bundle` |
