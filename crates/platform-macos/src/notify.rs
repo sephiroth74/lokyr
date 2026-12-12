@@ -4,8 +4,16 @@
 //! shows them while the application is active too, and tells the window of
 //! the one that the user clicks. A badge asks for the same permission, as
 //! the system shows the Dock's badge of an app that has it alone.
+//!
+//! The center keeps the notifications across launches, and each launch
+//! numbers its windows and its notifications from the start: each
+//! notification's identifier holds its launch's mark, so that one of an
+//! earlier launch neither takes the place of one of this launch's nor,
+//! clicked, tells a window of this launch. The system brings the
+//! application forward of such a click, and that alone.
 
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use block2::RcBlock;
 use lokyr_platform_core::{Waker, WindowId};
@@ -19,9 +27,25 @@ use objc2_user_notifications::{
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
-/// What starts the identifier of each notification, before its window's
-/// number and its own.
+/// What starts the identifier of each notification, before its launch's
+/// mark, its window's number and its own.
 const PREFIX: &str = "lokyr-";
+
+/// This launch's mark: the time at which its notifier was made, in
+/// nanoseconds since the Unix epoch, which no other launch shares.
+fn launch_mark() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_nanos()).ok())
+        .unwrap_or_default()
+}
+
+/// The identifier of the notification of the app's number `id` for
+/// `window`, of the launch of the mark `launch`.
+fn identifier(launch: u64, window: WindowId, id: u64) -> String {
+    format!("{PREFIX}{launch}-{}-{id}", window.get())
+}
 
 /// The permission that the notifications and the badges ask for: alerts,
 /// and the Dock's badges.
@@ -42,15 +66,23 @@ pub(crate) fn take_clicked() -> Vec<(WindowId, u64)> {
 }
 
 /// The window that the notification of `identifier` is for, and the app's
-/// number of it.
-fn window_of(identifier: &str) -> Option<(WindowId, u64)> {
-    let (window, id) = identifier.strip_prefix(PREFIX)?.split_once('-')?;
+/// number of it, if the launch of the mark `launch` showed it: none of
+/// another launch's, nor of the identifiers of the versions before the
+/// launch's mark.
+fn window_of(identifier: &str, launch: u64) -> Option<(WindowId, u64)> {
+    let mut parts = identifier.strip_prefix(PREFIX)?.split('-');
+    let (shown, window, id) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || shown.parse::<u64>().ok()? != launch {
+        return None;
+    }
     Some((WindowId::new(window.parse().ok()?), id.parse().ok()?))
 }
 
 /// The notifications of the application.
 pub(crate) struct Notifier {
     center: Retained<UNUserNotificationCenter>,
+    /// This launch's mark, in the identifiers of its notifications.
+    launch: u64,
     /// The center's delegate, which the center does not keep.
     _delegate: Retained<NotificationDelegate>,
 }
@@ -62,10 +94,12 @@ impl Notifier {
     pub(crate) fn new(waker: Waker) -> Option<Self> {
         NSBundle::mainBundle().bundleIdentifier()?;
         let center = UNUserNotificationCenter::currentNotificationCenter();
-        let delegate = NotificationDelegate::new(waker);
+        let launch = launch_mark();
+        let delegate = NotificationDelegate::new(Delegated { waker, launch });
         center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         Some(Self {
             center,
+            launch,
             _delegate: delegate,
         })
     }
@@ -77,7 +111,7 @@ impl Notifier {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
-        let identifier = NSString::from_str(&format!("{PREFIX}{}-{id}", window.get()));
+        let identifier = NSString::from_str(&identifier(self.launch, window, id));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &identifier,
             &content,
@@ -103,11 +137,18 @@ impl Notifier {
     }
 }
 
+/// What the center's delegate keeps: what wakes the main thread, and the
+/// launch's mark, which tells its notifications.
+struct Delegated {
+    waker: Waker,
+    launch: u64,
+}
+
 define_class!(
     // SAFETY: `NSObject` has no requirement of its subclasses, and the
     // delegate does not implement `Drop`.
     #[unsafe(super = NSObject)]
-    #[ivars = Waker]
+    #[ivars = Delegated]
     struct NotificationDelegate;
 
     // SAFETY: `NSObjectProtocol` has no requirement.
@@ -138,12 +179,14 @@ define_class!(
             response: &UNNotificationResponse,
             completion: &block2::DynBlock<dyn Fn()>,
         ) {
+            // One of another launch's, which the center kept, tells no
+            // window: the system has brought the application forward.
             let identifier = response.notification().request().identifier().to_string();
-            if let Some(clicked_one) = window_of(&identifier)
+            if let Some(clicked_one) = window_of(&identifier, self.ivars().launch)
                 && let Ok(mut clicked) = CLICKED.lock()
             {
                 clicked.push(clicked_one);
-                self.ivars().wake();
+                self.ivars().waker.wake();
             }
             completion.call(());
         }
@@ -151,8 +194,8 @@ define_class!(
 );
 
 impl NotificationDelegate {
-    fn new(waker: Waker) -> Retained<Self> {
-        let this = Self::alloc().set_ivars(waker);
+    fn new(delegated: Delegated) -> Retained<Self> {
+        let this = Self::alloc().set_ivars(delegated);
         // SAFETY: `NSObject`'s `init` has this signature.
         unsafe { msg_send![super(this), init] }
     }
@@ -163,10 +206,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_notification_s_identifier_tells_its_window() {
-        assert_eq!(window_of("lokyr-42-7"), Some((WindowId::new(42), 7)));
-        assert_eq!(window_of("lokyr-42"), None);
-        assert_eq!(window_of("other-42-7"), None);
-        assert_eq!(window_of("lokyr-x-7"), None);
+    fn a_notification_s_identifier_tells_its_window_of_its_launch_alone() {
+        let launch = 1_765_400_000_123_456_789;
+        let shown = identifier(launch, WindowId::new(42), 7);
+        assert_eq!(shown, "lokyr-1765400000123456789-42-7");
+        assert_eq!(window_of(&shown, launch), Some((WindowId::new(42), 7)));
+        // Of an earlier launch, whose window and number this launch has
+        // too: none.
+        assert_eq!(window_of(&shown, launch + 1), None);
+        // Of the versions that marked no launch: none.
+        assert_eq!(window_of("lokyr-42-7", launch), None);
+        assert_eq!(window_of("lokyr-42-7", 42), None);
+        assert_eq!(window_of(&format!("{shown}-1"), launch), None);
+        assert_eq!(window_of(&format!("other-{launch}-42-7"), launch), None);
+        assert_eq!(window_of(&format!("lokyr-{launch}-x-7"), launch), None);
+        assert_eq!(window_of(&format!("lokyr-{launch}-42"), launch), None);
+        // This launch's mark, a time.
+        assert!(launch_mark() > 0);
     }
 }
