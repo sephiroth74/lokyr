@@ -340,6 +340,48 @@ fn a_pane_s_ssh_is_found_of_its_output_while_another_pane_has_the_keyboard() {
     assert_eq!(std::fs::read_to_string(session.read()).unwrap(), "read\n");
 }
 
+#[test]
+fn a_pane_s_ssh_that_leaves_before_its_frame_is_gone_of_that_frame() {
+    let session = Session::new("ssh-before-frame", true);
+    let (mut fake, mut app, window, first, second) =
+        super::panes::two_panes(waiting(), &shell(&session.script("ready-b", true)));
+    app.workspace.pane(second).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| ssh_in(app, second).is_some());
+    // The screens copied, of every wake that came.
+    fake.deliver_wake(&mut app);
+    super::frames_until_drawn(&mut fake, &mut app, window);
+    // The ssh leaves, and the shell tells `back` after it: no wake of them
+    // reaches the app, as one that comes after a look and before the frame
+    // that copies the screen does not.
+    std::fs::write(session.over(), "").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !holds(&app, second, "back") {
+        assert!(Instant::now() < deadline, "no `back`");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(ssh_in(&app, second).is_some());
+    // The frame that shows that output looks at its pane after it.
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(
+        ssh_in(&app, second),
+        None,
+        "{}",
+        looked_at(&app, window, second)
+    );
+    assert!(!app.workspace.pane(second).unwrap().runs_program());
+    assert_eq!(app.focused(window), Some(first));
+}
+
+/// Whether the terminal of `pane` holds `text` now, of no frame's copy.
+fn holds(app: &App, pane: PaneId, text: &str) -> bool {
+    let shown = app.workspace.pane(pane).unwrap();
+    (0..400).any(|row| {
+        shown
+            .line_text(row, 0)
+            .is_some_and(|(line, _)| line.contains(text))
+    })
+}
+
 /// What the app last found of the foreground of `pane` and what it holds
 /// now, and `window`'s screen, for a wait on its ssh session that failed.
 fn looked_at(app: &App, window: WindowId, pane: PaneId) -> String {

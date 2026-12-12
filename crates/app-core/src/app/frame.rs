@@ -949,6 +949,10 @@ impl<B: Backend> App<B> {
         let mut due = None;
         let mut others = false;
         let mut split_output = false;
+        // The panes other than the split pane and the one with the keyboard
+        // whose output this frame shows, of a program found in their
+        // foreground, looked at after it.
+        let mut programs_output = Vec::new();
         // Where the panes' cursors show, for the tree of a client that
         // asked for one.
         let asked = platform.accessibility_asked(window);
@@ -990,6 +994,9 @@ impl<B: Backend> App<B> {
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
                 others |= updated;
                 split_output |= updated && Some(view.pane) == split;
+                if updated && Some(view.pane) != split && pane.runs_program() {
+                    programs_output.push(view.pane);
+                }
                 self.pointer_text_changed |=
                     updated && text_changed_under(self.pointer_told, view.pane, pane);
                 self.pointer_shifted |= shifted_under(self.pointer_told, view.pane, pane, share);
@@ -1175,6 +1182,16 @@ impl<B: Backend> App<B> {
             state.own_appearance = Some(own);
         }
         self.refresh_title(platform, window, output || split_output);
+        // What a pane's program wrote as it left, or its shell after it,
+        // may have come after the look at its output and before this
+        // frame's copy of its screen, which lets its session wake the main
+        // thread again: of no wake of its own, nothing else looks at a pane
+        // that is not the split pane until its next output. Some
+        // microseconds a pane, while a program runs there.
+        for pane in programs_output {
+            self.look_at_tab_place(pane);
+            self.workspace.look_at_headers(&[pane]);
+        }
         if resized {
             self.label_at(platform, now + size_label::HOLD);
         }
