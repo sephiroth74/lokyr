@@ -39,6 +39,7 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 - **What it shows**: a card of rounded corners, as the splits' panes are, with its program's icon, its title in bold and its folder at the top, such as `~/…/lokyr`, and the × at the right. A popup shows its command's program, such as `lazygit`. `[plugins.splits] look = "plain"` gives floating panes the box of before, with a plain title. · Since 1.7
 - **Move it**: drag its title bar. It stays within the tab.
 - **Resize it**: drag its edges or its corners. The pointer shows the way it resizes.
+- **Scroll it**: its scroll bar is inside its box, at the right of its text, and shows as a split pane's does: as its text scrolls, when the pointer is over it, or always, as [`scrollbar`](CONFIGURATION.md#scrollbar) under `[window]` says. Drag its knob, or click its track, to scroll the floating pane alone. Where the bars show always, the floating pane's text leaves the bar its own room · not released yet.
 - **Close it**: click the × at the right of its title, press ⌘W, choose Shell › Pane › Close Pane, or exit its shell. Lokyr asks first while a program other than a shell runs there. The × lights up under the pointer, and closes the pane when you release the click over it: move the pointer off it before you release, and the pane stays · Since 1.8.
 - **⌘W closes a pane, not the tab**, while the tab has floating panes, hidden ones too. When the pane you close is the tab's last split pane, the floating pane in front takes its place.
 

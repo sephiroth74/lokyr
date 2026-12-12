@@ -4,7 +4,8 @@
 //! pane, its grid within the box below the header; or, as the panes show as
 //! cards, a card that floats, of a card's corners, rim and line round it,
 //! under a header of its program's icon, its title and its folder, as a
-//! card's of the splits.
+//! card's of the splits. Its scroll bar at its grid's right, within the
+//! box's insets.
 
 use lokyr_render_core::{Color, Item, PlacedGlyph, Rect, Shadow, Shape};
 use lokyr_text_core::{CellMetrics, FontBackend};
@@ -13,6 +14,7 @@ use lokyr_vt_core::page::Style;
 use crate::cards;
 use crate::font::Font;
 use crate::pane::{AtlasGlyph, CellText};
+use crate::scrollbar;
 use crate::tree::Typeset;
 use lokyr_plugin_sdk::view::FontWeight;
 
@@ -106,6 +108,24 @@ impl Room {
     /// and its bottom, in pixels.
     pub fn inset(&self) -> u32 {
         u32::try_from(self.grid.x.saturating_sub(self.outer.x)).unwrap_or(0)
+    }
+
+    /// Where its cells are: its grid's room less `bar` pixels at its right,
+    /// the room of its scroll bar where the bars show always, of none where
+    /// they show over the panes.
+    pub fn cells(&self, bar: u32) -> Rect {
+        Rect {
+            width: self.grid.width.saturating_sub(bar),
+            ..self.grid
+        }
+    }
+
+    /// Its scroll bar's area, on a display of `scale`: at its grid's room's
+    /// right, of its height, within the box's insets, which its edges'
+    /// resizes take; over its cells where the bars show over the panes, or
+    /// in the room that they leave where the bars show always.
+    pub fn bar(&self, scale: f32) -> Rect {
+        scrollbar::area(self.grid, scale)
     }
 
     /// What the box holds below its header, from edge to edge: its grid's
@@ -619,6 +639,45 @@ mod tests {
             assert_eq!(tiny.close.x, tiny.grid.x);
             assert_eq!(tiny.held().height, 0);
         }
+    }
+
+    #[test]
+    fn a_floating_pane_s_bar_is_at_its_grid_s_right_within_the_box_s_insets() {
+        let content = Rect {
+            x: 10,
+            y: 20,
+            width: 1000,
+            height: 600,
+        };
+        let room = room(shares(0.25, 0.25, 0.5, 0.5), content, (16, 32), 2.0, false);
+        // A bar of 15 points at a scale of 2, at the grid's room's right,
+        // of its height: the box's inset, 12, between it and the box's
+        // edge.
+        let bar = room.bar(2.0);
+        assert_eq!(
+            bar,
+            Rect {
+                x: 718,
+                y: 214,
+                width: 30,
+                height: 244
+            }
+        );
+        let edge = room.outer.x + room.outer.width as i32;
+        assert_eq!(edge - (bar.x + bar.width as i32), 12);
+        // Its cells: the whole grid's room where the bar shows over them,
+        // the room left of it where it shows always.
+        assert_eq!(room.cells(0), room.grid);
+        let cells = room.cells(bar.width);
+        assert_eq!((cells.x, cells.y, cells.height), (272, 214, 244));
+        assert_eq!(cells.x + cells.width as i32, bar.x);
+        // A box narrower than its bar's room holds no cells.
+        let tiny = room.sized(Rect {
+            width: 40,
+            ..room.outer
+        });
+        assert_eq!(tiny.cells(30).width, 0);
+        assert!(tiny.bar(2.0).width <= tiny.grid.width);
     }
 
     #[test]

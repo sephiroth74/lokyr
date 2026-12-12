@@ -78,7 +78,11 @@ fn on_close(room: &Room, position: Point, scale: f64) -> bool {
 
 /// The floating pane of `rooms` in front at `position`, in points, on a
 /// display of `scale`, and its room.
-fn front_at(rooms: &[(PaneId, Room)], position: Point, scale: f64) -> Option<(PaneId, Room)> {
+pub(super) fn front_at(
+    rooms: &[(PaneId, Room)],
+    position: Point,
+    scale: f64,
+) -> Option<(PaneId, Room)> {
     rooms.iter().rev().copied().find(|(_, room)| {
         let points = |pixels: i32| f64::from(pixels) / scale;
         let (left, top) = (points(room.outer.x), points(room.outer.y));
@@ -89,11 +93,13 @@ fn front_at(rooms: &[(PaneId, Room)], position: Point, scale: f64) -> Option<(Pa
 
 /// The pointer's areas of the floating panes `rooms`, the one in front
 /// first, on a display of `scale`: for each, its edges and corners, of the
-/// frame's resize pointers, its header, of the arrow, and its box, of
-/// `inside`'s pointer of its pane, over what is under it.
+/// frame's resize pointers, its header and its scroll bar, which `bar`
+/// gives of its pane while it shows, in pixels, of the arrow, and its box,
+/// of `inside`'s pointer of its pane, over what is under it.
 pub(super) fn pointer_areas(
     rooms: &[(PaneId, Room)],
     scale: f64,
+    bar: impl Fn(PaneId) -> Option<lokyr_render_core::Rect>,
     inside: impl Fn(PaneId) -> PointerShape,
 ) -> Vec<PointerArea> {
     let points = |pixels: i32| f64::from(pixels) / scale;
@@ -136,8 +142,17 @@ pub(super) fn pointer_areas(
                 f64::from(room.header.height) / scale,
                 PointerShape::Arrow,
             ),
-            area(left, top, width, height, inside(pane)),
         ]);
+        areas.extend(bar(pane).map(|bar| {
+            area(
+                points(bar.x),
+                points(bar.y),
+                f64::from(bar.width) / scale,
+                f64::from(bar.height) / scale,
+                PointerShape::Arrow,
+            )
+        }));
+        areas.push(area(left, top, width, height, inside(pane)));
     }
     areas
 }

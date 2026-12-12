@@ -27,6 +27,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The configuration guide's `ssh-integration` no longer says that `ssh` prints a line before your first session to a host that lacks Lokyr's terminfo entry: a notice names the host, with Install on Host and Ignore This Host, and nothing is printed in the terminal. It and `shell-integration` now name fish beside zsh and bash among the shells whose integration an install puts on a host.
 - A config file, or a theme's file, that is a symbolic link to a file in your home folder itself, such as `~/lokyr.toml`, applies your edits as you save them, rather than at the next start alone. Lokyr watches that file alone, rather than the folder that holds your home folder with all that it holds.
 - Shell › Connect to Host… no longer holds Lokyr's windows while your `~/.ssh/config` is slow to read, such as a config linked into a cloud's folder that is not on the Mac yet: the picker opens at once, and your config's hosts show in it as their read ends.
+- A floating pane, a popup's too, has its scroll bar, inside its box at the right of its text: it shows as its text scrolls, when the pointer is over it, or always, as `[window] scrollbar` says, and its knob's drag and its track's clicks scroll that pane alone. Where the bars show always, the pane's text leaves the bar its own room.
 
 ## [1.8.0] - 2026-12-09
 
