@@ -277,7 +277,9 @@ pub enum Request {
     /// The hosts that the user's ssh config names, of
     /// `fs-read:~/.ssh/config` ([`crate::host::SSH_CONFIG`]): each `Host`
     /// line's names but its patterns, in the file's order, of the files
-    /// that its `Include`s name under `~/.ssh` too, each name once.
+    /// that its `Include`s name under `~/.ssh` too, each name once, as a
+    /// thread of the host's read them last: anew where that read is older
+    /// than two seconds, none while a first read runs past a short wait.
     SshHosts,
     /// The plugins, built in and installed, in the order of their
     /// activation: each one's state and its capabilities' decisions. Of

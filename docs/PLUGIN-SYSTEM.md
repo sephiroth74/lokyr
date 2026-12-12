@@ -990,7 +990,9 @@ type Cx = {
     -- The hosts that your ssh config names, of `fs-read` of `~/.ssh/config`: the names of its `Host` lines but
     -- the patterns and the negations, in the file's order, and of the files that its `Include` lines name under
     -- `~/.ssh` too, each name once. Lokyr reads the names alone, and runs none of the config's lines
-    -- · Since 1.8.
+    -- · Since 1.8. It reads them on a thread of its own: an ask has the last read's names at once, and a read
+    -- starts anew where that is older than two seconds; of a config slow to come, such as one in a cloud's folder
+    -- not on the Mac yet, an ask has none until the read ends · not released yet.
     ssh_hosts: () -> ({ string }?, Error?),
     -- A window's broadcast of the typed input · Since 1.5.
     broadcast: (window: WindowId) -> (Broadcast?, Error?),

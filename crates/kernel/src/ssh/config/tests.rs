@@ -1,5 +1,8 @@
 use super::*;
 
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 /// A home of its own for a test, emptied first, and its ssh folder.
 fn home(name: &str) -> (PathBuf, PathBuf) {
     let home = std::env::temp_dir().join(format!("lokyr-ssh-config-{name}-{}", std::process::id()));
@@ -178,4 +181,90 @@ fn a_config_s_include_of_no_plain_file_is_left_unread() {
         Ok(vec!["after".to_owned()])
     );
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A cache of a reader that names each read by its folder and the reads'
+/// count, and waits for `gate` of the folder `/slow`, its reads holding
+/// `fresh`.
+fn counted(
+    fresh: Duration,
+) -> (
+    Cache,
+    Arc<std::sync::atomic::AtomicUsize>,
+    std::sync::mpsc::Sender<()>,
+) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let count = Arc::new(AtomicUsize::new(0));
+    let (open, gate) = std::sync::mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let counting = Arc::clone(&count);
+    let mut cache = Cache::with_reader(move |folder: &Path| {
+        let n = counting.fetch_add(1, Ordering::SeqCst) + 1;
+        if folder == Path::new("/slow") {
+            let _ = gate.lock().unwrap().recv();
+        }
+        vec![format!("{}#{n}", folder.display())]
+    });
+    cache.fresh = fresh;
+    (cache, count, open)
+}
+
+/// Asks the hosts of `folder` until they are `first`, as the cache's
+/// thread ends.
+fn until(cache: &Cache, folder: &str, first: &str) -> Vec<String> {
+    let start = Instant::now();
+    loop {
+        let hosts = cache.hosts(Path::new(folder));
+        if hosts.first().map(String::as_str) == Some(first) {
+            return hosts;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{hosts:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Waits until `count` reads started, as the cache's thread runs.
+fn started(count: &std::sync::atomic::AtomicUsize, reads: usize) {
+    let start = Instant::now();
+    while count.load(std::sync::atomic::Ordering::SeqCst) < reads {
+        assert!(start.elapsed() < Duration::from_secs(10), "{count:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn the_cache_answers_of_its_last_read_at_once_and_reads_anew_off_the_asking_thread() {
+    use std::sync::atomic::Ordering;
+    let (cache, count, open) = counted(Duration::from_secs(1));
+    // A first read that waits, as of a config not on the Mac yet: the ask
+    // takes no hosts once its short wait is over, and so do the asks while
+    // it reads, which start no other.
+    let asked = Instant::now();
+    assert!(cache.hosts(Path::new("/slow")).is_empty());
+    assert!(asked.elapsed() < Duration::from_secs(1));
+    started(&count, 1);
+    assert!(cache.hosts(Path::new("/slow")).is_empty());
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    // The read ends: the next asks take its hosts.
+    open.send(()).unwrap();
+    let read_at = Instant::now();
+    assert_eq!(until(&cache, "/slow", "/slow#1"), ["/slow#1"]);
+    // Fresh, an ask reads nothing anew, of an ask within the second that a
+    // stalled machine may let go by.
+    assert_eq!(cache.hosts(Path::new("/slow")), ["/slow#1"]);
+    if read_at.elapsed() < Duration::from_millis(900) {
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+    // Stale, an ask takes the last read at once, however long the next
+    // takes, and reads anew.
+    std::thread::sleep(Duration::from_millis(1100));
+    let asked = Instant::now();
+    assert_eq!(cache.hosts(Path::new("/slow")), ["/slow#1"]);
+    assert!(asked.elapsed() < Duration::from_secs(1));
+    started(&count, 2);
+    open.send(()).unwrap();
+    until(&cache, "/slow", "/slow#2");
+    // Another folder: none of the last read's hosts, its own once read.
+    assert_eq!(until(&cache, "/other", "/other#3"), ["/other#3"]);
 }

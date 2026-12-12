@@ -2,8 +2,16 @@
 //! its lines: each `Host` line's names but its patterns, of the files that
 //! its `Include`s name too, read as ssh reads them, under the config's own
 //! folder alone, `~/.ssh`, which a plugin's `fs-read` of the config covers.
+//!
+//! Reading them reads the disk, which a config linked into a cloud's
+//! folder and not on the Mac, or a home on a network's volume, makes slow:
+//! [`Cache`] reads them on a thread of its own, and an ask takes its last
+//! read at once.
 
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 mod tests;
@@ -16,6 +24,13 @@ const MOST_BYTES: u64 = 1 << 20;
 /// stops at 16 levels of them.
 const MOST_FILES: usize = 64;
 const MOST_DEPTH: usize = 16;
+
+/// How long a read holds before an ask of the same folder reads anew.
+const FRESH: Duration = Duration::from_secs(2);
+
+/// How long an ask waits for the read that it starts, where the last read
+/// is of another folder or of none, before it takes that read.
+const WAIT: Duration = Duration::from_millis(30);
 
 /// The most hosts that a read gives, and the most characters of one,
 /// past which it is left out.
@@ -225,4 +240,100 @@ fn wildcard(pattern: &str, name: &str) -> bool {
         }
     }
     pattern[p..].iter().all(|&c| c == '*')
+}
+
+/// The ssh config's hosts as a thread of their own reads them, which an
+/// ask takes at once of the last read.
+#[derive(Clone)]
+pub struct Cache {
+    shared: Arc<(Mutex<Reading>, Condvar)>,
+    reader: Arc<Reader>,
+    /// How long a read holds, and how long an ask of another folder waits.
+    fresh: Duration,
+    wait: Duration,
+}
+
+/// What reads a folder's config's hosts: [`hosts`], or a test's own.
+type Reader = dyn Fn(&Path) -> Vec<String> + Send + Sync;
+
+/// The last read and its folder, as it ended, and whether a read runs.
+#[derive(Default)]
+struct Reading {
+    folder: Option<PathBuf>,
+    hosts: Vec<String>,
+    ended: Option<Instant>,
+    running: bool,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self::with_reader(hosts)
+    }
+}
+
+impl fmt::Debug for Cache {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Cache").finish_non_exhaustive()
+    }
+}
+
+impl Cache {
+    /// A cache whose reads are `reader`'s, as [`hosts`] reads.
+    pub fn with_reader(reader: impl Fn(&Path) -> Vec<String> + Send + Sync + 'static) -> Self {
+        Self {
+            shared: Arc::new((Mutex::new(Reading::default()), Condvar::new())),
+            reader: Arc::new(reader),
+            fresh: FRESH,
+            wait: WAIT,
+        }
+    }
+
+    /// The hosts of the config in `folder`, at once: the last read's. Where
+    /// no read runs, and the last is of another folder, of none, or older
+    /// than two seconds, a read of `folder` starts on a thread of its own,
+    /// which the ask waits for, where the last read is not of `folder`,
+    /// 30 ms at most: none of a first read that takes longer, which the
+    /// next asks take as it ends.
+    pub fn hosts(&self, folder: &Path) -> Vec<String> {
+        let (lock, ended) = &*self.shared;
+        let mut reading = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = reading.folder.as_deref() == Some(folder);
+        let fresh = same && reading.ended.is_some_and(|at| at.elapsed() < self.fresh);
+        if !reading.running && !fresh {
+            let shared = Arc::clone(&self.shared);
+            let reader = Arc::clone(&self.reader);
+            let asked = folder.to_owned();
+            let started = std::thread::Builder::new()
+                .name("lokyr-ssh-hosts".to_owned())
+                .spawn(move || {
+                    let hosts = reader(&asked);
+                    let (lock, ended) = &*shared;
+                    *lock.lock().unwrap_or_else(PoisonError::into_inner) = Reading {
+                        folder: Some(asked),
+                        hosts,
+                        ended: Some(Instant::now()),
+                        running: false,
+                    };
+                    ended.notify_all();
+                });
+            reading.running = started.is_ok();
+            let until = Instant::now() + self.wait;
+            while !same && reading.running {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                reading = ended
+                    .wait_timeout(reading, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
+            }
+        }
+        // The last read of another folder names none of this one's hosts.
+        if reading.folder.as_deref() == Some(folder) {
+            reading.hosts.clone()
+        } else {
+            Vec::new()
+        }
+    }
 }

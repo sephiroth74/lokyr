@@ -77,11 +77,12 @@ const FOLDERS_ASKS: u32 = 20;
 /// Opens the hosts' picker, of the tailnet's hosts and the ssh config's.
 const HOSTS: &str = "command-palette.hosts";
 
-/// How often the hosts' picker asks for the tailnet again while it shows
-/// and Tailscale's state is not known yet, as the host looks at it on a
-/// thread of its own, and how many times at most: five seconds.
-const TAILNET_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
-const TAILNET_ASKS: u32 = 20;
+/// How often the hosts' picker asks for its hosts again while it shows,
+/// Tailscale's state not known yet or no host of the ssh config come yet,
+/// as the host looks at both on threads of their own, and how many times
+/// at most: five seconds.
+const HOSTS_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
+const HOSTS_ASKS: u32 = 20;
 
 /// How often the command line of a pane that connects to a host is looked
 /// at until its shell shows its prompt, and how many times at most: three
@@ -295,9 +296,10 @@ struct Open {
     calls: BTreeMap<String, Args>,
     /// The agents of the agents' list, each of its entry's place.
     agents: Vec<AgentInfo>,
-    /// Of the hosts' picker, Tailscale's state, which its line of no host
-    /// tells.
-    tailnet: TailnetState,
+    /// Of the hosts' picker, the tailnet as the host told it last, whose
+    /// state its line of no host tells: once known, the picker's later
+    /// asks are of the ssh config's hosts alone.
+    tailnet: Tailnet,
     query: String,
     ranked: Vec<usize>,
     selected: usize,
@@ -312,7 +314,7 @@ impl Open {
             commands,
             calls: BTreeMap::new(),
             agents: Vec::new(),
-            tailnet: TailnetState::Unknown,
+            tailnet: Tailnet::default(),
             query: String::new(),
             ranked: Vec::new(),
             selected: 0,
@@ -491,7 +493,7 @@ impl Plugin for Palette {
                 placeholder: message(cx, "palette-hosts-placeholder"),
                 none: message(
                     cx,
-                    match open.tailnet {
+                    match open.tailnet.state {
                         TailnetState::Unknown => "palette-hosts-looking",
                         TailnetState::Stopped => "palette-hosts-stopped",
                         TailnetState::LoggedOut => "palette-hosts-logged-out",
@@ -882,39 +884,47 @@ fn session_entries(cx: &mut Cx<'_>) -> Result<Vec<Entry>, Error> {
 impl Palette {
     /// Opens the hosts' picker: the tailnet's hosts, online first, then the
     /// ssh config's; open, its field takes the keys again. Of Tailscale's
-    /// state not known yet, as the host looks at it, it asks again while it
+    /// state not known yet, or of no host of the ssh config yet, as the
+    /// host reads both on threads of their own, it asks again while it
     /// shows.
     fn open_hosts(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
         if self.open.is_some() {
             return cx.focus_node(panel(), FIELD);
         }
-        let (tailnet, entries) = host_entries(cx);
+        let (tailnet, configured, entries) = host_entries(cx, None);
         self.show(cx, Mode::Hosts, entries)?;
         let Some(open) = &mut self.open else {
             return Ok(());
         };
+        let settled = tailnet.state != TailnetState::Unknown && configured;
         open.tailnet = tailnet;
         self.hosts_asked = 0;
-        if tailnet == TailnetState::Unknown && self.hosts_timer.is_none() {
-            self.hosts_timer = Some(cx.start_timer(TAILNET_AGAIN, true)?);
+        if !settled && self.hosts_timer.is_none() {
+            self.hosts_timer = Some(cx.start_timer(HOSTS_AGAIN, true)?);
         }
         Ok(())
     }
 
     /// Of the hosts' picker that shows, its list anew, as the host's look
-    /// at the tailnet ends; of none that shows, once Tailscale's state is
-    /// known or once it asked [`TAILNET_ASKS`] times, the timer that asks
+    /// at the tailnet or its read of the ssh config ends: of the tailnet as
+    /// it was told last once its state is known, so that Tailscale's
+    /// command line runs no more for it. Of none that shows, once both are
+    /// told, or once it asked [`HOSTS_ASKS`] times, the timer that asks
     /// stops.
     fn refresh_hosts(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
         self.hosts_asked += 1;
-        let showing = self
+        let known = self
             .open
             .as_ref()
-            .is_some_and(|open| open.mode == Mode::Hosts);
-        let mut known = false;
-        if showing {
-            let (tailnet, entries) = host_entries(cx);
-            known = tailnet != TailnetState::Unknown;
+            .filter(|open| open.mode == Mode::Hosts)
+            .map(|open| {
+                (open.tailnet.state != TailnetState::Unknown).then(|| open.tailnet.clone())
+            });
+        let showing = known.is_some();
+        let mut settled = false;
+        if let Some(known) = known {
+            let (tailnet, configured, entries) = host_entries(cx, known);
+            settled = tailnet.state != TailnetState::Unknown && configured;
             if let Some(open) = &mut self.open
                 && open.tailnet != tailnet
             {
@@ -923,7 +933,7 @@ impl Palette {
             }
             self.renew(cx, entries)?;
         }
-        if (!showing || known || self.hosts_asked >= TAILNET_ASKS)
+        if (!showing || settled || self.hosts_asked >= HOSTS_ASKS)
             && let Some(timer) = self.hosts_timer.take()
         {
             cx.cancel_timer(timer)?;
@@ -1016,17 +1026,21 @@ impl Palette {
     }
 }
 
-/// The hosts' picker's entries, and Tailscale's state: the tailnet's
-/// hosts, online first, then by their names, each of its system's icon, a
-/// mark of Tailscale SSH and, offline, when it was seen last; then the ssh
-/// config's hosts. A host whose name a shell would read as more than a
-/// name is left out.
-fn host_entries(cx: &mut Cx<'_>) -> (TailnetState, Vec<Entry>) {
-    let tailnet = cx.tailnet_hosts().unwrap_or_else(|_| Tailnet {
-        state: TailnetState::Missing,
-        ..Tailnet::default()
+/// The hosts' picker's entries, the tailnet, of `known` where it was told
+/// already, else as the host tells it, and whether the ssh config named a
+/// host: the tailnet's hosts, online first, then by their names, each of
+/// its system's icon, a mark of Tailscale SSH and, offline, when it was
+/// seen last; then the ssh config's hosts. A host whose name a shell would
+/// read as more than a name is left out.
+fn host_entries(cx: &mut Cx<'_>, known: Option<Tailnet>) -> (Tailnet, bool, Vec<Entry>) {
+    let tailnet = known.unwrap_or_else(|| {
+        cx.tailnet_hosts().unwrap_or_else(|_| Tailnet {
+            state: TailnetState::Missing,
+            ..Tailnet::default()
+        })
     });
     let configured = cx.ssh_hosts().unwrap_or_default();
+    let any_configured = !configured.is_empty();
     let now = cx.now().ok().map(|now| now.time);
     let ssh = message(cx, "palette-host-tailscale-ssh");
     let plain = message(cx, "palette-host-tailnet");
@@ -1080,7 +1094,7 @@ fn host_entries(cx: &mut Cx<'_>) -> (TailnetState, Vec<Entry>) {
                 ..Entry::default()
             }),
     );
-    (tailnet.state, entries)
+    (tailnet, any_configured, entries)
 }
 
 /// Where `ssh` reaches `host`: its MagicDNS name, or else its first

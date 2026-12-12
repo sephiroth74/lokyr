@@ -640,9 +640,11 @@ pub struct Context<'a> {
     pub session_folders: &'a crate::session_folders::Cache,
     /// The tailnet's hosts, as a thread of their own looks at them on ask.
     pub tailnet: &'a crate::tailnet::Cache,
-    /// The user's ssh folder, `~/.ssh`, whose config a read of its hosts
-    /// reads at the ask; none of no home.
+    /// The user's ssh folder, `~/.ssh`, whose config's hosts a read takes
+    /// of [`Context::ssh_hosts`]; none of no home.
     pub ssh_folder: Option<&'a std::path::Path>,
+    /// The ssh config's hosts, as a thread of their own reads them.
+    pub ssh_hosts: &'a crate::ssh::config::Cache,
     /// The items that the plugins added to the menu bar, as the menu bar
     /// shows them now: titled, of their keys, enabled and ticked.
     pub menu_bar: &'a dyn Fn() -> Vec<host::MenuBarItem>,
@@ -7291,12 +7293,12 @@ impl Host<'_, '_> {
             // Tailscale's command line, as the cache's thread ran it last,
             // run off the main thread.
             Asked::TailnetHosts => Response::TailnetHosts(Box::new(self.context.tailnet.hosts())),
-            // A few small files of the user's own, read at the ask, of no
-            // line run.
+            // A few small files of the user's own, read off the main
+            // thread, as one may be slow to come.
             Asked::SshHosts => Response::SshHosts(
                 self.context
                     .ssh_folder
-                    .map_or_else(Vec::new, crate::ssh::config::hosts),
+                    .map_or_else(Vec::new, |folder| self.context.ssh_hosts.hosts(folder)),
             ),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
