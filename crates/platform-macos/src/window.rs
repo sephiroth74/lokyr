@@ -785,9 +785,11 @@ impl Window {
         if self.view.ivars().held.replace(shape) == shape {
             return;
         }
-        if let Some(shape) = shape {
-            ns_cursor(shape).set();
-        }
+        // Held, its shape at once; let go, the shape of what lies under the
+        // pointer at once, or the arrow out of the view, rather than the
+        // held one until the pointer next moves, as AppKit sets a cursor
+        // as the pointer enters its rectangle alone.
+        ns_cursor(shape.unwrap_or_else(|| self.view.shape_at_pointer())).set();
         self.ns_window.invalidateCursorRectsForView(&self.view);
     }
 
@@ -1009,16 +1011,7 @@ define_class!(
                 self.addCursorRect_cursor(self.bounds(), &ns_cursor(held));
                 return;
             }
-            // Below the titlebar, and over its parts that are the content's,
-            // whose pointer is the arrow but over the content's areas.
-            let height = self.bounds().size.height;
-            let rects = cursor_rects(
-                (self.below_bar(), &self.ivars().titlebar_areas.borrow()),
-                height,
-                &self.ivars().areas.borrow(),
-                self.ivars().pointer.get(),
-            );
-            for (rect, shape) in rects {
+            for (rect, shape) in self.cursor_rects() {
                 self.addCursorRect_cursor(rect, &ns_cursor(shape));
             }
         }
@@ -1512,6 +1505,28 @@ impl ContentView {
             mods: keys::modifiers(event.modifierFlags()),
             clicks: u32::try_from(event.clickCount()).unwrap_or(0),
         });
+    }
+
+    /// The view's cursor rectangles, of the areas that the app gives them:
+    /// below the titlebar, and over its parts that are the content's, whose
+    /// pointer is the arrow but over the content's areas.
+    fn cursor_rects(&self) -> Vec<(NSRect, PointerShape)> {
+        cursor_rects(
+            (self.below_bar(), &self.ivars().titlebar_areas.borrow()),
+            self.bounds().size.height,
+            &self.ivars().areas.borrow(),
+            self.ivars().pointer.get(),
+        )
+    }
+
+    /// The pointer's shape where the pointer is now: of the cursor
+    /// rectangle that it is in, or the arrow out of the view.
+    fn shape_at_pointer(&self) -> PointerShape {
+        let Some(window) = self.window() else {
+            return PointerShape::Arrow;
+        };
+        let at = self.convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
+        shape_at(&self.cursor_rects(), at)
     }
 
     /// The view's part below the titlebar, which the content runs under.
@@ -2145,6 +2160,19 @@ fn cursor_rects(
     rects
 }
 
+/// The shape of the rectangle of `rects` that holds `at`, of the view's
+/// coordinates, or the arrow of none: out of the view, the pointer over the
+/// desktop or another window.
+fn shape_at(rects: &[(NSRect, PointerShape)], at: NSPoint) -> PointerShape {
+    rects
+        .iter()
+        .find(|(rect, _)| {
+            (rect.origin.x..rect.origin.x + rect.size.width).contains(&at.x)
+                && (rect.origin.y..rect.origin.y + rect.size.height).contains(&at.y)
+        })
+        .map_or(PointerShape::Arrow, |&(_, shape)| shape)
+}
+
 /// Where `a` and `b` overlap, if they do.
 fn intersection(a: NSRect, b: NSRect) -> Option<NSRect> {
     let left = a.origin.x.max(b.origin.x);
@@ -2376,6 +2404,18 @@ mod tests {
                 (rect(0.0, 0.0, 100.0, 32.0), PointerShape::Text),
             ]
         );
+        // The shape where a held pointer is let go: of the rectangle that
+        // holds it, at once, or the arrow out of the view.
+        let point = |x, y| NSPoint::new(x, y);
+        assert_eq!(
+            shape_at(&rects, point(95.0, 35.0)),
+            PointerShape::PointingHand
+        );
+        assert_eq!(shape_at(&rects, point(10.0, 35.0)), PointerShape::Arrow);
+        assert_eq!(shape_at(&rects, point(10.0, 10.0)), PointerShape::Text);
+        for out in [point(150.0, 10.0), point(10.0, -5.0), point(10.0, 45.0)] {
+            assert_eq!(shape_at(&rects, out), PointerShape::Arrow, "{out:?}");
+        }
         // Without areas, the content alone; an area outside it, nothing.
         let outside = [area(0.0, 0.0, 100.0, 5.0, PointerShape::Arrow)];
         assert_eq!(

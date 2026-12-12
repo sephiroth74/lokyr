@@ -6593,11 +6593,14 @@ impl<B: Backend> App<B> {
             WindowEvent::Focused(focused) => {
                 // Command's release, out of the window, comes to another,
                 // and Control's, which lets the order of the tabs' use go.
+                // The drags and presses under way end as their releases would,
+                // which go elsewhere.
                 if !focused {
                     self.command_held = false;
                     self.workspace.hold_tab_order(false);
                     self.tell_pointer(platform, window, None, lokyr_platform_core::Modifiers::NONE);
                     self.surface_cancel(platform, window);
+                    self.let_go(platform, window);
                 }
                 let settings = self.shows_settings(window);
                 if let Some(state) = self.windows.get_mut(&window) {

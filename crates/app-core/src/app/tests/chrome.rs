@@ -676,6 +676,21 @@ fn a_drag_of_a_column_s_edge_resizes_it_and_its_plugin_learns_of_it() {
     fake.send(&mut app, window, moved(at(left - 260.0), none));
     fake.send(&mut app, window, click(false, at(left - 260.0), none, 1));
     assert_eq!(width(&app), Some(140.0));
+    // A drag whose release goes to another app, as the window loses the
+    // focus, ends there, its plugin told its width; a move after the focus
+    // comes back drags it no more.
+    resized.set(None);
+    frames(&mut fake, &mut app);
+    let edge = size.points.width - 140.0;
+    fake.send(&mut app, window, click(true, at(edge), none, 1));
+    fake.send(&mut app, window, moved(at(edge - 30.0), none));
+    assert_eq!(width(&app), Some(170.0));
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    run_until(&mut fake, &mut app, |_, _| resized.get().is_some());
+    assert_eq!(resized.get(), Some(170.0));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, moved(at(edge - 200.0), none));
+    assert_eq!(width(&app), Some(170.0));
 }
 
 /// A plugin of a status bar of one box of a hover of its own, which counts
