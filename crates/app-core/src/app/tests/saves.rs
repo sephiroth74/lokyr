@@ -11,12 +11,14 @@ use lokyr_kernel::plugins::{Cx, Event, Plugin};
 use super::*;
 
 /// What the plugin of [`Saver`] heard of its saves and of its windows'
-/// focus, and its requests' errors' codes.
+/// focus, and its requests' errors' codes; and whether it saves as a window
+/// takes the focus.
 #[derive(Default)]
 struct Heard {
     saved: Vec<Event>,
     codes: Vec<Code>,
     focus: Vec<bool>,
+    save_on_focus: bool,
 }
 
 /// A plugin whose `saver.save` saves a PNG through the panel, whose
@@ -61,12 +63,20 @@ impl Plugin for Saver {
         Ok(())
     }
 
-    fn on_event(&mut self, _: &mut Cx<'_>, events: &[Event]) -> Result<(), Error> {
+    fn on_event(&mut self, cx: &mut Cx<'_>, events: &[Event]) -> Result<(), Error> {
         let mut heard = self.heard.borrow_mut();
         for event in events {
             match event {
                 Event::Saved { .. } => heard.saved.push(event.clone()),
-                Event::WindowFocus { focused, .. } => heard.focus.push(*focused),
+                Event::WindowFocus { focused, .. } => {
+                    heard.focus.push(*focused);
+                    if *focused
+                        && heard.save_on_focus
+                        && let Err(error) = cx.save_file(None, "Lokyr.png", Vec::new())
+                    {
+                        heard.codes.push(error.code);
+                    }
+                }
                 _ => {}
             }
         }
@@ -161,6 +171,22 @@ fn a_save_shows_its_panel_on_the_window_and_writes_the_file_where_the_user_chose
     assert_eq!(shown.code, Code::Failed);
     assert!(shown.text.contains("under-a-file.png"), "{}", shown.text);
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_save_of_no_act_of_the_user_s_shows_no_panel() {
+    let (mut fake, mut app, window, heard) = saver();
+    heard.borrow_mut().save_on_focus = true;
+    // The window's focus is the system's, not a command that the user ran.
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, _| !heard.borrow().codes.is_empty());
+    assert_eq!(heard.borrow().codes, [Code::Unavailable]);
+    assert!(fake.save_panels().is_empty());
+    // The user's command shows it.
+    heard.borrow_mut().save_on_focus = false;
+    fake.send_app(&mut app, AppEvent::Command("saver.save".to_owned()));
+    assert_eq!(fake.save_panels().len(), 1);
 }
 
 #[test]

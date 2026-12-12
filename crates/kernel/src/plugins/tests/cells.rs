@@ -175,6 +175,22 @@ fn a_save_asks_the_app_for_the_focused_window_s_panel_one_at_a_time_and_its_end_
         )
         .unwrap();
     assert!(plugins.activate(&mut app.context()).is_empty());
+    // Of no act of the user's, as a timer's or an event's call, refused.
+    plugins
+        .run("taker.go", Args::new(), &mut app.context())
+        .unwrap();
+    let unasked = Response::Failed(Error::new(
+        Code::Unavailable,
+        lokyr_plugin_sdk::message::SAVE_UNASKED,
+    ));
+    let refused: Vec<Response> = got.borrow_mut().drain(..).collect();
+    assert_eq!(refused[..2], [unasked.clone(), unasked]);
+    assert!(
+        matches!(&refused[2], Response::Failed(error) if error.message.contains("file's name"))
+    );
+    assert!(plugins.take_requests().is_empty());
+    // Of a command that the user ran, taken.
+    app.workspace.commanded();
     plugins
         .run("taker.go", Args::new(), &mut app.context())
         .unwrap();

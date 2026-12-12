@@ -3792,7 +3792,11 @@ impl Plugins {
                 |plugin, cx| plugin.on_ui_event(cx, event),
             ),
             Runner::Worker(worker) => {
-                let within = worker.ask(Job::Ui(event.clone()), context.focused);
+                // A click's, a choice's or a submit's call is of the
+                // user's ask, as on the main thread, however late its
+                // requests come.
+                let job = Job::Ui(event.clone(), context.workspace.asked());
+                let within = worker.ask(job, context.focused);
                 within_bound(
                     within,
                     (runner, state),
@@ -8057,6 +8061,14 @@ impl Host<'_, '_> {
                         Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
                     })?,
                 };
+                // A panel of the user's act alone, so that none comes of a
+                // timer or an event, nor again as the user cancels it.
+                if !self.context.workspace.asked() {
+                    return Err(Error::new(
+                        Code::Unavailable,
+                        lokyr_plugin_sdk::message::SAVE_UNASKED,
+                    ));
+                }
                 // A window shows one panel at a time, of any plugin's, the
                 // panels that this turn's calls asked for among them.
                 let queued = self.out.requests.iter().any(|request| {

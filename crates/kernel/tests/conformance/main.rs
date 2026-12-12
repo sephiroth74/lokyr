@@ -886,8 +886,11 @@ fn on_kernel(
     for step in &scenario.steps {
         if !step.asks.is_empty() {
             // Its requests' failures are their answers in the trace: the
-            // call itself fails of none.
+            // call itself fails of none. A command run by hand, as the
+            // fake runs one.
+            let was = kernel.workspace.set_asked(true);
             let ran = plugins.run(ASK, Args::new(), &mut kernel.context());
+            kernel.workspace.set_asked(was);
             assert!(ran.is_ok(), "`{}`, of {front:?}: {ran:?}", scenario.name);
         }
         for event in &step.posts {
