@@ -358,3 +358,88 @@ fn a_plugin_s_event_call_in_the_turn_of_the_user_s_command_takes_not_read_only_b
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(read_only(&app));
 }
+
+/// A plugin whose command, `typer.go`, presses `keys` in the focused pane,
+/// one after the other, in one call.
+struct Typer {
+    keys: &'static [&'static str],
+}
+
+impl lokyr_kernel::plugins::Plugin for Typer {
+    fn activate(&mut self, cx: &mut lokyr_kernel::plugins::Cx<'_>) -> Result<(), Error> {
+        cx.register_command(lokyr_kernel::commands::Command {
+            name: "typer.go".to_owned(),
+            title: "Type".to_owned(),
+            category: lokyr_kernel::commands::Category::View,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })
+    }
+
+    fn on_command(
+        &mut self,
+        cx: &mut lokyr_kernel::plugins::Cx<'_>,
+        _: &str,
+        _: Args,
+    ) -> Result<(), Error> {
+        let pane = cx
+            .focused_pane()
+            .ok_or_else(|| Error::new(Code::NotFound, "no pane"))?;
+        for keys in self.keys {
+            cx.press_key(pane, keys)?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn a_plugin_s_keys_reach_a_read_only_pane_s_program_never_as_the_mode_that_bound_them_ends() {
+    let program = shell("printf 'ready $ '; read typed; echo \"got:$typed\"; sleep 30");
+    let mut fake = Fake::default();
+    // Copy mode's keys, which its badge lets into the read-only pane, all
+    // of one call: `q` ends the mode, so that `k` and Return, pressed
+    // after it, go to the program, which the pane refuses them.
+    let typer = Typer {
+        keys: &["q", "k", "enter"],
+    };
+    let mut app = app(unpadded(), program).with_plugin("typer", Box::new(typer));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready $"));
+    let pane = app.focused(window).unwrap();
+    let read_only = |app: &App| app.workspace.pane(pane).unwrap().read_only();
+    app.run(&mut fake, READ_ONLY, Args::new());
+    assert!(read_only(&app));
+    let badge = |app: &App| {
+        app.windows[&window]
+            .chrome
+            .iter()
+            .any(|view| view.plugin == "lokyr/copy-mode")
+    };
+    let press = |fake: &mut Fake, app: &mut App, code: KeyCode, plain: &str, mods: Modifiers| {
+        fake.send(app, window, key_event(code, plain, mods, true));
+        fake.send(app, window, key_event(code, plain, mods, false));
+    };
+    press(
+        &mut fake,
+        &mut app,
+        KeyCode::KeyC,
+        "c",
+        Modifiers { shift: true, ..CMD },
+    );
+    run_until(&mut fake, &mut app, |_, app| badge(app));
+    // The mode's own key runs its command, which ends it; the keys after
+    // it reach no program.
+    app.run(&mut fake, "typer.go", Args::new());
+    run_until(&mut fake, &mut app, |_, app| !badge(app));
+    // The user's own line, once the pane takes input again, is all that
+    // the program reads.
+    app.run(&mut fake, READ_ONLY, Args::new());
+    assert!(!read_only(&app));
+    press(&mut fake, &mut app, KeyCode::KeyZ, "z", Modifiers::NONE);
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "got:"));
+    assert!(shows(&app, window, "got:z"), "{:?}", screen(&app, window));
+}
