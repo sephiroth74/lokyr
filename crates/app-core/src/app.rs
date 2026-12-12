@@ -810,12 +810,12 @@ pub struct App<B: Backend> {
     /// The timer at which the plugins' popups that wait for the keyboard
     /// look again.
     popup_timer: Option<TimerId>,
-    /// The plugin whose run of a command runs now, by its name, as a
-    /// popup that it opens names it.
+    /// The plugin whose run of a command, or press of a key, runs now, by
+    /// its name, as a popup that it opens names it.
     asked_by: Option<String>,
-    /// Whether a plugin other than Lokyr's own runs a command now while the
-    /// user types, so that the sessions that it makes or switches to wait
-    /// for the pause.
+    /// Whether a plugin other than Lokyr's own runs a command, or presses
+    /// a key, now while the user types, so that the sessions that it makes
+    /// or switches to wait for the pause.
     held_run: bool,
     /// The seconds that a tab whose close the user is asked about is kept
     /// to give back, once closed, by the tab.
@@ -4344,24 +4344,9 @@ impl<B: Backend> App<B> {
                             ..chain
                         };
                         self.chains.1.push(chain.id);
-                        // A command of the user's ask, whenever its call
-                        // ended, asks for what it runs too.
-                        let was = self
-                            .workspace
-                            .set_asked(chain.asked || self.workspace.asked());
-                        // A plugin other than Lokyr's own moves not the
-                        // keyboard that the user types into by a command
-                        // either.
-                        let held = self.held_keyboard(platform, &plugin);
-                        let holding = std::mem::replace(&mut self.held_run, held.is_some());
-                        let asked = self.asked_by.replace(plugin);
-                        self.run_deep(platform, &invocation.command, invocation.args, deeper);
-                        self.asked_by = asked;
-                        self.held_run = holding;
-                        self.workspace.set_asked(was);
-                        if let Some(held) = held {
-                            self.give_keyboard_back(platform, held);
-                        }
+                        self.as_plugin_asks(platform, plugin, chain, |app, platform| {
+                            app.run_deep(platform, &invocation.command, invocation.args, deeper);
+                        });
                         self.chains.1.pop();
                     }
                 }
@@ -4445,8 +4430,15 @@ impl<B: Backend> App<B> {
                     }
                 }
                 Request::Quit => self.ask_quit(platform, false),
-                Request::PressKey { pane, combo, chain } => {
-                    self.press_key(platform, pane, combo, chain);
+                Request::PressKey {
+                    pane,
+                    combo,
+                    chain,
+                    plugin,
+                } => {
+                    self.as_plugin_asks(platform, plugin, chain, |app, platform| {
+                        app.press_key(platform, pane, combo, chain);
+                    });
                 }
                 Request::FontSize(size) => self.set_font_size(platform, size),
                 Request::PreviewTheme(name) => self.preview_theme(platform, name),
@@ -4948,11 +4940,40 @@ impl<B: Backend> App<B> {
         held || self.asks_on(window)
     }
 
+    /// Does `act`, a command's run or a key's press that `plugin` asked of
+    /// its call's `chain`: a chain of the user's ask, whenever its call
+    /// ended, asks for what it does too; a plugin other than Lokyr's own
+    /// moves not the keyboard that the user types into, which goes back to
+    /// the user's pane after it, the pane that it moved it to waiting for
+    /// the pause; and a popup that it opens names the plugin.
+    fn as_plugin_asks(
+        &mut self,
+        platform: &mut dyn Platform,
+        plugin: String,
+        chain: plugins::Chain,
+        act: impl FnOnce(&mut Self, &mut dyn Platform),
+    ) {
+        let was = self
+            .workspace
+            .set_asked(chain.asked || self.workspace.asked());
+        let held = self.held_keyboard(platform, &plugin);
+        let holding = std::mem::replace(&mut self.held_run, held.is_some());
+        let asked = self.asked_by.replace(plugin);
+        act(self, platform);
+        self.asked_by = asked;
+        self.held_run = holding;
+        self.workspace.set_asked(was);
+        if let Some(held) = held {
+            self.give_keyboard_back(platform, held);
+        }
+    }
+
     /// The window in front and its pane with the keyboard, and the windows
-    /// that show, while a command that `plugin` runs may move the keyboard
-    /// that the user types into, as the plugin is not one of Lokyr's own;
-    /// of no terminals' window in front, the one that the user left, whose
-    /// keyboard stays where the user left it. None otherwise.
+    /// that show, while a command that `plugin` runs, or a key that it
+    /// presses, may move the keyboard that the user types into, as the
+    /// plugin is not one of Lokyr's own; of no terminals' window in front,
+    /// the one that the user left, whose keyboard stays where the user left
+    /// it. None otherwise.
     fn held_keyboard(&self, platform: &dyn Platform, plugin: &str) -> Option<HeldKeyboard> {
         if !self.plugins.is_third_party(plugin) {
             return None;

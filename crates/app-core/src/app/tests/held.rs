@@ -852,3 +852,105 @@ fn a_third_party_s_window_held_behind_the_settings_leaves_them_the_focus_and_the
     assert!(!fake.focus_requests()[asked..].contains(&window));
     assert!(!keys_reach(&mut fake, &mut app, window));
 }
+
+/// A third party's plugin, `acme/presser`, whose command presses `x` in
+/// the pane that `pane` names, as the user presses it.
+struct Presser {
+    pane: std::sync::Arc<std::sync::Mutex<Option<PaneId>>>,
+}
+
+const PRESSER: &str = concat!(
+    "[plugin]\nname = \"acme/presser\"\nversion = \"1.0.0\"\nkind = \"luau\"\napi = \"^0.1\"\n",
+    "license = \"MIT\"\n[capabilities]\nuser-commands = true\npty-write = true\n",
+);
+
+impl lokyr_kernel::plugins::Plugin for Presser {
+    fn activate(&mut self, cx: &mut lokyr_kernel::plugins::Cx<'_>) -> Result<(), Error> {
+        cx.register_command(lokyr_kernel::commands::Command {
+            name: "presser.press".to_owned(),
+            title: "Press".to_owned(),
+            category: lokyr_kernel::commands::Category::View,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })
+    }
+
+    fn on_command(
+        &mut self,
+        cx: &mut lokyr_kernel::plugins::Cx<'_>,
+        _: &str,
+        _: Args,
+    ) -> Result<(), Error> {
+        let pane = self
+            .pane
+            .lock()
+            .unwrap()
+            .ok_or_else(|| Error::new(Code::NotFound, "no pane"))?;
+        cx.press_key(pane.into(), "x")
+    }
+}
+
+#[test]
+fn a_third_party_s_key_pressed_in_another_pane_leaves_the_keyboard_to_the_user_s_as_the_user_types()
+{
+    use lokyr_kernel::workspace::{Direction, Environment, Side};
+
+    let target = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let mut fake = Fake::default();
+    let mut app = App::new(None, unpadded(), None)
+        .with_program(reader(""))
+        .with_declared(
+            PRESSER,
+            Box::new(Presser {
+                pane: std::sync::Arc::clone(&target),
+            }),
+        );
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    // The user's pane, of the keyboard, and another beside it.
+    let user = app.focused(window).unwrap();
+    let grid = app.pane(window).grid();
+    let pane = app.spawn_pane(
+        &fake,
+        &reader(""),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let other = app
+        .workspace
+        .split(user, Direction::Horizontal, pane, Side::Second)
+        .unwrap();
+    fake.send(&mut app, window, WindowEvent::Frame);
+    run_until(&mut fake, &mut app, |_, app| {
+        [user, other]
+            .iter()
+            .all(|&pane| pane_rows(app, pane).iter().any(|row| row.contains("ready")))
+    });
+    assert_eq!(app.focused(window), Some(user));
+    *target.lock().unwrap() = Some(other);
+    // As the user types: the key goes to the other pane's program, and the
+    // keyboard stays with the user's pane, whose next keys it takes; the
+    // other pane waits for the pause.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    app.run(&mut fake, "presser.press", Args::new());
+    assert_eq!(app.focused(window), Some(user));
+    assert!(app.workspace.waits_for_keyboard(other));
+    fake.send(&mut app, window, typed(KeyCode::KeyB, "b", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_rows(app, user).iter().any(|row| row.contains("ab"))
+            && pane_rows(app, other).iter().any(|row| row.contains('x'))
+    });
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(other)
+    });
+    // Of no key typed, the pane takes the keyboard at once, as the user's
+    // own key would.
+    app.focus_pane(&mut fake, window, user);
+    assert_eq!(app.focused(window), Some(user));
+    app.run(&mut fake, "presser.press", Args::new());
+    assert_eq!(app.focused(window), Some(other));
+    assert!(!app.workspace.waits_for_keyboard(other));
+}
