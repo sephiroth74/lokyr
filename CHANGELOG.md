@@ -19,6 +19,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- A selection that you're dragging when another app or a dialog takes the focus ends there, as letting go of the button ends it, copied with `copy-on-select`: back in Lokyr, moving the pointer no longer extends it, nor scrolls the view.
 - A drop of files on a pane whose `ssh` session runs on a Mac or a server of your tailnet offers Send with Taildrop again where the host's shell tells its system's whole name, such as `name.local` or `web01.example.com`, of which the device's name in your tailnet is the first part.
 - The Theme Editor's swatches, token rows and preview parts take VoiceOver's press, and the pointer shows a hand over them. The Editor no longer lists `cursor-text` and `link`, which Lokyr does not use yet and which changed nothing; a theme's file keeps them.
 - After you drag a divider, a floating pane, a scroll bar or the tab bar's edge, the pointer takes the shape of what is under it at once, rather than keeping the drag's shape until it moves. A drag or a program's mouse press whose release happens in another app, such as after ⌘Tab, ends as the window loses the focus: the next click goes to the pane under it, and the program learns that the button went up.
