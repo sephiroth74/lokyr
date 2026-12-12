@@ -68,8 +68,13 @@ impl Terminal {
     fn line_feed(&mut self) {
         self.moved();
         // The shell's note of its token holds for the prompt that follows
-        // it alone, which a line feed ends.
-        self.own_prompt_due = false;
+        // it alone, which a line feed ends, but of a row that holds
+        // nothing, as a prompt's handler prints a blank line between the
+        // note and the prompt.
+        if self.own_prompt_due {
+            let (page, row) = self.screen().rows.screen_row(self.cursor().y);
+            self.own_prompt_due = page.extent(row) == 0;
+        }
         self.index_ending_line();
         if self.input.newline {
             self.carriage_return();
@@ -99,10 +104,12 @@ impl Terminal {
     }
 
     /// [`Terminal::index`], and whether the cursor came to a row that the
-    /// scroll of the whole screen left blank, whose rows' numbers the
-    /// scroll moves with them, as a region's of part of it does not: a line
-    /// feed's and a wrap's line text goes on there, as the caller carries
-    /// it, and none other's. While the terminal notes the lines' ends.
+    /// scroll of the whole screen's margins left blank: a line feed's and a
+    /// wrap's line text goes on there, as the caller carries it, and none
+    /// other's. A region's scroll answers false, though one from the
+    /// screen's first row moves its rows' numbers with them as the whole
+    /// screen's does, so that its lines' ends are noted a row each. While
+    /// the terminal notes the lines' ends.
     pub(super) fn index_fresh(&mut self) -> bool {
         self.leave_line_text();
         let scrolls = self.index_moves_on() && self.cursor().y == self.margins.bottom;

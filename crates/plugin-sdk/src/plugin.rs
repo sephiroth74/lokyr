@@ -363,7 +363,10 @@ impl<'a> Cx<'a> {
     /// sheet on `window` or on the focused one, of `name` suggested, which
     /// shows once this call returns: returns the question's id, whose end
     /// comes as [`Event::Saved`](crate::message::Event::Saved), the host
-    /// having written the file where the user chose.
+    /// having written the file where the user chose. Of a call that the
+    /// user's act began alone, a command run by hand, a click in one of its
+    /// views or an answer to its question, within
+    /// [`SAVE_WITHIN`](crate::host::SAVE_WITHIN) of the act, once of each.
     pub fn save_file(
         &mut self,
         window: Option<WindowId>,
@@ -1253,6 +1256,19 @@ impl<'a> Cx<'a> {
         self.done(Request::Paste {
             pane,
             text: text.to_owned(),
+            ask: false,
+        })
+    }
+
+    /// Pastes `text` into `pane` as [`Cx::paste`] does, but a text of
+    /// several lines asks the user first where the program sets no pastes
+    /// apart, whatever `[clipboard] confirm-paste` says: of a text that the
+    /// user has not read, as [`Request::Paste`]'s `ask` says.
+    pub fn paste_asking(&mut self, pane: PaneId, text: &str) -> Result<(), Error> {
+        self.done(Request::Paste {
+            pane,
+            text: text.to_owned(),
+            ask: true,
         })
     }
 

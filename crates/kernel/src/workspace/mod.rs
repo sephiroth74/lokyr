@@ -629,11 +629,12 @@ pub struct Workspace {
     left: bool,
     /// When the user came back to a terminals' window from none.
     returned_at: Option<Instant>,
-    /// Whether the call under way is of a command that the user ran, as of
-    /// a global key or the menu bar: what comes of it is the user's ask,
-    /// while they are away too. It lasts the app's turn of the command,
-    /// and the calls of the command's chain, whenever they end.
-    asked: bool,
+    /// The user's act that the call under way is of, by its instant: a
+    /// command that the user ran, as of a global key or the menu bar, or a
+    /// click in a plugin's view; what comes of it is the user's ask, while
+    /// they are away too. The app's own runs of the act's turn take it,
+    /// and each plugin's call, whenever it ends, its own chain's.
+    asked: Option<Instant>,
 }
 
 /// The most recent folders that the workspace keeps.
@@ -2386,26 +2387,33 @@ impl Workspace {
     pub fn commanded(&mut self) {
         self.commanded = true;
         self.returned_at = None;
-        self.asked = true;
+        self.asked = Some(Instant::now());
     }
 
-    /// Whether the call under way is of a command that the user ran, as
+    /// Whether the call under way is of an act of the user's, as
     /// [`Workspace::commanded`] and [`Workspace::set_asked`] tell.
     pub fn asked(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// The instant of the user's act that the call under way is of, if it
+    /// is of one.
+    pub fn asked_at(&self) -> Option<Instant> {
         self.asked
     }
 
-    /// Notes whether the call under way is of a command that the user ran,
-    /// of the chain of commands that it is of, as a plugin's call of a
-    /// thread of its own ends after the turn of its command: what it was.
-    pub fn set_asked(&mut self, asked: bool) -> bool {
+    /// Notes the user's act that the call under way is of, by its instant,
+    /// or none: its chain's, as a plugin's call of a thread of its own ends
+    /// after the turn of its act, or none of a call that no act began, as
+    /// a timer's or an event's: what it was.
+    pub fn set_asked(&mut self, asked: Option<Instant>) -> Option<Instant> {
         std::mem::replace(&mut self.asked, asked)
     }
 
-    /// The app's turn ended: a command that the user ran in it asks for
-    /// nothing more, but in the calls of its chain, which keep its ask.
+    /// The app's turn ended: an act of the user's in it asks for nothing
+    /// more, but in the calls of its chain, which keep its ask.
     pub fn turn_ended(&mut self) {
-        self.asked = false;
+        self.asked = None;
     }
 
     /// How many agents wait for the user, of every pane.

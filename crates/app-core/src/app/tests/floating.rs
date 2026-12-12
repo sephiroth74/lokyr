@@ -1034,6 +1034,77 @@ fn a_plugin_s_popup_waits_on_while_a_composition_or_a_selection_is_under_way() {
 }
 
 #[test]
+fn a_selection_dragged_as_the_window_loses_the_focus_ends_there_and_a_popup_comes_at_the_pause() {
+    let (mut fake, mut app, window) = with_popper(reader(""));
+    app.config.clipboard.copy_on_select = true;
+    let split = app.focused(window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let none = Modifiers::NONE;
+    fake.send(
+        &mut app,
+        window,
+        press(MouseButton::Left, true, cell(1, 0), none),
+    );
+    fake.send(&mut app, window, moved(cell(3, 0), none));
+    let selected = selected_text(&app, window).expect("a selection");
+    // Another app takes the focus mid-drag, which hears its release: the
+    // selection ends as a release ends it, copied.
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    assert!(!app.windows[&window].selecting.unwrap().held);
+    assert_eq!(fake.clipboard_text().as_deref(), Some(selected.as_str()));
+    // Back, the pointer's moves of no button select nothing more.
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, moved(cell(8, 2), none));
+    assert_eq!(selected_text(&app, window), Some(selected));
+    // A popup of a plugin, right after a key, takes the keyboard at the
+    // pause, as no press holds it.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    app.run(&mut fake, "popper.open", Args::new());
+    let popup = front_popup(&app, window).unwrap();
+    assert_eq!(app.focused(window), Some(split));
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+}
+
+#[test]
+fn a_plugin_s_popup_waits_on_while_a_program_holds_the_mouse() {
+    // A program that takes the mouse, its drags too.
+    let (mut fake, mut app, window) = with_popper(reader("\\033[?1002h\\033[?1006h"));
+    let split = app.focused(window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let none = Modifiers::NONE;
+    fake.send(
+        &mut app,
+        window,
+        press(MouseButton::Left, true, cell(2, 0), none),
+    );
+    fake.send(&mut app, window, moved(cell(4, 1), none));
+    assert!(
+        app.windows[&window]
+            .selecting
+            .is_none_or(|selecting| !selecting.held)
+    );
+    assert!(app.windows[&window].mouse.holder().is_some());
+    // Right after a key, as a trigger runs it, the popup waits for the
+    // pause, and past it while the button is down, so as not to end the
+    // program's drag halfway.
+    fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));
+    app.run(&mut fake, "popper.open", Args::new());
+    let popup = front_popup(&app, window).unwrap();
+    run_for(&mut fake, &mut app, Duration::from_millis(1500));
+    assert_eq!(app.focused(window), Some(split));
+    fake.send(
+        &mut app,
+        window,
+        press(MouseButton::Left, false, cell(4, 1), none),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        app.focused(window) == Some(popup)
+    });
+}
+
+#[test]
 fn a_floating_pane_s_cursor_hides_under_a_popup_that_waits_in_front_of_it() {
     // Every pane's input hidden, as at a password's prompt, of `cat`
     // printing each part of a line that it reads: a plugin's popup waits

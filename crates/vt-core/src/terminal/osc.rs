@@ -276,10 +276,11 @@ impl Terminal {
     /// `lokyr_token=`, the token of [`Terminal::set_shell_token`], and a
     /// kind of its own, `T`, a note of the token before a prompt that a
     /// shell marks itself, so that the next prompt's start, before another
-    /// mark or a line feed, is the shell's own. Where the shell tells its
-    /// token, a command that a mark of none makes is another's, as
-    /// [`super::CommandMarks::foreign`] tells; otherwise, a prompt's start
-    /// while a command runs makes its command another machine's.
+    /// mark or a line feed of a row that holds text, is the shell's own.
+    /// Where the shell tells its token, a command that a mark of none makes
+    /// is another's, as [`super::CommandMarks::foreign`] tells; otherwise, a
+    /// prompt's start while a command runs makes its command another
+    /// machine's.
     fn mark_prompt(&mut self, fields: &[u8]) {
         let mut fields = fields.split(|&byte| byte == b';');
         let kind = fields.next().unwrap_or_default();

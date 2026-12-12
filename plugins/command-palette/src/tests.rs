@@ -1566,6 +1566,26 @@ fn the_hosts_picker_takes_the_ssh_config_s_hosts_as_their_read_ends() {
 }
 
 #[test]
+fn the_hosts_picker_opened_again_shows_the_ssh_config_s_hosts_of_now() {
+    let titles = |host: &mut FakeHost, plugin: &mut Palette| -> Vec<String> {
+        rows(host, plugin)
+            .into_iter()
+            .map(|row| row[1].clone())
+            .collect()
+    };
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &["build", "nas"]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(titles(&mut host, &mut plugin), ["build", "nas"]);
+    // The config edited while the picker is closed: a host added, another
+    // removed, as its next opening shows.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.set_ssh_hosts(&["build", "web"]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(titles(&mut host, &mut plugin), ["build", "web"]);
+}
+
+#[test]
 fn the_line_of_no_host_tells_tailscale_s_state() {
     for (state, line) in [
         (TailnetState::Unknown, "Looking for hosts…"),

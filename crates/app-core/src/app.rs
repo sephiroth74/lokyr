@@ -4937,13 +4937,12 @@ impl<B: Backend> App<B> {
     }
 
     /// Whether the keyboard of `window` is taken from its pane, by a panel,
-    /// a sheet, a selection that the mouse holds or a composition under
-    /// way, so that what waits for the keyboard waits on.
+    /// a sheet, a press of the mouse that goes on, as a selection or a
+    /// drag, or a composition under way, so that what waits for the
+    /// keyboard waits on, rather than end the press halfway.
     fn keyboard_taken(&self, window: WindowId) -> bool {
         let held = self.windows.get(&window).is_some_and(|state| {
-            !state.pane_has_focus()
-                || state.selecting.is_some_and(|selecting| selecting.held)
-                || state.preedit.is_some()
+            !state.pane_has_focus() || state.pressing() || state.preedit.is_some()
         });
         held || self.asks_on(window)
     }
@@ -4961,9 +4960,10 @@ impl<B: Backend> App<B> {
         chain: plugins::Chain,
         act: impl FnOnce(&mut Self, &mut dyn Platform),
     ) {
-        let was = self
-            .workspace
-            .set_asked(chain.asked || self.workspace.asked());
+        // Its call's own act, if one began it, whatever act this turn
+        // holds: a timer's call served in the turn of the user's key asks
+        // for nothing.
+        let was = self.workspace.set_asked(chain.asked);
         let held = self.held_keyboard(platform, &plugin);
         let holding = std::mem::replace(&mut self.held_run, held.is_some());
         let asked = self.asked_by.replace(plugin);

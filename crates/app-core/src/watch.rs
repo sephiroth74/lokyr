@@ -62,12 +62,26 @@ impl Watcher {
         home: Option<PathBuf>,
         changed: impl Fn() + Send + 'static,
     ) -> Result<Self, Error> {
+        let targets = targets(path, home.as_deref());
+        Self::of_targets(path, home, targets, changed)
+    }
+
+    /// Watches the config file at `path` of `targets`, which a look at the
+    /// files found, of the home folder `home`: a file watched by its path
+    /// that went since, as a checkout of the dotfiles removes it and
+    /// writes it again, by its directory, as while the file is not there,
+    /// whose entry tells it come back.
+    fn of_targets(
+        path: &Path,
+        home: Option<PathBuf>,
+        mut targets: Targets,
+        changed: impl Fn() + Send + 'static,
+    ) -> Result<Self, Error> {
         let error = |message: String| Error {
             path: path.to_owned(),
             position: None,
             message,
         };
-        let targets = targets(path, home.as_deref());
         let entries = targets.entries.clone();
         if targets.watched.is_empty() {
             return Err(error(
@@ -93,10 +107,29 @@ impl Watcher {
                 }
             })
             .map_err(|e| error(format!("it cannot be watched: {e}")))?;
-        for directory in &targets.watched {
-            watcher
-                .watch(directory, RecursiveMode::NonRecursive)
-                .map_err(|e| error(format!("it cannot be watched: {e}")))?;
+        for watched in &mut targets.watched {
+            let Err(failed) = watcher.watch(watched, RecursiveMode::NonRecursive) else {
+                continue;
+            };
+            // A file, as no entry is of its directory, that is not there.
+            let file = !targets
+                .entries
+                .iter()
+                .any(|(directory, _)| directory == watched);
+            let directory = watched
+                .parent()
+                .filter(|directory| file && !watched.exists() && directory.is_dir())
+                .map(Path::to_owned);
+            match directory {
+                Some(directory)
+                    if watcher
+                        .watch(&directory, RecursiveMode::NonRecursive)
+                        .is_ok() =>
+                {
+                    *watched = directory;
+                }
+                _ => return Err(error(format!("it cannot be watched: {failed}"))),
+            }
         }
         Ok(Self {
             _watcher: watcher,
@@ -284,6 +317,17 @@ mod tests {
         receiver.recv_timeout(Duration::from_millis(500)).is_err()
     }
 
+    /// Takes the changes told of what came before, as a stream may tell
+    /// writes made just before it started, until none comes for a while.
+    fn drained(receiver: &Receiver<()>) {
+        for _ in 0..20 {
+            if quiet(receiver) {
+                return;
+            }
+        }
+        panic!("the changes never stopped");
+    }
+
     /// Waits for a change, then for those that come with it.
     fn changed(receiver: &Receiver<()>) -> bool {
         let came = receiver.recv_timeout(COMES).is_ok();
@@ -369,7 +413,8 @@ mod tests {
         assert_eq!(holds_home(&watcher), !FSEVENTS, "{watcher:?}");
         // The home folder's other entries, and what they hold, count for
         // nothing, before any change of the file that a late event of it
-        // could follow.
+        // could follow, once the writes made before the watch are told.
+        drained(&receiver);
         fs::write(home.join(".zsh_history"), "ls\n").unwrap();
         fs::write(home.join("lokyr.toml.bak"), "").unwrap();
         fs::write(home.join("Library").join("Caches").join("x"), "").unwrap();
@@ -398,6 +443,35 @@ mod tests {
         assert_eq!(holds_home(&watcher), !FSEVENTS, "{watcher:?}");
         fs::write(&target, "[cursor]\nshape = \"bar\"\n").unwrap();
         assert!(changed(&receiver));
+        drop(watcher);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_file_of_the_home_folder_gone_before_its_watch_is_watched_of_that_folder() {
+        let home = scratch("home-gone");
+        let config = home.join(".config").join("lokyr");
+        fs::create_dir_all(&config).unwrap();
+        let target = home.join("lokyr.toml");
+        fs::write(&target, "").unwrap();
+        let path = config.join("config.toml");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        // The look finds the file, which a checkout removes before the
+        // watch: the home folder then, as while the file is not there.
+        let found = targets(&path, Some(&home));
+        fs::remove_file(&target).unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let watcher = Watcher::of_targets(&path, Some(home.clone()), found, move || {
+            let _ = sender.send(());
+        })
+        .unwrap();
+        assert!(watcher.targets.watched.contains(&home), "{watcher:?}");
+        assert!(!watcher.is_stale(&path));
+        drained(&receiver);
+        // The file written again: told, and, on macOS, watched alone anew.
+        fs::write(&target, "[font]\n").unwrap();
+        assert!(changed(&receiver));
+        assert_eq!(watcher.is_stale(&path), cfg!(target_os = "macos"));
         drop(watcher);
         fs::remove_dir_all(home).unwrap();
     }

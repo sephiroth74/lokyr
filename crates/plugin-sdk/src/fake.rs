@@ -787,9 +787,16 @@ pub struct FakeHost {
     /// its last, of the host's clock.
     notices: Vec<host::Notice>,
     noticed_at: Option<u64>,
-    /// Whether the call under way is of the user's act, a command run by
-    /// hand or a click in a view, as the app's host tells it.
-    act: bool,
+    /// The user's act that the call under way is of, as the app's host
+    /// tells it, a command run by hand, a click in a view or an answer to
+    /// a question: its number among the acts, and its time of the host's
+    /// clock.
+    act: Option<(u64, u64)>,
+    /// The acts that there were, which number them.
+    acts: u64,
+    /// The act of the plugin's last save panel, by its number: an act shows
+    /// one panel.
+    saved_of: Option<u64>,
     /// The default bindings of the settings that the test gave, which the
     /// config's own hide as they name their keys.
     default_bindings: Vec<host::SettingBinding>,
@@ -954,7 +961,9 @@ impl FakeHost {
             double_tap: None,
             notices: Vec::new(),
             noticed_at: None,
-            act: false,
+            act: None,
+            acts: 0,
+            saved_of: None,
             default_bindings: Vec::new(),
             font_size: 13.0,
             missing: Vec::new(),
@@ -2041,6 +2050,10 @@ impl FakeHost {
     /// Does `call` as the user's act, if `act`, as a command run by hand
     /// or a click: the save panel shows of such a call alone.
     fn acting<T>(&mut self, act: bool, call: impl FnOnce(&mut Self) -> T) -> T {
+        let act = act.then(|| {
+            self.acts += 1;
+            (self.acts, self.clock)
+        });
         let was = std::mem::replace(&mut self.act, act);
         let done = call(self);
         self.act = was;
@@ -2086,9 +2099,17 @@ impl FakeHost {
         applies && looked.is_ok()
     }
 
-    /// Gives `plugin` `events`, as a batch.
+    /// Gives `plugin` `events`, as a batch: the user's act if one of them
+    /// is, as [`Event::is_act`] tells, but to the plugin of the capability
+    /// `automation`, whose answers serve the scripts.
     pub fn events(&mut self, plugin: &mut dyn Plugin, events: &[Event]) -> Result<(), Error> {
-        self.call(true, |cx| plugin.on_event(cx, events))
+        let scripts = self
+            .granted
+            .as_ref()
+            .is_some_and(|granted| granted.contains(&Capability::Automation));
+        self.acting(!scripts && events.iter().any(Event::is_act), |host| {
+            host.call(true, |cx| plugin.on_event(cx, events))
+        })
     }
 
     /// Gives `plugin` the events that it is owed, as a batch, if it is owed
@@ -5625,9 +5646,15 @@ impl Calling<'_> {
                 let Some(window) = window.or_else(|| self.host.focused_window()) else {
                     return Err(Error::new(Code::Unavailable, crate::message::NO_WINDOW));
                 };
-                if !self.host.act {
+                // Of the user's act alone, soon after it.
+                let within = u64::try_from(host::SAVE_WITHIN.as_millis()).unwrap_or(u64::MAX);
+                let act = self
+                    .host
+                    .act
+                    .filter(|&(_, at)| self.host.clock.saturating_sub(at) <= within);
+                let Some((act, _)) = act else {
                     return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
-                }
+                };
                 let showing = self
                     .host
                     .saves
@@ -5638,6 +5665,11 @@ impl Calling<'_> {
                 if showing {
                     return Err(Error::new(Code::Failed, crate::message::SAVING));
                 }
+                // And once of each act.
+                if self.host.saved_of == Some(act) {
+                    return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
+                }
+                self.host.saved_of = Some(act);
                 let id = self.host.next_id();
                 self.saving
                     .push((id, window, name.clone(), bytes.0.clone()));

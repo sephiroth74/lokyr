@@ -19,6 +19,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- A selection that you're dragging when another app or a dialog takes the focus ends there, as letting go of the button ends it, copied with `copy-on-select`: back in Lokyr, moving the pointer no longer extends it, nor scrolls the view.
+- A drop of files on a pane whose `ssh` session runs on a Mac or a server of your tailnet offers Send with Taildrop again where the host's shell tells its system's whole name, such as `name.local` or `web01.example.com`, of which the device's name in your tailnet is the first part.
 - The Theme Editor's swatches, token rows and preview parts take VoiceOver's press, and the pointer shows a hand over them. The Editor no longer lists `cursor-text` and `link`, which Lokyr does not use yet and which changed nothing; a theme's file keeps them.
 - After you drag a divider, a floating pane, a scroll bar or the tab bar's edge, the pointer takes the shape of what is under it at once, rather than keeping the drag's shape until it moves. A drag or a program's mouse press whose release happens in another app, such as after ⌘Tab, ends as the window loses the focus: the next click goes to the pane under it, and the program learns that the button went up.
 - The find bar keeps its current match through a resize when the match holds wide characters, such as `漢字`, across a wrapped row, rather than losing it as the row reflows.
@@ -32,6 +34,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The quick terminal stays shown under a question of Lokyr's that comes on its own, such as the one before quitting while a program runs, a plugin's request for permissions or a theme's install, rather than hiding behind it as the question takes the focus.
 - With bash as your login shell, a popup's command, of your keys or of a plugin, and a script that Lokyr opens now run after bash's login files, `/etc/profile` and `~/.bash_profile`, as they already did after zsh's and fish's, so that they find the programs of the `PATH` that those files set, such as Homebrew's. `sh` reads `~/.profile` alike.
 - A floating pane, a popup's too, has its scroll bar, inside its box at the right of its text: it shows as its text scrolls, when the pointer is over it, or always, as `[window] scrollbar` says, and its knob's drag and its track's clicks scroll that pane alone. Where the bars show always, the pane's text leaves the bar its own room.
+- With fish as your shell and a function of yours that prints a line before each prompt, such as a blank line between prompts, Blocks' Run Command Again runs your commands at once again, rather than putting each at the prompt with a notice that Lokyr can't tell that it ran in your shell on this Mac.
 - A click on a notification left in Notification Center from before Lokyr quit brings Lokyr forward alone, rather than a window or a pane that took that notification's number after the new start; and a new notification no longer takes the place of an unread one from before.
 
 ## [1.8.0] - 2026-12-09

@@ -748,7 +748,7 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
             Chain {
                 id: GIVEN,
                 depth: 3,
-                asked: false,
+                asked: None,
             },
             &mut app.context(),
         )
@@ -764,7 +764,7 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
             chain: Chain {
                 id: GIVEN,
                 depth: 3,
-                asked: false
+                asked: None
             },
             plugin: "acme/busy".to_owned(),
         }]
@@ -778,12 +778,13 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
     assert!(matches!(
         &plugins.take_requests()[..],
         [Request::Run {
-            chain: Chain { id, depth: 0, asked: false },
+            chain: Chain { id, depth: 0, asked: None },
             ..
         }] if *id != 0 && *id != GIVEN
     ));
     // Those of the user's ask keep it, whenever the call ends: of a chain
     // that has it, and of a command that the user ran in the turn.
+    let act = Some(Instant::now());
     plugins
         .run_deep(
             "busy.go",
@@ -791,7 +792,7 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
             Chain {
                 id: GIVEN,
                 depth: 3,
-                asked: true,
+                asked: act,
             },
             &mut app.context(),
         )
@@ -803,12 +804,13 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
             chain: Chain {
                 id: GIVEN,
                 depth: 3,
-                asked: true
+                asked
             },
             ..
-        }]
+        }] if *asked == act
     ));
     app.workspace.commanded();
+    let act = app.workspace.asked_at();
     plugins
         .run("busy.go", Args::new(), &mut app.context())
         .unwrap();
@@ -817,9 +819,9 @@ fn the_commands_that_a_worker_s_command_runs_are_of_its_chain_whenever_its_call_
     assert!(matches!(
         &plugins.take_requests()[..],
         [Request::Run {
-            chain: Chain { id, depth: 0, asked: true },
+            chain: Chain { id, depth: 0, asked },
             ..
-        }] if *id != 0 && *id != GIVEN
+        }] if *id != 0 && *id != GIVEN && act.is_some() && *asked == act
     ));
 }
 
@@ -924,15 +926,22 @@ fn a_worker_s_save_of_a_click_in_its_view_is_the_user_s_ask_whenever_its_call_ru
         ..Threaded::default()
     };
     let (mut plugins, _) = started(&mut app, plugin);
-    let click = UiEvent {
+    let event = |kind| UiEvent {
         view: ViewId::StatusBar(WindowHandle(window.get())),
         key: Key::from("save"),
-        kind: UiEventKind::Click,
+        kind,
     };
-    // Of no act of the user's, as a click that a script or a timer sends.
+    // Of no act of the user's, a hover, even in the turn of a command that
+    // the user ran.
+    app.workspace.commanded();
     plugins
-        .ui_event("acme/busy", &click, &mut app.context())
+        .ui_event(
+            "acme/busy",
+            &event(UiEventKind::HoverEnter),
+            &mut app.context(),
+        )
         .unwrap();
+    app.workspace.turn_ended();
     served(&mut plugins, &mut app);
     let refused = heard.try_recv().unwrap().unwrap_err();
     assert_eq!(
@@ -940,12 +949,11 @@ fn a_worker_s_save_of_a_click_in_its_view_is_the_user_s_ask_whenever_its_call_ru
         (Code::Unavailable, lokyr_plugin_sdk::message::SAVE_UNASKED)
     );
     assert!(plugins.take_requests().is_empty());
-    // A click of the user's, its turn ended before the thread runs it.
-    app.workspace.commanded();
+    // A click of the user's, whatever the turn holds, its turn ended
+    // before the thread runs it.
     plugins
-        .ui_event("acme/busy", &click, &mut app.context())
+        .ui_event("acme/busy", &event(UiEventKind::Click), &mut app.context())
         .unwrap();
-    app.workspace.turn_ended();
     served(&mut plugins, &mut app);
     let id = heard.try_recv().unwrap().unwrap();
     assert!(matches!(

@@ -2109,7 +2109,7 @@ fn a_save_shows_its_panel_one_at_a_time_of_a_window_and_its_end_is_heard() {
 }
 
 #[test]
-fn a_save_shows_of_the_user_s_act_alone_a_command_or_a_click_never_a_timer_nor_a_hover() {
+fn a_save_shows_of_the_user_s_act_alone_a_command_a_click_or_an_answer_never_a_timer_nor_a_hover() {
     struct Saver(Rc<RefCell<Vec<Result<u64, String>>>>);
     impl Saver {
         fn save(&self, cx: &mut Cx<'_>) -> Result<(), Error> {
@@ -2170,6 +2170,22 @@ fn a_save_shows_of_the_user_s_act_alone_a_command_or_a_click_never_a_timer_nor_a
     host.ui_event(&mut saver, &event(UiEventKind::HoverLeave))
         .unwrap();
     assert_eq!(tried.borrow()[4..], [unasked()]);
+    // An answer to its question is the user's act, a cancelled one none.
+    host.events(
+        &mut saver,
+        &[Event::Answered {
+            id: 1,
+            text: Some("shot".to_owned()),
+        }],
+    )
+    .unwrap();
+    let Ok(answered) = tried.borrow()[5] else {
+        panic!("{:?}", tried.borrow());
+    };
+    host.answer_save(answered, None);
+    host.events(&mut saver, &[Event::Answered { id: 2, text: None }])
+        .unwrap();
+    assert_eq!(tried.borrow()[6..], [unasked()]);
 }
 
 #[test]

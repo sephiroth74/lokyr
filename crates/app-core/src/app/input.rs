@@ -901,7 +901,7 @@ impl<B: Backend> App<B> {
             if pressed {
                 self.select_press(platform, window, position, (mods, clicks));
             } else {
-                self.select_release(platform, window);
+                self.end_selection(platform, window, true);
             }
             return;
         }
@@ -939,13 +939,21 @@ impl<B: Backend> App<B> {
 
     /// Ends `window`'s drags and presses whose release it will not hear, as
     /// it loses the focus to another app or a sheet mid-press, as their
-    /// releases end them: a tab bar's column tells its plugin its width; a
-    /// divider, a floating pane and a scroll bar let the pointer go, of the
-    /// shape of what lies under it; and the program of the pane that held
-    /// the mouse learns of each button's release where it last learned the
-    /// pointer was. A floating pane's close button pressed closes nothing.
+    /// releases end them: a selection stops following the pointer and
+    /// scrolling, and goes to the clipboard of `copy-on-select`, but makes
+    /// no click; a tab bar's column tells its plugin its width; a divider,
+    /// a floating pane and a scroll bar let the pointer go, of the shape of
+    /// what lies under it; and the program of the pane that held the mouse
+    /// learns of each button's release where it last learned the pointer
+    /// was. A floating pane's close button pressed closes nothing.
     pub(super) fn let_go(&mut self, platform: &mut dyn Platform, window: WindowId) {
         use lokyr_platform_core::MouseButton as Button;
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        if state.selecting.is_some_and(|selecting| selecting.held) {
+            self.end_selection(platform, window, false);
+        }
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -1210,11 +1218,13 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// The left button went up, which ends the selection that it made:
-    /// with `copy-on-select`, its text goes to the clipboard. A plain click,
-    /// which selected nothing, moves the shell's cursor to its cell at its
-    /// prompt, as the shell announced, with `click-to-move`.
-    fn select_release(&mut self, platform: &mut dyn Platform, window: WindowId) {
+    /// The left button went up, `released`, or was let go as the window
+    /// lost the focus, which ends the selection that it made: with
+    /// `copy-on-select`, its text goes to the clipboard. A plain click,
+    /// which selected nothing and was released, moves the shell's cursor
+    /// to its cell at its prompt, as the shell announced, with
+    /// `click-to-move`.
+    fn end_selection(&mut self, platform: &mut dyn Platform, window: WindowId, released: bool) {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -1225,8 +1235,11 @@ impl<B: Backend> App<B> {
                 .workspace
                 .focused(state.window)
                 .map_or(0, |pane| pane.grid().columns);
-            let click = selecting.plain
+            // A plain press that selected nothing, which is a click once
+            // released, and nothing as it is let go.
+            let pressed = selecting.plain
                 && mouse::dragged_cells(selecting.anchor, selecting.last, columns).is_none();
+            let click = released && pressed;
             if self.config.cursor.click_to_move
                 && click
                 && let Some(pane) = self.workspace.focused(state.window)
@@ -1243,7 +1256,7 @@ impl<B: Backend> App<B> {
                         pane: id,
                         at: (selecting.anchor.col, selecting.anchor.row),
                     });
-                } else if self.plugins.end_block_selections(id) {
+                } else if !pressed && self.plugins.end_block_selections(id) {
                     platform.request_frame(window);
                 }
             }

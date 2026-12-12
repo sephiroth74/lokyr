@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use lokyr_plugin_sdk::host;
 use lokyr_plugin_sdk::message::{Call, Event, Response, within_depth};
@@ -32,13 +33,14 @@ pub(super) enum Job {
     /// A command of its, with its arguments, of the chain of commands
     /// that ran it.
     Command(String, Args, super::Chain),
-    /// A batch of events.
-    Events(Vec<Event>),
+    /// A batch of events, and the user's act that one of them is, by its
+    /// instant, as an answer to its question.
+    Events(Vec<Event>, Option<Instant>),
     /// A render of one of its views.
     Render(ViewId),
-    /// An event of a node of one of its views, and whether the user's act
-    /// asked it, as a click.
-    Ui(UiEvent, bool),
+    /// An event of a node of one of its views, and the user's act that it
+    /// is, by its instant, as a click.
+    Ui(UiEvent, Option<Instant>),
 }
 
 /// Which call is under way, as its end tells what to do with its result.
@@ -165,12 +167,16 @@ impl Worker {
             return true;
         };
         match job {
-            Job::Events(events) => match self.waiting.back_mut() {
-                Some((Job::Events(batch), was)) => {
+            Job::Events(events, asked) => match self.waiting.back_mut() {
+                // A batch that waits takes the user's act of the next.
+                Some((Job::Events(batch, held), was)) => {
                     batch.extend(events);
+                    *held = held.or(asked);
                     *was = focused;
                 }
-                _ => self.waiting.push_back((Job::Events(events), focused)),
+                _ => self
+                    .waiting
+                    .push_back((Job::Events(events, asked), focused)),
             },
             Job::Render(view) => {
                 let asked = busy.called == Called::Render(view.clone())
@@ -188,7 +194,7 @@ impl Worker {
             .waiting
             .iter()
             .map(|(job, _)| match job {
-                Job::Events(batch) => batch.len(),
+                Job::Events(batch, _) => batch.len(),
                 _ => 0,
             })
             .sum();
@@ -200,7 +206,13 @@ impl Worker {
         let (called, chain) = match &job {
             Job::Activate => (Called::Activate, none),
             Job::Command(_, _, chain) => (Called::Command, *chain),
-            Job::Events(_) => (Called::Events, none),
+            Job::Events(_, asked) => (
+                Called::Events,
+                super::Chain {
+                    asked: *asked,
+                    ..none
+                },
+            ),
             Job::Render(view) => (Called::Render(view.clone()), none),
             Job::Ui(_, asked) => (
                 Called::Ui,
@@ -249,7 +261,7 @@ impl Worker {
             .map(|(_, event)| event)
             .collect();
         if !batch.is_empty() {
-            self.waiting.push_front((Job::Events(batch), focused));
+            self.waiting.push_front((Job::Events(batch, None), focused));
         }
     }
 
@@ -316,7 +328,7 @@ fn run(
                 Job::Command(command, args, _) => {
                     Done::Returned(plugin.on_command(&mut cx, &command, args))
                 }
-                Job::Events(events) => Done::Returned(plugin.on_event(&mut cx, &events)),
+                Job::Events(events, _) => Done::Returned(plugin.on_event(&mut cx, &events)),
                 // Checked here, so that the main thread neither takes nor
                 // drops a tree too deep.
                 Job::Render(view) => match super::rendered(plugin.as_mut(), &mut cx, &view) {
