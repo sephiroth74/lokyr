@@ -106,7 +106,9 @@ pub enum Request {
     },
     /// Press the key of `combo` in `pane` as the user presses it: the pane
     /// takes its window's keyboard, and the keymap runs the key's command,
-    /// or the program takes it.
+    /// or the program takes it; of a plugin other than Lokyr's own while
+    /// the user types, the keyboard goes back to the user's pane, as a
+    /// run's does.
     PressKey {
         /// The pane.
         pane: PaneId,
@@ -115,6 +117,8 @@ pub enum Request {
         /// The chain of the command whose call asked it, as a run's, which
         /// the command of the key's binding runs of.
         chain: Chain,
+        /// The plugin that asked it, by its name.
+        plugin: String,
     },
     /// Open a window, its pane in `directory`, a path absolute or from `~`,
     /// or in the folder of a file there, if given, its program taking
@@ -8235,6 +8239,7 @@ impl Host<'_, '_> {
                     pane: PaneId::of(pane.0),
                     combo,
                     chain: Chain::default(),
+                    plugin: self.state.name.clone(),
                 }
             }
             Asked::SetText {
