@@ -1,0 +1,238 @@
+samples' weight 4302.0 ms
+
+## pty-read: 2771.0 ms (64.4 %)
+  self:
+      2600.0 ms  93.8 %  read
+       126.0 ms   4.5 %  poll
+        29.0 ms   1.0 %  __psynch_cvsignal
+         5.0 ms   0.2 %  std::sys::backtrace::__rust_begin_short_backtrace::<<lokyr_pty::unix::io::PtyReader>::read_ahead::{closure#1}, ()>
+         3.0 ms   0.1 %  _pthread_exit_if_canceled
+         2.0 ms   0.1 %  cerror_nocancel
+         1.0 ms   0.0 %  pthread_mutex_unlock
+         1.0 ms   0.0 %  pthread_mutex_lock
+         1.0 ms   0.0 %  clock_gettime
+         1.0 ms   0.0 %  pthread_cond_signal
+         1.0 ms   0.0 %  kevent
+  total:
+      2770.0 ms 100.0 %  <std::thread::lifecycle::spawn_unchecked<<lokyr_pty::unix::io::PtyReader>::read_ahead::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()
+      2770.0 ms 100.0 %  <std::sys::thread::unix::Thread>::new::thread_start
+      2770.0 ms 100.0 %  _pthread_start
+      2770.0 ms 100.0 %  thread_start
+      2769.0 ms  99.9 %  std::sys::backtrace::__rust_begin_short_backtrace::<<lokyr_pty::unix::io::PtyReader>::read_ahead::{closure#1}, ()>
+      2605.0 ms  94.0 %  read
+       126.0 ms   4.5 %  poll
+       126.0 ms   4.5 %  lokyr_pty::unix::io::poll
+        30.0 ms   1.1 %  pthread_cond_signal
+        29.0 ms   1.0 %  __psynch_cvsignal
+         4.0 ms   0.1 %  cerror
+         3.0 ms   0.1 %  _pthread_exit_if_canceled
+         2.0 ms   0.1 %  cerror_nocancel
+         1.0 ms   0.0 %  pthread_mutex_unlock
+         1.0 ms   0.0 %  pthread_mutex_lock
+         1.0 ms   0.0 %  clock_gettime
+         1.0 ms   0.0 %  <std::sys::pal::unix::time::Timespec>::now
+         1.0 ms   0.0 %  kevent
+
+## session-io: 1408.0 ms (32.7 %)
+  self:
+       521.0 ms  37.0 %  <lokyr_vt_core::terminal::Terminal>::print_ascii_run
+       206.0 ms  14.6 %  <lokyr_vt_core::parser::Parser>::advance::<lokyr_vt_core::terminal::Terminal>
+       183.0 ms  13.0 %  <lokyr_vt_core::terminal::Terminal as lokyr_vt_core::parser::handler::Handler>::execute
+       104.0 ms   7.4 %  <lokyr_vt_core::terminal::Terminal>::scroll_region_up
+       102.0 ms   7.2 %  <lokyr_vt_core::page::list::PageList>::push_row
+        95.0 ms   6.7 %  <lokyr_vt_core::page::list::PageList>::screen_row_mut
+        89.0 ms   6.3 %  <lokyr_vt_core::page::Page>::empty_block
+        57.0 ms   4.0 %  __psynch_cvwait
+        15.0 ms   1.1 %  _platform_memset
+        13.0 ms   0.9 %  _platform_memmove
+         6.0 ms   0.4 %  mach_absolute_time
+         3.0 ms   0.2 %  <lokyr_pty::unix::ahead::Batch as core::ops::drop::Drop>::drop
+         2.0 ms   0.1 %  kevent
+         2.0 ms   0.1 %  lokyr_session::read_output
+         2.0 ms   0.1 %  <lokyr_vt_core::page::list::PageList>::evict_head
+         2.0 ms   0.1 %  <lokyr_vt_core::page::pin::RowPins>::take_all
+         1.0 ms   0.1 %  pthread_mutex_unlock
+         1.0 ms   0.1 %  DYLD-STUB$$memcpy
+         1.0 ms   0.1 %  __psynch_mutexdrop
+         1.0 ms   0.1 %  DYLD-STUB$$pthread_mutex_unlock
+         1.0 ms   0.1 %  pthread_mutex_lock
+         1.0 ms   0.1 %  __psynch_mutexwait
+  total:
+      1408.0 ms 100.0 %  lokyr_session::read_output
+      1408.0 ms 100.0 %  <std::sys::thread::unix::Thread>::new::thread_start
+      1408.0 ms 100.0 %  <std::thread::lifecycle::spawn_unchecked<<lokyr_session::Session>::spawn<<lokyr_app_core::app::spawn::Start>::pane::{closure#0}>::{closure#1}, ()>::{c
+      1408.0 ms 100.0 %  _pthread_start
+      1408.0 ms 100.0 %  std::sys::backtrace::__rust_begin_short_backtrace::<<lokyr_session::Session>::spawn<<lokyr_app_core::app::spawn::Start>::pane::{closure#0}>::{closure#
+      1408.0 ms 100.0 %  thread_start
+      1278.0 ms  90.8 %  <lokyr_vt_core::parser::Parser>::advance::<lokyr_vt_core::terminal::Terminal>
+       616.0 ms  43.8 %  <lokyr_vt_core::terminal::Terminal>::print_ascii_run
+       497.0 ms  35.3 %  <lokyr_vt_core::terminal::Terminal as lokyr_vt_core::parser::handler::Handler>::execute
+       280.0 ms  19.9 %  <lokyr_vt_core::terminal::Terminal>::scroll_region_up
+       222.0 ms  15.8 %  <lokyr_vt_core::page::list::PageList>::push_row
+        95.0 ms   6.7 %  <lokyr_vt_core::page::list::PageList>::screen_row_mut
+        89.0 ms   6.3 %  <lokyr_vt_core::page::Page>::empty_block
+        57.0 ms   4.0 %  _pthread_cond_wait
+        57.0 ms   4.0 %  __psynch_cvwait
+        15.0 ms   1.1 %  _platform_memset
+        13.0 ms   0.9 %  _platform_memmove
+        12.0 ms   0.9 %  <lokyr_vt_core::page::list::PageList>::evict_head
+         7.0 ms   0.5 %  <lokyr_pty::unix::ahead::Batch as core::ops::drop::Drop>::drop
+         6.0 ms   0.4 %  clock_gettime
+         6.0 ms   0.4 %  <std::sys::pal::unix::time::Timespec>::now
+         6.0 ms   0.4 %  clock_gettime_nsec_np
+         6.0 ms   0.4 %  mach_absolute_time
+         3.0 ms   0.2 %  <lokyr_vt_core::page::list::PageList>::recycle
+         2.0 ms   0.1 %  kevent
+         2.0 ms   0.1 %  <lokyr_vt_core::page::pin::RowPins>::take_all
+         1.0 ms   0.1 %  pthread_mutex_unlock
+         1.0 ms   0.1 %  DYLD-STUB$$memcpy
+         1.0 ms   0.1 %  _pthread_mutex_firstfit_wake
+         1.0 ms   0.1 %  _pthread_mutex_firstfit_unlock_slow
+         1.0 ms   0.1 %  __psynch_mutexdrop
+         1.0 ms   0.1 %  DYLD-STUB$$pthread_mutex_unlock
+         1.0 ms   0.1 %  pthread_mutex_lock
+         1.0 ms   0.1 %  _pthread_mutex_firstfit_lock_slow
+         1.0 ms   0.1 %  _pthread_mutex_firstfit_lock_wait
+         1.0 ms   0.1 %  __psynch_mutexwait
+
+## Main Thread: 68.0 ms (1.6 %)
+  self:
+        12.0 ms  17.6 %  __ioctl
+         3.0 ms   4.4 %  lokyr_ui_core::pane::cells_of
+         3.0 ms   4.4 %  kevent_id
+         3.0 ms   4.4 %  __proc_info
+         3.0 ms   4.4 %  mach_msg2_trap
+         1.0 ms   1.5 %  -[AGXG17XFamilyCommandBuffer renderCommandEncoderWithDescriptor:]
+         1.0 ms   1.5 %  __psynch_mutexwait
+         1.0 ms   1.5 %  probeGC
+         1.0 ms   1.5 %  lokyr_app_core::app::chrome::paint::<lokyr_font_coretext::CoreText, <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame::{closure#99}>
+         1.0 ms   1.5 %  0x194e78dac
+         1.0 ms   1.5 %  AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::beginRenderPass()
+         1.0 ms   1.5 %  _xzm_free_main
+         1.0 ms   1.5 %  __StateNew_block_invoke.51
+         1.0 ms   1.5 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::look_at_ssh
+         1.0 ms   1.5 %  pthread_mutex_lock
+         1.0 ms   1.5 %  <lokyr_ui_core::font::Font<lokyr_font_coretext::CoreText>>::interface_text
+         1.0 ms   1.5 %  <alloc::raw_vec::RawVec<lokyr_kernel::plugins::ConfigNotice>>::grow_one
+         1.0 ms   1.5 %  -[NSView autoresizingMask]
+         1.0 ms   1.5 %  <lokyr_vt_core::terminal::Terminal>::snapshot_rest
+         1.0 ms   1.5 %  0x199bc8241
+         1.0 ms   1.5 %  lokyr_plugin_sdk::theme::builtin::ruled
+         1.0 ms   1.5 %  _CFRelease
+         1.0 ms   1.5 %  <accesskit_consumer::node::NodeRef>::text_runs
+         1.0 ms   1.5 %  0x191b3eadd
+         1.0 ms   1.5 %  +[FPCAMetalLayerState drawableLifetimeStart:drawableID:surfaceID:acquisitionWaitStart:acquiredTime:]
+         1.0 ms   1.5 %  _malloc_zone_malloc
+         1.0 ms   1.5 %  CA::Display::DisplayLinkItem::needs_update_link()
+         1.0 ms   1.5 %  __kdebug_trace64
+         1.0 ms   1.5 %  objc_msgSend
+         1.0 ms   1.5 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::exits
+         1.0 ms   1.5 %  kevent_qos
+         1.0 ms   1.5 %  +[_NSScrollerStyleRecommender sharedScrollerStyleRecommender]
+         1.0 ms   1.5 %  0x199aee2d1
+         1.0 ms   1.5 %  DYLD-STUB$$memcmp
+         1.0 ms   1.5 %  mach_vm_reclaim_try_cancel
+         1.0 ms   1.5 %  <core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+         1.0 ms   1.5 %  +[NSArray allocWithZone:]
+         1.0 ms   1.5 %  cache_getImp
+         1.0 ms   1.5 %  IOSurfaceClientGetHeightInCompressedTilesOfPlane
+         1.0 ms   1.5 %  get_current_display_system_state()
+  total:
+        64.0 ms  94.1 %  _BlockUntilNextEventMatchingListInMode
+        64.0 ms  94.1 %  _CFRunLoopRunSpecificWithOptions
+        64.0 ms  94.1 %  -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:]
+        64.0 ms  94.1 %  start
+        64.0 ms  94.1 %  lokyr::run
+        64.0 ms  94.1 %  ReceiveNextEventCommon
+        64.0 ms  94.1 %  -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:]
+        64.0 ms  94.1 %  _DPSNextEvent
+        64.0 ms  94.1 %  main
+        64.0 ms  94.1 %  lokyr::main
+        64.0 ms  94.1 %  -[NSApplication run]
+        64.0 ms  94.1 %  RunCurrentEventLoopInMode
+        64.0 ms  94.1 %  _DPSBlockUntilNextEventMatchingListInMode
+        64.0 ms  94.1 %  std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> std::process::ExitCode, std::process::ExitCode>
+        63.0 ms  92.6 %  __CFRunLoopRun
+        46.0 ms  67.6 %  <lokyr_platform_macos::shared::Shared>::post
+        40.0 ms  58.8 %  UC::DriverCore::continueProcessing()
+        40.0 ms  58.8 %  __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__
+        40.0 ms  58.8 %  __CFRunLoopDoSources0
+        40.0 ms  58.8 %  __CFRunLoopDoSource0
+        39.0 ms  57.4 %  stepTransactionFlush
+        32.0 ms  47.1 %  CA::Display::DisplayLink::dispatch_items(unsigned long long, unsigned long long, unsigned long long)
+        32.0 ms  47.1 %  CA::Display::DisplayLink::dispatch_deferred_display_links(unsigned int)
+        31.0 ms  45.6 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::take_window_event
+        31.0 ms  45.6 %  <lokyr_platform_macos::frame::FrameTarget>::frame
+        31.0 ms  45.6 %  CA::Display::DisplayLinkItem::dispatch_(CA::SignPost::Interval<(CA::SignPost::CAEventCode)835322056>&)
+        31.0 ms  45.6 %  <lokyr_app_core::app::App<lokyr::mac::Mac> as lokyr_platform_core::Handler>::window_event
+        31.0 ms  45.6 %  -[_NSDisplayLinkForwarder displayLinkDidFire:]
+        30.0 ms  44.1 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw
+        30.0 ms  44.1 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame
+        16.0 ms  23.5 %  __CFRunLoopDoSource1
+        16.0 ms  23.5 %  __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__
+        16.0 ms  23.5 %  __CFMachPortPerform
+        15.0 ms  22.1 %  <lokyr_app_core::app::App<lokyr::mac::Mac> as lokyr_platform_core::Handler>::app_event
+        14.0 ms  20.6 %  lokyr_platform_macos::wake::perform
+        13.0 ms  19.1 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::take_app_event
+        12.0 ms  17.6 %  <lokyr_app_core::app::App<lokyr::mac::Mac>>::collect
+        12.0 ms  17.6 %  ioctl
+        12.0 ms  17.6 %  tcgetpgrp
+        12.0 ms  17.6 %  __ioctl
+
+## lokyr: 55.0 ms (1.3 %)
+  self:
+        20.0 ms  36.4 %  iokit_user_client_trap
+        18.0 ms  32.7 %  start_wqthread
+         4.0 ms   7.3 %  kevent_id
+         3.0 ms   5.5 %  mach_msg2_trap
+         1.0 ms   1.8 %  _XImageQueueCollectable
+         1.0 ms   1.8 %  _xzm_free_main
+         1.0 ms   1.8 %  0x199bc8371
+         1.0 ms   1.8 %  -[__NSArrayM insertObjects:count:atIndex:]
+         1.0 ms   1.8 %  __CFNumberHash
+         1.0 ms   1.8 %  _dispatch_mach_msg_invoke
+         1.0 ms   1.8 %  objc_msgSend
+         1.0 ms   1.8 %  _dispatch_lane_wakeup
+         1.0 ms   1.8 %  -[_MTLCommandBuffer didSchedule:error:]
+         1.0 ms   1.8 %  __kdebug_trace64
+  total:
+        55.0 ms 100.0 %  start_wqthread
+        37.0 ms  67.3 %  _dispatch_workloop_worker_thread
+        37.0 ms  67.3 %  _pthread_wqthread
+        36.0 ms  65.5 %  _dispatch_root_queue_drain_deferred_wlh
+        36.0 ms  65.5 %  _dispatch_lane_serial_drain
+        36.0 ms  65.5 %  _dispatch_lane_invoke
+        29.0 ms  52.7 %  _dispatch_client_callout
+        25.0 ms  45.5 %  _dispatch_source_invoke
+        25.0 ms  45.5 %  _dispatch_source_latch_and_call
+        25.0 ms  45.5 %  _dispatch_continuation_pop
+        21.0 ms  38.2 %  -[_MTLCommandQueue _submitAvailableCommandBuffers]
+        20.0 ms  36.4 %  -[IOGPUMetalCommandQueue submitCommandBuffers:count:]
+        20.0 ms  36.4 %  IOGPUCommandQueueSubmitCommandBuffers
+        20.0 ms  36.4 %  iokit_user_client_trap
+        20.0 ms  36.4 %  -[IOGPUMetalCommandQueue _submitCommandBuffers:count:]
+        18.0 ms  32.7 %  qos_class_main
+         7.0 ms  12.7 %  _dispatch_mach_invoke
+         7.0 ms  12.7 %  _dispatch_mach_msg_invoke
+         6.0 ms  10.9 %  __IOGPUNotificationQueueSetDispatchQueue_block_invoke
+         6.0 ms  10.9 %  IOGPUNotificationQueueDispatchAvailableCompletionNotifications
+         6.0 ms  10.9 %  _dispatch_client_callout4
+         6.0 ms  10.9 %  -[_MTLCommandBuffer didScheduleWithStartTime:endTime:error:]
+         4.0 ms   7.3 %  invocation function for block in CA::MachPortUtil::ClientIPC::create(char const*)
+         4.0 ms   7.3 %  _dispatch_event_loop_poke
+         4.0 ms   7.3 %  _dispatch_kq_poll
+         4.0 ms   7.3 %  kevent_id
+         3.0 ms   5.5 %  CAImageQueuePing_
+         3.0 ms   5.5 %  mach_msg
+         3.0 ms   5.5 %  CAImageQueueInsertImage_
+         3.0 ms   5.5 %  -[CAMetalDrawable present]
+         3.0 ms   5.5 %  mach_msg2_trap
+         3.0 ms   5.5 %  mach_msg_overwrite
+         3.0 ms   5.5 %  mach_msg2_internal
+         3.0 ms   5.5 %  __45-[_MTLCommandBuffer presentDrawable:options:]_block_invoke
+         3.0 ms   5.5 %  MTLDispatchListApply
+         3.0 ms   5.5 %  layer_private_present_impl(_CAMetalLayerPrivate*, CAMetalDrawable*, double, unsigned int)
+         2.0 ms   3.6 %  _XImageQueueDidComposite
+         2.0 ms   3.6 %  CAImageQueueDidComposite
+         2.0 ms   3.6 %  layer_composited(_CAImageQueue*, void*, unsigned int, unsigned int)
+         2.0 ms   3.6 %  _dispatch_call_block_and_release

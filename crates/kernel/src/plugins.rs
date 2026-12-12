@@ -74,19 +74,20 @@ use worker::{Called, Done, FromWorker, Job, Worker};
 /// The chain of commands that ran commands that a command's run is of:
 /// its id, which the app gives the run that starts it, a command that the
 /// user ran or that a call of no command's asked, 0 before; how deep in it
-/// the command ran, 0 for the first; and whether the user asked for it, of
-/// a command that they ran, as of a global key, while the workspace held
-/// it for theirs ([`Workspace::asked`]), which its calls keep whenever they
-/// end. The app bounds a chain in depth and in its runs, as a command that
-/// runs itself twice would run twice as often at each step.
+/// the command ran, 0 for the first; and the user's act that it is of, by
+/// its instant, if one began it: a command that they ran, as of a global
+/// key, a click in a plugin's view, or an answer to a plugin's question,
+/// which its calls keep whenever they end, and no other call's. The app
+/// bounds a chain in depth and in its runs, as a command that runs itself
+/// twice would run twice as often at each step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
     /// The chain's id, 0 for none yet.
     pub id: u64,
     /// How deep in it the command ran.
     pub depth: usize,
-    /// Whether it is of the user's ask.
-    pub asked: bool,
+    /// The instant of the user's act that it is of, if one began it.
+    pub asked: Option<Instant>,
 }
 
 /// What a plugin asks of the app, which the app does once the plugin's
@@ -106,7 +107,9 @@ pub enum Request {
     },
     /// Press the key of `combo` in `pane` as the user presses it: the pane
     /// takes its window's keyboard, and the keymap runs the key's command,
-    /// or the program takes it.
+    /// or the program takes it; of a plugin other than Lokyr's own while
+    /// the user types, the keyboard goes back to the user's pane, as a
+    /// run's does.
     PressKey {
         /// The pane.
         pane: PaneId,
@@ -115,6 +118,8 @@ pub enum Request {
         /// The chain of the command whose call asked it, as a run's, which
         /// the command of the key's binding runs of.
         chain: Chain,
+        /// The plugin that asked it, by its name.
+        plugin: String,
     },
     /// Open a window, its pane in `directory`, a path absolute or from `~`,
     /// or in the folder of a file there, if given, its program taking
@@ -636,9 +641,11 @@ pub struct Context<'a> {
     pub session_folders: &'a crate::session_folders::Cache,
     /// The tailnet's hosts, as a thread of their own looks at them on ask.
     pub tailnet: &'a crate::tailnet::Cache,
-    /// The user's ssh folder, `~/.ssh`, whose config a read of its hosts
-    /// reads at the ask; none of no home.
+    /// The user's ssh folder, `~/.ssh`, whose config's hosts a read takes
+    /// of [`Context::ssh_hosts`]; none of no home.
     pub ssh_folder: Option<&'a std::path::Path>,
+    /// The ssh config's hosts, as a thread of their own reads them.
+    pub ssh_hosts: &'a crate::ssh::config::Cache,
     /// The items that the plugins added to the menu bar, as the menu bar
     /// shows them now: titled, of their keys, enabled and ticked.
     pub menu_bar: &'a dyn Fn() -> Vec<host::MenuBarItem>,
@@ -783,6 +790,9 @@ struct State {
     slow: Vec<(&'static str, Duration)>,
     /// What disabled it, if something did: its error's message.
     fault: Option<String>,
+    /// The user's act, by its instant, of its last save panel: an act shows
+    /// one panel of the plugin's.
+    saved_of: Option<Instant>,
     /// The schema of its section of the config, if it has keys.
     schema: Option<Schema>,
     /// Its config in force: a map of its keys' values.
@@ -1516,7 +1526,7 @@ pub fn new_chain() -> Chain {
     Chain {
         id: new_id(),
         depth: 0,
-        asked: false,
+        asked: None,
     }
 }
 
@@ -1953,6 +1963,7 @@ impl Plugins {
                 quick_windows: Vec::new(),
                 slow: Vec::new(),
                 fault: None,
+                saved_of: None,
                 schema,
                 config: data(&Value::Object(config)),
                 written: Data::Map(BTreeMap::new()),
@@ -2467,10 +2478,11 @@ impl Plugins {
         chain: Chain,
         context: &mut Context<'_>,
     ) -> Result<(), Error> {
-        // A command that the user ran now is of their ask, whenever its
-        // plugin runs it.
+        // A command that the app runs of the user's act now is of their
+        // ask, whenever its plugin runs it; one of a plugin's call, of that
+        // call's chain alone, which the app gives the workspace as it runs.
         let chain = Chain {
-            asked: chain.asked || context.workspace.asked(),
+            asked: chain.asked.or(context.workspace.asked_at()),
             ..chain
         };
         if let Some(at) = self.owner(command) {
@@ -2547,16 +2559,14 @@ impl Plugins {
         match runner {
             Runner::Main(plugin) => {
                 let before = self.out.requests.len();
-                let was = context.workspace.set_asked(chain.asked);
                 let ran = call(
                     (plugin.as_mut(), state),
                     context,
                     &mut self.out,
-                    &mut self.declarations_changed,
+                    (&mut self.declarations_changed, chain.asked),
                     "on_command",
                     |plugin, cx| plugin.on_command(cx, command, args),
                 );
-                context.workspace.set_asked(was);
                 deepen(&mut self.out.requests[before..], chain);
                 ran
             }
@@ -3560,7 +3570,7 @@ impl Plugins {
                     (plugin.as_mut(), state),
                     context,
                     &mut self.out,
-                    &mut self.declarations_changed,
+                    (&mut self.declarations_changed, None),
                     "render",
                     |plugin, cx| rendered(plugin, cx, view),
                 )?;
@@ -3776,17 +3786,22 @@ impl Plugins {
             return Ok(());
         };
         let Entry { runner, state, .. } = &mut self.entries[at];
+        // A click's, a choice's or a submit's call is of the user's act,
+        // however late its requests come; a hover's, a move's or a field's
+        // typing of none, whatever the turn's acts.
+        let asked = event.kind.is_act().then(Instant::now);
         match runner {
             Runner::Main(plugin) => call(
                 (plugin.as_mut(), state),
                 context,
                 &mut self.out,
-                &mut self.declarations_changed,
+                (&mut self.declarations_changed, asked),
                 "on_ui_event",
                 |plugin, cx| plugin.on_ui_event(cx, event),
             ),
             Runner::Worker(worker) => {
-                let within = worker.ask(Job::Ui(event.clone()), context.focused);
+                let job = Job::Ui(event.clone(), asked);
+                let within = worker.ask(job, context.focused);
                 within_bound(
                     within,
                     (runner, state),
@@ -3984,17 +3999,26 @@ impl Plugins {
                 continue;
             }
             let Entry { runner, state, .. } = entry;
+            // A batch of the user's answer to the plugin's question is of
+            // the user's act; of a timer, an event of the workspace, none;
+            // nor the automation's, whose questions, the consent to
+            // control, serve the scripts that it runs the requests of.
+            let scripts = state
+                .manifest
+                .as_ref()
+                .is_some_and(|manifest| manifest.capabilities.contains(&Capability::Automation));
+            let asked = (!scripts && batch.iter().any(Event::is_act)).then(Instant::now);
             let delivered = match runner {
                 Runner::Main(plugin) => call(
                     (plugin.as_mut(), state),
                     context,
                     &mut self.out,
-                    &mut self.declarations_changed,
+                    (&mut self.declarations_changed, asked),
                     "on_event",
                     |plugin, cx| plugin.on_event(cx, &batch),
                 ),
                 Runner::Worker(worker) => {
-                    let within = worker.ask(Job::Events(batch), context.focused);
+                    let within = worker.ask(Job::Events(batch, asked), context.focused);
                     within_bound(
                         within,
                         (runner, state),
@@ -4539,13 +4563,16 @@ fn call<T>(
     (plugin, state): (&mut dyn Plugin, &mut State),
     context: &mut Context<'_>,
     out: &mut Outbox,
-    declarations_changed: &mut bool,
+    (declarations_changed, asked): (&mut bool, Option<Instant>),
     callback: &'static str,
     call: impl FnOnce(&mut dyn Plugin, &mut Cx<'_>) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let (requests, reads) = (out.requests.len(), out.reads.len());
     let kept = Kept::of(state);
     let (mut writes, mut tally) = (Vec::new(), Tally::default());
+    // The call is of the user's act that began it alone, if one did,
+    // whatever act the app's turn holds.
+    let was = context.workspace.set_asked(asked);
     let outcome = within(
         (plugin, state),
         context,
@@ -4553,14 +4580,25 @@ fn call<T>(
         (declarations_changed, callback, false),
         call,
     );
-    match outcome {
+    let outcome = match outcome {
         Ok(Ok(result)) => {
             closed_panels(state, out, tally.closed);
             settle_replaced(state, context.workspace);
             apply(writes, context, out, state);
-            deepen(&mut out.requests[requests..], Chain::default());
-            Ok(result)
+            deepen(
+                &mut out.requests[requests..],
+                Chain {
+                    asked,
+                    ..Chain::default()
+                },
+            );
+            Ok(Ok(result))
         }
+        outcome => outcome,
+    };
+    context.workspace.set_asked(was);
+    match outcome {
+        Ok(Ok(result)) => Ok(result),
         // A call that returns a fault, as a limit of its plugin's VM gives
         // one, faults its plugin, as a panic does.
         Ok(Err(error)) if error.code == Code::Fault => {
@@ -4815,7 +4853,7 @@ fn start(
         (plugin.as_mut(), state),
         context,
         out,
-        declarations_changed,
+        (declarations_changed, None),
         "activate",
         |plugin, cx| plugin.activate(cx),
     );
@@ -5433,14 +5471,25 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     pane.clear();
                 }
             }
-            Asked::Paste { pane: id, text } => {
+            Asked::Paste {
+                pane: id,
+                text,
+                ask,
+            } => {
                 let Some(found) = pane(id) else {
                     continue;
                 };
                 let bracketed = found
                     .input_modes()
                     .is_some_and(|modes| modes.bracketed_paste);
-                match paste::decide(&text, bracketed, context.confirm_paste) {
+                // A text that the user has not read, of several lines, into
+                // a program that would run each line as it comes, asks
+                // whatever the config says.
+                let confirm = match ask && !bracketed {
+                    true => ConfirmPaste::Always,
+                    false => context.confirm_paste,
+                };
+                match paste::decide(&text, bracketed, confirm) {
                     Paste::Now(text) => found.paste(&text),
                     Paste::Ask => requests.push(Request::ConfirmPaste {
                         panes: vec![PaneId::of(id.0)],
@@ -7287,12 +7336,12 @@ impl Host<'_, '_> {
             // Tailscale's command line, as the cache's thread ran it last,
             // run off the main thread.
             Asked::TailnetHosts => Response::TailnetHosts(Box::new(self.context.tailnet.hosts())),
-            // A few small files of the user's own, read at the ask, of no
-            // line run.
+            // A few small files of the user's own, read off the main
+            // thread, as one may be slow to come.
             Asked::SshHosts => Response::SshHosts(
                 self.context
                     .ssh_folder
-                    .map_or_else(Vec::new, crate::ssh::config::hosts),
+                    .map_or_else(Vec::new, |folder| self.context.ssh_hosts.hosts(folder)),
             ),
             Asked::Config => Response::Data(self.state.config.clone()),
             Asked::State => Response::Data(self.stored()),
@@ -8051,6 +8100,19 @@ impl Host<'_, '_> {
                         Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
                     })?,
                 };
+                // A panel of the user's act alone, soon after it, so that
+                // none comes of a timer or an event, nor long after a click.
+                let act = self
+                    .context
+                    .workspace
+                    .asked_at()
+                    .filter(|act| act.elapsed() <= host::SAVE_WITHIN);
+                let Some(act) = act else {
+                    return Err(Error::new(
+                        Code::Unavailable,
+                        lokyr_plugin_sdk::message::SAVE_UNASKED,
+                    ));
+                };
                 // A window shows one panel at a time, of any plugin's, the
                 // panels that this turn's calls asked for among them.
                 let queued = self.out.requests.iter().any(|request| {
@@ -8059,6 +8121,15 @@ impl Host<'_, '_> {
                 if queued || (self.context.saving)(window) {
                     return Err(Error::new(Code::Failed, lokyr_plugin_sdk::message::SAVING));
                 }
+                // And once of each act, so that none comes again as the
+                // user cancels it.
+                if self.state.saved_of == Some(act) {
+                    return Err(Error::new(
+                        Code::Unavailable,
+                        lokyr_plugin_sdk::message::SAVE_UNASKED,
+                    ));
+                }
+                self.state.saved_of = Some(act);
                 let id = new_id();
                 self.out.requests.push(Request::SaveFile {
                     plugin: self.state.name.clone(),
@@ -8235,6 +8306,7 @@ impl Host<'_, '_> {
                     pane: PaneId::of(pane.0),
                     combo,
                     chain: Chain::default(),
+                    plugin: self.state.name.clone(),
                 }
             }
             Asked::SetText {

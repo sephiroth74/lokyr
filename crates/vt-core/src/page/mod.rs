@@ -12,6 +12,7 @@ mod pin;
 mod row;
 mod style;
 
+use std::mem;
 use std::ops::Range;
 
 use thiserror::Error;
@@ -19,14 +20,25 @@ use thiserror::Error;
 use grapheme::GraphemeTable;
 
 pub use cell::{Cell, Content, Semantic, Width};
-pub use hyperlink::{Hyperlink, HyperlinkId, HyperlinkTable};
-pub use list::{
-    Budget, Grow, ListRow, PageId, PageList, SCROLLBACK_BUDGET_BYTES, SCROLLBACK_BYTES, Scrollback,
-};
-pub use pin::{PinId, Position};
-pub use row::{Row, RowFlag};
-pub use style::{Color, Rgb, Style, StyleId, StyleTable, Underline};
+unstable! {
+    pub use hyperlink::{Hyperlink, HyperlinkId, HyperlinkTable};
+}
+pub use list::{Budget, SCROLLBACK_BUDGET_BYTES, SCROLLBACK_BYTES, Scrollback};
+unstable! {
+    pub use list::{Grow, ListRow, PageId, PageList};
+}
+unstable! {
+    pub use pin::{PinId, Position};
+}
+unstable! {
+    pub use row::{Row, RowFlag};
+}
+pub use style::{Color, Rgb, Style, StyleId, Underline};
+unstable! {
+    pub use style::StyleTable;
+}
 
+unstable! {
 /// A table of a page has no room left, so the page must grow.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum TableFull {
@@ -43,23 +55,35 @@ pub enum TableFull {
     #[error("the hyperlink table has no room for another linked cell")]
     LinkedCells,
 }
+}
 
+unstable! {
 /// The memory of a standard page, from which its capacity follows.
 pub const PAGE_BYTES: usize = 512 * 1024;
+}
 
+unstable! {
 /// How many styles a standard page has room for, the default one aside.
 pub const PAGE_STYLES: u16 = 256;
+}
 
+unstable! {
 /// How many cells of a standard page can have a grapheme of several
 /// codepoints.
 pub const PAGE_GRAPHEMES: u16 = 128;
+}
 
+unstable! {
 /// How many link targets a standard page has room for.
 pub const PAGE_HYPERLINKS: u16 = 32;
+}
 
+unstable! {
 /// How many cells of a standard page can be part of a link.
 pub const PAGE_LINKED_CELLS: u16 = 512;
+}
 
+unstable! {
 /// How much a page holds: its width, its rows and the capacity of its
 /// tables. The page's memory follows from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +100,7 @@ pub struct Capacity {
     pub hyperlinks: u16,
     /// The cells that are part of links.
     pub linked_cells: u16,
+}
 }
 
 impl Capacity {
@@ -137,6 +162,7 @@ impl Capacity {
     }
 }
 
+unstable! {
 /// What a copy into a page does when one of the page's tables is full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhenFull {
@@ -148,7 +174,9 @@ pub enum WhenFull {
     /// fit, or its link. For a page that cannot grow any more.
     Drop,
 }
+}
 
+unstable! {
 /// A block of the grid: a fixed number of rows of a fixed width, with the
 /// tables that their cells refer to.
 ///
@@ -173,6 +201,7 @@ pub struct Page {
     styles: StyleTable,
     graphemes: GraphemeTable,
     hyperlinks: HyperlinkTable,
+}
 }
 
 impl Page {
@@ -219,15 +248,18 @@ impl Page {
 
     /// Puts the next row to use, an empty one, and returns its index, or
     /// `None` if the page is full.
+    #[inline]
     pub fn push_row(&mut self) -> Option<u16> {
         if self.is_full() {
             return None;
         }
+        let y = self.len;
         self.len += 1;
-        let y = self.len - 1;
         // A reset leaves the cells as they were, and the row empties its
         // own as it comes into use, while they are about to be written.
-        self.empty_block(y);
+        let block = usize::from(self.slots[usize::from(y)]);
+        self.debug_assert_extent(y);
+        self.empty_block_at(block);
         Some(y)
     }
 
@@ -562,10 +594,15 @@ impl Page {
     ) -> bool {
         let block = self.block(y);
         let cols = self.cols();
-        assert!(
-            usize::from(x) + text.len() <= usize::from(cols),
-            "the text passes the end of row {y}"
-        );
+        if usize::from(x) + text.len() > usize::from(cols) {
+            text_past_row(y);
+        }
+        if x >= self.extents[block] {
+            // The cells from `x` on are empty: no wide character to cut,
+            // nothing in the tables to drop, as a line on a new row has.
+            self.write_ascii_after_extent(y, block, x, text, template);
+            return false;
+        }
         // The text fits in the row, whose width is a u16.
         let last = x + text.len().max(1) as u16 - 1;
         let base = block * usize::from(cols);
@@ -629,6 +666,45 @@ impl Page {
         // The text fits in the row, whose width is a u16.
         let end = x + text.len() as u16;
         self.extents[block] = self.extents[block].max(end);
+        let row = &mut self.rows[usize::from(y)];
+        row.set(RowFlag::Dirty, true);
+        if style != StyleId::DEFAULT {
+            row.set(RowFlag::Styles, true);
+        }
+    }
+
+    /// [`Page::write_ascii_in`], from a column at or past the row's extent,
+    /// whose cells are empty and hold nothing in the tables.
+    #[inline(always)]
+    fn write_ascii_after_extent(
+        &mut self,
+        y: u16,
+        block: usize,
+        x: u16,
+        text: &[u8],
+        template: Cell,
+    ) {
+        debug_assert!(x >= self.extents[block], "column {x} is before the extent");
+        debug_assert!(
+            !template.has_hyperlink(),
+            "a link is set with set_hyperlink"
+        );
+        let start = block * usize::from(self.cols()) + usize::from(x);
+        debug_assert!(
+            self.cells[start..start + text.len()]
+                .iter()
+                .all(|&cell| cell == Cell::EMPTY),
+            "row {y} has cells past its extent"
+        );
+        let style = template.style();
+        // The row has fewer cells than a u32 counts.
+        self.styles.retain_many(style, text.len() as u32);
+        let cells = &mut self.cells[start..start + text.len()];
+        for (cell, &byte) in cells.iter_mut().zip(text) {
+            *cell = template.with_content(Content::Char(char::from(byte)));
+        }
+        // The text fits in the row, whose width is a u16.
+        self.extents[block] = x + text.len() as u16;
         let row = &mut self.rows[usize::from(y)];
         row.set(RowFlag::Dirty, true);
         if style != StyleId::DEFAULT {
@@ -916,12 +992,17 @@ impl Page {
         if rows.len() == 2 && n == 1 {
             // Two rows trade places, either way: the last row below a
             // region and the row that a scroll brings in.
-            let (a, b) = (usize::from(rows.start), usize::from(rows.start) + 1);
-            self.slots.swap(a, b);
-            self.rows.swap(a, b);
-            for row in [a, b] {
-                self.rows[row].set(RowFlag::Dirty, true);
-            }
+            let a = usize::from(rows.start);
+            let [first, second] = &mut self.slots[a..a + 2] else {
+                unreachable!("two slots")
+            };
+            mem::swap(first, second);
+            let [first, second] = &mut self.rows[a..a + 2] else {
+                unreachable!("two rows")
+            };
+            mem::swap(first, second);
+            first.set(RowFlag::Dirty, true);
+            second.set(RowFlag::Dirty, true);
         } else {
             self.rotate_more_rows(rows, n, down);
         }
@@ -1418,7 +1499,7 @@ impl Page {
         // One check covers the row in use and the slot: the slots past the
         // rows in use are not read.
         let Some(&slot) = self.slots[..usize::from(self.len)].get(usize::from(y)) else {
-            panic!("row {y} is not in use");
+            row_not_in_use(y);
         };
         usize::from(slot)
     }
@@ -1445,11 +1526,16 @@ impl Page {
     /// they hold in the tables: for cells that hold nothing there, or that
     /// a reset left behind.
     fn empty_block(&mut self, y: u16) {
+        self.debug_assert_extent(y);
+        self.empty_block_at(self.block(y));
+    }
+
+    /// [`Page::empty_block`], of a block of cells by its index.
+    #[inline(always)]
+    fn empty_block_at(&mut self, block: usize) {
         /// The cells that are emptied with stores of a fixed size, which
         /// take less than a call to fill memory.
         const FEW: usize = 16;
-        self.debug_assert_extent(y);
-        let block = self.block(y);
         let cols = usize::from(self.cols());
         let start = block * cols;
         let extent = usize::from(self.extents[block]);
@@ -1464,6 +1550,9 @@ impl Page {
 
     /// Checks that the cells of row `y` past its extent are empty.
     fn debug_assert_extent(&self, y: u16) {
+        if !cfg!(debug_assertions) {
+            return;
+        }
         let extent = usize::from(self.extent(y));
         debug_assert!(
             self.cells(y)[extent..]
@@ -1522,6 +1611,25 @@ fn rotate<T: Copy>(items: &mut [T], n: u16, right: bool) {
         }
         items[len - 1] = first;
     }
+}
+
+/// The panic of a row that is not in use, out of the way of the paths that
+/// look the row up, which keep `y` in a register rather than in memory for
+/// a message.
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn row_not_in_use(y: u16) -> ! {
+    panic!("row {y} is not in use")
+}
+
+/// The panic of a text that passes the end of row `y`, as
+/// [`row_not_in_use`].
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn text_past_row(y: u16) -> ! {
+    panic!("the text passes the end of row {y}")
 }
 
 #[cfg(test)]

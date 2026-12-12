@@ -3980,3 +3980,152 @@ fn a_value_of_no_control_shows_as_the_config_writes_it() {
         "[1, true]"
     );
 }
+
+/// The event `kind` of the node of `key` of the Themes page.
+fn on_themes(key: &str, kind: UiEventKind) -> UiEvent {
+    UiEvent {
+        view: themes_page(),
+        key: key.into(),
+        kind,
+    }
+}
+
+/// A text typed into the Themes page's filter.
+fn themes_filter(text: &str) -> UiEvent {
+    on_themes(
+        THEMES_FILTER,
+        UiEventKind::InputChanged {
+            text: text.to_owned(),
+            revision: 1,
+        },
+    )
+}
+
+/// The names of the themes whose cards `tree` shows, of `variant`'s, in
+/// their order.
+fn cards_of(tree: &Node, variant: &str) -> Vec<String> {
+    let prefix = format!("{THEME_CARD}{variant}:");
+    let mut cards = Vec::new();
+    let mut nodes = vec![tree];
+    while let Some(node) = nodes.pop() {
+        if let Some(name) = node
+            .key
+            .as_ref()
+            .and_then(|key| key.0.strip_prefix(&prefix))
+        {
+            cards.push(name.to_owned());
+        }
+        nodes.extend(node.children.iter().rev());
+    }
+    cards
+}
+
+#[test]
+fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
+    let (mut host, mut plugin) = host();
+    host.set_themes(many_themes());
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).expect("the page");
+    // A search field under the description, every card of the appearance
+    // in force.
+    let field = find_node(&tree, THEMES_FILTER).expect("the search field");
+    assert!(matches!(&field.kind, Kind::Field(own) if own.search));
+    assert_eq!(
+        cards_of(&tree, "dark"),
+        ["Lokyr Dark", "Dracula", "Nord", "Night"]
+    );
+    // A word, of any case, a part of a name, two words: the cards of the
+    // names that hold them all, in rows of three still.
+    for (words, shown) in [
+        ("nord", &["Nord"][..]),
+        ("N", &["Nord", "Night"][..]),
+        ("lokyr DARK", &["Lokyr Dark"][..]),
+        ("  dra  ", &["Dracula"][..]),
+    ] {
+        host.ui_event(&mut plugin, &themes_filter(words)).unwrap();
+        let tree = host.render(&mut plugin, &themes_page()).unwrap();
+        assert_eq!(cards_of(&tree, "dark"), shown, "{words:?}");
+        assert!(find_node(&tree, "themes-no-match").is_none(), "{words:?}");
+        let row = find_node(&tree, "themes-row:dark:0").unwrap();
+        assert_eq!(row.children.len(), CARDS_ACROSS, "{words:?}");
+    }
+    // Words of no theme: said so, of no row.
+    host.ui_event(&mut plugin, &themes_filter("solarized"))
+        .unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert!(cards_of(&tree, "dark").is_empty());
+    assert!(text_of(&tree, "themes-no-match").is_some());
+    assert!(find_node(&tree, "themes-row:dark:0").is_none());
+    // The other appearance, the words kept: its own cards that hold them.
+    host.ui_event(&mut plugin, &themes_filter("p")).unwrap();
+    host.ui_event(
+        &mut plugin,
+        &on_themes("themes-side:light", UiEventKind::Click),
+    )
+    .unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(cards_of(&tree, "light"), ["Paper"]);
+    // Emptied, as its clear button or Escape tells it: every card back.
+    host.ui_event(&mut plugin, &themes_filter("")).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(cards_of(&tree, "light"), ["Lokyr Light", "Paper"]);
+    // The page shown anew, of an empty field, filters nothing.
+    host.ui_event(&mut plugin, &themes_filter("nord")).unwrap();
+    host.hide_page();
+    host.deliver(&mut plugin).unwrap();
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(
+        cards_of(&tree, "dark"),
+        ["Lokyr Dark", "Dracula", "Nord", "Night"]
+    );
+}
+
+#[test]
+fn the_themes_page_s_search_field_holds_its_words_back_from_the_theme_editor() {
+    let (mut host, mut plugin) = host();
+    host.set_themes(many_themes());
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0.as_deref(), Some(""));
+    // Words typed: the field holds them as typed, of none given.
+    host.ui_event(&mut plugin, &themes_filter("nord")).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0, None);
+    assert_eq!(cards_of(&tree, "dark"), ["Nord"]);
+    // The Editor, of no field, then an appearance's themes again: the
+    // field given the words that filter its cards.
+    host.ui_event(
+        &mut plugin,
+        &on_themes("themes-side:editor", UiEventKind::Click),
+    )
+    .unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert!(find_node(&tree, THEMES_FILTER).is_none());
+    host.ui_event(
+        &mut plugin,
+        &on_themes("themes-side:dark", UiEventKind::Click),
+    )
+    .unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(
+        held(&tree, THEMES_FILTER).unwrap().0.as_deref(),
+        Some("nord")
+    );
+    assert_eq!(cards_of(&tree, "dark"), ["Nord"]);
+    // Typing on: the field holds what is typed again.
+    host.ui_event(&mut plugin, &themes_filter("n")).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0, None);
+    assert_eq!(cards_of(&tree, "dark"), ["Nord", "Night"]);
+    // The page shown anew: the field emptied with its filter.
+    host.hide_page();
+    host.deliver(&mut plugin).unwrap();
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0.as_deref(), Some(""));
+}

@@ -38,7 +38,12 @@ impl Link {
 }
 
 /// What the embedder has to act on, which programs asked for.
+///
+/// The events of what comes with the `unstable` feature, the programs'
+/// statuses, the session's and the tab's color, are told without it too,
+/// outside semver's promise: match the others, and leave these to `_`.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Event {
     /// The window's or the icon's title changed (OSC 0, 1 and 2).
     TitleChanged,
@@ -54,13 +59,16 @@ pub enum Event {
     /// The progress of a task (OSC 9;4).
     Progress(Progress),
     /// The programs' statuses changed (OSC 7501), which
-    /// [`Terminal::statuses`] tells: a record kept, cleared, or dropped at a
+    /// `Terminal::statuses` tells: a record kept, cleared, or dropped at a
     /// prompt or a reset.
+    #[cfg_attr(not(feature = "unstable"), doc(hidden))]
     StatusChanged,
     /// The session's status changed (OSC 21337), which
-    /// [`Terminal::session_status`] tells.
+    /// `Terminal::session_status` tells.
+    #[cfg_attr(not(feature = "unstable"), doc(hidden))]
     SessionStatusChanged,
     /// The tab's color changed, or went back to the default (OSC 6;1).
+    #[cfg_attr(not(feature = "unstable"), doc(hidden))]
     TabColor(Option<Rgb>),
     /// A program changed the colors (OSC 4, 10 to 12, and their resets).
     ColorsChanged,
@@ -84,7 +92,7 @@ pub enum Event {
     WindowChanged,
     /// A command that the shell marked started, as its output's mark came
     /// (OSC 133 `C`), of its id among the terminal's commands, as
-    /// [`Terminal::commands`] gives them.
+    /// `Terminal::commands` gives them.
     CommandStarted(u64),
     /// A command that started ended, as its end's mark came (OSC 133 `D`),
     /// of its id and the exit status that the shell told, if it told one.
@@ -103,6 +111,7 @@ pub enum Event {
 
 /// Where a shell works, as OSC 7 tells it: a host and a path on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct WorkingDirectory {
     /// The host, empty for the local one.
     pub host: String,
@@ -113,6 +122,7 @@ pub struct WorkingDirectory {
 /// The progress of a task, as ConEmu and Windows Terminal report it with
 /// OSC 9;4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Progress {
     /// No task: the progress goes away (0).
     Remove,
@@ -266,10 +276,11 @@ impl Terminal {
     /// `lokyr_token=`, the token of [`Terminal::set_shell_token`], and a
     /// kind of its own, `T`, a note of the token before a prompt that a
     /// shell marks itself, so that the next prompt's start, before another
-    /// mark or a line feed, is the shell's own. Where the shell tells its
-    /// token, a command that a mark of none makes is another's, as
-    /// [`super::CommandMarks::foreign`] tells; otherwise, a prompt's start
-    /// while a command runs makes its command another machine's.
+    /// mark or a line feed of a row that holds text, is the shell's own.
+    /// Where the shell tells its token, a command that a mark of none makes
+    /// is another's, as [`super::CommandMarks::foreign`] tells; otherwise, a
+    /// prompt's start while a command runs makes its command another
+    /// machine's.
     fn mark_prompt(&mut self, fields: &[u8]) {
         let mut fields = fields.split(|&byte| byte == b';');
         let kind = fields.next().unwrap_or_default();

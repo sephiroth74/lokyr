@@ -18,6 +18,7 @@ const MIB: usize = 1024 * KIB;
 ///
 /// [`StringEnd::TooLong`]: super::StringEnd::TooLong
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Limits {
     /// OSC strings whose number has no limit of its own.
     pub osc: usize,

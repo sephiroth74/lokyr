@@ -1,0 +1,20 @@
+# The output's step of 1.7.0 across its merges, each a build of the same
+# toolchain: 1.6.2, the dependencies, the triggers, the cards, the line
+# ends of no cost, 1.7.0; 1 GiB of plain and of colored text.
+terminals = ["b-b162", "b-c1", "b-c2", "b-c3", "b-c4", "b-b170"]
+terminals-file = "terminals.toml"
+ab = { a = "b-b162", b = "b-b170" }
+pause = 2
+cycles = 8
+season = 2
+folder = "/tmp/lokyr/pf09/runs/bisect-1-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "1024"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "colors", "--mib", "1024"]
+rounds = 1

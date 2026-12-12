@@ -104,6 +104,8 @@ macOS asks for two permissions of the app that runs ttybench, such as a terminal
 
 Every release's results are kept in [`releases.json`](bench/releases.json) and shown side by side in [the releases' table](bench/RELEASES.md), with their charts, so trends are visible and not just jumps.
 
+The releases from 1.0.0 to 1.8.0 were measured again in [one session](bench/history-PF-08.md), on one day and one display, and each change that it found was traced to its release, its commit and its cause in [where the app got slower, and why](bench/history-PF-11.md).
+
 ## Techniques and the budgets they serve
 
 | Technique | Budget |

@@ -697,6 +697,9 @@ pub struct App<B: Backend> {
     /// The user's ssh folder, `~/.ssh`, whose config's hosts a plugin's
     /// ask reads; none of no home.
     ssh_folder: Option<std::path::PathBuf>,
+    /// The ssh config's hosts, as a thread of their own reads them on a
+    /// plugin's ask.
+    ssh_hosts: lokyr_kernel::ssh::config::Cache,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -810,12 +813,12 @@ pub struct App<B: Backend> {
     /// The timer at which the plugins' popups that wait for the keyboard
     /// look again.
     popup_timer: Option<TimerId>,
-    /// The plugin whose run of a command runs now, by its name, as a
-    /// popup that it opens names it.
+    /// The plugin whose run of a command, or press of a key, runs now, by
+    /// its name, as a popup that it opens names it.
     asked_by: Option<String>,
-    /// Whether a plugin other than Lokyr's own runs a command now while the
-    /// user types, so that the sessions that it makes or switches to wait
-    /// for the pause.
+    /// Whether a plugin other than Lokyr's own runs a command, or presses
+    /// a key, now while the user types, so that the sessions that it makes
+    /// or switches to wait for the pause.
     held_run: bool,
     /// The seconds that a tab whose close the user is asked about is kept
     /// to give back, once closed, by the tab.
@@ -1090,6 +1093,10 @@ pub struct App<B: Backend> {
     /// names, resolved as a preview first shows, `None` of the names that
     /// resolve to no theme.
     previews: lokyr_ui_core::paint::Previews,
+    /// How many times the previews made the built-in themes, which a
+    /// test counts.
+    #[cfg(test)]
+    pub(crate) built_in_previews_made: usize,
     /// The id of the last image that the app kept.
     last_image: u64,
     /// What the app keeps from idle sleep, as the platform last took it,
@@ -1117,6 +1124,8 @@ pub struct App<B: Backend> {
     tab_drag: Option<tab_drag::TabDrag<B>>,
     /// The question before quitting, while it waits for its answer.
     quit_ask: Option<AlertId>,
+    /// The alerts of no window, each on its own, until their answers.
+    lone_alerts: BTreeSet<AlertId>,
     /// Whether the config in force is the defaults, as the start's file did
     /// not apply.
     config_fell_back: bool,
@@ -1238,6 +1247,7 @@ impl<B: Backend> App<B> {
             taildrop: taildrop::Taildrop::default(),
             tailnet: lokyr_kernel::tailnet::Cache::default(),
             ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
+            ssh_hosts: lokyr_kernel::ssh::config::Cache::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -1377,6 +1387,8 @@ impl<B: Backend> App<B> {
             written: std::sync::Arc::default(),
             pictures: BTreeMap::new(),
             previews: lokyr_ui_core::paint::Previews::new(),
+            #[cfg(test)]
+            built_in_previews_made: 0,
             last_image: 0,
             awake: (host::Awake::Off, String::new()),
             double_taps: Vec::new(),
@@ -1386,6 +1398,7 @@ impl<B: Backend> App<B> {
             placing_size: None,
             tab_drag: None,
             quit_ask: None,
+            lone_alerts: BTreeSet::new(),
             config_fell_back: false,
             config_error: None,
             update_checks: false,
@@ -2210,12 +2223,15 @@ impl<B: Backend> App<B> {
     /// show, of the themes' folder beside the config file, held or built
     /// in, as `[theme]`'s themes resolve, once each: a name of no theme
     /// keeps none, and its preview draws nothing, until the themes' list
-    /// changes.
+    /// changes. Every frame asks, so that one of no new name does nothing.
     pub(super) fn keep_previews(&mut self, names: Vec<String>) {
         let (built_in, read): (Vec<String>, Vec<String>) = names
             .into_iter()
             .filter(|name| !self.previews.contains_key(name))
             .partition(|name| [themes::LIGHT, themes::DARK].contains(&name.as_str()));
+        if built_in.is_empty() && read.is_empty() {
+            return;
+        }
         let places = self.theme_places();
         // The folder's and the held ones of the read off the main thread,
         // which their previews show as placeholders until it gives their
@@ -2230,7 +2246,15 @@ impl<B: Backend> App<B> {
                 catalog.refresh(places.clone(), self.waker.as_ref(), Instant::now());
             }
         }
-        // The built-in ones here, of no file.
+        // The built-in ones here, of no file, made for a new one alone, as
+        // the themes' rules make them dear.
+        if built_in.is_empty() {
+            return;
+        }
+        #[cfg(test)]
+        {
+            self.built_in_previews_made += 1;
+        }
         let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
         for name in built_in {
             let colors = places
@@ -2734,7 +2758,7 @@ impl<B: Backend> App<B> {
             input: None,
         };
         let window = self.acting.or_else(|| platform.focused_window());
-        platform.show_alert(window, &alert);
+        self.show_alert(platform, window, &alert);
     }
 
     fn open_window(&mut self, platform: &mut dyn Platform) {
@@ -4266,6 +4290,7 @@ impl<B: Backend> App<B> {
             session_folders: &self.session_folders,
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
+            ssh_hosts: &self.ssh_hosts,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,
@@ -4327,24 +4352,9 @@ impl<B: Backend> App<B> {
                             ..chain
                         };
                         self.chains.1.push(chain.id);
-                        // A command of the user's ask, whenever its call
-                        // ended, asks for what it runs too.
-                        let was = self
-                            .workspace
-                            .set_asked(chain.asked || self.workspace.asked());
-                        // A plugin other than Lokyr's own moves not the
-                        // keyboard that the user types into by a command
-                        // either.
-                        let held = self.held_keyboard(platform, &plugin);
-                        let holding = std::mem::replace(&mut self.held_run, held.is_some());
-                        let asked = self.asked_by.replace(plugin);
-                        self.run_deep(platform, &invocation.command, invocation.args, deeper);
-                        self.asked_by = asked;
-                        self.held_run = holding;
-                        self.workspace.set_asked(was);
-                        if let Some(held) = held {
-                            self.give_keyboard_back(platform, held);
-                        }
+                        self.as_plugin_asks(platform, plugin, chain, |app, platform| {
+                            app.run_deep(platform, &invocation.command, invocation.args, deeper);
+                        });
                         self.chains.1.pop();
                     }
                 }
@@ -4428,8 +4438,15 @@ impl<B: Backend> App<B> {
                     }
                 }
                 Request::Quit => self.ask_quit(platform, false),
-                Request::PressKey { pane, combo, chain } => {
-                    self.press_key(platform, pane, combo, chain);
+                Request::PressKey {
+                    pane,
+                    combo,
+                    chain,
+                    plugin,
+                } => {
+                    self.as_plugin_asks(platform, plugin, chain, |app, platform| {
+                        app.press_key(platform, pane, combo, chain);
+                    });
                 }
                 Request::FontSize(size) => self.set_font_size(platform, size),
                 Request::PreviewTheme(name) => self.preview_theme(platform, name),
@@ -4920,22 +4937,51 @@ impl<B: Backend> App<B> {
     }
 
     /// Whether the keyboard of `window` is taken from its pane, by a panel,
-    /// a sheet, a selection that the mouse holds or a composition under
-    /// way, so that what waits for the keyboard waits on.
+    /// a sheet, a press of the mouse that goes on, as a selection or a
+    /// drag, or a composition under way, so that what waits for the
+    /// keyboard waits on, rather than end the press halfway.
     fn keyboard_taken(&self, window: WindowId) -> bool {
         let held = self.windows.get(&window).is_some_and(|state| {
-            !state.pane_has_focus()
-                || state.selecting.is_some_and(|selecting| selecting.held)
-                || state.preedit.is_some()
+            !state.pane_has_focus() || state.pressing() || state.preedit.is_some()
         });
         held || self.asks_on(window)
     }
 
+    /// Does `act`, a command's run or a key's press that `plugin` asked of
+    /// its call's `chain`: a chain of the user's ask, whenever its call
+    /// ended, asks for what it does too; a plugin other than Lokyr's own
+    /// moves not the keyboard that the user types into, which goes back to
+    /// the user's pane after it, the pane that it moved it to waiting for
+    /// the pause; and a popup that it opens names the plugin.
+    fn as_plugin_asks(
+        &mut self,
+        platform: &mut dyn Platform,
+        plugin: String,
+        chain: plugins::Chain,
+        act: impl FnOnce(&mut Self, &mut dyn Platform),
+    ) {
+        // Its call's own act, if one began it, whatever act this turn
+        // holds: a timer's call served in the turn of the user's key asks
+        // for nothing.
+        let was = self.workspace.set_asked(chain.asked);
+        let held = self.held_keyboard(platform, &plugin);
+        let holding = std::mem::replace(&mut self.held_run, held.is_some());
+        let asked = self.asked_by.replace(plugin);
+        act(self, platform);
+        self.asked_by = asked;
+        self.held_run = holding;
+        self.workspace.set_asked(was);
+        if let Some(held) = held {
+            self.give_keyboard_back(platform, held);
+        }
+    }
+
     /// The window in front and its pane with the keyboard, and the windows
-    /// that show, while a command that `plugin` runs may move the keyboard
-    /// that the user types into, as the plugin is not one of Lokyr's own;
-    /// of no terminals' window in front, the one that the user left, whose
-    /// keyboard stays where the user left it. None otherwise.
+    /// that show, while a command that `plugin` runs, or a key that it
+    /// presses, may move the keyboard that the user types into, as the
+    /// plugin is not one of Lokyr's own; of no terminals' window in front,
+    /// the one that the user left, whose keyboard stays where the user left
+    /// it. None otherwise.
     fn held_keyboard(&self, platform: &dyn Platform, plugin: &str) -> Option<HeldKeyboard> {
         if !self.plugins.is_third_party(plugin) {
             return None;
@@ -5198,7 +5244,7 @@ impl<B: Backend> App<B> {
                 }
                 continue;
             }
-            if is_act(&event.kind) {
+            if event.kind.is_act() {
                 self.workspace.commanded();
             }
             let given = self.with_plugins(platform, |plugins, context| {
@@ -6550,11 +6596,14 @@ impl<B: Backend> App<B> {
             WindowEvent::Focused(focused) => {
                 // Command's release, out of the window, comes to another,
                 // and Control's, which lets the order of the tabs' use go.
+                // The drags and presses under way end as their releases would,
+                // which go elsewhere.
                 if !focused {
                     self.command_held = false;
                     self.workspace.hold_tab_order(false);
                     self.tell_pointer(platform, window, None, lokyr_platform_core::Modifiers::NONE);
                     self.surface_cancel(platform, window);
+                    self.let_go(platform, window);
                 }
                 let settings = self.shows_settings(window);
                 if let Some(state) = self.windows.get_mut(&window) {
@@ -7028,34 +7077,6 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         }
     }
     registry
-}
-
-/// Whether a plugin's view's event of `kind` is the user's act, a click,
-/// a choice or a key that submits, rather than a hover, a move or the
-/// typing of a field.
-fn is_act(kind: &lokyr_kernel::plugins::view::UiEventKind) -> bool {
-    use lokyr_kernel::plugins::view::UiEventKind::{
-        Activate, Click, ContextMenu, DoubleClick, DragEnd, DropOnBar, DropOnPane, DropOutside,
-        MiddleClick, Reorder, Select, SetValue, Step, Submit, Toggle,
-    };
-    matches!(
-        kind,
-        Click
-            | DoubleClick
-            | MiddleClick
-            | ContextMenu
-            | Submit { .. }
-            | Toggle { .. }
-            | Step { .. }
-            | Select { .. }
-            | Activate { .. }
-            | SetValue { .. }
-            | Reorder { .. }
-            | DragEnd { .. }
-            | DropOnBar { .. }
-            | DropOnPane { .. }
-            | DropOutside { .. }
-    )
 }
 
 /// The capabilities that the app's command `name` takes of a plugin that

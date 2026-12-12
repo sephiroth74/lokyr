@@ -1,0 +1,14 @@
+diff --git a/crates/app-core/src/app.rs b/crates/app-core/src/app.rs
+index 87823e53..b0f2fa1b 100644
+--- a/crates/app-core/src/app.rs
++++ b/crates/app-core/src/app.rs
+@@ -2231,6 +2231,9 @@ impl<B: Backend> App<B> {
+             }
+         }
+         // The built-in ones here, of no file.
++        if built_in.is_empty() {
++            return;
++        }
+         let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
+         for name in built_in {
+             let colors = places

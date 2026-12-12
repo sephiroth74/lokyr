@@ -194,15 +194,17 @@ pub(crate) fn theme_tokens(
         })
         .collect();
     // The terminal's colors, each of its key's source, or of the default
-    // that it takes where the theme leaves it out.
+    // that it takes where the theme leaves it out; not the cursor's text
+    // color nor the links' color, which a theme may give and its file
+    // keeps, as the drawing reads neither, so that each color listed
+    // changes what shows.
     let terminal = &theme.terminal;
     let (fg, bg) = (terminal.foreground, terminal.background);
     let selection = colors.get("field.selection").map_or(fg, color_of);
-    let keys: [(&str, Option<themes::ThemeColor>, (themes::ThemeColor, &str)); 9] = [
+    let keys: [(&str, Option<themes::ThemeColor>, (themes::ThemeColor, &str)); 7] = [
         ("background", Some(bg), (bg, "")),
         ("foreground", Some(fg), (fg, "")),
         ("bold", terminal.bold, (fg, "its own color")),
-        ("link", terminal.link, (terminal.palette[4], "blue")),
         (
             "selection",
             terminal.selection,
@@ -214,7 +216,6 @@ pub(crate) fn theme_tokens(
             (fg, "its own color"),
         ),
         ("cursor", terminal.cursor, (fg, "foreground")),
-        ("cursor-text", terminal.cursor_text, (bg, "background")),
         ("underline", terminal.underline, (fg, "foreground")),
     ];
     let source = |key: &str| {

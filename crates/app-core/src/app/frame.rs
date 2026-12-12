@@ -125,7 +125,7 @@ impl<B: Backend> App<B> {
     }
 
     /// The size of a cell, in pixels, of the font at a display's `scale`.
-    fn cell_pixels(&mut self, scale: f64) -> (u32, u32) {
+    pub(super) fn cell_pixels(&mut self, scale: f64) -> (u32, u32) {
         match &mut self.drawing {
             Some(drawing) => {
                 drawing.font.set_scale(scale as f32);
@@ -335,15 +335,18 @@ impl<B: Backend> App<B> {
                 grid: grid(room),
             });
         // The floating panes' grids after the layout's, as they draw over
-        // them.
+        // them, each less its scroll bar's room where the bars show always.
         let floating = self
             .windows
             .get(&window)
             .map_or_default(|state| state.floating_rooms.clone());
-        let floating = floating.into_iter().map(|(pane, room)| PaneView {
-            pane,
-            rect: room.grid,
-            grid: grid(room.grid),
+        let floating = floating.into_iter().map(|(pane, room)| {
+            let cells = room.cells(gap.bar);
+            PaneView {
+                pane,
+                rect: cells,
+                grid: grid(cells),
+            }
         });
         let views: Vec<PaneView> = splits.chain(floating).collect();
         if let Some(state) = self.windows.get_mut(&window) {
@@ -364,16 +367,22 @@ impl<B: Backend> App<B> {
         pane: PaneId,
         size: WindowSize,
     ) -> (u32, u32) {
-        self.windows
-            .get(&window)
-            .and_then(|state| state.views.iter().find(|view| view.pane == pane))
-            .map_or_else(
-                || self.origin(size),
-                |view| {
-                    let at = |pixels: i32| u32::try_from(pixels).unwrap_or(0);
-                    (at(view.rect.x), at(view.rect.y))
-                },
-            )
+        self.drawn_origin(window, pane)
+            .unwrap_or_else(|| self.origin(size))
+    }
+
+    /// Where `pane` of `window` has its grid's first cell, in pixels from
+    /// the content's top left corner, as the last frame laid it out; none
+    /// before a frame drew it.
+    pub(super) fn drawn_origin(&self, window: WindowId, pane: PaneId) -> Option<(u32, u32)> {
+        let view = self
+            .windows
+            .get(&window)?
+            .views
+            .iter()
+            .find(|view| view.pane == pane)?;
+        let at = |pixels: i32| u32::try_from(pixels).unwrap_or(0);
+        Some((at(view.rect.x), at(view.rect.y)))
     }
 
     /// `room`, in pixels, within the padding between the grid and the
@@ -1892,15 +1901,23 @@ impl<B: Backend> App<B> {
             }
         }
         // The panes' scroll bars, over their cells and under the slots'
-        // views, a pane's that slides with it.
-        let bar_shapes: Vec<Shape> = state
-            .bars
-            .iter()
-            .filter(|bar| !slides(bar.pane))
-            .flat_map(|bar| {
-                super::scrollbars::shapes(std::slice::from_ref(bar), tokens, size.scale)
-            })
-            .collect();
+        // views, a pane's that slides with it, a floating pane's over its
+        // box, with its cells.
+        let mut bar_shapes: Vec<Shape> = Vec::new();
+        for bar in state.bars.iter().filter(|bar| !slides(bar.pane)) {
+            let shapes = super::scrollbars::shapes(std::slice::from_ref(bar), tokens, size.scale);
+            if shapes.is_empty() {
+                continue;
+            }
+            if !floating_ids.contains(&bar.pane) {
+                bar_shapes.extend(shapes);
+            } else if let Some((.., over)) = floating_drawn
+                .iter_mut()
+                .find(|(pane, ..)| *pane == bar.pane)
+            {
+                over.push(Item::Shapes(shapes));
+            }
+        }
         if !bar_shapes.is_empty() {
             items.push(Item::Shapes(bar_shapes));
         }
@@ -2414,14 +2431,21 @@ impl<B: Backend> App<B> {
         areas.extend(surfaces::pointer_areas(&state.chrome, size.scale, |view| {
             !view.under_floating(&state.floating_rooms)
         }));
-        // The floating panes' edges, headers and boxes, the one in front
-        // first, over the panes, their views and the dividers under them:
-        // inside, the arrow over a program that takes the clicks, the
-        // I-beam otherwise.
+        // The floating panes' edges, headers, scroll bars that show and
+        // boxes, the one in front first, over the panes, their views and the
+        // dividers under them: inside, the arrow over a program that takes
+        // the clicks, the I-beam otherwise.
         let workspace = &self.workspace;
+        let laid_bars = &state.bars;
         areas.extend(super::floating::pointer_areas(
             &state.floating_rooms,
             size.scale,
+            |pane| {
+                laid_bars
+                    .iter()
+                    .find(|bar| bar.pane == pane && bar.look.opacity > 0.0)
+                    .map(|bar| bar.area)
+            },
             |pane| {
                 let clicks = workspace.pane(pane).is_some_and(|pane| {
                     !pane.is_kept()
@@ -2447,12 +2471,13 @@ impl<B: Backend> App<B> {
                 .iter()
                 .map(|divider| super::dividers::grab_area(divider, size.scale)),
         );
-        // The arrow over the scroll bars that show, under the slots' views.
+        // The arrow over the scroll bars that show, under the slots' views,
+        // the floating panes' over their boxes.
         areas.extend(
             state
                 .bars
                 .iter()
-                .filter(|bar| bar.look.opacity > 0.0)
+                .filter(|bar| bar.look.opacity > 0.0 && !floating_ids.contains(&bar.pane))
                 .map(|bar| points(&bar.area, PointerShape::Arrow)),
         );
         // The hand over the decorations that ask for it, as a link's that

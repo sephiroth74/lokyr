@@ -1,0 +1,31 @@
+# The releases of Lokyr's history, each the app of its notarized DMG,
+# which `history/prepare.sh` puts in /tmp/lokyr/ttybench/history. Each copy
+# keeps its state and installed plugins in a folder of its own: a home of
+# its own, `HOME`, as 1.0.0 and 1.4.0 keep them under the home, which the
+# app reads of that variable, and `LOKYR_DATA_HOME` from 1.6.1. The shell
+# of a pane takes the user's own home of `login`, so that the payloads run
+# as in any session. All four read `configs/history`.
+
+[terminals.lokyr-100]
+app = "/tmp/lokyr/ttybench/history/v100/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/ttybench/history/home/v100", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/history/data/v100" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.lokyr-140]
+app = "/tmp/lokyr/ttybench/history/v140/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/ttybench/history/home/v140", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/history/data/v140" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.lokyr-161]
+app = "/tmp/lokyr/ttybench/history/v161/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/ttybench/history/home/v161", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/history/data/v161" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.lokyr-180]
+app = "/tmp/lokyr/ttybench/history/v180/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/ttybench/history/home/v180", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/history/data/v180" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }

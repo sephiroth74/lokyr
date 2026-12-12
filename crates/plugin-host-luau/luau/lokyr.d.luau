@@ -108,7 +108,7 @@ export type Cx = {
     select_all: (pane: PaneId) -> (true?, string?, number?),
     clear_scrollback: (pane: PaneId) -> (true?, string?, number?),
     clear: (pane: PaneId) -> (true?, string?, number?),
-    paste: (pane: PaneId, text: string) -> (true?, string?, number?),
+    paste: (pane: PaneId, text: string, ask: boolean?) -> (true?, string?, number?),
     send_text: (pane: PaneId, text: string) -> (true?, string?, number?),
     send_key: (pane: PaneId, keys: string) -> (true?, string?, number?),
     send_mouse: (pane: PaneId, input: MouseInput) -> (true?, string?, number?),

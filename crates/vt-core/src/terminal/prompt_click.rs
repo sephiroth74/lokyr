@@ -84,10 +84,12 @@ impl Step {
 }
 
 impl Terminal {
+    unstable! {
     /// How the shell's line editor takes a click in its command line, as
     /// its last prompt announced it; none of one that announced nothing.
     pub fn prompt_clicks(&self) -> Option<PromptClicks> {
         self.prompt_clicks
+    }
     }
 
     /// Takes the options of a prompt's start, `A`, of how its line editor
@@ -160,6 +162,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// What a click of the left button at column `col` of the row numbered
     /// `row` sends the shell, as its prompt announced, while the shell
     /// edits its command line (after `B`, before `C`) on the primary
@@ -209,7 +212,9 @@ impl Terminal {
             row: if relative { y - top + 1 } else { y + 1 },
         })
     }
+    }
 
+    unstable! {
     /// The command line that the shell's line editor holds, as its cells
     /// show it, while it edits one at its prompt (after `B`, before `C`) on
     /// the primary screen: its characters, of no right prompt, its lines
@@ -242,7 +247,9 @@ impl Terminal {
         }
         Some(text.trim_end().to_owned())
     }
+    }
 
+    unstable! {
     /// What replaces the selection, which a key that deletes or types
     /// takes the place of, where it lies within the command line that the
     /// shell edits, as its prompt announced that its line editor takes the
@@ -251,7 +258,7 @@ impl Terminal {
     /// cursor's line but of `cl=` of several. None otherwise, as of a
     /// selection that takes some of the prompt, a right prompt's or other
     /// text not of the input, or a grapheme of several code points, of a
-    /// rectangle, or of more than [`MOST_ARROWS`] arrows or deletes.
+    /// rectangle, or of more than 4096 arrows or deletes.
     pub fn command_line_selection(&mut self) -> Option<(Option<PromptClick>, usize)> {
         let clicks = self.prompt_clicks?;
         let (shape, first, last) = self.selected_cells()?;
@@ -286,6 +293,7 @@ impl Terminal {
             return None;
         }
         Some((arrows(at, to), deletes))
+    }
     }
 
     /// The cursor's place in reading order: past its cell while a wrap is

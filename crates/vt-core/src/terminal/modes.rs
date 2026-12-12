@@ -152,7 +152,7 @@ impl Terminal {
         if on {
             self.left_right_margins = false;
         }
-        self.margins = Margins::screen(self.cols, self.rows);
+        self.set_margins(Margins::screen(self.cols, self.rows));
         self.screen_mut().cursor = Cursor::default();
         self.moved();
     }

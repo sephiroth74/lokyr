@@ -104,6 +104,11 @@ pub const NOTICE_PAUSED: &str = "a plugin shows a notice a second at most";
 /// and none focused, which every host gives alike.
 pub const NO_WINDOW: &str = "a save panel shows on a window, and none has the focus";
 
+/// The message of the error of [`Request::SaveFile`] of a call that no act
+/// of the user's began, or that began long before, or of an act that
+/// showed its panel, which every host gives alike.
+pub const SAVE_UNASKED: &str = "a save panel shows once of each act of the user's, a command run by hand, a click in a view or an answer to a question, soon after it";
+
 /// What a plugin asks of the host.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -277,7 +282,9 @@ pub enum Request {
     /// The hosts that the user's ssh config names, of
     /// `fs-read:~/.ssh/config` ([`crate::host::SSH_CONFIG`]): each `Host`
     /// line's names but its patterns, in the file's order, of the files
-    /// that its `Include`s name under `~/.ssh` too, each name once.
+    /// that its `Include`s name under `~/.ssh` too, each name once, as a
+    /// thread of the host's read them last: anew where that read is older
+    /// than two seconds, none while a first read runs past a short wait.
     SshHosts,
     /// The plugins, built in and installed, in the order of their
     /// activation: each one's state and its capabilities' decisions. Of
@@ -372,7 +379,11 @@ pub enum Request {
     /// where the user chose, replacing a file that the panel confirmed, and
     /// tells the path, or none as the user cancelled, as an
     /// [`Event::Saved`] of that id, to the plugin alone. A window shows one
-    /// panel at a time; no capability, as the user chooses the place.
+    /// panel at a time; no capability, as the user chooses the place. A
+    /// call that the user's act began alone asks it, a command that the
+    /// user ran, of a key, a menu or the palette, or a click or a choice in
+    /// one of the plugin's views, so that no panel comes on its own, of a
+    /// timer or an event, nor again as the user cancels it.
     SaveFile {
         /// The window, or the focused one.
         window: Option<WindowId>,
@@ -743,6 +754,13 @@ pub enum Request {
         pane: PaneId,
         /// The text.
         text: String,
+        /// Whether a text of several lines asks the user first where the
+        /// program sets no pastes apart, whatever `[clipboard]
+        /// confirm-paste` says, as of a text that the user has not read,
+        /// such as a command that a program's output may have forged:
+        /// such a program runs each line as it comes.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ask: bool,
     },
     /// Sends text to a pane's program as it is, as typed keys would.
     SendText {
@@ -2396,6 +2414,24 @@ pub enum Event {
 }
 
 impl Event {
+    /// Whether the event is the user's act toward its plugin, of which a
+    /// save panel may show, as a command run by hand: an answer to its
+    /// question, a text given or a button chosen, rather than one
+    /// cancelled or of a window that closed. A script's or a shortcut's
+    /// request is none, nor the answers that the plugin of the capability
+    /// `automation` hears, which serve the scripts.
+    #[must_use]
+    pub fn is_act(&self) -> bool {
+        matches!(
+            self,
+            Self::Answered { text: Some(_), .. }
+                | Self::Chosen {
+                    button: Some(_),
+                    ..
+                }
+        )
+    }
+
     /// The event as a plugin of no `history-read` hears it: a command's
     /// end of no exit status, which tells what the command did.
     pub fn without_history(self) -> Self {
@@ -2786,6 +2822,46 @@ pub fn within_depth(mut request: Request) -> Result<Request, crate::command::Err
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_given_is_the_user_s_act_and_a_cancel_or_a_script_s_request_none() {
+        assert!(
+            Event::Answered {
+                id: 1,
+                text: Some(String::new()),
+            }
+            .is_act()
+        );
+        assert!(
+            Event::Chosen {
+                id: 1,
+                button: Some(0),
+            }
+            .is_act()
+        );
+        assert!(!Event::Answered { id: 1, text: None }.is_act());
+        assert!(
+            !Event::Chosen {
+                id: 1,
+                button: None
+            }
+            .is_act()
+        );
+        let script = Event::Automation {
+            id: 1,
+            client: crate::automation::AutomationClient {
+                id: "shortcuts".to_owned(),
+                name: "Shortcuts".to_owned(),
+                terminal: false,
+                waits: true,
+                fleeting: false,
+            },
+            request: crate::automation::AutomationRequest::Workspace,
+            front: None,
+        };
+        assert!(!script.is_act());
+        assert!(!Event::Timer { id: 1 }.is_act());
+    }
 
     #[test]
     fn a_new_pane_of_variables_takes_the_ptys_writes_too() {

@@ -830,12 +830,12 @@ fn moved(term: &mut Term, x: u16, y: u16, sequences: &str) -> (u16, u16, bool) {
 /// Margins at rows 1 to 3 and columns 2 to 7 of a screen of 10 by 5.
 fn with_margins() -> Term {
     let mut term = Term::new(10, 5);
-    term.terminal.margins = Margins {
+    term.terminal.set_margins(Margins {
         top: 1,
         bottom: 3,
         left: 2,
         right: 7,
-    };
+    });
     term
 }
 
@@ -1268,8 +1268,11 @@ fn il_and_dl_move_the_rows_below_the_cursor() {
 #[test]
 fn il_and_dl_stay_within_the_scroll_region() {
     let mut term = numbered_rows();
-    term.terminal.margins.top = 1;
-    term.terminal.margins.bottom = 3;
+    term.terminal.set_margins(Margins {
+        top: 1,
+        bottom: 3,
+        ..term.terminal.margins
+    });
     term.feed("\x1b[3;1H\x1b[L");
     assert_eq!(term.screen(), ["0", "1", "", "2", "4"]);
     term.feed("\x1b[2;1H\x1b[M");
@@ -1303,8 +1306,11 @@ fn su_and_sd_scroll_the_region() {
     term.feed("\x1b[T");
     assert_eq!(term.screen(), ["", "2", "3", "4", ""]);
     let mut term = numbered_rows();
-    term.terminal.margins.top = 1;
-    term.terminal.margins.bottom = 3;
+    term.terminal.set_margins(Margins {
+        top: 1,
+        bottom: 3,
+        ..term.terminal.margins
+    });
     term.feed("\x1b[S");
     assert_eq!(term.screen(), ["0", "2", "3", "", "4"]);
     assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
@@ -1446,7 +1452,8 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
     // Regions that leave more than a few rows out, which the alternate
     // screen scrolls by their own rows, or as a whole where they span two
     // pages, which rows of 1000 cells, a few dozen to a page, make them do
-    // at some places of the screen among its pages.
+    // at some places of the screen among its pages; and regions from the
+    // first row above a few, whose rows below move back across pages.
     let rows_of_a_page = usize::from(crate::page::Capacity::standard(1000).rows);
     let around = rows_of_a_page - 40;
     for scrolled in [
@@ -1457,7 +1464,7 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
         around + 20,
         rows_of_a_page,
     ] {
-        for (top, bottom) in [(2, 24), (10, 30)] {
+        for (top, bottom) in [(2, 24), (10, 30), (1, 39), (1, 36)] {
             let mut primary = Term::new(1000, 40);
             let mut alternate = Term::new(1000, 40);
             alternate.feed("\x1b[?1049h");
@@ -1479,6 +1486,80 @@ fn the_alternate_screen_scrolls_a_region_of_many_rows_out_as_the_primary_one_doe
             }
         }
     }
+}
+
+/// The texts of every row, the scrollback's and the screen's, oldest first.
+fn every_row(term: &Term) -> Vec<String> {
+    let rows = term.terminal.read_rows(i64::MIN, usize::MAX);
+    rows.into_iter().map(|row| row.text).collect()
+}
+
+#[test]
+fn the_primary_screen_keeps_the_rows_that_leave_a_region_from_its_first_row() {
+    // A status line on the last row, the region above it, as a progress
+    // bar at the bottom sets: the region's rows go into the scrollback in
+    // order, the empty rows above the cursor among them, and the status
+    // line stays.
+    let mut term = Term::new(10, 5);
+    term.feed("b1\r\nb2\r\n\x1b[5;1Hstatus\x1b[1;4r\x1b[4;1H");
+    let lines: String = (1..=8).map(|n| format!("\r\nr{n}")).collect();
+    term.feed(&lines);
+    assert_eq!(term.screen(), ["r5", "r6", "r7", "r8", "status"]);
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 8);
+    let kept = ["b1", "b2", "", "", "r1", "r2", "r3", "r4"];
+    assert_eq!(every_row(&term)[..8], kept);
+    // The rows that come in take the erase's background, below the region
+    // alone.
+    term.terminal.set_pen(blue_background());
+    term.feed("\r\n");
+    assert_eq!(term.cell(5, 3).content(), Content::BgPalette(4));
+    assert_eq!(term.terminal.row_text(4), "status");
+    assert_eq!(every_row(&term)[8], "r5");
+    // SU of more than a row, and the region reset.
+    term.feed("\x1b[2S\x1b[r");
+    assert_eq!(term.screen(), ["r8", "", "", "", "status"]);
+    assert_eq!(
+        every_row(&term)[..11],
+        [&kept[..], &["r5", "r6", "r7"]].concat()
+    );
+    assert_eq!(term.cursor(), (0, 0, false), "the region's reset homes it");
+}
+
+#[test]
+fn dl_at_the_first_row_sends_the_rows_into_the_scrollback() {
+    let mut term = numbered_rows();
+    term.feed("\x1b[1;1H\x1b[M");
+    assert_eq!(term.screen(), ["1", "2", "3", "4", ""]);
+    assert_eq!(every_row(&term), ["0", "1", "2", "3", "4", ""]);
+    // Of a region from the first row, the rows below it staying.
+    term.feed("\x1b[1;3r\x1b[1;2H\x1b[2M");
+    assert_eq!(term.screen(), ["3", "", "", "4", ""]);
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 3);
+    assert_eq!(term.cursor(), (0, 0, false), "to the left margin");
+    // From another row, the rows deleted are dropped.
+    term.feed("\x1b[2;1H\x1b[M");
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 3);
+}
+
+#[test]
+fn only_the_primary_screen_s_whole_rows_from_its_first_go_into_the_scrollback() {
+    // A region from the second row.
+    let mut term = numbered_rows();
+    term.feed("\x1b[2;4r\x1b[4;1H\n\n");
+    assert_eq!(term.screen(), ["0", "3", "", "", "4"]);
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
+    // Left and right margins.
+    let mut term = numbered_rows();
+    term.feed("\x1b[?69h\x1b[1;3s\x1b[1;4r\x1b[4;1H\n\x1b[1;1H\x1b[M");
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
+    // The alternate screen's region from the first row leaves the primary
+    // screen's scrollback as it was.
+    let mut term = numbered_rows();
+    term.feed("\x1b[?1049h\x1b[1;4r\x1b[4;1H");
+    term.feed("\n".repeat(20));
+    term.feed("\x1b[?1049l");
+    assert_eq!(term.terminal.screen_rows().scrollback_rows(), 0);
+    assert_eq!(term.screen(), ["0", "1", "2", "3", "4"]);
 }
 
 #[test]
@@ -2411,12 +2492,15 @@ fn pins_follow_the_text_that_editing_moves() {
         rows.pin_position(c).map(|p| (p.page, p.row)),
         Some(rows.screen_row_id(1))
     );
-    // IL pushes the last row out, and DL takes a out.
+    // IL pushes the last row out, and DL at the first row sends a into the
+    // scrollback, its pin with it.
     term.feed("\x1b[r\x1b[H\x1b[L\x1b[2M");
     assert_eq!(
         chars(&term, &[a, c, d, f]),
-        [None, Some('c'), Some('d'), None]
+        [Some('a'), Some('c'), Some('d'), None]
     );
+    assert_eq!(term.terminal.primary.rows.scrollback_rows(), 2);
+    assert!(!term.screen().iter().any(|row| row.contains('a')));
     // Between the side margins, only the cells there move.
     term.feed("\x1b[3Hklmno\x1b[6Hfghij");
     let [m, g, h, i] = [(2, 2), (1, 5), (2, 5), (3, 5)].map(|(x, y)| pin(&mut term, x, y));
@@ -5179,6 +5263,80 @@ fn reflow_text() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 1..80).prop_map(|pieces| pieces.concat())
 }
 
+/// What a terminal shows and owes after its bytes: the screen's rows, the
+/// cursor, the title and the replies.
+fn told(terminal: &mut Terminal) -> (Vec<String>, Cursor, String, Vec<u8>) {
+    (
+        (0..terminal.rows()).map(|y| terminal.row_text(y)).collect(),
+        terminal.cursor(),
+        terminal.title().to_owned(),
+        terminal.take_replies(),
+    )
+}
+
+/// Bytes of text, controls, sequences and strings, whole and cut short.
+fn stream() -> impl Strategy<Value = Vec<u8>> {
+    let piece = prop_oneof![
+        "[ -~]{0,12}".prop_map(String::into_bytes),
+        Just("è 世界 👨‍👩‍👧 e\u{301}".as_bytes().to_vec()),
+        Just(b"\r\n".to_vec()),
+        Just(b"\x1b[1;31m".to_vec()),
+        Just(b"\x1b[38;2;10;20;30m".to_vec()),
+        Just(b"\x1b[2;3H".to_vec()),
+        Just(b"\x1b[6n".to_vec()),
+        Just(b"\x1b[?1049h".to_vec()),
+        Just(b"\x1b[?1049l".to_vec()),
+        Just(b"\x1b]2;a title\x07".to_vec()),
+        Just(b"\x1b]8;;https://lokyr.dev\x1b\\link\x1b]8;;\x1b\\".to_vec()),
+        Just(b"\x1bP+q544e\x1b\\".to_vec()),
+        Just(b"\x1b[".to_vec()),
+        Just(b"\x1b]2;cut".to_vec()),
+        prop::collection::vec(any::<u8>(), 0..6),
+    ];
+    prop::collection::vec(piece, 0..16).prop_map(|pieces| pieces.concat())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// The bytes fed whole, fed in two parts cut anywhere, and given to a
+    /// parser of the caller's, make the same screen, cursor, title and
+    /// replies.
+    #[test]
+    fn feed_takes_the_bytes_split_anywhere_as_a_parser_of_the_caller_s_does(
+        bytes in stream(),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let cut = cut.index(bytes.len() + 1);
+        let mut whole = Terminal::new(20, 4, Options::default());
+        whole.feed(&bytes);
+        let mut split = Terminal::new(20, 4, Options::default());
+        split.feed(&bytes[..cut]);
+        split.feed(&bytes[cut..]);
+        let mut driven = Term::new(20, 4);
+        driven.feed(&bytes);
+        let whole = told(&mut whole);
+        prop_assert_eq!(&told(&mut split), &whole, "cut at {}", cut);
+        prop_assert_eq!(&told(&mut driven.terminal), &whole);
+    }
+}
+
+#[test]
+fn feed_keeps_a_sequence_cut_at_every_byte() {
+    let bytes = "\x1b[1;31mrosso\x1b[0m è \x1b]2;titolo\x1b\\世界\x1b[6n".as_bytes();
+    let mut whole = Terminal::new(20, 2, Options::default());
+    whole.feed(bytes);
+    let whole = told(&mut whole);
+    assert_eq!(whole.0[0], "rosso è 世界");
+    assert_eq!(whole.2, "titolo");
+    assert_eq!(whole.3, b"\x1b[1;13R");
+    let mut each = Terminal::new(20, 2, Options::default());
+    for byte in bytes {
+        each.feed(&[*byte]);
+    }
+    assert_eq!(told(&mut each), whole);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -6890,16 +7048,24 @@ fn a_shell_that_marks_its_own_prompts_tells_its_token_by_a_note_before_each() {
         "\x1b]133;D;0\x07{note}\x1b]133;A\x07$ \x1b]133;B\x07"
     ));
     assert_eq!(foreign(&term), [(2, false), (3, true), (4, false)]);
-    // A note that a line feed or another mark followed holds for no
+    // A note that a line of text or another mark followed holds for no
     // prompt after them, which a command's output prints.
     term.feed("ls\r\n\x1b]133;C;cmdline_url=ls\x07");
-    term.feed(format!("{note}\r\n\x1b]133;A\x07$ "));
+    term.feed(format!("{note}out\r\n\x1b]133;A\x07$ "));
     assert_eq!(foreign(&term).last(), Some(&(5, true)));
     term.feed(format!("{note}\x1b]133;B\x07\x1b[E\x1b]133;A\x07$ "));
     assert_eq!(foreign(&term).last(), Some(&(6, true)));
     // A note of another token tells nothing.
     term.feed("\r\n\x1b]133;T;lokyr_token=0f1e2e\x07\x1b]133;A\x07$ ");
     assert_eq!(foreign(&term).last(), Some(&(7, true)));
+    // Blank lines between the note and the prompt after a command, as a
+    // prompt's handler prints after the note: its own still; a line of
+    // text among them ends it.
+    let ran = "\x1b]133;B\x07ls\r\n\x1b]133;C;cmdline_url=ls\x07\x1b]133;D;0\x07";
+    term.feed(format!("{ran}{note}\r\n\r\n\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(8, false)));
+    term.feed(format!("{ran}{note}\r\nhandler\r\n\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(9, true)));
 }
 
 #[test]
@@ -6986,6 +7152,40 @@ fn the_commands_marks_keep_their_rows_through_output_and_the_scrollback() {
         .map(|(_, row)| row)
         .collect();
     assert!(rows.windows(2).all(|pair| pair[0] < pair[1]), "{after:?}");
+}
+
+#[test]
+fn a_command_s_times_and_a_running_one_s_archive_are_the_clock_s_that_the_options_give() {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    fn noon() -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+    }
+    let run = || {
+        let options = Options {
+            clock: noon,
+            ..Options::default()
+        };
+        let mut terminal = Terminal::new(40, 6, options);
+        terminal.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07true\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
+        terminal.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07sleep 9\r\n\x1b]133;C\x07");
+        terminal
+    };
+    let terminal = run();
+    let ended = terminal.command(1).unwrap();
+    assert_eq!((ended.started, ended.ended), (Some(noon()), Some(noon())));
+    let running = terminal.last_command().unwrap();
+    assert_eq!((running.started, running.ended), (Some(noon()), None));
+    // The archive ends the running command at the clock's time: two runs
+    // write the same bytes.
+    let archive = terminal.archive(usize::MAX);
+    let text = String::from_utf8_lossy(&archive);
+    assert!(text.contains("lokyr_ended=1800000000000"), "{text}");
+    assert_eq!(run().archive(usize::MAX), archive);
+    // A full reset keeps the clock, and the terminal's own parser goes on.
+    let mut terminal = run();
+    terminal.feed(b"\x1bc\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07");
+    assert_eq!(terminal.row_text(0), "$ ls");
+    assert_eq!(terminal.last_command().unwrap().started, Some(noon()));
 }
 
 #[test]

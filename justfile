@@ -11,9 +11,17 @@ alias t := test
 # variable of the environment wins.
 set dotenv-path := "private/lokyr.env"
 
+# The oldest Rust that builds the VT core, as `rust-version` of its manifest
+# says, which `vt-core-msrv` builds it with.
+vt_core_msrv := "1.99.0"
+
 # The nightly toolchain that cargo-fuzz needs, pinned like the main one:
 # bump it in a dedicated commit.
 fuzz_toolchain := "nightly-2026-11-30"
+
+# The nightly that builds the VT core's docs as docs.rs does, which builds
+# them with a nightly of its own: the fuzzing's stands for it.
+docs_rs_toolchain := fuzz_toolchain
 
 # The commit of esctest2 (https://github.com/ThomasDickey/esctest2) that
 # `just esctest` runs: bump it in a dedicated commit.
@@ -160,11 +168,73 @@ linux +recipes:
         {{ linux_image }} just {{ recipes }}
 
 # CI's Linux job, in the container of Linux's checks, of no minute of CI's.
-test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "check-links" "check-config-guide" "check-theme-guide" "check-dist" "deny" "test-portable")
+test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "check-links" "check-config-guide" "check-theme-guide" "check-dist" "deny" "test-portable" "vt-core-stable")
 
 # Test the platform-independent crates on the host (used by the Linux CI job), every suite even after one fails.
 test-portable:
     cargo test --locked --no-fail-fast {{ portable }}
+
+# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning.
+vt-core-stable:
+    cargo clippy --locked -p lokyr-vt-core --all-targets -- -D warnings
+    cargo test --locked -p lokyr-vt-core
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --no-deps
+
+# Check that the VT core builds with the oldest Rust that its manifest names, every target, with its `unstable` feature and without: installs that toolchain if it is not there.
+vt-core-msrv:
+    rustup toolchain install {{ vt_core_msrv }} --profile minimal --no-self-update
+    cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets
+    cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets --features unstable
+
+# Run every check of a release of the VT core's crate, before it is published on crates.io: a clean tree, as the checks are of the commit that is published and tagged; its README and front docs naming no other crate; `vt-core-stable` and `vt-core-msrv`; the package, as `_vt-core-package` tells; then the three fuzz targets at once for `fuzz` seconds each, an hour by default, last as they take the longest. `docs/releasing.md` tells the publishing after it.
+vt-core-release fuzz="3600": _vt-core-clean _vt-core-names vt-core-stable vt-core-msrv _vt-core-package (fuzz-all fuzz "1")
+
+# Stop a release's checks when the tree has changes that no commit holds.
+_vt-core-clean:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "$(git status --porcelain)" ]; then
+        echo "vt-core-release: commit these first, as the checks are of the commit that is published:" >&2
+        git status --short >&2
+        exit 1
+    fi
+
+# Check that what crates.io and docs.rs show first of the VT core, its README and its front docs, names no other crate of a terminal.
+_vt-core-names:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    found=0
+    for file in crates/vt-core/README.md crates/vt-core/src/lib.rs; do
+        # The front docs alone of lib.rs, as its other comments are not shown.
+        text=$(if [ "$file" = crates/vt-core/src/lib.rs ]; then grep -n '^//!' "$file"; else grep -n '' "$file"; fi)
+        if printf '%s\n' "$text" | grep -iE 'alacritty|ghostty|wezterm|termwiz'; then found=1; fi
+        if printf '%s\n' "$text" | grep -iwE 'vte|vt100'; then found=1; fi
+        [ $found -eq 0 ] || { echo "vt-core-release: $file names another crate, above." >&2; exit 1; }
+    done
+
+# Package the VT core as crates.io takes it: the dry run of publishing; the package unpacked into a folder of its own, out of the workspace, and tested with the toolchain `stable`, with its features and without; its docs as docs.rs builds them, of a nightly, every feature and `--cfg docsrs`, of no warning; and its API, its `unstable` feature apart, against the last version on crates.io, once there is one (needs `cargo install cargo-semver-checks --locked`).
+_vt-core-package:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo publish --dry-run --locked -p lokyr-vt-core
+    version=$(cargo pkgid -p lokyr-vt-core | sed 's/.*@//')
+    place=$(mktemp -d)
+    trap 'rm -rf "$place"' EXIT
+    cargo package --locked -p lokyr-vt-core --target-dir "$place/workspace"
+    tar -xzf "$place/workspace/package/lokyr-vt-core-$version.crate" -C "$place"
+    (
+        cd "$place/lokyr-vt-core-$version"
+        export CARGO_TARGET_DIR="$place/package"
+        cargo +stable test --locked
+        cargo +stable test --locked --all-features
+        rustup toolchain install {{ docs_rs_toolchain }} --profile minimal --no-self-update
+        RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo +{{ docs_rs_toolchain }} doc --locked --all-features --no-deps
+    )
+    if cargo search --limit 1 lokyr-vt-core | grep -q '^lokyr-vt-core = '; then
+        cargo semver-checks --package lokyr-vt-core --default-features
+    else
+        echo "vt-core-release: crates.io has no version of lokyr-vt-core yet, so no API to check against."
+    fi
 
 # Check advisories, licenses, banned crates and sources.
 deny:
@@ -251,7 +321,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:

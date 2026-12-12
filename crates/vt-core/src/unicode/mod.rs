@@ -11,10 +11,13 @@ mod tables;
 mod width;
 
 pub use normalize::Normalization;
-pub use segment::Segmenter;
+unstable! {
+    pub use segment::Segmenter;
+}
 pub use tables::UNICODE_VERSION;
 pub use width::{Mode, Tables, Widths};
 
+unstable! {
 /// How wide a character is in East Asian typography (UAX #11), as far as
 /// the grid cares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +29,9 @@ pub enum EastAsianWidth {
     /// Ambiguous: one cell or two, depending on the context.
     Ambiguous,
 }
+}
 
+unstable! {
 /// The kind of a mark, from its General_Category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -37,7 +42,9 @@ pub enum Mark {
     /// Mc, which combines with the character before it and takes room.
     Spacing,
 }
+}
 
+unstable! {
 /// The Grapheme_Cluster_Break property of UAX #29.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(missing_docs)]
@@ -57,7 +64,9 @@ pub enum GraphemeBreak {
     LV,
     LVT,
 }
+}
 
+unstable! {
 /// The Indic_Conjunct_Break property, which rule GB9c of UAX #29 uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(missing_docs)]
@@ -67,7 +76,9 @@ pub enum IndicConjunctBreak {
     Consonant,
     Extend,
 }
+}
 
+unstable! {
 /// The properties of a code point that printing reads, which
 /// [`properties`] finds in one lookup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,7 +100,9 @@ pub struct Properties {
     /// Whether it has Extended_Pictographic.
     pub extended_pictographic: bool,
 }
+}
 
+unstable! {
 /// The properties of `c` that printing reads.
 ///
 /// They come from a table of three stages, which takes a few tens of KiB,
@@ -102,52 +115,71 @@ pub fn properties(c: char) -> Properties {
     let entry = tables::PROPERTY_BLOCKS[(block << tables::PROPERTY_SHIFT) | offset];
     tables::PROPERTIES[usize::from(entry)]
 }
+}
 
+unstable! {
 /// The East_Asian_Width of `c` in the pinned version of Unicode.
 pub fn east_asian_width(c: char) -> EastAsianWidth {
     find(tables::EAST_ASIAN_WIDTH, c).unwrap_or(EastAsianWidth::Narrow)
 }
+}
 
+unstable! {
 /// The East_Asian_Width of `c` in Unicode 8, for the programs that predate
 /// Unicode 9, which made most emoji wide.
 pub fn legacy_east_asian_width(c: char) -> EastAsianWidth {
     find(tables::LEGACY_EAST_ASIAN_WIDTH, c).unwrap_or(EastAsianWidth::Narrow)
 }
+}
 
+unstable! {
 /// The kind of mark that `c` is, if it is one.
 pub fn mark(c: char) -> Option<Mark> {
     find(tables::MARKS, c)
 }
+}
 
+unstable! {
 /// Whether `c` is a format character (General_Category Cf), such as ZWJ.
 pub fn is_format(c: char) -> bool {
     contains(tables::FORMAT, c)
 }
+}
 
+unstable! {
 /// Whether `c` has Default_Ignorable_Code_Point: a character that shows
 /// nothing unless a font supports it, such as a variation selector.
 pub fn is_default_ignorable(c: char) -> bool {
     contains(tables::DEFAULT_IGNORABLE, c)
 }
+}
 
+unstable! {
 /// Whether `c` has Emoji_Presentation: it shows as an emoji by default.
 pub fn has_emoji_presentation(c: char) -> bool {
     contains(tables::EMOJI_PRESENTATION, c)
 }
+}
 
+unstable! {
 /// Whether `c` has Extended_Pictographic, which emoji ZWJ sequences use.
 pub fn is_extended_pictographic(c: char) -> bool {
     contains(tables::EXTENDED_PICTOGRAPHIC, c)
 }
+}
 
+unstable! {
 /// The Grapheme_Cluster_Break of `c`.
 pub fn grapheme_break(c: char) -> GraphemeBreak {
     find(tables::GRAPHEME_BREAK, c).unwrap_or(GraphemeBreak::Other)
 }
+}
 
+unstable! {
 /// The Indic_Conjunct_Break of `c`.
 pub fn indic_conjunct_break(c: char) -> IndicConjunctBreak {
     find(tables::INDIC_CONJUNCT_BREAK, c).unwrap_or(IndicConjunctBreak::None)
+}
 }
 
 /// The value of the range of `table` that holds `c`.

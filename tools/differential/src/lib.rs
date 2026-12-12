@@ -19,7 +19,9 @@
 //! [`vtebench`] rebuilds vtebench's scenarios, which `lokyr-throughput`
 //! times against `alacritty_terminal`'s, and whose instructions the
 //! `instructions` benchmark counts; [`kitty`], the tests of kitty's
-//! benchmark, which `lokyr-throughput` times too.
+//! benchmark, which `lokyr-throughput` times too. `lokyr-lines` feeds
+//! either core lines of a short text alone, after a scenario's setup, for
+//! counting what a line costs under `/usr/bin/time -l` or a profiler.
 
 #![forbid(unsafe_code)]
 

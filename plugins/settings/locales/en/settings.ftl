@@ -62,6 +62,9 @@ themes-loading = Reading the themes…
 themes-import = Import…
 themes-folder = Show in Finder
 themes-new = New…
+themes-filter = Search Themes
+themes-filter-none = No theme has these words in its name.
+themes-filter-none-line = Try fewer words, or part of a name, such as “solar” or “dark”.
 # A theme's card's context menu.
 theme-use = Use
 theme-edit = Edit

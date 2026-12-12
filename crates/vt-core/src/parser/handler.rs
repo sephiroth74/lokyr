@@ -4,6 +4,7 @@ use super::Params;
 
 /// How a control string (OSC, DCS or APC) ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum StringEnd {
     /// The string terminator, ST (`ESC \`).
     St,
@@ -52,6 +53,15 @@ pub trait Handler {
 
     /// Executes a C0 control character, such as LF or BS.
     fn execute(&mut self, byte: u8) {}
+
+    /// Executes a run of C0 controls, such as the CR LF that ends a line,
+    /// which the parser found in a single read, in the order they came. By
+    /// default, executes them one by one.
+    fn execute_run(&mut self, controls: &[u8]) {
+        for &byte in controls {
+            self.execute(byte);
+        }
+    }
 
     /// Dispatches an escape sequence: `ESC`, the `intermediates`, then the
     /// final byte.

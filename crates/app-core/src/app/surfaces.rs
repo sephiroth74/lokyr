@@ -63,7 +63,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let (Some(drawing), Some(state)) = (self.drawing.as_mut(), self.windows.get_mut(&window))
@@ -157,7 +157,7 @@ impl<B: Backend> App<B> {
             return;
         }
         // From a view to the one beside it, the move into it.
-        let scale = platform.window_size(window).map(|size| size.scale);
+        let scale = platform.window_scale(window);
         if let (Some(position), Some(scale)) = (platform.pointer_position(window), scale)
             && under(
                 &state.chrome,
@@ -204,7 +204,7 @@ impl<B: Backend> App<B> {
         (button, pressed, clicks): (MouseButton, bool, u32),
         (position, mods): (Point, Modifiers),
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let at = pixels(position, scale);
@@ -465,7 +465,7 @@ impl<B: Backend> App<B> {
         delta: ScrollDelta,
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let Some(state) = self.windows.get_mut(&window) else {

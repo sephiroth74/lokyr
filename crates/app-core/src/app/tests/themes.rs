@@ -1184,6 +1184,32 @@ fn the_themes_list_and_colors_come_off_the_main_thread_a_part_at_a_time() {
 }
 
 #[test]
+fn the_built_in_themes_are_made_for_a_new_preview_alone() {
+    let (_fake, mut app) = started();
+    // A preview of a built-in theme makes them once, of its colors.
+    app.keep_previews(vec![lokyr_kernel::themes::DARK.to_owned()]);
+    assert_eq!(app.built_in_previews_made, 1);
+    assert!(app.previews[lokyr_kernel::themes::DARK].is_some());
+    // The frames after it, which show the same preview or none, make
+    // nothing anew.
+    for _ in 0..3 {
+        app.keep_previews(vec![lokyr_kernel::themes::DARK.to_owned()]);
+        app.keep_previews(Vec::new());
+    }
+    assert_eq!(app.built_in_previews_made, 1);
+    // Nor does a preview of a theme of no file to read.
+    app.keep_previews(vec!["Nothing".to_owned()]);
+    assert_eq!(app.built_in_previews_made, 1);
+    // The other built-in theme's first preview makes them again, once.
+    app.keep_previews(vec![
+        lokyr_kernel::themes::LIGHT.to_owned(),
+        lokyr_kernel::themes::DARK.to_owned(),
+    ]);
+    assert_eq!(app.built_in_previews_made, 2);
+    assert!(app.previews[lokyr_kernel::themes::LIGHT].is_some());
+}
+
+#[test]
 fn the_cursor_guide_shows_as_its_item_toggles_it_until_the_config_s_key_changes() {
     let (mut fake, mut app, directory) = with_themes("guide", "", &[]);
     let toggle = |fake: &mut Fake, app: &mut App| {
@@ -1265,7 +1291,9 @@ fn a_theme_s_tokens_tell_their_colors_and_origins_of_its_file_its_base_and_rules
         ThemeColor::hex(0xc678dd).with_alpha(153)
     );
     // The terminal's colors: its keys, then the palette's 16, each of its
-    // file's line, of the theme that it extends, or of its default.
+    // file's line, of the theme that it extends, or of its default; not
+    // the cursor's text color nor the links' color, which the drawing
+    // reads not, so that each color listed changes what shows.
     let terminal = |name: &str| {
         tokens
             .terminal
@@ -1273,9 +1301,24 @@ fn a_theme_s_tokens_tell_their_colors_and_origins_of_its_file_its_base_and_rules
             .find(|token| token.name == name)
             .unwrap()
     };
-    assert_eq!(tokens.terminal.len(), 9 + 16);
-    assert_eq!(tokens.terminal[0].name, "background");
-    assert_eq!(tokens.terminal[9].name, "black");
+    let keys: Vec<&str> = tokens.terminal[..7]
+        .iter()
+        .map(|token| token.name.as_str())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "background",
+            "foreground",
+            "bold",
+            "selection",
+            "selection-text",
+            "cursor",
+            "underline"
+        ]
+    );
+    assert_eq!(tokens.terminal.len(), 7 + 16);
+    assert_eq!(tokens.terminal[7].name, "black");
     let line_of = |origin: &TokenOrigin| match origin {
         TokenOrigin::File { line, .. } => Some(*line),
         _ => None,

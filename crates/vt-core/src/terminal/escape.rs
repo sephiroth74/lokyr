@@ -144,7 +144,7 @@ impl Terminal {
             self.events.push(Event::ColorsChanged);
         }
         self.left_right_margins = false;
-        self.margins = Margins::screen(self.cols, self.rows);
+        self.set_margins(Margins::screen(self.cols, self.rows));
         self.charsets = Charsets::default();
         self.pen = Style::DEFAULT;
         self.pen_changed();
@@ -202,6 +202,7 @@ impl Terminal {
             scroll_on_output: self.scroll_on_output,
             alternate_scroll: self.configured_alternate_scroll,
             image_memory: self.images.limit(),
+            clock: self.clock,
         };
         let (bells, updates, replies, reply_bytes, cell_size) = (
             self.bells,
@@ -270,7 +271,7 @@ impl Terminal {
     /// left.
     fn screen_alignment(&mut self) {
         self.moved();
-        self.margins = Margins::screen(self.cols, self.rows);
+        self.set_margins(Margins::screen(self.cols, self.rows));
         let fill = Cell::EMPTY.with_content(Content::Char('E'));
         let cols = self.cols;
         let screen = self.screen_mut();

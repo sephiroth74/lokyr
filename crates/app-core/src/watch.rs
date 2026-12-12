@@ -5,9 +5,11 @@
 //! writes it again; and the directory's parent, which tells when the
 //! directory goes, and, while it does not exist, when it comes. FSEvents
 //! watches a directory with all that it holds, so that the home directory,
-//! whose `Library` never rests, is never watched.
+//! whose `Library` never rests, is never watched on macOS but while a file
+//! that a link points to there is not there: that file alone is, by its
+//! path.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,6 +22,8 @@ pub struct Watcher {
     _watcher: RecommendedWatcher,
     /// What the watch looks at.
     targets: Targets,
+    /// The home folder that it never takes whole.
+    home: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Watcher {
@@ -48,12 +52,36 @@ impl Watcher {
     /// goes; the changes deeper in the directories that it watches count
     /// for nothing.
     pub fn new(path: &Path, changed: impl Fn() + Send + 'static) -> Result<Self, Error> {
+        Self::of_home(path, std::env::home_dir(), changed)
+    }
+
+    /// Watches the config file at `path`, as [`Watcher::new`] does, of the
+    /// home folder `home`.
+    fn of_home(
+        path: &Path,
+        home: Option<PathBuf>,
+        changed: impl Fn() + Send + 'static,
+    ) -> Result<Self, Error> {
+        let targets = targets(path, home.as_deref());
+        Self::of_targets(path, home, targets, changed)
+    }
+
+    /// Watches the config file at `path` of `targets`, which a look at the
+    /// files found, of the home folder `home`: a file watched by its path
+    /// that went since, as a checkout of the dotfiles removes it and
+    /// writes it again, by its directory, as while the file is not there,
+    /// whose entry tells it come back.
+    fn of_targets(
+        path: &Path,
+        home: Option<PathBuf>,
+        mut targets: Targets,
+        changed: impl Fn() + Send + 'static,
+    ) -> Result<Self, Error> {
         let error = |message: String| Error {
             path: path.to_owned(),
             position: None,
             message,
         };
-        let targets = targets(path);
         let entries = targets.entries.clone();
         if targets.watched.is_empty() {
             return Err(error(
@@ -79,14 +107,34 @@ impl Watcher {
                 }
             })
             .map_err(|e| error(format!("it cannot be watched: {e}")))?;
-        for directory in &targets.watched {
-            watcher
-                .watch(directory, RecursiveMode::NonRecursive)
-                .map_err(|e| error(format!("it cannot be watched: {e}")))?;
+        for watched in &mut targets.watched {
+            let Err(failed) = watcher.watch(watched, RecursiveMode::NonRecursive) else {
+                continue;
+            };
+            // A file, as no entry is of its directory, that is not there.
+            let file = !targets
+                .entries
+                .iter()
+                .any(|(directory, _)| directory == watched);
+            let directory = watched
+                .parent()
+                .filter(|directory| file && !watched.exists() && directory.is_dir())
+                .map(Path::to_owned);
+            match directory {
+                Some(directory)
+                    if watcher
+                        .watch(&directory, RecursiveMode::NonRecursive)
+                        .is_ok() =>
+                {
+                    *watched = directory;
+                }
+                _ => return Err(error(format!("it cannot be watched: {failed}"))),
+            }
         }
         Ok(Self {
             _watcher: watcher,
             targets,
+            home,
         })
     }
 
@@ -95,7 +143,7 @@ impl Watcher {
     /// directory, points elsewhere, even to another file of the same
     /// directory.
     pub fn is_stale(&self, path: &Path) -> bool {
-        targets(path) != self.targets
+        targets(path, self.home.as_deref()) != self.targets
     }
 }
 
@@ -141,59 +189,72 @@ pub(crate) fn make_directory(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// The directories to watch for the config at `path`, and the entries of
-/// them that count: the file's directory and its name, with its link's
-/// target's, or the parent of the target's directory and its name while
-/// that does not exist; and the directory's parent and its name; or, while
-/// that directory does not exist, its parent alone. The home directory is
-/// never one of them.
-fn targets(path: &Path) -> Targets {
+/// The paths to watch for the config at `path`, and the entries of the
+/// directories that count: the file's directory and its name, with its
+/// link's target's, or the parent of the target's directory and its name
+/// while that does not exist; and the directory's parent and its name; or,
+/// while that directory does not exist, its parent alone. The home folder
+/// `home` is never one of them on macOS while the file that a link points
+/// to there is there: that file alone is, as an FSEvents stream of a file's
+/// path tells that file's changes alone; the home folder is while that file
+/// is not there, to see it come, as nothing else of the home folder would.
+/// Elsewhere, the home folder is, as inotify watches a directory's own
+/// entries alone and a file by its inode, which a save by renaming
+/// replaces.
+fn targets(path: &Path, home: Option<&Path>) -> Targets {
     let (Some(directory), Some(name)) = (path.parent(), path.file_name()) else {
         return Targets {
             watched: Vec::new(),
             entries: Vec::new(),
         };
     };
-    let home = std::env::home_dir();
+    let home = home.map(|home| fs::canonicalize(home).unwrap_or_else(|_| home.to_owned()));
     let watchable = |directory: &Path| directory.is_dir() && home.as_deref() != Some(directory);
     let parent = match (directory.parent(), directory.file_name()) {
         (Some(parent), Some(name)) if watchable(parent) => Some((parent, name)),
         _ => None,
     };
-    let mut watched = Vec::new();
-    let mut names = Vec::new();
+    // Each path watched, with the directory and the name of the entry that
+    // counts in it.
+    let mut watched: Vec<(PathBuf, PathBuf, OsString)> = Vec::new();
+    let mut watch = |path: &Path, directory: &Path, name: &OsStr| {
+        watched.push((path.to_owned(), directory.to_owned(), name.to_owned()));
+    };
     if watchable(directory) {
-        watched.push(directory.to_owned());
-        names.push(name.to_owned());
+        watch(directory, directory, name);
         if let Some(target) = link_target(path)
             && let (Some(directory), Some(name)) = (target.parent(), target.file_name())
         {
             if watchable(directory) {
-                watched.push(directory.to_owned());
-                names.push(name.to_owned());
+                watch(directory, directory, name);
+            } else if home.as_deref() == Some(directory) {
+                let there = cfg!(target_os = "macos")
+                    && fs::metadata(&target).is_ok_and(|metadata| metadata.is_file());
+                watch(if there { &target } else { directory }, directory, name);
             } else if let (Some(parent), Some(name)) = (directory.parent(), directory.file_name())
                 && watchable(parent)
             {
-                watched.push(parent.to_owned());
-                names.push(name.to_owned());
+                watch(parent, parent, name);
             }
         }
     }
     if let Some((parent, name)) = parent {
-        watched.push(parent.to_owned());
-        names.push(name.to_owned());
+        watch(parent, parent, name);
     }
     // A directory that a link stands for, as GNU Stow folds one, by its
     // target too.
     let mut entries = Vec::new();
-    for (directory, name) in watched.iter().zip(names) {
+    for (_, directory, name) in &watched {
         let real = fs::canonicalize(directory).unwrap_or_else(|_| directory.clone());
         if real != *directory {
             entries.push((directory.clone(), name.clone()));
         }
-        entries.push((real, name));
+        entries.push((real, name.clone()));
     }
-    Targets { watched, entries }
+    Targets {
+        watched: watched.into_iter().map(|(path, ..)| path).collect(),
+        entries,
+    }
 }
 
 /// The file that the link at `path` points to, if `path` is a link, whether
@@ -239,6 +300,32 @@ mod tests {
         })
         .unwrap();
         (watcher, receiver)
+    }
+
+    /// A watch of `path`, as [`watch`]'s, of the home folder `home`.
+    fn watch_of_home(path: &Path, home: &Path) -> (Watcher, Receiver<()>) {
+        let (sender, receiver) = mpsc::channel();
+        let watcher = Watcher::of_home(path, Some(home.to_owned()), move || {
+            let _ = sender.send(());
+        })
+        .unwrap();
+        (watcher, receiver)
+    }
+
+    /// Whether no change came for a while.
+    fn quiet(receiver: &Receiver<()>) -> bool {
+        receiver.recv_timeout(Duration::from_millis(500)).is_err()
+    }
+
+    /// Takes the changes told of what came before, as a stream may tell
+    /// writes made just before it started, until none comes for a while.
+    fn drained(receiver: &Receiver<()>) {
+        for _ in 0..20 {
+            if quiet(receiver) {
+                return;
+            }
+        }
+        panic!("the changes never stopped");
     }
 
     /// Waits for a change, then for those that come with it.
@@ -299,6 +386,93 @@ mod tests {
         let (_watcher, receiver) = watch(&path);
         fs::write(&target, "[cursor]\nshape = \"bar\"\n").unwrap();
         assert!(changed(&receiver));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_link_to_a_file_of_the_home_folder_is_watched_of_that_file_alone() {
+        // On macOS, FSEvents would tell every change of what a watched
+        // folder holds: the file alone while it is there.
+        const FSEVENTS: bool = cfg!(target_os = "macos");
+        let home = scratch("home");
+        let config = home.join(".config").join("lokyr");
+        fs::create_dir_all(&config).unwrap();
+        fs::create_dir_all(home.join("Library").join("Caches")).unwrap();
+        let target = home.join("lokyr.toml");
+        fs::write(&target, "").unwrap();
+        let path = config.join("config.toml");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let holds_home = |watcher: &Watcher| {
+            watcher
+                .targets
+                .watched
+                .iter()
+                .any(|watched| home.starts_with(watched))
+        };
+        let (watcher, receiver) = watch_of_home(&path, &home);
+        assert_eq!(holds_home(&watcher), !FSEVENTS, "{watcher:?}");
+        // The home folder's other entries, and what they hold, count for
+        // nothing, before any change of the file that a late event of it
+        // could follow, once the writes made before the watch are told.
+        drained(&receiver);
+        fs::write(home.join(".zsh_history"), "ls\n").unwrap();
+        fs::write(home.join("lokyr.toml.bak"), "").unwrap();
+        fs::write(home.join("Library").join("Caches").join("x"), "").unwrap();
+        assert!(quiet(&receiver));
+        // A save in place, and one by renaming, as editors save.
+        fs::write(&target, "[cursor]\nshape = \"bar\"\n").unwrap();
+        assert!(changed(&receiver));
+        let swap = home.join(".lokyr.toml.swp");
+        fs::write(&swap, "[cursor]\nshape = \"block\"\n").unwrap();
+        fs::rename(&swap, &target).unwrap();
+        assert!(changed(&receiver));
+        assert!(!watcher.is_stale(&path));
+        // As a checkout removes the file and writes it again: on macOS, the
+        // home folder while it is not there, to see it come.
+        fs::remove_file(&target).unwrap();
+        assert!(changed(&receiver));
+        assert_eq!(watcher.is_stale(&path), FSEVENTS);
+        drop(watcher);
+        let (watcher, receiver) = watch_of_home(&path, &home);
+        assert!(holds_home(&watcher), "{watcher:?}");
+        fs::write(&target, "").unwrap();
+        assert!(changed(&receiver));
+        assert_eq!(watcher.is_stale(&path), FSEVENTS);
+        drop(watcher);
+        let (watcher, receiver) = watch_of_home(&path, &home);
+        assert_eq!(holds_home(&watcher), !FSEVENTS, "{watcher:?}");
+        fs::write(&target, "[cursor]\nshape = \"bar\"\n").unwrap();
+        assert!(changed(&receiver));
+        drop(watcher);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_file_of_the_home_folder_gone_before_its_watch_is_watched_of_that_folder() {
+        let home = scratch("home-gone");
+        let config = home.join(".config").join("lokyr");
+        fs::create_dir_all(&config).unwrap();
+        let target = home.join("lokyr.toml");
+        fs::write(&target, "").unwrap();
+        let path = config.join("config.toml");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        // The look finds the file, which a checkout removes before the
+        // watch: the home folder then, as while the file is not there.
+        let found = targets(&path, Some(&home));
+        fs::remove_file(&target).unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let watcher = Watcher::of_targets(&path, Some(home.clone()), found, move || {
+            let _ = sender.send(());
+        })
+        .unwrap();
+        assert!(watcher.targets.watched.contains(&home), "{watcher:?}");
+        assert!(!watcher.is_stale(&path));
+        drained(&receiver);
+        // The file written again: told, and, on macOS, watched alone anew.
+        fs::write(&target, "[font]\n").unwrap();
+        assert!(changed(&receiver));
+        assert_eq!(watcher.is_stale(&path), cfg!(target_os = "macos"));
+        drop(watcher);
         fs::remove_dir_all(home).unwrap();
     }
 
@@ -411,7 +585,7 @@ mod tests {
         fs::create_dir_all(home.join("config")).unwrap();
         let directory = home.join("config").join("lokyr");
         std::os::unix::fs::symlink(&package, &directory).unwrap();
-        let entries = targets(&directory.join("config.toml")).entries;
+        let entries = targets(&directory.join("config.toml"), None).entries;
         let name = OsString::from("config.toml");
         assert!(
             entries.contains(&(directory.clone(), name.clone())),

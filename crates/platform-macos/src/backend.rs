@@ -506,6 +506,15 @@ impl Platform for Backend {
         NSScreen::mainScreen(self.mtm).map_or(1.0, |screen| screen.backingScaleFactor())
     }
 
+    fn screen_room(&self) -> Option<Size> {
+        let visible = NSScreen::mainScreen(self.mtm)?.visibleFrame().size;
+        let bar = crate::window::under_bar(NSSize::new(0.0, 0.0), self.mtm).height;
+        Some(Size {
+            width: visible.width,
+            height: (visible.height - bar).max(0.0),
+        })
+    }
+
     fn usage(&self) -> Option<Usage> {
         let pid = libc::pid_t::try_from(std::process::id()).ok()?;
         // SAFETY: the struct is plain data, which zeros make valid.
@@ -702,6 +711,10 @@ impl Platform for Backend {
         self.windows.get(&window).map(Window::size)
     }
 
+    fn window_scale(&self, window: WindowId) -> Option<f64> {
+        self.windows.get(&window).map(Window::scale)
+    }
+
     fn refresh_interval(&self, window: WindowId) -> Option<Duration> {
         self.windows.get(&window).map(Window::refresh_interval)
     }
@@ -813,6 +826,12 @@ impl Platform for Backend {
         // A quick window floats of its own place.
         if let Some(open) = self.windows.get(&window).filter(|open| !open.is_quick()) {
             open.set_floating(floating);
+        }
+    }
+
+    fn set_window_min_size(&mut self, window: WindowId, size: Size) {
+        if let Some(open) = self.windows.get(&window) {
+            open.set_min_size(size);
         }
     }
 

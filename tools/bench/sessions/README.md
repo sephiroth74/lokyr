@@ -7,6 +7,7 @@ The releases' A/B and the comparison of the terminals, as sessions of [ttybench]
 - [`ab/`](ab): a release's quick check, [`ab/check.toml`](ab/check.toml), and its A/B in six steps of a few minutes each, and the first frame's step of Instruments' traces, `1-first-frame`, each of its own balanced orders, AB BA BA AB, so that the Mac is free between them, and [`ab/dry.toml`](ab/dry.toml), every step's tools of the least rounds, to check everything end to end first; [`release.py`](release.py), a release's tier of them in one command.
 - [`candidate/`](candidate): a release candidate's startup at rest, of its notarized DMG against the last release's.
 - [`compare/`](compare): the terminals compared, in fourteen steps of a tool each, and its two dry runs.
+- [`history/`](history): the releases' history, the notarized DMGs of 1.0.0, 1.4.0, 1.6.1 and 1.8.0 in six steps of the same tools, of [`configs/history`](configs/history), which all four read alike, and each copy's state and installed plugins in a home of its own; [`history/prepare.sh`](history/prepare.sh) puts the copies in place, [`history/run.sh`](history/run.sh) runs the steps in a row, `dry` first. The bisections of a change between two of them take every release between, of [`history/bisect-output.toml`](history/bisect-output.toml) and [`history/bisect-scroll.toml`](history/bisect-scroll.toml) (`bisect-dry.toml` first), each copy put in place by `prepare.sh` of the releases as its arguments.
 
 ## A release's measures, in tiers
 

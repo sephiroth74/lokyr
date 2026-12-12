@@ -147,6 +147,43 @@ fn a_png_goes_on_the_clipboard_in_place_of_its_text_and_what_is_none_is_refused(
 }
 
 #[test]
+fn a_save_of_an_answer_to_its_question_is_the_user_s_ask_and_of_a_cancel_none_whatever_the_turn() {
+    let mut app = App::default();
+    window(&mut app, "sleep 10");
+    let tried = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&tried);
+    let mut plugins = Plugins::new();
+    plugins
+        .add(
+            "saver",
+            Box::new(Scripted {
+                activate: Box::new(|_| Ok(())),
+                on_command: Box::new(|_, _, _| Ok(())),
+                on_event: Some(Box::new(move |cx, _| {
+                    let saved = cx.save_file(None, "Lokyr.png", b"x".to_vec());
+                    kept.borrow_mut().push(saved.map_err(|error| error.code));
+                    Ok(())
+                })),
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let mut answered = |text: Option<&str>, app: &mut App| {
+        plugins.answer("saver", 1, text.map(str::to_owned));
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        let _ = plugins.take_requests();
+        tried.borrow_mut().pop().unwrap()
+    };
+    // A text given: the user's act.
+    assert!(answered(Some("shot"), &mut app).is_ok());
+    // A question cancelled, none, even in the turn of the user's command,
+    // which is not the event's call's.
+    app.workspace.commanded();
+    assert_eq!(answered(None, &mut app), Err(Code::Unavailable));
+    app.workspace.turn_ended();
+}
+
+#[test]
 fn a_save_asks_the_app_for_the_focused_window_s_panel_one_at_a_time_and_its_end_is_heard() {
     use lokyr_plugin_sdk::message::Request as Asked;
     let mut app = App::default();
@@ -175,6 +212,22 @@ fn a_save_asks_the_app_for_the_focused_window_s_panel_one_at_a_time_and_its_end_
         )
         .unwrap();
     assert!(plugins.activate(&mut app.context()).is_empty());
+    // Of no act of the user's, as a timer's or an event's call, refused.
+    plugins
+        .run("taker.go", Args::new(), &mut app.context())
+        .unwrap();
+    let unasked = Response::Failed(Error::new(
+        Code::Unavailable,
+        lokyr_plugin_sdk::message::SAVE_UNASKED,
+    ));
+    let refused: Vec<Response> = got.borrow_mut().drain(..).collect();
+    assert_eq!(refused[..2], [unasked.clone(), unasked]);
+    assert!(
+        matches!(&refused[2], Response::Failed(error) if error.message.contains("file's name"))
+    );
+    assert!(plugins.take_requests().is_empty());
+    // Of a command that the user ran, taken.
+    app.workspace.commanded();
     plugins
         .run("taker.go", Args::new(), &mut app.context())
         .unwrap();
@@ -220,6 +273,32 @@ fn a_save_asks_the_app_for_the_focused_window_s_panel_one_at_a_time_and_its_end_
         Response::Failed(Error::new(Code::Failed, SAVING))
     );
     got.borrow_mut().clear();
+    // Once of each act: again of the same, as the user cancelled its
+    // panel, refused; of the user's next act, taken.
+    let unasked = Response::Failed(Error::new(
+        Code::Unavailable,
+        lokyr_plugin_sdk::message::SAVE_UNASKED,
+    ));
+    let first = |plugins: &mut Plugins, app: &mut App| {
+        plugins
+            .run("taker.go", Args::new(), &mut app.context())
+            .unwrap();
+        let _ = plugins.take_requests();
+        let answer = got.borrow()[0].clone();
+        got.borrow_mut().clear();
+        answer
+    };
+    app.saving = None;
+    assert_eq!(first(&mut plugins, &mut app), unasked);
+    app.workspace.commanded();
+    assert!(matches!(first(&mut plugins, &mut app), Response::Asking(_)));
+    // Long after its act, as of a call that waited, refused.
+    let long_ago = std::time::Instant::now()
+        .checked_sub(host::SAVE_WITHIN + std::time::Duration::from_millis(100))
+        .unwrap();
+    app.workspace.set_asked(Some(long_ago));
+    assert_eq!(first(&mut plugins, &mut app), unasked);
+    app.workspace.turn_ended();
     // The save's end, to the plugin alone.
     plugins.saved("taker", id, Some("/tmp/Lokyr.png".to_owned()), None);
     assert!(plugins.deliver(&mut app.context()).is_empty());
