@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-12
+
 ### Added
 
 - Lokyr's terminal core is a library of its own, [`lokyr-vt-core` on crates.io](https://crates.io/crates/lokyr-vt-core), for any Rust program that emulates a terminal: the escape sequences' parser, the terminal's state and its grid, of a version apart from Lokyr's.
@@ -36,6 +38,12 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A floating pane, a popup's too, has its scroll bar, inside its box at the right of its text: it shows as its text scrolls, when the pointer is over it, or always, as `[window] scrollbar` says, and its knob's drag and its track's clicks scroll that pane alone. Where the bars show always, the pane's text leaves the bar its own room.
 - With fish as your shell and a function of yours that prints a line before each prompt, such as a blank line between prompts, Blocks' Run Command Again runs your commands at once again, rather than putting each at the prompt with a notice that Lokyr can't tell that it ran in your shell on this Mac.
 - A click on a notification left in Notification Center from before Lokyr quit brings Lokyr forward alone, rather than a window or a pane that took that notification's number after the new start; and a new notification no longer takes the place of an unread one from before.
+
+### Security
+
+- A key that a third-party plugin presses in another pane, as you would press it, no longer takes your keys there while you type, or while a pane hides what you type, such as at a password prompt: the pane you type in keeps them, and the other pane takes them once you pause, or when you click it.
+- A plugin can show the save panel only right after something that you do: a command that you run with a key, a menu or the command palette, a click or a choice in the plugin's view, or your answer to its question, within 2 seconds and once for each. A plugin can no longer show it on its own, nor again and again as you cancel it; and a plugin's own call, such as of a timer, that runs while you press a key or click no longer counts as yours, so that it can't show the save panel nor turn off a pane's Read-Only.
+- With Blocks on, Run Command Again of a command of several lines that Lokyr can't tell ran in your shell, such as one in a file shown by `cat`, now asks before it pastes it into a shell that runs each line as it comes, such as macOS's `/bin/bash`, even when `confirm-paste` is `"never"`.
 
 ## [1.8.0] - 2026-12-09
 
@@ -593,7 +601,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/sephiroth74/lokyr/compare/v1.6.2...v1.7.0
