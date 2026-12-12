@@ -411,6 +411,26 @@ fn a_pane_s_peer_is_the_one_that_its_names_agree_on() {
     // which tells it: none, as the files would go to the first.
     assert_eq!(found(Some("jump"), Some("nas")), None);
     assert_eq!(found(None, Some("nas")), None);
+    // A shell's whole name of its system, of which the device's keeps the
+    // first label: the device, alone or as ssh's destination names it.
+    assert_eq!(found(None, Some("Inner.local")), Some("inner"));
+    assert_eq!(found(Some("inner"), Some("inner.local")), Some("inner"));
+    assert_eq!(
+        found(Some("100.64.0.1"), Some("jump.corp.example.com")),
+        Some("jump")
+    );
+    // A nested host's whole name, of no device of its first label, or of
+    // another device than ssh's: none still.
+    assert_eq!(found(Some("jump"), Some("nas.corp.example.com")), None);
+    assert_eq!(found(Some("jump"), Some("inner.corp.example.com")), None);
+    // An address that finds no device is looked up of no label.
+    let numbered = Tailnet {
+        hosts: vec![host("100", "100.64.0.9")],
+        ..tailnet.clone()
+    };
+    let told = remote(None, Some("100.64.0.3"));
+    assert!(peer_of_remote(&numbered, &told).is_none());
+    assert!(peer_of_remote(&numbered, &remote(None, Some("100.lan"))).is_some());
 }
 
 /// A folder of its own for a test's files, emptied first.
