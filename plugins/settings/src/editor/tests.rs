@@ -128,6 +128,27 @@ fn the_page_lists_every_token_by_groups_of_its_color_value_and_origin() {
 }
 
 #[test]
+fn the_swatches_the_rows_and_the_parts_take_a_click_that_the_pointer_tells() {
+    let (mut host, mut plugin) = shown();
+    let tree = page(&mut host, &mut plugin);
+    // The pointing hand over each, whose style also gives VoiceOver its
+    // click: a swatch opens its color, a row and a part mark each other.
+    let hand = Some(PointerShape::PointingHand);
+    for name in ["background", "bright-blue", "accent", "command-header.pill"] {
+        for key in [
+            format!("editor-swatch:{name}"),
+            format!("editor-token:{name}"),
+        ] {
+            assert_eq!(find(&tree, &key).expect(&key).style.pointer, hand, "{key}");
+        }
+    }
+    for (id, ..) in parts::PARTS {
+        let key = format!("{}{id}", parts::PART);
+        assert_eq!(find(&tree, &key).expect(&key).style.pointer, hand, "{key}");
+    }
+}
+
+#[test]
 fn every_word_of_the_previews_is_one_that_the_editor_reads() {
     let asked = std::cell::RefCell::new(Vec::new());
     let words = |id: &str| {

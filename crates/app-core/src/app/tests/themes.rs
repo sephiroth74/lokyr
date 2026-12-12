@@ -1291,7 +1291,9 @@ fn a_theme_s_tokens_tell_their_colors_and_origins_of_its_file_its_base_and_rules
         ThemeColor::hex(0xc678dd).with_alpha(153)
     );
     // The terminal's colors: its keys, then the palette's 16, each of its
-    // file's line, of the theme that it extends, or of its default.
+    // file's line, of the theme that it extends, or of its default; not
+    // the cursor's text color nor the links' color, which the drawing
+    // reads not, so that each color listed changes what shows.
     let terminal = |name: &str| {
         tokens
             .terminal
@@ -1299,9 +1301,24 @@ fn a_theme_s_tokens_tell_their_colors_and_origins_of_its_file_its_base_and_rules
             .find(|token| token.name == name)
             .unwrap()
     };
-    assert_eq!(tokens.terminal.len(), 9 + 16);
-    assert_eq!(tokens.terminal[0].name, "background");
-    assert_eq!(tokens.terminal[9].name, "black");
+    let keys: Vec<&str> = tokens.terminal[..7]
+        .iter()
+        .map(|token| token.name.as_str())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "background",
+            "foreground",
+            "bold",
+            "selection",
+            "selection-text",
+            "cursor",
+            "underline"
+        ]
+    );
+    assert_eq!(tokens.terminal.len(), 7 + 16);
+    assert_eq!(tokens.terminal[7].name, "black");
     let line_of = |origin: &TokenOrigin| match origin {
         TokenOrigin::File { line, .. } => Some(*line),
         _ => None,
