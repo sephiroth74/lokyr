@@ -83,7 +83,8 @@ fn a_config_s_hosts_are_its_host_lines_names_but_patterns_of_its_includes_too() 
 #[test]
 fn a_config_s_read_is_bounded_in_its_files_their_sizes_and_its_hosts() {
     let (home, ssh) = home("bounds");
-    // A file past its bound is read none of; one at it whole.
+    // A file past its bound is read none of, its read stopping there; one
+    // at it whole.
     let filler = |length: usize, host: &str| {
         let line = format!("Host {host}\n");
         format!("{line}{}", "#".repeat(length - line.len()))
@@ -267,4 +268,16 @@ fn the_cache_answers_of_its_last_read_at_once_and_reads_anew_off_the_asking_thre
     until(&cache, "/slow", "/slow#2");
     // Another folder: none of the last read's hosts, its own once read.
     assert_eq!(until(&cache, "/other", "/other#3"), ["/other#3"]);
+}
+
+#[test]
+fn an_ask_past_the_last_read_s_freshness_waits_for_its_read_anew() {
+    // Each read stale at once, and waited for whatever the load: each ask
+    // of a config that reads quickly answers as it is now, as the hosts'
+    // picker opened again after the config changed.
+    let (mut cache, count, _open) = counted(Duration::ZERO);
+    cache.wait = Duration::from_secs(10);
+    assert_eq!(cache.hosts(Path::new("/quick")), ["/quick#1"]);
+    assert_eq!(cache.hosts(Path::new("/quick")), ["/quick#2"]);
+    assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 2);
 }

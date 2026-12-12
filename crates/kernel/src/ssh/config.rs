@@ -9,6 +9,7 @@
 //! read at once.
 
 use std::fmt;
+use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -28,8 +29,8 @@ const MOST_DEPTH: usize = 16;
 /// How long a read holds before an ask of the same folder reads anew.
 const FRESH: Duration = Duration::from_secs(2);
 
-/// How long an ask waits for the read that it starts, where the last read
-/// is of another folder or of none, before it takes that read.
+/// How long an ask waits for the read that it starts before it takes the
+/// last read.
 const WAIT: Duration = Duration::from_millis(30);
 
 /// The most hosts that a read gives, and the most characters of one,
@@ -68,15 +69,17 @@ impl Read<'_> {
             return;
         }
         self.files += 1;
-        let Ok(metadata) = path.metadata() else {
-            return;
-        };
-        if !metadata.is_file() || metadata.len() > MOST_BYTES {
+        if !path.metadata().is_ok_and(|metadata| metadata.is_file()) {
             return;
         }
-        let Ok(bytes) = std::fs::read(path) else {
+        // Read to the bound alone, whatever the file's size said before:
+        // one that grows meanwhile is read no further.
+        let mut bytes = Vec::new();
+        let read = std::fs::File::open(path)
+            .and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut bytes));
+        if read.is_err() || bytes.len() as u64 > MOST_BYTES {
             return;
-        };
+        }
         let text = String::from_utf8_lossy(&bytes);
         for line in text.lines() {
             let Some((keyword, arguments)) = line_of(line) else {
@@ -291,9 +294,9 @@ impl Cache {
     /// The hosts of the config in `folder`, at once: the last read's. Where
     /// no read runs, and the last is of another folder, of none, or older
     /// than two seconds, a read of `folder` starts on a thread of its own,
-    /// which the ask waits for, where the last read is not of `folder`,
-    /// 30 ms at most: none of a first read that takes longer, which the
-    /// next asks take as it ends.
+    /// which the ask waits for 30 ms at most: past it, the last read's
+    /// hosts, or none of a first read, which the next asks take as it
+    /// ends.
     pub fn hosts(&self, folder: &Path) -> Vec<String> {
         let (lock, ended) = &*self.shared;
         let mut reading = lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -317,8 +320,10 @@ impl Cache {
                     ended.notify_all();
                 });
             reading.running = started.is_ok();
+            // Waited for, the last read's of another folder, or stale, so
+            // that a config that reads quickly answers as it is now.
             let until = Instant::now() + self.wait;
-            while !same && reading.running {
+            while reading.running {
                 let left = until.saturating_duration_since(Instant::now());
                 if left.is_zero() {
                     break;
