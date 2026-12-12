@@ -1323,8 +1323,10 @@ type Cx = {
     clear_scrollback: (pane: PaneId) -> (boolean, Error?),
     clear: (pane: PaneId) -> (boolean, Error?),
     -- Require `pty-write`: a paste, as ⌘V's, whose text of line breaks may ask for a confirmation first,
-    -- and text sent as typed.
-    paste: (pane: PaneId, text: string) -> (boolean, Error?),
+    -- and text sent as typed. With `ask`, a text of several lines asks for a confirmation first where the
+    -- program doesn't set pastes apart, whatever `confirm-paste` says, as of a text that the person hasn't read,
+    -- such as a command that a program's output may have forged · not released yet.
+    paste: (pane: PaneId, text: string, ask: boolean?) -> (boolean, Error?),
     -- A paste as ⌘V pastes into a pane: into it, and into the other panes that its window broadcasts the input
     -- to, each bracketed as its program asks, of one question for all where one is asked; `paste`, `send_text` and
     -- `run_line` reach their pane alone · Since 1.5.

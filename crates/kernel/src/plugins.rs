@@ -5471,14 +5471,25 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     pane.clear();
                 }
             }
-            Asked::Paste { pane: id, text } => {
+            Asked::Paste {
+                pane: id,
+                text,
+                ask,
+            } => {
                 let Some(found) = pane(id) else {
                     continue;
                 };
                 let bracketed = found
                     .input_modes()
                     .is_some_and(|modes| modes.bracketed_paste);
-                match paste::decide(&text, bracketed, context.confirm_paste) {
+                // A text that the user has not read, of several lines, into
+                // a program that would run each line as it comes, asks
+                // whatever the config says.
+                let confirm = match ask && !bracketed {
+                    true => ConfirmPaste::Always,
+                    false => context.confirm_paste,
+                };
+                match paste::decide(&text, bracketed, confirm) {
                     Paste::Now(text) => found.paste(&text),
                     Paste::Ask => requests.push(Request::ConfirmPaste {
                         panes: vec![PaneId::of(id.0)],

@@ -754,6 +754,13 @@ pub enum Request {
         pane: PaneId,
         /// The text.
         text: String,
+        /// Whether a text of several lines asks the user first where the
+        /// program sets no pastes apart, whatever `[clipboard]
+        /// confirm-paste` says, as of a text that the user has not read,
+        /// such as a command that a program's output may have forged:
+        /// such a program runs each line as it comes.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ask: bool,
     },
     /// Sends text to a pane's program as it is, as typed keys would.
     SendText {
