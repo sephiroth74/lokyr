@@ -7048,16 +7048,24 @@ fn a_shell_that_marks_its_own_prompts_tells_its_token_by_a_note_before_each() {
         "\x1b]133;D;0\x07{note}\x1b]133;A\x07$ \x1b]133;B\x07"
     ));
     assert_eq!(foreign(&term), [(2, false), (3, true), (4, false)]);
-    // A note that a line feed or another mark followed holds for no
+    // A note that a line of text or another mark followed holds for no
     // prompt after them, which a command's output prints.
     term.feed("ls\r\n\x1b]133;C;cmdline_url=ls\x07");
-    term.feed(format!("{note}\r\n\x1b]133;A\x07$ "));
+    term.feed(format!("{note}out\r\n\x1b]133;A\x07$ "));
     assert_eq!(foreign(&term).last(), Some(&(5, true)));
     term.feed(format!("{note}\x1b]133;B\x07\x1b[E\x1b]133;A\x07$ "));
     assert_eq!(foreign(&term).last(), Some(&(6, true)));
     // A note of another token tells nothing.
     term.feed("\r\n\x1b]133;T;lokyr_token=0f1e2e\x07\x1b]133;A\x07$ ");
     assert_eq!(foreign(&term).last(), Some(&(7, true)));
+    // Blank lines between the note and the prompt after a command, as a
+    // prompt's handler prints after the note: its own still; a line of
+    // text among them ends it.
+    let ran = "\x1b]133;B\x07ls\r\n\x1b]133;C;cmdline_url=ls\x07\x1b]133;D;0\x07";
+    term.feed(format!("{ran}{note}\r\n\r\n\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(8, false)));
+    term.feed(format!("{ran}{note}\r\nhandler\r\n\x1b]133;A\x07$ "));
+    assert_eq!(foreign(&term).last(), Some(&(9, true)));
 }
 
 #[test]
