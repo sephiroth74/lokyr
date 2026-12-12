@@ -1200,9 +1200,10 @@ type Cx = {
     -- an error as it reaches the app after another plugin's; the panel goes, of no write, as its plugin stops, and
     -- ends of no path as its window closes. A name of 1 to 255 bytes, of no `/`, `:`, control character, character
     -- that hides or moves the text around it nor mark of direction; 256 MiB at most. Only a call that a person's act
-    -- began shows the panel: a command run by hand, of a key, a menu or the palette, or a click or a choice in one of
-    -- the plugin's views; another's, of a timer or an event, is refused, so that no panel comes on its own, nor again
-    -- as one is cancelled · not released yet.
+    -- began shows the panel, within 2 seconds of the act, and one panel of each act: a command run by hand, of a key, a
+    -- menu or the palette, a click or a choice in one of the plugin's views, or an answer to its question (`ask_text`,
+    -- `ask_choice`); another call's, of a timer, another event, a script or a shortcut, is refused, as is a second
+    -- panel of the same act, so that no panel comes on its own, nor again as one is cancelled · not released yet.
     save_file: (window: WindowId?, name: string, bytes: string) -> (number?, Error?),
     -- Shows `text` in Lokyr's notice card, at the panes' top right, as the app's own notices: of the icon and the color
     -- of `level`, "info" by default (the accent's info), "success" (a green check), "warning" (a yellow warning) or

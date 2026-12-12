@@ -2817,6 +2817,7 @@ fn a_call_is_its_own_plugin_s() {
             quick_windows: Vec::new(),
             slow: Vec::new(),
             fault: None,
+            saved_of: None,
             schema: None,
             config: Data::Map(BTreeMap::new()),
             written: Data::Map(BTreeMap::new()),

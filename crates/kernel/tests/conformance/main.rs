@@ -888,7 +888,7 @@ fn on_kernel(
             // Its requests' failures are their answers in the trace: the
             // call itself fails of none. A command run by hand, as the
             // fake runs one.
-            let was = kernel.workspace.set_asked(true);
+            let was = kernel.workspace.set_asked(Some(std::time::Instant::now()));
             let ran = plugins.run(ASK, Args::new(), &mut kernel.context());
             kernel.workspace.set_asked(was);
             assert!(ran.is_ok(), "`{}`, of {front:?}: {ran:?}", scenario.name);

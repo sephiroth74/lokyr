@@ -4961,9 +4961,10 @@ impl<B: Backend> App<B> {
         chain: plugins::Chain,
         act: impl FnOnce(&mut Self, &mut dyn Platform),
     ) {
-        let was = self
-            .workspace
-            .set_asked(chain.asked || self.workspace.asked());
+        // Its call's own act, if one began it, whatever act this turn
+        // holds: a timer's call served in the turn of the user's key asks
+        // for nothing.
+        let was = self.workspace.set_asked(chain.asked);
         let held = self.held_keyboard(platform, &plugin);
         let holding = std::mem::replace(&mut self.held_run, held.is_some());
         let asked = self.asked_by.replace(plugin);

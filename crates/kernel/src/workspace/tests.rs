@@ -4348,9 +4348,9 @@ fn what_waits_for_the_keyboard_waits_while_the_user_is_away_and_a_pause_after() 
     assert!(workspace.focus_pane(a));
     // The calls of the command's chain keep its ask, as
     // [`Workspace::set_asked`] gives it them.
-    assert!(!workspace.set_asked(true));
+    assert!(workspace.set_asked(Some(Instant::now())).is_none());
     assert!(!workspace.keyboard_held(window, long_after));
-    assert!(workspace.set_asked(false));
+    assert!(workspace.set_asked(None).is_some());
     assert!(workspace.keyboard_held(window, long_after));
     // Back, the user's command takes what waited; the next time that the
     // user leaves, it holds again.
