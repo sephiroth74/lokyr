@@ -4082,3 +4082,50 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
         ["Lokyr Dark", "Dracula", "Nord", "Night"]
     );
 }
+
+#[test]
+fn the_themes_page_s_search_field_holds_its_words_back_from_the_theme_editor() {
+    let (mut host, mut plugin) = host();
+    host.set_themes(many_themes());
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0.as_deref(), Some(""));
+    // Words typed: the field holds them as typed, of none given.
+    host.ui_event(&mut plugin, &themes_filter("nord")).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0, None);
+    assert_eq!(cards_of(&tree, "dark"), ["Nord"]);
+    // The Editor, of no field, then an appearance's themes again: the
+    // field given the words that filter its cards.
+    host.ui_event(
+        &mut plugin,
+        &on_themes("themes-side:editor", UiEventKind::Click),
+    )
+    .unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert!(find_node(&tree, THEMES_FILTER).is_none());
+    host.ui_event(
+        &mut plugin,
+        &on_themes("themes-side:dark", UiEventKind::Click),
+    )
+    .unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(
+        held(&tree, THEMES_FILTER).unwrap().0.as_deref(),
+        Some("nord")
+    );
+    assert_eq!(cards_of(&tree, "dark"), ["Nord"]);
+    // Typing on: the field holds what is typed again.
+    host.ui_event(&mut plugin, &themes_filter("n")).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0, None);
+    assert_eq!(cards_of(&tree, "dark"), ["Nord", "Night"]);
+    // The page shown anew: the field emptied with its filter.
+    host.hide_page();
+    host.deliver(&mut plugin).unwrap();
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    assert_eq!(held(&tree, THEMES_FILTER).unwrap().0.as_deref(), Some(""));
+}

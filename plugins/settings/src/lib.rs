@@ -285,6 +285,11 @@ pub struct SettingsPage {
     themes_shown: bool,
     themes_variant: Option<ThemeVariant>,
     themes_filter: String,
+    /// Whether the themes page's last tree held its filter's field, which
+    /// then holds what was typed: a tree after one of the Editor, which
+    /// has no such field, or after the page shows anew, gives the field the
+    /// filter's words, so that it shows what the cards are filtered by.
+    themes_filter_held: bool,
     /// The Theme Editor, of the themes page's sidebar, and whether it
     /// shows there in place of an appearance's themes.
     editor: editor::Editor,
@@ -594,6 +599,7 @@ impl Plugin for SettingsPage {
                     self.themes_shown = true;
                     self.themes_variant = None;
                     self.themes_filter.clear();
+                    self.themes_filter_held = false;
                     self.in_editor = false;
                     cx.request_render(themes_page())?;
                 }
@@ -1061,7 +1067,11 @@ impl Plugin for SettingsPage {
         if *view == themes_page() {
             let editor = self.in_editor.then_some(&self.editor);
             let filter = words(&self.themes_filter);
-            return Some(themes_tree(cx, self.themes_variant, editor, &filter));
+            let given = (!self.in_editor && !self.themes_filter_held)
+                .then_some(self.themes_filter.as_str());
+            let tree = themes_tree(cx, self.themes_variant, editor, &filter, given);
+            self.themes_filter_held = !self.in_editor;
+            return Some(tree);
         }
         if *view == keys_page() {
             let settings = page_settings(cx).ok()?;
@@ -4028,12 +4038,14 @@ fn variants_of(in_force: ThemeVariant) -> [ThemeVariant; 2] {
 /// force first, and the themes of `chosen`, or of the one in force, each a
 /// card of a preview of its colors and its name, the one that `[theme]`
 /// names marked, in rows of [`CARDS_ACROSS`], which a click names in
-/// `[theme]`; a progress while the app reads their list.
+/// `[theme]`; a progress while the app reads their list. The filter's
+/// field holds `given`, where there is one, or what was typed in it.
 fn themes_tree(
     cx: &mut Cx<'_>,
     chosen: Option<ThemeVariant>,
     editor: Option<&editor::Editor>,
     filter: &[String],
+    given: Option<&str>,
 ) -> Node {
     let themes = cx.themes().ok();
     let settings = cx.settings().ok();
@@ -4126,7 +4138,11 @@ fn themes_tree(
             .layout(wrapped()),
         // The filter of the cards by their themes' names, as the Keys
         // page's of its bindings.
-        search_field(cx, THEMES_FILTER, "themes-filter").layout(Layout {
+        match given {
+            Some(text) => search_field(cx, THEMES_FILTER, "themes-filter").holding(text),
+            None => search_field(cx, THEMES_FILTER, "themes-filter"),
+        }
+        .layout(Layout {
             width: Length::Points(280.0),
             min_width: Length::Points(0.0),
             ..Layout::default()
