@@ -19,7 +19,7 @@ Prepare the release in one commit on its branch:
 4. Write the release's notes, `docs/releases/X.Y.Z.md`, and list them at the top of `docs/releases/README.md`. Sparkle's window shows them with the update.
 5. Update the home page, `site/public/index.html`: the structured data's `softwareVersion` and `releaseNotes`, the release's pill, the roadmap's line (the last seven releases and the next: the oldest goes as the release joins, `--steps` stays 8) and the measurements' footnote. Update the README's note of the release too.
 
-`cargo xtask release check` runs the release's checks on the Mac, without any secret. A test of the site fails when the home page names another version than the workspace's.
+`cargo xtask release check` runs the release's checks on the Mac, without any secret. It compares the branch with `origin/main` as your clone has it, so fetch `main` first; `--base <branch>` names another. A test of the site fails when the home page names another version than the workspace's.
 
 ## The pull request
 
@@ -32,7 +32,8 @@ Open a pull request of `release/X.Y` into `main`. The release workflow, `.github
 | `draft` | After `build`, once you approve it | The release's draft, its deltas and its feed, told on the pull request |
 | `publish` | At the merge, once you approve it | The release published, the site deployed and the cask pushed |
 
-- **`check`** looks at the notes and their listing, the changelog's section, the marks left, that no release has the version already, and the build's number, which must be above the feed's latest. It reads no secret.
+- **`check`** looks at the notes and their listing, the changelog's section, the marks left, that no release has the version already, and the build's number, which must be above the feed's latest. It also checks that the branch holds every change of `main`: a fix merged into `main` alone, such as a hotfix of a page, fails it, with the files that it changes, until you merge `main` into the release's branch (`git merge origin/main`) and push it. A merge in `main` whose files the branch already has, such as a hotfix merged into both, passes. It reads no secret.
+- **`main`'s ruleset asks a branch to be up to date before its merge**, as `main` may move after the last push, which runs no check: GitHub's Update branch merges `main` into it, and `check` runs again.
 - **`build`** builds the bundle as the version and signs it with the Developer ID, imported into a keychain made for the run and deleted at its end. It has Apple notarize the bundle and the DMG, and staples their tickets. The DMG, the dSYM and the bill of materials are an artifact of the run.
 - **`draft`** drafts `vX.Y.Z` of the pull request's head, in place of the draft that a former push made. It makes the deltas from the last five releases' DMGs, signs the feed and writes the cask. A comment on the pull request gives the draft's address, the DMG's size and the deltas.
 
