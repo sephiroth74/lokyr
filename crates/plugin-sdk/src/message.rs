@@ -104,6 +104,11 @@ pub const NOTICE_PAUSED: &str = "a plugin shows a notice a second at most";
 /// and none focused, which every host gives alike.
 pub const NO_WINDOW: &str = "a save panel shows on a window, and none has the focus";
 
+/// The message of the error of [`Request::SaveFile`] of a call that no act
+/// of the user's began, which every host gives alike.
+pub const SAVE_UNASKED: &str =
+    "a save panel shows of a command run by hand, a key or a click in a view alone";
+
 /// What a plugin asks of the host.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -372,7 +377,11 @@ pub enum Request {
     /// where the user chose, replacing a file that the panel confirmed, and
     /// tells the path, or none as the user cancelled, as an
     /// [`Event::Saved`] of that id, to the plugin alone. A window shows one
-    /// panel at a time; no capability, as the user chooses the place.
+    /// panel at a time; no capability, as the user chooses the place. A
+    /// call that the user's act began alone asks it, a command that the
+    /// user ran, of a key, a menu or the palette, or a click or a choice in
+    /// one of the plugin's views, so that no panel comes on its own, of a
+    /// timer or an event, nor again as the user cancels it.
     SaveFile {
         /// The window, or the focused one.
         window: Option<WindowId>,

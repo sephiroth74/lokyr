@@ -5236,7 +5236,7 @@ impl<B: Backend> App<B> {
                 }
                 continue;
             }
-            if is_act(&event.kind) {
+            if event.kind.is_act() {
                 self.workspace.commanded();
             }
             let given = self.with_plugins(platform, |plugins, context| {
@@ -7066,34 +7066,6 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         }
     }
     registry
-}
-
-/// Whether a plugin's view's event of `kind` is the user's act, a click,
-/// a choice or a key that submits, rather than a hover, a move or the
-/// typing of a field.
-fn is_act(kind: &lokyr_kernel::plugins::view::UiEventKind) -> bool {
-    use lokyr_kernel::plugins::view::UiEventKind::{
-        Activate, Click, ContextMenu, DoubleClick, DragEnd, DropOnBar, DropOnPane, DropOutside,
-        MiddleClick, Reorder, Select, SetValue, Step, Submit, Toggle,
-    };
-    matches!(
-        kind,
-        Click
-            | DoubleClick
-            | MiddleClick
-            | ContextMenu
-            | Submit { .. }
-            | Toggle { .. }
-            | Step { .. }
-            | Select { .. }
-            | Activate { .. }
-            | SetValue { .. }
-            | Reorder { .. }
-            | DragEnd { .. }
-            | DropOnBar { .. }
-            | DropOnPane { .. }
-            | DropOutside { .. }
-    )
 }
 
 /// The capabilities that the app's command `name` takes of a plugin that

@@ -36,8 +36,9 @@ pub(super) enum Job {
     Events(Vec<Event>),
     /// A render of one of its views.
     Render(ViewId),
-    /// An event of a node of one of its views.
-    Ui(UiEvent),
+    /// An event of a node of one of its views, and whether the user's act
+    /// asked it, as a click.
+    Ui(UiEvent, bool),
 }
 
 /// Which call is under way, as its end tells what to do with its result.
@@ -201,7 +202,13 @@ impl Worker {
             Job::Command(_, _, chain) => (Called::Command, *chain),
             Job::Events(_) => (Called::Events, none),
             Job::Render(view) => (Called::Render(view.clone()), none),
-            Job::Ui(_) => (Called::Ui, none),
+            Job::Ui(_, asked) => (
+                Called::Ui,
+                super::Chain {
+                    asked: *asked,
+                    ..none
+                },
+            ),
         };
         // A thread that ended takes nothing, which its next message tells.
         let _ = self.to.send(ToWorker::Call(job));
@@ -316,7 +323,7 @@ fn run(
                     Ok(tree) => Done::Rendered(tree.map(Box::new)),
                     Err(error) => Done::Returned(Err(error)),
                 },
-                Job::Ui(event) => Done::Returned(plugin.on_ui_event(&mut cx, &event)),
+                Job::Ui(event, _) => Done::Returned(plugin.on_ui_event(&mut cx, &event)),
             }
         }));
         let (done, panicked) = match outcome {

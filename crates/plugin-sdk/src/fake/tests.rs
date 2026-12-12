@@ -11,7 +11,7 @@ use crate::host::SearchQuery;
 use crate::ui::{Anchor, Role, Slot};
 use crate::view::{
     Checkbox, ControlSize, ListItem, PopUp, ProgressShape, ProgressState, Role as NodeRole, Switch,
-    Tab,
+    Tab, UiEventKind,
 };
 
 type Callback = Box<dyn FnMut(&mut Cx<'_>, &str) -> Result<(), Error>>;
@@ -2106,6 +2106,70 @@ fn a_save_shows_its_panel_one_at_a_time_of_a_window_and_its_end_is_heard() {
     });
     assert!(host.command(&mut failing, "probe.go", Args::new()).is_err());
     assert!(host.saves().is_empty());
+}
+
+#[test]
+fn a_save_shows_of_the_user_s_act_alone_a_command_or_a_click_never_a_timer_nor_a_hover() {
+    struct Saver(Rc<RefCell<Vec<Result<u64, String>>>>);
+    impl Saver {
+        fn save(&self, cx: &mut Cx<'_>) -> Result<(), Error> {
+            let saved = cx.save_file(None, "Lokyr.png", b"x".to_vec());
+            self.0
+                .borrow_mut()
+                .push(saved.map_err(|error| error.message));
+            Ok(())
+        }
+    }
+    impl Plugin for Saver {
+        fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+            cx.start_timer(std::time::Duration::from_millis(10), false)
+                .map(drop)
+        }
+        fn on_command(&mut self, cx: &mut Cx<'_>, _: &str, _: Args) -> Result<(), Error> {
+            self.save(cx)
+        }
+        fn on_event(&mut self, cx: &mut Cx<'_>, _: &[Event]) -> Result<(), Error> {
+            self.save(cx)
+        }
+        fn on_ui_event(&mut self, cx: &mut Cx<'_>, _: &UiEvent) -> Result<(), Error> {
+            self.save(cx)
+        }
+    }
+    let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
+    host.focus(Some(PaneId(1)));
+    let window = host.pane(PaneId(1)).window;
+    let tried = Rc::new(RefCell::new(Vec::new()));
+    let mut saver = Saver(Rc::clone(&tried));
+    host.activate(&mut saver).unwrap();
+    let unasked = || Err(crate::message::SAVE_UNASKED.to_owned());
+    // A timer's call, and a hover's: no panel.
+    host.advance(std::time::Duration::from_millis(10));
+    host.deliver(&mut saver).unwrap();
+    let event = |kind| UiEvent {
+        view: ViewId::StatusBar(window),
+        key: Key::from("save"),
+        kind,
+    };
+    host.ui_event(&mut saver, &event(UiEventKind::HoverEnter))
+        .unwrap();
+    assert_eq!(*tried.borrow(), [unasked(), unasked()]);
+    assert!(host.saves().is_empty());
+    // A click's, then, its panel cancelled, a command's.
+    host.ui_event(&mut saver, &event(UiEventKind::Click))
+        .unwrap();
+    let Ok(clicked) = tried.borrow()[2] else {
+        panic!("{:?}", tried.borrow());
+    };
+    assert_eq!(host.saves(), [(clicked, window, "Lokyr.png".to_owned())]);
+    host.answer_save(clicked, None);
+    host.command(&mut saver, "probe.go", Args::new()).unwrap();
+    assert!(tried.borrow()[3].is_ok());
+    // A hover after the command's, of no act again.
+    let commanded = *tried.borrow()[3].as_ref().unwrap();
+    host.answer_save(commanded, None);
+    host.ui_event(&mut saver, &event(UiEventKind::HoverLeave))
+        .unwrap();
+    assert_eq!(tried.borrow()[4..], [unasked()]);
 }
 
 #[test]

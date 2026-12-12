@@ -12,8 +12,8 @@ use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{self, PaneId as Handle, WindowId as WindowHandle};
 use lokyr_plugin_sdk::message::{Data, Event};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
-use lokyr_plugin_sdk::ui::ViewId;
-use lokyr_plugin_sdk::view::Node;
+use lokyr_plugin_sdk::ui::{UiEvent, ViewId};
+use lokyr_plugin_sdk::view::{Key, Node, UiEventKind};
 
 use super::super::tests::{App, binding, command, text_once, window};
 use super::super::{Chain, Plugins, Request, Runner, Served, Status};
@@ -32,6 +32,7 @@ type Activate = Box<dyn FnMut(&mut Cx<'_>) -> Result<(), Error> + Send>;
 type OnCommand = Box<dyn FnMut(&mut Cx<'_>, &str) -> Result<(), Error> + Send>;
 type OnEvent = Box<dyn FnMut(&mut Cx<'_>, &[Event]) -> Result<(), Error> + Send>;
 type Render = Box<dyn FnMut(&mut Cx<'_>, &ViewId) -> Option<Node> + Send>;
+type OnUi = Box<dyn FnMut(&mut Cx<'_>, &UiEvent) -> Result<(), Error> + Send>;
 type TakeFailure = Box<dyn FnMut() -> Option<Error> + Send>;
 
 /// A plugin that can go to a thread, whose callbacks the test gives: by
@@ -41,6 +42,7 @@ struct Threaded {
     on_command: OnCommand,
     on_event: OnEvent,
     render: Render,
+    on_ui: OnUi,
     take_failure: TakeFailure,
 }
 
@@ -51,6 +53,7 @@ impl Default for Threaded {
             on_command: Box::new(|_, _| Ok(())),
             on_event: Box::new(|_, _| Ok(())),
             render: Box::new(|_, _| None),
+            on_ui: Box::new(|_, _| Ok(())),
             take_failure: Box::new(|| None),
         }
     }
@@ -71,6 +74,10 @@ impl Plugin for Threaded {
 
     fn render(&mut self, cx: &mut Cx<'_>, view: &ViewId) -> Option<Node> {
         (self.render)(cx, view)
+    }
+
+    fn on_ui_event(&mut self, cx: &mut Cx<'_>, event: &UiEvent) -> Result<(), Error> {
+        (self.on_ui)(cx, event)
     }
 
     fn take_failure(&mut self) -> Option<Error> {
@@ -203,7 +210,7 @@ fn the_main_thread_never_waits_for_a_worker_whose_calls_wait_their_turn() {
             let count = rendered.fetch_add(1, Ordering::Relaxed) + 1;
             Some(Node::text(format!("render {count}")))
         }),
-        take_failure: Box::new(|| None),
+        ..Threaded::default()
     };
     let (mut plugins, _) = started(&mut app, plugin);
     plugins
@@ -901,6 +908,50 @@ fn a_third_party_worker_s_requests_of_the_user_s_ask_are_held_not() {
     assert!(!held(&mut plugins, &mut app));
     // Of none: it leaves the focus where the user left it.
     assert!(held(&mut plugins, &mut app));
+}
+
+#[test]
+fn a_worker_s_save_of_a_click_in_its_view_is_the_user_s_ask_whenever_its_call_runs() {
+    let mut app = App::default();
+    let window = window(&mut app, "sleep 30");
+    let (told, heard) = mpsc::channel();
+    let plugin = Threaded {
+        on_ui: Box::new(move |cx, _| {
+            told.send(cx.save_file(None, "Lokyr.png", b"x".to_vec()))
+                .unwrap();
+            Ok(())
+        }),
+        ..Threaded::default()
+    };
+    let (mut plugins, _) = started(&mut app, plugin);
+    let click = UiEvent {
+        view: ViewId::StatusBar(WindowHandle(window.get())),
+        key: Key::from("save"),
+        kind: UiEventKind::Click,
+    };
+    // Of no act of the user's, as a click that a script or a timer sends.
+    plugins
+        .ui_event("acme/busy", &click, &mut app.context())
+        .unwrap();
+    served(&mut plugins, &mut app);
+    let refused = heard.try_recv().unwrap().unwrap_err();
+    assert_eq!(
+        (refused.code, refused.message.as_str()),
+        (Code::Unavailable, lokyr_plugin_sdk::message::SAVE_UNASKED)
+    );
+    assert!(plugins.take_requests().is_empty());
+    // A click of the user's, its turn ended before the thread runs it.
+    app.workspace.commanded();
+    plugins
+        .ui_event("acme/busy", &click, &mut app.context())
+        .unwrap();
+    app.workspace.turn_ended();
+    served(&mut plugins, &mut app);
+    let id = heard.try_recv().unwrap().unwrap();
+    assert!(matches!(
+        &plugins.take_requests()[..],
+        [Request::SaveFile { id: asked, window: shown, .. }] if *asked == id && *shown == window
+    ));
 }
 
 #[test]

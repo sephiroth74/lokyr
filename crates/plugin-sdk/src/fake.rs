@@ -787,6 +787,9 @@ pub struct FakeHost {
     /// its last, of the host's clock.
     notices: Vec<host::Notice>,
     noticed_at: Option<u64>,
+    /// Whether the call under way is of the user's act, a command run by
+    /// hand or a click in a view, as the app's host tells it.
+    act: bool,
     /// The default bindings of the settings that the test gave, which the
     /// config's own hide as they name their keys.
     default_bindings: Vec<host::SettingBinding>,
@@ -951,6 +954,7 @@ impl FakeHost {
             double_tap: None,
             notices: Vec::new(),
             noticed_at: None,
+            act: false,
             default_bindings: Vec::new(),
             font_size: 13.0,
             missing: Vec::new(),
@@ -2021,14 +2025,26 @@ impl FakeHost {
     }
 
     /// Runs `plugin`'s command `name` with `args`, as they are; as the
-    /// registry runs it, [`FakeHost::run_command`].
+    /// registry runs it, [`FakeHost::run_command`]. The user's act, as a
+    /// key or a menu runs it.
     pub fn command(
         &mut self,
         plugin: &mut dyn Plugin,
         name: &str,
         args: Args,
     ) -> Result<(), Error> {
-        self.call(true, |cx| plugin.on_command(cx, name, args))
+        self.acting(true, |host| {
+            host.call(true, |cx| plugin.on_command(cx, name, args))
+        })
+    }
+
+    /// Does `call` as the user's act, if `act`, as a command run by hand
+    /// or a click: the save panel shows of such a call alone.
+    fn acting<T>(&mut self, act: bool, call: impl FnOnce(&mut Self) -> T) -> T {
+        let was = std::mem::replace(&mut self.act, act);
+        let done = call(self);
+        self.act = was;
+        done
     }
 
     /// Runs `plugin`'s command `name` with `args` as the app's registry
@@ -2184,9 +2200,13 @@ impl FakeHost {
         Ok(tree)
     }
 
-    /// Gives `plugin` `event`, of a node of one of its views.
+    /// Gives `plugin` `event`, of a node of one of its views: the user's
+    /// act of a click, a choice or a submit, as [`crate::view::UiEventKind::is_act`]
+    /// tells.
     pub fn ui_event(&mut self, plugin: &mut dyn Plugin, event: &UiEvent) -> Result<(), Error> {
-        self.call(true, |cx| plugin.on_ui_event(cx, event))
+        self.acting(event.kind.is_act(), |host| {
+            host.call(true, |cx| plugin.on_ui_event(cx, event))
+        })
     }
 
     /// Makes a call of the plugin's, `call`, on the host, and applies what
@@ -5605,6 +5625,9 @@ impl Calling<'_> {
                 let Some(window) = window.or_else(|| self.host.focused_window()) else {
                     return Err(Error::new(Code::Unavailable, crate::message::NO_WINDOW));
                 };
+                if !self.host.act {
+                    return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
+                }
                 let showing = self
                     .host
                     .saves
