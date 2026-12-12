@@ -1,0 +1,56 @@
+14:56:56 a: 1.8.0 (202612100630), stapled, Gatekeeper accepted
+14:56:57 b: 1.8.1 (202612121228), stapled, Gatekeeper accepted
+14:57:03 registrations: 38
+14:57:34 session: 1.8.1 against 1.8.0
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+14:57  up 17 days,  6:15, 2 users, load averages: 3.89 3.16 2.73
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+89317  netext           10.0
+83025  top              9.2 
+0      kernel_task      7.1 
+1728   Creative Cloud C 3.0 
+429    WindowServer     1.6 
+1405   Creative Cloud   1.6 
+31882  Creative Cloud U 1.6 
+4038   Vorssaint        1.1 
+18968  Google Chrome He 0.6 
+18812  Google Chrome He 0.6 
+80335  liquiddetectiond 0.6 
+49460  logioptionsplus_ 0.6 
+14:57:36 waiting for the load to settle: 3.89
+14:58:06 load 2.75
+15:06:00 load { 2.92 2.93 2.77 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24248419)	100%; charged; 0:00 remaining present: true
+15:06  up 17 days,  6:23, 2 users, load averages: 2.92 2.93 2.77
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        DELL P2721Q:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+89317  netext           13.4
+0      kernel_task      10.9
+85351  top              8.6 
+53160  wdavdaemon_unpri 3.7 
+498    airportd         3.6 
+89228  wdavdaemon_enter 2.4 
+1      launchd          2.3 
+384    mds              2.0 
+1405   Creative Cloud   2.0 
+429    WindowServer     1.9 
+31882  Creative Cloud U 1.9 
+28292  duetexpertd      1.5 
+15:06:02 session done
