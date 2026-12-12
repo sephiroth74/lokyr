@@ -809,9 +809,19 @@ fn an_ssh_that_started_without_a_word_is_found_as_the_install_is_asked() {
     app.popup_shell = Some(PathBuf::from("/bin/sh"));
     // The shell echoes nothing of the line, and ssh tells nothing while
     // its host's command waits: no output brings a look at the pane, which
-    // keeps no session, its item dimmed.
+    // keeps no session, its item dimmed. The screen's frames first, of
+    // every wake that came, then no event of the app's while the ssh
+    // starts: a word that the system's ssh or shell would tell meanwhile,
+    // or a frame of the shell's last output that a busy machine holds
+    // back, would look too, and find it first.
+    fake.deliver_wake(&mut app);
+    super::frames_until_drawn(&mut fake, &mut app, window);
     app.workspace.pane(pane).unwrap().send_text("\n");
-    run_until(&mut fake, &mut app, |_, _| session.started().exists());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !session.started().exists() {
+        assert!(Instant::now() < deadline, "no ssh");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(ssh_in(&app, pane), None);
     assert!(!fake.command_enabled(INSTALL_HOST));
     // The pane's menu looks at the pane as it opens, and shows the item;
