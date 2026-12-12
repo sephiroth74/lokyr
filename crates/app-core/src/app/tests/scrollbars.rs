@@ -565,7 +565,14 @@ fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     ));
     // Each split pane of a scrollback, whose bar shows.
     let deadline = Instant::now() + Duration::from_secs(10);
-    while app.windows[&window].bars.len() < 2 {
+    let splits = |app: &App| {
+        app.windows[&window]
+            .bars
+            .iter()
+            .filter(|bar| bar.pane != floating)
+            .count()
+    };
+    while splits(&app) < 2 {
         assert!(Instant::now() < deadline, "the bars");
         fake.deliver_wake(&mut app);
         frames(&mut fake, &mut app, window);
@@ -595,10 +602,11 @@ fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     );
     assert!(app.windows[&window].divider_drag.is_none());
     assert_eq!(app.focused(window), Some(floating));
-    // A scroll bar under the box: none of its drags.
+    // A split pane's scroll bar under the box: none of its drags.
     let bar = app.windows[&window]
         .bars
         .iter()
+        .filter(|bar| bar.pane != floating)
         .map(|bar| bar.area)
         .find(|area| {
             let x = points(area.x);
@@ -611,7 +619,14 @@ fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     };
     fake.send(&mut app, window, click(true, over_bar, Modifiers::NONE, 1));
     assert!(app.windows[&window].bar_drag.is_none());
+    assert!(app.windows[&window].bar_paging.is_none());
     fake.send(&mut app, window, click(false, over_bar, Modifiers::NONE, 1));
+    // Nor a page of its track: the split panes' views at their screens.
+    for view in &app.windows[&window].views {
+        if view.pane != floating {
+            assert_eq!(app.workspace.pane(view.pane).unwrap().view_offset(), 0);
+        }
+    }
     // A split pane's title under the box's header: the press moves the
     // floating pane, not the title's.
     let header = Point {
@@ -633,6 +648,187 @@ fn what_lies_under_a_floating_pane_takes_none_of_its_presses() {
     fake.send(&mut app, window, click(true, header, Modifiers::NONE, 1));
     assert!(app.windows[&window].floating_drag.is_some());
     fake.send(&mut app, window, click(false, header, Modifiers::NONE, 1));
+}
+
+/// Opens a floating pane over the window's pane, at `frame`'s shares of
+/// the tab's room, its program [`lines`] too, once its bar moves through
+/// their rows: the floating pane.
+fn float_lines(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    frame: lokyr_kernel::workspace::FloatingFrame,
+) -> PaneId {
+    let first = app.focused(window).unwrap();
+    fake.send_app(app, AppEvent::Command(NEW_FLOATING.to_owned()));
+    let floating = app.focused(window).unwrap();
+    assert_ne!(floating, first);
+    assert!(app.workspace.move_floating(floating, frame));
+    run_until(fake, app, |_, app| {
+        app.windows[&window]
+            .bars
+            .iter()
+            .any(|bar| bar.pane == floating && bar.rows.total > 200)
+    });
+    frames(fake, app, window);
+    floating
+}
+
+/// The bar of `pane` in the window's last frame.
+fn bar_of(app: &App, window: WindowId, pane: PaneId) -> Bar {
+    app.windows[&window]
+        .bars
+        .iter()
+        .find(|bar| bar.pane == pane)
+        .cloned()
+        .unwrap_or_else(|| panic!("{pane:?}'s bar: {:?}", app.windows[&window].bars))
+}
+
+/// The room of the floating pane `pane` in the window's last layout.
+fn floating_room(app: &App, window: WindowId, pane: PaneId) -> lokyr_ui_core::floating::Room {
+    app.windows[&window]
+        .floating_rooms
+        .iter()
+        .find(|(of, _)| *of == pane)
+        .map(|&(_, room)| room)
+        .expect("the floating pane's room")
+}
+
+/// The middle of `area`, in pixels, in points.
+fn middle(fake: &Fake, window: WindowId, area: Rect) -> Point {
+    point(
+        fake,
+        window,
+        (
+            area.x as f32 + area.width as f32 / 2.0,
+            area.y as f32 + area.height as f32 / 2.0,
+        ),
+    )
+}
+
+#[test]
+fn a_floating_pane_s_bar_is_over_its_box_and_its_knob_s_drag_scrolls_that_pane() {
+    let (mut fake, mut app, window) = started_bars(unpadded());
+    let first = app.focused(window).unwrap();
+    // A box in the window's middle, its bar over the first pane's cells.
+    let floating = float_lines(
+        &mut fake,
+        &mut app,
+        window,
+        lokyr_kernel::workspace::FloatingFrame::new(0.2, 0.1, 0.5, 0.8),
+    );
+    let scale = scale(&fake, window);
+    let room = floating_room(&app, window, floating);
+    let shown = bar_of(&app, window, floating);
+    // At its grid's right, within the box's insets, which its edges'
+    // resizes take, over its cells as the bars show over the panes.
+    assert_eq!(shown.area, room.bar(scale as f32));
+    let edge = room.outer.x + room.outer.width as i32;
+    assert_eq!(edge - (shown.area.x + shown.area.width as i32), {
+        i32::try_from(room.inset()).unwrap()
+    });
+    let view = app.windows[&window]
+        .views
+        .iter()
+        .find(|view| view.pane == floating)
+        .copied()
+        .unwrap();
+    assert_eq!(view.rect, room.grid);
+    assert_eq!(shown.look.opacity, 0.0);
+    // The pointer over it shows it wide, its arrow over the box's.
+    let over = middle(&fake, window, shown.area);
+    fake.send(&mut app, window, moved(over, Modifiers::NONE));
+    run_until(&mut fake, &mut app, |_, app| {
+        bar_of(app, window, floating).look.opacity == 1.0
+    });
+    let shown = bar_of(&app, window, floating);
+    assert!(shown.look.wide);
+    assert_eq!(app.windows[&window].bar_hover, Some(floating));
+    let pointer = fake
+        .window(window)
+        .unwrap()
+        .pointer_areas
+        .iter()
+        .find(|area| {
+            lokyr_platform_core::ContentRect {
+                origin: area.origin,
+                size: area.size,
+            }
+            .contains(over)
+        })
+        .map(|area| area.shape);
+    assert_eq!(pointer, Some(PointerShape::Arrow));
+    // Drawn over its box, with its cells.
+    let knob = scrollbar::knob(shown.area, shown.rows, true, scale as f32);
+    let items = &app.windows[&window].shown.as_ref().unwrap().items;
+    let drawn = |rect: Rect| {
+        items.iter().position(|item| {
+            matches!(item, Item::Shapes(shapes) if shapes.iter().any(|shape| shape.rect == rect))
+        })
+    };
+    let (Some(box_at), Some(knob_at)) = (drawn(room.outer), drawn(knob)) else {
+        panic!("the box and the knob: {items:?}");
+    };
+    assert!(knob_at > box_at, "{box_at} {knob_at}");
+    // Its knob's drag scrolls the floating pane, not the one under it, nor
+    // gives that one the keyboard.
+    let grab = middle(&fake, window, knob);
+    fake.send(&mut app, window, click(true, grab, Modifiers::NONE, 1));
+    assert!(app.windows[&window].bar_drag.is_some());
+    let up = Point {
+        y: grab.y - 10_000.0,
+        ..grab
+    };
+    fake.send(&mut app, window, moved(up, Modifiers::NONE));
+    run_until(&mut fake, &mut app, |_, app| {
+        let viewport = app.workspace.pane(floating).unwrap().viewport().unwrap();
+        viewport.top == viewport.oldest
+    });
+    fake.send(&mut app, window, click(false, up, Modifiers::NONE, 1));
+    assert!(app.windows[&window].bar_drag.is_none());
+    assert_eq!(app.workspace.pane(first).unwrap().view_offset(), 0);
+    assert_eq!(app.focused(window), Some(floating));
+    // Hidden, the floating panes have no bar.
+    fake.send_app(&mut app, AppEvent::Command(TOGGLE_FLOATING.to_owned()));
+    frames(&mut fake, &mut app, window);
+    assert!(
+        app.windows[&window]
+            .bars
+            .iter()
+            .all(|bar| bar.pane != floating)
+    );
+}
+
+#[test]
+fn shown_always_a_floating_pane_keeps_a_room_for_its_bar_past_its_cells() {
+    let (mut fake, mut app, window) = started_bars(always());
+    let floating = float_lines(
+        &mut fake,
+        &mut app,
+        window,
+        lokyr_kernel::workspace::FloatingFrame::new(0.2, 0.1, 0.5, 0.8),
+    );
+    let scale = scale(&fake, window);
+    let room = floating_room(&app, window, floating);
+    let shown = bar_of(&app, window, floating);
+    let width = scrollbar::width(scale as f32);
+    assert_eq!(shown.area, room.bar(scale as f32));
+    assert_eq!(shown.area.width, width);
+    assert_eq!(shown.look.opacity, 1.0);
+    // Its cells left of the bar's room, which its program is told.
+    let view = app.windows[&window]
+        .views
+        .iter()
+        .find(|view| view.pane == floating)
+        .copied()
+        .unwrap();
+    assert_eq!(view.rect, room.cells(width));
+    assert!(cells_end(&view) <= shown.area.x, "{view:?} {shown:?}");
+    let columns = room.cells(width).width / u32::from(view.grid.cell_width);
+    assert_eq!(u32::from(view.grid.columns), columns);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(floating).unwrap().grid().columns == view.grid.columns
+    });
 }
 
 /// The config of no padding whose bars show always.

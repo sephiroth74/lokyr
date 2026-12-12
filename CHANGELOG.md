@@ -31,6 +31,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Shell › Connect to Host… no longer holds Lokyr's windows while your `~/.ssh/config` is slow to read, such as a config linked into a cloud's folder that is not on the Mac yet: the picker opens at once, and your config's hosts show in it as their read ends.
 - The quick terminal stays shown under a question of Lokyr's that comes on its own, such as the one before quitting while a program runs, a plugin's request for permissions or a theme's install, rather than hiding behind it as the question takes the focus.
 - With bash as your login shell, a popup's command, of your keys or of a plugin, and a script that Lokyr opens now run after bash's login files, `/etc/profile` and `~/.bash_profile`, as they already did after zsh's and fish's, so that they find the programs of the `PATH` that those files set, such as Homebrew's. `sh` reads `~/.profile` alike.
+- A floating pane, a popup's too, has its scroll bar, inside its box at the right of its text: it shows as its text scrolls, when the pointer is over it, or always, as `[window] scrollbar` says, and its knob's drag and its track's clicks scroll that pane alone. Where the bars show always, the pane's text leaves the bar its own room.
 
 ## [1.8.0] - 2026-12-09
 
