@@ -104,10 +104,12 @@ impl Terminal {
     }
 
     /// [`Terminal::index`], and whether the cursor came to a row that the
-    /// scroll of the whole screen left blank, whose rows' numbers the
-    /// scroll moves with them, as a region's of part of it does not: a line
-    /// feed's and a wrap's line text goes on there, as the caller carries
-    /// it, and none other's. While the terminal notes the lines' ends.
+    /// scroll of the whole screen's margins left blank: a line feed's and a
+    /// wrap's line text goes on there, as the caller carries it, and none
+    /// other's. A region's scroll answers false, though one from the
+    /// screen's first row moves its rows' numbers with them as the whole
+    /// screen's does, so that its lines' ends are noted a row each. While
+    /// the terminal notes the lines' ends.
     pub(super) fn index_fresh(&mut self) -> bool {
         self.leave_line_text();
         let scrolls = self.index_moves_on() && self.cursor().y == self.margins.bottom;
