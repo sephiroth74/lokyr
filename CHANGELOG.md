@@ -25,6 +25,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The Settings window can no longer be made so small that its pages spill out of it: it keeps at least 800 by 520 points, in which every page shows whole. The Theme Editor's previews still need the window's full width, at which it opens.
 - The Theme Editor's terminal sample is no longer cut at its right edge when the terminal's font is larger than the default: the Settings window opens wide enough for it, within the screen.
 - The configuration guide's `ssh-integration` no longer says that `ssh` prints a line before your first session to a host that lacks Lokyr's terminfo entry: a notice names the host, with Install on Host and Ignore This Host, and nothing is printed in the terminal. It and `shell-integration` now name fish beside zsh and bash among the shells whose integration an install puts on a host.
+- A config file, or a theme's file, that is a symbolic link to a file in your home folder itself, such as `~/lokyr.toml`, applies your edits as you save them, rather than at the next start alone. Lokyr watches that file alone, rather than the folder that holds your home folder with all that it holds.
 
 ## [1.8.0] - 2026-12-09
 
