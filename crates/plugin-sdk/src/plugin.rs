@@ -860,7 +860,10 @@ impl<'a> Cx<'a> {
     /// The hosts that the user's ssh config names, of
     /// `fs-read:~/.ssh/config`: each `Host` line's names but its patterns,
     /// in the file's order, of the files that its `Include`s name under
-    /// `~/.ssh` too, each name once.
+    /// `~/.ssh` too, each name once. The host reads them off its main
+    /// thread: an ask has the last read's names at once, and a read starts
+    /// anew where that is older than two seconds, so that of a config slow
+    /// to come an ask has none until the read ends.
     pub fn ssh_hosts(&mut self) -> Result<Vec<String>, Error> {
         match self.request(Request::SshHosts) {
             Response::SshHosts(hosts) => Ok(hosts),

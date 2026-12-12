@@ -67,6 +67,7 @@ struct App {
     config: lokyr_kernel::config::Config,
     folders: lokyr_kernel::session_folders::Cache,
     tailnet: lokyr_kernel::tailnet::Cache,
+    ssh_hosts: lokyr_kernel::ssh::config::Cache,
 }
 
 impl App {
@@ -82,6 +83,7 @@ impl App {
             // Of no look of the machine's, a state `unknown` whatever the
             // look's time.
             tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
+            ssh_hosts: lokyr_kernel::ssh::config::Cache::with_reader(|_| Vec::new()),
         }
     }
 
@@ -107,6 +109,7 @@ impl App {
             session_folders: &self.folders,
             tailnet: &self.tailnet,
             ssh_folder: None,
+            ssh_hosts: &self.ssh_hosts,
             menu_bar: &Vec::new,
             plugins: &[],
             config: &self.config,

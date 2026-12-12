@@ -26,6 +26,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The Theme Editor's terminal sample is no longer cut at its right edge when the terminal's font is larger than the default: the Settings window opens wide enough for it, within the screen.
 - The configuration guide's `ssh-integration` no longer says that `ssh` prints a line before your first session to a host that lacks Lokyr's terminfo entry: a notice names the host, with Install on Host and Ignore This Host, and nothing is printed in the terminal. It and `shell-integration` now name fish beside zsh and bash among the shells whose integration an install puts on a host.
 - A config file, or a theme's file, that is a symbolic link to a file in your home folder itself, such as `~/lokyr.toml`, applies your edits as you save them, rather than at the next start alone. Lokyr watches that file alone, rather than the folder that holds your home folder with all that it holds.
+- Shell › Connect to Host… no longer holds Lokyr's windows while your `~/.ssh/config` is slow to read, such as a config linked into a cloud's folder that is not on the Mac yet: the picker opens at once, and your config's hosts show in it as their read ends.
 
 ## [1.8.0] - 2026-12-09
 

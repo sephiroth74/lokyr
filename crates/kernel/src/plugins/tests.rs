@@ -225,6 +225,8 @@ pub(super) struct App {
     pub(super) tailnet: crate::tailnet::Cache,
     /// The user's ssh folder of the tests, none by default.
     pub(super) ssh_folder: Option<std::path::PathBuf>,
+    /// The ssh config's hosts.
+    pub(super) ssh_hosts: crate::ssh::config::Cache,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -276,6 +278,7 @@ impl App {
             session_folders: &self.folders,
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
+            ssh_hosts: &self.ssh_hosts,
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -2648,6 +2651,13 @@ fn the_ssh_config_s_hosts_take_fs_read_of_the_ssh_folder_and_are_its_host_lines(
             .unwrap();
     }
     assert!(plugins.activate(&mut app.context()).is_empty());
+    // The read on its thread ended, which a first ask waits for a little
+    // alone, as a loaded machine may take longer.
+    let start = Instant::now();
+    while app.ssh_hosts.hosts(&folder).is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
     for (go, answer) in [
         ("blind.go", Err(Code::MissingCapability)),
         ("config.go", Err(Code::MissingCapability)),
