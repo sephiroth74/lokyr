@@ -100,10 +100,14 @@ impl<B: Backend> App<B> {
     /// Asks of the next settings that lack the hooks, or tells what was
     /// done once none is left.
     fn ask_next_claude_settings(&mut self, platform: &mut dyn Platform) {
-        let Some(install) = self.claude_install.as_mut() else {
+        if self.claude_install.is_none() {
             return;
-        };
-        while let Some(path) = install.left.pop() {
+        }
+        while let Some(path) = self
+            .claude_install
+            .as_mut()
+            .and_then(|install| install.left.pop())
+        {
             let text = std::fs::read_to_string(&path).ok();
             if text.as_deref().is_some_and(claude_code::has_hooks) {
                 continue;
@@ -122,7 +126,7 @@ impl<B: Backend> App<B> {
                     suppression: None,
                     input: None,
                 };
-                platform.show_alert(None, &alert);
+                self.show_alert(platform, None, &alert);
                 continue;
             }
             let place = shown(&path);
@@ -139,7 +143,7 @@ impl<B: Backend> App<B> {
                 suppression: None,
                 input: None,
             };
-            let id = platform.show_alert(None, &alert);
+            let id = self.show_alert(platform, None, &alert);
             if let Some(install) = self.claude_install.as_mut() {
                 install.asked = Some((id, path));
             }
@@ -164,7 +168,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        platform.show_alert(None, &alert);
+        self.show_alert(platform, None, &alert);
     }
 
     /// The answer to the question of `alert`, if it asked of a settings'
@@ -196,7 +200,7 @@ impl<B: Backend> App<B> {
                         suppression: None,
                         input: None,
                     };
-                    platform.show_alert(None, &alert);
+                    self.show_alert(platform, None, &alert);
                 }
             }
         }

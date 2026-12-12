@@ -146,6 +146,36 @@ fn quitting_while_programs_run_asks_and_the_system_waits_for_the_answer() {
 }
 
 #[test]
+fn the_quit_s_question_takes_the_focus_and_leaves_the_quick_terminal_shown() {
+    let mut fake = Fake::default();
+    let mut app = app(Config::default(), shell("echo ready; exec sleep 30"));
+    fake.start(&mut app);
+    toggle(&mut fake, &mut app);
+    let quick = quick_window(&fake).unwrap();
+    let shown = |fake: &Fake| fake.window(quick).unwrap().quick.unwrap().is_some();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.pane(quick).running().as_deref() == Some("sleep")
+    });
+    fake.send(&mut app, quick, WindowEvent::Focused(true));
+    // ⌘Q of its program: the question of no window, which runs on its
+    // own, takes the focus, and the quick terminal stays under it.
+    fake.send(&mut app, quick, command_key(KeyCode::KeyQ, "q"));
+    assert_eq!(fake.alerts().len(), 1);
+    assert_eq!(fake.alerts()[0].window, None);
+    fake.send(&mut app, quick, WindowEvent::Focused(false));
+    assert!(shown(&fake));
+    // Cancelled, the focus comes back; lost to another app, it hides, as
+    // `autohide` says.
+    let id = fake.alerts()[0].id;
+    fake.answer_alert(&mut app, id, 1);
+    assert!(!fake.has_quit());
+    fake.send(&mut app, quick, WindowEvent::Focused(true));
+    assert!(shown(&fake));
+    fake.send(&mut app, quick, WindowEvent::Focused(false));
+    assert!(!shown(&fake));
+}
+
+#[test]
 fn programs_of_several_windows_take_one_question() {
     let (mut fake, mut app, first) = started_running(shell("echo ready; exec sleep 30"));
     app.run(&mut fake, NEW_WINDOW, Args::new());

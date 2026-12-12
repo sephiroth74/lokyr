@@ -123,7 +123,7 @@ impl<B: Backend> App<B> {
             suppression,
             input: None,
         };
-        let id = platform.show_alert(None, &alert);
+        let id = self.show_alert(platform, None, &alert);
         self.theme_asks.insert(
             id,
             ThemeInstall {
@@ -234,7 +234,7 @@ impl<B: Backend> App<B> {
             input: None,
         };
         let window = self.acting.or_else(|| platform.focused_window());
-        platform.show_alert(window, &alert);
+        self.show_alert(platform, window, &alert);
     }
 
     pub(super) fn tell_install_failed(&mut self, platform: &mut dyn Platform, why: &str) {
@@ -246,7 +246,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        platform.show_alert(None, &alert);
+        self.show_alert(platform, None, &alert);
     }
 }
 
