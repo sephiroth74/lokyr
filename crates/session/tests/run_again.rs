@@ -170,3 +170,47 @@ fn fish_runs_a_command_of_two_lines_again_whole() {
         "for word in one two\necho $word; end",
     );
 }
+
+#[test]
+fn fish_s_commands_stay_its_own_through_a_prompt_handler_s_blank_line() {
+    let Some(fish) = found(&[
+        "/opt/homebrew/bin/fish",
+        "/usr/local/bin/fish",
+        "/usr/bin/fish",
+    ]) else {
+        eprintln!("no fish here");
+        return;
+    };
+    // A handler of the prompt's event, defined after the integration's, so
+    // that its blank line comes between the integration's note of the token
+    // and fish's own mark of the prompt.
+    let home = home(
+        "fish-blank",
+        &[(
+            ".config/fish/config.fish",
+            "function blank_line --on-event fish_prompt; echo; end\n",
+        )],
+    );
+    let session = shell(&fish, &home);
+    until(&session, "the prompt", |terminal| {
+        terminal.edited_command_line().as_deref() == Some("")
+    });
+    session.send("echo one\r");
+    until(&session, "its end and the next prompt", |terminal| {
+        rows_of(terminal, "one") == 1
+            && terminal
+                .commands()
+                .iter()
+                .any(|command| command.end.is_some())
+            && terminal.edited_command_line().as_deref() == Some("")
+    });
+    let terminal = session.lock();
+    let commands = terminal.commands();
+    let ran = commands
+        .iter()
+        .rev()
+        .find(|command| command.end.is_some())
+        .unwrap();
+    assert!(terminal.tells_shell_token());
+    assert!(!ran.foreign, "{commands:?}");
+}

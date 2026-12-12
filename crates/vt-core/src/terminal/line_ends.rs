@@ -101,6 +101,7 @@ pub(super) struct LineText {
 }
 
 impl Terminal {
+    unstable! {
     /// Notes the ends of the lines that line feeds end from now, if `on`,
     /// which [`Terminal::take_line_ends`] gives; or notes no more, the
     /// notes kept let go. RIS keeps it.
@@ -117,10 +118,13 @@ impl Terminal {
         }
         self.noting_line_ends = on;
     }
+    }
 
+    unstable! {
     /// Whether it notes the ends of the lines.
     pub fn notes_line_ends(&self) -> bool {
         self.noting_line_ends
+    }
     }
 
     /// Notes that the line of the cursor's row ends there, as a line feed
@@ -177,6 +181,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// The ends of the lines noted since the last take, in their order, and
     /// their texts; a row that went is none. It notes on.
     pub fn take_line_ends(&mut self) -> LineEnds {
@@ -208,6 +213,7 @@ impl Terminal {
             }
         }
         LineEnds { ends, text }
+    }
     }
 
     /// Lets go of the cursor's line's text, as something other than the

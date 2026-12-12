@@ -1,0 +1,25 @@
+# The bisection of the output's step between 1.6.1 and 1.8.0, each release
+# between them: 1 GiB of plain and of colored text printed on screen, and
+# the lines of `seq 1 10000000`, of more cycles than `4-output`'s, as the
+# step is some 2 %. Wide characters left out, as no release moved them.
+terminals = ["lokyr-161", "lokyr-162", "lokyr-170", "lokyr-171", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-161", b = "lokyr-180" }
+pause = 2
+cycles = 8
+folder = "/tmp/lokyr/ttybench/sessions/history-bisect-output-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "1024"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "colors", "--mib", "1024"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "numbers"]
+rounds = 1

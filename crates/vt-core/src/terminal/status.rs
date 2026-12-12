@@ -88,12 +88,15 @@ enum Report {
 }
 
 impl Terminal {
+    unstable! {
     /// The programs' statuses that OSC 7501 told and that the terminal
     /// keeps, from the least recently updated.
     pub fn statuses(&self) -> &[Status] {
         &self.statuses
     }
+    }
 
+    unstable! {
     /// The `app` of `status`, or of the nearest task above it that has one.
     pub fn status_app<'a>(&'a self, status: &'a Status) -> Option<&'a str> {
         if let Some(app) = &status.app {
@@ -112,6 +115,7 @@ impl Terminal {
             }
         }
         None
+    }
     }
 
     /// OSC 7501 of `fields`, the string after `7501;`: the query answered,
@@ -159,6 +163,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Takes away the records that `keep` refuses, as the embedder no
     /// longer shows them or their program exited: whether one went, of no
     /// event, as the embedder knows what it took away.
@@ -166,6 +171,7 @@ impl Terminal {
         let before = self.statuses.len();
         self.statuses.retain(keep);
         self.statuses.len() != before
+    }
     }
 }
 

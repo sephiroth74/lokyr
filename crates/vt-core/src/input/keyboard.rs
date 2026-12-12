@@ -11,6 +11,7 @@ use crate::terminal::{InputModes, KeyboardFlags};
 /// resolved dead keys and input methods: composition text never reaches
 /// the encoder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct KeyEvent<'a> {
     /// The key.
     pub key: Key,
@@ -34,6 +35,48 @@ pub struct KeyEvent<'a> {
     pub base_layout: Option<char>,
 }
 
+impl KeyEvent<'_> {
+    /// A press of `key` with no modifier held, which types nothing: the
+    /// event to start from, its fields set to what the platform tells.
+    ///
+    /// ```
+    /// use lokyr_vt_core::input::{Key, KeyEvent, KeyOptions, encode_key};
+    /// use lokyr_vt_core::terminal::{Options, Terminal};
+    ///
+    /// let mut terminal = Terminal::new(80, 24, Options::default());
+    /// let up = KeyEvent::new(Key::Up);
+    /// let sent = |terminal: &Terminal| {
+    ///     let mut bytes = Vec::new();
+    ///     let (modes, flags) = (terminal.input_modes(), terminal.keyboard_flags());
+    ///     encode_key(&up, &modes, flags, KeyOptions::default(), &mut bytes);
+    ///     bytes
+    /// };
+    /// assert_eq!(sent(&terminal), b"\x1b[A");
+    /// // A program asks for the cursor keys of the application mode.
+    /// terminal.feed(b"\x1b[?1h");
+    /// assert_eq!(sent(&terminal), b"\x1bOA");
+    ///
+    /// // Control and C, of the text that the key types.
+    /// let mut interrupt = KeyEvent::new(Key::Char('c'));
+    /// interrupt.mods.control = true;
+    /// interrupt.unmodified = "c";
+    /// let mut bytes = Vec::new();
+    /// let (modes, flags) = (terminal.input_modes(), terminal.keyboard_flags());
+    /// encode_key(&interrupt, &modes, flags, KeyOptions::default(), &mut bytes);
+    /// assert_eq!(bytes, b"\x03");
+    /// ```
+    pub const fn new(key: Key) -> Self {
+        Self {
+            key,
+            action: KeyAction::Press,
+            mods: Mods::NONE,
+            text: "",
+            unmodified: "",
+            base_layout: None,
+        }
+    }
+}
+
 /// What happened to a key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum KeyAction {
@@ -48,6 +91,7 @@ pub enum KeyAction {
 
 /// A key of the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Key {
     /// A key that types a character, as it types it without modifiers.
     Char(char),
@@ -114,6 +158,7 @@ impl Key {
 
 /// A key of the numeric keypad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Keypad {
     /// A digit, from 0 to 9; those past 9 count as 9.
     Digit(u8),
@@ -160,6 +205,7 @@ pub enum Keypad {
 /// A media key, numbered as the kitty protocol numbers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Media {
     /// Play.
     Play = 57428,
@@ -192,6 +238,7 @@ pub enum Media {
 /// A modifier key, numbered as the kitty protocol numbers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum ModifierKey {
     /// The left Shift.
     LeftShift = 57441,
@@ -226,6 +273,7 @@ pub enum ModifierKey {
 /// The modifiers held with a key, and the locks on. Alt is Option on
 /// macOS, and the two keys are told apart, as each can act as Meta or not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Mods {
     /// Shift.
     pub shift: bool,
@@ -270,6 +318,7 @@ impl Mods {
 
 /// How the keyboard is set up, from the configuration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct KeyOptions {
     /// The left Alt (Option) acts as Meta, sending an escape before the
     /// key, rather than typing the characters the platform composes with

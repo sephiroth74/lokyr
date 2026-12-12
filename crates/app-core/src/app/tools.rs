@@ -177,7 +177,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let alert = platform.show_alert(None, &alert);
+        let alert = self.show_alert(platform, None, &alert);
         self.tools_ask = Some((alert, links));
     }
 
@@ -222,7 +222,13 @@ impl<B: Backend> App<B> {
     /// Shows the alert of `key`, its message's and its detail's texts,
     /// `<key>-message` and `<key>-detail`, of the argument `value`, as a
     /// path, a folder or a reason, and an OK button.
-    fn tools_alert(&self, platform: &mut dyn Platform, style: AlertStyle, key: &str, value: &str) {
+    fn tools_alert(
+        &mut self,
+        platform: &mut dyn Platform,
+        style: AlertStyle,
+        key: &str,
+        value: &str,
+    ) {
         let args = [("value", Arg::Text(value))];
         let alert = Alert {
             style,
@@ -232,7 +238,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        platform.show_alert(None, &alert);
+        self.show_alert(platform, None, &alert);
     }
 }
 

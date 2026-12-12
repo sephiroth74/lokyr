@@ -187,6 +187,7 @@ pub(super) enum Mark {
 }
 
 impl Terminal {
+    unstable! {
     /// Whether a blank row comes before each prompt that follows a command
     /// that ended, as room between the commands' blocks: as the prompt's
     /// mark comes, of a command whose output and end's marks came before
@@ -201,11 +202,14 @@ impl Terminal {
     pub fn set_block_spacing(&mut self, on: bool) {
         self.block_spacing = on;
     }
+    }
 
+    unstable! {
     /// Whether the terminal puts a blank row before each prompt that
     /// follows a command, as [`Terminal::set_block_spacing`] asks.
     pub fn block_spacing(&self) -> bool {
         self.block_spacing
+    }
     }
 
     /// Whether the prompt's mark that comes now has a blank row before it,
@@ -255,6 +259,7 @@ impl Terminal {
         }
         let kept_space = kept_space && mark == Mark::Prompt;
         let spaced = mark == Mark::Prompt && !kept_space && self.spaces_prompt();
+        let now = self.clock;
         if spaced {
             self.moved();
             // The blank row before the prompt is no line of text.
@@ -351,12 +356,12 @@ impl Terminal {
         }
         let told = match mark {
             Mark::Output if last.output.is_none() && last.end.is_none() => {
-                last.started = Some(SystemTime::now());
+                last.started = Some(now());
                 last.folder = folder;
                 Some(Event::CommandStarted(last.id))
             }
             Mark::End(status) if last.output.is_some() && last.end.is_none() => {
-                last.ended = Some(SystemTime::now());
+                last.ended = Some(now());
                 Some(Event::CommandEnded {
                     id: last.id,
                     status,
@@ -384,13 +389,16 @@ impl Terminal {
         started
     }
 
+    unstable! {
     /// The commands that the shell marked, as the terminal keeps them,
     /// oldest first: those whose prompts left the list but not every row,
     /// as their ends did not, with their marks that left of `None`.
     pub fn commands(&self) -> Vec<CommandMarks> {
         self.commands_meeting(i64::MIN, i64::MAX)
     }
+    }
 
+    unstable! {
     /// The commands that the shell marked whose rows meet the primary
     /// screen's rows numbered from `top` to before `bottom`, as the
     /// terminal keeps them, oldest first: the last whose first row is at
@@ -433,7 +441,9 @@ impl Terminal {
             .map(|(marked, _)| CommandMarks::of(marked, cell))
             .collect()
     }
+    }
 
+    unstable! {
     /// The command of the id `id`, as [`Terminal::commands`] gives it, if
     /// the terminal keeps it.
     pub fn command(&self, id: u64) -> Option<CommandMarks> {
@@ -448,13 +458,17 @@ impl Terminal {
         };
         Some(CommandMarks::of(marked, cell))
     }
+    }
 
+    unstable! {
     /// The last command that the shell marked, as [`Terminal::command`]
     /// gives it, if the terminal keeps one.
     pub fn last_command(&self) -> Option<CommandMarks> {
         self.command(self.commands.list.back()?.id)
     }
+    }
 
+    unstable! {
     /// The id of the first command that came since the last call, as each
     /// prompt's mark starts one, if one came: the commands from it on, of
     /// the output read since, are those whose prompts the embedder may
@@ -468,7 +482,9 @@ impl Terminal {
             first
         })
     }
+    }
 
+    unstable! {
     /// Marks the kept commands whose ids are `first` or above another
     /// machine's, as [`CommandMarks::foreign`] tells: the embedder found
     /// another program than the terminal's own shell in its foreground as
@@ -481,7 +497,9 @@ impl Terminal {
             marked.foreign = true;
         }
     }
+    }
 
+    unstable! {
     /// Gives the token of the terminal's own shell, which its integration
     /// tells in each mark of OSC 133 as the option `lokyr_token=`, or of a
     /// note of its own before a prompt whose marks the shell tells itself,
@@ -495,12 +513,15 @@ impl Terminal {
         self.shell_told_token = false;
         self.own_prompt_due = false;
     }
+    }
 
+    unstable! {
     /// Whether a mark told the token of [`Terminal::set_shell_token`]: the
     /// commands' marks then tell whose they are, of no look at the
     /// foreground, [`Terminal::set_foreign_since`].
     pub fn tells_shell_token(&self) -> bool {
         self.shell_told_token
+    }
     }
 
     /// Whether one of `options`, of a mark of OSC 133, tells the token of
@@ -519,6 +540,7 @@ impl Terminal {
         told
     }
 
+    unstable! {
     /// Whether the output read is an archive of [`Terminal::archive`],
     /// which tells of each command whether it was this machine's: while
     /// on, each command that its marks start is another machine's, as
@@ -531,13 +553,16 @@ impl Terminal {
     pub fn set_reading_archive(&mut self, on: bool) {
         self.reading_archive = on;
     }
+    }
 
+    unstable! {
     /// Ends the reading of an archive, its last slice read: the reading
     /// off, as [`Terminal::set_reading_archive`] turns it, and the starts
     /// of its annotations that found no end let go.
     pub fn end_reading_archive(&mut self) {
         self.reading_archive = false;
         self.drop_archived_starts();
+    }
     }
 
     /// Marks the last command this machine's, as an archive's mark tells.
@@ -555,6 +580,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// The command whose block holds the primary screen's row numbered
     /// `row`, as [`Terminal::commands`] gives it: its block runs from its
     /// first row, as [`Terminal::commands_meeting`] tells it, to its end's
@@ -569,6 +595,7 @@ impl Terminal {
             None => true,
         };
         within.then_some(command)
+    }
     }
 
     /// Gives the last command, whose output's mark came and whose end did
@@ -621,6 +648,7 @@ impl Terminal {
         last.line = (!line.is_empty()).then(|| line.to_owned());
     }
 
+    unstable! {
     /// The command line of the command of the id `id`, as the user typed
     /// it: as the shell told it, if it did, which a right prompt on its row
     /// leaves out; or else the text from its input's mark to its output's,
@@ -656,6 +684,7 @@ impl Terminal {
             .collect();
         let line = line.trim();
         (!line.is_empty()).then(|| line.to_owned())
+    }
     }
 
     /// The blocks of the primary screen's commands whose rows meet the rows

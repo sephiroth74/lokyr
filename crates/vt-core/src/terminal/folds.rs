@@ -370,6 +370,7 @@ pub(super) struct FoldedView {
 }
 
 impl Terminal {
+    unstable! {
     /// Folds the output of the command `command`, or its whole block, as
     /// `whole` says, in place of a fold of it: the rows from its output's
     /// first, the row after its output's mark where the mark is past the
@@ -453,7 +454,9 @@ impl Terminal {
         );
         true
     }
+    }
 
+    unstable! {
     /// Takes the fold of the command `command` away, if the terminal keeps
     /// one. Whether it did.
     pub fn unfold(&mut self, command: u64) -> bool {
@@ -465,7 +468,9 @@ impl Terminal {
         self.primary.rows.unpin(fold.last);
         true
     }
+    }
 
+    unstable! {
     /// Takes away the folds that take a row from the row numbered `first`
     /// to `last`, as a search's current match there shows its rows. Whether
     /// it took one.
@@ -490,7 +495,9 @@ impl Terminal {
         }
         !met.is_empty()
     }
+    }
 
+    unstable! {
     /// The folds that the terminal keeps, in their rows' order, but those
     /// whose rows left.
     pub fn folds(&self) -> Vec<FoldMark> {
@@ -512,6 +519,7 @@ impl Terminal {
                 })
             })
             .collect()
+    }
     }
 
     /// Lets go of every fold, as a clear or a reset does.
@@ -682,6 +690,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// The folds that the view shows now, from its top, by their rows'
     /// numbers; none of no fold.
     pub fn shown_folds(&self) -> Vec<FoldMark> {
@@ -690,6 +699,7 @@ impl Terminal {
         }
         let (top, rows) = self.view_rows();
         self.view_map(top, &rows).folds()
+    }
     }
 
     /// The map of the view whose first row is the list's at `top`, of the

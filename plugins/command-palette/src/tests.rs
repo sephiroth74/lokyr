@@ -1447,25 +1447,32 @@ fn the_hosts_picker_asks_for_the_tailnet_again_until_tailscale_s_state_is_known(
         Some("Looking for hosts…")
     );
     host.take_reads();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert!(host.take_reads().contains(&Request::TailnetHosts));
     // Tailscale stopped: no host, and the line tells it.
     host.set_tailnet(Tailnet {
         state: TailnetState::Stopped,
         ..Tailnet::default()
     });
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert_eq!(
         none_line(&mut host, &mut plugin).as_deref(),
         Some("No hosts: Tailscale is stopped")
     );
-    assert_eq!(plugin.hosts_timer, None);
+    // Of no host of the ssh config yet, it asks again for those alone.
+    assert!(plugin.hosts_timer.is_some());
+    host.take_reads();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
+    let reads = host.take_reads();
+    assert!(reads.contains(&Request::SshHosts), "{reads:?}");
+    assert!(!reads.contains(&Request::TailnetHosts), "{reads:?}");
     host.close_panel(&PanelId::from(PANEL));
     host.deliver(&mut plugin).unwrap();
     host.set_tailnet(Tailnet::default());
+    host.set_ssh_hosts(&["build"]);
     run(&mut host, &mut plugin, HOSTS, Args::new());
     host.take_reads();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert!(host.take_reads().contains(&Request::TailnetHosts));
     // The host's look ends: its hosts, of the text as typed, and no more
     // asks.
@@ -1478,7 +1485,7 @@ fn the_hosts_picker_asks_for_the_tailnet_again_until_tailscale_s_state_is_known(
             peer("mac", "macOS", true, false),
         ],
     });
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     let titles: Vec<String> = rows(&mut host, &mut plugin)
         .into_iter()
         .map(|row| row[1].clone())
@@ -1486,21 +1493,21 @@ fn the_hosts_picker_asks_for_the_tailnet_again_until_tailscale_s_state_is_known(
     assert_eq!(titles, ["pi"]);
     assert_eq!(plugin.hosts_timer, None);
     host.take_reads();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert!(!host.take_reads().contains(&Request::TailnetHosts));
     // Of a state that stays unknown, it stops after its asks.
     host.close_panel(&PanelId::from(PANEL));
     host.deliver(&mut plugin).unwrap();
     host.set_tailnet(Tailnet::default());
     run(&mut host, &mut plugin, HOSTS, Args::new());
-    for _ in 0..TAILNET_ASKS {
+    for _ in 0..HOSTS_ASKS {
         host.take_reads();
-        host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+        host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
         assert!(host.take_reads().contains(&Request::TailnetHosts));
     }
     assert_eq!(plugin.hosts_timer, None);
     host.take_reads();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert!(!host.take_reads().contains(&Request::TailnetHosts));
     // Closed while it asks, it asks no more.
     host.close_panel(&PanelId::from(PANEL));
@@ -1508,21 +1515,74 @@ fn the_hosts_picker_asks_for_the_tailnet_again_until_tailscale_s_state_is_known(
     run(&mut host, &mut plugin, HOSTS, Args::new());
     host.close_panel(&PanelId::from(PANEL));
     host.deliver(&mut plugin).unwrap();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert_eq!(plugin.hosts_timer, None);
     host.take_reads();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert!(!host.take_reads().contains(&Request::TailnetHosts));
 }
 
 #[test]
 fn the_hosts_picker_asks_no_more_of_a_tailnet_known_as_it_opens() {
-    let (mut host, mut plugin) = hosts_host(vec![peer("pi", "linux", true, true)], &[]);
+    let (mut host, mut plugin) = hosts_host(vec![peer("pi", "linux", true, true)], &["build"]);
     run(&mut host, &mut plugin, HOSTS, Args::new());
     assert_eq!(plugin.hosts_timer, None);
     host.take_reads();
-    host.advance(TAILNET_AGAIN).deliver(&mut plugin).unwrap();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
     assert!(!host.take_reads().contains(&Request::TailnetHosts));
+}
+
+#[test]
+fn the_hosts_picker_takes_the_ssh_config_s_hosts_as_their_read_ends() {
+    // As the host reads a config that is slow to come, of no host at first.
+    let (mut host, mut plugin) = hosts_host(vec![peer("pi", "linux", true, true)], &[]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert!(plugin.hosts_timer.is_some());
+    host.take_reads();
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
+    // The tailnet known, Tailscale's command line runs no more for it.
+    let reads = host.take_reads();
+    assert!(reads.contains(&Request::SshHosts), "{reads:?}");
+    assert!(!reads.contains(&Request::TailnetHosts), "{reads:?}");
+    host.set_ssh_hosts(&["build", "nas"]);
+    host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
+    let titles: Vec<String> = rows(&mut host, &mut plugin)
+        .into_iter()
+        .map(|row| row[1].clone())
+        .collect();
+    assert_eq!(titles, ["pi", "build", "nas"]);
+    assert_eq!(plugin.hosts_timer, None);
+    // Of a config of no host, it stops after its asks.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.set_ssh_hosts(&[]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    for _ in 0..HOSTS_ASKS {
+        host.take_reads();
+        host.advance(HOSTS_AGAIN).deliver(&mut plugin).unwrap();
+        assert!(host.take_reads().contains(&Request::SshHosts));
+    }
+    assert_eq!(plugin.hosts_timer, None);
+}
+
+#[test]
+fn the_hosts_picker_opened_again_shows_the_ssh_config_s_hosts_of_now() {
+    let titles = |host: &mut FakeHost, plugin: &mut Palette| -> Vec<String> {
+        rows(host, plugin)
+            .into_iter()
+            .map(|row| row[1].clone())
+            .collect()
+    };
+    let (mut host, mut plugin) = hosts_host(Vec::new(), &["build", "nas"]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(titles(&mut host, &mut plugin), ["build", "nas"]);
+    // The config edited while the picker is closed: a host added, another
+    // removed, as its next opening shows.
+    host.close_panel(&PanelId::from(PANEL));
+    host.deliver(&mut plugin).unwrap();
+    host.set_ssh_hosts(&["build", "web"]);
+    run(&mut host, &mut plugin, HOSTS, Args::new());
+    assert_eq!(titles(&mut host, &mut plugin), ["build", "web"]);
 }
 
 #[test]

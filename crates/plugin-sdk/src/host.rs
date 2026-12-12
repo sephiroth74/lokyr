@@ -1020,6 +1020,11 @@ pub const MOST_WRITES: usize = 10_000;
 /// as a window commonly shows, and more.
 pub const MOST_SEARCHES: usize = 16;
 
+/// How long after the user's act a save panel that it began may show: a
+/// command's call that ran its work, not one that the user forgot, as the
+/// panel takes the keys that the user types next.
+pub const SAVE_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// The most panes that one call opens, by new tabs, splits, popups,
 /// windows and sessions together, past which another fails: each pane's
 /// shell is a process that the app forks, so that one call could otherwise

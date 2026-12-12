@@ -109,6 +109,28 @@ impl std::fmt::Debug for Save {
 }
 
 impl<B: Backend> App<B> {
+    /// Shows `alert` as a sheet of `window`, or of none on its own, whose
+    /// loop takes the focus from every window until its answer: kept until
+    /// then, so that the focus's loss that it brings is a question's.
+    pub(super) fn show_alert(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: Option<WindowId>,
+        alert: &Alert,
+    ) -> AlertId {
+        let id = platform.show_alert(window, alert);
+        if window.is_none() {
+            self.lone_alerts.insert(id);
+        }
+        id
+    }
+
+    /// Takes `alert` back unanswered.
+    pub(super) fn dismiss_alert(&mut self, platform: &mut dyn Platform, alert: AlertId) {
+        self.lone_alerts.remove(&alert);
+        platform.dismiss_alert(alert);
+    }
+
     /// The answer to the question of `alert`: its `button`, from the first,
     /// whether the user asked that it be not asked again, and the text
     /// given. A program's read of the clipboard: its second button allows
@@ -120,6 +142,7 @@ impl<B: Backend> App<B> {
         (button, suppressed): (usize, bool),
         text: Option<&str>,
     ) {
+        self.lone_alerts.remove(&alert);
         if let Some(ask) = self.theme_asks.remove(&alert) {
             self.theme_answered(platform, &ask, (button, suppressed));
         }
@@ -239,12 +262,15 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Whether a question of the app's is open on `window`, or a plugin's
-    /// save panel, which takes the keyboard as a sheet of the window.
+    /// Whether a question of the app's is open on `window`, or one of no
+    /// window, as the question before quitting, whose loop takes the focus
+    /// from every window, or a plugin's save panel, which takes the
+    /// keyboard as a sheet of the window.
     pub(super) fn asks_on(&self, window: WindowId) -> bool {
         let pane = self.focused(window);
         let shown = self.windows.get(&window).map(|state| state.window);
-        self.saves.values().any(|save| Some(save.window) == shown)
+        !self.lone_alerts.is_empty()
+            || self.saves.values().any(|save| Some(save.window) == shown)
             || self.close_asks.values().any(|&asked| asked == window)
             || self.title_asks.values().any(|&asked| asked == window)
             || self.note_asks.values().any(|ask| ask.window == window)
@@ -300,7 +326,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let alert = platform.show_alert(Some(window), &alert);
+        let alert = self.show_alert(platform, Some(window), &alert);
         self.clipboard_asks.insert(alert, (pane, request));
     }
 
@@ -394,7 +420,7 @@ impl<B: Backend> App<B> {
             suppression: Some(self.texts.text("paste-lines-dont-ask")),
             input: None,
         };
-        let alert = platform.show_alert(Some(window), &alert);
+        let alert = self.show_alert(platform, Some(window), &alert);
         self.paste_asks.insert(alert, (panes, text));
     }
 
@@ -560,7 +586,7 @@ impl<B: Backend> App<B> {
         let window = window
             .filter(|window| self.windows.contains_key(window))
             .or_else(|| platform.focused_window());
-        let alert = platform.show_alert(window, &alert);
+        let alert = self.show_alert(platform, window, &alert);
         self.open_asks
             .insert(alert, (window, (target, kind, place)));
     }
@@ -692,7 +718,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: Some(state.user_title.clone().unwrap_or_default()),
         };
-        let asked = platform.show_alert(Some(window), &alert);
+        let asked = self.show_alert(platform, Some(window), &alert);
         self.title_asks.insert(asked, window);
     }
 
@@ -729,7 +755,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let alert = platform.show_alert(Some(window), &alert);
+        let alert = self.show_alert(platform, Some(window), &alert);
         self.close_asks.insert(alert, window);
     }
 
@@ -797,7 +823,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let alert = platform.show_alert(Some(window), &alert);
+        let alert = self.show_alert(platform, Some(window), &alert);
         self.part_asks.insert(alert, (window, closing));
     }
 
@@ -847,7 +873,7 @@ impl<B: Backend> App<B> {
             if let Some((_, Closing::Tab(tab))) = self.part_asks.remove(&alert) {
                 self.kept_closes.remove(&tab);
             }
-            platform.dismiss_alert(alert);
+            self.dismiss_alert(platform, alert);
         }
     }
 
@@ -961,7 +987,7 @@ impl<B: Backend> App<B> {
             self.plugins.answer(&plugin, id, None);
             return;
         };
-        let asked = platform.show_alert(Some(shown), alert);
+        let asked = self.show_alert(platform, Some(shown), alert);
         self.text_asks.insert(asked, (shown, plugin, id));
     }
 
@@ -992,7 +1018,7 @@ impl<B: Backend> App<B> {
             self.plugins.chosen(&plugin, id, None);
             return;
         };
-        let asked = platform.show_alert(Some(shown), alert);
+        let asked = self.show_alert(platform, Some(shown), alert);
         self.choice_asks.insert(asked, (shown, plugin, id));
     }
 
@@ -1159,7 +1185,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        self.quit_ask = Some(platform.show_alert(None, &alert));
+        self.quit_ask = Some(self.show_alert(platform, None, &alert));
     }
 
     /// The name of a program that runs, or "a program" for one whose name

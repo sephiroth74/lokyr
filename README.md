@@ -35,7 +35,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.8.0 is out**, of remote hosts: ssh sessions of a terminal type that each host knows, Lokyr's integration installed on a host, your tailnet's hosts and Taildrop, and panes that animate, read-only panes and annotations: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.8.1 is out**, of 1.8.0's remote hosts, ssh sessions of a terminal type that each host knows, Lokyr's integration installed on a host, your tailnet's hosts and Taildrop, of panes that animate, read-only panes and annotations, and of fixes: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">

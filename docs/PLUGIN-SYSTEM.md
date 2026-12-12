@@ -990,7 +990,9 @@ type Cx = {
     -- The hosts that your ssh config names, of `fs-read` of `~/.ssh/config`: the names of its `Host` lines but
     -- the patterns and the negations, in the file's order, and of the files that its `Include` lines name under
     -- `~/.ssh` too, each name once. Lokyr reads the names alone, and runs none of the config's lines
-    -- · Since 1.8.
+    -- · Since 1.8. It reads them on a thread of its own: an ask has the last read's names at once, and a read
+    -- starts anew where that is older than two seconds; of a config slow to come, such as one in a cloud's folder
+    -- not on the Mac yet, an ask has none until the read ends · Since 1.8.1.
     ssh_hosts: () -> ({ string }?, Error?),
     -- A window's broadcast of the typed input · Since 1.5.
     broadcast: (window: WindowId) -> (Broadcast?, Error?),
@@ -1197,7 +1199,11 @@ type Cx = {
     -- is a notice of the app's too. A window shows one panel at a time, a second refused while one shows, or ended of
     -- an error as it reaches the app after another plugin's; the panel goes, of no write, as its plugin stops, and
     -- ends of no path as its window closes. A name of 1 to 255 bytes, of no `/`, `:`, control character, character
-    -- that hides or moves the text around it nor mark of direction; 256 MiB at most.
+    -- that hides or moves the text around it nor mark of direction; 256 MiB at most. Only a call that a person's act
+    -- began shows the panel, within 2 seconds of the act, and one panel of each act: a command run by hand, of a key, a
+    -- menu or the palette, a click or a choice in one of the plugin's views, or an answer to its question (`ask_text`,
+    -- `ask_choice`); another call's, of a timer, another event, a script or a shortcut, is refused, as is a second
+    -- panel of the same act, so that no panel comes on its own, nor again as one is cancelled · Since 1.8.1.
     save_file: (window: WindowId?, name: string, bytes: string) -> (number?, Error?),
     -- Shows `text` in Lokyr's notice card, at the panes' top right, as the app's own notices: of the icon and the color
     -- of `level`, "info" by default (the accent's info), "success" (a green check), "warning" (a yellow warning) or
@@ -1317,8 +1323,10 @@ type Cx = {
     clear_scrollback: (pane: PaneId) -> (boolean, Error?),
     clear: (pane: PaneId) -> (boolean, Error?),
     -- Require `pty-write`: a paste, as ⌘V's, whose text of line breaks may ask for a confirmation first,
-    -- and text sent as typed.
-    paste: (pane: PaneId, text: string) -> (boolean, Error?),
+    -- and text sent as typed. With `ask`, a text of several lines asks for a confirmation first where the
+    -- program doesn't set pastes apart, whatever `confirm-paste` says, as of a text that the person hasn't read,
+    -- such as a command that a program's output may have forged · Since 1.8.1.
+    paste: (pane: PaneId, text: string, ask: boolean?) -> (boolean, Error?),
     -- A paste as ⌘V pastes into a pane: into it, and into the other panes that its window broadcasts the input
     -- to, each bracketed as its program asks, of one question for all where one is asked; `paste`, `send_text` and
     -- `run_line` reach their pane alone · Since 1.5.

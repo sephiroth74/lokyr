@@ -167,7 +167,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: Some(name),
         };
-        let asked = platform.show_alert(Some(window), &alert);
+        let asked = self.show_alert(platform, Some(window), &alert);
         self.session_asks
             .insert(asked, (SessionAsk::Rename, session, window));
     }
@@ -212,7 +212,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let asked = platform.show_alert(Some(window), &alert);
+        let asked = self.show_alert(platform, Some(window), &alert);
         self.session_asks
             .insert(asked, (SessionAsk::Close, session, window));
     }
@@ -285,7 +285,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: Some(name),
         };
-        let asked = platform.show_alert(Some(window), &alert);
+        let asked = self.show_alert(platform, Some(window), &alert);
         self.session_asks
             .insert(asked, (SessionAsk::SaveLayout, session, window));
     }
@@ -323,7 +323,7 @@ impl<B: Backend> App<B> {
             suppression: None,
             input: None,
         };
-        let asked = platform.show_alert(Some(window), &alert);
+        let asked = self.show_alert(platform, Some(window), &alert);
         self.session_asks
             .insert(asked, (SessionAsk::ReplaceLayout(name), session, window));
     }

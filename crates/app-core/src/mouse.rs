@@ -553,6 +553,16 @@ impl Mouse {
         held
     }
 
+    /// Lets go the buttons held, whose releases the window will hear no
+    /// more, as it loses the focus mid-press: the pane that held them, the
+    /// buttons, and where its program last learned the pointer was, if it
+    /// did; none while no button is held.
+    pub(crate) fn let_go(&mut self) -> Option<(PaneId, Vec<MouseButton>, Option<Pointer>)> {
+        let pane = self.holder.take()?;
+        let buttons = std::mem::take(&mut self.held);
+        Some((pane, buttons, self.last.get(&pane).copied()))
+    }
+
     /// The pane whose program learned of the buttons held, while one is.
     pub(crate) fn holder(&self) -> Option<PaneId> {
         self.holder
@@ -903,6 +913,21 @@ mod tests {
         mouse.press(second, MouseButton::Left);
         mouse.forget(second);
         assert_eq!((mouse.holder(), mouse.held()), (None, None));
+        // Let go of all of a sudden, as the window loses the focus: the
+        // holder, its buttons, and where its program last learned the
+        // pointer was; then nothing more to let go, nor to release.
+        assert_eq!(mouse.let_go(), None);
+        mouse.press(first, MouseButton::Right);
+        mouse.press(second, MouseButton::Left);
+        assert_eq!(
+            mouse.let_go(),
+            Some((first, vec![MouseButton::Right, MouseButton::Left], None))
+        );
+        assert_eq!(
+            (mouse.holder(), mouse.held(), mouse.let_go()),
+            (None, None, None)
+        );
+        assert!(!mouse.release(MouseButton::Left));
     }
 
     #[test]

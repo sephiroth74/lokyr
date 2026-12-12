@@ -1419,6 +1419,33 @@ pub enum UiEventKind {
     },
 }
 
+impl UiEventKind {
+    /// Whether it is the user's act, a click, a choice or a key that
+    /// submits, rather than a hover, a move or the typing of a field: what
+    /// the user asks of the plugin, as a command run by hand.
+    #[must_use]
+    pub fn is_act(&self) -> bool {
+        matches!(
+            self,
+            Self::Click
+                | Self::DoubleClick
+                | Self::MiddleClick
+                | Self::ContextMenu
+                | Self::Submit { .. }
+                | Self::Toggle { .. }
+                | Self::Step { .. }
+                | Self::Select { .. }
+                | Self::Activate { .. }
+                | Self::SetValue { .. }
+                | Self::Reorder { .. }
+                | Self::DragEnd { .. }
+                | Self::DropOnBar { .. }
+                | Self::DropOnPane { .. }
+                | Self::DropOutside { .. }
+        )
+    }
+}
+
 /// A node's border.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

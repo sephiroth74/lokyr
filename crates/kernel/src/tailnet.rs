@@ -420,8 +420,11 @@ pub fn peer_of<'a>(tailnet: &'a Tailnet, host: &str) -> Option<&'a TailnetHost> 
 /// The host of `tailnet` that a pane's `remote` host is, of
 /// [`peer_of`]: the one of the name that a shell there told, where it told
 /// one, and the same of ssh's destination where that finds one too; else
-/// the one of ssh's destination. None where they find two, or where the
-/// told name finds none: as of nested sessions, whose first host ssh's
+/// the one of ssh's destination. A told name that finds none is looked up
+/// again of its first label, as a shell tells its system's whole name,
+/// `name.local` or `web01.corp.example.com`, of which a device's name
+/// keeps the first label. None where they find two, or where the told
+/// name finds none: as of nested sessions, whose first host ssh's
 /// destination names and whose last the told name, or of a told name,
 /// which any output may print, of another device than ssh's.
 pub fn peer_of_remote<'a>(
@@ -435,7 +438,13 @@ pub fn peer_of_remote<'a>(
     let Some(name) = remote.told.as_deref() else {
         return ssh;
     };
-    let told = peer_of(tailnet, name)?;
+    let told = peer_of(tailnet, name).or_else(|| {
+        // Not of an address, whose first label names no device.
+        let (label, _) = name.split_once('.')?;
+        (name.parse::<std::net::IpAddr>().is_err() && !label.is_empty())
+            .then(|| peer_of(tailnet, label))
+            .flatten()
+    })?;
     ssh.is_none_or(|ssh| std::ptr::eq(ssh, told))
         .then_some(told)
 }

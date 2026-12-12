@@ -1,0 +1,20 @@
+# The output's step of the cards, across their commits: the triggers, the
+# cards and their rims, the title of its parts, the icons, the whole merge;
+# 1 GiB of plain and of colored text.
+terminals = ["b-c2", "b-e1", "b-e2", "b-e3", "b-c3"]
+terminals-file = "terminals.toml"
+ab = { a = "b-c2", b = "b-c3" }
+pause = 2
+cycles = 8
+season = 2
+folder = "/tmp/lokyr/pf09/runs/bisect-2-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "1024"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "colors", "--mib", "1024"]
+rounds = 1

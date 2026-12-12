@@ -24,6 +24,7 @@ impl Rgb {
 /// A color as programs choose it: the terminal's default, an entry of the
 /// palette, or RGB.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Color {
     /// The default for where the color is used: the default foreground,
     /// background or underline color.
@@ -37,6 +38,7 @@ pub enum Color {
 
 /// The kinds of underline, as SGR 4 and its sub-parameters choose them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Underline {
     /// No underline (SGR 24, or 4:0).
     #[default]
@@ -55,6 +57,7 @@ pub enum Underline {
 
 /// How text looks: what SGR sets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Style {
     /// The text color.
     pub fg: Color,

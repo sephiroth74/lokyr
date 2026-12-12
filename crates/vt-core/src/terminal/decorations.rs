@@ -88,6 +88,7 @@ pub(super) struct Decoration {
 }
 
 impl Terminal {
+    unstable! {
     /// Decorates the cells from `from` to `to`, in reading order, each by
     /// its column and its row's number, the first not after the last, with
     /// `look`, as the decoration `id`, which the caller numbers, in place of
@@ -114,7 +115,9 @@ impl Terminal {
         });
         true
     }
+    }
 
+    unstable! {
     /// Decorates the cells from `from` to `to` as [`Terminal::decorate`]
     /// does, while they read `text`, as a match of a pattern found them:
     /// none where they read otherwise now, as the program wrote over them
@@ -140,6 +143,7 @@ impl Terminal {
         }
         true
     }
+    }
 
     /// Lets the decorations of the alternate screen go, as it is erased or
     /// left: they draw over cells, not over text, and its next text is
@@ -156,6 +160,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Takes the decoration `id` away, if the terminal keeps it.
     pub fn undecorate(&mut self, id: u64) {
         if let Some(at) = self
@@ -168,7 +173,9 @@ impl Terminal {
             self.unpin_cell(&decoration.end);
         }
     }
+    }
 
+    unstable! {
     /// The ids of the decorations that the terminal keeps, of both
     /// screens, but those whose text left.
     pub fn decorations(&self) -> Vec<u64> {
@@ -177,6 +184,7 @@ impl Terminal {
             .filter(|decoration| !self.is_lost(&decoration.start) && !self.is_lost(&decoration.end))
             .map(|decoration| decoration.id)
             .collect()
+    }
     }
 
     /// The spans that the view `map` shows of the active screen's

@@ -4308,3 +4308,159 @@ fn a_floating_pane_draws_over_the_splits_as_its_golden_images() {
         }
     }
 }
+
+/// A pane of a few lines, and two floating panes over it, side by side, of
+/// their scroll bars within their boxes, at their grids' right, in the dark
+/// theme or the light one: the left one's bar shown always, wide over its
+/// track in the room that its cells leave it; the right one's thin, over
+/// its cells, as the view scrolls.
+fn check_floating_bars(dark: bool, scale: u32) {
+    use lokyr_ui_core::floating::{self, Shares};
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let scene = |name, columns, rows, text: String| Scene {
+        name,
+        columns,
+        rows,
+        text,
+        cursor: None,
+        selection: None,
+        shapes: false,
+        fade: None,
+        highlights: Some(Highlights {
+            matches: Vec::new(),
+            current: None,
+            light: !dark,
+        }),
+        blocks: None,
+    };
+    let lines = |prefix: &str, first: u32| -> String {
+        (first..first + 12)
+            .map(|n| format!("{prefix} line {n}"))
+            .collect::<Vec<_>>()
+            .join("\r\n")
+    };
+    let tokens = Theme::builtin().variant(dark).tokens.clone();
+    let under = scene("under", 64, 12, lines("under", 1));
+    let (under_batch, background) = drawing.batch(&under, (MARGIN as i32, MARGIN as i32));
+    let (cell_width, cell_height) = (under_batch.cell_width, under_batch.cell_height);
+    let content = Rect {
+        x: MARGIN as i32,
+        y: MARGIN as i32,
+        width: 64 * cell_width,
+        height: 12 * cell_height,
+    };
+    let mut items = vec![Item::Cells(under_batch)];
+    let cell = *drawing.font.cell();
+    let bar_room = scrollbar::width(scale as f32);
+    let boxes = [
+        (
+            0.02,
+            bar_room,
+            210,
+            Look {
+                opacity: 1.0,
+                wide: true,
+                pressed: false,
+            },
+        ),
+        (
+            0.52,
+            0,
+            60,
+            Look {
+                opacity: 1.0,
+                wide: false,
+                pressed: false,
+            },
+        ),
+    ];
+    for (x, bar, top, look) in boxes {
+        let room = floating::room(
+            Shares {
+                x,
+                y: 0.12,
+                width: 0.46,
+                height: 0.8,
+            },
+            content,
+            (cell_width, cell_height),
+            f64::from(scale),
+            false,
+        );
+        let cells = room.cells(bar);
+        let shown = cells.height / cell_height;
+        let inner = scene(
+            "floating",
+            u16::try_from(cells.width / cell_width).unwrap(),
+            u16::try_from(shown).unwrap(),
+            lines("floating", top),
+        );
+        let rows = Rows {
+            total: 300,
+            top: u64::from(top),
+            share: 0.0,
+            shown: u64::from(shown),
+        };
+        let (inner_batch, fill) = drawing.batch(&inner, (cells.x, cells.y));
+        let look_of_box = floating::Look {
+            fill,
+            border: tokens.get("panel.border").unwrap(),
+            separator: tokens.get("separator").unwrap(),
+            shadow: tokens.get("shadow"),
+            title: tokens.get("text").unwrap(),
+            close: tokens.get("text.secondary").unwrap(),
+            close_lit: tokens.get("text").unwrap(),
+            close_hover: tokens.get("button.hover.bg").unwrap(),
+            close_pressed: tokens.get("button.pressed.bg").unwrap(),
+        };
+        let font = &mut drawing.font;
+        items.extend(floating::frame(
+            &room,
+            "~/src — zsh",
+            look_of_box,
+            &cell,
+            f64::from(scale),
+            floating::Close::Rest,
+            |shown| font.glyph(shown),
+        ));
+        items.push(Item::Cells(inner_batch));
+        items.push(Item::Shapes(scrollbar::shapes(
+            room.bar(scale as f32),
+            rows,
+            look,
+            &[],
+            &tokens,
+            scale as f32,
+        )));
+    }
+    let (width, height) = (content.width + 2 * MARGIN, content.height + 2 * MARGIN);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("floating-bars-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
+#[test]
+fn floating_panes_bars_draw_within_their_boxes_as_their_golden_images() {
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_floating_bars(dark, scale);
+        }
+    }
+}

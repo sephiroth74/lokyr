@@ -11,7 +11,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
-lokyr-vt-core = { path = "../crates/vt-core" }
+lokyr-vt-core = { path = "../crates/vt-core", features = ["unstable"] }
 lokyr-differential = { path = "../tools/differential" }
 
 [[bin]]

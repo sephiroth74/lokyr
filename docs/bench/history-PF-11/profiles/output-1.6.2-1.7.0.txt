@@ -1,0 +1,130 @@
+threads (ms):
+  pty-read                       A   5251.0  B   5248.0      -3.0
+  session-io                     A    961.0  B    961.0      +0.0
+  Main Thread                    A    104.0  B    135.0     +31.0
+  lokyr                          A     45.0  B     46.0      +1.0
+  all                            A   6361.0  B   6390.0
+
+inclusive, by the change (ms, B − A):
+    +961.0  A      0.0  B    961.0  lokyr_session::read_output
+     +50.0  A    656.0  B    706.0  <lokyr_vt_core::parser::Parser>::advance::<lokyr_vt_core::terminal::Terminal>
+     -47.0  A    248.0  B    201.0  __psynch_cvwait
+     -46.0  A    252.0  B    206.0  _pthread_cond_wait
+     +43.0  A     69.0  B    112.0  <lokyr_platform_macos::shared::Shared>::post
+     +41.0  A    149.0  B    190.0  <lokyr_vt_core::page::list::PageList>::push_row
+     +35.0  A     58.0  B     93.0  __CFRunLoopDoSource0
+     +35.0  A     58.0  B     93.0  __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__
+     +34.0  A     59.0  B     93.0  __CFRunLoopDoSources0
+     +34.0  A    284.0  B    318.0  <lokyr_vt_core::terminal::Terminal as lokyr_vt_core::parser::handler::Handler>::execute
+     +32.0  A    103.0  B    135.0  __CFRunLoopRun
+     +32.0  A    103.0  B    135.0  _CFRunLoopRunSpecificWithOptions
+     +31.0  A    104.0  B    135.0  std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> std::process::ExitCode, std::process::ExitCode>
+     +31.0  A    104.0  B    135.0  start
+     +31.0  A    104.0  B    135.0  lokyr::main
+     +31.0  A     52.0  B     83.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame
+     +31.0  A    104.0  B    135.0  _DPSBlockUntilNextEventMatchingListInMode
+     +31.0  A    186.0  B    217.0  <lokyr_vt_core::terminal::Terminal>::scroll_region_up
+     +31.0  A    104.0  B    135.0  -[NSApplication run]
+     +31.0  A    104.0  B    135.0  ReceiveNextEventCommon
+     +31.0  A     53.0  B     84.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::take_window_event
+     +31.0  A    104.0  B    135.0  lokyr::run
+     +31.0  A    104.0  B    135.0  _BlockUntilNextEventMatchingListInMode
+     +31.0  A    104.0  B    135.0  -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:]
+     +31.0  A    104.0  B    135.0  RunCurrentEventLoopInMode
+     +31.0  A     53.0  B     84.0  <lokyr_app_core::app::App<lokyr::mac::Mac> as lokyr_platform_core::Handler>::window_event
+     +31.0  A    104.0  B    135.0  main
+     +31.0  A    104.0  B    135.0  -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:]
+     +31.0  A    104.0  B    135.0  _DPSNextEvent
+     +30.0  A     53.0  B     83.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw
+     +28.0  A     56.0  B     84.0  <lokyr_platform_macos::frame::FrameTarget>::frame
+     +28.0  A     57.0  B     85.0  CA::Display::DisplayLink::dispatch_items(unsigned long long, unsigned long long, unsigned long long)
+     +28.0  A     56.0  B     84.0  -[_NSDisplayLinkForwarder displayLinkDidFire:]
+     +28.0  A    274.0  B    302.0  <lokyr_vt_core::terminal::Terminal>::print_ascii_run
+     +28.0  A     56.0  B     84.0  CA::Display::DisplayLinkItem::dispatch_(CA::SignPost::Interval<(CA::SignPost::CAEventCode)835322056>&)
+     +28.0  A     57.0  B     85.0  CA::Display::DisplayLink::dispatch_deferred_display_links(unsigned int)
+     +20.0  A     76.0  B     96.0  UC::DriverCore::continueProcessing()
+     +18.0  A     74.0  B     92.0  stepTransactionFlush
+     +17.0  A      0.0  B     17.0  <lokyr_pty::unix::Pty>::foreground_process
+     -16.0  A    154.0  B    138.0  pthread_cond_signal
+     +15.0  A     13.0  B     28.0  <lokyr_app_core::app::App<lokyr::mac::Mac> as lokyr_platform_core::Handler>::app_event
+     -14.0  A    151.0  B    137.0  __psynch_cvsignal
+     +14.0  A    109.0  B    123.0  <lokyr_vt_core::page::Page>::empty_block
+     +13.0  A      9.0  B     22.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::collect
+     +12.0  A     10.0  B     22.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::take_app_event
+     +12.0  A     10.0  B     22.0  lokyr_platform_macos::wake::perform
+     +11.0  A      8.0  B     19.0  mach_absolute_time
+     +11.0  A     20.0  B     31.0  <lokyr_vt_core::page::list::PageList>::screen_row_mut
+     +10.0  A     11.0  B     21.0  ioctl
+     +10.0  A     11.0  B     21.0  tcgetpgrp
+     +10.0  A     10.0  B     20.0  clock_gettime_nsec_np
+      -9.0  A     16.0  B      7.0  CA::Transaction::flush()
+      -9.0  A     16.0  B      7.0  CA::Transaction::commit()
+      -9.0  A     16.0  B      7.0  CA::Transaction::flush_as_runloop_observer(bool)
+      +9.0  A     11.0  B     20.0  __ioctl
+      -8.0  A     15.0  B      7.0  IOGPUCommandQueueSubmitCommandBuffers
+      -8.0  A     15.0  B      7.0  -[IOGPUMetalCommandQueue submitCommandBuffers:count:]
+      +8.0  A     20.0  B     28.0  lokyr_ui_core::pane::cells_of
+      -8.0  A     15.0  B      7.0  -[IOGPUMetalCommandQueue _submitCommandBuffers:count:]
+      +8.0  A     14.0  B     22.0  clock_gettime
+
+self, by the change (ms, B − A):
+     -47.0  A    248.0  B    201.0  __psynch_cvwait
+     +24.0  A     37.0  B     61.0  <lokyr_vt_core::page::list::PageList>::push_row
+     +17.0  A    254.0  B    271.0  <lokyr_vt_core::terminal::Terminal>::print_ascii_run
+     -15.0  A    101.0  B     86.0  <lokyr_vt_core::parser::Parser>::advance::<lokyr_vt_core::terminal::Terminal>
+     -14.0  A    151.0  B    137.0  __psynch_cvsignal
+     +11.0  A      8.0  B     19.0  mach_absolute_time
+     +11.0  A     20.0  B     31.0  <lokyr_vt_core::page::list::PageList>::screen_row_mut
+      +9.0  A      0.0  B      9.0  lokyr_session::read_output
+      -9.0  A      9.0  B      0.0  std::sys::backtrace::__rust_begin_short_backtrace::<<lokyr_session::Session>::spawn<<lokyr_app_core::app::spawn::Start>::pane::{closure#0}>::{closure#
+      +9.0  A     11.0  B     20.0  __ioctl
+      +7.0  A     72.0  B     79.0  _platform_memset
+      -7.0  A     90.0  B     83.0  <lokyr_vt_core::terminal::Terminal as lokyr_vt_core::parser::handler::Handler>::execute
+      -7.0  A     15.0  B      8.0  iokit_user_client_trap
+      +6.0  A     15.0  B     21.0  start_wqthread
+      +6.0  A      2.0  B      8.0  _platform_memmove
+      +6.0  A      1.0  B      7.0  __proc_info
+      +4.0  A     50.0  B     54.0  <lokyr_vt_core::terminal::Terminal>::scroll_region_up
+      +3.0  A      2.0  B      5.0  DYLD-STUB$$__error
+      +3.0  A   4819.0  B   4822.0  read
+      +3.0  A    240.0  B    243.0  poll
+      +3.0  A      1.0  B      4.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame
+      +3.0  A      1.0  B      4.0  _pthread_cond_wait
+      +3.0  A      0.0  B      3.0  _kernelrpc_mach_port_extract_member_trap
+      +3.0  A      3.0  B      6.0  __bzero
+      +3.0  A      2.0  B      5.0  <lokyr_ui_core::font::Font<lokyr_font_coretext::CoreText>>::draw_at_phase
+      -2.0  A      2.0  B      0.0  objc_msgSend
+      -2.0  A      5.0  B      3.0  DYLD-STUB$$read
+      -2.0  A      2.0  B      0.0  _dispatch_kevent_drain
+      +2.0  A      0.0  B      2.0  AGX::RenderCounterSamplingContextGen1::RenderCounterSamplingContextGen1(MTLRenderPassDescriptorPrivate const*)
+      +2.0  A      0.0  B      2.0  <lokyr_render_core::Color as core::slice::cmp::SlicePartialEq<lokyr_render_core::Color>>::equal_same_length
+      +2.0  A      1.0  B      3.0  _xzm_free_main
+      +2.0  A      0.0  B      2.0  AGX::ESLInstructionEncoderGen3<AGX::HAL300::Encoders>::AGX3EncodedInstr<AGXIotoInstruction_SPECLM_0>::AGX3EncodedInstr(AGX::ESLInstructionEncoderGen3<
+      -2.0  A      2.0  B      0.0  mach_timebase_info
+      +2.0  A      0.0  B      2.0  generationCountFromListOfSources
+      +2.0  A      0.0  B      2.0  DYLD-STUB$$memcpy
+      +2.0  A      0.0  B      2.0  _platform_memcmp
+      -2.0  A     43.0  B     41.0  <lokyr_vt_core::page::Page>::empty_block
+      +2.0  A     11.0  B     13.0  lokyr_ui_core::pane::cells_of
+      -2.0  A      5.0  B      3.0  pthread_mutex_lock
+      -2.0  A      8.0  B      6.0  cerror
+      -2.0  A      2.0  B      0.0  DYLD-STUB$$clock_gettime
+      -2.0  A      2.0  B      0.0  __CFStringCreateImmutableFunnel3
+      -2.0  A      4.0  B      2.0  <lokyr_render_metal::renderer::MetalRenderer>::encode
+      +2.0  A      0.0  B      2.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::lay_out_panes
+      +2.0  A      0.0  B      2.0  <lokyr_kernel::plugins::Plugins>::post
+      -2.0  A      2.0  B      0.0  <lokyr_pty::unix::ahead::Batch as core::ops::drop::Drop>::drop
+      -1.0  A      2.0  B      1.0  pthread_cond_signal
+      -1.0  A      1.0  B      0.0  +[_NSScrollerStyleRecommender sharedScrollerStyleRecommender]
+      +1.0  A      0.0  B      1.0  0x199b0e531
+      +1.0  A      0.0  B      1.0  lokyr_kernel::workspace::pane::is_shell
+      -1.0  A      1.0  B      0.0  CA::Render::Encoder::send_message(unsigned int, unsigned int, unsigned int*, unsigned long)
+      -1.0  A      1.0  B      0.0  <lokyr_kernel::workspace::pane::Pane>::pace
+      +1.0  A      0.0  B      1.0  _NSAddKeyValueDependency
+      -1.0  A      1.0  B      0.0  stepTransactionFlush
+      -1.0  A      1.0  B      0.0  core::slice::sort::shared::pivot::median3_rec::<(alloc::string::String, alloc::string::String), <[(alloc::string::String, alloc::string::String)]>::so
+      -1.0  A      1.0  B      0.0  <lokyr_render_core::CellGlyph as core::slice::cmp::SlicePartialEq<lokyr_render_core::CellGlyph>>::equal_same_length
+      -1.0  A      1.0  B      0.0  __39+[_NSCGSTransaction currentTransaction]_block_invoke_2
+      -1.0  A      1.0  B      0.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::give_accessibility
+      +1.0  A      0.0  B      1.0  0x1a1bd47d1
+      +1.0  A      0.0  B      1.0  -[FPCAMetalLayerState finishDrawableLifetimeWithImageQueueID:drawableID:drawableFinishedTime:wasPresented:targetCPUDeadline:targetPresentationTime:]

@@ -39,6 +39,7 @@ Press ⌃⌘O: `fzf` opens in the middle of the tab. Press Escape: the popup clo
 - **What it shows**: a card of rounded corners, as the splits' panes are, with its program's icon, its title in bold and its folder at the top, such as `~/…/lokyr`, and the × at the right. A popup shows its command's program, such as `lazygit`. `[plugins.splits] look = "plain"` gives floating panes the box of before, with a plain title. · Since 1.7
 - **Move it**: drag its title bar. It stays within the tab.
 - **Resize it**: drag its edges or its corners. The pointer shows the way it resizes.
+- **Scroll it**: its scroll bar is inside its box, at the right of its text, and shows as a split pane's does: as its text scrolls, when the pointer is over it, or always, as [`scrollbar`](CONFIGURATION.md#scrollbar) under `[window]` says. Drag its knob, or click its track, to scroll the floating pane alone. Where the bars show always, the floating pane's text leaves the bar its own room · Since 1.8.1.
 - **Close it**: click the × at the right of its title, press ⌘W, choose Shell › Pane › Close Pane, or exit its shell. Lokyr asks first while a program other than a shell runs there. The × lights up under the pointer, and closes the pane when you release the click over it: move the pointer off it before you release, and the pane stays · Since 1.8.
 - **⌘W closes a pane, not the tab**, while the tab has floating panes, hidden ones too. When the pane you close is the tab's last split pane, the floating pane in front takes its place.
 
@@ -58,7 +59,7 @@ Bind `pane.popup` to a key in the config's `[keys]`, with the command to run:
 "ctrl+cmd+n" = { command = "pane.popup", args = { command = "vim notes.md", folder = "~/notes" } }
 ```
 
-- **Where it runs**: your login shell runs the command, so it finds the programs of your `PATH`, in the folder of the pane you were in, as [`new-directory`](CONFIGURATION.md#new-directory) says by default. `folder` names another, such as `"~/notes"`: a folder that isn't there opens no popup, rather than running the command somewhere else.
+- **Where it runs**: your login shell runs the command, after the files that it reads at a login, such as `~/.zprofile` or `~/.bash_profile`, so it finds the programs of your `PATH`, in the folder of the pane you were in, as [`new-directory`](CONFIGURATION.md#new-directory) says by default. `folder` names another, such as `"~/notes"`: a folder that isn't there opens no popup, rather than running the command somewhere else.
 - **Its size**: `width` and `height` are shares of the tab, from `0.05` to `1`: `0.8` and `0.7` when you leave them out.
 - **When it closes**: when the command exits with the status 0, or when you interrupt it, such as with Control-C, or Escape in `fzf`. When the command fails, the popup stays open with a line that tells how it ended, so that you can read its error, until you press a key. This holds whatever [`close-on-exit`](CONFIGURATION.md#close-on-exit) says.
 - **Your keys**: Escape and every key that no shortcut of Lokyr's takes go to the command. Lokyr's shortcuts, such as ⌘W or ⌥⌘F, still work.

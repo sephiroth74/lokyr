@@ -128,6 +128,9 @@ pub struct FakeWindow {
     pub origin: ScreenPoint,
     /// Whether it floats above the other applications' windows.
     pub floating: bool,
+    /// The least size of its content, in points below its titlebar, as the
+    /// app gave it.
+    pub min_size: Option<Size>,
     /// Whether the app hid it, as the windows of a session that is not
     /// active hide.
     pub hidden: bool,
@@ -188,6 +191,9 @@ pub struct FakeDefinition {
 #[derive(Debug)]
 pub struct Fake {
     scale: f64,
+    /// The room of the screen that a new window opens on, which
+    /// [`Platform::screen_room`] tells; none by default.
+    pub screen_room: Option<Size>,
     /// The system's appearance, and the app's own.
     appearance: Appearance,
     own_appearance: Option<Appearance>,
@@ -357,6 +363,7 @@ impl Fake {
     pub fn new(scale: f64) -> Self {
         Self {
             scale,
+            screen_room: None,
             appearance: Appearance::Light,
             own_appearance: None,
             keyboard_navigation: false,
@@ -1177,6 +1184,10 @@ impl Platform for Fake {
         self.scale
     }
 
+    fn screen_room(&self) -> Option<Size> {
+        self.screen_room
+    }
+
     fn process_started(&self) -> Option<SystemTime> {
         Some(self.started)
     }
@@ -1259,6 +1270,7 @@ impl Platform for Fake {
                 accessibility: Vec::new(),
                 origin,
                 floating: false,
+                min_size: None,
                 hidden: false,
             },
         );
@@ -1305,6 +1317,7 @@ impl Platform for Fake {
                 accessibility: Vec::new(),
                 origin: ScreenPoint::default(),
                 floating: false,
+                min_size: None,
                 hidden: false,
             },
         );
@@ -1531,6 +1544,12 @@ impl Platform for Fake {
     fn set_window_floating(&mut self, window: WindowId, floating: bool) {
         if let Some(state) = self.windows.get_mut(&window) {
             state.floating = floating;
+        }
+    }
+
+    fn set_window_min_size(&mut self, window: WindowId, size: Size) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.min_size = Some(size);
         }
     }
 

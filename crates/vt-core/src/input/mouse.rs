@@ -8,6 +8,7 @@ use crate::terminal::{InputModes, MouseEncoding, MouseTracking};
 
 /// Something the mouse did, over a cell of the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct MouseEvent {
     /// What it did.
     pub action: MouseAction,
@@ -25,8 +26,25 @@ pub struct MouseEvent {
     pub y: u32,
 }
 
+impl MouseEvent {
+    /// `action` over the cell at column `col` of row `row`, with no modifier
+    /// held, the pointer at the cells' top left in pixels: the event to
+    /// start from, its fields set to what the platform tells.
+    pub const fn new(action: MouseAction, col: u16, row: u16) -> Self {
+        Self {
+            action,
+            mods: Mods::NONE,
+            col,
+            row,
+            x: 0,
+            y: 0,
+        }
+    }
+}
+
 /// What the mouse did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum MouseAction {
     /// A button went down.
     Press(MouseButton),
@@ -42,6 +60,7 @@ pub enum MouseAction {
 
 /// A button of the mouse, numbered as X11 numbers them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum MouseButton {
     /// Button 1.
     Left,

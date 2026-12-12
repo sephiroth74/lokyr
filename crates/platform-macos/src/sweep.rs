@@ -18,8 +18,8 @@ use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGMutablePath};
 use objc2_foundation::{NSArray, NSNumber, NSObject, NSPoint, NSSize, NSString};
 use objc2_quartz_core::{
-    CABasicAnimation, CACurrentMediaTime, CAKeyframeAnimation, CALayer, CAMediaTiming,
-    CAShapeLayer, CATransaction, kCALineCapButt,
+    CABasicAnimation, CACurrentMediaTime, CAFrameRateRange, CAKeyframeAnimation, CALayer,
+    CAMediaTiming, CAShapeLayer, CATransaction, kCALineCapButt,
 };
 
 use crate::layer::{opacities, timing};
@@ -35,6 +35,17 @@ const PULSE: (f64, f64) = (1.0, 0.35);
 /// least, lit within a tenth of the round, faded by seven tenths, and held
 /// least to the round's end, as the next dots light.
 const DOT_LIGHT: ([f64; 4], [f64; 4]) = ([0.25, 1.0, 0.25, 0.25], [0.0, 0.1, 0.7, 1.0]);
+
+/// The frames a second that the dots' animations ask of the window server,
+/// the least, the most and the preferred: each of its frames composes the
+/// window anew, a tenth of a core at a display's 60 beside a program that
+/// prints, where the dots light and fade alike to the eye at 12.
+const DOTS_RATES: (f32, f32, f32) = (8.0, 15.0, 12.0);
+
+/// The frame rates of the dots' animations.
+fn dots_rates() -> CAFrameRateRange {
+    CAFrameRateRange::new(DOTS_RATES.0, DOTS_RATES.1, DOTS_RATES.2)
+}
 
 pub(crate) struct SweepsViewIvars {
     /// The sweeps that its layers show, of the view's height and of the
@@ -291,6 +302,9 @@ fn sweep_layer(sweep: &Sweep, height: f64, (reduced, now): (bool, f64)) -> Retai
     if reduced {
         pulse.setAutoreverses(true);
     }
+    if matches!(sweep.shape, SweepShape::Dots { .. }) {
+        pulse.setPreferredFrameRateRange(dots_rates());
+    }
     pulse.setTimingFunction(Some(&timing(match sweep.shape {
         SweepShape::Bar { .. } | SweepShape::Dots { .. } => lokyr_platform_core::Easing::EaseInOut,
         SweepShape::Ring { .. } | SweepShape::Outline { .. } => lokyr_platform_core::Easing::Linear,
@@ -325,6 +339,7 @@ fn light(dots: &[Retained<CALayer>; 3], sweep: &Sweep, now: f64) {
         animation.setRepeatCount(f32::INFINITY);
         animation.setRemovedOnCompletion(false);
         animation.setBeginTime(first + period * at as f64 / 3.0);
+        animation.setPreferredFrameRateRange(dots_rates());
         dot.addAnimation_forKey(&animation, Some(&NSString::from_str(SWEEP)));
     }
 }

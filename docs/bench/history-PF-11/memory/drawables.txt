@@ -1,0 +1,26 @@
+# Each footprint's CAMetalLayer drawables, of footprint -v -w, 15 s after the launch.
+# A window of 1936 x 1320 pixels; the 16 x 31 one is the cursor's layer.
+lokyr-161-1        16x31 1936x1320 
+lokyr-161-2        16x31 1936x1320 
+lokyr-170-1        16x31 1936x1320 1936x1320 
+lokyr-170-2        16x31 1936x1320 1936x1320 
+lokyr-171-1        16x31 1936x1320 1936x1320 
+lokyr-171-2        16x31 1936x1320 1936x1320 
+lokyr-180-1        16x31 1936x1320 1936x1320 
+lokyr-180-2        16x31 1936x1320 1936x1320 
+lokyr-161-scroll   16x31 1936x1320 1936x1320 
+lokyr-170-scroll   16x31 1936x1320 1936x1320 
+b-b162-rest        16x31 1936x1320 
+b-c1-rest          16x31 1936x1320 
+b-c2-rest          16x31 1936x1320 
+b-e1-rest          16x31 1936x1320 
+b-e2-rest          16x31 1936x1320 
+b-e3-rest          16x31 1936x1320 
+b-c3-rest          16x31 1936x1320 1936x1320 
+b-b170-rest        16x31 1936x1320 1936x1320 
+b-h0-rest          16x31 1936x1320 1936x1320 
+b-h1-rest          16x31 1936x1320 
+shell-161-1        16x31 1936x1320 1936x1320 
+shell-161-2        16x31 1936x1320 1936x1320 
+shell-180-1        16x31 1936x1320 1936x1320 
+shell-180-2        16x31 1936x1320 1936x1320 

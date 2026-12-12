@@ -3337,6 +3337,7 @@ fn core_actions(world: &World) -> Scenario {
                     Request::Paste {
                         pane,
                         text: "true".to_owned(),
+                        ask: false,
                     },
                     Response::Done,
                 ),

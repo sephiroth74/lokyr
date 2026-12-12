@@ -178,7 +178,7 @@ impl<B: Backend> App<B> {
                     input: None,
                 };
                 let window = self.acting.or_else(|| platform.focused_window());
-                platform.show_alert(window, &alert);
+                self.show_alert(platform, window, &alert);
             }
         }
     }
@@ -232,7 +232,7 @@ impl<B: Backend> App<B> {
                     input: None,
                 };
                 let window = self.acting.or_else(|| platform.focused_window());
-                platform.show_alert(window, &alert);
+                self.show_alert(platform, window, &alert);
             }
         }
     }

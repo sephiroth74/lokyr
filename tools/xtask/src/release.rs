@@ -3,11 +3,13 @@
 //! which GitHub has, in steps that the CI runs apart and `just release`
 //! runs in a row, `check`, `build` and `draft`, the maintainer publishing:
 //!
-//! - `check`, of no secret, as a release's pull request runs it: its notes
-//!   and their listing, `CHANGELOG.md`'s section of the format that
-//!   `check-changelog` checks, a release's pages of no mark of what no
-//!   release has yet, the checkout as committed and on GitHub, the version
-//!   not released, and the build's number, of the commit's moment, above
+//! - `check [--base <ref>]`, of no secret, as a release's pull request runs
+//!   it: its notes and their listing, `CHANGELOG.md`'s section of the
+//!   format that `check-changelog` checks, a release's pages of no mark of
+//!   what no release has yet, the checkout as committed and on GitHub, the
+//!   base's changes all in it, as the merge of `<base>`, `origin/main` by
+//!   default, changes none of its files, the version not released, and the
+//!   build's number, of the commit's moment, above
 //!   the feeds' latest, as Sparkle tells a newer version by it: the feed
 //!   of tests, if it is there, and the public one, the latest release's
 //!   asset, of which a feed's first release goes `--without-feed`; of no
@@ -51,7 +53,11 @@ const REPOSITORY: &str = "sephiroth74/lokyr";
 const APPCAST: &str = "private/feed/appcast.xml";
 
 /// What `release` takes.
-const USAGE: &str = "release takes a step, `check`, `build`, `draft` or `publish`, if one alone, the version, X.Y.Z-rc.N or X.Y.Z (the crate's of `check` and `build` without one), and `--without-feed`; `publish` takes `--target <commit>`, `--built <commit>` and `--rehearsal`";
+const USAGE: &str = "release takes a step, `check`, `build`, `draft` or `publish`, if one alone, the version, X.Y.Z-rc.N or X.Y.Z (the crate's of `check` and `build` without one), and `--without-feed`; `check` takes `--base <ref>`; `publish` takes `--target <commit>`, `--built <commit>` and `--rehearsal`";
+
+/// The branch whose changes a release's head must hold, of `check` without
+/// `--base`: the releases' own.
+const BASE: &str = "origin/main";
 
 pub fn run(args: impl Iterator<Item = String>) -> Result<ExitCode> {
     let args: Vec<String> = args.collect();
@@ -59,6 +65,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<ExitCode> {
         step,
         version,
         without_feed,
+        base,
         target,
         built,
         rehearsal,
@@ -74,6 +81,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<ExitCode> {
         root,
         version,
         without_feed,
+        base: base.unwrap_or_else(|| BASE.to_owned()),
         target,
         built,
         rehearsal,
@@ -110,6 +118,8 @@ struct Options {
     version: String,
     /// Whether it goes without the feed, as a feed's first release.
     without_feed: bool,
+    /// The branch whose changes `check` asks the head to hold, if given.
+    base: Option<String>,
     /// The commit that `publish` moves the draft to.
     target: Option<String>,
     /// The commit that the draft that `publish` publishes must be of.
@@ -119,8 +129,8 @@ struct Options {
 }
 
 /// What `args` ask: of `check` and `build` without a version, the crate's,
-/// `crate_version`; `--target`, `--built` and `--rehearsal` of `publish`
-/// alone.
+/// `crate_version`; `--base` of `check` alone, or of every step in a row;
+/// `--target`, `--built` and `--rehearsal` of `publish` alone.
 fn parse(args: &[String], crate_version: &str) -> Result<Options> {
     let (step, rest) = match args.first().map(String::as_str) {
         Some("check") => (Some(Step::Check), &args[1..]),
@@ -130,8 +140,10 @@ fn parse(args: &[String], crate_version: &str) -> Result<Options> {
         _ => (None, args),
     };
     let publishing = step == Some(Step::Publish);
+    let checking = matches!(step, None | Some(Step::Check));
     let mut version = None;
     let mut without_feed = false;
+    let mut base = None;
     let mut target = None;
     let mut built = None;
     let mut rehearsal = false;
@@ -154,6 +166,13 @@ fn parse(args: &[String], crate_version: &str) -> Result<Options> {
                 };
                 *place = Some(commit.to_owned());
             }
+            "--base" if checking => {
+                let branch = rest
+                    .next()
+                    .with_context(|| format!("{USAGE}: `--base` of no branch"))?;
+                ensure!(is_branch(branch), "{USAGE}: `{branch}` is no branch's name");
+                base = Some(branch.to_owned());
+            }
             "--rehearsal" if publishing => rehearsal = true,
             other if other.starts_with('-') || version.is_some() => bail!("{USAGE}, not `{other}`"),
             other => version = Some(other.to_owned()),
@@ -168,10 +187,21 @@ fn parse(args: &[String], crate_version: &str) -> Result<Options> {
         step,
         version,
         without_feed,
+        base,
         target,
         built,
         rehearsal,
     })
+}
+
+/// Whether `name` is a branch's name that git reads as one, never as an
+/// option: of letters, digits, `/`, `.`, `_` and `-`, not from `-`.
+fn is_branch(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"/._-".contains(&byte))
 }
 
 /// A release, or a candidate, of its version, from the workspace at
@@ -180,6 +210,8 @@ struct Release {
     root: PathBuf,
     version: String,
     without_feed: bool,
+    /// The branch whose changes the head must hold, as `check` asks.
+    base: String,
     /// The commit that `publish` moves the draft to.
     target: Option<String>,
     /// The commit that the draft that `publish` publishes must be of.
@@ -297,6 +329,7 @@ impl Release {
             changed.trim().is_empty(),
             "the checkout has changes: a release is of a commit, as it is"
         );
+        holds_base(&self.root, &self.base)?;
         let commit = self.commit()?;
         ensure!(
             Command::new("gh")
@@ -809,6 +842,61 @@ fn arm64_uuid(told: &str) -> Option<String> {
     })
 }
 
+/// Fails unless the head of the repository at `root` holds every change of
+/// `base`: unless the merge of `base` into it gives its own tree, so that
+/// the merge of the release's pull request publishes what the release
+/// built. A merge of no change to the files, as of a fix that the head
+/// holds of another merge, passes; one that conflicts fails.
+fn holds_base(root: &Path, base: &str) -> Result<()> {
+    let git = || {
+        let mut git = Command::new("git");
+        git.current_dir(root);
+        git
+    };
+    let merged = git()
+        .args(["merge-tree", "--write-tree", "--no-messages", base, "HEAD"])
+        .output()
+        .with_context(|| format!("merging {base} into the head"))?;
+    let tree = String::from_utf8_lossy(&merged.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    // A conflict, as a failure, ends of 1: its merge tells its tree first.
+    let written = !tree.is_empty() && tree.bytes().all(|byte| byte.is_ascii_hexdigit());
+    match (merged.status.code(), written) {
+        (Some(0), true) => {}
+        (Some(1), true) => bail!(
+            "{base} holds changes that the head lacks, which conflict with it: merge {base} into the release's branch first (`git merge {base}`), then push it"
+        ),
+        _ => bail!(
+            "merging {base} into the head failed: {}{}",
+            String::from_utf8_lossy(&merged.stderr).trim(),
+            if base == BASE {
+                "; fetch it first (`git fetch origin main`), or name another with `--base`"
+            } else {
+                ""
+            }
+        ),
+    }
+    let own = output(
+        git().args(["rev-parse", "HEAD^{tree}"]),
+        "reading the head's tree",
+    )?;
+    if tree == own.trim() {
+        return Ok(());
+    }
+    let changed = output(
+        git().args(["diff", "--name-only", "HEAD", &tree, "--"]),
+        "reading what the merge changes",
+    )?;
+    let changed: Vec<&str> = changed.lines().collect();
+    bail!(
+        "{base} holds changes that the head lacks, of {}: merge {base} into the release's branch first (`git merge {base}`), then push it",
+        changed.join(", ")
+    )
+}
+
 /// Runs `command`, which `what` describes, and fails if it fails.
 fn status(command: &mut Command, what: &str) -> Result<()> {
     let status = command.status().with_context(|| what.to_owned())?;
@@ -891,6 +979,7 @@ mod tests {
             step,
             version: version.to_owned(),
             without_feed,
+            base: None,
             target: None,
             built: None,
             rehearsal: false,
@@ -943,6 +1032,120 @@ mod tests {
         assert!(parse(&args(""), "1.6.0").is_err());
         assert!(parse(&args("1.6.0 1.6.1"), "1.6.0").is_err());
         assert!(parse(&args("check --fast"), "1.6.0").is_err());
+        // `check`'s base, of every step in a row too, a branch's name alone.
+        assert_eq!(
+            parse(&args("check --base origin/test/main"), "1.6.0")
+                .unwrap()
+                .base,
+            Some("origin/test/main".to_owned())
+        );
+        assert_eq!(
+            parse(&args("1.6.0 --base origin/main"), "1.6.0")
+                .unwrap()
+                .base,
+            Some("origin/main".to_owned())
+        );
+        assert!(parse(&args("build --base origin/main"), "1.6.0").is_err());
+        assert!(parse(&args("check --base"), "1.6.0").is_err());
+        assert!(parse(&args("check --base --upload-pack=x"), "1.6.0").is_err());
+        assert!(parse(&args("check --base main;rm"), "1.6.0").is_err());
+    }
+
+    /// A repository of the test's, of a branch `main`, which goes with it.
+    struct Repository(PathBuf);
+
+    impl Repository {
+        fn new(test: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("lokyr-xtask-{test}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            let repository = Self(path);
+            repository.git(&["init", "-q", "-b", "main"]);
+            repository
+        }
+
+        /// Runs git of `args`, of none of the machine's own settings.
+        fn git(&self, args: &[&str]) {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(&self.0)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_AUTHOR_NAME", "Test")
+                .env("GIT_AUTHOR_EMAIL", "test@example.com")
+                .env("GIT_COMMITTER_NAME", "Test")
+                .env("GIT_COMMITTER_EMAIL", "test@example.com")
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        }
+
+        /// Commits `text` as the file `name`.
+        fn commit(&self, name: &str, text: &str) {
+            fs::write(self.0.join(name), text).unwrap();
+            self.git(&["add", name]);
+            self.git(&["commit", "-q", "-m", name]);
+        }
+
+        /// Merges `branch` into the branch checked out, of a merge commit.
+        fn merge(&self, branch: &str) {
+            self.git(&["merge", "-q", "--no-ff", "--no-edit", branch]);
+        }
+    }
+
+    impl Drop for Repository {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_release_holds_every_change_of_its_base_but_its_merges() {
+        let repository = Repository::new("base");
+        repository.commit("README.md", "1.8.0\n");
+        repository.git(&["checkout", "-q", "-b", "release/1.8.1"]);
+        repository.commit("CHANGELOG.md", "1.8.1\n");
+        // A base that the head holds whole.
+        holds_base(&repository.0, "main").unwrap();
+        // A fix of the docs merged into both: the base's merge commit is not
+        // the head's, and its files are.
+        repository.git(&["checkout", "-q", "-b", "hotfix/docs", "main"]);
+        repository.commit("docs.md", "fixed\n");
+        repository.git(&["checkout", "-q", "main"]);
+        repository.merge("hotfix/docs");
+        repository.git(&["checkout", "-q", "release/1.8.1"]);
+        repository.merge("hotfix/docs");
+        holds_base(&repository.0, "main").unwrap();
+        // A fix merged into the base alone: told, of its file.
+        repository.git(&["checkout", "-q", "-b", "hotfix/post", "main"]);
+        repository.commit("post.md", "a post\n");
+        repository.git(&["checkout", "-q", "main"]);
+        repository.merge("hotfix/post");
+        repository.git(&["checkout", "-q", "release/1.8.1"]);
+        let told = holds_base(&repository.0, "main").unwrap_err().to_string();
+        assert!(
+            told.contains("main holds changes that the head lacks, of post.md")
+                && told.contains("git merge main"),
+            "{told}"
+        );
+        // Merged into the head, it passes.
+        repository.merge("main");
+        holds_base(&repository.0, "main").unwrap();
+        // A change of the base that conflicts with the head's: told.
+        repository.git(&["checkout", "-q", "main"]);
+        repository.commit("CHANGELOG.md", "1.8.0's fix\n");
+        repository.git(&["checkout", "-q", "release/1.8.1"]);
+        let told = holds_base(&repository.0, "main").unwrap_err().to_string();
+        assert!(told.contains("which conflict with it"), "{told}");
+        // A base that is not there: told, as git tells it.
+        let told = holds_base(&repository.0, "origin/none")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            told.starts_with("merging origin/none into the head failed"),
+            "{told}"
+        );
     }
 
     #[test]

@@ -9,7 +9,8 @@
 
 use lokyr_plugin_sdk::view::{
     Align, Border, Button, ButtonVariant, Direction, Edges, Kind, Layout, Length, Node,
-    ProgressShape, ProgressState, Role, Shadow, Style, Tab, TextSize, Toggle, Token, Tone,
+    PointerShape, ProgressShape, ProgressState, Role, Shadow, Style, Tab, TextSize, Toggle, Token,
+    Tone,
 };
 
 /// A part's key, of its id.
@@ -333,6 +334,9 @@ impl Built<'_> {
                     width: 2.0,
                 }),
                 radius: 8.0,
+                // A click marks the tokens that it takes, which the pointer
+                // and VoiceOver tell.
+                pointer: Some(PointerShape::PointingHand),
                 ..Style::default()
             })
     }

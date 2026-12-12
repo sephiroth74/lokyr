@@ -1,0 +1,127 @@
+threads (ms):
+  Main Thread                    A    358.0  B    385.0     +27.0
+  all                            A    358.0  B    385.0
+
+inclusive, by the change (ms, B − A):
+     +41.0  A      0.0  B     41.0  <lokyr_pty::unix::Pty>::foreground_process
+     +36.0  A     20.0  B     56.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::look_at_place
+     +27.0  A    358.0  B    385.0  start
+     +27.0  A    358.0  B    385.0  -[NSApplication run]
+     +27.0  A    358.0  B    385.0  lokyr::main
+     +27.0  A    358.0  B    385.0  std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> std::process::ExitCode, std::process::ExitCode>
+     +27.0  A    358.0  B    385.0  lokyr::run
+     +27.0  A    358.0  B    385.0  main
+     +25.0  A    228.0  B    253.0  <lokyr_platform_macos::shared::Shared>::post
+     +24.0  A     88.0  B    112.0  __CFRunLoopRun
+     +19.0  A    111.0  B    130.0  RunCurrentEventLoopInMode
+     +19.0  A    175.0  B    194.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw
+     +19.0  A    175.0  B    194.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame
+     +19.0  A    110.0  B    129.0  _CFRunLoopRunSpecificWithOptions
+     +17.0  A    202.0  B    219.0  <lokyr_platform_macos::window::ContentView>::scroll_wheel
+     +17.0  A    190.0  B    207.0  <lokyr_app_core::app::App<lokyr::mac::Mac> as lokyr_platform_core::Handler>::window_event
+     +17.0  A    190.0  B    207.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::take_window_event
+     +17.0  A    201.0  B    218.0  <lokyr_platform_macos::window::ContentView>::post
+     +16.0  A      4.0  B     20.0  __proc_info
+     +16.0  A    119.0  B    135.0  _DPSNextEvent
+     +16.0  A    130.0  B    146.0  -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:]
+     +14.0  A    220.0  B    234.0  -[NSApplication(NSEventRouting) sendEvent:]
+     +14.0  A     15.0  B     29.0  __ioctl
+     +14.0  A     15.0  B     29.0  tcgetpgrp
+     +14.0  A    119.0  B    133.0  _BlockUntilNextEventMatchingListInMode
+     +14.0  A    119.0  B    133.0  _DPSBlockUntilNextEventMatchingListInMode
+     +14.0  A    130.0  B    144.0  -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:]
+     +14.0  A     15.0  B     29.0  ioctl
+     +13.0  A    119.0  B    132.0  ReceiveNextEventCommon
+     +11.0  A    215.0  B    226.0  -[NSWindow(NSEventRouting) sendEvent:]
+     +11.0  A    227.0  B    238.0  -[NSApplication _handleEvent:]
+     +11.0  A    215.0  B    226.0  -[NSWindow(NSEventRouting) _reallySendEvent:isDelayedEvent:]
+     -11.0  A     40.0  B     29.0  <lokyr_render_metal::renderer::MetalRenderer>::present
+      -9.0  A     17.0  B      8.0  CA::Context::commit_transaction(CA::Transaction*, double, double*)
+      -9.0  A     18.0  B      9.0  CA::Transaction::flush_as_runloop_observer(bool)
+      -9.0  A     18.0  B      9.0  CA::Transaction::commit()
+      +9.0  A      3.0  B     12.0  lokyr_pty::unix::program_name
+      -9.0  A     18.0  B      9.0  CA::Transaction::flush()
+      +9.0  A      1.0  B     10.0  proc_pidinfo
+      +8.0  A     27.0  B     35.0  <_ as block2::traits::IntoBlock<(_,), _>>::__get_invoke_stack_block::invoke::<core::ptr::non_null::NonNull<objc2_foundation::generated::__NSTimer::NST
+      +8.0  A      5.0  B     13.0  <alloc::raw_vec::RawVecInner>::finish_grow
+      +8.0  A     28.0  B     36.0  __CFRunLoopDoTimers
+      +8.0  A      1.0  B      9.0  lokyr_pty::unix::working_directory
+      +8.0  A     27.0  B     35.0  __CFRUNLOOP_IS_CALLING_OUT_TO_A_TIMER_CALLBACK_FUNCTION__
+      -8.0  A     28.0  B     20.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::take_trees
+      +8.0  A     28.0  B     36.0  __CFRunLoopDoTimer
+      -8.0  A     10.0  B      2.0  <lokyr_platform_macos::backend::Backend as lokyr_platform_core::Platform>::update_accessibility
+      +8.0  A     27.0  B     35.0  __NSFireTimer
+      +8.0  A      3.0  B     11.0  proc_pidpath
+      +7.0  A     13.0  B     20.0  __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__
+      -7.0  A     35.0  B     28.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::lay_out_panes
+      +7.0  A     27.0  B     34.0  <lokyr_app_core::app::App<lokyr::mac::Mac> as lokyr_platform_core::Handler>::app_event
+      +7.0  A     46.0  B     53.0  lokyr_ui_core::pane::cells_of
+      +7.0  A     13.0  B     20.0  __CFRunLoopDoSource0
+      +7.0  A     36.0  B     43.0  UC::DriverCore::continueProcessing()
+      +6.0  A      2.0  B      8.0  modeEventProcessingWaitEnter
+      +6.0  A      2.0  B      8.0  +[NSDisplayTiming(NSDisplayTimingCreation) displayTimingsForActiveScreens]
+      -6.0  A     13.0  B      7.0  -[NSWindow(NSEventRouting) hitTestForContext:]
+      -6.0  A     13.0  B      7.0  _routeScrollWheelEvent
+      -6.0  A     10.0  B      4.0  CAMetalLayerPrivateNextDrawableLocked(CAMetalLayer*, CAMetalDrawable**, unsigned long*)
+
+self, by the change (ms, B − A):
+     +16.0  A      4.0  B     20.0  __proc_info
+     +14.0  A     15.0  B     29.0  __ioctl
+      +5.0  A     26.0  B     31.0  lokyr_ui_core::pane::cells_of
+      +4.0  A      6.0  B     10.0  _xzm_free_main
+      +4.0  A      2.0  B      6.0  <deduplicated_symbol>
+      -3.0  A      3.0  B      0.0  <accesskit_consumer::tree::TreeState>::update
+      -3.0  A      8.0  B      5.0  <lokyr_ui_core::font::Font<lokyr_font_coretext::CoreText> as lokyr_ui_core::pane::Glyphs>::run
+      -3.0  A     14.0  B     11.0  mach_msg2_trap
+      -3.0  A      6.0  B      3.0  kevent_id
+      +3.0  A      0.0  B      3.0  xzm_malloc_zone_size
+      -3.0  A      5.0  B      2.0  _platform_memcmp
+      +3.0  A      0.0  B      3.0  <alloc::raw_vec::RawVecInner>::finish_grow
+      +3.0  A      6.0  B      9.0  <lokyr_ui_core::font::Font<lokyr_font_coretext::CoreText>>::draw_at_phase
+      +3.0  A      0.0  B      3.0  <lokyr_ui_core::font::Font<lokyr_font_coretext::CoreText>>::find
+      +2.0  A      0.0  B      2.0  lokyr_plugin_sdk::message::within_depth
+      -2.0  A      2.0  B      0.0  NSMouseInRect
+      -2.0  A      2.0  B      0.0  core::slice::sort::stable::quicksort::quicksort::<(alloc::string::String, lokyr_plugin_sdk::theme::TokenValue), <[(alloc::string::String, lokyr_plugin
+      -2.0  A      2.0  B      0.0  AGX::ESLInstructionEncoderGen3<AGX::HAL300::Encoders>::AGX3EncodedInstr<AGXIotoInstruction_SPECLM_0>::AGX3EncodedInstr(AGX::ESLInstructionEncoderGen3<
+      -2.0  A      2.0  B      0.0  <lokyr_kernel::plugins::Plugins>::settings_sections
+      -2.0  A      2.0  B      0.0  SLDisplayIsActive
+      +2.0  A      1.0  B      3.0  AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::encodeAndEmitRenderState(AGX::
+      +2.0  A      0.0  B      2.0  -[__NSCFString isEqualToString:]
+      +2.0  A      0.0  B      2.0  <alloc::vec::Vec<lokyr_render_core::Item> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<lokyr_render_core::Item, core::option::IntoIter<lok
+      -2.0  A      2.0  B      0.0  <alloc::collections::btree::map::BTreeMap<lokyr_plugin_sdk::ui::ViewId, (u64, core::option::Option<lokyr_plugin_sdk::view::Node>)>>::get::<lokyr_plugi
+      +2.0  A      0.0  B      2.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::settle_menu
+      -2.0  A      4.0  B      2.0  _free
+      -2.0  A      2.0  B      0.0  objc_autorelease
+      -2.0  A      2.0  B      0.0  -[NSRemoteView bridgePhase]
+      -2.0  A      5.0  B      3.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame
+      +2.0  A      2.0  B      4.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::give_accessibility
+      -2.0  A      2.0  B      0.0  <lokyr_render_metal::renderer::Arena>::take
+      -2.0  A      2.0  B      0.0  -[__NSArrayM count]
+      -2.0  A      3.0  B      1.0  <lokyr_render_core::Color as core::slice::cmp::SlicePartialEq<lokyr_render_core::Color>>::equal_same_length
+      +2.0  A      0.0  B      2.0  -[NSObject init]
+      +2.0  A      0.0  B      2.0  _xzm_free_outlined
+      +2.0  A      0.0  B      2.0  customRR_retain
+      +2.0  A      0.0  B      2.0  lokyr_ui_core::progress::walk
+      +2.0  A      0.0  B      2.0  _xzm_segment_group_span_mark_smaller
+      -2.0  A      3.0  B      1.0  <lokyr_render_metal::renderer::MetalRenderer>::encode
+      -2.0  A      2.0  B      0.0  _realloc
+      +2.0  A      8.0  B     10.0  objc_msgSend
+      -1.0  A      1.0  B      0.0  DYLD-STUB$$malloc
+      +1.0  A      0.0  B      1.0  whileHoldingLockPerform(os_unfair_lock_s*, void () block_pointer)
+      +1.0  A      0.0  B      1.0  <lokyr_app_core::app::App<lokyr::mac::Mac>>::draw_frame::{closure#38}
+      +1.0  A      0.0  B      1.0  CA::Transaction::unlock()
+      -1.0  A      2.0  B      1.0  0x194e77a40
+      -1.0  A      1.0  B      0.0  CA::Trace::tracing_active()
+      +1.0  A      0.0  B      1.0  <std::path::Components as core::cmp::PartialEq>::eq
+      +1.0  A      0.0  B      1.0  0x199b5c271
+      +1.0  A      0.0  B      1.0  lokyr_ui_core::layout::style
+      +1.0  A      0.0  B      1.0  __copy_helper_block_e8_32b
+      +1.0  A      0.0  B      1.0  -[__NSPlaceholderDate initWithTimeIntervalSinceReferenceDate:]
+      +1.0  A      0.0  B      1.0  lokyr_ui_core::pane::cursor_cells
+      +1.0  A      0.0  B      1.0  -[NSTitlebarContainerView trailingSidebarDividerPosition]
+      +1.0  A      0.0  B      1.0  0x199b19f51
+      -1.0  A      1.0  B      0.0  -[_CFXPreferencesHandle copyPrefs]
+      +1.0  A      0.0  B      1.0  -[NSWindow isKeyWindow]
+      +1.0  A      0.0  B      1.0  modeEventProcessingWaitEnter
+      -1.0  A      1.0  B      0.0  <core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Window
+      -1.0  A      1.0  B      0.0  DYLD-STUB$$objc_autoreleaseReturnValue

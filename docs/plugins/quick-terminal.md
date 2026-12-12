@@ -10,7 +10,7 @@ A window that a global key slides in from an edge of the screen, over every app,
 - **Or a double tap of a modifier**, as `double-tap` sets it: press Control, say, alone and let go of it, twice, from any app, both taps within the system's double-click interval. A key, a click, a scroll or a media key while the modifier is held, or between the taps, makes none, so that Control-C twice, or Control and the wheel to zoom the screen, is no double tap. To see the modifiers while another app is in front, macOS asks you to allow Lokyr in System Settings › Privacy & Security › Input Monitoring; Lokyr reads the modifiers alone, never what you type. · Since 1.3
 - **The key shows it** and gives it the keys; again, it hides it, and the app that had the focus takes it back; shown without the focus, it takes the focus.
 - **Its shell runs while it is hidden**, so that it shows at once, where [`new-directory`](../CONFIGURATION.md#new-directory) says; closed, as its shell exits, the next key opens a new one.
-- **It hides as it loses the focus**, as `autohide` says, but to a question of Lokyr's on it.
+- **It hides as it loses the focus**, as `autohide` says, but to a question of Lokyr's, on it or on its own, such as the one before quitting.
 - **A notification of its shell**, clicked, shows it where it showed last.
 
 ```toml

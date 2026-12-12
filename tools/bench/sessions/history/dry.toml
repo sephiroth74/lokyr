@@ -1,0 +1,55 @@
+# A dry run of the history, about 10 minutes: every step's tools of the
+# least rounds, a cycle, to check the copies, the config, each copy's state
+# kept apart and ttybench end to end before the steps; its figures measure
+# nothing worth telling.
+terminals = ["lokyr-100", "lokyr-140", "lokyr-161", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-100", b = "lokyr-180" }
+pause = 2
+cycles = 1
+season = 2
+folder = "/tmp/lokyr/ttybench/sessions/history-dry-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 2
+args = ["--floor"]
+
+[[run]]
+tool = "memory"
+rounds = 1
+
+[[run]]
+tool = "idle"
+args = ["--duration", "4", "--interval", "1"]
+rounds = 1
+
+[[run]]
+tool = "latency"
+args = ["--keys", "20"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "64"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "numbers", "--count", "200000"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "wide", "--seconds", "4"]
+rounds = 1
+
+[[run]]
+tool = "motion"
+args = ["--kind", "drag", "--seconds", "4"]
+rounds = 1
+
+[[run]]
+tool = "motion"
+args = ["--kind", "resize", "--seconds", "4"]
+rounds = 1

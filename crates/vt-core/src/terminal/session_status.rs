@@ -33,15 +33,19 @@ impl SessionStatus {
 }
 
 impl Terminal {
+    unstable! {
     /// The session's status that OSC 21337 told, empty of none.
     pub fn session_status(&self) -> &SessionStatus {
         &self.session_status
     }
+    }
 
+    unstable! {
     /// Clears the session's status, as its program left: whether it told
     /// something, of no event, as the embedder knows what it cleared.
     pub fn clear_session_status(&mut self) -> bool {
         !std::mem::take(&mut self.session_status).is_empty()
+    }
     }
 
     /// OSC 21337 of `fields`, the string after `21337;`: its `key=value`

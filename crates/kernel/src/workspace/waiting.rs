@@ -49,7 +49,7 @@ impl Workspace {
             .get(&tab)
             .and_then(|tab| self.panes.get(&tab.active))
             .is_some_and(Pane::hides_input);
-        let away = self.away() && !self.asked;
+        let away = self.away() && self.asked.is_none();
         hides || away || self.typing(now).is_some()
     }
 

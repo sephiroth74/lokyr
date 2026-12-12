@@ -530,6 +530,60 @@ fn a_program_s_drag_stays_in_its_pane_across_the_divider() {
     assert_eq!(app.focused(window), Some(b));
 }
 
+#[test]
+fn a_focus_lost_mid_press_ends_the_program_s_drag_and_a_divider_s_as_a_release_would() {
+    let (mut fake, mut app, window, a, b) = two_panes(tracking("a"), &tracking("b"));
+    let (from, to) = (
+        middle_of(&fake, &app, window, a),
+        middle_of(&fake, &app, window, b),
+    );
+    let none = Modifiers::NONE;
+    // A press over the first pane, whose release goes to another app as
+    // the window loses the focus: its program learns of the release where
+    // it learned of the press.
+    fake.send(&mut app, window, click(true, from, none, 1));
+    run_until(&mut fake, &mut app, |_, app| {
+        screen_of(app, a).contains("^[[<0;")
+    });
+    let screen = screen_of(&app, a);
+    let cell = screen
+        .split("^[[<0;")
+        .nth(1)
+        .and_then(|rest| rest.split('M').next())
+        .unwrap()
+        .to_owned();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    let released = format!("^[[<0;{cell}m");
+    run_until(&mut fake, &mut app, |_, app| {
+        screen_of(app, a).contains(&released)
+    });
+    // Back, a press over the second pane goes to it, not to the first.
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, click(true, to, none, 1));
+    fake.send(&mut app, window, click(false, to, none, 1));
+    run_until(&mut fake, &mut app, |_, app| {
+        screen_of(app, b).contains("^[[<0;")
+    });
+    assert_eq!(app.focused(window), Some(b));
+    // A divider's drag ends there too: the pointer let go, and a move after
+    // the focus comes back moves the split no more.
+    let held = |fake: &Fake| fake.window(window).unwrap().held_pointer;
+    let grabbed = Point {
+        x: divider_middle(&fake, &app, window).x + 2.0,
+        ..from
+    };
+    fake.send(&mut app, window, click(true, grabbed, none, 1));
+    assert!(held(&fake).is_some());
+    let moved_to = |x: f64| Point { x, ..grabbed };
+    fake.send(&mut app, window, moved(moved_to(grabbed.x + 60.0), none));
+    let share = top_share(&app, window);
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    assert_eq!(held(&fake), None);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, moved(moved_to(grabbed.x + 160.0), none));
+    assert!((top_share(&app, window) - share).abs() < 1e-9);
+}
+
 /// The middle of the first divider of `window`'s tab, in points, and the
 /// share of its split's first part.
 fn divider_middle(fake: &Fake, app: &App, window: WindowId) -> Point {

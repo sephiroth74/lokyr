@@ -63,14 +63,15 @@ mod probe {
         refilled: Option<(bool, f64, bool)>,
         replaced: usize,
         /// The dots of a sweep: their centers from its square's top left
-        /// corner, how many of them light of an animation of their own, and
-        /// whether their group pulses.
+        /// corner, how many of them light of an animation of their own,
+        /// whether their group pulses, and the frames a second that each
+        /// of their animations prefers.
         dots: Option<Dots>,
     }
 
-    /// The dots' centers, how many light of their own, and whether their
-    /// group pulses.
-    type Dots = (Vec<(f64, f64)>, usize, bool);
+    /// The dots' centers, how many light of their own, whether their
+    /// group pulses, and their animations' preferred frames a second.
+    type Dots = (Vec<(f64, f64)>, usize, bool, Vec<f32>);
 
     struct Probe(Rc<RefCell<Seen>>);
 
@@ -318,16 +319,23 @@ mod probe {
                 let key = NSString::from_str("sweep");
                 let mut centers = Vec::new();
                 let mut lit = 0;
+                let mut rates = Vec::new();
                 for at in 0..dots.count() {
                     let dot = dots.objectAtIndex(at);
                     let position = dot.position();
                     centers.push((position.x, 10.0 - position.y));
                     // SAFETY: the key that the backend gives its sweeps.
-                    lit += usize::from(unsafe { dot.animationForKey(&key) }.is_some());
+                    if let Some(lights) = unsafe { dot.animationForKey(&key) } {
+                        lit += 1;
+                        rates.push(lights.preferredFrameRateRange().preferred);
+                    }
                 }
                 // SAFETY: as of the dots.
-                let pulses = unsafe { group.animationForKey(&key) }.is_some();
-                seen.dots = Some((centers, lit, pulses));
+                let pulse = unsafe { group.animationForKey(&key) };
+                if let Some(pulse) = &pulse {
+                    rates.push(pulse.preferredFrameRateRange().preferred);
+                }
+                seen.dots = Some((centers, lit, pulse.is_some(), rates));
             }
             platform.place_layer(window, Layer::Cursor, None);
             look(&mut seen);
@@ -471,11 +479,18 @@ mod probe {
         assert_eq!(seen.refilled, Some((true, 50.0, !reduced)), "{seen:?}");
         assert_eq!(seen.replaced, 1, "{seen:?}");
         // The dots at their centers, each lit of its own animation, or all
-        // pulsing together where the system reduces motion.
+        // pulsing together where the system reduces motion, at 12 frames
+        // a second rather than the display's.
         let lit = if reduced { 0 } else { 3 };
+        let rates = vec![12.0; if reduced { 1 } else { 3 }];
         assert_eq!(
             seen.dots,
-            Some((vec![(5.0, 2.0), (8.5, 8.0), (1.5, 8.0)], lit, reduced)),
+            Some((
+                vec![(5.0, 2.0), (8.5, 8.0), (1.5, 8.0)],
+                lit,
+                reduced,
+                rates
+            )),
             "{seen:?}"
         );
         println!("layers: ok");

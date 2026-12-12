@@ -2543,3 +2543,227 @@ fn the_settings_window_draws_of_lokyr_s_own_theme_and_a_view_s_part_of_the_theme
     assert_eq!(terminal.background, rgb(0x102030));
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// How far the nodes of the page's view in `window` spill past its right
+/// edge, and past its bottom out of a scroll area, in points, and the key
+/// of the node that spills most past its right edge.
+fn page_spill(fake: &Fake, app: &App, window: WindowId) -> (f32, f32, String) {
+    use lokyr_kernel::plugins::view::Kind;
+    let view = page_view(app, window).expect("the page's view");
+    let frame = view.frame.expect("its frame");
+    let (tree, layout) = (&view.surface.tree, &view.surface.layout);
+    let scale = fake.window(window).unwrap().size.scale as f32;
+    let (mut right, mut bottom, mut worst) = (0.0_f32, 0.0_f32, String::new());
+    let mut nodes: Vec<(lokyr_ui_core::tree::NodeId, bool)> =
+        tree.root().into_iter().map(|root| (root, false)).collect();
+    while let Some((id, scrolled)) = nodes.pop() {
+        if let Some(at) = layout.frame(tree, id) {
+            let past = (at.x + at.width - frame.width) / scale;
+            if past > right {
+                right = past;
+                worst = tree.key(id).map_or_else(String::new, |key| key.0.clone());
+            }
+            if !scrolled {
+                bottom = bottom.max((at.y + at.height - frame.height) / scale);
+            }
+        }
+        let inside = scrolled || matches!(tree.kind(id), Some(Kind::Scroll | Kind::List(_)));
+        nodes.extend(tree.children(id).iter().map(|&child| (child, inside)));
+    }
+    (right, bottom, worst)
+}
+
+#[test]
+fn the_settings_window_keeps_a_least_size_that_every_page_fits() {
+    let directory = super::installed::shelf("settings-least");
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "# mine\n").unwrap();
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(
+        Some(drawing),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(idle());
+    fake.start(&mut app);
+    let first = fake.windows().next().unwrap();
+    app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
+    let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    // The platform keeps the window no smaller, by its edges or corners;
+    // the terminals' windows of no least size.
+    let least = super::super::settings_tab::LEAST;
+    assert_eq!(fake.window(own).unwrap().min_size, Some(least));
+    assert_eq!(fake.window(first).unwrap().min_size, None);
+    // At that size each page shows whole: no node past its right edge,
+    // nor past its bottom but in a scroll area. The Themes page of either
+    // appearance, its cards loaded; not the Theme Editor, whose previews a
+    // window narrower than it opens cuts.
+    fake.send(
+        &mut app,
+        own,
+        WindowEvent::Resized(points(least.width, least.height)),
+    );
+    frames(&mut fake, &mut app, own);
+    let pages: Vec<String> = app
+        .settings
+        .pages
+        .iter()
+        .map(|page| page.id.clone())
+        .collect();
+    assert!(pages.len() >= 4, "{pages:?}");
+    let has = |app: &App, key: &str| {
+        page_view(app, own).is_some_and(|view| view.surface.tree.by_key(&key.into()).is_some())
+    };
+    for (at, id) in pages.iter().enumerate() {
+        click_tab(&mut fake, &mut app, own, at);
+        assert_eq!(&page_shown(&app, own), id);
+        let sides: &[&str] = if id == "themes" {
+            &["light", "dark"]
+        } else {
+            &[""]
+        };
+        for side in sides {
+            if !side.is_empty() {
+                app.ui_events.push((
+                    "lokyr/settings".to_owned(),
+                    UiEvent {
+                        view: ViewId::Page("themes".to_owned()),
+                        key: format!("themes-side:{side}").as_str().into(),
+                        kind: lokyr_kernel::plugins::view::UiEventKind::Click,
+                    },
+                ));
+                let card = format!(
+                    "theme:{side}:Lokyr {}",
+                    if *side == "light" { "Light" } else { "Dark" }
+                );
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !has(&app, &card) && Instant::now() < deadline {
+                    fake.send_app(&mut app, AppEvent::Wake);
+                    frames(&mut fake, &mut app, own);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(has(&app, &card), "{card}");
+            }
+            let (right, bottom, worst) = page_spill(&fake, &app, own);
+            assert!(
+                right <= 0.0 && bottom <= 0.0,
+                "{id} {side}: {right} past the right edge ({worst}), {bottom} past the bottom"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Opens the settings' window of an app whose terminal's font is `size`
+/// points, on a screen of `room` where one is told, and shows the Theme
+/// Editor; the app, its platform, and the window.
+fn editor_at(size: f64, room: Option<Size>) -> (Fake, App, WindowId, std::path::PathBuf) {
+    let directory = super::installed::shelf(&format!("settings-editor-{size}"));
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "# mine\n").unwrap();
+    let font = FontConfig {
+        size: lokyr_text_core::Size::try_from(size).unwrap(),
+        ..FontConfig::default()
+    };
+    let mut fake = Fake::default();
+    fake.screen_room = room;
+    let mut app = App::new(
+        Some(Drawing::new(font).unwrap()),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(idle());
+    fake.start(&mut app);
+    let first = fake.windows().next().unwrap();
+    app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
+    let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    let themes = app
+        .settings
+        .pages
+        .iter()
+        .position(|page| page.id == "themes")
+        .expect("the Themes page");
+    click_tab(&mut fake, &mut app, own, themes);
+    app.ui_events.push((
+        "lokyr/settings".to_owned(),
+        UiEvent {
+            view: ViewId::Page("themes".to_owned()),
+            key: "themes-side:editor".into(),
+            kind: lokyr_kernel::plugins::view::UiEventKind::Click,
+        },
+    ));
+    let shown = |app: &App| {
+        page_view(app, own).is_some_and(|view| {
+            view.surface
+                .tree
+                .by_key(&"editor-terminal".into())
+                .is_some()
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !shown(&app) && Instant::now() < deadline {
+        fake.send_app(&mut app, AppEvent::Wake);
+        frames(&mut fake, &mut app, own);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(shown(&app), "the Editor's terminal's specimen");
+    (fake, app, own, directory)
+}
+
+/// How far the Theme Editor's terminal's specimen and the scroll bar
+/// beside it go past their card's room, its padding of 4 points in, in
+/// points: none of a specimen that shows whole.
+fn specimen_spill(fake: &Fake, app: &App, window: WindowId) -> f32 {
+    let view = page_view(app, window).expect("the page's view");
+    let (tree, layout) = (&view.surface.tree, &view.surface.layout);
+    let scale = fake.window(window).unwrap().size.scale as f32;
+    let bar = tree
+        .by_key(&"editor-part:scrollbar".into())
+        .expect("the specimen's scroll bar");
+    let row = tree.parent(bar).expect("the specimen's card");
+    let card = layout.frame(tree, row).expect("its frame");
+    let room = card.x + card.width - 4.0 * scale;
+    tree.children(row)
+        .iter()
+        .filter_map(|&child| layout.frame(tree, child))
+        .map(|at| (at.x + at.width - room) / scale)
+        .fold(f32::MIN, f32::max)
+}
+
+#[test]
+fn the_settings_window_opens_wide_enough_for_the_editor_s_specimen_of_the_font() {
+    let window = super::super::settings_tab::WINDOW;
+    // The default font's specimen fits the window of its own size; a
+    // larger font's opens it wider, so that it shows whole, and no wider.
+    for size in [13.0, 18.0, 24.0] {
+        let (mut fake, mut app, own, directory) = editor_at(size, None);
+        let opened = fake.window(own).unwrap().size.points;
+        assert!(opened.width >= window.width, "{size}: {opened:?}");
+        assert_eq!(opened.height, window.height, "{size}");
+        let spill = specimen_spill(&fake, &app, own);
+        assert!(spill <= 0.5, "{size} at {}: {spill} past", opened.width);
+        if size == 13.0 {
+            assert_eq!(opened.width, window.width);
+        } else {
+            assert!(opened.width > window.width, "{size}: {opened:?}");
+            fake.send(
+                &mut app,
+                own,
+                WindowEvent::Resized(points(opened.width - 2.0, opened.height)),
+            );
+            frames(&mut fake, &mut app, own);
+            let spill = specimen_spill(&fake, &app, own);
+            assert!(spill >= 1.0, "{size} at {}: {spill}", opened.width - 2.0);
+        }
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+    // No wider than the screen that it opens on.
+    let room = Size {
+        width: 1100.0,
+        height: 900.0,
+    };
+    let (fake, _app, own, directory) = editor_at(24.0, Some(room));
+    assert_eq!(fake.window(own).unwrap().size.points.width, room.width);
+    let _ = std::fs::remove_dir_all(&directory);
+}

@@ -84,7 +84,7 @@ impl<B: Backend> App<B> {
         (button, pressed, clicks): (MouseButton, bool, u32),
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let Some(state) = self.windows.get_mut(&window) else {

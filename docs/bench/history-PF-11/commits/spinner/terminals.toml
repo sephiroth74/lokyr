@@ -1,0 +1,122 @@
+# The bisection's copies: the releases' DMGs and builds of their revisions.
+
+[terminals.lokyr-162]
+app = "/tmp/lokyr/ttybench/history/v162/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/v162", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/v162" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.lokyr-170]
+app = "/tmp/lokyr/ttybench/history/v170/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/v170", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/v170" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-b162]
+app = "/tmp/lokyr/pf09/builds/b162/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-b162", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-b162" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-b170]
+app = "/tmp/lokyr/pf09/builds/b170/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-b170", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-b170" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-b162own]
+app = "/tmp/lokyr/pf09/builds/b162own/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-b162own", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-b162own" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c1]
+app = "/tmp/lokyr/pf09/builds/c1/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c1", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c1" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c2]
+app = "/tmp/lokyr/pf09/builds/c2/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c2", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c2" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c3]
+app = "/tmp/lokyr/pf09/builds/c3/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c3", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c3" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c4]
+app = "/tmp/lokyr/pf09/builds/c4/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c4", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c4" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c5]
+app = "/tmp/lokyr/pf09/builds/c5/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c5", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c5" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c6]
+app = "/tmp/lokyr/pf09/builds/c6/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c6", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c6" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c7]
+app = "/tmp/lokyr/pf09/builds/c7/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c7", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c7" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-c8]
+app = "/tmp/lokyr/pf09/builds/c8/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-c8", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-c8" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-e1]
+app = "/tmp/lokyr/pf09/builds/e1/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-e1", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-e1" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-e2]
+app = "/tmp/lokyr/pf09/builds/e2/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-e2", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-e2" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-e3]
+app = "/tmp/lokyr/pf09/builds/e3/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-e3", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-e3" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-h0]
+app = "/tmp/lokyr/pf09/builds/h0/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-h0", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-h0" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-h1]
+app = "/tmp/lokyr/pf09/builds/h1/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/history", HOME = "/tmp/lokyr/pf09/home/b-h1", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-h1" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-h0-nt]
+app = "/tmp/lokyr/pf09/builds/h0/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/pf09/config-notabs", HOME = "/tmp/lokyr/pf09/home/b-h0-nt", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-h0-nt" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+
+[terminals.b-h1-nt]
+app = "/tmp/lokyr/pf09/builds/h1/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/pf09/config-notabs", HOME = "/tmp/lokyr/pf09/home/b-h1-nt", LOKYR_DATA_HOME = "/tmp/lokyr/pf09/data/b-h1-nt" }
+beside = { open = ["cmd+d"], back = ["cmd+["] }
+

@@ -70,6 +70,7 @@ To start from Lokyr's own values, **New…** on the settings window's Themes pag
 - **Install** a theme by putting its file in the themes folder; or drop the file on Lokyr's icon in the Dock, or open an `.itermcolors` file with Lokyr, and Lokyr asks whether to install it: **Install** copies it into the folder, **Install and Use** names it in your config for its appearance too, and a checkbox switches Lokyr to that appearance where the theme is of the other one.
 - **Import** themes with View › Import Themes…, or Import… on the settings window's Themes page: the open panel takes several `.itermcolors` and `.toml` files at once, which Lokyr copies into the themes folder as they are, asking once whether to replace those of a name there already.
 - **Choose** a theme with View › Choose Theme…, which lists the themes of the appearance in force and shows each as you move to it: Return keeps it, in your config, and Escape goes back.
+- **Find** a theme on the settings window's Themes page by typing part of its name in the search field at the top, such as `solar`: the page shows the cards of the names that hold every word you type, whatever their case, of the appearance that it shows. The clear button or Escape shows them all again · Since 1.8.1.
 - **The config** names a theme for each appearance, `[theme] light` and `dark`, by its name: a file's of the themes folder, a theme of the collection that Lokyr holds, or a built-in one, `Lokyr Light` and `Lokyr Dark`. A file of the folder takes the place of a theme of the same name. `[theme] minimum-contrast`, from 1 to 21, makes the terminal's text of at least that contrast with its background, whatever a theme gives.
 
 ## The file
@@ -97,7 +98,7 @@ A theme's file is TOML of sections, of 1 MiB at most, as an `.itermcolors` file 
 | `selection-text` | The selected text | The text's own color |
 | `bold` | Bold text of the default color | Its own color |
 | `underline` | An underline's color | The text's color |
-| `cursor-text`, `link` | The text under a block cursor, and a link's color | Read, and not applied yet |
+| `cursor-text`, `link` | The text under a block cursor, and a link's color | Read and kept in the file, and not applied yet: the Theme Editor leaves them out |
 
 ### The interface's colors
 

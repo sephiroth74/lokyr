@@ -14,9 +14,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::Terminal;
 use super::folds::ViewMap;
 use super::selection::CellPin;
+use super::{RegionScroll, Terminal};
 
 /// The memory that a terminal's images take at most, of their bytes as
 /// they came, by default: past it, the oldest go.
@@ -51,6 +51,7 @@ const ANONYMOUS: u32 = 1 << 31;
 
 /// How an image's bytes are encoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum ImageFormat {
     /// PNG.
     Png,
@@ -71,6 +72,7 @@ pub enum ImageFormat {
 /// An image that a terminal keeps: its bytes as they came, and its size in
 /// pixels.
 #[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Image {
     /// Its id, the program's, or the terminal's of one that it did not
     /// number.
@@ -90,6 +92,7 @@ pub struct Image {
 /// be above the view, the image drawn over the rectangle, under the text
 /// or over it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Placed {
     /// The image.
     pub image: Arc<Image>,
@@ -114,6 +117,7 @@ pub struct Placed {
 /// A rectangle of an image's pixels: its left, its top, its width and its
 /// height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct Source {
     /// Its left.
     pub x: u32,
@@ -127,6 +131,7 @@ pub struct Source {
 
 /// A size that a program gives an image, of a side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Side {
     /// The image's own, or its proportions' of the other side.
     #[default]
@@ -587,6 +592,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Keeps the image of `data`, in `format`, of `width` by `height`
     /// pixels, as `id`, the program's or, of none, one of the terminal's,
     /// in place of one of that id, `lasting` without a placement or going
@@ -655,7 +661,9 @@ impl Terminal {
         );
         Some(id)
     }
+    }
 
+    unstable! {
     /// Lets the image `id` go, with its placements.
     pub fn drop_image(&mut self, id: u32) {
         let gone: Vec<Placement> = {
@@ -670,6 +678,7 @@ impl Terminal {
         for placement in gone {
             self.unpin_cell(&placement.pin);
         }
+    }
     }
 
     /// Lets the oldest image go, one of no placement before the others;
@@ -690,6 +699,7 @@ impl Terminal {
         }
     }
 
+    unstable! {
     /// Places the kept image `id` at the cursor, as `placing` asks: over
     /// the cells that its size takes, of the cell's size in pixels, within
     /// the screen's width; the cursor past its last column on its last row,
@@ -721,11 +731,12 @@ impl Terminal {
         let (columns, mut rows) = cells(&placing, shown, cell, (self.cols, self.rows));
         let start = self.cursor();
         let margins = self.margins;
-        // A scroll of the whole screen keeps each row's number as the row
+        // A scroll of the whole screen, of a region from its first row too,
+        // whose rows below move back, keeps each row's number as the row
         // moves up, into the scrollback, or out of the list; a region's
-        // moves the rows' text within numbers that stay.
-        let whole =
-            margins.top == 0 && margins.bottom == self.rows - 1 && margins.is_full_width(self.cols);
+        // other scrolls move the rows' text within numbers that stay, or
+        // trade the rows above it with those that leave it.
+        let whole = matches!(self.region_scroll, RegionScroll::Screen | RegionScroll::Below);
         let start_number = self.cursor_cell().1;
         let mut scrolls: i64 = 0;
         if placing.move_cursor {
@@ -815,6 +826,7 @@ impl Terminal {
             }
         }
         true
+    }
     }
 
     /// Lets the image `id` go if it lasts with its placements alone and
@@ -949,12 +961,14 @@ impl Terminal {
         self.row_number(self.screen().rows.scrollback_rows())
     }
 
+    unstable! {
     /// The kept images, by their ids, and the bytes that they take.
     pub fn kept_images(&self) -> (Vec<u32>, usize) {
         (
             self.images.kept.keys().copied().collect(),
             self.images.bytes,
         )
+    }
     }
 
     /// The placements that the view `map` shows of the active screen's
@@ -1267,6 +1281,39 @@ mod tests {
                 y: 80,
                 width: 30,
                 height: 120,
+            })]
+        );
+    }
+
+    #[test]
+    fn an_image_taller_than_a_region_from_the_first_row_starts_up_in_the_scrollback() {
+        // A status line on the last row, as a package manager's: the rows
+        // that leave the region above it go into the scrollback, the
+        // image's top with them.
+        let (mut terminal, mut parser) = made(20, 6, IMAGE_MEMORY);
+        parser.advance(&mut terminal, b"\x1b[6;1Hstatus\x1b[1;5r\x1b[5;1H");
+        parser.advance(&mut terminal, &file("inline=1", &png(30, 200)));
+        let placed = shown(&mut terminal);
+        assert_eq!(placed.len(), 1);
+        let (_, column, row, columns, rows) = placed[0];
+        assert_eq!((column, row, columns, rows), (0, -5, 3, 10));
+        assert_eq!(sources(&mut terminal), [None]);
+        assert_eq!(terminal.cursor().y, 4);
+        assert_eq!(terminal.row_text(5).trim_end(), "status");
+        // The alternate screen's region of the same rows shows none of the
+        // rows that leave it: the image loses its top.
+        let (mut terminal, mut parser) = made(20, 6, IMAGE_MEMORY);
+        parser.advance(&mut terminal, b"\x1b[?1049h\x1b[1;5r\x1b[5;1H");
+        parser.advance(&mut terminal, &file("inline=1", &png(30, 200)));
+        let (_, column, row, columns, rows) = shown(&mut terminal)[0];
+        assert_eq!((column, row, columns, rows), (0, 0, 3, 5));
+        assert_eq!(
+            sources(&mut terminal),
+            [Some(Source {
+                x: 0,
+                y: 100,
+                width: 30,
+                height: 100,
             })]
         );
     }

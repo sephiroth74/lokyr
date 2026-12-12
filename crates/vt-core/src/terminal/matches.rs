@@ -14,8 +14,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use super::Terminal;
 use super::folds::{self, ViewMap};
 use super::selection::{CellPin, row_at};
-use crate::page::PinId;
 use crate::page::{Content, Width};
+use crate::page::{ListRow, PinId};
 
 /// A span of a search's matches, as the view shows it: the cells of a row
 /// of the view from a column to another, both included.
@@ -79,6 +79,7 @@ pub(super) struct Matches {
 }
 
 impl Terminal {
+    unstable! {
     /// Keeps `found`, the matches of a part of the search `id`, each its
     /// first and last cells' pins, in reading order, whose first row was
     /// numbered `part` as the search found it, beside the search's others;
@@ -114,7 +115,9 @@ impl Terminal {
             .extend(spans);
         self.matches_revision += 1;
     }
+    }
 
+    unstable! {
     /// Lets the matches of the search `id` go, and its current match.
     pub fn drop_matches(&mut self, id: u64) {
         let Some(at) = self.matches.iter().position(|kept| kept.id == id) else {
@@ -130,7 +133,9 @@ impl Terminal {
             self.unpin_cell(&end);
         }
     }
+    }
 
+    unstable! {
     /// Lets go of the matches of the search `id` that start at the row
     /// numbered `from` or below it, as a search reads those rows again, the
     /// screen's that a program may have written over among them, and of
@@ -165,7 +170,9 @@ impl Terminal {
         self.matches_revision += 1;
         self.trim(at, usize::MAX)
     }
+    }
 
+    unstable! {
     /// Lets go of the first matches of the search `id`: those whose text
     /// left, as the scrollback's limit takes the oldest rows, then the
     /// oldest past `most`, their pins going, so that a search that follows
@@ -176,6 +183,7 @@ impl Terminal {
             Some(at) => self.trim(at, most),
             None => 0,
         }
+    }
     }
 
     /// [`Terminal::trim_matches`] of the matches at `at`, which lie in
@@ -222,6 +230,7 @@ impl Terminal {
         rows.pin_position(pin.pin()).is_none()
     }
 
+    unstable! {
     /// The matches of the search `id`, in reading order, from the one at
     /// `first`, `count` at most, where their cells are now, those whose
     /// cells left gone.
@@ -240,7 +249,9 @@ impl Terminal {
             .take(count)
             .collect()
     }
+    }
 
+    unstable! {
     /// The current match of the search `id`, where its cells are now, and
     /// its place among the search's matches now, from 0, those whose text
     /// left not counted; `None` of none, or of one whose text left. And how
@@ -260,6 +271,7 @@ impl Terminal {
                 (before.saturating_sub(gone), cells)
             });
         (current, total - gone)
+    }
     }
 
     /// Where a match starts in reading order, its first cell's row then its
@@ -285,6 +297,7 @@ impl Terminal {
         parts[..whole].iter().map(|part| part.len()).sum::<usize>() + within
     }
 
+    unstable! {
     /// Shows the matches of the search `id`, or hides them, as `all` says,
     /// and `current`'s cells, from its first to its last, apart, as the
     /// current match, if it gives one, which the terminal pins, as they
@@ -328,7 +341,9 @@ impl Terminal {
         }
         true
     }
+    }
 
+    unstable! {
     /// Shows the primary screen's rows that the matches of the search
     /// `search` cover alone, each run of the rows between them a blank row,
     /// as a fold's, which the view scrolls by whole rows; of `None`, the
@@ -342,16 +357,21 @@ impl Terminal {
         self.filter = search;
         true
     }
+    }
 
+    unstable! {
     /// The search whose filter the view shows, if one.
     pub fn filter(&self) -> Option<u64> {
         self.filter
     }
+    }
 
+    unstable! {
     /// Whether the terminal keeps the matches of the search `id`, of none
     /// too, since its first part: a reset, as RIS's, lets them go.
     pub fn keeps_matches(&self, id: u64) -> bool {
         self.matches.iter().any(|kept| kept.id == id)
+    }
     }
 
     /// The runs of the primary screen's rows that the filter of the search
@@ -453,12 +473,14 @@ impl Terminal {
         self.filter.is_none() && self.matches.iter().any(|kept| kept.current.is_some())
     }
 
+    unstable! {
     /// Whether output brings the view back to the screen now: as
     /// [`Terminal::scroll_on_output`] says, but while a search shows its
     /// current match, as a find bar does, whose view stays where the search
     /// put it as the program prints on.
     pub fn output_scrolls_view(&self) -> bool {
         self.scroll_on_output && !self.holds_view()
+    }
     }
 
     /// The spans that the view `map` shows of the matches shown, row by
@@ -495,6 +517,7 @@ impl Terminal {
         spans
     }
 
+    unstable! {
     /// The marks of the matches that the view shows, along the rows that
     /// the active screen holds, from the oldest to its last, parted into
     /// `slots` runs of as many rows each as they part evenly: each run that
@@ -559,6 +582,7 @@ impl Terminal {
         }
         marks.into_iter().collect()
     }
+    }
 
     /// Where `span`'s cells are now, if they are still there, its first
     /// not after its last, as a move of the rows between them, as a scroll
@@ -589,16 +613,14 @@ impl Terminal {
         if (from.page, from.row) == (to.page, to.row) && from.col <= to.col {
             let row = self.screen().rows.row_of(from.page, from.row)?;
             let mut hasher = DefaultHasher::new();
-            for x in from.col..=to.col.min(row.cols() - 1) {
-                hash_cell(&mut hasher, row.cell(x).content(), row.grapheme(x));
-            }
+            hash_cells(&mut hasher, &row, from.col, to.col);
             return Some(hasher.finish());
         }
         self.text_print(self.pins_cells(start, end)?)
     }
 
     /// The print of the text of the cells from `start` to `end`, in reading
-    /// order, a cell without a character a space; `None` of a row that the
+    /// order, as [`hash_cells`] reads each row's; `None` of a row that the
     /// active screen does not hold.
     fn text_print(&self, (start, end): MatchCells) -> Option<u64> {
         let mut hasher = DefaultHasher::new();
@@ -611,9 +633,7 @@ impl Terminal {
             } else {
                 row.cols() - 1
             };
-            for x in first..=last.min(row.cols() - 1) {
-                hash_cell(&mut hasher, row.cell(x).content(), row.grapheme(x));
-            }
+            hash_cells(&mut hasher, &row, first, last);
         }
         Some(hasher.finish())
     }
@@ -759,6 +779,24 @@ fn join_last_parts(parts: &mut BTreeMap<i64, Vec<Span>>) {
 
 /// Adds to `hasher` a cell of `content` and `grapheme`, the codepoints of
 /// its cluster after the first, a cell without a character a space.
+/// Hashes the text of `row`'s cells from `first` to `last`, as a search
+/// reads a line: a cell without a character a space, a wide character's
+/// second cell left out, and the row's last cell too where it is the empty
+/// one that a wide character that did not fit left, so that a text keeps
+/// its print as a reflow moves a wide character across a wrap.
+fn hash_cells(hasher: &mut DefaultHasher, row: &ListRow<'_>, first: u16, last: u16) {
+    let end = row.cols() - 1;
+    for x in first..=last.min(end) {
+        let cell = row.cell(x);
+        match cell.width() {
+            Width::SpacerTail => continue,
+            Width::SpacerHead if x == end => continue,
+            _ => {}
+        }
+        hash_cell(hasher, cell.content(), row.grapheme(x));
+    }
+}
+
 fn hash_cell(hasher: &mut DefaultHasher, content: Content, grapheme: &[char]) {
     match content {
         Content::Char('\0') | Content::BgPalette(_) | Content::BgRgb(_) => ' '.hash(hasher),
@@ -933,6 +971,35 @@ mod tests {
         assert_eq!(terminal.drop_matches_from(1, first), 0);
         assert!(terminal.matches_of(1, 0, 10).is_empty());
         assert_eq!(terminal.drop_matches_from(9, first), 0);
+    }
+
+    #[test]
+    fn a_current_match_of_wide_characters_across_a_wrap_keeps_its_text_through_a_reflow() {
+        // Nine columns and a wide character that does not fit the tenth: it
+        // wraps, the row's last cell left empty, a spacer.
+        let mut terminal = Terminal::new(10, 4, Options::default());
+        feed(&mut terminal, "abcdefghi漢字");
+        let first = terminal.row_number(0);
+        let found = ((8, first), (1, first + 1));
+        add(&mut terminal, 1, first, &[found]);
+        assert!(terminal.show_matches(1, true, Some(found)));
+        assert_eq!(terminal.current_match(1), (Some((0, found)), 1));
+        // Wider, the wide character on the first row, the spacer gone; then
+        // as it was, and narrower, of no spacer either: the match keeps its
+        // text, and is the current one still.
+        for (columns, cells) in [
+            (11, ((8, first), (10, first))),
+            (10, found),
+            (9, ((8, first), (1, first + 1))),
+            (10, found),
+        ] {
+            terminal.resize(columns, 4);
+            assert_eq!(
+                terminal.current_match(1),
+                (Some((0, cells)), 1),
+                "{columns} columns"
+            );
+        }
     }
 
     #[test]

@@ -363,7 +363,10 @@ impl<'a> Cx<'a> {
     /// sheet on `window` or on the focused one, of `name` suggested, which
     /// shows once this call returns: returns the question's id, whose end
     /// comes as [`Event::Saved`](crate::message::Event::Saved), the host
-    /// having written the file where the user chose.
+    /// having written the file where the user chose. Of a call that the
+    /// user's act began alone, a command run by hand, a click in one of its
+    /// views or an answer to its question, within
+    /// [`SAVE_WITHIN`](crate::host::SAVE_WITHIN) of the act, once of each.
     pub fn save_file(
         &mut self,
         window: Option<WindowId>,
@@ -860,7 +863,10 @@ impl<'a> Cx<'a> {
     /// The hosts that the user's ssh config names, of
     /// `fs-read:~/.ssh/config`: each `Host` line's names but its patterns,
     /// in the file's order, of the files that its `Include`s name under
-    /// `~/.ssh` too, each name once.
+    /// `~/.ssh` too, each name once. The host reads them off its main
+    /// thread: an ask has the last read's names at once, and a read starts
+    /// anew where that is older than two seconds, so that of a config slow
+    /// to come an ask has none until the read ends.
     pub fn ssh_hosts(&mut self) -> Result<Vec<String>, Error> {
         match self.request(Request::SshHosts) {
             Response::SshHosts(hosts) => Ok(hosts),
@@ -1250,6 +1256,19 @@ impl<'a> Cx<'a> {
         self.done(Request::Paste {
             pane,
             text: text.to_owned(),
+            ask: false,
+        })
+    }
+
+    /// Pastes `text` into `pane` as [`Cx::paste`] does, but a text of
+    /// several lines asks the user first where the program sets no pastes
+    /// apart, whatever `[clipboard] confirm-paste` says: of a text that the
+    /// user has not read, as [`Request::Paste`]'s `ask` says.
+    pub fn paste_asking(&mut self, pane: PaneId, text: &str) -> Result<(), Error> {
+        self.done(Request::Paste {
+            pane,
+            text: text.to_owned(),
+            ask: true,
         })
     }
 

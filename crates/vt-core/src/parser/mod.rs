@@ -160,10 +160,16 @@ impl Parser {
                 handler.print_ascii(&bytes[i..i + len]);
                 i += len;
             } else if transition.action == table::Action::Execute {
-                // C0 controls, as CR and LF, which every line has.
+                // C0 controls, as CR and LF, which every line has: a line's
+                // CR LF goes at once, as LF executes wherever CR does.
                 self.state = transition.next;
-                handler.execute(byte);
-                i += 1;
+                if byte == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                    handler.execute_run(&bytes[i..i + 2]);
+                    i += 2;
+                } else {
+                    handler.execute(byte);
+                    i += 1;
+                }
             } else if transition.action == table::Action::Utf8
                 && let len @ 1.. = print_utf8_run(handler, &bytes[i..])
             {

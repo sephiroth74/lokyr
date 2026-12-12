@@ -116,7 +116,7 @@ impl<B: Backend> App<B> {
             self.plugins.panel_closed(&plugin, &id);
             return;
         };
-        let scale = platform.window_size(window).map_or(1.0, |size| size.scale);
+        let scale = platform.window_scale(window).unwrap_or(1.0);
         let pointer = platform.pointer_position(window).map_or((0.0, 0.0), |at| {
             ((at.x * scale) as f32, (at.y * scale) as f32)
         });
@@ -432,9 +432,7 @@ impl<B: Backend> App<B> {
             return;
         };
         self.release_capture(platform, window);
-        let scale = platform
-            .window_size(window)
-            .map_or(1.0, |size| size.scale as f32);
+        let scale = platform.window_scale(window).unwrap_or(1.0) as f32;
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };

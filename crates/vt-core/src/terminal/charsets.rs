@@ -97,6 +97,8 @@ pub struct Charsets {
     single: Option<Shift>,
 }
 
+// Public methods with the `unstable` feature, whose `&self` is their API's.
+#[cfg_attr(not(feature = "unstable"), allow(clippy::trivially_copy_pass_by_ref))]
 impl Charsets {
     /// The character set in `slot`.
     pub fn get(&self, slot: Shift) -> Charset {

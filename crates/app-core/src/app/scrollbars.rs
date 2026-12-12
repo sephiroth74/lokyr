@@ -11,7 +11,9 @@
 //! or the alternate screen, has none; shown always, each pane keeps a room
 //! for it at its right, past its padding, as the system's own bars take
 //! theirs, where a view that shows every row, or the alternate screen,
-//! shows its track alone.
+//! shows its track alone. A floating pane's bar is within its box, at its
+//! grid's right, which takes its presses before the box's pane and hides
+//! the bars under the box.
 
 use std::time::{Duration, Instant};
 
@@ -19,6 +21,7 @@ use lokyr_kernel::config::Scrollbar as Shows;
 use lokyr_kernel::workspace::{PaneId, Workspace};
 use lokyr_platform_core::{Modifiers, MouseButton, Platform, Point, PointerShape, WindowId};
 use lokyr_render_core::{Rect, Shape};
+use lokyr_ui_core::floating::Room;
 use lokyr_ui_core::scrollbar::{self, Look, Mark, Rows};
 use lokyr_ui_core::theme::Tokens;
 use lokyr_vt_core::terminal::Scroll;
@@ -101,8 +104,9 @@ pub(super) struct Settled {
 
 /// Lays out `state`'s panes' bars for a frame at `now`, of `workspace`'s
 /// panes, as `mode` shows them, on a display of `scale`, each pane's room
-/// widened at the right by `padding` pixels, its padding and its bar's room
-/// where the bars show always, its fade ending at once where the system
+/// of the splits widened at the right by `padding` pixels, its padding and
+/// its bar's room where the bars show always, a floating pane's bar within
+/// its box, at its grid's right, its fade ending at once where the system
 /// reduces motion: a view that moved since the last frame, both through its
 /// rows and from the screen, shows its bar again; shown always, a bar of no
 /// rows to move through, as of the alternate screen, shows its track.
@@ -126,10 +130,7 @@ pub(super) fn settle<B: Backend>(
     let mut settled = Settled::default();
     let mut laid = Vec::new();
     let scale = scale as f32;
-    // The layout's panes alone, as a floating pane's box draws over the
-    // bars, which would take its presses.
-    let floating = |pane| floating_rooms.iter().any(|&(of, _)| of == pane);
-    for view in views.iter().filter(|view| !floating(view.pane)) {
+    for view in views.iter() {
         let Some(viewport) = workspace
             .pane(view.pane)
             .and_then(lokyr_kernel::workspace::Pane::viewport)
@@ -178,11 +179,16 @@ pub(super) fn settle<B: Backend>(
         if !rows.scrolls() && mode == Mode::Overlay {
             continue;
         }
-        let room = Rect {
-            width: view.rect.width + padding,
-            ..view.rect
+        let area = match floating_rooms.iter().find(|&&(of, _)| of == view.pane) {
+            Some((_, room)) => room.bar(scale),
+            None => scrollbar::area(
+                Rect {
+                    width: view.rect.width + padding,
+                    ..view.rect
+                },
+                scale,
+            ),
         };
-        let area = scrollbar::area(room, scale);
         let slots = scrollbar::mark_slots(area, scale);
         // The terminal's lock, of a search that shows its matches alone,
         // over rows to move through.
@@ -281,6 +287,20 @@ fn holds(area: Rect, position: Point, scale: f64) -> bool {
         && (top..top + f64::from(area.height)).contains(&y)
 }
 
+/// The bar of `bars` under `position`, in points, on a display of `scale`,
+/// of a window whose floating panes are `rooms`: the box in front there
+/// hides the bars under it, its own but.
+fn bar_at<'a>(
+    bars: &'a [Bar],
+    rooms: &[(PaneId, Room)],
+    position: Point,
+    scale: f64,
+) -> Option<&'a Bar> {
+    let front = super::floating::front_at(rooms, position, scale).map(|(pane, _)| pane);
+    bars.iter()
+        .find(|bar| front.is_none_or(|front| bar.pane == front) && holds(bar.area, position, scale))
+}
+
 /// The scroll that puts the view's first row at `top`, from the oldest, of
 /// `bar`'s rows, each fold's placeholder one: to the screen, which the view
 /// then follows, at the last.
@@ -341,7 +361,7 @@ impl<B: Backend> App<B> {
         (button, pressed): (MouseButton, bool),
         (position, mods): (Point, Modifiers),
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let jump = platform.scrollers().jump_to_spot != (mods.left_alt || mods.right_alt);
@@ -366,15 +386,10 @@ impl<B: Backend> App<B> {
         if button != MouseButton::Left {
             return false;
         }
-        // A floating pane's box takes the press before what lies under it.
-        let at = ((position.x * scale) as f32, (position.y * scale) as f32);
-        if super::chrome::in_floating(&state.floating_rooms, at) {
-            return false;
-        }
-        let Some(bar) = state
-            .bars
-            .iter()
-            .find(|bar| bar.look.opacity > 0.0 && holds(bar.area, position, scale))
+        // A floating pane's box takes the press before what lies under it,
+        // its own bar but.
+        let Some(bar) = bar_at(&state.bars, &state.floating_rooms, position, scale)
+            .filter(|bar| bar.look.opacity > 0.0)
             .cloned()
         else {
             return false;
@@ -447,7 +462,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Point,
     ) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale as f32) else {
+        let Some(scale) = platform.window_scale(window).map(|scale| scale as f32) else {
             return false;
         };
         // A held page follows the pointer along the track, and pages again
@@ -526,7 +541,7 @@ impl<B: Backend> App<B> {
     /// the view's place now, or where its glide takes it, and the view not
     /// at its end that way.
     fn pages_again(&self, platform: &dyn Platform, window: WindowId) -> bool {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return false;
         };
         let Some(state) = self.windows.get(&window) else {
@@ -544,7 +559,9 @@ impl<B: Backend> App<B> {
         let (Some(viewport), Some((oldest, screen))) = (pane.viewport(), pane.row_ends()) else {
             return false;
         };
-        if viewport.alternate || !holds(bar.area, paging.at, scale) {
+        let over = bar_at(&state.bars, &state.floating_rooms, paging.at, scale)
+            .is_some_and(|under| under.pane == bar.pane);
+        if viewport.alternate || !over {
             return false;
         }
         // The view's place as the terminal has it now, which the pages
@@ -615,25 +632,16 @@ impl<B: Backend> App<B> {
         window: WindowId,
         position: Option<Point>,
     ) {
-        let Some(scale) = platform.window_size(window).map(|size| size.scale) else {
+        let Some(scale) = platform.window_scale(window) else {
             return;
         };
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
-        // A floating pane's box hides the bars under it from the pointer.
-        let position = position.filter(|position| {
-            !super::chrome::in_floating(
-                &state.floating_rooms,
-                ((position.x * scale) as f32, (position.y * scale) as f32),
-            )
-        });
+        // A floating pane's box hides the bars under it from the pointer,
+        // its own but.
         let under = position.and_then(|position| {
-            state
-                .bars
-                .iter()
-                .find(|bar| holds(bar.area, position, scale))
-                .map(|bar| bar.pane)
+            bar_at(&state.bars, &state.floating_rooms, position, scale).map(|bar| bar.pane)
         });
         if under == state.bar_hover {
             return;
@@ -646,20 +654,17 @@ impl<B: Backend> App<B> {
     }
 
     /// The pane whose bar lies under `position`, in points, over `window`,
-    /// as its last frame laid the bars out.
+    /// as its last frame laid the bars out, and no floating pane's box
+    /// hides it.
     pub(super) fn bar_pane_at(
         &self,
         platform: &dyn Platform,
         window: WindowId,
         position: Point,
     ) -> Option<PaneId> {
-        let scale = platform.window_size(window)?.scale;
-        self.windows
-            .get(&window)?
-            .bars
-            .iter()
-            .find(|bar| holds(bar.area, position, scale))
-            .map(|bar| bar.pane)
+        let scale = platform.window_scale(window)?;
+        let state = self.windows.get(&window)?;
+        bar_at(&state.bars, &state.floating_rooms, position, scale).map(|bar| bar.pane)
     }
 
     /// Starts the timer of the bars' fades of `due`, if it comes before the

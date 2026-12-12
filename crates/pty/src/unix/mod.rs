@@ -1739,20 +1739,31 @@ fn command_line(
     }
 }
 
-/// The options and the command of the shell named `name` that run a
-/// program of the arguments after them, the program first, as a login
-/// shell, which reads the files that a login does: none of a shell whose
-/// language this does not know, nor of csh's, which loses an argument that
-/// is empty. `-l` makes a login shell of the shells that do not take the
-/// `-` before their name as one when they run a command, as bash.
-fn program_line(name: &OsStr) -> Option<(&'static str, &'static str)> {
+/// The option that makes the shell named `name` a login shell while it
+/// runs a command of its `-c`, which reads the files that a login does:
+/// bash, and `sh` where it is bash, take the `-` before their name as one
+/// only while they read commands. None of a shell whose language this does
+/// not know, nor of csh's, which takes `-l` alone of every option.
+fn login_option(name: &OsStr) -> Option<&'static str> {
     match name.to_str()? {
-        "sh" | "bash" | "zsh" | "dash" | "ksh" | "ksh93" | "mksh" | "oksh" | "yash" | "ash" => {
-            Some(("-l", crate::RUN_ARGUMENTS))
-        }
-        "fish" => Some(("-l", "exec $argv")),
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "ksh93" | "mksh" | "oksh" | "yash" | "ash"
+        | "fish" => Some("-l"),
         _ => None,
     }
+}
+
+/// The options and the command of the shell named `name` that run a
+/// program of the arguments after them, the program first, as a login
+/// shell, of [`login_option`]: none of a shell whose language this does not
+/// know, nor of csh's, which loses an argument that is empty.
+fn program_line(name: &OsStr) -> Option<(&'static str, &'static str)> {
+    let option = login_option(name)?;
+    let line = if name == "fish" {
+        "exec $argv"
+    } else {
+        crate::RUN_ARGUMENTS
+    };
+    Some((option, line))
 }
 
 /// The user's shell as a login shell, which runs `command` if one, as
@@ -1761,7 +1772,8 @@ fn program_line(name: &OsStr) -> Option<(&'static str, &'static str)> {
 /// already, `-p` to keep the environment and `-l` to stay in the working
 /// directory, and `-q` before a command, whose output the last login's
 /// line would come before. As `-l` also keeps the shell from being a login
-/// shell, bash starts it with `-` before its name.
+/// shell, bash starts it with `-` before its name, and a command of the
+/// shell's [`login_option`] too.
 ///
 /// `login` exits with 0 whatever the shell's status, and closes the
 /// descriptors past the terminal's: bash waits for the shell, and tells its
@@ -1787,6 +1799,10 @@ fn login_shell(
         exec.extend(quoted(arg));
     }
     if let Some(command) = command {
+        if let Some(option) = login_option(&name) {
+            exec.push(b' ');
+            exec.extend_from_slice(option.as_bytes());
+        }
         exec.extend_from_slice(b" -c ");
         exec.extend(quoted(command));
     }
@@ -1873,17 +1889,19 @@ fn login_program(
 }
 
 /// The user's shell as a login shell, which runs `command` if one: with
-/// `-` before its name.
+/// `-` before its name, and a command of the shell's [`login_option`] too.
 #[cfg(not(target_os = "macos"))]
 fn login_shell(
     account: &Account,
     command: Option<&OsStr>,
     extra: &[OsString],
 ) -> (PathBuf, Vec<OsString>, Option<OsString>) {
+    let name = account.shell.file_name().unwrap_or(OsStr::new("sh"));
     let mut arg0 = OsString::from("-");
-    arg0.push(account.shell.file_name().unwrap_or(OsStr::new("sh")));
+    arg0.push(name);
     let mut args = extra.to_vec();
     if let Some(command) = command {
+        args.extend(login_option(name).map(OsString::from));
         args.extend(["-c".into(), command.to_owned()]);
     }
     (account.shell.clone(), args, Some(arg0))
@@ -2968,7 +2986,7 @@ mod tests {
             ]
         );
         assert_eq!(arg0, None);
-        // A command, which the shell runs.
+        // A command, which the shell runs as a login shell.
         let command = Program::LoginCommand {
             command: "exec man -- it's".into(),
         };
@@ -2976,9 +2994,25 @@ mod tests {
         assert_eq!(args[0], "-flpq");
         assert_eq!(
             args[6],
-            "( exec -l -a 'fish' '/opt/my shell/fish' -c 'exec man -- it'\\''s' ); status=$?; \
+            "( exec -l -a 'fish' '/opt/my shell/fish' -l -c 'exec man -- it'\\''s' ); status=$?; \
              printf '\\033]133;D;%d\\007' \"$status\"; exit \"$status\""
         );
+        // Of a shell whose language is another, the command alone.
+        for (shell, name) in [("/bin/tcsh", "tcsh"), ("/usr/local/bin/nu", "nu")] {
+            let account = Account {
+                shell: shell.into(),
+                ..account.clone()
+            };
+            let (_, args, _) = command_line(&command, &account, &[]);
+            assert_eq!(
+                args[6],
+                format!(
+                    "( exec -l -a '{name}' '{shell}' -c 'exec man -- it'\\''s' ); status=$?; \
+                     printf '\\033]133;D;%d\\007' \"$status\"; exit \"$status\""
+                )
+                .as_str()
+            );
+        }
     }
 
     #[test]
@@ -3378,6 +3412,82 @@ mod tests {
     }
 
     #[test]
+    fn a_login_command_runs_of_the_environment_of_each_shell_s_login_files() {
+        // Each shell that this machine has, of a home of the test's whose
+        // login files set a variable: the command that it runs gets it,
+        // bash's too, which reads no login files of a command but of `-l`.
+        let folder = Folder::new("login-command-files");
+        let home = folder.0.join("home");
+        std::fs::create_dir_all(home.join(".config/fish")).unwrap();
+        for file in [".zprofile", ".profile", ".bash_profile"] {
+            std::fs::write(home.join(file), "export FROM_LOGIN=yes\n").unwrap();
+        }
+        std::fs::write(
+            home.join(".config/fish/config.fish"),
+            "set -gx FROM_LOGIN yes\n",
+        )
+        .unwrap();
+        let program = folder.script("tells", TELLS);
+        let mut ran = Vec::new();
+        for shell in [
+            "/bin/sh",
+            "/bin/bash",
+            "/bin/zsh",
+            "/bin/dash",
+            "/bin/ksh",
+            "/usr/bin/zsh",
+            "/usr/bin/dash",
+            "/opt/homebrew/bin/bash",
+            "/opt/homebrew/bin/fish",
+            "/usr/bin/fish",
+        ] {
+            if !Path::new(shell).is_file() {
+                continue;
+            }
+            let account = Account {
+                name: "me".into(),
+                home: home.clone(),
+                shell: shell.into(),
+            };
+            let mut command = OsString::from("exec ");
+            command.push(OsString::from_vec(quoted(program.as_os_str())));
+            let login = Program::LoginCommand { command };
+            let (path, args, arg0) = command_line(&login, &account, &[]);
+            // Past `login`, whose home would be the user's own.
+            let (path, args) = if cfg!(target_os = "macos") {
+                (PathBuf::from(&args[2]), args[3..].to_vec())
+            } else {
+                (path, args)
+            };
+            let mut command = std::process::Command::new(&path);
+            if let Some(arg0) = arg0 {
+                std::os::unix::process::CommandExt::arg0(&mut command, arg0);
+            }
+            let output = command
+                .args(&args)
+                .current_dir(&folder.0)
+                .env_clear()
+                .env("HOME", &home)
+                .env("XDG_CONFIG_HOME", home.join(".config"))
+                .env("PATH", "/usr/bin:/bin")
+                .env("EXIT", "7")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            // The shell's status: the command's own, and on macOS the line
+            // that tells it through `login`.
+            if cfg!(target_os = "macos") {
+                assert_eq!(text, "login=yes\n\x1b]133;D;7\x07", "{shell}");
+            } else {
+                assert_eq!(text, "login=yes\n", "{shell}");
+            }
+            assert_eq!(output.status.code(), Some(7), "{shell}");
+            ran.push(shell);
+        }
+        assert!(ran.len() >= 2, "{ran:?}");
+    }
+
+    #[test]
     fn a_login_program_starts_through_login_of_the_shell_s_environment() {
         use std::io::Read;
 
@@ -3466,8 +3576,16 @@ mod tests {
         };
         let (program, args, arg0) = command_line(&command, &account, &[]);
         assert_eq!(program, Path::new("/usr/bin/fish"));
-        assert_eq!(args, ["-c", "exec man -- ls"]);
+        assert_eq!(args, ["-l", "-c", "exec man -- ls"]);
         assert_eq!(arg0, Some("-fish".into()));
+        // Of a shell whose language is another, the command alone.
+        let account = Account {
+            shell: "/usr/bin/tcsh".into(),
+            ..account
+        };
+        let (_, args, arg0) = command_line(&command, &account, &[]);
+        assert_eq!(args, ["-c", "exec man -- ls"]);
+        assert_eq!(arg0, Some("-tcsh".into()));
     }
 
     #[test]

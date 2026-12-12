@@ -1,0 +1,15 @@
+diff --git a/crates/pty/src/unix/mod.rs b/crates/pty/src/unix/mod.rs
+index 1ecc90a3..3fa1e7ec 100644
+--- a/crates/pty/src/unix/mod.rs
++++ b/crates/pty/src/unix/mod.rs
+@@ -367,7 +367,9 @@ impl Pty {
+     /// program, and for [`FOUND_FOR`] while it is `login` or a shell.
+     fn foreground_process(&self) -> Option<u32> {
+         let group = self.foreground_process_group()?;
+-        if group != self.pid || !self.login {
++        // The measure's look: the foreground group's leader alone, as
++        // before a command of no job control was named of its program.
++        if group != self.pid || !self.login || cfg!(all()) {
+             return Some(group);
+         }
+         let now = Instant::now();

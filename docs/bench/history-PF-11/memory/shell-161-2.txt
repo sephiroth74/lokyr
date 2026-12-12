@@ -1,0 +1,50 @@
+==========================================================================================
+lokyr [50738]: 64-bit    Footprint: 56 MB (16384 bytes per page)
+==========================================================================================
+
+  Dirty  (Swapped)      Clean  Reclaimable    (Wired)    Regions    Category
+    ---        ---        ---          ---        ---        ---    ---
+  20 MB        0 B        0 B          0 B      96 KB          9    IOSurface
+  17 MB        0 B        0 B          0 B        0 B         14    Malloc Small
+6496 KB        0 B        0 B      4864 KB        0 B         63    IOAccelerator (graphics)
+2912 KB        0 B        0 B          0 B      64 KB         22    Owned physical footprint (unmapped) (graphics)
+1876 KB        0 B        0 B          0 B        0 B       1002    __DATA_DIRTY
+1760 KB        0 B        0 B          0 B        0 B         13    Malloc Metadata
+1659 KB        0 B        0 B          0 B        0 B       1019    __DATA
+ 817 KB        0 B        0 B          0 B     817 KB          1    page table
+ 592 KB        0 B        0 B          0 B        0 B         42    CoreAnimation
+ 576 KB        0 B        0 B          0 B        0 B          4    CoreUI Image Data
+ 543 KB        0 B        0 B          0 B        0 B        537    __AUTH
+ 528 KB        0 B        0 B          0 B        0 B         34    Stack
+ 496 KB        0 B        0 B          0 B        0 B         56    Untagged
+ 256 KB        0 B        0 B          0 B        0 B          2    Dispatch Continuations
+ 225 KB        0 B        0 B          0 B        0 B       2703    unused dyld shared cache area
+ 224 KB        0 B        0 B          0 B        0 B          1    Malloc Tiny
+ 142 KB        0 B     224 KB          0 B        0 B       1064    __DATA_CONST
+ 128 KB        0 B        0 B          0 B        0 B          1    Accelerate Framework
+ 112 KB        0 B        0 B          0 B        0 B          4    __TPRO_CONST
+  64 KB        0 B        0 B          0 B      64 KB          2    IOAccelerator
+  64 KB        0 B        0 B          0 B      96 KB          7    IOKit
+  36 KB        0 B        0 B          0 B        0 B          1    __OBJC_RW
+  32 KB        0 B        0 B          0 B        0 B          1    Activity Tracing
+  32 KB        0 B        0 B          0 B        0 B          2    CoreGraphics
+  16 KB        0 B        0 B          0 B        0 B          1    Deferred Reclaim
+  16 KB        0 B        0 B          0 B        0 B          1    OS Alloc Once
+  16 KB        0 B        0 B          0 B        0 B          1    Foundation
+  16 KB        0 B        0 B          0 B        0 B          1    ColorSync
+    0 B        0 B        0 B        16 KB        0 B          2    Image IO
+    0 B        0 B      17 MB          0 B        0 B         32    mapped file
+    0 B        0 B    8640 KB          0 B        0 B       1151    __TEXT
+    0 B        0 B    1616 KB          0 B        0 B          5    __LINKEDIT
+    0 B        0 B        0 B          0 B        0 B          1    __OBJC_RO
+    0 B        0 B        0 B          0 B        0 B          1    __FONT_DATA
+    0 B        0 B        0 B          0 B        0 B          1    __CTF
+    0 B        0 B        0 B          0 B        0 B       1056    __AUTH_CONST
+    0 B        0 B        0 B          0 B        0 B          8    Owned physical footprint (unmapped)
+    ---        ---        ---          ---        ---        ---    ---
+  56 MB        0 B      27 MB      4880 KB    1137 KB       8867    TOTAL
+
+Auxiliary data:
+    phys_footprint: 56 MB
+    phys_footprint_peak: 218 MB
+

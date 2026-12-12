@@ -20,6 +20,7 @@ const LEAST_FRACTION: f64 = 1.0 / 1024.0;
 
 /// How the view scrolls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub enum Scroll {
     /// Up into the scrollback, by rows.
     Up(usize),
@@ -68,6 +69,7 @@ impl Origin {
 }
 
 impl Terminal {
+    unstable! {
     /// Where the active screen's rows are now: their epoch, and the number
     /// of the view's first row.
     pub fn origin(&self) -> Origin {
@@ -76,7 +78,9 @@ impl Terminal {
             top: self.row_number(self.view_top()),
         }
     }
+    }
 
+    unstable! {
     /// The number of the active screen's row at `index` of its list.
     pub fn row_number(&self, index: usize) -> i64 {
         let rows = &self.screen().rows;
@@ -84,12 +88,15 @@ impl Terminal {
         let first = rows.scrolled() as i64 - rows.scrollback_rows() as i64;
         first.saturating_add(index as i64)
     }
+    }
 
+    unstable! {
     /// The index in the active screen's list of the row numbered `row`, if
     /// the list holds it.
     pub fn row_index(&self, row: i64) -> Option<usize> {
         let index = usize::try_from(row.checked_sub(self.row_number(0))?).ok()?;
         (index < self.screen().rows.total_rows()).then_some(index)
+    }
     }
 
     /// The index in the active screen's list of the row numbered `row`, or
@@ -153,6 +160,7 @@ impl Terminal {
         offset
     }
 
+    unstable! {
     /// The row of the view `y` now, by the numbers of the rows that it
     /// shows: the list's row, or a fold's placeholder; none past the list's
     /// last or the view's.
@@ -160,7 +168,9 @@ impl Terminal {
         let (top, rows) = self.view_rows();
         self.view_map(top, &rows).at(y)
     }
+    }
 
+    unstable! {
     /// The row of the view now that shows the row numbered `row`: its own,
     /// or its fold's placeholder; none of a row that the view does not
     /// show.
@@ -168,7 +178,9 @@ impl Terminal {
         let (top, rows) = self.view_rows();
         self.view_map(top, &rows).showing(row)
     }
+    }
 
+    unstable! {
     /// Scrolls the view, through the scrollback, so that the row numbered
     /// `row` shows: at the view's edge that it comes past, as it does
     /// already, its fold's placeholder for a row of a fold, or not at all,
@@ -205,6 +217,7 @@ impl Terminal {
         } else if row >= bottom {
             self.scroll_viewport(Scroll::Down(rows(row - bottom + 1)));
         }
+    }
     }
 
     /// Pins the view by its first row where it is, at the screen too, so
@@ -263,6 +276,7 @@ impl Terminal {
         self.set_viewport_offset(target);
     }
 
+    unstable! {
     /// Scrolls the view of the primary screen by `rows`, up into the
     /// scrollback where positive, of a fraction of a row too, as a
     /// trackpad's points scroll it: whole rows move the view as
@@ -314,7 +328,9 @@ impl Terminal {
             self.fraction = Some((self.origin(), share as f32));
         }
     }
+    }
 
+    unstable! {
     /// Scrolls the view of the primary screen to `place`: its first row the
     /// row numbered `place`'s whole part, and the share of a row past it
     /// the rest, as a scroll bar's knob dragged by pixels or a wheel's
@@ -336,13 +352,17 @@ impl Terminal {
         let now = self.origin().top as f64 + f64::from(self.viewport_fraction());
         self.scroll_viewport_by(now - place);
     }
+    }
 
+    unstable! {
     /// Lets the share of a row that the view is scrolled past its first row
     /// go, its rows where they are, as scrolling by pixels turns off.
     pub fn drop_viewport_fraction(&mut self) {
         self.fraction = None;
     }
+    }
 
+    unstable! {
     /// The share of a row, from 0 to under 1, that the view is scrolled
     /// past its first row, as [`Terminal::scroll_viewport_by`] left it, so
     /// that the view shows its first row a share of a row up and the row
@@ -360,6 +380,7 @@ impl Terminal {
             }
             _ => 0.0,
         }
+    }
     }
 
     /// The view of folds, as [`Terminal::folded_view`] finds it, its folds

@@ -17,8 +17,8 @@ use lokyr_plugin_sdk::plugin::Cx;
 use lokyr_plugin_sdk::theme::ThemeVariant;
 use lokyr_plugin_sdk::ui::{Anchor, PanelId, PanelOptions, Role as PanelRole, UiEvent, ViewId};
 use lokyr_plugin_sdk::view::{
-    Align, Border, Direction, Edges, FontWeight, Kind, Layout, Length, Node, Role, Style, TextSize,
-    Token, UiEventKind,
+    Align, Border, Direction, Edges, FontWeight, Kind, Layout, Length, Node, PointerShape, Role,
+    Style, TextSize, Token, UiEventKind,
 };
 
 use super::{code, message, search_field, secondary, themes_page, words};
@@ -1311,6 +1311,8 @@ fn token_row(
             width: 1.0,
         }),
         radius: 4.0,
+        // A click opens its color, which the pointer and VoiceOver tell.
+        pointer: Some(PointerShape::PointingHand),
         ..Style::default()
     })
     // Where it comes from as the pointer rests on it.
@@ -1363,6 +1365,9 @@ fn token_row(
     .style(Style {
         background: shade.map(Token::from),
         radius: 6.0,
+        // A click marks the parts that take it, which the pointer and
+        // VoiceOver tell.
+        pointer: Some(PointerShape::PointingHand),
         ..Style::default()
     })
 }

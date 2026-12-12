@@ -609,6 +609,7 @@ struct Kernel {
     plugin_infos: Vec<host::PluginInfo>,
     folders: lokyr_kernel::session_folders::Cache,
     tailnet: lokyr_kernel::tailnet::Cache,
+    ssh_hosts: lokyr_kernel::ssh::config::Cache,
     /// The config in force, the default.
     config: lokyr_kernel::config::Config,
 }
@@ -697,6 +698,7 @@ impl Kernel {
             // Of no look of the machine's, a state `unknown` whatever the
             // look's time.
             tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
+            ssh_hosts: lokyr_kernel::ssh::config::Cache::with_reader(|_| Vec::new()),
             config: lokyr_kernel::config::Config::default(),
             world: World {
                 window: host::WindowId(window.get()),
@@ -739,6 +741,7 @@ impl Kernel {
             session_folders: &self.folders,
             tailnet: &self.tailnet,
             ssh_folder: None,
+            ssh_hosts: &self.ssh_hosts,
             menu_bar: &scenarios::menu_bar,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -883,8 +886,11 @@ fn on_kernel(
     for step in &scenario.steps {
         if !step.asks.is_empty() {
             // Its requests' failures are their answers in the trace: the
-            // call itself fails of none.
+            // call itself fails of none. A command run by hand, as the
+            // fake runs one.
+            let was = kernel.workspace.set_asked(Some(std::time::Instant::now()));
             let ran = plugins.run(ASK, Args::new(), &mut kernel.context());
+            kernel.workspace.set_asked(was);
             assert!(ran.is_ok(), "`{}`, of {front:?}: {ran:?}", scenario.name);
         }
         for event in &step.posts {

@@ -596,6 +596,23 @@ impl<B: Backend> Window<B> {
         }
     }
 
+    /// Whether a press of the mouse goes on in it, until its release: a
+    /// selection, a drag of a view's node, as a tab's, of the tab bar's
+    /// column, a divider, a floating pane or a scroll bar, a track's
+    /// paging, a floating pane's close button held, or the buttons that a
+    /// pane's program holds.
+    pub(crate) fn pressing(&self) -> bool {
+        self.selecting.is_some_and(|selecting| selecting.held)
+            || self.captured.is_some()
+            || self.mouse.holder().is_some()
+            || self.column_drag.is_some()
+            || self.divider_drag.is_some()
+            || self.floating_drag.is_some()
+            || self.floating_close_press.is_some()
+            || self.bar_drag.is_some()
+            || self.bar_paging.is_some()
+    }
+
     /// Whether its pane has the keyboard's focus, rather than a node of a
     /// slot's view.
     pub(crate) fn pane_has_focus(&self) -> bool {

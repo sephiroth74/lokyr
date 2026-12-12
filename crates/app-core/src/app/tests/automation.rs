@@ -759,3 +759,55 @@ fn a_script_makes_a_pane_read_only_and_never_takes_that_back() {
     fake.send_app(&mut app, AppEvent::Command(READ_ONLY.to_owned()));
     assert!(!read_only(&app));
 }
+
+/// A plugin whose command, `saving.save`, shows the save panel.
+struct Saving;
+
+impl lokyr_kernel::plugins::Plugin for Saving {
+    fn activate(&mut self, cx: &mut lokyr_kernel::plugins::Cx<'_>) -> Result<(), Error> {
+        cx.register_command(lokyr_kernel::commands::Command {
+            name: "saving.save".to_owned(),
+            title: "Save".to_owned(),
+            category: lokyr_kernel::commands::Category::View,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })
+    }
+
+    fn on_command(
+        &mut self,
+        cx: &mut lokyr_kernel::plugins::Cx<'_>,
+        _: &str,
+        _: Args,
+    ) -> Result<(), Error> {
+        cx.save_file(None, "Lokyr.png", b"x".to_vec()).map(drop)
+    }
+}
+
+#[test]
+fn a_script_s_run_of_a_command_that_saves_shows_no_save_panel() {
+    const MANIFEST: &str =
+        "[plugin]\nname = \"lokyr/saving\"\nkind = \"builtin\"\nlicense = \"MIT\"\n";
+    let mut fake = Fake::default();
+    let mut app = app(Config::default(), quiet()).with_builtin(MANIFEST, Box::new(Saving));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let request = platform::Request::Run {
+        command: "saving.save".to_owned(),
+        args: Vec::new(),
+    };
+    // A script that the user let control Lokyr is not the user: of the
+    // user's answer to its first request's question, which lets it control
+    // Lokyr, nor of its own.
+    for id in [3, 4] {
+        ask(&mut fake, &mut app, id, request.clone());
+        let pause = Instant::now() + Duration::from_millis(200);
+        run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+        assert!(fake.save_panels().is_empty(), "{id}");
+    }
+    // The user's run of the same command shows it.
+    fake.send_app(&mut app, AppEvent::Command("saving.save".to_owned()));
+    assert_eq!(fake.save_panels().len(), 1);
+}

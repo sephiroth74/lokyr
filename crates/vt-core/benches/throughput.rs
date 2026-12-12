@@ -162,6 +162,23 @@ fn throughput(c: &mut Criterion) {
     group.finish();
 }
 
+/// The same bytes through [`Terminal::feed`], the terminal's own parser,
+/// beside `terminal`'s, a parser of the caller's.
+fn feed(c: &mut Criterion) {
+    let mut group = c.benchmark_group("feed");
+    for (name, input) in inputs() {
+        group.throughput(Throughput::Bytes(input.len() as u64));
+        group.bench_function(name, |b| {
+            b.iter_batched_ref(
+                || Terminal::new(120, 40, Options::default()),
+                |terminal| terminal.feed(black_box(&input)),
+                BatchSize::LargeInput,
+            );
+        });
+    }
+    group.finish();
+}
+
 /// The size of a session's slices of output.
 const SLICE: usize = 64 * 1024;
 
@@ -189,5 +206,5 @@ fn noting(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, parser, throughput, grid, noting);
+criterion_group!(benches, parser, throughput, feed, grid, noting);
 criterion_main!(benches);

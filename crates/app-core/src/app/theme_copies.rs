@@ -168,7 +168,7 @@ impl<B: Backend> App<B> {
         };
         let window = self.acting.or_else(|| platform.focused_window());
         ask.window = window;
-        let id = platform.show_alert(window, &alert);
+        let id = self.show_alert(platform, window, &alert);
         self.new_theme_asks.insert(id, ask);
     }
 
@@ -297,7 +297,7 @@ impl<B: Backend> App<B> {
             input: None,
         };
         let window = self.acting.or_else(|| platform.focused_window());
-        let id = platform.show_alert(window, &alert);
+        let id = self.show_alert(platform, window, &alert);
         let ask = ConvertTheme {
             name,
             file,
@@ -469,7 +469,7 @@ impl<B: Backend> App<B> {
             input: None,
         };
         let window = self.acting.or_else(|| platform.focused_window());
-        platform.show_alert(window, &alert);
+        self.show_alert(platform, window, &alert);
     }
 }
 

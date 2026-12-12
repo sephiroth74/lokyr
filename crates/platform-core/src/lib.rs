@@ -543,6 +543,12 @@ pub trait Platform {
     /// 2 on the Mac.
     fn screen_scale(&self) -> f64;
 
+    /// The room of the screen that a new window opens on, in points of a
+    /// window's content below its titlebar, as [`WindowAttributes::size`]
+    /// counts it: the screen's visible part, past the menu bar and the
+    /// Dock, less a titlebar; none where the system does not tell.
+    fn screen_room(&self) -> Option<Size>;
+
     /// What the process has used of the machine so far, as the system
     /// counts it; none where the system does not tell.
     fn usage(&self) -> Option<Usage>;
@@ -617,6 +623,13 @@ pub trait Platform {
 
     /// The size of a window's content.
     fn window_size(&self, window: WindowId) -> Option<WindowSize>;
+
+    /// The pixels a point of a window's backing store, its size's `scale`,
+    /// which the pointer's and the wheel's events ask at each of them: a
+    /// platform that reads it for less than the whole size reads it alone.
+    fn window_scale(&self, window: WindowId) -> Option<f64> {
+        self.window_size(window).map(|size| size.scale)
+    }
 
     /// The shortest time between two refreshes of the display that a
     /// window is on: a sixtieth of a second at 60 Hz.
@@ -720,6 +733,11 @@ pub trait Platform {
     /// Keeps `window` above the other applications' windows, or puts it
     /// back among them: in full screen, from when it leaves it.
     fn set_window_floating(&mut self, window: WindowId, floating: bool);
+
+    /// Keeps `window`'s content at least `size`, in points below its
+    /// titlebar, as [`WindowAttributes::size`] counts it, as it is
+    /// resized by its edges or its corners.
+    fn set_window_min_size(&mut self, window: WindowId, size: Size);
 
     /// Moves `window` so that its content's top left corner is at `origin`
     /// on the screens, or as near as keeps its titlebar on a screen, as a
@@ -1034,7 +1052,10 @@ pub trait Platform {
 
     /// Shows a notification of the system's, of `title` and `body`, for
     /// `window`, of the app's number `id`: a click on it comes as
-    /// [`AppEvent::NotificationClicked`] of both.
+    /// [`AppEvent::NotificationClicked`] of both. The system may keep the
+    /// notifications of an earlier launch, whose windows and numbers this
+    /// launch has too: a click on one of them comes as none, and a new one
+    /// takes none's place.
     /// The first asks the user for the permission to show them, which the
     /// system keeps; without it, nothing shows. On the Mac, the application
     /// needs its bundle's identifier: from outside its bundle, nothing shows.

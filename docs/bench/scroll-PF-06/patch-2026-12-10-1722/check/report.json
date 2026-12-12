@@ -1,0 +1,2394 @@
+{
+  "session": "check",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.2.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1796919747,
+    1796920101
+  ],
+  "runs": {
+    "done": 24,
+    "failed": 0,
+    "skipped": 0
+  },
+  "stopped": null,
+  "terminals": [
+    {
+      "name": "lokyr-a",
+      "version": "1.8.0 (202612100630)"
+    },
+    {
+      "name": "lokyr-b",
+      "version": "1.8.0 (202612101450)"
+    }
+  ],
+  "ab": {
+    "a": "lokyr-a",
+    "b": "lokyr-b"
+  },
+  "groups": [
+    {
+      "tool": "idle",
+      "metric": "cpu_percent",
+      "unit": "%",
+      "title": "Its CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 10.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 20,
+            "min": 0.021517654270862732,
+            "median": 0.050532929626091155,
+            "p95": 0.05928851482968534,
+            "p99": 0.05958856560285592,
+            "max": 0.059663578296148566,
+            "mean": 0.04484618911014848,
+            "stddev": 0.012931206395686833,
+            "median_interval": [
+              0.03084666360222229,
+              0.0533396317233779
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.051278493391029384
+            },
+            {
+              "cycle": 2,
+              "median": 0.048843531247958046
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 20,
+            "min": 0.022267361518687655,
+            "median": 0.05320848846860467,
+            "p95": 0.061254438634336994,
+            "p99": 0.0651450647655103,
+            "max": 0.06611772129830364,
+            "mean": 0.04953663588287876,
+            "stddev": 0.012701137196015854,
+            "median_interval": [
+              0.05114872619080771,
+              0.05747914551887066
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.05320848846860467
+            },
+            {
+              "cycle": 2,
+              "median": 0.05426604514045591
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.050532929626091155,
+        "b": 0.05320848846860467,
+        "change": 0.002675558842513512,
+        "percent": 5.2946838077879175,
+        "interval": [
+          -0.001252248828621537,
+          0.021876243343175242
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "idle",
+      "metric": "package_idle_wakeups_per_s",
+      "unit": "/s",
+      "title": "Package idle wakeups a second",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 10.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 20,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 20,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "mean",
+        "a": 0.0,
+        "b": 0.0,
+        "change": 0.0,
+        "percent": null,
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "idle",
+      "metric": "interrupt_wakeups_per_s",
+      "unit": "/s",
+      "title": "Interrupt wakeups a second",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 10.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 20,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.997515005407834,
+            "p99": 0.9982463453666932,
+            "max": 0.998429180356408,
+            "mean": 0.298705824636408,
+            "stddev": 0.46813518081213457,
+            "median_interval": [
+              0.0,
+              0.49755577764212
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 20,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.9973108851427023,
+            "p99": 0.9982401130849429,
+            "max": 0.998472420070503,
+            "mean": 0.3974066655647856,
+            "stddev": 0.4993703816893071,
+            "median_interval": [
+              0.0,
+              0.9937319532252796
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.4968455479865011
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "mean",
+        "a": 0.298705824636408,
+        "b": 0.3974066655647856,
+        "change": 0.09870084092837761,
+        "percent": 33.042824340140896,
+        "interval": [
+          -0.20342798644687474,
+          0.44654311701324184
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "idle",
+      "metric": "power_mw",
+      "unit": "mW",
+      "title": "The power that the kernel bills it",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 10.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 20,
+            "min": 0.02665872380855731,
+            "median": 0.059151995532840645,
+            "p95": 0.06665632168513455,
+            "p99": 0.06697067920718429,
+            "max": 0.06704926858769672,
+            "mean": 0.05303830889462598,
+            "stddev": 0.014595362856088766,
+            "median_interval": [
+              0.03629083789295564,
+              0.0659509133744056
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.057789290238195554
+            },
+            {
+              "cycle": 2,
+              "median": 0.06304627215729264
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 20,
+            "min": 0.02767086074576726,
+            "median": 0.060970622656036075,
+            "p95": 0.07689027440024268,
+            "p99": 0.07802984284551624,
+            "max": 0.07831473495683464,
+            "mean": 0.057638862696246296,
+            "stddev": 0.014942434504434773,
+            "median_interval": [
+              0.05792960492713316,
+              0.06765242590730279
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.060239741311823566
+            },
+            {
+              "cycle": 2,
+              "median": 0.06589538999602004
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.059151995532840645,
+        "b": 0.060970622656036075,
+        "change": 0.0018186271231954293,
+        "percent": 3.0744983441610927,
+        "interval": [
+          -0.005668528029873041,
+          0.02414679063111743
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "memory",
+      "metric": "footprint_mib",
+      "unit": "MiB",
+      "title": "Its memory's footprint",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "rounds": 1,
+        "settle_s": 17.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 60.76766204833984,
+            "median": 60.88484954833984,
+            "p95": 60.99031829833984,
+            "p99": 60.999693298339835,
+            "max": 61.00203704833984,
+            "mean": 60.88484954833984,
+            "stddev": 0.16572815184059708,
+            "median_interval": [
+              60.76766204833984,
+              61.00203704833984
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 61.00203704833984
+            },
+            {
+              "cycle": 2,
+              "median": 60.76766204833984
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 60.751991271972656,
+            "median": 60.751991271972656,
+            "p95": 60.751991271972656,
+            "p99": 60.751991271972656,
+            "max": 60.751991271972656,
+            "mean": 60.751991271972656,
+            "stddev": 0.0,
+            "median_interval": [
+              60.751991271972656,
+              60.751991271972656
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 60.751991271972656
+            },
+            {
+              "cycle": 2,
+              "median": 60.751991271972656
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 60.88484954833984,
+        "b": 60.751991271972656,
+        "change": -0.1328582763671804,
+        "percent": -0.21821237525058984,
+        "interval": [
+          -0.2500457763671804,
+          -0.015670776367180395
+        ],
+        "verdict": "better"
+      }
+    },
+    {
+      "tool": "memory",
+      "metric": "footprint_without_gpu_mib",
+      "unit": "MiB",
+      "title": "Its memory's footprint without the GPU's",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "rounds": 1,
+        "settle_s": 17.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 31.627037048339844,
+            "median": 31.744224548339844,
+            "p95": 31.849693298339844,
+            "p99": 31.859068298339842,
+            "max": 31.861412048339844,
+            "mean": 31.744224548339844,
+            "stddev": 0.16572815184059708,
+            "median_interval": [
+              31.627037048339844,
+              31.861412048339844
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 31.861412048339844
+            },
+            {
+              "cycle": 2,
+              "median": 31.627037048339844
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 31.611366271972656,
+            "median": 31.611366271972656,
+            "p95": 31.611366271972656,
+            "p99": 31.611366271972656,
+            "max": 31.611366271972656,
+            "mean": 31.611366271972656,
+            "stddev": 0.0,
+            "median_interval": [
+              31.611366271972656,
+              31.611366271972656
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 31.611366271972656
+            },
+            {
+              "cycle": 2,
+              "median": 31.611366271972656
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 31.744224548339844,
+        "b": 31.611366271972656,
+        "change": -0.1328582763671875,
+        "percent": -0.4185273959515754,
+        "interval": [
+          -0.2500457763671875,
+          -0.0156707763671875
+        ],
+        "verdict": "better"
+      }
+    },
+    {
+      "tool": "memory",
+      "metric": "peak_mib",
+      "unit": "MiB",
+      "title": "Its memory's peak footprint",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "rounds": 1,
+        "settle_s": 17.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 222.92391204833984,
+            "median": 224.84578704833984,
+            "p95": 226.57547454833986,
+            "p99": 226.72922454833986,
+            "max": 226.76766204833984,
+            "mean": 224.84578704833984,
+            "stddev": 2.7179416901857922,
+            "median_interval": [
+              222.92391204833984,
+              226.76766204833984
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 222.92391204833984
+            },
+            {
+              "cycle": 2,
+              "median": 226.76766204833984
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 222.67386627197263,
+            "median": 224.68949127197263,
+            "p95": 226.50355377197263,
+            "p99": 226.66480377197263,
+            "max": 226.70511627197263,
+            "mean": 224.68949127197263,
+            "stddev": 2.8505242116582696,
+            "median_interval": [
+              222.67386627197263,
+              226.70511627197263
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 226.70511627197263
+            },
+            {
+              "cycle": 2,
+              "median": 222.67386627197263
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 224.84578704833984,
+        "b": 224.68949127197263,
+        "change": -0.15629577636721592,
+        "percent": -0.06951243268508016,
+        "interval": [
+          -4.093795776367216,
+          3.781204223632784
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "latency",
+      "metric": "latency_ms",
+      "unit": "ms",
+      "title": "A key to its echo",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 120,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 50,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 40,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 100,
+            "min": 8.126375,
+            "median": 11.619937499999999,
+            "p95": 14.905829449999974,
+            "p99": 27.50206625000004,
+            "max": 35.54,
+            "mean": 12.487887010000003,
+            "stddev": 3.7146792912617936,
+            "median_interval": [
+              11.447833,
+              11.8834375
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 11.7054165
+            },
+            {
+              "cycle": 2,
+              "median": 11.562958
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 100,
+            "min": 8.300166,
+            "median": 11.6459795,
+            "p95": 15.029356549999997,
+            "p99": 23.498045420000015,
+            "max": 26.398292,
+            "mean": 12.312301280000002,
+            "stddev": 2.536251076583267,
+            "median_interval": [
+              11.483375,
+              12.046875
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 11.7111455
+            },
+            {
+              "cycle": 2,
+              "median": 11.57375
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 11.619937499999999,
+        "b": 11.6459795,
+        "change": 0.026042000000000343,
+        "percent": 0.22411480268289177,
+        "interval": [
+          -0.29999046250000044,
+          0.47870048750000166
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "latency",
+      "metric": "missed_keys",
+      "unit": "keys",
+      "title": "Keys of no echo seen",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 120,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 50,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 40,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.0,
+        "b": 0.0,
+        "change": 0.0,
+        "percent": null,
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "scroll",
+      "metric": "frames_per_s",
+      "unit": "frames/s",
+      "title": "Frames a second that moved the text",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "rate": 20.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 6.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 20.0,
+            "median": 20.0,
+            "p95": 20.0,
+            "p99": 20.0,
+            "max": 20.0,
+            "mean": 20.0,
+            "stddev": 0.0,
+            "median_interval": [
+              20.0,
+              20.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 20.0
+            },
+            {
+              "cycle": 2,
+              "median": 20.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 20.0,
+            "median": 20.0,
+            "p95": 20.0,
+            "p99": 20.0,
+            "max": 20.0,
+            "mean": 20.0,
+            "stddev": 0.0,
+            "median_interval": [
+              20.0,
+              20.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 20.0
+            },
+            {
+              "cycle": 2,
+              "median": 20.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 20.0,
+        "b": 20.0,
+        "change": 0.0,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "scroll",
+      "metric": "frame_gap_ms",
+      "unit": "ms",
+      "title": "The gap between two frames",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "rate": 20.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 6.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 238,
+            "min": 27.381417,
+            "median": 48.7080415,
+            "p95": 63.138925050000005,
+            "p99": 65.5292575,
+            "max": 66.87925,
+            "mean": 49.97563637815128,
+            "stddev": 8.32083479977027,
+            "median_interval": [
+              47.6184585,
+              50.83101856249997
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 48.111542
+            },
+            {
+              "cycle": 2,
+              "median": 49.817416
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 238,
+            "min": 30.166333,
+            "median": 49.518187499999996,
+            "p95": 62.80138135,
+            "p99": 65.52357342,
+            "max": 67.701541,
+            "mean": 49.814828605042024,
+            "stddev": 8.262394413171469,
+            "median_interval": [
+              47.1896154625,
+              51.160834
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 49.46675
+            },
+            {
+              "cycle": 2,
+              "median": 49.569625
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 48.7080415,
+        "b": 49.518187499999996,
+        "change": 0.810145999999996,
+        "percent": 1.6632695034555969,
+        "interval": [
+          -2.597913399999994,
+          2.9267538000000033
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "scroll",
+      "metric": "frame_cpu_ms",
+      "unit": "ms",
+      "title": "A frame's time on the CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "by": "lines",
+        "rate": 20.0,
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "seconds": 6.0,
+        "source": "window",
+        "text": "plain"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 2.6660503416666668,
+            "median": 2.6666421875,
+            "p95": 2.66717484875,
+            "p99": 2.6672221964166667,
+            "max": 2.6672340333333335,
+            "mean": 2.6666421875,
+            "stddev": 0.0008369964043340752,
+            "median_interval": [
+              2.6660503416666668,
+              2.6672340333333335
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 2.6660503416666668
+            },
+            {
+              "cycle": 2,
+              "median": 2.6672340333333335
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 2.684553125,
+            "median": 2.696256425,
+            "p95": 2.7067893950000004,
+            "p99": 2.7077256590000003,
+            "max": 2.7079597250000003,
+            "mean": 2.696256425,
+            "stddev": 0.016550965584521318,
+            "median_interval": [
+              2.684553125,
+              2.7079597250000003
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 2.684553125
+            },
+            {
+              "cycle": 2,
+              "median": 2.7079597250000003
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 2.6666421875,
+        "b": 2.696256425,
+        "change": 0.02961423750000014,
+        "percent": 1.1105441006978047,
+        "interval": [
+          0.017319091666666342,
+          0.041909383333333494
+        ],
+        "verdict": "worse"
+      }
+    },
+    {
+      "tool": "throughput",
+      "metric": "written_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the last write",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "plain"
+      },
+      "telling": [
+        "count",
+        "mib",
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 308.9760521410919,
+            "median": 310.6456592552284,
+            "p95": 312.14830565795125,
+            "p99": 312.2818742270822,
+            "max": 312.3152663693649,
+            "mean": 310.6456592552284,
+            "stddev": 2.361181024646458,
+            "median_interval": [
+              308.9760521410919,
+              312.3152663693649
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 308.9760521410919
+            },
+            {
+              "cycle": 2,
+              "median": 312.3152663693649
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 307.1353291148101,
+            "median": 308.8936837798376,
+            "p95": 310.47620297836244,
+            "p99": 310.6168713515646,
+            "max": 310.6520384448652,
+            "mean": 308.8936837798376,
+            "stddev": 2.486689014743967,
+            "median_interval": [
+              307.1353291148101,
+              310.6520384448652
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 307.1353291148101
+            },
+            {
+              "cycle": 2,
+              "median": 310.6520384448652
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 310.6456592552284,
+        "b": 308.8936837798376,
+        "change": -1.7519754753907932,
+        "percent": -0.5639787401475838,
+        "interval": [
+          -5.1799372545548295,
+          1.6759863037732998
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "throughput",
+      "metric": "written_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the last write",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "count": 10000000,
+        "rounds": 1,
+        "text": "numbers"
+      },
+      "telling": [
+        "count",
+        "mib",
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 217.36708004381677,
+            "median": 219.23122614720808,
+            "p95": 220.90895764026027,
+            "p99": 221.0580893285316,
+            "max": 221.0953722505994,
+            "mean": 219.23122614720808,
+            "stddev": 2.636300701660963,
+            "median_interval": [
+              217.36708004381677,
+              221.0953722505994
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 217.36708004381677
+            },
+            {
+              "cycle": 2,
+              "median": 221.0953722505994
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 219.09198073129147,
+            "median": 221.11750043348582,
+            "p95": 222.94046816546071,
+            "p99": 223.10250974163628,
+            "max": 223.14302013568016,
+            "mean": 221.11750043348582,
+            "stddev": 2.8645174336971544,
+            "median_interval": [
+              219.09198073129147,
+              223.14302013568016
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 219.09198073129147
+            },
+            {
+              "cycle": 2,
+              "median": 223.14302013568016
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 219.23122614720808,
+        "b": 221.11750043348582,
+        "change": 1.8862742862777395,
+        "percent": 0.8604040215562884,
+        "interval": [
+          -2.0033915193079395,
+          5.77594009186339
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "throughput",
+      "metric": "quiet_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the quiet",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "plain"
+      },
+      "telling": [
+        "count",
+        "mib",
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 308.4369671679243,
+            "median": 310.1209422809536,
+            "p95": 311.63651988268,
+            "p99": 311.7712378917223,
+            "max": 311.8049173939829,
+            "mean": 310.1209422809536,
+            "stddev": 2.3815004435448093,
+            "median_interval": [
+              308.4369671679243,
+              311.8049173939829
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 308.4369671679243
+            },
+            {
+              "cycle": 2,
+              "median": 311.8049173939829
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 306.6142711012436,
+            "median": 308.3342509040122,
+            "p95": 309.88223272650396,
+            "p99": 310.0198311107254,
+            "max": 310.0542307067808,
+            "mean": 308.3342509040122,
+            "stddev": 2.432418764083143,
+            "median_interval": [
+              306.6142711012436,
+              310.0542307067808
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 306.6142711012436
+            },
+            {
+              "cycle": 2,
+              "median": 310.0542307067808
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 310.1209422809536,
+        "b": 308.3342509040122,
+        "change": -1.7866913769414055,
+        "percent": -0.5761272888571178,
+        "interval": [
+          -5.190646292739302,
+          1.6172635388564913
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "throughput",
+      "metric": "quiet_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the quiet",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "count": 10000000,
+        "rounds": 1,
+        "text": "numbers"
+      },
+      "telling": [
+        "count",
+        "mib",
+        "text"
+      ],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 2,
+            "min": 216.6838065502919,
+            "median": 218.36593656634525,
+            "p95": 219.87985358079328,
+            "p99": 220.01442398207755,
+            "max": 220.0480665823986,
+            "mean": 218.36593656634525,
+            "stddev": 2.3788910823775193,
+            "median_interval": [
+              216.6838065502919,
+              220.0480665823986
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 216.6838065502919
+            },
+            {
+              "cycle": 2,
+              "median": 220.0480665823986
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 2,
+            "min": 218.0888891519264,
+            "median": 220.15692332692862,
+            "p95": 222.01815408443062,
+            "p99": 222.1835968184308,
+            "max": 222.22495750193085,
+            "mean": 220.15692332692862,
+            "stddev": 2.9246419777392014,
+            "median_interval": [
+              218.0888891519264,
+              222.22495750193085
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 218.0888891519264
+            },
+            {
+              "cycle": 2,
+              "median": 222.22495750193085
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 218.36593656634525,
+        "b": 220.15692332692862,
+        "change": 1.7909867605833654,
+        "percent": 0.8201768044711575,
+        "interval": [
+          -1.9591774304722094,
+          5.54115095163894
+        ],
+        "verdict": "within-noise"
+      }
+    }
+  ],
+  "budgets": [
+    {
+      "metric": "interrupt_wakeups_per_s",
+      "stat": "mean",
+      "at-most": 0.5
+    },
+    {
+      "metric": "latency_ms",
+      "stat": "median",
+      "at-most": 33.3
+    }
+  ],
+  "judgements": [
+    {
+      "budget": 1,
+      "metric": "interrupt_wakeups_per_s",
+      "stat": "mean",
+      "group": 2,
+      "terminal": "lokyr-a",
+      "limit": "≤ 0.5 /s",
+      "value": 0.298705824636408,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 1,
+      "metric": "interrupt_wakeups_per_s",
+      "stat": "mean",
+      "group": 2,
+      "terminal": "lokyr-b",
+      "limit": "≤ 0.5 /s",
+      "value": 0.3974066655647856,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 2,
+      "metric": "latency_ms",
+      "stat": "median",
+      "group": 7,
+      "terminal": "lokyr-a",
+      "limit": "≤ 33.3 ms",
+      "value": 11.619937499999999,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 2,
+      "metric": "latency_ms",
+      "stat": "median",
+      "group": 7,
+      "terminal": "lokyr-b",
+      "limit": "≤ 33.3 ms",
+      "value": 11.6459795,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    }
+  ],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-idle-lokyr-a",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "10",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919747,
+      "seconds": 30.806985625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 0.9912109375,
+        "after": 1.1474609375,
+        "busiest": []
+      }
+    },
+    {
+      "id": "c1-r1-idle-lokyr-b",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "lokyr-b",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "10",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919780,
+      "seconds": 30.930339125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.13525390625,
+        "after": 1.2177734375,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 24.9
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 18.1
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 17.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-memory-lokyr-a",
+      "cycle": 1,
+      "run": 2,
+      "position": 1,
+      "tool": "memory",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "17",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919813,
+      "seconds": 18.078705584,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.2177734375,
+        "after": 1.14892578125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 20.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 19.1
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 18.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r2-memory-lokyr-b",
+      "cycle": 1,
+      "run": 2,
+      "position": 2,
+      "tool": "memory",
+      "terminal": "lokyr-b",
+      "args": [
+        "--settle",
+        "17",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919833,
+      "seconds": 17.904699167,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.14892578125,
+        "after": 1.31494140625,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 92.1
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 21.6
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 18.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r3-latency-lokyr-a",
+      "cycle": 1,
+      "run": 3,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-a",
+      "args": [
+        "--keys",
+        "50",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919853,
+      "seconds": 14.377231959,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.31494140625,
+        "after": 1.1767578125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 27.3
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.8
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 22.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r3-latency-lokyr-b",
+      "cycle": 1,
+      "run": 3,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-b",
+      "args": [
+        "--keys",
+        "50",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919869,
+      "seconds": 14.36960225,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.1767578125,
+        "after": 1.67919921875,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 109.1
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 29.4
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 23.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r4-scroll-lokyr-a",
+      "cycle": 1,
+      "run": 4,
+      "position": 1,
+      "tool": "scroll",
+      "terminal": "lokyr-a",
+      "args": [
+        "--by",
+        "lines",
+        "--text",
+        "plain",
+        "--seconds",
+        "6",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919886,
+      "seconds": 10.534311834,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.62451171875,
+        "after": 1.6015625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 26.0
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.8
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 20.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r4-scroll-lokyr-b",
+      "cycle": 1,
+      "run": 4,
+      "position": 2,
+      "tool": "scroll",
+      "terminal": "lokyr-b",
+      "args": [
+        "--by",
+        "lines",
+        "--text",
+        "plain",
+        "--seconds",
+        "6",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919898,
+      "seconds": 10.576327875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.6015625,
+        "after": 1.65625,
+        "busiest": [
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 30.5
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 26.8
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 21.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r5-throughput-lokyr-a",
+      "cycle": 1,
+      "run": 5,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "plain",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919911,
+      "seconds": 1.7330405,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.603515625,
+        "after": 1.603515625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 35.6
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 15.0
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 14.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r5-throughput-lokyr-b",
+      "cycle": 1,
+      "run": 5,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "plain",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919914,
+      "seconds": 1.717180875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.603515625,
+        "after": 1.71533203125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 41.8
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 28.3
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 16.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r6-throughput-lokyr-a",
+      "cycle": 1,
+      "run": 6,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "numbers",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919918,
+      "seconds": 1.222453209,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.71533203125,
+        "after": 1.71533203125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 38.8
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 24.5
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 16.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c1-r6-throughput-lokyr-b",
+      "cycle": 1,
+      "run": 6,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "numbers",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919922,
+      "seconds": 1.130032292,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.81787109375,
+        "after": 1.81787109375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 38.7
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 16.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-idle-lokyr-b",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "idle",
+      "terminal": "lokyr-b",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "10",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919925,
+      "seconds": 30.86128925,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.81787109375,
+        "after": 1.5830078125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.8
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 19.3
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 17.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r1-idle-lokyr-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "10",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919958,
+      "seconds": 30.852704209,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.5830078125,
+        "after": 1.5224609375,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 40.8
+          },
+          {
+            "name": "wdavdaemon_unprivileged",
+            "cpu_percent": 25.0
+          },
+          {
+            "name": "netext",
+            "cpu_percent": 12.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-memory-lokyr-b",
+      "cycle": 2,
+      "run": 2,
+      "position": 1,
+      "tool": "memory",
+      "terminal": "lokyr-b",
+      "args": [
+        "--settle",
+        "17",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796919990,
+      "seconds": 17.968105333,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.5224609375,
+        "after": 1.47998046875,
+        "busiest": [
+          {
+            "name": "netext",
+            "cpu_percent": 17.7
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 16.4
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 15.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r2-memory-lokyr-a",
+      "cycle": 2,
+      "run": 2,
+      "position": 2,
+      "tool": "memory",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "17",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920011,
+      "seconds": 17.875630458,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.47998046875,
+        "after": 1.46728515625,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 84.2
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 18.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 14.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r3-latency-lokyr-b",
+      "cycle": 2,
+      "run": 3,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "lokyr-b",
+      "args": [
+        "--keys",
+        "50",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920030,
+      "seconds": 14.322696041,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.46728515625,
+        "after": 1.28955078125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 26.5
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 20.9
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 14.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r3-latency-lokyr-a",
+      "cycle": 2,
+      "run": 3,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "lokyr-a",
+      "args": [
+        "--keys",
+        "50",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920047,
+      "seconds": 14.341444166,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.18603515625,
+        "after": 1.00341796875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.2
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 19.5
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 18.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r4-scroll-lokyr-b",
+      "cycle": 2,
+      "run": 4,
+      "position": 1,
+      "tool": "scroll",
+      "terminal": "lokyr-b",
+      "args": [
+        "--by",
+        "lines",
+        "--text",
+        "plain",
+        "--seconds",
+        "6",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920063,
+      "seconds": 10.535866125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.0029296875,
+        "after": 1.15576171875,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 81.2
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.9
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 18.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r4-scroll-lokyr-a",
+      "cycle": 2,
+      "run": 4,
+      "position": 2,
+      "tool": "scroll",
+      "terminal": "lokyr-a",
+      "args": [
+        "--by",
+        "lines",
+        "--text",
+        "plain",
+        "--seconds",
+        "6",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920076,
+      "seconds": 10.556378833,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.15576171875,
+        "after": 1.29150390625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.1
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.0
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 20.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r5-throughput-lokyr-b",
+      "cycle": 2,
+      "run": 5,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "plain",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920088,
+      "seconds": 1.624476167,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.34814453125,
+        "after": 1.34814453125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 37.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r5-throughput-lokyr-a",
+      "cycle": 2,
+      "run": 5,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "plain",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920092,
+      "seconds": 1.591494416,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.34814453125,
+        "after": 1.47998046875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 41.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r6-throughput-lokyr-b",
+      "cycle": 2,
+      "run": 6,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "numbers",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920096,
+      "seconds": 1.219436708,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.47998046875,
+        "after": 1.47998046875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 38.1
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 14.6
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 10.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-r6-throughput-lokyr-a",
+      "cycle": 2,
+      "run": 6,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "numbers",
+        "--rounds",
+        "1"
+      ],
+      "started": 1796920099,
+      "seconds": 1.22023325,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.361328125,
+        "after": 1.361328125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 38.9
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 18.1
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 13.1
+          }
+        ]
+      }
+    }
+  ]
+}

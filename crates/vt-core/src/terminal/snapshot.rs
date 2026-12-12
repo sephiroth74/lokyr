@@ -88,6 +88,7 @@ pub struct Snapshot {
 
 /// The cursor, as a renderer draws it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct SnapshotCursor {
     /// Where it is.
     pub position: Cursor,
@@ -131,18 +132,20 @@ impl Snapshot {
     }
 
     /// The view's rows, as many as the screen's, without the row past its
-    /// last that [`Snapshot::below`] gives.
+    /// last that `Snapshot::below` gives.
     pub fn rows(&self) -> u16 {
         // The screen has at most `u16::MAX` rows.
         (self.lines.len() - usize::from(self.below)) as u16
     }
 
+    unstable! {
     /// The rows that a frame draws: the view's, then the row past its last
     /// while it has one, [`Snapshot::below`].
     pub fn drawn_rows(&self) -> u16 {
         // The screen has at most `u16::MAX` rows, and the row below one
         // past them at most.
         u16::try_from(self.lines.len()).unwrap_or(u16::MAX)
+    }
     }
 
     /// Row `y` of the view, or, at [`Snapshot::rows`], the row past its
@@ -151,6 +154,7 @@ impl Snapshot {
         &self.lines[usize::from(y)]
     }
 
+    unstable! {
     /// The share of a row, from 0 to under 1, that the view is scrolled
     /// past its first row, as [`Terminal::viewport_fraction`] told it: the
     /// view shows its rows a share of a row up, and the row past its last,
@@ -158,7 +162,9 @@ impl Snapshot {
     pub fn fraction(&self) -> f32 {
         self.fraction
     }
+    }
 
+    unstable! {
     /// The row past the view's last, which the view shows at its bottom
     /// while it is scrolled a share of a row past its first: its line, at
     /// the view's row [`Snapshot::rows`], whose cursor, selection,
@@ -166,6 +172,7 @@ impl Snapshot {
     /// tells as those of the view's rows, at that row.
     pub fn below(&self) -> Option<&Line> {
         self.below.then(|| &self.lines[self.lines.len() - 1])
+    }
     }
 
     /// How many rows the view is above the screen's top, as
@@ -180,21 +187,27 @@ impl Snapshot {
         self.scrollback
     }
 
+    unstable! {
     /// The selection, as the view shows it, if there is one.
     pub fn selection(&self) -> Option<Selected> {
         self.selection
     }
+    }
 
+    unstable! {
     /// The spans of the decorations that the view shows, as the last
     /// update found them, row by row.
     pub fn decorations(&self) -> &[Decorated] {
         &self.decorations
     }
+    }
 
+    unstable! {
     /// The spans of the annotations that the view shows, as the last
     /// update found them, row by row.
     pub fn annotations(&self) -> &[Annotated] {
         &self.annotations
+    }
     }
 
     /// The images' placements that the view shows, as the last update
@@ -203,25 +216,32 @@ impl Snapshot {
         &self.images
     }
 
+    unstable! {
     /// The gutter's marks that the view shows, as the last update found
     /// them, by their rows.
     pub fn gutter(&self) -> &[GutterMark] {
         &self.gutter
     }
+    }
 
+    unstable! {
     /// The blocks of the commands that the view shows, oldest first, as the
     /// last update found them, of their rows and states.
     pub fn blocks(&self) -> &[BlockMark] {
         &self.blocks
     }
+    }
 
+    unstable! {
     /// The view's rows, of folds, as the last update found them: each the
     /// list's row, by its index, or a fold's placeholder; none of no fold,
     /// as the view's rows are then the list's from the view's first.
     pub fn view(&self) -> &[ViewRow] {
         &self.view
     }
+    }
 
+    unstable! {
     /// The row of the view `y`: the list's row, by its index, or a fold's
     /// placeholder, as the last update found it.
     pub fn view_row(&self, y: u16) -> ViewRow {
@@ -232,7 +252,9 @@ impl Snapshot {
             ),
         }
     }
+    }
 
+    unstable! {
     /// The rows that the folds take out of the list, all of them and those
     /// above the view's first row, as the last update found them: the view
     /// scrolls through the list's rows less them, each fold's placeholder
@@ -240,7 +262,9 @@ impl Snapshot {
     pub fn folded(&self) -> (usize, usize) {
         self.folded
     }
+    }
 
+    unstable! {
     /// The prompt rows of the block whose rows the view's top shows, as
     /// the last update found them, while the embedder asks for them: a
     /// snapshot of those rows alone, of the view's colors, which a renderer
@@ -251,7 +275,9 @@ impl Snapshot {
     pub fn sticky(&self) -> Option<&Snapshot> {
         self.sticky.as_deref()
     }
+    }
 
+    unstable! {
     /// Whether the pinned rows end at their block's last row, as the
     /// block's end pushes them up: a renderer draws them up by the view's
     /// share of a row with the rows, so that they meet the block's end;
@@ -259,13 +285,16 @@ impl Snapshot {
     pub fn sticky_pushed(&self) -> bool {
         self.sticky.is_some() && self.sticky_pushed
     }
+    }
 
+    unstable! {
     /// The command of the pinned rows and the number of its prompt's row,
     /// to which a click on them scrolls.
     pub fn sticky_prompt(&self) -> Option<(u64, i64)> {
         self.sticky.as_ref()?;
         self.sticky_of
             .map(|(command, prompt, ..)| (command, prompt))
+    }
     }
 
     /// The map of the view as the last update found it, none before the
@@ -278,6 +307,7 @@ impl Snapshot {
         Some(ViewMap::new(first, top, self.lines.len(), &self.view))
     }
 
+    unstable! {
     /// The row of the view `y`, by the numbers of the rows that it shows,
     /// as the last update found it: the list's row, or a fold's
     /// placeholder; none past the list's last or the view's, or before the
@@ -285,20 +315,26 @@ impl Snapshot {
     pub fn shown_row(&self, y: u16) -> Option<ShownRow> {
         self.map()?.at(y)
     }
+    }
 
+    unstable! {
     /// The folds that the view shows, from its top, by their rows'
     /// numbers, as the last update found them.
     pub fn shown_folds(&self) -> Vec<FoldMark> {
         self.map().map_or_else(Vec::new, |map| map.folds())
     }
+    }
 
+    unstable! {
     /// The row of the view that shows the row numbered `row`, as the last
     /// update found it: its own, or its fold's placeholder; none of a row
     /// that the view does not show.
     pub fn view_y(&self, row: i64) -> Option<u16> {
         self.map()?.showing(row)
     }
+    }
 
+    unstable! {
     /// The row of the screen that the view's row `y` shows, as the last
     /// update found it, a fold's placeholder's first row's; none of a row
     /// above the screen, past the list's last or before the first update.
@@ -312,18 +348,23 @@ impl Snapshot {
             .ok()
             .filter(|&row| usize::from(row) < self.lines.len())
     }
+    }
 
+    unstable! {
     /// The spans of the searches' matches that the view shows, as the last
     /// update found them, each search's, its current match's last.
     pub fn highlights(&self) -> &[Highlighted] {
         &self.highlights
     }
+    }
 
+    unstable! {
     /// Whether a search showed its matches, or its current one, at the last
     /// update, wherever they are, as [`Terminal::match_marks`] then marks
     /// them.
     pub fn matches_shown(&self) -> bool {
         self.matches_shown
+    }
     }
 
     /// Whether the last update copied row `y`, which the renderer then has
@@ -342,11 +383,13 @@ impl Snapshot {
         self.scrolled
     }
 
+    unstable! {
     /// Where the rows were at the last update, the drawn frame's: their
     /// epoch, and the number of the view's first row, which the lines
     /// start at; `None` before the first.
     pub fn origin(&self) -> Option<Origin> {
         self.origin
+    }
     }
 
     /// The cursor, in the view: below the screen's row, by the view's
@@ -534,6 +577,7 @@ struct Pinned {
 }
 
 impl Terminal {
+    unstable! {
     /// Whether each snapshot pins, over the view's first rows, the prompt
     /// rows of the block whose rows the view's top shows, the prompt's and
     /// the command's line, as a sticky header of the block, from the
@@ -543,12 +587,15 @@ impl Terminal {
     pub fn set_sticky_prompts(&mut self, on: bool) {
         self.sticky_prompts = on;
     }
+    }
 
+    unstable! {
     /// Whether the prompt rows that [`Terminal::set_sticky_prompts`] pins
     /// stay while the block's command runs and the view shows the screen,
     /// where its program draws.
     pub fn set_sticky_while_running(&mut self, mode: StickyWhileRunning) {
         self.sticky_while_running = mode;
+    }
     }
 
     /// Brings `snapshot` up to date with the view, and returns how many

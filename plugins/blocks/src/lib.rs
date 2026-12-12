@@ -833,7 +833,9 @@ impl Blocks {
 /// line that holds text, which the run would add to, and of a read-only
 /// pane, which takes no input. The line of a command that may not be this
 /// Mac's shell's, as one that a program's output forged, is pasted at the
-/// prompt alone, of a notice, so that the user reads it before it runs.
+/// prompt alone, of a notice, so that the user reads it before it runs:
+/// of several lines, asked first where the shell would run each line as
+/// it comes.
 fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Error> {
     let mut args = Vec::new();
     let mut title = "rerun-title";
@@ -854,7 +856,7 @@ fn rerun(cx: &mut Cx<'_>, pane: PaneId, command: &ShellCommand) -> Result<(), Er
                 Some(edited) if !edited.is_empty() => "rerun-typed",
                 // A command whose marks this Mac's shell may not have made:
                 // a nested shell's, a remote one's, or a program's output.
-                Some(_) if command.remote => match cx.paste(pane, &line) {
+                Some(_) if command.remote => match cx.paste_asking(pane, &line) {
                     Ok(()) => {
                         title = "rerun-pasted-title";
                         "rerun-pasted"

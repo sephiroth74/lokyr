@@ -7,6 +7,7 @@ use crate::parser::StringEnd;
 /// The clipboards that OSC 52 names: `c` the clipboard, and `p` and `s`
 /// the primary selection. The cut buffers, `0` to `7`, are left out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct ClipboardTarget {
     /// The clipboard.
     pub clipboard: bool,
@@ -18,6 +19,7 @@ pub struct ClipboardTarget {
 /// answers it with the session's `reply_clipboard`, which writes the answer
 /// at once; one without, with [`Terminal::reply_clipboard`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
 pub struct ClipboardRequest {
     /// The clipboards it asks for.
     pub target: ClipboardTarget,

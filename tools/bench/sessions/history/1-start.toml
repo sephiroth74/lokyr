@@ -1,0 +1,20 @@
+# The history, step 1 of 6: the startup, each copy and the floor app
+# launched 30 times first, the floor beside each round, and the memory at
+# rest, with and without the GPU's, 17 s after the launch.
+terminals = ["lokyr-100", "lokyr-140", "lokyr-161", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-100", b = "lokyr-180" }
+pause = 2
+cycles = 4
+season = 30
+folder = "/tmp/lokyr/ttybench/sessions/history-1-start-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 8
+args = ["--floor"]
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17"]
+rounds = 2

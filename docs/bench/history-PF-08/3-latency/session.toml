@@ -1,0 +1,15 @@
+# The history, step 3 of 6: 100 keys of each copy in each of eight cycles,
+# at every phase of the refresh, after four launches of each that settle
+# the Mac first.
+terminals = ["lokyr-100", "lokyr-140", "lokyr-161", "lokyr-180"]
+terminals-file = "terminals.toml"
+ab = { a = "lokyr-100", b = "lokyr-180" }
+pause = 2
+cycles = 8
+season = 4
+folder = "/tmp/lokyr/ttybench/sessions/history-3-latency-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "100"]
+rounds = 1

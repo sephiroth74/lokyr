@@ -20,7 +20,7 @@ A notification shows "Build" and "Finished in 42 seconds". Click it: Lokyr comes
 - **AI agents**: a notification when an agent waits for you or is done, and a count of the agents that wait on the Dock's icon, as [AI agents](agents.md) describes. [`[agents] notify`](CONFIGURATION.md#notify) and [`dock-badge`](CONFIGURATION.md#dock-badge) turn them off.
 - **Long commands**: a notification when a command that ran for 10 seconds or more ends, its command line as its title, with [shell integration](shell-integration.md). [`[notifications] long-command`](CONFIGURATION.md#long-command) sets how long.
 - **The bell**: when a program rings the bell, the window flashes if it has the focus, the Dock's icon bounces once if Lokyr is in the background, and a window in the background shows 🔔 before its title. [`[bell]`](CONFIGURATION.md#bell) sets each, and plays the system's alert sound too.
-- **A click on a notification** brings forward the pane that sent it, with its tab and its window.
+- **A click on a notification** brings forward the pane that sent it, with its tab and its window. A notification left in Notification Center from before Lokyr quit brings Lokyr forward alone, as its pane is gone.
 
 ## Allow Lokyr's notifications
 

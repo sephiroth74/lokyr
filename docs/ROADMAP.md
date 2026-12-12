@@ -238,6 +238,8 @@ Planned for 1.4, then put off to 1.8, with the remote hosts below: `ssh` in your
 
 Planned for 1.8, then put off, of no version yet: a `localhost` link that a server on a remote host prints, opened on the Mac through a forward of the pane's ssh connection whatever the server listens on, or rewritten to the host's name, `[links] remote`. Until it comes, such a link opens as printed, on the Mac.
 
+**1.8.1**: fixes, of a triage of the known issues; the output of a program that keeps a status line on the last row kept in the scrollback; a plugin's save panel and the keys that it presses waiting for what you do; the Settings window's least size and a search on its Themes page; and Lokyr's terminal core on crates.io.
+
 **1.9, tmux and profiles**:
 - **tmux -CC**: tmux windows and panes become native tabs and splits, of tmux 3.2 or later, local or over ssh. Lokyr's actions on tabs and splits act on tmux, and tmux's own show in Lokyr; detached as the window closes or Lokyr quits, and a local session attached again at the next start.
 - **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.
@@ -316,7 +318,7 @@ The plugin API has its own version, `plugin-sdk`'s, experimental until its 1.0 (
 |---|---|
 | `Cargo.toml` | Workspace, `[workspace.dependencies]`, `[workspace.lints]`, profiles (`panic = "unwind"`, LTO in release) |
 | `rust-toolchain.toml` | Pinned stable toolchain and targets (`aarch64-apple-darwin`, `x86_64-unknown-linux-gnu` for CI) |
-| `deny.toml` | Licenses, advisories, bans (HTTP/TLS and async runtimes only where allowed, via `wrappers`) |
+| `deny.toml` | Licenses, advisories, bans (HTTP/TLS only where allowed, via `wrappers`; no async runtime) |
 | `justfile` | `build`, `test`, `lint`, `bench`, `fuzz`, `bundle` |
 | `.github/workflows/ci.yml` | macOS arm64 (everything) and Linux x86_64 (platform-independent crates) |
 | `tools/xtask/src/main.rs` | `check-deps`, later `gen-dist`, `ucd`, `terminfo`, `bundle` |

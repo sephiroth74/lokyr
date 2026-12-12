@@ -95,22 +95,11 @@ impl Window {
             NSPoint::ZERO,
             NSSize::new(attributes.size.width, attributes.size.height),
         );
-        let titled = NSWindowStyleMask::Titled
-            | NSWindowStyleMask::Closable
-            | NSWindowStyleMask::Miniaturizable
-            | NSWindowStyleMask::Resizable;
         // The content runs under the titlebar, so that the terminal's
         // background is the bar's too: it is the bar's height taller, for
         // the size asked to be the one below the bar.
-        let bar = NSWindow::frameRectForContentRect_styleMask(below, titled, mtm)
-            .size
-            .height
-            - below.size.height;
-        let content = NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(below.size.width, below.size.height + bar.max(0.0)),
-        );
-        let style = titled | NSWindowStyleMask::FullSizeContentView;
+        let content = NSRect::new(NSPoint::ZERO, under_bar(below.size, mtm));
+        let style = TITLED | NSWindowStyleMask::FullSizeContentView;
         // SAFETY: a new window, of a valid style, which `setReleasedWhenClosed`
         // below keeps from being released twice.
         let ns_window = unsafe {
@@ -333,6 +322,14 @@ impl Window {
 
     /// Keeps the window above the other applications' windows, or puts it
     /// back among them; in full screen, from when it leaves it.
+    /// Keeps its content at least `size`, in points below its titlebar, as
+    /// the user resizes it.
+    pub(crate) fn set_min_size(&self, size: Size) {
+        let below = NSSize::new(size.width, size.height);
+        self.ns_window
+            .setContentMinSize(under_bar(below, self.ns_window.mtm()));
+    }
+
     pub(crate) fn set_floating(&self, floating: bool) {
         self.delegate.ivars().floating.set(floating);
         let full_screen = self
@@ -593,6 +590,13 @@ impl Window {
         size_of(&self.ns_window)
     }
 
+    /// The scale of the window's backing store, as its size has it, of
+    /// none of the layout's rectangles nor the buttons' frames that its
+    /// size reads.
+    pub(crate) fn scale(&self) -> f64 {
+        self.ns_window.backingScaleFactor()
+    }
+
     pub(crate) fn is_focused(&self) -> bool {
         self.ns_window.isKeyWindow()
     }
@@ -781,9 +785,11 @@ impl Window {
         if self.view.ivars().held.replace(shape) == shape {
             return;
         }
-        if let Some(shape) = shape {
-            ns_cursor(shape).set();
-        }
+        // Held, its shape at once; let go, the shape of what lies under the
+        // pointer at once, or the arrow out of the view, rather than the
+        // held one until the pointer next moves, as AppKit sets a cursor
+        // as the pointer enters its rectangle alone.
+        ns_cursor(shape.unwrap_or_else(|| self.view.shape_at_pointer())).set();
         self.ns_window.invalidateCursorRectsForView(&self.view);
     }
 
@@ -870,6 +876,24 @@ fn scroll_phase(phase: NSEventPhase) -> Option<ScrollPhase> {
     } else {
         None
     }
+}
+
+/// The style of a window's frame: a titlebar and its buttons, and edges
+/// that resize it.
+const TITLED: NSWindowStyleMask = NSWindowStyleMask::Titled
+    .union(NSWindowStyleMask::Closable)
+    .union(NSWindowStyleMask::Miniaturizable)
+    .union(NSWindowStyleMask::Resizable);
+
+/// The size of a window's content that runs under its titlebar, of the
+/// size `below` it: the bar's height taller.
+pub(crate) fn under_bar(below: NSSize, mtm: MainThreadMarker) -> NSSize {
+    let rect = NSRect::new(NSPoint::ZERO, below);
+    let bar = NSWindow::frameRectForContentRect_styleMask(rect, TITLED, mtm)
+        .size
+        .height
+        - below.height;
+    NSSize::new(below.width, below.height + bar.max(0.0))
 }
 
 /// The size of a window's content, in points and in the pixels of its
@@ -987,16 +1011,7 @@ define_class!(
                 self.addCursorRect_cursor(self.bounds(), &ns_cursor(held));
                 return;
             }
-            // Below the titlebar, and over its parts that are the content's,
-            // whose pointer is the arrow but over the content's areas.
-            let height = self.bounds().size.height;
-            let rects = cursor_rects(
-                (self.below_bar(), &self.ivars().titlebar_areas.borrow()),
-                height,
-                &self.ivars().areas.borrow(),
-                self.ivars().pointer.get(),
-            );
-            for (rect, shape) in rects {
+            for (rect, shape) in self.cursor_rects() {
                 self.addCursorRect_cursor(rect, &ns_cursor(shape));
             }
         }
@@ -1490,6 +1505,28 @@ impl ContentView {
             mods: keys::modifiers(event.modifierFlags()),
             clicks: u32::try_from(event.clickCount()).unwrap_or(0),
         });
+    }
+
+    /// The view's cursor rectangles, of the areas that the app gives them:
+    /// below the titlebar, and over its parts that are the content's, whose
+    /// pointer is the arrow but over the content's areas.
+    fn cursor_rects(&self) -> Vec<(NSRect, PointerShape)> {
+        cursor_rects(
+            (self.below_bar(), &self.ivars().titlebar_areas.borrow()),
+            self.bounds().size.height,
+            &self.ivars().areas.borrow(),
+            self.ivars().pointer.get(),
+        )
+    }
+
+    /// The pointer's shape where the pointer is now: of the cursor
+    /// rectangle that it is in, or the arrow out of the view.
+    fn shape_at_pointer(&self) -> PointerShape {
+        let Some(window) = self.window() else {
+            return PointerShape::Arrow;
+        };
+        let at = self.convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
+        shape_at(&self.cursor_rects(), at)
     }
 
     /// The view's part below the titlebar, which the content runs under.
@@ -2123,6 +2160,19 @@ fn cursor_rects(
     rects
 }
 
+/// The shape of the rectangle of `rects` that holds `at`, of the view's
+/// coordinates, or the arrow of none: out of the view, the pointer over the
+/// desktop or another window.
+fn shape_at(rects: &[(NSRect, PointerShape)], at: NSPoint) -> PointerShape {
+    rects
+        .iter()
+        .find(|(rect, _)| {
+            (rect.origin.x..rect.origin.x + rect.size.width).contains(&at.x)
+                && (rect.origin.y..rect.origin.y + rect.size.height).contains(&at.y)
+        })
+        .map_or(PointerShape::Arrow, |&(_, shape)| shape)
+}
+
 /// Where `a` and `b` overlap, if they do.
 fn intersection(a: NSRect, b: NSRect) -> Option<NSRect> {
     let left = a.origin.x.max(b.origin.x);
@@ -2354,6 +2404,18 @@ mod tests {
                 (rect(0.0, 0.0, 100.0, 32.0), PointerShape::Text),
             ]
         );
+        // The shape where a held pointer is let go: of the rectangle that
+        // holds it, at once, or the arrow out of the view.
+        let point = |x, y| NSPoint::new(x, y);
+        assert_eq!(
+            shape_at(&rects, point(95.0, 35.0)),
+            PointerShape::PointingHand
+        );
+        assert_eq!(shape_at(&rects, point(10.0, 35.0)), PointerShape::Arrow);
+        assert_eq!(shape_at(&rects, point(10.0, 10.0)), PointerShape::Text);
+        for out in [point(150.0, 10.0), point(10.0, -5.0), point(10.0, 45.0)] {
+            assert_eq!(shape_at(&rects, out), PointerShape::Arrow, "{out:?}");
+        }
         // Without areas, the content alone; an area outside it, nothing.
         let outside = [area(0.0, 0.0, 100.0, 5.0, PointerShape::Arrow)];
         assert_eq!(
