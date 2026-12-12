@@ -1135,7 +1135,7 @@ Whether your shell loads Lokyr's integration, which reports where each prompt st
 - Lokyr loads it into zsh, bash and fish when they're your login shell, without changing your files. macOS's own bash, `/bin/bash`, which is version 3.2, gets it only when you add a line to `~/.bash_profile`, and a shell that you start from another one when you add it to that shell's startup file, as [Shell integration](shell-integration.md#set-it-up-by-hand) shows.
 - A change applies to the shells that start after it; the shells already open keep what they started with.
 - [Shell integration](shell-integration.md) explains what it gives you, such as the jumps between prompts, the gutter's marks and a click in the command line, how each shell loads it, how to add it by hand, and what to do when commands get no marks.
-- A shell on a host that you reach over ssh gets it once you install it there, in zsh and bash, with Shell › Install Lokyr Integration on Host…, as [ssh sessions](shell-integration.md#install-the-integration-on-a-host) tells. This key doesn't reach it: the host's shells load what its files say.
+- A shell on a host that you reach over ssh gets it once you install it there, in zsh, bash and fish, with Shell › Install Lokyr Integration on Host…, as [ssh sessions](shell-integration.md#install-the-integration-on-a-host) tells. This key doesn't reach it: the host's shells load what its files say.
 
 ### `ssh-integration`
 
@@ -1148,9 +1148,9 @@ Whether `ssh` in your shell picks the `TERM` of each session while [`term`](#ter
 | `true`, `false` | `true` |
 
 - Programs on a host need Lokyr's terminfo entry to know what `xterm-lokyr` does, and a host lacks it until you install it there. So a session gets `TERM=xterm-lokyr` toward a host where you installed the entry, and `TERM=xterm-256color`, which every host knows, toward any other.
-- `ssh` opens no connection of its own, and puts nothing on a host. Before your first session to a host that lacks the entry, it prints one line that names the host and how to install the entry, once for each host.
-- Shell › Install Lokyr Integration on Host… installs the entry on the host of the pane's ssh session, and the shell integration of zsh and bash, so that a remote shell's commands get their marks: a floating pane shows the `ssh` command that it runs, and runs nothing until you press Return. `lokyr +ssh-install -- host`, with the arguments that you give `ssh`, installs it from a command line. Lokyr remembers the host. Shell › Remove Lokyr Integration from Host… takes them away again, and so does `lokyr +ssh-install --remove -- host`.
-- `false` leaves `TERM` as it is: every session has `TERM=xterm-lokyr`, whatever the host holds, and `ssh` prints nothing.
+- `ssh` opens no connection of its own, puts nothing on a host and prints nothing in the terminal. As your first session to a host that lacks the entry starts, a notice names the host, once for each host: Install on Host opens the install for that session, and Ignore This Host adds the host to [`ssh-hosts-ignored`](#ssh-hosts-ignored), as [Your first session to a host](shell-integration.md#your-first-session-to-a-host) tells.
+- Shell › Install Lokyr Integration on Host… installs the entry on the host of the pane's ssh session, and the shell integration of zsh, bash and fish, so that a remote shell's commands get their marks: a floating pane shows the `ssh` command that it runs, and runs nothing until you press Return. `lokyr +ssh-install -- host`, with the arguments that you give `ssh`, installs it from a command line. Lokyr remembers the host. Shell › Remove Lokyr Integration from Host… takes them away again, and so does `lokyr +ssh-install --remove -- host`.
+- `false` leaves `TERM` as it is: every session has `TERM=xterm-lokyr`, whatever the host holds, and no notice comes.
 - With the default `term`, `"xterm-256color"`, `ssh` works as it always does.
 - `ssh` with a remote command, such as `ssh host ls`, with `-T`, `-N` or `-W`, or with its input redirected, works as it always does. So does your own `ssh` function. An `ssh` alias runs as you wrote it, and the `ssh` that it calls picks the `TERM`.
 - A remote command with a terminal that you ask for on the command line, such as `ssh -t host vim notes`, picks its `TERM` as a session does.
