@@ -302,6 +302,16 @@ notice-close = Close
 access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
 access-pane-read-only = Terminal, Read-Only
+access-pane-tmux = Terminal, { $title }
+
+# The band across a pane whose program runs tmux's control mode: its title
+# as tmux's session attaches, once it is attached, and as it detaches; and
+# its keys' actions, Escape's and X's.
+tmux-attaching = tmux: attaching…
+tmux-attached = tmux: { $session } attached
+tmux-detaching = tmux: detaching…
+tmux-detach = Detach
+tmux-end = End Control Mode
 
 # The question of a theme's file that the Finder opens with Lokyr, or that
 # is dropped on its icon, and its buttons, the default one first; and the

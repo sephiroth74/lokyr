@@ -69,6 +69,7 @@ pub(crate) mod dividers;
 mod floating;
 mod folders;
 pub(crate) mod frame;
+mod gateway;
 mod held_views;
 pub(crate) mod images;
 mod inline_images;
@@ -5357,6 +5358,7 @@ impl<B: Backend> App<B> {
                 } => self.agent_changed(platform, pane, &name, (before, now), told),
                 Event::Reopened(panes) => self.reopened(platform, &panes),
                 Event::Triggered { pane, matches } => self.triggered(platform, pane, &matches),
+                Event::Gateway(pane) => self.gateway_changed(platform, pane),
                 Event::Ended(_) | Event::Terminal { .. } => {}
             }
         }

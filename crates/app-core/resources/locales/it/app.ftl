@@ -260,6 +260,13 @@ notice-close = Chiudi
 access-pane = Terminale
 access-pane-broadcast = Terminale, input trasmesso
 access-pane-read-only = Terminale, sola lettura
+access-pane-tmux = Terminale, { $title }
+
+tmux-attaching = tmux: collegamento…
+tmux-attached = tmux: sessione { $session } collegata
+tmux-detaching = tmux: scollegamento…
+tmux-detach = Scollega
+tmux-end = Termina la modalità di controllo
 
 theme-install-message = Installare il tema «{ $name }»?
 theme-install-detail = Lokyr lo copia nella sua cartella dei temi, { $folder }, dove la sezione [theme] della configurazione può nominarlo.

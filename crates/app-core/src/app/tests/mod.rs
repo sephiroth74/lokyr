@@ -31,6 +31,7 @@ mod copy;
 mod floating;
 mod folders;
 mod frame;
+mod gateway;
 mod held;
 mod images;
 mod input;

@@ -130,3 +130,31 @@ fn dropping_the_terminal_ends_what_is_read_ahead() {
     // SAFETY: ending a test's own child, which would outlive the test.
     unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
 }
+
+#[test]
+fn a_waker_times_a_wait_out_once_of_no_output() {
+    // A program that writes nothing until it is killed.
+    let pty = spawn(&Options::new(sh("exec sleep 60"), "xterm-256color")).unwrap();
+    let mut output = pty.reader().unwrap().read_ahead(SIZE).unwrap();
+    let waker = output.waker();
+    let woken = within(move || {
+        let (sender, receiver) = mpsc::channel::<()>();
+        let waiting = std::thread::spawn(move || {
+            // The wait that the waker cuts short, of no deadline.
+            let timed_out = matches!(output.next(None), Next::TimedOut);
+            let _ = sender.send(());
+            // Once: the next wait, of a deadline that passed, finds
+            // nothing either way, and tells no wake of its own.
+            (timed_out, output)
+        });
+        // The wait may start after the wake, which it tells all the same.
+        std::thread::sleep(Duration::from_millis(20));
+        waker.wake();
+        receiver.recv().unwrap();
+        waiting.join().unwrap()
+    });
+    let (timed_out, mut output) = woken;
+    assert!(timed_out);
+    assert!(matches!(output.next(Some(Instant::now())), Next::TimedOut));
+    drop(pty);
+}

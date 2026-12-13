@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- `tmux -CC` in a pane starts tmux's control mode there: rather than tmux's protocol scrolling by as text, the pane shows a band of the session attached, such as `tmux: work attached`. Press Escape to detach from the session, or X to end the control mode on Lokyr's side if tmux no longer answers; other keys do nothing there, as tmux would read them as its commands. The pane becomes your shell again once tmux leaves.
+
 ### Changed
 
 - `sleip` encrypts its connections to the plugin registry with a post-quantum key exchange where the server offers one, as the registry's site and its downloads do.

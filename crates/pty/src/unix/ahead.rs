@@ -63,7 +63,7 @@ pub struct ReadAhead {
 pub enum Next<'a> {
     /// Bytes of output.
     Output(Batch<'a>),
-    /// Nothing, by the deadline.
+    /// Nothing, by the deadline, or of a [`Waker`]'s wake.
     TimedOut,
     /// The end, as [`ReadOutcome::End`] has it, or a read that failed: the
     /// batches before it have all been taken.
@@ -105,6 +105,26 @@ struct State {
     ended: bool,
     /// Whether the parser has gone.
     gone: bool,
+    /// Whether a [`Waker`] woke the parser's wait, which its next wait
+    /// tells, once.
+    woken: bool,
+}
+
+/// Wakes the parser's wait for output, as [`ReadAhead::waker`] gives it,
+/// from any thread: its next [`ReadAhead::next`], or the one that waits,
+/// times out at once, as a thread that asks the parser for something
+/// other than output, which none may come of, does.
+#[derive(Clone, Debug)]
+pub struct Waker {
+    shared: Arc<Shared>,
+}
+
+impl Waker {
+    /// Times the parser's wait out, now or at its next.
+    pub fn wake(&self) {
+        lock(&self.shared.state).woken = true;
+        self.shared.ready.notify_all();
+    }
 }
 
 impl PtyReader {
@@ -142,6 +162,9 @@ impl ReadAhead {
         let shared = &*self.shared;
         let mut state = lock(&shared.state);
         loop {
+            if std::mem::take(&mut state.woken) {
+                return Next::TimedOut;
+            }
             if let Some((buffer, len)) = state.full.pop_front() {
                 state.parsing = true;
                 return Next::Output(Batch {
@@ -163,6 +186,15 @@ impl ReadAhead {
                     recover(shared.ready.wait_timeout(state, left)).0
                 }
             };
+        }
+    }
+}
+
+impl ReadAhead {
+    /// What wakes this parser's wait for output from another thread.
+    pub fn waker(&self) -> Waker {
+        Waker {
+            shared: Arc::clone(&self.shared),
         }
     }
 }

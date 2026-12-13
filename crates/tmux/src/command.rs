@@ -161,6 +161,14 @@ impl Command {
             line: format!("list-windows -F {}", quoted(WINDOWS_FORMAT)),
         }
     }
+
+    /// `detach-client`: the client detached, the session's programs
+    /// running on; tmux ends the control mode of `%exit`.
+    pub fn detach_client() -> Self {
+        Self {
+            line: "detach-client".to_owned(),
+        }
+    }
 }
 
 /// `text` as one argument of tmux's command parser: in single quotes, which
@@ -301,6 +309,7 @@ mod tests {
             Command::capture_pane(PaneId(0), 2000).line(),
             "capture-pane -p -e -C -J -t %0 -S -2000"
         );
+        assert_eq!(Command::detach_client().line(), "detach-client");
         assert_eq!(Command::kill_pane(PaneId(4)).bytes(), b"kill-pane -t %4\n");
     }
 

@@ -21,6 +21,7 @@
 pub mod agent;
 mod broadcast;
 mod floating;
+mod gateway;
 mod groups;
 mod layout;
 mod pane;
@@ -42,6 +43,7 @@ use lokyr_vt_core::terminal::{self, ClipboardTarget, StatusState, Terminal};
 pub use agent::{Agent, AgentSettings, Hooked};
 use agent::{HOOKED, Told};
 pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
+pub use gateway::Gateway;
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::TriggerMatch;
@@ -507,6 +509,9 @@ pub enum Event {
     /// A pane's program's output ended: the program has, with the
     /// processes that it left.
     Ended(PaneId),
+    /// A pane's gateway to tmux changed, as its program's control mode
+    /// started or ended, or tmux named the session attached.
+    Gateway(PaneId),
     /// The state of the AI agent of a pane changed, as its program's work
     /// and requests tell it: of the agent's program's name, and its state
     /// before and now.
@@ -1062,6 +1067,9 @@ impl Workspace {
                 continue;
             };
             pane.look_at_printing(now);
+            if gateway::take(&mut pane.gateway, &happened.control) {
+                self.events.push(Event::Gateway(id));
+            }
             // A program that tells its status is an agent, whether the
             // config lists it or not, of the foreground's group as it
             // tells it.

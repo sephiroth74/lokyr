@@ -1897,6 +1897,39 @@ impl<B: Backend> App<B> {
                 items.extend(badge);
             }
         }
+        // A band across each gateway to tmux, of its session and its keys,
+        // over its rows and under the slots' views.
+        let band_look = lokyr_ui_core::gateway::Look {
+            fill: tokens.get("panel.bg").unwrap_or(Color::CLEAR),
+            border: tokens.get("panel.border").unwrap_or(Color::CLEAR),
+            title: tokens.get("text").unwrap_or(Color::CLEAR),
+            action: tokens.get("text.secondary").unwrap_or(Color::CLEAR),
+            cap_fill: tokens.get("keycap.bg").unwrap_or(Color::CLEAR),
+            cap_text: tokens.get("keycap.fg").unwrap_or(Color::CLEAR),
+        };
+        let (detach, end) = (self.texts.text("tmux-detach"), self.texts.text("tmux-end"));
+        for view in &views {
+            let Some(gateway) = self.workspace.pane(view.pane).and_then(Pane::gateway) else {
+                continue;
+            };
+            let title = super::gateway::gateway_title(&self.texts, gateway);
+            let keys = [("esc", detach.as_str()), ("X", end.as_str())];
+            let band = lokyr_ui_core::gateway::band(
+                view.rect,
+                &lokyr_ui_core::gateway::Band {
+                    title: &title,
+                    keys: &keys,
+                },
+                band_look,
+                font,
+                (size.scale, chrome_dark),
+            );
+            if layered(view.pane) {
+                floating_extras.entry(view.pane).or_default().extend(band);
+            } else {
+                items.extend(band);
+            }
+        }
         // The dividers between the panes, under the slots' views, of a tab
         // that shows no cards.
         // While panes slide, the lines along the rooms of those at rest,

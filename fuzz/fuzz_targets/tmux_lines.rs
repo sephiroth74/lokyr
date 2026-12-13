@@ -1,5 +1,6 @@
 //! tmux's control mode: any bytes, in reads of any length, read by a
-//! client that waits for replies, every reply read as each command's.
+//! client that waits for replies, every reply read as each command's;
+//! each read taken whole until `%exit`, which ends what the client takes.
 
 #![no_main]
 
@@ -27,7 +28,8 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     for bytes in data.chunks(usize::from(chunk).max(1)) {
-        client.feed(bytes, |event| match event {
+        let exited = client.exited();
+        let taken = client.feed(bytes, |event| match event {
             Event::Reply { tag: (_, index), reply } => match index {
                 0 => {
                     if let Some(windows) = windows_of(&reply.lines) {
@@ -55,6 +57,17 @@ fuzz_target!(|data: &[u8]| {
             }
             _ => {}
         });
+        if exited {
+            assert_eq!(taken, 0);
+        } else if !client.exited() {
+            assert_eq!(taken, bytes.len());
+        } else {
+            assert!(taken <= bytes.len());
+        }
+    }
+    // A client that exited took no line's start after its `%exit`.
+    if client.exited() {
+        assert!(client.take_partial().is_empty());
     }
 });
 

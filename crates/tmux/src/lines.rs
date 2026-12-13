@@ -1,6 +1,11 @@
 //! The control mode's bytes cut into its lines, each of its end taken
-//! away: a line feed, and a carriage return before it, as a terminal's
-//! line discipline writes one.
+//! away: a line feed, and the carriage returns before it, as a terminal's
+//! line discipline writes one before each line feed, a second where the
+//! bytes passed through a second terminal's. tmux writes no carriage
+//! return of its own at a line's end: a pane's output escapes it, and a
+//! captured row holds none.
+
+use std::ops::ControlFlow;
 
 /// The bytes that come from tmux, as they come, cut into lines.
 #[derive(Debug, Default)]
@@ -34,30 +39,55 @@ impl Lines {
     /// Cuts `bytes`, after those that came before, into lines, giving each
     /// whole one to `each`; the start of the last, if its end has not come,
     /// waits for the next bytes.
-    pub fn push(&mut self, mut bytes: &[u8], mut each: impl FnMut(Line<'_>)) {
-        while let Some(end) = bytes.iter().position(|&byte| byte == b'\n') {
-            let (line, rest) = bytes.split_at(end);
-            bytes = &rest[1..];
-            if self.overlong {
+    pub fn push(&mut self, bytes: &[u8], mut each: impl FnMut(Line<'_>)) {
+        self.push_until(bytes, |line| {
+            each(line);
+            ControlFlow::Continue(())
+        });
+    }
+
+    /// Cuts `bytes` into lines as [`Lines::push`] does, until `each` breaks
+    /// at a line: how many bytes it took, up to that line's end, the bytes
+    /// after it left as they are; all of them of no break.
+    pub fn push_until(
+        &mut self,
+        bytes: &[u8],
+        mut each: impl FnMut(Line<'_>) -> ControlFlow<()>,
+    ) -> usize {
+        let mut rest = bytes;
+        while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
+            let (line, after) = rest.split_at(end);
+            rest = &after[1..];
+            let flow = if self.overlong {
                 self.overlong = false;
                 self.partial.clear();
-                each(Line::Overlong);
+                each(Line::Overlong)
             } else if self.partial.is_empty() {
                 if line.len() > Self::MOST {
-                    each(Line::Overlong);
+                    each(Line::Overlong)
                 } else {
-                    each(Line::Whole(trimmed(line)));
+                    each(Line::Whole(trimmed(line)))
                 }
             } else {
                 self.partial.extend_from_slice(line);
-                if self.partial.len() > Self::MOST {
-                    each(Line::Overlong);
+                let flow = if self.partial.len() > Self::MOST {
+                    each(Line::Overlong)
                 } else {
-                    each(Line::Whole(trimmed(&self.partial)));
-                }
+                    each(Line::Whole(trimmed(&self.partial)))
+                };
                 self.partial.clear();
+                flow
+            };
+            if flow.is_break() {
+                return bytes.len() - rest.len();
             }
         }
+        self.keep(rest);
+        bytes.len()
+    }
+
+    /// Keeps `bytes`, a line's start, for its end to come.
+    fn keep(&mut self, bytes: &[u8]) {
         if self.overlong || bytes.is_empty() {
             return;
         }
@@ -73,15 +103,28 @@ impl Lines {
     pub fn waiting(&self) -> usize {
         self.partial.len()
     }
+
+    /// Takes the bytes of a line whose end has not come yet, none of one
+    /// too long to keep.
+    pub fn take_partial(&mut self) -> Vec<u8> {
+        self.overlong = false;
+        std::mem::take(&mut self.partial)
+    }
 }
 
-/// `line` of a carriage return at its end taken away.
+/// `line` of the carriage returns at its end taken away.
 fn trimmed(line: &[u8]) -> &[u8] {
-    line.strip_suffix(b"\r").unwrap_or(line)
+    let end = line
+        .iter()
+        .rposition(|&byte| byte != b'\r')
+        .map_or(0, |last| last + 1);
+    &line[..end]
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ops::ControlFlow;
+
     use super::*;
 
     fn lines_of(chunks: &[&[u8]]) -> Vec<Option<Vec<u8>>> {
@@ -107,6 +150,14 @@ mod tests {
     }
 
     #[test]
+    fn a_second_terminal_s_carriage_return_is_taken_away_too() {
+        assert_eq!(
+            lines_of(&[b"%exit\r\r\n\r\n"]),
+            [Some(b"%exit".to_vec()), Some(Vec::new())]
+        );
+    }
+
+    #[test]
     fn a_line_cut_across_reads_comes_whole() {
         assert_eq!(
             lines_of(&[b"%out", b"put %0 a", b"b\r", b"\n%e", b"xit\r\n"]),
@@ -115,17 +166,47 @@ mod tests {
     }
 
     #[test]
+    fn a_break_takes_the_bytes_up_to_its_line_s_end() {
+        let mut lines = Lines::new();
+        let mut found = Vec::new();
+        let taken = lines.push_until(b"%begin 1 2 1\r\n%exit\r\n\x1b\\$ ", |line| {
+            found.push(format!("{line:?}"));
+            if line == Line::Whole(b"%exit") {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        assert_eq!(taken, 21);
+        assert_eq!(found.len(), 2);
+        assert_eq!(lines.waiting(), 0, "nothing after the break is kept");
+        // A line cut across reads breaks at the read of its end.
+        let mut lines = Lines::new();
+        let stop = |line: Line<'_>| {
+            if line == Line::Whole(b"%exit") {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        assert_eq!(lines.push_until(b"%ex", stop), 3);
+        assert_eq!(lines.push_until(b"it\r\nmore", stop), 4);
+    }
+
+    #[test]
+    fn a_line_s_start_is_taken_back() {
+        let mut lines = Lines::new();
+        lines.push(b"%output %1 a\r\n$ ", |_| {});
+        assert_eq!(lines.take_partial(), b"$ ");
+        assert_eq!(lines.waiting(), 0);
+    }
+
+    #[test]
     fn a_line_waits_for_its_end() {
         let mut lines = Lines::new();
         let mut count = 0;
         lines.push(b"%exit", |_| count += 1);
         assert_eq!((count, lines.waiting()), (0, 5));
-    }
-
-    #[test]
-    fn only_one_carriage_return_goes() {
-        assert_eq!(lines_of(&[b"a\r\r\n"]), [Some(b"a\r".to_vec())]);
-        assert_eq!(lines_of(&[b"\r\n\n"]), [Some(Vec::new()), Some(Vec::new())]);
     }
 
     #[test]

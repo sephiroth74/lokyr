@@ -18,6 +18,9 @@ struct State {
     /// The bytes of the reply that the writer writes.
     in_flight: usize,
     closed: bool,
+    /// Whether the queue takes commands alone, as tmux's control mode reads
+    /// any other write as its commands.
+    held: bool,
 }
 
 /// A queue of the writes to the program, in order.
@@ -36,18 +39,34 @@ impl Queue {
     /// is queued, and before what comes after, unless they are empty or the
     /// queue is closed.
     pub(crate) fn push(&self, bytes: Vec<u8>) {
-        self.add(bytes, false);
+        self.add(bytes, false, false);
     }
 
     /// Queues `bytes`, the terminal's replies, as [`Queue::push`] does,
     /// unless the replies that wait already take [`REPLY_BYTES`].
     pub(crate) fn push_replies(&self, bytes: Vec<u8>) {
-        self.add(bytes, true);
+        self.add(bytes, true, false);
     }
 
-    fn add(&self, bytes: Vec<u8>, reply: bool) {
+    /// Queues `bytes`, a command of tmux's control mode, as [`Queue::push`]
+    /// does, whether the queue is held or not.
+    pub(crate) fn push_command(&self, bytes: Vec<u8>) {
+        self.add(bytes, false, true);
+    }
+
+    /// Takes commands alone, the keys, the pastes and the replies dropped,
+    /// while `held`; what waits already goes.
+    pub(crate) fn hold(&self, held: bool) {
+        self.state().held = held;
+    }
+
+    fn add(&self, bytes: Vec<u8>, reply: bool, command: bool) {
         let mut state = self.state();
-        if bytes.is_empty() || state.closed || reply && state.replies >= REPLY_BYTES {
+        if bytes.is_empty()
+            || state.closed
+            || state.held && !command
+            || reply && state.replies >= REPLY_BYTES
+        {
             return;
         }
         if reply {
@@ -155,6 +174,22 @@ mod tests {
         assert_eq!(queue.next(), Some((b"kept".to_vec(), true)));
         queue.push(b"last".to_vec());
         assert_eq!(queue.next(), Some((b"last".to_vec(), false)));
+        assert_eq!(queue.replies(), 0);
+    }
+
+    #[test]
+    fn a_held_queue_takes_commands_alone() {
+        let queue = Queue::default();
+        queue.push(b"before".to_vec());
+        queue.hold(true);
+        queue.push(b"key".to_vec());
+        queue.push_replies(b"reply".to_vec());
+        queue.push_command(b"list-windows\n".to_vec());
+        queue.hold(false);
+        queue.push(b"after".to_vec());
+        assert_eq!(queue.next(), Some((b"before".to_vec(), false)));
+        assert_eq!(queue.next(), Some((b"list-windows\n".to_vec(), false)));
+        assert_eq!(queue.next(), Some((b"after".to_vec(), false)));
         assert_eq!(queue.replies(), 0);
     }
 

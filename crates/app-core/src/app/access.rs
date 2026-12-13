@@ -38,15 +38,21 @@ impl<B: Backend> App<B> {
         };
         let views = self.lay_out_panes(platform, window, size);
         let title = self.title_of(window);
-        // A read-only pane tells it, and one that takes the window's
-        // broadcast, which a read-only one never does.
+        // A gateway to tmux tells its band's title, a read-only pane that
+        // it is, and one that takes the window's broadcast, which a
+        // read-only one never does.
         let labels: Vec<String> = views
             .iter()
             .map(|view| {
-                let read_only = self
-                    .workspace
-                    .pane(view.pane)
-                    .is_some_and(lokyr_kernel::workspace::Pane::read_only);
+                let pane = self.workspace.pane(view.pane);
+                if let Some(gateway) = pane.and_then(lokyr_kernel::workspace::Pane::gateway) {
+                    let title = super::gateway::gateway_title(&self.texts, gateway);
+                    return self.texts.text_with(
+                        "access-pane-tmux",
+                        &[("title", lokyr_kernel::l10n::Arg::Text(&title))],
+                    );
+                }
+                let read_only = pane.is_some_and(lokyr_kernel::workspace::Pane::read_only);
                 self.texts.text(if read_only {
                     "access-pane-read-only"
                 } else if self.takes_broadcast(view.pane) {

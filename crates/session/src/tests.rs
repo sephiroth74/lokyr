@@ -1453,3 +1453,158 @@ fn the_lines_that_stream_at_the_bottom_are_matched_of_their_texts_at_their_rows(
         assert!(read[start..=end].starts_with("error: "), "{read:?}");
     }
 }
+
+/// The recorded session of tmux's control mode `n`, as `tmux -CC` wrote
+/// it, from its start to its end.
+fn control_recording(n: u32) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../tmux/tests/data/control-mode-{n}.bin"))
+}
+
+/// The control mode's events, taken as they come, ten seconds at most,
+/// until `done` holds of those taken.
+fn control_events_until(
+    session: &Session,
+    what: &str,
+    done: impl Fn(&[ControlEvent]) -> bool,
+) -> Vec<ControlEvent> {
+    let start = Instant::now();
+    let mut events = Vec::new();
+    loop {
+        events.extend(session.take_control_events());
+        if done(&events) {
+            return events;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{what} never came, of {events:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn ended(events: &[ControlEvent]) -> bool {
+    events.last() == Some(&ControlEvent::Ended)
+}
+
+#[test]
+fn a_recorded_control_mode_reaches_its_client_and_none_of_it_the_grid() {
+    let path = control_recording(1);
+    let script = format!(
+        r#"printf 'before\r\n'; cat '{}'; printf 'after\r\n\033[1mbold\033[0m\r\n'; exec sleep 60"#,
+        path.display()
+    );
+    let session = Session::spawn(&sh(&script), || {}).unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    wait_for(&session, "the output after it", |terminal| {
+        shows(terminal, "bold")
+    });
+    // Its events are the client's of the same bytes, none of them asked,
+    // between its start and its end.
+    let bytes = std::fs::read(&path).unwrap();
+    let tmux = &bytes[b"\x1bP1000p".len()..];
+    let mut client = lokyr_tmux::Client::<u64>::new();
+    let mut expected = vec![ControlEvent::Started];
+    client.feed(tmux, |event| expected.push(ControlEvent::Told(event)));
+    expected.push(ControlEvent::Ended);
+    assert_eq!(events, expected);
+    assert!(matches!(
+        &events[events.len() - 2],
+        ControlEvent::Told(lokyr_tmux::Event::Notification(
+            lokyr_tmux::Notification::Exit { .. }
+        ))
+    ));
+    // The grid shows the output around it, the string terminator taken.
+    let terminal = session.lock();
+    assert!(shows(&terminal, "before"));
+    assert!(shows(&terminal, "after"));
+    assert!(
+        (0..terminal.rows()).all(|y| !terminal.row_text(y).contains('%')),
+        "a line of tmux's reached the grid"
+    );
+    assert!(!session.in_control_mode());
+}
+
+#[test]
+fn a_control_mode_takes_tmux_s_commands_alone() {
+    // A tmux of one command: it echoes the line it reads as its reply,
+    // then exits, and the shell reads input again.
+    let script = r#"stty -echo; printf '\033P1000p%%begin 1 1 0\r\n%%end 1 1 0\r\n'; IFS= read -r line; printf '%%begin 2 2 1\r\n%s\r\n%%end 2 2 1\r\n%%exit\r\n\033\\' "$line"; stty echo; exec cat"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    assert!(session.in_control_mode());
+    // The keys, a paste and the terminal's replies never reach tmux.
+    session.send("typed\n");
+    session.paste("pasted\n");
+    session.focus(true);
+    let tag = session
+        .send_tmux(&lokyr_tmux::Command::detach_client())
+        .unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    let reply = events.iter().find_map(|event| match event {
+        ControlEvent::Told(lokyr_tmux::Event::Reply { tag: of, reply }) if *of == tag => {
+            Some(reply)
+        }
+        _ => None,
+    });
+    assert_eq!(
+        reply.map(|reply| reply.lines.clone()),
+        Some(vec![b"detach-client".to_vec()])
+    );
+    assert!(!session.in_control_mode());
+    assert_eq!(
+        session.send_tmux(&lokyr_tmux::Command::detach_client()),
+        None
+    );
+    // The shell's program takes the keys again.
+    session.send("again\n");
+    wait_for(&session, "the keys after the control mode", |terminal| {
+        shows(terminal, "again")
+    });
+    assert!(!shows(&session.lock(), "typed"));
+}
+
+#[test]
+fn an_end_of_lokyr_s_side_gives_the_terminal_the_line_s_start() {
+    // A control mode whose client was killed: the shell's prompt comes of
+    // no line's end, and tmux never writes `%exit`.
+    let script = r#"printf '\033P1000p%%output %%1 a\r\nbash$ '; exec sleep 60"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the pane's output", |events| {
+        events.iter().any(|event| {
+            matches!(
+                event,
+                ControlEvent::Told(lokyr_tmux::Event::Notification(
+                    lokyr_tmux::Notification::Output { .. }
+                ))
+            )
+        })
+    });
+    assert!(session.end_control_mode());
+    control_events_until(&session, "the control mode's end", ended);
+    wait_for(&session, "the prompt", |terminal| shows(terminal, "bash$"));
+    assert!(!session.end_control_mode(), "none under way");
+    // The terminal's echo of the keys, which reach the program again.
+    session.send("x");
+    wait_for(&session, "the echo", |terminal| shows(terminal, "bash$ x"));
+}
+
+#[test]
+fn the_output_s_end_ends_the_control_mode() {
+    let session =
+        Session::spawn(&sh(r#"printf '\033P1000p%%sessions-changed\r\n'"#), || {}).unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    assert_eq!(
+        events,
+        [
+            ControlEvent::Started,
+            ControlEvent::Told(lokyr_tmux::Event::Notification(
+                lokyr_tmux::Notification::SessionsChanged
+            )),
+            ControlEvent::Ended,
+        ]
+    );
+    wait_for(&session, "the end", |_| session.has_ended());
+}

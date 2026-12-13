@@ -4773,3 +4773,34 @@ fn floating_panes_float_take_the_keyboard_hide_together_and_close() {
     assert_ne!(out, window);
     assert_eq!(workspace.tab(tab).unwrap().panes(), [c]);
 }
+
+#[test]
+fn a_pane_s_gateway_lasts_while_its_program_runs_tmux_s_control_mode() {
+    let mut workspace = Workspace::new();
+    // A control mode that names its session, then whose client was
+    // killed, as no `%exit` comes.
+    let window = workspace.open_window(pane(
+        "printf '\\033P1000p%%begin 1 1 0\\r\\n%%end 1 1 0\\r\\n%%session-changed $3 work\\r\\n'; exec sleep 60",
+    ));
+    let id = workspace.active_pane(window).unwrap();
+    workspace.take_events();
+    collect_while_not(&mut workspace, |workspace| {
+        workspace
+            .pane(id)
+            .and_then(Pane::gateway)
+            .and_then(Gateway::session)
+            == Some("work")
+    });
+    // The pane's keys detach the client, which tmux would end.
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(pane.detach_tmux());
+    assert!(pane.gateway().is_some_and(Gateway::detaching));
+    // Its end of Lokyr's side.
+    assert!(pane.end_control_mode());
+    let events = collect_while_not(&mut workspace, |workspace| {
+        workspace.pane(id).and_then(Pane::gateway).is_none()
+    });
+    assert!(events.contains(&Event::Gateway(id)), "{events:?}");
+    assert!(!workspace.pane_mut(id).unwrap().detach_tmux());
+    assert!(!workspace.pane(id).unwrap().end_control_mode());
+}

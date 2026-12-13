@@ -250,6 +250,64 @@ fn dcs_strings_keep_their_introducer() {
     );
 }
 
+/// How many bytes each of `reads` took, parsed by
+/// [`Parser::advance_until_dcs`] of tmux's control mode, and the actions.
+fn stops_in_reads(reads: &[&[u8]]) -> (Vec<usize>, Vec<Action>) {
+    let mut parser = Parser::new();
+    let mut recorder = Recorder::new();
+    let taken = reads
+        .iter()
+        .map(|read| parser.advance_until_dcs(&mut recorder, read, 1000, b'p'))
+        .collect();
+    (taken, recorder.into_actions())
+}
+
+#[test]
+fn a_dcs_of_its_parameter_and_final_byte_stops_the_parse_after_its_start() {
+    let (taken, actions) = stops_in_reads(&[b"ab\x1bP1000p%begin\r\n\x1b[1m"]);
+    assert_eq!(taken, [9]);
+    assert_eq!(actions, [print("ab")]);
+    // Its start has reached the handler, which the end tells of.
+    let mut parser = Parser::new();
+    let mut recorder = Recorder::new();
+    let bytes = b"\x1bP1000p%exit\r\n";
+    let taken = parser.advance_until_dcs(&mut recorder, bytes, 1000, b'p');
+    parser.advance(&mut recorder, b"\x1b\\c");
+    assert_eq!(&bytes[taken..], b"%exit\r\n");
+    assert_eq!(
+        recorder.into_actions(),
+        [dcs(&[&[1000]], b"", b'p', b""), print("c")]
+    );
+}
+
+#[test]
+fn a_dcs_split_across_reads_stops_the_read_that_ends_its_start() {
+    let (taken, actions) = stops_in_reads(&[b"a\x1bP1", b"00", b"0p%", b"x"]);
+    // The last read is parsed as the string's payload, as nothing stops
+    // the parser twice in one string.
+    assert_eq!(taken, [4, 2, 2, 1]);
+    assert_eq!(actions, [print("a")]);
+}
+
+#[test]
+fn other_dcs_strings_stop_nothing() {
+    for other in [
+        &b"\x1bP1000q\x1b\\"[..],
+        b"\x1bP2000p\x1b\\",
+        b"\x1bP1000;1p\x1b\\",
+        b"\x1bP1000:1p\x1b\\",
+        b"\x1bP$1000p\x1b\\",
+        b"\x1bP1000$p\x1b\\",
+        b"\x1bPp\x1b\\",
+        b"\x1b[1000p",
+        b"\x1bP1000 !\"p\x1b\\",
+    ] {
+        let (taken, actions) = stops_in_reads(&[other]);
+        assert_eq!(taken, [other.len()], "{other:?}");
+        assert_eq!(actions, parse(other), "{other:?}");
+    }
+}
+
 #[test]
 fn dcs_payloads_keep_c0_controls_and_drop_del() {
     assert_eq!(

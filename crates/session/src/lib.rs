@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod control;
 mod lock;
 mod queue;
 
@@ -17,13 +18,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Foreground, Next, Pty, PtyWriter, ReadAhead, Size};
+use lokyr_pty::{Exit, Foreground, Next, Pty, PtyWriter, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::LineEnd;
 use lokyr_vt_core::terminal::{self, ClipboardRequest, Colors, Scroll, Snapshot, Terminal};
 
+use control::Control;
+pub use control::{ControlEvent, MOST_CONTROL_EVENTS};
 use lock::FairMutex;
 use queue::Queue;
 
@@ -231,6 +234,8 @@ struct Shared {
     /// The lines that matched last, of the I/O thread's reads and of the
     /// matcher's texts, [`MOST_RECENT_LINES`] at most.
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
+    /// tmux's control mode, while the program's output is tmux's.
+    control: Control,
 }
 
 impl Shared {
@@ -251,6 +256,14 @@ impl Shared {
     fn asked_now(&self) {
         self.asked
             .store(self.stamp(Instant::now()), Ordering::SeqCst);
+    }
+
+    /// Tells the main thread of something told, unless something told
+    /// waits for it already, of no change of the grid.
+    fn told(&self) {
+        if !self.told_woken.swap(true, Ordering::AcqRel) {
+            (self.wake)();
+        }
     }
 
     /// Tells the main thread of a change of the grid, unless it has one to
@@ -319,6 +332,9 @@ impl std::fmt::Debug for Reader {
 pub struct Session {
     shared: Arc<Shared>,
     pty: Pty,
+    /// Wakes the I/O thread's wait for output, as the control mode's end
+    /// that the owner asks for does.
+    waker: Waker,
 }
 
 impl Session {
@@ -339,6 +355,7 @@ impl Session {
             .reader()
             .and_then(|reader| reader.read_ahead(SLICE))
             .map_err(Error::Threads)?;
+        let waker = output.waker();
         let writer = pty.writer().map_err(Error::Threads)?;
         let foreground = pty.foreground().map_err(Error::Threads)?;
         // Of the theme's colors and the cell's size before the output's
@@ -373,6 +390,7 @@ impl Session {
             #[cfg(test)]
             matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
+            control: Control::default(),
         });
         let sync_timeout = options.sync_timeout;
         let restored = options.restored.clone();
@@ -392,7 +410,7 @@ impl Session {
                 .spawn(move || write_input(&shared, writer))
                 .map_err(Error::Threads)?;
         }
-        Ok(Self { shared, pty })
+        Ok(Self { shared, pty, waker })
     }
 
     /// Locks the terminal, ahead of the I/O thread's next slice.
@@ -824,6 +842,48 @@ impl Session {
     pub fn slices(&self) -> u64 {
         self.shared.slices.load(Ordering::Acquire)
     }
+
+    /// Whether tmux's control mode is under way in the terminal, as
+    /// `tmux -CC` started it: the program's output is tmux's, which the
+    /// terminal shows none of, and the program takes none of the keys,
+    /// the pastes nor the terminal's replies, but tmux's commands of
+    /// [`Session::send_tmux`].
+    pub fn in_control_mode(&self) -> bool {
+        self.shared.control.is_open()
+    }
+
+    /// Sends `command` to tmux, in the control mode under way: the tag
+    /// that its reply comes with, as [`ControlEvent::Told`] tells it; none
+    /// outside a control mode.
+    pub fn send_tmux(&self, command: &lokyr_tmux::Command) -> Option<u64> {
+        self.shared.control.send(command, &self.shared.queue)
+    }
+
+    /// Ends the control mode under way of Lokyr's side, of no word to tmux,
+    /// whose client runs on: the program's output is the terminal's again,
+    /// from the line that came of no end, and it takes the keys again, as
+    /// after a client that was killed. The I/O thread ends it, at once,
+    /// whether output comes or not. Whether a control mode was under way.
+    pub fn end_control_mode(&self) -> bool {
+        let asked = self.shared.control.ask_end();
+        if asked {
+            self.waker.wake();
+        }
+        asked
+    }
+
+    /// What tmux's control mode told since the last call, in order, which
+    /// tells the main thread as an event of the terminal does: its start,
+    /// tmux's replies and notifications, and its end.
+    pub fn take_control_events(&self) -> Vec<ControlEvent> {
+        self.shared.control.take_events()
+    }
+
+    /// How many of the panes' outputs that tmux told were dropped, as the
+    /// events that waited were [`MOST_CONTROL_EVENTS`].
+    pub fn dropped_control_output(&self) -> u64 {
+        self.shared.control.dropped()
+    }
 }
 
 /// Appends to `bytes` the left or the right arrows of `arrows`, as the
@@ -960,7 +1020,7 @@ const LEFT_AS_NEW: &str = concat!(
 fn read_output(
     shared: &Arc<Shared>,
     mut output: ReadAhead,
-    mut foreground: Foreground,
+    foreground: Foreground,
     sync_timeout: Duration,
     restored: Option<&Restored>,
 ) {
@@ -971,31 +1031,102 @@ fn read_output(
     if let Some(restored) = restored {
         replay(shared, &mut parser, restored);
     }
-    // The triggers match the lines that the program writes, none that the
-    // pane showed again.
-    let mut matching = Matching::new(shared);
-    // The synchronized update under way, by its number, and its deadline.
-    let mut update = 0;
-    let mut deadline = None;
+    let mut reading = Reading {
+        shared,
+        parser,
+        // The triggers match the lines that the program writes, none that
+        // the pane showed again.
+        matching: Matching::new(shared),
+        foreground,
+        sync_timeout,
+        update: 0,
+        deadline: None,
+    };
     loop {
+        // The control mode's end that the owner asked for, of the line
+        // that came of no end, which is the terminal's, after the string
+        // terminator that tmux would have written.
+        if shared.control.take_end_asked()
+            && let Some(partial) = shared.control.end(&shared.queue)
+        {
+            let mut bytes = b"\x1b\\".to_vec();
+            bytes.extend_from_slice(&partial);
+            reading.parse_all(&bytes);
+        }
         // A wait past the deadline still takes what is there, so that output
         // that never stops never times a wait out: the deadline is looked
         // at before each slice, rather than left to the wait.
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            deadline = None;
+        if reading
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            reading.deadline = None;
             let mut terminal = shared.terminal.lock_in_turn();
-            let late = terminal.synchronized_output() && terminal.synchronized_updates() == update;
+            let late =
+                terminal.synchronized_output() && terminal.synchronized_updates() == reading.update;
             if late {
                 terminal.end_synchronized_output();
                 drop(terminal);
                 shared.changed(false);
             }
         }
-        let slice = match output.next(deadline) {
+        let slice = match output.next(reading.deadline) {
             Next::Output(slice) => slice,
             Next::TimedOut => continue,
             Next::End => break,
         };
+        shared
+            .bytes
+            .fetch_add(slice.len() as u64, Ordering::Relaxed);
+        reading.parse_all(&slice);
+        // Its buffer goes back to the reader.
+        drop(slice);
+    }
+    // The control mode under way ends with the output, of the line that
+    // came of no end, which no one reads.
+    shared.control.end(&shared.queue);
+}
+
+/// What the I/O thread keeps between its slices: the parser, the triggers'
+/// matching, the terminal's foreground, and the synchronized update under
+/// way, by its number, and its deadline.
+struct Reading<'a> {
+    shared: &'a Arc<Shared>,
+    parser: Parser,
+    matching: Matching,
+    foreground: Foreground,
+    sync_timeout: Duration,
+    update: u64,
+    deadline: Option<Instant>,
+}
+
+impl Reading<'_> {
+    /// Takes `bytes` of output: the terminal's, parsed, and those of tmux's
+    /// control mode, from its start to its end, its client's.
+    fn parse_all(&mut self, bytes: &[u8]) {
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let fed = (self.shared.control.is_open())
+                .then(|| self.shared.control.feed(rest, &self.shared.queue));
+            let taken = match fed {
+                Some((taken @ 1.., told)) => {
+                    if told {
+                        self.shared.told();
+                    }
+                    taken
+                }
+                // Each parse takes a byte at least.
+                _ => self.parse(rest),
+            };
+            rest = &rest[taken..];
+        }
+    }
+
+    /// Parses `bytes` into the terminal, under its lock, up to tmux's
+    /// control mode's start, if they hold it, which starts the control
+    /// mode: how many it took.
+    fn parse(&mut self, bytes: &[u8]) -> usize {
+        let shared = self.shared;
         // Output of the program's own, rather than its answer to input or
         // to a new size; its first since the main thread found it quiet
         // tells it.
@@ -1007,13 +1138,13 @@ fn read_output(
             shared.printed.store(shared.stamp(came), Ordering::SeqCst);
             !shared.printed_woken.swap(true, Ordering::SeqCst)
         };
-        let n = slice.len();
         let mut terminal = shared.terminal.lock_in_turn();
         let bells = terminal.bells();
-        matching.before(&mut terminal);
-        parser.advance(&mut *terminal, &slice);
-        // Its buffer goes back to the reader.
-        drop(slice);
+        self.matching.before(&mut terminal);
+        let taken = self
+            .parser
+            .advance_until_dcs(&mut *terminal, bytes, CONTROL_MODE, b'p');
+        let control = taken < bytes.len();
         // The prompts that came are the terminal's own shell's while it is
         // in the foreground, as it draws them, and another machine's
         // otherwise, as of `ssh`, whose remote shell marks its commands:
@@ -1023,11 +1154,11 @@ fn read_output(
         // a shell that tells its token tells whose they are itself.
         if let Some(first) = terminal.take_new_commands()
             && !terminal.tells_shell_token()
-            && !foreground.is_own_shell()
+            && !self.foreground.is_own_shell()
         {
             terminal.set_foreign_since(first);
         }
-        let matched = matching.after(&mut terminal);
+        let matched = self.matching.after(&mut terminal);
         let told = started || matched || terminal.has_events() || terminal.bells() != bells;
         if terminal.output_scrolls_view() {
             terminal.scroll_viewport(Scroll::Bottom);
@@ -1038,17 +1169,25 @@ fn read_output(
             .then(|| terminal.synchronized_updates());
         shared.slices.fetch_add(1, Ordering::AcqRel);
         drop(terminal);
-        shared.bytes.fetch_add(n as u64, Ordering::Relaxed);
+        // The replies of the output before the control mode's start go
+        // before it holds the queue; tmux's output starts after them.
         shared.queue.push_replies(replies);
+        if control {
+            shared.control.start(&shared.queue);
+        }
         // Each update that starts has its own deadline, which output does
         // not put off.
-        if let Some(started) = synchronized.filter(|&started| started != update) {
-            update = started;
-            deadline = Some(Instant::now() + sync_timeout);
+        if let Some(started) = synchronized.filter(|&started| started != self.update) {
+            self.update = started;
+            self.deadline = Some(Instant::now() + self.sync_timeout);
         }
-        shared.changed(told);
+        shared.changed(told || control);
+        taken
     }
 }
+
+/// The parameter of the DCS that starts tmux's control mode, `DCS 1000 p`.
+const CONTROL_MODE: u16 = 1000;
 
 /// The most lines that the I/O thread remembers having matched, of their
 /// rows and texts, so that a line that a program ends again as it was, as

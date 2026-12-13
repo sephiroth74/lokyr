@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use lokyr_pty::{Exit, Program, Size};
 use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
-use lokyr_session::{Options, Reader, Session, TriggerMatch};
+use lokyr_session::{ControlEvent, Options, Reader, Session, TriggerMatch};
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
@@ -24,6 +24,7 @@ use lokyr_plugin_sdk::host::{ShellCommand, ViewFold, Viewport};
 
 use super::PaneId;
 use super::agent::{Agent, Told};
+use super::gateway::Gateway;
 use crate::config::CloseOnExit;
 use crate::l10n::{Arg, Texts};
 
@@ -308,6 +309,8 @@ pub struct Pane {
     pub(super) read_only: bool,
     /// The plugin that opened it, a popup, by its name.
     opener: Option<String>,
+    /// Its gateway to tmux, while its program runs tmux's control mode.
+    pub(super) gateway: Option<Gateway>,
 }
 
 impl std::fmt::Debug for Pane {
@@ -399,6 +402,8 @@ pub(super) struct Happened {
     pub(super) session: Option<terminal::SessionStatus>,
     /// The triggers' matches of the lines that completed.
     pub(super) triggered: Vec<TriggerMatch>,
+    /// What tmux's control mode told, in order.
+    pub(super) control: Vec<ControlEvent>,
 }
 
 impl Pane {
@@ -488,6 +493,7 @@ impl Pane {
             broadcast_left: false,
             read_only: false,
             opener: None,
+            gateway: None,
         };
         let mut options = Options::new(pty);
         // The wheel scrolls programs of the alternate screen, as `less`, by
@@ -644,13 +650,14 @@ impl Pane {
     pub(super) fn happened(&mut self, now: Instant) -> Option<Happened> {
         let session = self.session.as_ref()?;
         self.told_at = Some(now);
-        let (events, title, bells, (told, session_status), triggered) = {
+        let (events, title, bells, (told, session_status), (triggered, control)) = {
             let mut terminal = session.lock();
             // What the terminal tells from now on wakes the main thread
             // again, whether the pane is drawn or not.
             session.clear_told();
             let events = terminal.take_events();
             let triggered = session.take_trigger_matches();
+            let control = session.take_control_events();
             let titled = events.contains(&terminal::Event::TitleChanged);
             let title = titled.then(|| terminal.title().to_owned());
             let told = events
@@ -664,7 +671,7 @@ impl Pane {
                 title,
                 terminal.bells(),
                 (told, session_status),
-                triggered,
+                (triggered, control),
             )
         };
         let bell = bells != self.bells;
@@ -683,6 +690,7 @@ impl Pane {
             told,
             session: session_status,
             triggered,
+            control,
         })
     }
 
@@ -2139,6 +2147,38 @@ impl Pane {
     /// [`Workspace::set_read_only`](super::Workspace::set_read_only) has it.
     pub fn read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// Its gateway to tmux, while its program runs tmux's control mode, as
+    /// the workspace last took what its session told: its program takes
+    /// none of the keys, which tmux would read as its commands.
+    pub fn gateway(&self) -> Option<&Gateway> {
+        self.gateway.as_ref()
+    }
+
+    /// Asks tmux to detach its client, in the control mode under way, the
+    /// session's programs running on in tmux; tmux's `%exit` ends the
+    /// control mode. Whether one was under way.
+    pub fn detach_tmux(&mut self) -> bool {
+        let Some(gateway) = &mut self.gateway else {
+            return false;
+        };
+        let sent = self
+            .session
+            .as_ref()
+            .and_then(|session| session.send_tmux(&lokyr_tmux::Command::detach_client()))
+            .is_some();
+        if sent {
+            gateway.detach();
+        }
+        sent
+    }
+
+    /// Ends the control mode under way of Lokyr's side, as
+    /// [`Session::end_control_mode`] does, tmux's client running on in the
+    /// program: whether one was under way.
+    pub fn end_control_mode(&self) -> bool {
+        self.gateway.is_some() && self.session.as_ref().is_some_and(Session::end_control_mode)
     }
 
     /// The pane read-only, of `read_only`, as a kept window or a layout
