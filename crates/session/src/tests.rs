@@ -496,7 +496,7 @@ fn dropping_a_session_ends_a_program_that_ignores_sighup() {
     })
     .unwrap();
     wait_for(&session, "ready", |terminal| shows(terminal, "ready"));
-    let pid = session.pty.process_id().to_string();
+    let pid = session.pty().unwrap().process_id().to_string();
     drop(session);
     assert!(
         freed.recv_timeout(Duration::from_secs(10)).is_ok(),
@@ -1636,4 +1636,215 @@ fn the_output_s_end_ends_the_control_mode() {
         ]
     );
     wait_for(&session, "the end", |_| session.has_ended());
+}
+
+/// What a source's session writes, the input of its program, as its sink
+/// takes it.
+struct Sink(mpsc::Sender<Vec<u8>>);
+
+impl Write for Sink {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0
+            .send(bytes.to_vec())
+            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A session of a source, of `options`' size, whose input comes out of
+/// the receiver, and its new sizes out of the other.
+fn of_source(
+    options: &Options,
+) -> (
+    Session,
+    Source,
+    mpsc::Receiver<Vec<u8>>,
+    mpsc::Receiver<Size>,
+) {
+    let (input, written) = mpsc::channel();
+    let (sizes, told) = mpsc::channel();
+    let sizes = Mutex::new(sizes);
+    let (session, source) = Session::of_source(
+        options,
+        Sink(input),
+        move |size| {
+            let _ = lock(&sizes).send(size);
+        },
+        || {},
+    )
+    .unwrap();
+    (session, source, written, told)
+}
+
+/// Takes what `written` gives, ten seconds at most, until it holds
+/// `wanted`: what it took.
+fn written_until(written: &mpsc::Receiver<Vec<u8>>, wanted: &[u8]) -> Vec<u8> {
+    let start = Instant::now();
+    let mut taken = Vec::new();
+    while !taken.windows(wanted.len()).any(|window| window == wanted) {
+        let left = Duration::from_secs(10).saturating_sub(start.elapsed());
+        match written.recv_timeout(left) {
+            Ok(bytes) => taken.extend(bytes),
+            Err(_) => panic!(
+                "{:?} never came, of {:?}",
+                String::from_utf8_lossy(wanted),
+                String::from_utf8_lossy(&taken)
+            ),
+        }
+    }
+    taken
+}
+
+#[test]
+fn a_source_s_output_reaches_the_grid_and_its_end_tells_its_status() {
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let (input, _written) = mpsc::channel();
+    let (mut session, source) = {
+        let wakes = Arc::clone(&wakes);
+        Session::of_source(
+            &sh(""),
+            Sink(input),
+            |_| {},
+            move || {
+                wakes.fetch_add(1, Ordering::SeqCst);
+            },
+        )
+        .unwrap()
+    };
+    assert!(!session.has_pty());
+    let first = b"one\r\n\x1b[1mtwo";
+    assert!(source.push(first));
+    // More than a slice, in several pushes, which come whole and in order.
+    let line = format!("{}\r\n", "x".repeat(79));
+    for _ in 0..1000 {
+        assert!(source.push(line.as_bytes()));
+    }
+    assert!(source.push(b"three"));
+    wait_for(&session, "the output", |terminal| shows(terminal, "three"));
+    assert_eq!(
+        session.output_bytes(),
+        (first.len() + 1000 * line.len() + "three".len()) as u64
+    );
+    assert!(wakes.load(Ordering::SeqCst) >= 1, "the output woke");
+    // A terminal of no process tells none.
+    assert_eq!(session.foreground_program(), None);
+    assert_eq!(session.programs(), Vec::<String>::new());
+    assert_eq!(session.foreground_group(), None);
+    assert_eq!(session.terminal_device(), None);
+    assert!(session.foreground_names().is_empty());
+    assert_eq!(session.foreground_executable(), None);
+    assert!(session.foreground_arguments().is_empty());
+    assert!(session.foreground_process_names().is_empty());
+    assert_eq!(session.foreground_directory(), None);
+    assert_eq!(session.session_directory(), None);
+    assert!(!session.hides_input());
+    assert!(!session.has_ended());
+    assert_eq!(session.exit().unwrap(), None);
+    source.end(Some(Exit::Code(2)));
+    let start = Instant::now();
+    while !session.has_ended() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no end came");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(session.exit().unwrap(), Some(Exit::Code(2)));
+}
+
+#[test]
+fn a_dropped_source_ends_the_output_of_no_status() {
+    let (mut session, source, _written, _told) = of_source(&sh(""));
+    assert!(source.push(b"last words"));
+    drop(source);
+    let start = Instant::now();
+    while !session.has_ended() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no end came");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // What came before the end is there.
+    assert!(shows(&session.lock(), "last words"));
+    assert_eq!(session.exit().unwrap(), None);
+}
+
+#[test]
+fn a_source_s_keys_pastes_and_replies_reach_its_sink() {
+    let (session, source, written, _told) = of_source(&sh(""));
+    let key = KeyEvent {
+        key: Key::Char('a'),
+        action: KeyAction::Press,
+        mods: Mods::NONE,
+        text: "a",
+        unmodified: "a",
+        base_layout: None,
+    };
+    session.key(&key, KeyOptions::default());
+    written_until(&written, b"a");
+    // A paste longer than one write, of no bracket.
+    let paste = "b".repeat(3 * PASTE_CHUNK);
+    session.paste(&paste);
+    written_until(&written, paste.as_bytes());
+    // A query of the program's, whose reply goes to the sink, as a
+    // program's own terminal would answer it.
+    assert!(source.push(b"\x1b[c"));
+    written_until(&written, b"\x1b[?62;22c");
+    // Bracketed paste, which the program turned on.
+    assert!(source.push(b"\x1b[?2004h"));
+    wait_for(&session, "bracketed paste", |terminal| {
+        terminal.input_modes().bracketed_paste
+    });
+    session.paste("c");
+    written_until(&written, b"\x1b[200~c\x1b[201~");
+    session.send("text");
+    written_until(&written, b"text");
+}
+
+#[test]
+fn a_source_is_told_its_new_sizes() {
+    let (session, _source, _written, told) = of_source(&sh(""));
+    let size = |cols, rows| Size {
+        cols,
+        rows,
+        width: 7,
+        height: 15,
+    };
+    let next = || told.recv_timeout(Duration::from_secs(10)).unwrap();
+    session.resize(size(100, 30)).unwrap();
+    {
+        let terminal = session.lock();
+        assert_eq!((terminal.cols(), terminal.rows()), (100, 30));
+    }
+    assert_eq!(next(), size(100, 30));
+    // The size alone, the grid resized first, as a live resize does.
+    session.resize_pty(size(90, 20)).unwrap();
+    assert_eq!(next(), size(90, 20));
+    assert_eq!(session.lock().cols(), 100, "the grid stays");
+    // Told again, as of the size told last.
+    session.signal_resize().unwrap();
+    assert_eq!(next(), size(90, 20));
+}
+
+#[test]
+fn dropping_a_source_s_session_ends_its_threads() {
+    let (session, source, written, _told) = of_source(&sh(""));
+    assert!(source.push(b"ready"));
+    wait_for(&session, "ready", |terminal| shows(terminal, "ready"));
+    let shared = Arc::downgrade(&session.shared);
+    drop(session);
+    let start = Instant::now();
+    while shared.upgrade().is_some() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "a thread is still there"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    // The source learns that no one reads it, and the writer has let its
+    // sink go.
+    assert!(!source.push(b"to no one"));
+    assert!(matches!(
+        written.recv_timeout(Duration::from_secs(10)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ));
 }

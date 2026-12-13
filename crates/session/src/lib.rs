@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Foreground, Next, Pty, PtyWriter, ReadAhead, Size, Waker};
+use lokyr_pty::{Exit, Foreground, Next, Pty, Pusher, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::Parser;
@@ -236,6 +236,9 @@ struct Shared {
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
     /// tmux's control mode, while the program's output is tmux's.
     control: Control,
+    /// Whether the owner dropped the session, which ends the output of a
+    /// source, of no hang-up to end it.
+    closed: AtomicBool,
 }
 
 impl Shared {
@@ -329,12 +332,61 @@ impl std::fmt::Debug for Reader {
 /// its input never keeps its output from being read; the replies that wait
 /// take at most about a MiB, past which the next are dropped. Dropping the session
 /// hangs the program up, ends its threads, and closes the terminal.
+///
+/// A program that runs elsewhere, of [`Session::of_source`], has no PTY:
+/// its [`Source`] gives the output, from a thread of its owner's, which the
+/// I/O thread parses as a PTY's, and the writer writes the input to its
+/// sink; dropping the session ends its output and its threads.
 pub struct Session {
     shared: Arc<Shared>,
-    pty: Pty,
+    process: Process,
     /// Wakes the I/O thread's wait for output, as the control mode's end
     /// that the owner asks for does.
     waker: Waker,
+}
+
+/// What runs behind a session: a program in a PTY of its own, or a source
+/// whose program runs elsewhere.
+enum Process {
+    Pty(Pty),
+    Source(Sink),
+}
+
+/// A source's side of the session that keeps it: what the terminal's new
+/// sizes are told to, the last size told, and the status that the source
+/// gives at its end.
+struct Sink {
+    resized: Box<dyn Fn(Size) + Send + Sync>,
+    told: Mutex<Size>,
+    exit: Arc<Mutex<Option<Exit>>>,
+}
+
+/// The output of a session of no PTY, as [`Session::of_source`] gives it,
+/// which its owner gives from any thread: the program's bytes, in order,
+/// then its end. Dropping it ends the output, of no status.
+#[derive(Debug)]
+pub struct Source {
+    pusher: Pusher,
+    exit: Arc<Mutex<Option<Exit>>>,
+}
+
+impl Source {
+    /// Gives the terminal `bytes` of output, after those given before,
+    /// waiting while the bytes that wait for the I/O thread fill its
+    /// buffers, as a program waits while its terminal is behind. Whether
+    /// the terminal takes them: none once the session has gone, nor after
+    /// the end.
+    pub fn push(&self, bytes: &[u8]) -> bool {
+        self.pusher.push(bytes)
+    }
+
+    /// Ends the output, after the bytes given before, the program having
+    /// ended as `exit` tells, if the source knows: [`Session::exit`] gives
+    /// it once [`Session::has_ended`] tells the end.
+    pub fn end(self, exit: Option<Exit>) {
+        *lock(&self.exit) = exit;
+        self.pusher.end();
+    }
 }
 
 impl Session {
@@ -349,15 +401,72 @@ impl Session {
         options: &Options,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
-        let size = options.pty.size;
         let pty = lokyr_pty::spawn(&options.pty)?;
         let output = pty
             .reader()
             .and_then(|reader| reader.read_ahead(SLICE))
             .map_err(Error::Threads)?;
-        let waker = output.waker();
         let writer = pty.writer().map_err(Error::Threads)?;
         let foreground = pty.foreground().map_err(Error::Threads)?;
+        let token = pty.shell_token().map(str::to_owned);
+        Self::start(
+            options,
+            output,
+            writer,
+            Some(foreground),
+            token.as_deref(),
+            Process::Pty(pty),
+            wake,
+        )
+    }
+
+    /// Starts a terminal whose program runs elsewhere, of no PTY nor
+    /// process of its own, as a pane of a remote multiplexer's is: its
+    /// output comes of the [`Source`] that this gives, its input, the
+    /// keys, the pastes and the terminal's replies, goes to `input`, and
+    /// its new sizes to `resized`, each as the PTY's would. Its size is
+    /// `options.pty.size`, of `options.pty`'s alone; the terminal's, the
+    /// triggers' and the rest of `options` as [`Session::spawn`] takes
+    /// them, as `wake` is. The process's reads tell none, as of a terminal
+    /// that has none.
+    pub fn of_source(
+        options: &Options,
+        input: impl Write + Send + 'static,
+        resized: impl Fn(Size) + Send + Sync + 'static,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<(Self, Source), Error> {
+        let (output, pusher) = ReadAhead::pushed(SLICE).map_err(Error::Threads)?;
+        let exit = Arc::new(Mutex::new(None));
+        let sink = Sink {
+            resized: Box::new(resized),
+            told: Mutex::new(options.pty.size),
+            exit: Arc::clone(&exit),
+        };
+        let session = Self::start(
+            options,
+            output,
+            input,
+            None,
+            None,
+            Process::Source(sink),
+            wake,
+        )?;
+        Ok((session, Source { pusher, exit }))
+    }
+
+    /// Starts the session's threads, of `output`'s bytes and of `writer`,
+    /// as [`Session::spawn`] and [`Session::of_source`] give them.
+    fn start(
+        options: &Options,
+        output: ReadAhead,
+        writer: impl Write + Send + 'static,
+        foreground: Option<Foreground>,
+        shell_token: Option<&str>,
+        process: Process,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        let size = options.pty.size;
+        let waker = output.waker();
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
         let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
@@ -368,7 +477,7 @@ impl Session {
             terminal.set_cell_size(width, height);
         }
         // The marks of the shell's integration tell its token.
-        terminal.set_shell_token(pty.shell_token());
+        terminal.set_shell_token(shell_token);
         let shared = Arc::new(Shared {
             terminal: FairMutex::new(terminal),
             queue: Queue::default(),
@@ -391,6 +500,7 @@ impl Session {
             matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
             control: Control::default(),
+            closed: AtomicBool::new(false),
         });
         let sync_timeout = options.sync_timeout;
         let restored = options.restored.clone();
@@ -410,7 +520,11 @@ impl Session {
                 .spawn(move || write_input(&shared, writer))
                 .map_err(Error::Threads)?;
         }
-        Ok(Self { shared, pty, waker })
+        Ok(Self {
+            shared,
+            process,
+            waker,
+        })
     }
 
     /// Locks the terminal, ahead of the I/O thread's next slice.
@@ -521,13 +635,13 @@ impl Session {
     /// The name of the program in the terminal's foreground, as
     /// [`Pty::foreground_program`] gives it.
     pub fn foreground_program(&self) -> Option<String> {
-        self.pty.foreground_program()
+        self.pty().and_then(Pty::foreground_program)
     }
 
     /// Whether the terminal hides what is typed, as a password's prompt
     /// does, as [`Pty::hides_input`] tells.
     pub fn hides_input(&self) -> bool {
-        self.pty.hides_input()
+        self.pty().is_some_and(Pty::hides_input)
     }
 
     /// How many bytes of output the program has written, which the I/O
@@ -539,60 +653,79 @@ impl Session {
     /// The names of the processes of the terminal, the program's and its
     /// jobs', as [`Pty::programs`] gives them.
     pub fn programs(&self) -> Vec<String> {
-        self.pty.programs()
+        self.pty().map_or_default(Pty::programs)
     }
 
     /// The process group in the terminal's foreground, as
     /// [`Pty::foreground_process_group`] gives it.
     pub fn foreground_group(&self) -> Option<u32> {
-        self.pty.foreground_process_group()
+        self.pty().and_then(Pty::foreground_process_group)
     }
 
     /// The number of the terminal's device, as
     /// [`Pty::terminal_device`] gives it.
     pub fn terminal_device(&self) -> Option<u64> {
-        self.pty.terminal_device()
+        self.pty().and_then(Pty::terminal_device)
     }
 
     /// The names that the programs in the terminal's foreground go by, as
     /// [`Pty::foreground_names`] gives them.
     pub fn foreground_names(&self) -> Vec<String> {
-        self.pty.foreground_names()
+        self.pty().map_or_default(Pty::foreground_names)
     }
 
     /// The executable of the program in the terminal's foreground, as
     /// [`Pty::foreground_executable`] gives it.
     pub fn foreground_executable(&self) -> Option<std::path::PathBuf> {
-        self.pty.foreground_executable()
+        self.pty().and_then(Pty::foreground_executable)
     }
 
     /// The arguments of the program in the terminal's foreground, its name
     /// first, as [`Pty::foreground_arguments`] gives them.
     pub fn foreground_arguments(&self) -> Vec<String> {
-        self.pty.foreground_arguments()
+        self.pty().map_or_default(Pty::foreground_arguments)
     }
 
     /// The names that each process of the terminal's foreground's group
     /// goes by, as [`Pty::foreground_process_names`] gives them.
     pub fn foreground_process_names(&self) -> Vec<Vec<String>> {
-        self.pty.foreground_process_names()
+        self.pty().map_or_default(Pty::foreground_process_names)
     }
 
     /// The working directory of the program in the terminal's foreground,
     /// as [`Pty::foreground_directory`] gives it.
     pub fn foreground_directory(&self) -> Option<std::path::PathBuf> {
-        self.pty.foreground_directory()
+        self.pty().and_then(Pty::foreground_directory)
     }
 
     /// The working directory of the terminal's session, its shell's, as
     /// [`Pty::session_directory`] gives it.
     pub fn session_directory(&self) -> Option<std::path::PathBuf> {
-        self.pty.session_directory()
+        self.pty().and_then(Pty::session_directory)
     }
 
-    /// How the program ended, if it has.
+    /// Whether the program runs in a PTY of the session's own, as
+    /// [`Session::spawn`] starts it, rather than elsewhere, of a
+    /// [`Source`], whose process's reads tell none.
+    pub fn has_pty(&self) -> bool {
+        self.pty().is_some()
+    }
+
+    /// The PTY of the program, unless it runs elsewhere.
+    fn pty(&self) -> Option<&Pty> {
+        match &self.process {
+            Process::Pty(pty) => Some(pty),
+            Process::Source(_) => None,
+        }
+    }
+
+    /// How the program ended, if it has: of a [`Source`], the status that
+    /// it gave at its end, if any.
     pub fn exit(&mut self) -> io::Result<Option<Exit>> {
-        self.pty.try_wait()
+        match &mut self.process {
+            Process::Pty(pty) => pty.try_wait(),
+            Process::Source(sink) => Ok(*lock(&sink.exit)),
+        }
     }
 
     /// Sends `bytes` to the program, as they are, leaving the view where it
@@ -816,7 +949,7 @@ impl Session {
     pub fn resize(&self, size: Size) -> io::Result<()> {
         self.lock().resize(size.cols, size.rows);
         self.shared.asked_now();
-        self.pty.resize(size)
+        self.tell_size(size)
     }
 
     /// Tells the program that its terminal's size changed, through SIGWINCH,
@@ -825,7 +958,13 @@ impl Session {
     /// draw again, as the grid's prompt or screen changed meanwhile.
     pub fn signal_resize(&self) -> io::Result<()> {
         self.shared.asked_now();
-        self.pty.signal_resize()
+        match &self.process {
+            Process::Pty(pty) => pty.signal_resize(),
+            Process::Source(sink) => {
+                (sink.resized)(*lock(&sink.told));
+                Ok(())
+            }
+        }
     }
 
     /// Tells the program `size` through the PTY, without resizing the grid,
@@ -834,7 +973,19 @@ impl Session {
     /// redraws a few times a second rather than at each step.
     pub fn resize_pty(&self, size: Size) -> io::Result<()> {
         self.shared.asked_now();
-        self.pty.resize(size)
+        self.tell_size(size)
+    }
+
+    /// Tells the program `size`: through the PTY, or to the source.
+    fn tell_size(&self, size: Size) -> io::Result<()> {
+        match &self.process {
+            Process::Pty(pty) => pty.resize(size),
+            Process::Source(sink) => {
+                *lock(&sink.told) = size;
+                (sink.resized)(size);
+                Ok(())
+            }
+        }
     }
 
     /// How many slices of output the I/O thread has parsed, as an embedder
@@ -949,8 +1100,13 @@ fn typed(terminal: &mut Terminal, bytes: &[u8]) {
 impl Drop for Session {
     fn drop(&mut self) {
         // The writer stops; the program's hang-up, as the PTY drops, ends
-        // the output, and with it the I/O thread.
+        // the output, and with it the I/O thread; a source's output ends
+        // here, whatever its source gives after.
         self.shared.queue.close();
+        if let Process::Source(_) = self.process {
+            self.shared.closed.store(true, Ordering::Release);
+            self.waker.wake();
+        }
     }
 }
 
@@ -1020,7 +1176,7 @@ const LEFT_AS_NEW: &str = concat!(
 fn read_output(
     shared: &Arc<Shared>,
     mut output: ReadAhead,
-    foreground: Foreground,
+    foreground: Option<Foreground>,
     sync_timeout: Duration,
     restored: Option<&Restored>,
 ) {
@@ -1043,6 +1199,11 @@ fn read_output(
         deadline: None,
     };
     loop {
+        // The session has gone, of a source's output that ends of nothing
+        // else.
+        if shared.closed.load(Ordering::Acquire) {
+            break;
+        }
         // The control mode's end that the owner asked for, of the line
         // that came of no end, which is the terminal's, after the string
         // terminator that tmux would have written.
@@ -1088,13 +1249,13 @@ fn read_output(
 }
 
 /// What the I/O thread keeps between its slices: the parser, the triggers'
-/// matching, the terminal's foreground, and the synchronized update under
-/// way, by its number, and its deadline.
+/// matching, the terminal's foreground, none of a source, and the
+/// synchronized update under way, by its number, and its deadline.
 struct Reading<'a> {
     shared: &'a Arc<Shared>,
     parser: Parser,
     matching: Matching,
-    foreground: Foreground,
+    foreground: Option<Foreground>,
     sync_timeout: Duration,
     update: u64,
     deadline: Option<Instant>,
@@ -1154,10 +1315,14 @@ impl Reading<'_> {
         // a look at once, some microseconds, under the lock, so that no
         // read finds them of this machine's meanwhile. The output is read
         // behind the program, which may have ended as its marks are read:
-        // a shell that tells its token tells whose they are itself.
+        // a shell that tells its token tells whose they are itself. A
+        // source's program, of no foreground here, runs elsewhere.
         if let Some(first) = terminal.take_new_commands()
             && !terminal.tells_shell_token()
-            && !self.foreground.is_own_shell()
+            && !self
+                .foreground
+                .as_mut()
+                .is_some_and(Foreground::is_own_shell)
         {
             terminal.set_foreign_since(first);
         }
@@ -1581,7 +1746,7 @@ impl Drop for Ending<'_> {
 /// The writer thread: writes what the queue holds, in order, each entry in
 /// writes of [`PASTE_CHUNK`] bytes at most, so that it stops between two
 /// of them once the session closes.
-fn write_input(shared: &Shared, mut writer: PtyWriter) {
+fn write_input(shared: &Shared, mut writer: impl Write) {
     while let Some((bytes, reply)) = shared.queue.next() {
         for chunk in bytes.chunks(PASTE_CHUNK) {
             if shared.queue.is_closed() {

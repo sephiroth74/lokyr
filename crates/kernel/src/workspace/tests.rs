@@ -3033,6 +3033,37 @@ fn a_told_program_that_left_the_foreground_keeps_what_it_did_until_seen() {
 }
 
 #[test]
+fn a_tab_of_a_source_s_pane_is_marked_while_its_output_comes_of_its_own() {
+    let mut workspace = Workspace::new();
+    let (pane, source) = Pane::of_source(
+        PaneId::new(),
+        &Environment::default(),
+        &Settings::default(),
+        grid(),
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        std::io::sink(),
+        |_| {},
+        || {},
+    );
+    let source = source.expect("the source");
+    let id = pane.id();
+    let window = workspace.open_window(pane);
+    let tab = workspace.window(window).unwrap().active_tab();
+    // No program that the app could find runs here.
+    assert!(workspace.pane(id).unwrap().runs_elsewhere());
+    assert!(!workspace.pane(id).unwrap().runs_program());
+    assert!(!workspace.tab(tab).unwrap().marks().printing);
+    // Output that nothing asked for marks it, of the output alone.
+    assert!(source.push(b"tail of a log\r\n"));
+    collect_marks(&mut workspace, tab, |marks| marks.printing);
+    // Quiet once its time is up.
+    let later = Instant::now() + PRINTING;
+    assert_eq!(workspace.collect(&[], later), None);
+    assert!(!workspace.tab(tab).unwrap().marks().printing);
+}
+
+#[test]
 fn a_tab_is_marked_of_the_printing_of_its_active_pane_alone() {
     let mut workspace = Workspace::new();
     let quiet = pane("read line");

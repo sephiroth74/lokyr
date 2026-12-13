@@ -46,7 +46,7 @@ pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE}
 pub use gateway::Gateway;
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
-pub use lokyr_session::TriggerMatch;
+pub use lokyr_session::{Source, TriggerMatch};
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
@@ -2125,8 +2125,8 @@ impl Workspace {
     }
 
     /// Whether the program of `tab`'s split pane prints of its own, while
-    /// it is marked of one that runs, other than a shell: a shell's prompt
-    /// tells nothing.
+    /// it is marked of one that runs, other than a shell, or runs
+    /// elsewhere: a shell's prompt tells nothing.
     fn tab_printing(&self, tab: TabId) -> bool {
         self.programs_of(tab).2
     }
@@ -2145,6 +2145,9 @@ impl Workspace {
             .any(|pane| self.panes.get(&pane).is_some_and(Pane::runs_program));
         let split = self.panes.get(&tab.split_active);
         let (runs, alternate) = split.map_or((false, false), |pane| pane.program);
+        // A program elsewhere, whose foreground no one here sees, is taken
+        // of its output alone.
+        let runs = runs || split.is_some_and(Pane::runs_elsewhere);
         let printing = runs && split.is_some_and(Pane::printing);
         (running, runs && alternate, printing)
     }

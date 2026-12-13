@@ -197,6 +197,87 @@ impl ReadAhead {
             shared: Arc::clone(&self.shared),
         }
     }
+
+    /// Output that the [`Pusher`] gives, rather than a PTY's reads, as a
+    /// terminal whose program runs elsewhere has it: into a few buffers of
+    /// `size` bytes, which the parser takes in turn through
+    /// [`ReadAhead::next`], as it takes a PTY's, the pusher's own thread
+    /// filling them.
+    pub fn pushed(size: usize) -> io::Result<(ReadAhead, Pusher)> {
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State {
+                empty: (0..BUFFERS).map(|_| vec![0; size.max(1)]).collect(),
+                ..State::default()
+            }),
+            ready: Condvar::new(),
+            room: Condvar::new(),
+            hurry: Wake::new()?,
+        });
+        let pusher = Pusher {
+            shared: Arc::clone(&shared),
+        };
+        Ok((ReadAhead { shared }, pusher))
+    }
+}
+
+/// What gives the output of a [`ReadAhead::pushed`], from any thread, in
+/// place of a PTY's reads. Dropping it ends the output, after the batches
+/// that it gave.
+#[derive(Debug)]
+pub struct Pusher {
+    shared: Arc<Shared>,
+}
+
+impl Pusher {
+    /// Gives the parser `bytes`, after those given before: onto the last
+    /// batch that waits for it while that has room, else into a buffer of
+    /// its own, waiting for one while every buffer waits for the parser,
+    /// as a program waits while a terminal's queue is full. Whether the
+    /// parser takes them: none once it has gone, or once the output ended.
+    pub fn push(&self, mut bytes: &[u8]) -> bool {
+        let shared = &*self.shared;
+        while !bytes.is_empty() {
+            let mut state = lock(&shared.state);
+            loop {
+                if state.gone || state.ended {
+                    return false;
+                }
+                if let Some((buffer, len)) = state.full.back_mut()
+                    && *len < buffer.len()
+                {
+                    let n = (buffer.len() - *len).min(bytes.len());
+                    buffer[*len..*len + n].copy_from_slice(&bytes[..n]);
+                    *len += n;
+                    bytes = &bytes[n..];
+                    break;
+                }
+                if let Some(mut buffer) = state.empty.pop() {
+                    let n = buffer.len().min(bytes.len());
+                    buffer[..n].copy_from_slice(&bytes[..n]);
+                    state.full.push_back((buffer, n));
+                    bytes = &bytes[n..];
+                    break;
+                }
+                state = recover(shared.room.wait(state));
+            }
+            drop(state);
+            shared.ready.notify_one();
+        }
+        true
+    }
+
+    /// Ends the output: the parser's [`ReadAhead::next`] tells the end once
+    /// it has taken the batches before it.
+    pub fn end(&self) {
+        lock(&self.shared.state).ended = true;
+        self.shared.ready.notify_all();
+    }
+}
+
+impl Drop for Pusher {
+    fn drop(&mut self) {
+        self.end();
+    }
 }
 
 impl Drop for ReadAhead {

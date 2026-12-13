@@ -18,7 +18,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-pub use ahead::{Batch, Next, ReadAhead, Waker};
+pub use ahead::{Batch, Next, Pusher, ReadAhead, Waker};
 pub use io::{PtyReader, PtyWriter};
 pub use keys::{Keys, output_size};
 
