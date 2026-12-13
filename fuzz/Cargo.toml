@@ -13,6 +13,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4.13"
 lokyr-vt-core = { path = "../crates/vt-core", features = ["unstable"] }
 lokyr-differential = { path = "../tools/differential" }
+lokyr-tmux = { path = "../crates/tmux" }
 
 [[bin]]
 name = "parser"
@@ -31,6 +32,20 @@ bench = false
 [[bin]]
 name = "terminal"
 path = "fuzz_targets/terminal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tmux-lines"
+path = "fuzz_targets/tmux_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tmux-layout"
+path = "fuzz_targets/tmux_layout.rs"
 test = false
 doc = false
 bench = false

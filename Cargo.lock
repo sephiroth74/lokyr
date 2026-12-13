@@ -1387,6 +1387,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lokyr-tmux"
+version = "1.8.1"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "lokyr-ui-core"
 version = "1.8.1"
 dependencies = [

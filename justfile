@@ -47,9 +47,9 @@ vtebench_commit := "ead80032e57dee2e75f0b51f2ea67528647d9944"
 # Platform-independent crates, the tools of the terminal's tests and
 # tasks, and Sleip, whose checks the registry's CI runs on Linux, which must
 # keep building, and passing their tests, on Linux.
-portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver"
+portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 # The platform-independent crates whose tests `check-linux` checks for Linux from any host.
-portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver"
+portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 
 # List available commands.
 _default:
@@ -186,8 +186,8 @@ vt-core-msrv:
     cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets
     cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets --features unstable
 
-# Run every check of a release of the VT core's crate, before it is published on crates.io: a clean tree, as the checks are of the commit that is published and tagged; its README and front docs naming no other crate; `vt-core-stable` and `vt-core-msrv`; the package, as `_vt-core-package` tells; then the three fuzz targets at once for `fuzz` seconds each, an hour by default, last as they take the longest. `docs/releasing.md` tells the publishing after it.
-vt-core-release fuzz="3600": _vt-core-clean _vt-core-names vt-core-stable vt-core-msrv _vt-core-package (fuzz-all fuzz "1")
+# Run every check of a release of the VT core's crate, before it is published on crates.io: a clean tree, as the checks are of the commit that is published and tagged; its README and front docs naming no other crate; `vt-core-stable` and `vt-core-msrv`; the package, as `_vt-core-package` tells; then its three fuzz targets at once for `fuzz` seconds each, an hour by default, last as they take the longest. `docs/releasing.md` tells the publishing after it.
+vt-core-release fuzz="3600": _vt-core-clean _vt-core-names vt-core-stable vt-core-msrv _vt-core-package (fuzz-all fuzz "1" vt_fuzz_targets)
 
 # Stop a release's checks when the tree has changes that no commit holds.
 _vt-core-clean:
@@ -611,7 +611,11 @@ _valgrind:
 # its jobs' waitpid status.
 fuzz_flags := "-ignore_timeouts=0 -ignore_ooms=0"
 
-# Fuzz a target for `seconds`, seeded from the parser's tests, with `workers` processes that share its corpus, until a crash stops it; it lists the inputs saved, which go into a directory of its own in fuzz/artifacts/TARGET, named for its log, and fails on a crash, a timeout or a run out of memory, of a job too. More than one worker runs libFuzzer's fork mode, whose jobs restart, so that a worker runs fewer inputs than a process alone. The log goes to fuzz/logs too (needs `cargo install cargo-fuzz --locked`).
+# The VT core's fuzz targets, seeded from its parser's tests, and every target: tmux's control mode's too, seeded from its recorded sessions.
+vt_fuzz_targets := "parser terminal differential"
+fuzz_targets := vt_fuzz_targets + " tmux-lines tmux-layout"
+
+# Fuzz a target for `seconds`, seeded from the parser's tests or, of tmux's, from its recorded sessions, with `workers` processes that share its corpus, until a crash stops it; it lists the inputs saved, which go into a directory of its own in fuzz/artifacts/TARGET, named for its log, and fails on a crash, a timeout or a run out of memory, of a job too. More than one worker runs libFuzzer's fork mode, whose jobs restart, so that a worker runs fewer inputs than a process alone. The log goes to fuzz/logs too (needs `cargo install cargo-fuzz --locked`).
 fuzz target="parser" seconds="600" workers="1": (_counts "fuzz" seconds workers "1") fuzz-seeds
     #!/usr/bin/env bash
     set -u
@@ -625,14 +629,14 @@ fuzz-collect target="differential" seconds="3600" workers="6": (_counts "fuzz-co
     rustup toolchain install {{ fuzz_toolchain }} --profile minimal || exit
     just --justfile "{{ justfile() }}" _fuzz-run {{ target }} {{ seconds }} {{ workers }} "logs/{{ target }}-collect-$(date +%Y%m%d-%H%M%S).log" "{{ fuzz_flags }} -ignore_crashes=1"
 
-# Fuzz every target at once for `seconds`, a day by default, each with `workers` processes that share its corpus, on 3 × `workers` cores; each run's logs go to fuzz/logs, one a target, named for the run's start.
-fuzz-all seconds="86400" workers="1": (_counts "fuzz-all" seconds workers "1") fuzz-seeds
+# Fuzz every target at once, or those of `targets`, for `seconds`, a day by default, each with `workers` processes that share its corpus, on `workers` cores a target; each run's logs go to fuzz/logs, one a target, named for the run's start.
+fuzz-all seconds="86400" workers="1" targets=fuzz_targets: (_counts "fuzz-all" seconds workers "1") fuzz-seeds
     #!/usr/bin/env bash
     set -u
     rustup toolchain install {{ fuzz_toolchain }} --profile minimal || exit
     started=$(date +%Y%m%d-%H%M%S)
     pids=()
-    for target in parser terminal differential; do
+    for target in {{ targets }}; do
         (
             log=logs/$target-$started.log
             just --justfile "{{ justfile() }}" _fuzz-run $target {{ seconds }} {{ workers }} "$log" "{{ fuzz_flags }}" >/dev/null
@@ -718,7 +722,11 @@ _fuzz-run target seconds workers log flags:
     fi
     start=$SECONDS
     # libFuzzer takes the last `-artifact_prefix`, after cargo-fuzz's.
-    cargo +{{ fuzz_toolchain }} fuzz run --jobs {{ workers }} {{ target }} "corpus/{{ target }}" seeds/parser -- -max_total_time={{ seconds }} "-artifact_prefix=$PWD/$saves/" {{ flags }} 2>&1 | keep -a "$log"
+    case "{{ target }}" in
+        tmux-*) seeds="seeds/{{ target }}" ;;
+        *) seeds=seeds/parser ;;
+    esac
+    cargo +{{ fuzz_toolchain }} fuzz run --jobs {{ workers }} {{ target }} "corpus/{{ target }}" "$seeds" -- -max_total_time={{ seconds }} "-artifact_prefix=$PWD/$saves/" {{ flags }} 2>&1 | keep -a "$log"
     code=${PIPESTATUS[0]}
     echo "{{ target }}: ran for $((SECONDS - start)) s" | tee -a "$log"
     if [ -n "$interrupted" ]; then
@@ -766,6 +774,18 @@ _fuzz-run target seconds workers log flags:
     rmdir "$saves" 2>/dev/null
     exit $code
 
-# Export the inputs of the parser's tests as fuzzing seeds.
+# Export the inputs of the parser's tests as fuzzing seeds, and tmux's recorded sessions and their layouts, of no checksum, as its targets take them.
 fuzz-seeds:
+    #!/usr/bin/env bash
+    set -euo pipefail
     LOKYR_FUZZ_SEEDS="{{ justfile_directory() }}/fuzz/seeds/parser" cargo test --locked -p lokyr-vt-core --lib parser::seeds::export_fuzz_seeds -- --ignored --exact
+    seeds="{{ justfile_directory() }}/fuzz/seeds"
+    recorded="{{ justfile_directory() }}/crates/tmux/tests/data"
+    mkdir -p "$seeds/tmux-lines" "$seeds/tmux-layout"
+    for file in "$recorded"/control-mode-*.bin; do
+        # The first byte, the target's length of a read.
+        { printf '\x40'; cat "$file"; } > "$seeds/tmux-lines/$(basename "$file")"
+    done
+    grep -ahoE '[0-9a-f]{4},[0-9]+x[][0-9x,{}]+' "$recorded"/control-mode-*.bin | sort -u | while read -r layout; do
+        printf '%s' "${layout#*,}" > "$seeds/tmux-layout/$(printf '%s' "$layout" | cut -c1-4)"
+    done

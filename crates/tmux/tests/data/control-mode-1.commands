@@ -1,0 +1,24 @@
+refresh-client -C 100x30
+list-windows -F '#{window_id} #{window_name} #{window_layout}'
+send-keys -H -t %0 70 72 69 6e 74 66 20 27 c3 a9 5c 74 5c 30 33 33 5b 31 6d 62 5c 30 33 33 5b 30 6d 5c 5c 5c 6e 27 0d
+new-window -P -F '#{window_id} #{pane_id}'
+rename-window -t @1 'two words'
+split-window -h -t %1 -P -F '#{pane_id}'
+split-window -v -t %2 -P -F '#{pane_id}'
+select-pane -t %1
+resize-pane -t %1 -x 30
+copy-mode -t %1
+send-keys -X -t %1 cancel
+capture-pane -p -C -e -t %0 -S -5
+display-message -p '#{pane_id} #{pane_width}x#{pane_height}'
+not-a-command
+new-session -d -s other
+new-window -t other -n elsewhere
+rename-session -t rec renamed
+kill-window -t @1
+refresh-client -f pause-after=1
+send-keys -t %0 'yes | head -c 4000000' Enter
+refresh-client -A '%0:continue'
+refresh-client -f no-output
+refresh-client -f pause-after=0
+detach-client
