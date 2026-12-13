@@ -33,6 +33,8 @@ const NEW_PANE_FORMAT: &str = "#{pane_id}";
 /// The format of `list-windows`' lines: the name last, as it may hold
 /// spaces.
 const WINDOWS_FORMAT: &str = "#{window_id} #{window_index} #{window_active} #{window_width} #{window_height} #{window_layout} #{window_name}";
+/// The format of `list-panes`' lines.
+const PANES_FORMAT: &str = "#{window_id} #{pane_id} #{pane_active} #{window_zoomed_flag}";
 
 impl Command {
     /// The most bytes that one `send-keys` carries, so that its line stays
@@ -162,6 +164,14 @@ impl Command {
         }
     }
 
+    /// `list-panes -s`: the panes of the session's windows, which of each
+    /// window is its active one, its reply read by [`panes_of`].
+    pub fn list_panes() -> Self {
+        Self {
+            line: format!("list-panes -s -F {}", quoted(PANES_FORMAT)),
+        }
+    }
+
     /// `detach-client`: the client detached, the session's programs
     /// running on; tmux ends the control mode of `%exit`.
     pub fn detach_client() -> Self {
@@ -249,6 +259,48 @@ pub fn windows_of(lines: &[Vec<u8>]) -> Option<Vec<WindowInfo>> {
                 height,
                 layout,
                 name,
+            })
+        })
+        .collect()
+}
+
+/// A flag of a format, `1` or `0`.
+fn flag(word: &[u8]) -> Option<bool> {
+    match word {
+        b"1" => Some(true),
+        b"0" => Some(false),
+        _ => None,
+    }
+}
+
+/// A pane of `list-panes`' reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaneInfo {
+    /// Its window.
+    pub window: WindowId,
+    /// Its id.
+    pub pane: PaneId,
+    /// Whether it is its window's active pane.
+    pub active: bool,
+    /// Whether its window is zoomed, its active pane alone showing.
+    pub zoomed: bool,
+}
+
+/// The panes of `list-panes`' reply; `None` if a line is not one.
+pub fn panes_of(lines: &[Vec<u8>]) -> Option<Vec<PaneInfo>> {
+    lines
+        .iter()
+        .map(|line| {
+            let mut words = line.split(|&byte| byte == b' ');
+            let window = WindowId::parse(words.next()?)?;
+            let pane = PaneId::parse(words.next()?)?;
+            let active = flag(words.next()?)?;
+            let zoomed = flag(words.next()?)?;
+            words.next().is_none().then_some(PaneInfo {
+                window,
+                pane,
+                active,
+                zoomed,
             })
         })
         .collect()
@@ -372,5 +424,39 @@ mod tests {
             None
         );
         assert_eq!(windows_of(&[]), Some(Vec::new()));
+    }
+
+    #[test]
+    fn panes_read_their_windows_and_which_is_active() {
+        // As tmux 3.8a answers in its control mode.
+        assert_eq!(
+            Command::list_panes().line(),
+            "list-panes -s -F '#{window_id} #{pane_id} #{pane_active} #{window_zoomed_flag}'"
+        );
+        let panes = panes_of(&[
+            b"@0 %0 0 1".to_vec(),
+            b"@0 %1 1 1".to_vec(),
+            b"@1 %2 1 0".to_vec(),
+        ])
+        .unwrap();
+        let pane = |window, pane, active, zoomed| PaneInfo {
+            window: WindowId(window),
+            pane: PaneId(pane),
+            active,
+            zoomed,
+        };
+        assert_eq!(
+            panes,
+            [
+                pane(0, 0, false, true),
+                pane(0, 1, true, true),
+                pane(1, 2, true, false)
+            ]
+        );
+        assert_eq!(panes_of(&[b"@0 %0 2 0".to_vec()]), None);
+        assert_eq!(panes_of(&[b"@0 %0 1 0 more".to_vec()]), None);
+        assert_eq!(panes_of(&[b"@0 %0 1".to_vec()]), None);
+        assert_eq!(panes_of(&[b"%0 @0 1 0".to_vec()]), None);
+        assert_eq!(panes_of(&[]), Some(Vec::new()));
     }
 }

@@ -28,6 +28,7 @@ mod pane;
 mod sessions;
 #[cfg(test)]
 mod tests;
+mod tmux;
 mod waiting;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +44,7 @@ use lokyr_vt_core::terminal::{self, ClipboardTarget, StatusState, Terminal};
 pub use agent::{Agent, AgentSettings, Hooked};
 use agent::{HOOKED, Told};
 pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
-pub use gateway::Gateway;
+pub use gateway::{Gateway, TmuxWindow};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::{Source, TriggerMatch};
@@ -52,6 +53,7 @@ pub use pane::{
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
+pub use tmux::MakePane;
 pub use waiting::{POPUP_PAUSE, WaitingSession};
 
 /// The last id that the process gave, to a window, a tab or a pane.
@@ -1067,7 +1069,7 @@ impl Workspace {
                 continue;
             };
             pane.look_at_printing(now);
-            if gateway::take(&mut pane.gateway, &happened.control) {
+            if pane.take_control(&happened.control) {
                 self.events.push(Event::Gateway(id));
             }
             // A program that tells its status is an agent, whether the

@@ -1500,12 +1500,23 @@ fn a_recorded_control_mode_reaches_its_client_and_none_of_it_the_grid() {
         shows(terminal, "bold")
     });
     // Its events are the client's of the same bytes, none of them asked,
-    // between its start and its end.
+    // between its start and its end, but the panes' output, which goes to
+    // their own terminals.
     let bytes = std::fs::read(&path).unwrap();
     let tmux = &bytes[b"\x1bP1000p".len()..];
     let mut client = lokyr_tmux::Client::<u64>::new();
     let mut expected = vec![ControlEvent::Started];
-    client.feed(tmux, |event| expected.push(ControlEvent::Told(event)));
+    client.feed(tmux, |event| {
+        if !matches!(
+            event,
+            lokyr_tmux::Event::Notification(
+                lokyr_tmux::Notification::Output { .. }
+                    | lokyr_tmux::Notification::ExtendedOutput { .. }
+            )
+        ) {
+            expected.push(ControlEvent::Told(event));
+        }
+    });
     expected.push(ControlEvent::Ended);
     assert_eq!(events, expected);
     assert!(matches!(
@@ -1601,16 +1612,13 @@ fn an_end_of_lokyr_s_side_gives_the_terminal_the_line_s_start() {
     // no line's end, and tmux never writes `%exit`.
     let script = r#"printf '\033P1000p%%output %%1 a\r\nbash$ '; exec sleep 60"#;
     let session = Session::spawn(&sh(script), || {}).unwrap();
-    control_events_until(&session, "the pane's output", |events| {
-        events.iter().any(|event| {
-            matches!(
-                event,
-                ControlEvent::Told(lokyr_tmux::Event::Notification(
-                    lokyr_tmux::Notification::Output { .. }
-                ))
-            )
-        })
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
     });
+    // The pane's output read, and the prompt after it with it.
+    let (pane, source, _, _) = of_source(&sh(""));
+    session.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    wait_for(&pane, "the pane's output", |terminal| shows(terminal, "a"));
     assert!(session.end_control_mode());
     control_events_until(&session, "the control mode's end", ended);
     wait_for(&session, "the prompt", |terminal| shows(terminal, "bash$"));
@@ -1636,6 +1644,42 @@ fn the_output_s_end_ends_the_control_mode() {
         ]
     );
     wait_for(&session, "the end", |_| session.has_ended());
+}
+
+#[test]
+fn a_tmux_pane_s_output_reaches_its_own_terminal_and_its_keys_go_back_as_send_keys() {
+    // A tmux of one pane, which prints in it each command that it reads.
+    let script = r#"stty -echo; printf '\033P1000p%%output %%1 held\\015\\012\r\n'; while IFS= read -r line; do printf '%%output %%1 %s\\015\\012\r\n' "$line"; done"#;
+    let gateway = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    let pane = lokyr_tmux::PaneId(1);
+    let input = gateway.tmux_input(pane).unwrap();
+    let (session, source) = Session::of_source(&sh(""), input, |_| {}, || {}).unwrap();
+    gateway.route_tmux_pane(pane, source);
+    wait_for(&session, "the output held for it", |terminal| {
+        shows(terminal, "held")
+    });
+    // What is written before a flush goes in one command.
+    let mut writes = gateway.tmux_input(pane).unwrap();
+    writes.write_all(b"a").unwrap();
+    writes.write_all(b"b").unwrap();
+    writes.flush().unwrap();
+    wait_for(&session, "the writes as one command", |terminal| {
+        shows(terminal, "send-keys -H -t %1 61 62")
+    });
+    // The pane's keys, as its terminal sends them.
+    session.send("hi");
+    wait_for(&session, "its keys as tmux read them", |terminal| {
+        shows(terminal, "send-keys -H -t %1 68 69")
+    });
+    assert!(!shows(&gateway.lock(), "held"));
+    // The control mode's end ends the pane's output, and its input.
+    assert!(gateway.end_control_mode());
+    wait_for(&session, "the pane's end", |_| session.has_ended());
+    assert!(gateway.tmux_input(pane).is_none());
+    writes.write_all(b"c").unwrap_err();
 }
 
 /// What a source's session writes, the input of its program, as its sink

@@ -28,7 +28,8 @@ mod parser;
 
 pub use client::{Client, Event};
 pub use command::{
-    BadText, Command, WindowInfo, captured_of, new_pane_of, new_window_of, quote, windows_of,
+    BadText, Command, PaneInfo, WindowInfo, captured_of, new_pane_of, new_window_of, panes_of,
+    quote, windows_of,
 };
 pub use escape::unescape;
 pub use id::{PaneId, SessionId, WindowId};

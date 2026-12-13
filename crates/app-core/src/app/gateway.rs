@@ -9,7 +9,7 @@ use lokyr_kernel::workspace::{Gateway, PaneId};
 use lokyr_platform_core::{KeyEvent, KeyState, Platform, WindowId};
 use lokyr_vt_core::input::Key;
 
-use super::App;
+use super::{App, spawn};
 use crate::{Backend, keys};
 
 /// What a key does at a gateway.
@@ -68,8 +68,24 @@ impl<B: Backend> App<B> {
     }
 
     /// A pane's gateway to tmux changed: its window draws it, and tells
-    /// accessibility, anew.
+    /// accessibility, anew, and tmux's windows show as tabs, each of its
+    /// panes a terminal of no PTY, of the program's environment, the
+    /// config's terminal and the theme's colors.
     pub(super) fn gateway_changed(&mut self, platform: &mut dyn Platform, pane: PaneId) {
+        let settings = self.settings();
+        let colors = self.colors(platform.appearance());
+        let mut start = spawn::Start {
+            program: &self.program,
+            environment: &self.environment,
+            settings: &settings,
+            colors: &colors,
+            texts: &self.texts,
+            config: &self.config,
+            waker: platform.waker(),
+            wakes: &mut self.pane_wakes,
+        };
+        self.workspace
+            .show_tmux(pane, &mut |grid, input| start.pane_of_source(grid, input));
         let Some(window) = self.window_of(pane) else {
             return;
         };

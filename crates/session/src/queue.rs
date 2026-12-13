@@ -102,6 +102,11 @@ impl Queue {
         self.ready.notify_one();
     }
 
+    /// Whether no write waits.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.state().entries.is_empty()
+    }
+
     /// Whether the queue is closed.
     pub(crate) fn is_closed(&self) -> bool {
         self.state().closed

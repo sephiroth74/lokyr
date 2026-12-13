@@ -9,7 +9,7 @@ use std::sync::Arc;
 use lokyr_kernel::config::{self, ClipboardRead, Config, NewDirectory};
 use lokyr_kernel::l10n::Texts;
 use lokyr_kernel::plugins::Panes;
-use lokyr_kernel::workspace::{Environment, Grid, Pane, PaneId, Settings};
+use lokyr_kernel::workspace::{Environment, Grid, Pane, PaneId, Settings, Source};
 use lokyr_platform_core::Waker;
 use lokyr_pty::Program;
 use lokyr_vt_core::page::{Budget, Scrollback};
@@ -87,6 +87,38 @@ impl Start<'_> {
         pane.set_scroll_on_output(self.config.scrollback.scroll_on_output);
         pane.set_clipboard_reads(self.config.clipboard.read == ClipboardRead::Ask);
         pane
+    }
+
+    /// A pane of `grid` whose program runs elsewhere, as tmux's does: its
+    /// output comes of the source that this gives, its input goes to
+    /// `input`; its session wakes the app as [`Start::pane`]'s does.
+    pub(super) fn pane_of_source(
+        &mut self,
+        grid: Grid,
+        input: Box<dyn std::io::Write + Send>,
+    ) -> (Pane, Option<Source>) {
+        let id = PaneId::new();
+        let wake = Arc::new(PaneWake::default());
+        let woken = Arc::clone(&wake);
+        let waker = self.waker.clone();
+        let (pane, source) = Pane::of_source(
+            id,
+            self.environment,
+            self.settings,
+            grid,
+            self.colors,
+            self.texts,
+            input,
+            |_| {},
+            move || {
+                woken.wake();
+                waker.wake();
+            },
+        );
+        self.wakes.insert(id, wake);
+        pane.set_scroll_on_output(self.config.scrollback.scroll_on_output);
+        pane.set_clipboard_reads(self.config.clipboard.read == ClipboardRead::Ask);
+        (pane, source)
     }
 }
 

@@ -1,0 +1,434 @@
+//! tmux's windows across a gateway's pane, shown as the tabs of a window
+//! of their own, each of its window's panes in its splits: a terminal of no
+//! PTY each, whose output tmux's pane gives and whose input goes to it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+
+use lokyr_tmux::{self as tmux, Kind, Split};
+
+use super::gateway::{Shown, TmuxWindow};
+use super::layout::{Direction, Layout, Ratio};
+use super::{Grid, Pane, PaneId, Source, TabId, Workspace, WorkspaceEvent};
+
+/// What makes the pane of a tmux pane: a terminal of `Grid`, whose input
+/// goes to the writer, and its source, as [`Pane::of_source`] makes one.
+pub type MakePane<'a> = dyn FnMut(Grid, Box<dyn Write + Send>) -> (Pane, Option<Source>) + 'a;
+
+impl Workspace {
+    /// Shows what tmux told across `gateway`, a pane in tmux's control
+    /// mode, once it changed: a window of a tab each of tmux's windows, in
+    /// their order, a tab's splits its window's layout, each of tmux's
+    /// panes a pane that `make` makes, whose output tmux's pane gives and
+    /// whose input goes to it; a tab's title its window's name, its
+    /// keyboard on its window's active pane, zoomed as that window is, and
+    /// the window showing the session's current window, as tmux changes
+    /// them. What Lokyr closed opens not again: a tab, a pane, or the whole
+    /// window, after which nothing shows.
+    pub fn show_tmux(&mut self, gateway: PaneId, make: &mut MakePane<'_>) {
+        let Some(pane) = self.panes.get_mut(&gateway) else {
+            return;
+        };
+        let cell = pane.grid();
+        let Some(state) = pane.gateway.as_mut().filter(|state| state.unshown) else {
+            return;
+        };
+        state.unshown = false;
+        let (windows, current) = (state.windows().clone(), state.current());
+        let mut shown = std::mem::take(&mut state.shown);
+        self.let_go(gateway, &mut shown);
+        if !shown.closed {
+            self.show_windows(gateway, &mut shown, &windows, cell, make);
+            self.show_focus(&mut shown, &windows, current);
+        }
+        if let Some(state) = self
+            .panes
+            .get_mut(&gateway)
+            .and_then(|pane| pane.gateway.as_mut())
+        {
+            state.shown = shown;
+        }
+    }
+
+    /// Lets go of what Lokyr closed or moved of what `shown` holds, which
+    /// shows no more: the window, its tabs and its panes.
+    fn let_go(&mut self, gateway: PaneId, shown: &mut Shown) {
+        if shown
+            .window
+            .is_some_and(|window| !self.windows.contains_key(&window))
+        {
+            for &pane in shown.panes.keys() {
+                self.unroute_tmux_pane(gateway, pane);
+            }
+            *shown = Shown {
+                closed: true,
+                ..Shown::default()
+            };
+            return;
+        }
+        let tabs = &self.tabs;
+        shown.tabs.retain(|window, tab| {
+            let kept = tabs
+                .get(tab)
+                .is_some_and(|tab| Some(tab.window) == shown.window);
+            if !kept {
+                shown.let_go_tabs.insert(*window);
+            }
+            kept
+        });
+        let mut gone = Vec::new();
+        for (&pane, &(window, id)) in &shown.panes {
+            let tab = shown.tabs.get(&window);
+            let kept = tab.is_some_and(|&tab| {
+                self.tab_of.get(&id) == Some(&tab)
+                    && self
+                        .tabs
+                        .get(&tab)
+                        .is_some_and(|tab| tab.layout.contains(id))
+            });
+            if !kept {
+                gone.push((pane, id));
+            }
+        }
+        for (pane, id) in gone {
+            shown.panes.remove(&pane);
+            shown.let_go_panes.insert(pane);
+            // A pane that closed takes nothing more; one moved away keeps
+            // its output.
+            if !self.panes.contains_key(&id) {
+                self.unroute_tmux_pane(gateway, pane);
+            }
+        }
+    }
+
+    /// Shows `windows` as tabs and their panes as splits, as
+    /// [`Workspace::show_tmux`] does, of `cell`'s size of a cell.
+    fn show_windows(
+        &mut self,
+        gateway: PaneId,
+        shown: &mut Shown,
+        windows: &BTreeMap<tmux::WindowId, TmuxWindow>,
+        cell: Grid,
+        make: &mut MakePane<'_>,
+    ) {
+        // The windows that show, in their order, and where each pane is.
+        let mut ordered: Vec<(&tmux::WindowId, &TmuxWindow)> = windows
+            .iter()
+            .filter(|(window, _)| !shown.let_go_tabs.contains(window))
+            .collect();
+        ordered.sort_by_key(|(_, window)| window.index);
+        let mut wanted = BTreeMap::new();
+        for &(&window, known) in &ordered {
+            for pane in known.layout.panes() {
+                if !shown.let_go_panes.contains(&pane) {
+                    wanted.insert(pane, window);
+                }
+            }
+        }
+        // The panes that went, or went to another window, whose terminals
+        // close, as those of the windows that went.
+        let mut closing = BTreeSet::new();
+        let mut left = Vec::new();
+        shown.panes.retain(|pane, &mut (window, id)| {
+            let kept = wanted.get(pane) == Some(&window);
+            if !kept {
+                closing.insert(id);
+                left.push(*pane);
+            }
+            kept
+        });
+        for pane in left {
+            self.unroute_tmux_pane(gateway, pane);
+        }
+        let mut closing_tabs = Vec::new();
+        shown.tabs.retain(|window, tab| {
+            let kept = windows.contains_key(window);
+            if !kept {
+                closing_tabs.push(*tab);
+            }
+            kept
+        });
+        // Each window's tab, of its new panes.
+        for &(&window, known) in &ordered {
+            let mut new = Vec::new();
+            for (pane, width, height) in cells(&known.layout) {
+                if wanted.get(&pane) != Some(&window) || shown.panes.contains_key(&pane) {
+                    continue;
+                }
+                let Some(input) = self
+                    .panes
+                    .get(&gateway)
+                    .and_then(|gateway| gateway.tmux_input(pane))
+                else {
+                    continue;
+                };
+                let grid = Grid {
+                    columns: u16::try_from(width).unwrap_or(u16::MAX),
+                    rows: u16::try_from(height).unwrap_or(u16::MAX),
+                    ..cell
+                };
+                let (made, source) = make(grid, Box::new(input));
+                if let (Some(source), Some(gateway)) = (source, self.panes.get(&gateway)) {
+                    gateway.route_tmux_pane(pane, source);
+                }
+                shown.panes.insert(pane, (window, made.id()));
+                new.push(made);
+            }
+            let panes: BTreeMap<tmux::PaneId, PaneId> = shown
+                .panes
+                .iter()
+                .filter(|(_, (of, _))| *of == window)
+                .map(|(&pane, &(_, id))| (pane, id))
+                .collect();
+            let Some(tree) = tree_of(&known.layout.splits(), &panes) else {
+                continue;
+            };
+            let tab = match shown.tabs.get(&window) {
+                Some(&tab) => tab,
+                None => {
+                    let mut new_panes = new.into_iter();
+                    let Some(first) = new_panes.next() else {
+                        continue;
+                    };
+                    let tab = match shown.window {
+                        Some(shown_window) => {
+                            let Some(tab) = self.open_tab(shown_window, first, usize::MAX) else {
+                                continue;
+                            };
+                            tab
+                        }
+                        None => {
+                            let opened = self.open_window(first);
+                            shown.window = Some(opened);
+                            self.windows[&opened].active
+                        }
+                    };
+                    shown.tabs.insert(window, tab);
+                    new = new_panes.collect();
+                    tab
+                }
+            };
+            self.take_tmux_layout(tab, tree, new, &closing);
+            if self
+                .tabs
+                .get(&tab)
+                .is_some_and(|shown| shown.own_title.as_deref() != Some(known.name.as_str()))
+            {
+                self.set_tab_title(tab, Some(known.name.clone()));
+            }
+        }
+        for tab in closing_tabs {
+            self.close_tab(tab);
+        }
+        // The panes that closed of no tab's change: those of a tab that
+        // went of the windows that stay.
+        for pane in closing {
+            if self.panes.contains_key(&pane) {
+                self.close_pane(pane);
+            }
+        }
+        self.order_tmux_tabs(shown, &ordered);
+    }
+
+    /// Gives `tab` the layout `tree`, of the panes `new`, which the
+    /// workspace takes, its panes that `tree` lacks closing; a pane of the
+    /// tab's own that is not tmux's, as `closing` tells those that are,
+    /// stays right of tmux's.
+    fn take_tmux_layout(
+        &mut self,
+        tab_id: TabId,
+        mut tree: Layout,
+        new: Vec<Pane>,
+        closing: &BTreeSet<PaneId>,
+    ) {
+        let Some(tab) = self.tabs.get(&tab_id) else {
+            return;
+        };
+        let own: Vec<PaneId> = tab
+            .layout
+            .panes()
+            .into_iter()
+            .filter(|pane| !tree.contains(*pane) && !closing.contains(pane))
+            .filter(|pane| !new.iter().any(|new| new.id() == *pane))
+            .collect();
+        for pane in own {
+            tree = Layout::Split {
+                direction: Direction::Horizontal,
+                ratio: None,
+                first: Box::new(tree),
+                second: Box::new(Layout::Leaf(pane)),
+            };
+        }
+        for pane in new {
+            let id = pane.id();
+            self.panes.insert(id, pane);
+            self.tab_of.insert(id, tab_id);
+            self.changed(WorkspaceEvent::PaneCreated {
+                pane: id.into(),
+                tab: tab_id.into(),
+            });
+        }
+        let Some(tab) = self.tabs.get_mut(&tab_id) else {
+            return;
+        };
+        if tab.layout == tree {
+            return;
+        }
+        let gone: Vec<PaneId> = tab
+            .layout
+            .panes()
+            .into_iter()
+            .filter(|pane| !tree.contains(*pane))
+            .collect();
+        tab.layout = tree;
+        let split = tab.split_active;
+        if !tab.layout.contains(tab.split_active) {
+            tab.split_active = tab.layout.first_pane();
+        }
+        let refocused = !tab.layout.contains(tab.active) && !tab.is_floating(tab.active);
+        if refocused {
+            tab.active = tab.split_active;
+        }
+        if tab.zoomed.is_some_and(|pane| !tab.layout.contains(pane)) {
+            tab.zoomed = None;
+        }
+        let active = tab.active;
+        let moved = tab.split_active != split;
+        for pane in gone {
+            self.tab_of.remove(&pane);
+            let closed = self.panes.remove(&pane);
+            self.agent_gone(pane, closed);
+            self.waiting.remove(&pane);
+            self.changed(WorkspaceEvent::PaneClosed {
+                pane: pane.into(),
+                tab: tab_id.into(),
+            });
+        }
+        if moved {
+            self.take_split_look(tab_id);
+        }
+        self.changed(WorkspaceEvent::LayoutChanged { tab: tab_id.into() });
+        if refocused {
+            self.changed(WorkspaceEvent::PaneFocused {
+                pane: active.into(),
+                tab: tab_id.into(),
+            });
+        }
+    }
+
+    /// Puts the tabs of `shown` in the order of `ordered`, tmux's windows',
+    /// in the places among their window's tabs that they take.
+    fn order_tmux_tabs(&mut self, shown: &Shown, ordered: &[(&tmux::WindowId, &TmuxWindow)]) {
+        let Some(window) = shown.window else {
+            return;
+        };
+        let tabs: Vec<TabId> = ordered
+            .iter()
+            .filter_map(|(window, _)| shown.tabs.get(window).copied())
+            .collect();
+        for (at, &tab) in tabs.iter().enumerate() {
+            let Some(shown_window) = self.windows.get(&window) else {
+                return;
+            };
+            let places: Vec<usize> = shown_window
+                .tabs
+                .iter()
+                .enumerate()
+                .filter(|(_, id)| tabs.contains(id))
+                .map(|(place, _)| place)
+                .collect();
+            if let Some(&place) = places.get(at)
+                && shown_window.tabs[place] != tab
+            {
+                self.move_tab(tab, window, place);
+            }
+        }
+    }
+
+    /// Gives each tab the keyboard of its window's active pane and its
+    /// zoom, and the window the session's current window's tab, as they
+    /// changed since they showed.
+    fn show_focus(
+        &mut self,
+        shown: &mut Shown,
+        windows: &BTreeMap<tmux::WindowId, TmuxWindow>,
+        current: Option<tmux::WindowId>,
+    ) {
+        shown.focus.retain(|window, _| windows.contains_key(window));
+        for (window, known) in windows {
+            let Some(&tab) = shown.tabs.get(window) else {
+                continue;
+            };
+            let focus = (known.active, known.zoomed);
+            if shown.focus.get(window) == Some(&focus) {
+                continue;
+            }
+            shown.focus.insert(*window, focus);
+            let active = known
+                .active
+                .and_then(|pane| shown.panes.get(&pane))
+                .map(|&(_, id)| id);
+            if let Some(active) = active {
+                self.focus_pane(active);
+            }
+            let zoomed = known.zoomed.then_some(active).flatten();
+            if self.tabs.get(&tab).is_some_and(|tab| tab.zoomed != zoomed) {
+                self.zoom(tab, zoomed);
+            }
+        }
+        if current != shown.current {
+            shown.current = current;
+            if let Some(&tab) = current.and_then(|window| shown.tabs.get(&window)) {
+                self.activate_tab(tab);
+            }
+        }
+    }
+
+    /// Routes tmux's `pane`'s output nowhere, in `gateway`'s control mode.
+    fn unroute_tmux_pane(&self, gateway: PaneId, pane: tmux::PaneId) {
+        if let Some(gateway) = self.panes.get(&gateway) {
+            gateway.unroute_tmux_pane(pane);
+        }
+    }
+}
+
+/// The panes of `layout`, each of its columns and rows.
+fn cells(layout: &tmux::Layout) -> Vec<(tmux::PaneId, u32, u32)> {
+    let mut found = Vec::new();
+    let mut cells = vec![&layout.root];
+    while let Some(cell) = cells.pop() {
+        match &cell.kind {
+            Kind::Pane(pane) => found.push((*pane, cell.width, cell.height)),
+            Kind::Row(children) | Kind::Column(children) => cells.extend(children.iter().rev()),
+        }
+    }
+    found
+}
+
+/// The layout of `split` of the panes of `panes`, a split of a part of none
+/// of them its other part's; none of no pane.
+fn tree_of(split: &Split, panes: &BTreeMap<tmux::PaneId, PaneId>) -> Option<Layout> {
+    match split {
+        Split::Pane(pane) => panes.get(pane).map(|&id| Layout::Leaf(id)),
+        Split::Parts {
+            direction,
+            share,
+            first,
+            second,
+        } => match (tree_of(first, panes), tree_of(second, panes)) {
+            (Some(first), Some(second)) => Some(Layout::Split {
+                direction: match direction {
+                    tmux::Direction::Horizontal => Direction::Horizontal,
+                    tmux::Direction::Vertical => Direction::Vertical,
+                },
+                ratio: Some(Ratio::new(*share)),
+                first: Box::new(first),
+                second: Box::new(second),
+            }),
+            (first, second) => first.or(second),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests;

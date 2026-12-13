@@ -14,7 +14,7 @@ use std::fmt;
 use std::io::{self, Write};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,7 +26,7 @@ use lokyr_vt_core::terminal::LineEnd;
 use lokyr_vt_core::terminal::{self, ClipboardRequest, Colors, Scroll, Snapshot, Terminal};
 
 use control::Control;
-pub use control::{ControlEvent, MOST_CONTROL_EVENTS};
+pub use control::{ControlEvent, MOST_HELD_OUTPUT};
 use lock::FairMutex;
 use queue::Queue;
 
@@ -386,6 +386,60 @@ impl Source {
     pub fn end(self, exit: Option<Exit>) {
         *lock(&self.exit) = exit;
         self.pusher.end();
+    }
+}
+
+/// What writes a terminal's input to a pane of tmux's, in the control mode
+/// of the session that gave it, as `send-keys` commands: of what was
+/// written since the last flush, which the writer thread does once no
+/// input waits, so that the keys typed meanwhile go in one command. Its
+/// writes fail once that control mode has ended, or its session has gone.
+#[derive(Debug)]
+pub struct TmuxInput {
+    shared: Weak<Shared>,
+    /// The number of its control mode.
+    started: u64,
+    pane: lokyr_tmux::PaneId,
+    /// What was written since the last flush.
+    pending: Vec<u8>,
+}
+
+impl TmuxInput {
+    /// The most bytes that wait for a flush, past which they go.
+    const MOST_PENDING: usize = 16 * lokyr_tmux::Command::KEYS_A_LINE;
+
+    /// The session whose control mode is still its own.
+    fn shared(&self) -> io::Result<Arc<Shared>> {
+        self.shared
+            .upgrade()
+            .filter(|shared| shared.control.under_way() == Some(self.started))
+            .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))
+    }
+}
+
+impl Write for TmuxInput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.shared()?;
+        self.pending.extend_from_slice(bytes);
+        if self.pending.len() >= Self::MOST_PENDING {
+            self.flush()?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let shared = self.shared()?;
+        let pending = std::mem::take(&mut self.pending);
+        for command in lokyr_tmux::Command::send_keys(self.pane, &pending) {
+            shared
+                .control
+                .send_in(self.started, &command, &shared.queue)
+                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        }
+        Ok(())
     }
 }
 
@@ -1031,9 +1085,35 @@ impl Session {
     }
 
     /// How many of the panes' outputs that tmux told were dropped, as the
-    /// events that waited were [`MOST_CONTROL_EVENTS`].
+    /// output held for the panes not routed yet was [`MOST_HELD_OUTPUT`].
     pub fn dropped_control_output(&self) -> u64 {
         self.shared.control.dropped()
+    }
+
+    /// Routes what tmux tells of `pane`'s output, in the control mode under
+    /// way, to `source`, of that pane's own terminal, from what was held
+    /// for it, on the I/O thread; outside a control mode, `source` drops,
+    /// which ends its terminal's output, as the control mode's end drops
+    /// every source.
+    pub fn route_tmux_pane(&self, pane: lokyr_tmux::PaneId, source: Source) {
+        self.shared.control.route(pane, source);
+    }
+
+    /// Routes `pane`'s output nowhere from now, as its terminal goes: its
+    /// source drops.
+    pub fn unroute_tmux_pane(&self, pane: lokyr_tmux::PaneId) {
+        self.shared.control.unroute(pane);
+    }
+
+    /// What writes the input of `pane`'s own terminal to tmux, in the
+    /// control mode under way; none outside one.
+    pub fn tmux_input(&self, pane: lokyr_tmux::PaneId) -> Option<TmuxInput> {
+        Some(TmuxInput {
+            shared: Arc::downgrade(&self.shared),
+            started: self.shared.control.under_way()?,
+            pane,
+            pending: Vec::new(),
+        })
     }
 }
 
@@ -1768,6 +1848,12 @@ fn write_input(shared: &Shared, mut writer: impl Write) {
             if !reply {
                 shared.asked_now();
             }
+        }
+        // What was written goes once no more waits, as a writer that
+        // gathers its writes, as tmux's keys, sends them.
+        if shared.queue.is_empty() && writer.flush().is_err() {
+            shared.queue.close();
+            return;
         }
     }
 }

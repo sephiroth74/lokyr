@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use lokyr_pty::{Exit, Program, Size};
 use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
-use lokyr_session::{ControlEvent, Options, Reader, Session, Source, TriggerMatch};
+use lokyr_session::{ControlEvent, Options, Reader, Session, Source, TmuxInput, TriggerMatch};
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
@@ -2244,6 +2244,39 @@ impl Pane {
             gateway.detach();
         }
         sent
+    }
+
+    /// Takes `events` of its control mode into its gateway, as
+    /// [`gateway::take`] does, of its session's commands to tmux.
+    pub(super) fn take_control(&mut self, events: &[ControlEvent]) -> bool {
+        let session = self.session.as_ref();
+        super::gateway::take(
+            &mut self.gateway,
+            &mut |command| session.and_then(|session| session.send_tmux(command)),
+            events,
+        )
+    }
+
+    /// What writes the input of tmux's `pane` in its control mode under
+    /// way, as [`Session::tmux_input`] gives it.
+    pub(super) fn tmux_input(&self, pane: lokyr_tmux::PaneId) -> Option<TmuxInput> {
+        self.session.as_ref()?.tmux_input(pane)
+    }
+
+    /// Routes tmux's `pane`'s output to `source`, as
+    /// [`Session::route_tmux_pane`] does.
+    pub(super) fn route_tmux_pane(&self, pane: lokyr_tmux::PaneId, source: Source) {
+        if let Some(session) = &self.session {
+            session.route_tmux_pane(pane, source);
+        }
+    }
+
+    /// Routes tmux's `pane`'s output nowhere, as
+    /// [`Session::unroute_tmux_pane`] does.
+    pub(super) fn unroute_tmux_pane(&self, pane: lokyr_tmux::PaneId) {
+        if let Some(session) = &self.session {
+            session.unroute_tmux_pane(pane);
+        }
     }
 
     /// Ends the control mode under way of Lokyr's side, as

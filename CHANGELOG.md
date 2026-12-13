@@ -11,6 +11,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Added
 
 - `tmux -CC` in a pane starts tmux's control mode there: rather than tmux's protocol scrolling by as text, the pane shows a band of the session attached, such as `tmux: work attached`. Press Escape to detach from the session, or X to end the control mode on Lokyr's side if tmux no longer answers; other keys do nothing there, as tmux would read them as its commands. The pane becomes your shell again once tmux leaves.
+- tmux's windows open as tabs of a window of their own, named as tmux names them, and each window's panes as its splits, in tmux's places and sizes. What you type in a pane goes to tmux's pane, and what its programs print shows there. As tmux adds, closes, renames, splits or zooms a window, or moves to another pane or window, the tabs and the splits follow.
 
 ### Changed
 

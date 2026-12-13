@@ -1,6 +1,7 @@
 //! A pane whose program runs tmux's control mode: its gateway, which
 //! accessibility tells by its band's title, Escape detaching tmux's
-//! client and X ending the control mode, the pane a terminal again.
+//! client and X ending the control mode, the pane a terminal again; and
+//! tmux's windows, shown as the tabs of a window of their own.
 
 use accesskit::Role;
 use lokyr_platform_core::KeyCode;
@@ -91,4 +92,119 @@ fn a_gateway_s_band_lies_across_its_pane_s_middle() {
     });
     fake.send(&mut app, window, WindowEvent::Frame);
     assert!(bands(&fake, &app).is_empty(), "{:?}", bands(&fake, &app));
+}
+
+/// A tmux of two windows, `editor` of the panes `%0` and `%1`, `logs` of
+/// `%2`, the current one, which prints the keys that it takes in their
+/// pane: `w` adds the window `build`, and `l` splits `logs`, of a new pane
+/// `%4` below.
+const TMUX: &str = r#"echo ready
+stty -echo
+n=0
+added=0
+reply() { n=$((n+1)); printf '%%begin 1 %d 1\r\n' "$n"; for l in "$@"; do printf '%s\r\n' "$l"; done; printf '%%end 1 %d 1\r\n' "$n"; }
+printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%session-changed $0 work\r\n'
+while IFS= read -r line; do
+  case $line in
+  list-windows*)
+    if [ $added = 1 ]; then
+      reply '@0 0 0 80 24 8205,80x24,0,0{40x24,0,0,0,39x24,41,0,1} editor' '@1 1 1 80 24 b25f,80x24,0,0,2 logs' '@2 2 0 80 24 b260,80x24,0,0,3 build'
+    else
+      reply '@0 0 0 80 24 8205,80x24,0,0{40x24,0,0,0,39x24,41,0,1} editor' '@1 1 1 80 24 b25f,80x24,0,0,2 logs'
+    fi ;;
+  list-panes*)
+    if [ $added = 1 ]; then
+      reply '@0 %0 0 0' '@0 %1 1 0' '@1 %2 1 0' '@2 %3 1 0'
+    else
+      reply '@0 %0 0 0' '@0 %1 1 0' '@1 %2 1 0'
+      printf '%%output %%0 left\\015\\012\r\n%%output %%2 logs-pane\\015\\012\r\n'
+    fi ;;
+  send-keys*)
+    reply
+    set -- $line
+    printf '%%output %s keys:%s\\015\\012\r\n' "$4" "$5"
+    case $5 in
+    77) added=1; printf '%%window-add @2\r\n' ;;
+    6c) printf '%%window-pane-changed @1 %%4\r\n%%layout-change @1 419f,80x24,0,0[80x12,0,0,2,80x11,0,13,4] 419f,80x24,0,0[80x12,0,0,2,80x11,0,13,4] *\r\n' ;;
+    esac ;;
+  *) reply ;;
+  esac
+done"#;
+
+/// The window of tmux's tabs, beside the gateway's `window`.
+fn tmux_window(fake: &Fake, window: WindowId) -> Option<WindowId> {
+    fake.windows().find(|&other| other != window)
+}
+
+/// The titles of the tabs of `window` and the one that it shows.
+fn tabs(app: &App, window: WindowId) -> (Vec<String>, usize) {
+    let shown = app.workspace.window(app.windows[&window].window).unwrap();
+    let titles = shown
+        .tabs()
+        .iter()
+        .map(|&tab| app.workspace.tab(tab).unwrap().label().to_owned())
+        .collect();
+    let active = shown
+        .tabs()
+        .iter()
+        .position(|&tab| tab == shown.active_tab())
+        .unwrap();
+    (titles, active)
+}
+
+/// The layout of the tab of `window` at `index`.
+fn layout(app: &App, window: WindowId, index: usize) -> lokyr_kernel::workspace::Layout {
+    let shown = app.workspace.window(app.windows[&window].window).unwrap();
+    app.workspace
+        .tab(shown.tabs()[index])
+        .unwrap()
+        .layout()
+        .clone()
+}
+
+/// Whether `pane`'s screen shows `text`.
+fn pane_shows(app: &App, pane: PaneId, text: &str) -> bool {
+    app.workspace.pane(pane).is_some_and(|pane| {
+        super::screen_of(pane)
+            .iter()
+            .any(|line| line.contains(text))
+    })
+}
+
+#[test]
+fn tmux_s_windows_show_as_tabs_of_their_splits_drawn_typed_into_and_followed() {
+    let (mut fake, mut app, window) = started_with(shell(TMUX));
+    // The attach: a window of a tab each of tmux's windows, the current
+    // one shown, each pane drawing its output.
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let logs = layout(app, tmux, 1).first_pane();
+            tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
+        })
+    });
+    let tmux = tmux_window(&fake, window).unwrap();
+    assert_eq!(tabs(&app, tmux), (vec!["editor".into(), "logs".into()], 1));
+    assert_eq!(layout(&app, tmux, 0).panes().len(), 2);
+    let logs = layout(&app, tmux, 1).first_pane();
+    assert!(app.workspace.pane(logs).unwrap().runs_elsewhere());
+    // A key of the logs' pane goes to tmux as its keys, which print there,
+    // and adds a window.
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    assert_eq!(app.focused(tmux), Some(logs));
+    fake.send(&mut app, tmux, typed(KeyCode::KeyW, "w", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        tabs(app, tmux).0.len() == 3 && pane_shows(app, logs, "keys:77")
+    });
+    assert_eq!(
+        tabs(&app, tmux),
+        (vec!["editor".into(), "logs".into(), "build".into()], 1)
+    );
+    // Another splits the logs, the new pane below taking the keyboard.
+    fake.send(&mut app, tmux, typed(KeyCode::KeyL, "l", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, tmux, 1).panes().len() == 2 && pane_shows(app, logs, "keys:6c")
+    });
+    let split = layout(&app, tmux, 1);
+    assert_eq!(split.first_pane(), logs);
+    assert_eq!(app.focused(tmux), Some(split.last_pane()));
 }

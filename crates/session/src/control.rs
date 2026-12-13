@@ -6,19 +6,24 @@
 //! takes none of the keys, the pastes nor the terminal's replies
 //! meanwhile, as tmux reads what comes as its commands, but the commands
 //! that the owner sends.
+//!
+//! What tmux's panes print goes, on the I/O thread, to the source of each
+//! pane's own terminal that the owner routed it to, never through the
+//! owner's thread: held until the owner routes it, within a bound.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lokyr_tmux::{Client, Command, Event, Notification};
+use lokyr_tmux::{Client, Command, Event, Notification, PaneId};
 
+use crate::Source;
 use crate::queue::Queue;
 
-/// The most events that wait for the session's owner, past which the
-/// next panes' output that tmux tells is dropped, as an owner that takes
-/// none would let it fill memory; the others are kept, as the replies and
-/// the windows' changes that the owner follows.
-pub const MOST_CONTROL_EVENTS: usize = 4096;
+/// The most bytes of the panes' output that wait for the owner to route
+/// their panes, all of them, past which the next are dropped, as an owner
+/// that routes none would let them fill memory.
+pub const MOST_HELD_OUTPUT: usize = 4 << 20;
 
 /// What tmux's control mode tells the session's owner, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,11 +52,28 @@ pub(crate) struct Control {
     end_asked: AtomicBool,
     /// The next command's tag.
     tags: AtomicU64,
+    /// How many control modes started, which tells one from the next, set
+    /// under the client's lock.
+    starts: AtomicU64,
     /// The events that wait for the owner.
     events: Mutex<Vec<ControlEvent>>,
-    /// How many of the panes' outputs were dropped, as the events that
-    /// waited were [`MOST_CONTROL_EVENTS`].
+    /// Where the panes' outputs go.
+    routes: Mutex<Routes>,
+    /// How many of the panes' outputs were dropped, as the output held
+    /// for the panes not routed was [`MOST_HELD_OUTPUT`].
     dropped: AtomicU64,
+}
+
+/// Where the panes' outputs go: each routed pane's source, which a lock
+/// of its own keeps in order as the owner gives it what was held; the
+/// output held for the panes not routed yet; and the panes whose
+/// terminals went, whose output goes nowhere.
+#[derive(Debug, Default)]
+struct Routes {
+    sources: HashMap<PaneId, Arc<Mutex<Source>>>,
+    held: HashMap<PaneId, Vec<u8>>,
+    held_bytes: usize,
+    gone: HashSet<PaneId>,
 }
 
 impl Control {
@@ -63,7 +85,11 @@ impl Control {
     /// Starts a control mode, of `queue` held: the I/O thread's, as the
     /// parser found its start.
     pub(crate) fn start(&self, queue: &Queue) {
-        *lock(&self.client) = Some(Client::new());
+        {
+            let mut client = lock(&self.client);
+            *client = Some(Client::new());
+            self.starts.fetch_add(1, Ordering::AcqRel);
+        }
         self.end_asked.store(false, Ordering::Release);
         queue.hold(true);
         self.open.store(true, Ordering::Release);
@@ -85,14 +111,91 @@ impl Control {
             *client = None;
         }
         drop(client);
-        let any = !told.is_empty() || exited;
+        let mut any = exited;
         for event in told {
-            self.push(ControlEvent::Told(event));
+            match event {
+                Event::Notification(
+                    Notification::Output { pane, data }
+                    | Notification::ExtendedOutput { pane, data, .. },
+                ) => self.deliver(pane, &data),
+                event => {
+                    self.push(ControlEvent::Told(event));
+                    any = true;
+                }
+            }
         }
         if exited {
             self.finish(queue);
         }
         (taken, any)
+    }
+
+    /// Gives `pane`'s terminal `data`, which tmux told that its program
+    /// printed: to its source, or held until the owner routes it, unless
+    /// its terminal went.
+    fn deliver(&self, pane: PaneId, data: &[u8]) {
+        let mut routes = lock(&self.routes);
+        if routes.gone.contains(&pane) {
+            return;
+        }
+        let Some(source) = routes.sources.get(&pane).cloned() else {
+            if routes.held_bytes + data.len() > MOST_HELD_OUTPUT {
+                self.dropped.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
+            routes.held_bytes += data.len();
+            routes.held.entry(pane).or_default().extend_from_slice(data);
+            return;
+        };
+        // Its push waits while its terminal is behind, which no other
+        // thread waits for under the routes' lock.
+        drop(routes);
+        if !lock(&source).push(data) {
+            // Its terminal went: its next output goes nowhere.
+            let mut routes = lock(&self.routes);
+            routes.sources.remove(&pane);
+            routes.gone.insert(pane);
+        }
+    }
+
+    /// Routes `pane`'s output to `source`, from what was held for it, in
+    /// order: none outside a control mode, which drops `source`.
+    pub(crate) fn route(&self, pane: PaneId, source: Source) {
+        let route = Arc::new(Mutex::new(source));
+        // The output that comes meanwhile waits for what was held.
+        let held_route = Arc::clone(&route);
+        let held_source = lock(&held_route);
+        let held = {
+            let mut routes = lock(&self.routes);
+            // Under the routes' lock, which the end takes after it marks
+            // the control mode closed, so that no route outlives it.
+            if !self.is_open() {
+                return;
+            }
+            routes.gone.remove(&pane);
+            routes.sources.insert(pane, route);
+            let held = routes.held.remove(&pane).unwrap_or_default();
+            routes.held_bytes -= held.len();
+            held
+        };
+        if !held.is_empty() && !held_source.push(&held) {
+            let mut routes = lock(&self.routes);
+            routes.sources.remove(&pane);
+            routes.gone.insert(pane);
+        }
+    }
+
+    /// Routes `pane`'s output nowhere from now, as its terminal goes: its
+    /// source is dropped, which ends its terminal's output.
+    pub(crate) fn unroute(&self, pane: PaneId) {
+        let mut routes = lock(&self.routes);
+        let source = routes.sources.remove(&pane);
+        if let Some(held) = routes.held.remove(&pane) {
+            routes.held_bytes -= held.len();
+        }
+        routes.gone.insert(pane);
+        drop(routes);
+        drop(source);
     }
 
     /// Ends the control mode under way of no `%exit`, as the owner asked
@@ -120,10 +223,32 @@ impl Control {
         true
     }
 
+    /// The number of the control mode under way, which
+    /// [`Control::send_in`] takes; none outside one.
+    pub(crate) fn under_way(&self) -> Option<u64> {
+        let client = lock(&self.client);
+        client
+            .is_some()
+            .then(|| self.starts.load(Ordering::Acquire))
+    }
+
     /// Sends `command` to tmux through `queue`, of a new tag, which its
     /// reply comes with; none outside a control mode.
     pub(crate) fn send(&self, command: &Command, queue: &Queue) -> Option<u64> {
+        self.send_of(None, command, queue)
+    }
+
+    /// Sends `command` as [`Control::send`] does, in the control mode of
+    /// the number `started` alone, which [`Control::under_way`] gave.
+    pub(crate) fn send_in(&self, started: u64, command: &Command, queue: &Queue) -> Option<u64> {
+        self.send_of(Some(started), command, queue)
+    }
+
+    fn send_of(&self, started: Option<u64>, command: &Command, queue: &Queue) -> Option<u64> {
         let mut client = lock(&self.client);
+        if started.is_some_and(|started| started != self.starts.load(Ordering::Acquire)) {
+            return None;
+        }
         let client = client.as_mut()?;
         let tag = self.tags.fetch_add(1, Ordering::Relaxed);
         // Under the client's lock, so that the commands reach tmux in the
@@ -137,35 +262,26 @@ impl Control {
         std::mem::take(&mut *lock(&self.events))
     }
 
-    /// How many of the panes' outputs were dropped, as the events that
-    /// waited for the owner were too many.
+    /// How many of the panes' outputs were dropped, as the output held for
+    /// the panes not routed was too much.
     pub(crate) fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
     }
 
-    /// The control mode's end: the queue takes every write again.
+    /// The control mode's end: the queue takes every write again, and the
+    /// panes' sources go, which ends their terminals' output.
     fn finish(&self, queue: &Queue) {
-        self.open.store(false, Ordering::Release);
+        self.open.store(false, Ordering::SeqCst);
         self.end_asked.store(false, Ordering::Release);
         queue.hold(false);
+        let routes = std::mem::take(&mut *lock(&self.routes));
+        drop(routes);
         self.push(ControlEvent::Ended);
     }
 
-    /// Keeps `event` for the owner, unless it is a pane's output past
-    /// [`MOST_CONTROL_EVENTS`].
+    /// Keeps `event` for the owner.
     fn push(&self, event: ControlEvent) {
-        let mut events = lock(&self.events);
-        let output = matches!(
-            event,
-            ControlEvent::Told(Event::Notification(
-                Notification::Output { .. } | Notification::ExtendedOutput { .. }
-            ))
-        );
-        if output && events.len() >= MOST_CONTROL_EVENTS {
-            self.dropped.fetch_add(1, Ordering::Relaxed);
-            return;
-        }
-        events.push(event);
+        lock(&self.events).push(event);
     }
 }
 
@@ -229,20 +345,126 @@ mod tests {
     }
 
     #[test]
-    fn output_past_the_bound_is_dropped_and_the_rest_kept() {
+    fn a_command_of_an_earlier_control_mode_goes_nowhere() {
+        let (control, queue) = (Control::default(), Queue::default());
+        assert_eq!(control.under_way(), None);
+        control.start(&queue);
+        let first = control.under_way().unwrap();
+        assert!(
+            control
+                .send_in(first, &Command::list_panes(), &queue)
+                .is_some()
+        );
+        control.feed(b"%exit\r\n", &queue);
+        assert_eq!(control.under_way(), None);
+        assert_eq!(control.send_in(first, &Command::list_panes(), &queue), None);
+        control.start(&queue);
+        let second = control.under_way().unwrap();
+        assert_ne!(first, second);
+        assert_eq!(control.send_in(first, &Command::list_panes(), &queue), None);
+        assert!(
+            control
+                .send_in(second, &Command::list_panes(), &queue)
+                .is_some()
+        );
+    }
+
+    /// A source, and the read-ahead that its terminal would parse.
+    fn source(size: usize) -> (Source, lokyr_pty::ReadAhead) {
+        let (output, pusher) = lokyr_pty::ReadAhead::pushed(size).unwrap();
+        let source = Source {
+            pusher,
+            exit: Arc::default(),
+        };
+        (source, output)
+    }
+
+    /// What `output` holds now, of no wait.
+    fn read(output: &mut lokyr_pty::ReadAhead) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        while let lokyr_pty::Next::Output(batch) = output.next(Some(std::time::Instant::now())) {
+            bytes.extend_from_slice(&batch);
+        }
+        bytes
+    }
+
+    #[test]
+    fn output_is_held_until_its_pane_is_routed_then_comes_in_order() {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
-        let output = b"%output %1 x\r\n".repeat(MOST_CONTROL_EVENTS + 10);
-        control.feed(&output, &queue);
+        control.take_events();
+        // Output tells the owner nothing: it goes to the panes.
+        let (_, told) = control.feed(b"%output %1 ab\r\n%output %2 zz\r\n", &queue);
+        assert!(!told);
+        let (one, mut one_output) = source(64);
+        control.route(PaneId(1), one);
+        assert_eq!(read(&mut one_output), b"ab");
+        control.feed(b"%output %1 c\\015\\012d\r\n", &queue);
+        assert_eq!(read(&mut one_output), b"c\r\nd");
+        // The other pane's waits still.
+        let (two, mut two_output) = source(64);
+        control.route(PaneId(2), two);
+        assert_eq!(read(&mut two_output), b"zz");
+        assert_eq!(read(&mut one_output), b"");
+        assert!(control.take_events().is_empty());
+        assert_eq!(control.dropped(), 0);
+    }
+
+    #[test]
+    fn held_output_past_the_bound_is_dropped_and_the_rest_kept() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        let line = format!("%output %1 {}\r\n", "x".repeat(1000));
+        let lines = MOST_HELD_OUTPUT / 1000 + 10;
+        control.feed(line.repeat(lines).as_bytes(), &queue);
         control.feed(b"%window-add @1\r\n", &queue);
-        let events = control.take_events();
-        assert_eq!(events.len(), MOST_CONTROL_EVENTS + 1);
-        assert_eq!(control.dropped(), 11);
+        assert_eq!(control.dropped(), 10);
         assert!(matches!(
-            events.last(),
+            control.take_events().last(),
             Some(ControlEvent::Told(Event::Notification(
                 Notification::WindowAdd { .. }
             )))
         ));
+        // What was held comes whole, to the bound.
+        let (one, mut output) = source(64 << 10);
+        let reading = std::thread::spawn(move || {
+            let mut bytes = 0;
+            while let lokyr_pty::Next::Output(batch) = output.next(None) {
+                bytes += batch.len();
+            }
+            bytes
+        });
+        control.route(PaneId(1), one);
+        control.unroute(PaneId(1));
+        assert_eq!(reading.join().unwrap(), MOST_HELD_OUTPUT / 1000 * 1000);
+    }
+
+    #[test]
+    fn a_pane_that_went_takes_nothing_and_the_end_drops_every_source() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        let (one, mut one_output) = source(64);
+        let (two, two_output) = source(64);
+        control.route(PaneId(1), one);
+        control.route(PaneId(2), two);
+        // Its terminal went: its source ends, and its output is held no
+        // more.
+        control.unroute(PaneId(1));
+        assert!(matches!(one_output.next(None), lokyr_pty::Next::End));
+        control.feed(b"%output %1 lost\r\n", &queue);
+        assert_eq!(lock(&control.routes).held_bytes, 0);
+        // Its terminal dropped of its own: the next output finds it gone.
+        drop(two_output);
+        control.feed(b"%output %2 lost\r\n", &queue);
+        assert!(lock(&control.routes).gone.contains(&PaneId(2)));
+        // The end drops the sources; a route after it is dropped too.
+        let (three, mut three_output) = source(64);
+        control.route(PaneId(3), three);
+        control.feed(b"%exit\r\n", &queue);
+        assert!(matches!(three_output.next(None), lokyr_pty::Next::End));
+        let (four, mut four_output) = source(64);
+        control.route(PaneId(4), four);
+        assert!(matches!(four_output.next(None), lokyr_pty::Next::End));
+        assert!(lock(&control.routes).sources.is_empty());
     }
 }
