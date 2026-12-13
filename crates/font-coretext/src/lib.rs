@@ -10,16 +10,20 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use lokyr_text_core::{
     Bitmap, FaceId, FaceInfo, FaceMetrics, Features, FontBackend, GlyphId, Raster, Rendering,
     SYMBOLS_FONT, ShapedGlyph, Synthesis,
 };
+use objc2::rc::Retained;
+use objc2::{ClassType, msg_send};
 use objc2_app_kit::{NSFont, NSFontWeightRegular};
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFData, CFDictionary, CFNumber, CFRange, CFRetained, CFSet,
-    CFString, CFType, CGAffineTransform, CGPoint, Type, kCFAllocatorNull, kCFTypeSetCallBacks,
+    CFString, CFType, CGAffineTransform, CGFloat, CGPoint, Type, kCFAllocatorNull,
+    kCFTypeSetCallBacks,
 };
 use objc2_core_text::{
     CTFont, CTFontCollection, CTFontCollectionCopyOptions, CTFontDescriptor,
@@ -654,13 +658,31 @@ pub fn warm_up(family: &str) {
 }
 
 /// The family of the system's monospaced font, SF Mono, which AppKit gives
-/// under a name of its own.
+/// under a name of its own, or Menlo where AppKit gives no font.
+///
+/// AppKit is asked once a process, never from two threads at once, as the
+/// backends of several threads look for the family: its answer is kept, and
+/// a look that found no font is made again at the next.
 fn system_monospaced_family() -> String {
+    static FOUND: Mutex<Option<String>> = Mutex::new(None);
+    let mut found = FOUND.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(family) = found.as_ref() {
+        return family.clone();
+    }
     // SAFETY: AppKit's constant.
     let regular = unsafe { NSFontWeightRegular };
-    let font = NSFont::monospacedSystemFontOfSize_weight(13.0, regular);
-    font.familyName()
-        .map_or_else(|| "Menlo".to_owned(), |name| name.to_string())
+    // SAFETY: a class method of a size and a weight, whose font is
+    // autoreleased, or nil, which the binding of AppKit's own would take as
+    // a fault.
+    let font: Option<Retained<NSFont>> = unsafe {
+        msg_send![NSFont::class(), monospacedSystemFontOfSize: 13.0 as CGFloat, weight: regular]
+    };
+    let Some(family) = font.and_then(|font| font.familyName()) else {
+        return "Menlo".to_owned();
+    };
+    let family = family.to_string();
+    *found = Some(family.clone());
+    family
 }
 
 /// The descriptors of the faces whose family is `name`, if there are any.
