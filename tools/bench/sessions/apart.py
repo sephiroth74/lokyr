@@ -8,10 +8,10 @@ log.
                                  identifier of its own,
                                  `io.github.sephiroth74.lokyr.bench-<name>`,
                                  and its Dock tile plug-in's after it, of no
-                                 update to find, and signed again alike, of
-                                 the identity that LOKYR_SIGN_IDENTITY names
-                                 or ad hoc, each part of its own
-                                 entitlements; a notarized copy, as a DMG's,
+                                 update to find, and signed again alike, its
+                                 nested code first, of the identity that
+                                 LOKYR_SIGN_IDENTITY names or ad hoc, each
+                                 part of its own entitlements; a notarized copy, as a DMG's,
                                  kept as it is, as its signature holds its
                                  identifier; either's home made,
                                  /tmp/lokyr/ttybench/home/<name>, which its
@@ -77,10 +77,12 @@ def rewrite(info, changes):
 
 
 def entitlements(code, folder):
-    """A file of the entitlements that `code`'s signature grants."""
-    granted = run(
-        "codesign", "-d", "--entitlements", "-", "--xml", str(code), capture_output=True
-    ).stdout
+    """A file of the entitlements that `code`'s signature grants, none of
+    code signed not."""
+    shown = subprocess.run(
+        ["codesign", "-d", "--entitlements", "-", "--xml", str(code)], capture_output=True
+    )
+    granted = shown.stdout if shown.returncode == 0 else b""
     path = Path(folder) / f"{code.name}.entitlements"
     path.write_bytes(granted or plistlib.dumps({}))
     return path
@@ -96,6 +98,25 @@ def sign(code, identity, folder):
     run(*command, "--entitlements", str(granted), str(code))
 
 
+def nested(app):
+    """The code that `app` holds, innermost first, as the bundle's build
+    signs it: each framework's helpers, then the framework; the
+    executables beside the app's own, as Sleip; the Dock tile plug-in."""
+    contents = app / "Contents"
+    main = plistlib.loads((contents / "Info.plist").read_bytes()).get("CFBundleExecutable")
+    for framework in sorted((contents / "Frameworks").glob("*.framework")):
+        version = framework / "Versions/B"
+        yield from sorted(version.glob("XPCServices/*.xpc"))
+        for helper in ("Autoupdate", "Updater.app"):
+            if (version / helper).exists():
+                yield version / helper
+        yield framework
+    for executable in sorted((contents / "MacOS").glob("*")):
+        if executable.name != main and executable.is_file():
+            yield executable
+    yield from sorted((contents / "PlugIns").glob("*.docktileplugin"))
+
+
 def copy(app, name):
     app = Path(app)
     if not (app / "Contents/Info.plist").is_file():
@@ -109,15 +130,14 @@ def copy(app, name):
         return
     identifier = f"{RELEASE}.bench-{name}"
     identity = os.environ.get("LOKYR_SIGN_IDENTITY") or "-"
+    for plugin in sorted((app / "Contents/PlugIns").glob("*.docktileplugin")):
+        rewrite(plugin / "Contents/Info.plist", {"CFBundleIdentifier": f"{identifier}.docktile"})
     with tempfile.TemporaryDirectory() as folder:
-        # The Dock tile plug-in first, nested code that the bundle's
-        # signature seals.
-        for plugin in sorted((app / "Contents/PlugIns").glob("*.docktileplugin")):
-            rewrite(
-                plugin / "Contents/Info.plist",
-                {"CFBundleIdentifier": f"{identifier}.docktile"},
-            )
-            sign(plugin, identity, folder)
+        # Every nested code first, which the bundle's signature seals, of
+        # one identity with the app's, as the hardened runtime loads no
+        # framework of another, so that both copies of an A/B hold alike.
+        for code in nested(app):
+            sign(code, identity, folder)
         rewrite(
             app / "Contents/Info.plist",
             {

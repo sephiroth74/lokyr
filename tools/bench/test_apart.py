@@ -68,6 +68,36 @@ class Rewrite(unittest.TestCase):
                 self.assertEqual(plistlib.loads(data), {"A": 1, "B": "three", "C": False})
 
 
+class Nested(unittest.TestCase):
+    def test_the_nested_code_comes_innermost_first_as_the_build_signs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "Lokyr.app"
+            contents = app / "Contents"
+            version = contents / "Frameworks/Sparkle.framework/Versions/B"
+            for path in (
+                version / "XPCServices/Downloader.xpc",
+                version / "Updater.app",
+                contents / "PlugIns/LokyrDockTile.docktileplugin",
+            ):
+                path.mkdir(parents=True)
+            (version / "Autoupdate").touch()
+            (contents / "MacOS").mkdir()
+            for executable in ("lokyr", "sleip"):
+                (contents / "MacOS" / executable).touch()
+            (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "lokyr"}))
+            self.assertEqual(
+                [path.relative_to(contents).as_posix() for path in apart.nested(app)],
+                [
+                    "Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc",
+                    "Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+                    "Frameworks/Sparkle.framework/Versions/B/Updater.app",
+                    "Frameworks/Sparkle.framework",
+                    "MacOS/sleip",
+                    "PlugIns/LokyrDockTile.docktileplugin",
+                ],
+            )
+
+
 @unittest.skipUnless(ON_MACOS, "codesign is macOS's")
 class Copy(unittest.TestCase):
     def test_a_copy_of_no_notarization_takes_an_identifier_of_its_own_signed_again_alike(self):
@@ -78,7 +108,13 @@ class Copy(unittest.TestCase):
             plugin = app / "Contents/PlugIns/LokyrDockTile.docktileplugin"
             bundle(plugin, "io.github.sephiroth74.lokyr.docktile", "LokyrDockTile")
             sign(plugin, [], folder)
+            sleip = app / "Contents/MacOS/sleip"
+            shutil.copy("/usr/bin/true", sleip)
+            sign(sleip, [JIT], folder)
             sign(app, [JIT], folder)
+            # Of a time long past, so that a signature written again shows.
+            for code in (sleip, plugin / "Contents/MacOS/LokyrDockTile"):
+                os.utime(code, (946684800, 946684800))
             with mock.patch.object(apart, "PLACE", root), \
                     mock.patch.dict(os.environ, {"LOKYR_SIGN_IDENTITY": ""}):
                 apart.copy(app, "b")
@@ -89,8 +125,12 @@ class Copy(unittest.TestCase):
             self.assertEqual(
                 info(plugin)["CFBundleIdentifier"], "io.github.sephiroth74.lokyr.bench-b.docktile"
             )
-            # Each part keeps its own entitlements, and the whole verifies.
+            # Each nested part signed again too, each of its own
+            # entitlements, and the whole verifies.
+            for code in (sleip, plugin / "Contents/MacOS/LokyrDockTile"):
+                self.assertGreater(code.stat().st_mtime, 946684800, code)
             self.assertEqual(granted(app), {JIT: True})
+            self.assertEqual(granted(sleip), {JIT: True})
             self.assertEqual(granted(plugin), {})
             subprocess.run(
                 ["codesign", "--verify", "--deep", "--strict", str(app)],
