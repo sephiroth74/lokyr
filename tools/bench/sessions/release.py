@@ -426,7 +426,11 @@ def main(argv):
             return trial_of(name, release_folder / "trial")
         return SESSIONS / f"{name}.toml"
 
-    # The display kept on while the steps run, until this ends.
+    # The display kept on while the steps run, until this ends; the
+    # release's defaults, which a notarized copy writes into, given back as
+    # it ends, however it ends.
+    apart = [sys.executable, str(SESSIONS / "apart.py")]
+    subprocess.run([*apart, "save"], check=True)
     awake = subprocess.Popen(["caffeinate", "-d", "-w", str(os.getpid())])
     log = []
     try:
@@ -450,6 +454,7 @@ def main(argv):
             run_step(ttybench, name, session_of(name), release_folder / name.replace("/", "-"), log, trial)
     finally:
         awake.terminate()
+        subprocess.run([*apart, "restore"])
     print("\n" + summary(tier, release_folder, log, started, time.time(), trial, found, told=told))
     if trial:
         print(f"each step's report in {release_folder}; a trial's figures go into no table")

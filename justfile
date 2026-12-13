@@ -374,7 +374,7 @@ site-serve: site
 cask version *args:
     cargo xtask cask {{version}} {{args}}
 
-# Have Lokyr on this Mac read the feed of tests in private/feed, which `cargo xtask feed add <dmg>` writes, and serve it on 127.0.0.1:8123 until Control-C.
+# Have Lokyr of a release's identifier on this Mac, the installed one too, read the feed of tests in private/feed, which `cargo xtask feed add <dmg>` writes, and serve it on 127.0.0.1:8123 until Control-C, then give its defaults their feed of before back.
 feed-serve:
     cargo xtask feed serve
 
@@ -440,7 +440,7 @@ bench: vtebench
 release-charts:
     python3 tools/bench/releases.py
 
-# Put a release's A/B's two copies, the sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, as tools/bench/sessions/terminals.toml names them: `a`, the release before, and `b`, the one measured, each a DMG or an app, copied of their signatures as they are.
+# Put a release's A/B's two copies, the sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, as tools/bench/sessions/terminals.toml names them: `a`, the release before, and `b`, the one measured, each a DMG or an app, copied of their signatures as they are; a copy that is not notarized given an identifier of its own and signed again, so that it shares nothing with the Lokyr installed, as tools/bench/sessions/apart.py tells.
 bench-prepare a b: bench-configs
     #!/usr/bin/env bash
     set -euo pipefail
@@ -463,8 +463,10 @@ bench-prepare a b: bench-configs
     }
     copy "{{a}}" a
     copy "{{b}}" b
+    python3 tools/bench/sessions/apart.py copy "$place/a/Lokyr.app" a
+    python3 tools/bench/sessions/apart.py copy "$place/b/Lokyr.app" b
 
-# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them; each Lokyr config as `lokyr` and `lokyr-dev`, the folders of a release's and a development's build.
+# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them; each Lokyr config as `lokyr` and `lokyr-dev`, the folders of a release's and a development's build; and a copy of the Lokyr installed in /Applications, of its signature, which the comparison measures in place of the installed app.
 bench-configs:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -475,16 +477,25 @@ bench-configs:
     rm -rf "$place/plugins" && cp -R tools/bench/sessions/scenarios/plugins "$place/plugins"
     rm -rf "$place/home" && mkdir -p "$place/home/warp/.warp"
     cp tools/bench/sessions/configs/base/warp/settings.toml "$place/home/warp/.warp/settings.toml"
+    if [ -d /Applications/Lokyr.app ]; then
+        rm -rf "$place/lokyr" && mkdir -p "$place/lokyr"
+        ditto /Applications/Lokyr.app "$place/lokyr/Lokyr.app"
+        python3 tools/bench/sessions/apart.py copy "$place/lokyr/Lokyr.app" lokyr
+    fi
 
 # Run one of tools/bench/sessions' sessions of ttybench, as `ab/3-latency` or `scenarios/broadcast`, or `ab/dry` first: `ttybench` on the PATH, or as TTYBENCH names it.
 bench-session name *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    # The release's defaults, which a notarized copy of Lokyr writes into
+    # as the installed app's, given back as the session ends, however.
+    python3 tools/bench/sessions/apart.py save
+    trap 'python3 tools/bench/sessions/apart.py restore' EXIT
     # A comparison gives Terminal.app and iTerm2 the sessions' profile for
     # its time alone, and their preferences back as it ends, however.
     if [[ "{{name}}" == compare/* ]]; then
         python3 tools/bench/sessions/profiles.py apply
-        trap 'python3 tools/bench/sessions/profiles.py restore' EXIT
+        trap 'python3 tools/bench/sessions/profiles.py restore; python3 tools/bench/sessions/apart.py restore' EXIT
     fi
     ${TTYBENCH:-ttybench} run tools/bench/sessions/{{name}}.toml {{args}}
 

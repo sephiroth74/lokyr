@@ -2,12 +2,21 @@
 
 The releases' A/B and the comparison of the terminals, as sessions of [ttybench](https://github.com/sephiroth74/ttybench), the toolkit that measures terminal emulators on macOS: each session a file of the terminals and the tools that it runs, in balanced orders, whose report, charts and page ttybench writes into its folder at its end.
 
-- [`terminals.toml`](terminals.toml): the terminals, `lokyr-a` and `lokyr-b` the two copies of an A/B, `lokyr` the installed app, and the terminals that the comparison measures beside it.
+- [`terminals.toml`](terminals.toml): the terminals, `lokyr-a` and `lokyr-b` the two copies of an A/B, `lokyr` a copy of the installed app, and the terminals that the comparison measures beside it.
 - [`configs/base`](configs/base): each terminal's config, alike: Menlo at 13 points, 120 × 40 cells, no ligatures, a cursor that doesn't blink, an opaque window. Lokyr's is the releases' config of the least work, smooth scrolling off. It names no key that the release before does not know, as a copy refuses a config of an unknown key: so the animations of 1.8, `[window] animations`, stay at their default in 1.8.0's A/B, alike for both copies, whose steps open no pane while they measure but the latency's split beside, before its keys; the base turns them off from the A/B after 1.8.0, their cost a scenario of its own. [`configs/smooth-scroll`](configs/smooth-scroll) turns Lokyr's smooth scrolling on, the feature `smooth-scroll`, and [`configs/blur`](configs/blur) makes its window translucent of a blur, the feature `blur`, which the sessions measure of Lokyr alone and tell skipped of the others.
 - [`ab/`](ab): a release's quick check, [`ab/check.toml`](ab/check.toml), and its A/B in six steps of a few minutes each, and the first frame's step of Instruments' traces, `1-first-frame`, each of its own balanced orders, AB BA BA AB, so that the Mac is free between them, and [`ab/dry.toml`](ab/dry.toml), every step's tools of the least rounds, to check everything end to end first; [`release.py`](release.py), a release's tier of them in one command.
 - [`candidate/`](candidate): a release candidate's startup at rest, of its notarized DMG against the last release's.
 - [`compare/`](compare): the terminals compared, in fourteen steps of a tool each, and its two dry runs.
 - [`history/`](history): the releases' history, the notarized DMGs of 1.0.0, 1.4.0, 1.6.1 and 1.8.0 in six steps of the same tools, of [`configs/history`](configs/history), which all four read alike, and each copy's state and installed plugins in a home of its own; [`history/prepare.sh`](history/prepare.sh) puts the copies in place, [`history/run.sh`](history/run.sh) runs the steps in a row, `dry` first. The bisections of a change between two of them take every release between, of [`history/bisect-output.toml`](history/bisect-output.toml) and [`history/bisect-scroll.toml`](history/bisect-scroll.toml) (`bisect-dry.toml` first), each copy put in place by `prepare.sh` of the releases as its arguments.
+
+## Apart from the installed Lokyr
+
+No session reads or writes what the Lokyr installed in `/Applications` keeps, which [`apart.py`](apart.py) sees to:
+
+- Each copy reads its config of `XDG_CONFIG_HOME`, keeps its state and installed plugins in `LOKYR_DATA_HOME`, and its log in a home of its own, `HOME` of `/tmp/lokyr/ttybench/home/<copy>`; the shell of a pane takes the account's own home of `login`, so that the payloads run as in any session.
+- A copy that is not notarized, a tag's bundle or the code checked out's, takes an identifier of its own, `io.github.sephiroth74.lokyr.bench-<copy>`, and its Dock tile plug-in's after it, a feed of updates that never resolves and no checks, and is signed again alike, of the identity that `LOKYR_SIGN_IDENTITY` names or ad hoc, each part of its own entitlements: its defaults and its registrations with the system are its own. `just bench-prepare` does it of both copies.
+- A notarized copy, a DMG's, keeps its identifier, which its signature holds, and so writes into the installed Lokyr's defaults: every session saves them first and gives them back as it ends, however it ends, and takes the copies out of Launch Services' registrations then, as `just bench-session`, `just bench-release`, `history/run.sh` and `candidate/run.sh` do. A change of the installed Lokyr's own settings while a session runs goes with them, so leave the Mac alone.
+- The comparison measures a copy of the installed app, which `just bench-configs` makes, never the app itself.
 
 ## A release's measures, in tiers
 
@@ -39,7 +48,7 @@ A change of the dependencies, which each minor starts with, measures the idle of
 
 1. Install ttybench 0.4.1 or later, `cargo install ttybench --locked`, whose binaries go on the `PATH`, or name another dispatcher in `TTYBENCH`.
 2. Give the Mac's app that runs ttybench the Accessibility and the Screen Recording permissions, as ttybench's README tells.
-3. Put the two copies and the configs in `/tmp/lokyr/ttybench`: the release before of its DMG, the one measured of its DMG or its bundle. Sign both alike: a copy that is not notarized starts slower than one that is.
+3. Put the two copies and the configs in `/tmp/lokyr/ttybench`: the release before of its DMG, the one measured of its DMG or its bundle. Sign both alike: a copy that is not notarized starts slower than one that is. A copy that is not notarized takes an identifier of its own, and is signed again, as the section above tells.
 
    ```sh
    just bench-prepare ~/Downloads/Lokyr-1.7.0.dmg target/Lokyr.app

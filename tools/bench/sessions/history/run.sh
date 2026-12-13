@@ -10,6 +10,12 @@ root=/tmp/lokyr/ttybench/sessions/history-$(date +%Y-%m-%d-%H%M)
 mkdir -p "$root" /tmp/lokyr/ttybench-tmp
 export TMPDIR=/tmp/lokyr/ttybench-tmp/
 caffeinate -d -w $$ &
+# The release's defaults, the installed Lokyr's, which the notarized copies
+# write into as they share its identifier, given back as the steps end,
+# however they end, and the copies taken out of Launch Services'
+# registrations then.
+python3 tools/bench/sessions/apart.py save || exit 1
+trap 'python3 tools/bench/sessions/apart.py restore' EXIT
 for step in $steps; do
   start=$(date +%s)
   echo "$(date +%H:%M:%S) $step: start, load $(sysctl -n vm.loadavg)" | tee -a "$root/times.txt"

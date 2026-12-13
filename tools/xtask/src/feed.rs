@@ -10,11 +10,12 @@
 //!   checks its signature. The notes are `docs/releases/<X.Y.Z>.md` of the
 //!   DMG's version, or the file that `--notes` names; `--channel` puts the
 //!   item in a channel of Sparkle's, as a beta's.
-//! - `feed serve` has Lokyr on this Mac read the feed of tests, through
-//!   the updater's `SUFeedURL` in its defaults, which wins over the
-//!   bundle's, and serves the feed on `127.0.0.1` until Control-C;
-//!   `defaults delete io.github.sephiroth74.lokyr SUFeedURL` gives the
-//!   builds their own feed back.
+//! - `feed serve` has Lokyr of a release's identifier on this Mac, the
+//!   installed one too, read the feed of tests, through the updater's
+//!   `SUFeedURL` in its defaults, which wins over the bundle's, and serves
+//!   the feed on `127.0.0.1` until Control-C, then gives the defaults their
+//!   feed of before back, none or another. A development's build checks
+//!   for no update, whatever feed.
 //!
 //! - `feed publish <dmg>` puts a release's DMG into the public feed, which
 //!   `lokyr.dev/appcast.xml` serves of the latest release's asset and the
@@ -209,22 +210,66 @@ fn serve(root: &Path) -> Result<()> {
         "{} has no appcast: `cargo xtask feed add <dmg>` writes it",
         directory.display()
     );
+    let url = format!("http://{ADDRESS}/appcast.xml");
+    // The feed of before, unless a serve that ended of no Control-C left
+    // this one.
+    let before = feed_in_defaults().filter(|feed| *feed != url);
     status(
         Command::new("defaults")
             .args(["write", bundle::IDENTIFIER, "SUFeedURL"])
-            .arg(format!("http://{ADDRESS}/appcast.xml")),
+            .arg(&url),
         "pointing Lokyr's updater at the feed of tests",
     )?;
     let (host, port) = ADDRESS.split_once(':').context("the address's port")?;
     println!(
-        "feed: Lokyr on this Mac reads http://{ADDRESS}/appcast.xml; serving {} until Control-C",
+        "feed: Lokyr of a release's identifier, the installed one too, reads {url} until \
+         Control-C, then its feed of before; serving {}",
         directory.display()
     );
+    let server = Command::new("python3")
+        .args(["-m", "http.server", port, "--bind", host, "--directory"])
+        .arg(&directory)
+        .spawn();
+    // Control-C reaches the server, of the terminal's process group, and
+    // ends it; this waits for it, past its own Control-C, to give the feed
+    // back.
+    // SAFETY: `signal` of a signal number and a disposition of libc's;
+    // nothing else of the process handles SIGINT meanwhile.
+    let handler = unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
+    let ended = server.and_then(|mut server| server.wait());
+    // SAFETY: the disposition of before, as `signal` gave it.
+    unsafe { libc::signal(libc::SIGINT, handler) };
+    give_feed_back(before.as_deref())?;
+    ended.context("serving the feed")?;
+    println!("feed: Lokyr's updater reads its feed of before");
+    Ok(())
+}
+
+/// The `SUFeedURL` of a release's defaults now, none of none.
+fn feed_in_defaults() -> Option<String> {
+    let output = Command::new("defaults")
+        .args(["read", bundle::IDENTIFIER, "SUFeedURL"])
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// Gives a release's defaults the feed `before` back, or takes the feed of
+/// tests out of them of none, so that the bundle's feed holds again.
+fn give_feed_back(before: Option<&str>) -> Result<()> {
+    let mut command = Command::new("defaults");
+    match before {
+        Some(feed) => command
+            .args(["write", bundle::IDENTIFIER, "SUFeedURL"])
+            .arg(feed),
+        None => command.args(["delete", bundle::IDENTIFIER, "SUFeedURL"]),
+    };
     status(
-        Command::new("python3")
-            .args(["-m", "http.server", port, "--bind", host, "--directory"])
-            .arg(&directory),
-        "serving the feed",
+        &mut command,
+        "giving Lokyr's updater its feed of before back",
     )
 }
 
