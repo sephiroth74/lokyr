@@ -1,6 +1,7 @@
-//! Sleip's requests of a registry: over HTTPS, of rustls of ring and the
-//! system's trust store, through the platform's verifier, with no list of
-//! roots of its own; of a folder of `file://`, a mirror's; and of
+//! Sleip's requests of a registry: over HTTPS, of rustls of graviola's
+//! cryptography, whose key exchange is post-quantum where the server takes
+//! it, and of the system's trust store, through the platform's verifier,
+//! with no list of roots of its own; of a folder of `file://`, a mirror's; and of
 //! `http://` of the machine itself alone, as the tests serve a registry.
 //! A file that the registry holds as Sleip holds it already, of its ETag,
 //! comes as not modified. The files' integrity is their signatures', which
@@ -11,6 +12,7 @@
 //! may bring.
 
 use std::io::Read as _;
+use std::sync::Arc;
 use std::time::Duration;
 
 use lokyr_pkg_model::address::Address;
@@ -57,19 +59,13 @@ impl Default for Client {
 }
 
 impl Client {
-    /// A client of rustls of ring, of the system's trust store.
+    /// A client of rustls of graviola, of the system's trust store.
     pub fn new() -> Self {
-        // The process's provider of rustls, ring, once; a second time
-        // finds it there. rustls deprecates ring's provider as it has no
-        // post-quantum key exchange, which keeps what a connection carries
-        // secret from a recording decrypted later: these connections carry
-        // the registry's public files alone, each checked against the
-        // signed index, and no credential.
-        #[allow(deprecated)]
-        let provider = rustls::crypto::ring::default_provider();
-        let _ = provider.install_default();
+        // The client's own provider rather than the process's default, which
+        // rustls deprecates its constructors of.
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(Arc::new(rustls_graviola::default_provider()))
             .root_certs(ureq::tls::RootCerts::PlatformVerifier)
             .build();
         let agent = |secure: bool| -> ureq::Agent {
