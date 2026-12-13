@@ -30,14 +30,17 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
+use lokyr_pkg_model::identity::{self, Identity};
 
 #[path = "../../../crates/app/build/version.rs"]
 pub(crate) mod version;
 
-/// The bundle's identifier, which follows the terminal's name.
+/// The bundle's identifier of a release, which follows the terminal's
+/// name; a development's is [`Identity::Development`]'s.
 pub const IDENTIFIER: &str = "io.github.sephiroth74.lokyr";
 
-/// The bundle's name, and the app's in the Finder, the Dock and the menus.
+/// The bundle's folder's name, `Lokyr.app` of either identity, and a
+/// release's name in the Finder, the Dock and the menus.
 pub const NAME: &str = "Lokyr";
 
 /// The binary, as the app's crate names it, and the bundle's, which the
@@ -89,6 +92,10 @@ const LICENSE: &str = "LICENSE";
 
 /// The variant that the bundle shows as its own.
 const DEFAULT_ICON: &str = "lokyr-jormungandr";
+
+/// The bundle's own icon of a development's build, so that it is told
+/// apart from the installed Lokyr's at a glance.
+const DEVELOPMENT_ICON: &str = "lokyr-laguz";
 
 /// The variable that names the signing identity, as `codesign --sign`
 /// takes it, the name of a certificate of the keychain or its hash, or `-`
@@ -232,8 +239,9 @@ const SOURCE: &str = "en";
 
 pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
     // The app's features to build with, as `--features three-drawables`,
-    // and without its defaults, as the minimal distribution's build.
-    let (mut features, mut bare) = (None, false);
+    // and without its defaults, as the minimal distribution's build; and
+    // its identity, a development's unless a release's is asked.
+    let (mut features, mut bare, mut build) = (None, false, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--features" if features.is_none() => match args.next() {
@@ -241,11 +249,22 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
                 None => bail!("`--features` takes the features"),
             },
             "--no-default-features" if !bare => bare = true,
+            "--identity" if build.is_none() => {
+                build = Some(match args.next().as_deref() {
+                    Some("release") => Identity::Release,
+                    Some("development") => Identity::Development,
+                    other => bail!(
+                        "`--identity` takes `release` or `development`, not {}",
+                        other.map_or_else(|| "nothing".to_owned(), |other| format!("`{other}`"))
+                    ),
+                });
+            }
             _ => bail!(
-                "bundle takes `--features <features>` and `--no-default-features` alone, not `{arg}`"
+                "bundle takes `--features <features>`, `--no-default-features` and `--identity release|development` alone, not `{arg}`"
             ),
         }
     }
+    let build = build.unwrap_or(Identity::Development);
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -256,6 +275,8 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
             .args(["build", "--release", "--locked", "-p", "lokyr-app"])
             // The version's date, of the moment of the bundle's number.
             .env("SOURCE_DATE_EPOCH", moment.to_string())
+            .env_remove(identity::VARIABLE)
+            .envs(identity_variable(build))
             .args(["--features", APP_INTENTS])
             .args(
                 features
@@ -282,6 +303,8 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
         Command::new(env!("CARGO"))
             .args(["build", "--release", "--locked", "-p", "sleip-cli"])
             .env("SOURCE_DATE_EPOCH", moment.to_string())
+            .env_remove(identity::VARIABLE)
+            .envs(identity_variable(build))
             .current_dir(&root),
         "building Sleip",
     )?;
@@ -291,6 +314,8 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
         Command::new(env!("CARGO"))
             .args(["build", "--release", "--locked", "-p", DOCK_TILE_CRATE])
             .env("SOURCE_DATE_EPOCH", moment.to_string())
+            .env_remove(identity::VARIABLE)
+            .envs(identity_variable(build))
             .current_dir(&root),
         "building the Dock tile plug-in",
     )?;
@@ -305,7 +330,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
         &root.join(crate::terminfo::SOURCE),
         &resources.join("terminfo"),
     )?;
-    copy_icons(&root.join(ICONS), &resources)?;
+    copy_icons(&root.join(ICONS), &resources, build)?;
     // The App Intents' metadata, which Shortcuts and Spotlight read.
     let intents = built
         .context("the app's build told no output folder of its build script")?
@@ -340,7 +365,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
             .with_context(|| format!("making {}", directory.display()))?;
         fs::write(
             directory.join("InfoPlist.strings"),
-            localized_plist(catalog, source),
+            localized_plist(catalog, source, build),
         )
         .with_context(|| format!("writing the {language} InfoPlist.strings"))?;
         fs::write(
@@ -366,7 +391,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
         fs::read_to_string(&license).with_context(|| format!("reading {}", license.display()))?;
     fs::write(
         app.join("Contents/Info.plist"),
-        info_plist(&version, moment, &copyright(&license)?, &catalogs)?,
+        info_plist(&version, moment, &copyright(&license)?, &catalogs, build)?,
     )
     .context("writing the Info.plist")?;
     let dock_tile = app.join("Contents/PlugIns").join(DOCK_TILE);
@@ -378,7 +403,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
         .with_context(|| format!("copying {}", library.display()))?;
     fs::write(
         dock_tile.join("Contents/Info.plist"),
-        dock_tile_plist(&version, moment)?,
+        dock_tile_plist(&version, moment, build)?,
     )
     .context("writing the Dock tile plug-in's Info.plist")?;
     let identity = identity()?;
@@ -691,23 +716,31 @@ fn copyright(license: &str) -> Result<String> {
     Ok(line.replacen("(c)", "©", 1))
 }
 
+/// The variable of the builds of `build`'s identity: a release's named,
+/// none of a development's, whose builds are of no variable, so that the
+/// caller's environment chooses nothing.
+fn identity_variable(build: Identity) -> Option<(&'static str, &'static str)> {
+    (build == Identity::Release).then_some((identity::VARIABLE, Identity::RELEASE_VALUE))
+}
+
 /// The `Info.plist` of the app at `version`, built at `moment`, of
 /// `copyright`, with the usage strings of the source's catalog and the
-/// languages of `catalogs`.
+/// languages of `catalogs`, of the identity `build`.
 fn info_plist(
     version: &str,
     moment: u64,
     copyright: &str,
     catalogs: &BTreeMap<String, Catalog>,
+    build: Identity,
 ) -> Result<String> {
     let (short, number) = bundle_versions(version, moment)?;
     let mut keys = vec![
         ("CFBundleDevelopmentRegion", "en".to_owned()),
-        ("CFBundleDisplayName", NAME.to_owned()),
+        ("CFBundleDisplayName", build.name().to_owned()),
         ("CFBundleExecutable", EXECUTABLE.to_owned()),
-        ("CFBundleIdentifier", IDENTIFIER.to_owned()),
+        ("CFBundleIdentifier", build.bundle_identifier().to_owned()),
         ("CFBundleInfoDictionaryVersion", "6.0".to_owned()),
-        ("CFBundleName", NAME.to_owned()),
+        ("CFBundleName", build.name().to_owned()),
         ("CFBundlePackageType", "APPL".to_owned()),
         ("CFBundleShortVersionString", short.to_owned()),
         ("CFBundleVersion", number),
@@ -740,21 +773,25 @@ fn info_plist(
         &format!(
             "\t<key>NSAppleScriptEnabled</key>\n\t<true/>\n\t<key>CFBundleLocalizations</key>\n\t<array>\n{languages}\t</array>\n{}{}{}",
             document_types(&source.types, &source.urls),
-            services(&source.services),
-            crate::sparkle::plist_entries()
+            services(&source.services, build),
+            crate::sparkle::plist_entries(build)
         ),
     );
     Ok(plist)
 }
 
 /// The `Info.plist` of the Dock tile plug-in of the app at `version`, built
-/// at `moment`: a loadable bundle whose principal class the Dock makes.
-fn dock_tile_plist(version: &str, moment: u64) -> Result<String> {
+/// at `moment`, of the identity `build`: a loadable bundle whose principal
+/// class the Dock makes.
+fn dock_tile_plist(version: &str, moment: u64, build: Identity) -> Result<String> {
     let (short, number) = bundle_versions(version, moment)?;
     let pairs: Vec<(String, String)> = [
         ("CFBundleDevelopmentRegion", "en".to_owned()),
         ("CFBundleExecutable", DOCK_TILE_EXECUTABLE.to_owned()),
-        ("CFBundleIdentifier", format!("{IDENTIFIER}.docktile")),
+        (
+            "CFBundleIdentifier",
+            format!("{}.docktile", build.bundle_identifier()),
+        ),
         ("CFBundleInfoDictionaryVersion", "6.0".to_owned()),
         ("CFBundleName", DOCK_TILE_EXECUTABLE.to_owned()),
         ("CFBundlePackageType", "BNDL".to_owned()),
@@ -863,8 +900,10 @@ fn document_types(names: &[String], links: &[String]) -> String {
 /// The entries of `Info.plist` of the services that the app gives, of the
 /// source's titles of [`SERVICES`], `titles`: each on the folders that the
 /// Finder selected, on by default, as its required context, empty, makes
-/// it, its title localized by each language's `ServicesMenu.strings`.
-fn services(titles: &[String]) -> String {
+/// it, its title localized by each language's `ServicesMenu.strings`, its
+/// port the name of the identity `build`, so that the system hands a
+/// development's services to that app alone.
+fn services(titles: &[String], build: Identity) -> String {
     let mut entries = String::from("\t<key>NSServices</key>\n\t<array>\n");
     for ((_, message), title) in SERVICES.iter().zip(titles) {
         entries.push_str(&format!(
@@ -881,7 +920,7 @@ fn services(titles: &[String]) -> String {
             ),
             title = escaped(title),
             message = message,
-            NAME = NAME,
+            NAME = escaped(build.name()),
         ));
     }
     entries.push_str("\t</array>\n");
@@ -937,8 +976,9 @@ fn copy_font_licenses(fonts: &Path, resources: &Path) -> Result<()> {
 
 /// Copies the icons' variants from `icons` into `resources`: each one's
 /// `.icns` into `icons`, and the default's as the bundle's own,
-/// `AppIcon.icns`, which `CFBundleIconFile` names.
-fn copy_icons(icons: &Path, resources: &Path) -> Result<()> {
+/// `AppIcon.icns`, which `CFBundleIconFile` names, of a release, or
+/// [`DEVELOPMENT_ICON`]'s of a development, `build`.
+fn copy_icons(icons: &Path, resources: &Path, build: Identity) -> Result<()> {
     let variants = resources.join("icons");
     fs::create_dir_all(&variants).with_context(|| format!("making {}", variants.display()))?;
     let mut found = Vec::new();
@@ -956,7 +996,11 @@ fn copy_icons(icons: &Path, resources: &Path) -> Result<()> {
             found.push(path);
         }
     }
-    let default = icons.join(format!("{DEFAULT_ICON}.icns"));
+    let own = match build {
+        Identity::Release => DEFAULT_ICON,
+        Identity::Development => DEVELOPMENT_ICON,
+    };
+    let default = icons.join(format!("{own}.icns"));
     if !found.contains(&default) {
         bail!("no default icon at {}", default.display());
     }
@@ -1013,10 +1057,10 @@ fn check_icon(bytes: &[u8]) -> Result<()> {
 /// them; and its document types' and links' names, each keyed by the
 /// name of `source`, the catalog of `Info.plist`'s own, as the system
 /// looks them up.
-fn localized_plist(catalog: &Catalog, source: &Catalog) -> String {
+fn localized_plist(catalog: &Catalog, source: &Catalog, build: Identity) -> String {
     let mut pairs = vec![
-        ("CFBundleDisplayName".to_owned(), NAME.to_owned()),
-        ("CFBundleName".to_owned(), NAME.to_owned()),
+        ("CFBundleDisplayName".to_owned(), build.name().to_owned()),
+        ("CFBundleName".to_owned(), build.name().to_owned()),
     ];
     pairs.extend(catalog.usages.iter().cloned());
     pairs.extend(
@@ -1189,7 +1233,8 @@ mod tests {
         ] {
             assert!(source.contains(&registered), "{registered}");
         }
-        // The app's defaults and notification, as the plug-in reads them.
+        // The app's defaults and its notification's name after its
+        // identifier, as the plug-in reads them.
         let backend = read("crates/platform-macos/src/backend.rs");
         for (plugin, app) in [
             (
@@ -1197,7 +1242,7 @@ mod tests {
                 "const DOCK_TILE_ICON: &str = ",
             ),
             (
-                "pub const ICON_CHANGED: &str = ",
+                "pub const ICON_CHANGED_SUFFIX: &str = ",
                 "const DOCK_TILE_ICON_CHANGED: &str = ",
             ),
         ] {
@@ -1349,7 +1394,7 @@ mod tests {
 
     #[test]
     fn the_dock_tile_plug_in_is_a_bundle_of_its_principal_class() {
-        let plist = dock_tile_plist("1.2.3", 1_793_000_000).unwrap();
+        let plist = dock_tile_plist("1.2.3", 1_793_000_000, Identity::Release).unwrap();
         for key in [
             "<key>CFBundlePackageType</key>\n\t<string>BNDL</string>",
             "<key>NSPrincipalClass</key>\n\t<string>LokyrDockTilePlugIn</string>",
@@ -1358,7 +1403,7 @@ mod tests {
         ] {
             assert!(plist.contains(key), "{key} in {plist}");
         }
-        let app = info_plist("1.2.3", 1_793_000_000, "©", &catalogs()).unwrap();
+        let app = info_plist("1.2.3", 1_793_000_000, "©", &catalogs(), Identity::Release).unwrap();
         assert!(app.contains(
             "<key>NSDockTilePlugIn</key>\n\t<string>LokyrDockTile.docktileplugin</string>"
         ));
@@ -1371,6 +1416,7 @@ mod tests {
             MOMENT,
             "Copyright © 2026 Ada",
             &catalogs(),
+            Identity::Release,
         )
         .unwrap();
         for (key, value) in [
@@ -1465,7 +1511,7 @@ mod tests {
             services: vec!["Nuova finestra & co.".to_owned()],
             urls: vec!["Link SSH".to_owned()],
         };
-        let strings = localized_plist(&italian, &source);
+        let strings = localized_plist(&italian, &source, Identity::Release);
         for key in ["CFBundleDisplayName", "CFBundleName"] {
             assert!(
                 strings.contains(&format!("<key>{key}</key>\n\t<string>Lokyr</string>")),
@@ -1496,6 +1542,64 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_development_s_bundle_is_of_its_own_identifier_name_feed_and_icon() {
+        // A release's are the constants that the feed, the bill and the cask
+        // name.
+        assert_eq!(IDENTIFIER, Identity::Release.bundle_identifier());
+        assert_eq!(NAME, Identity::Release.name());
+        let plist = info_plist(
+            "1.2.3-20261101",
+            MOMENT,
+            "Copyright © 2026 Ada",
+            &catalogs(),
+            Identity::Development,
+        )
+        .unwrap();
+        for (key, value) in [
+            ("CFBundleIdentifier", "io.github.sephiroth74.lokyr.dev"),
+            ("CFBundleName", "Lokyr Dev"),
+            ("CFBundleDisplayName", "Lokyr Dev"),
+            ("SUFeedURL", "https://updates.invalid/lokyr-dev/appcast.xml"),
+            ("NSPortName", "Lokyr Dev"),
+        ] {
+            assert!(
+                plist.contains(&format!("<key>{key}</key>\n"))
+                    && plist.contains(&format!("<string>{value}</string>")),
+                "{key} of {value}"
+            );
+        }
+        assert!(!plist.contains(&format!("<string>{IDENTIFIER}</string>")));
+        assert!(!plist.contains("https://lokyr.dev/appcast.xml"));
+        let tile = dock_tile_plist("1.2.3", MOMENT, Identity::Development).unwrap();
+        assert!(tile.contains(
+            "<key>CFBundleIdentifier</key>\n\t<string>io.github.sephiroth74.lokyr.dev.docktile</string>"
+        ));
+        let (italian, source) = (catalogs()["it"].clone(), catalogs()["en"].clone());
+        let strings = localized_plist(&italian, &source, Identity::Development);
+        for key in ["CFBundleDisplayName", "CFBundleName"] {
+            assert!(
+                strings.contains(&format!("<key>{key}</key>\n\t<string>Lokyr Dev</string>")),
+                "{strings}"
+            );
+        }
+        // The bundle's own icon is the development's variant.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let resources = std::env::temp_dir().join(format!("lokyr-icons-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&resources);
+        copy_icons(&root.join(ICONS), &resources, Identity::Development).unwrap();
+        assert_eq!(
+            fs::read(resources.join("AppIcon.icns")).unwrap(),
+            fs::read(root.join(ICONS).join(format!("{DEVELOPMENT_ICON}.icns"))).unwrap()
+        );
+        copy_icons(&root.join(ICONS), &resources, Identity::Release).unwrap();
+        assert_eq!(
+            fs::read(resources.join("AppIcon.icns")).unwrap(),
+            fs::read(root.join(ICONS).join(format!("{DEFAULT_ICON}.icns"))).unwrap()
+        );
+        let _ = fs::remove_dir_all(&resources);
+    }
+
     /// The plist reads back as macOS reads it, whole, with each key's value.
     #[cfg(target_os = "macos")]
     #[test]
@@ -1508,6 +1612,7 @@ mod tests {
                 MOMENT,
                 "Copyright © 2026 Ada",
                 &catalogs(),
+                Identity::Release,
             )
             .unwrap(),
         )

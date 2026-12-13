@@ -1,8 +1,9 @@
 //! The Dock tile plug-in of Lokyr's bundle, which the Dock loads while the
 //! app is kept in it and not running, and which draws the icon's variant
 //! that the app last showed rather than the bundle's own: the app writes
-//! that variant's name in its defaults, under [`ICON_KEY`], and posts
-//! [`ICON_CHANGED`] to the distributed notification center as it changes,
+//! that variant's name in its defaults, under [`ICON_KEY`], and posts its
+//! bundle's identifier and [`ICON_CHANGED_SUFFIX`] to the distributed
+//! notification center as it changes,
 //! which the plug-in follows. The plug-in draws the variant's image of its
 //! own app's bundle alone, `Contents/Resources/icons/lokyr-<name>.icns`, so
 //! that the defaults, which any process of the user can write, name no
@@ -29,19 +30,19 @@ use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
 use objc2::{AnyThread, ClassType, MainThreadMarker, MainThreadOnly, Message, define_class, sel};
 use objc2_app_kit::{NSDockTile, NSDockTilePlugIn, NSImage, NSImageView};
 use objc2_foundation::{
-    NSDistributedNotificationCenter, NSNotification, NSObjectNSThreadPerformAdditions, NSPoint,
-    NSRect, NSSize, NSString, NSUserDefaults,
+    NSBundle, NSDistributedNotificationCenter, NSNotification, NSObjectNSThreadPerformAdditions,
+    NSPoint, NSRect, NSSize, NSString, NSUserDefaults,
 };
-
-/// The app's bundle identifier, whose defaults hold the icon's path.
-pub const IDENTIFIER: &str = "io.github.sephiroth74.lokyr";
 
 /// The key of the app's defaults that holds the name of the icon's variant
 /// that the app shows, none of the bundle's own.
 pub const ICON_KEY: &str = "DockTileIcon";
 
-/// The distributed notification that the app posts as its icon changes.
-pub const ICON_CHANGED: &str = "io.github.sephiroth74.lokyr.DockTileIconChanged";
+/// What ends the name of the distributed notification that the app posts
+/// as its icon changes, after its bundle's identifier, so that a release's
+/// and a development's Lokyr, of two identifiers, tell their own tiles
+/// alone.
+pub const ICON_CHANGED_SUFFIX: &str = ".DockTileIconChanged";
 
 /// The plug-in's class, as the bundle's `NSPrincipalClass` names it.
 pub const CLASS: &str = "LokyrDockTilePlugIn";
@@ -91,7 +92,8 @@ define_class!(
                 Some(tile) => {
                     let first = TILE.with_borrow(Option::is_none);
                     TILE.set(Some(tile.retain()));
-                    if first {
+                    if first && let Some(identifier) = app_identifier() {
+                        let name = format!("{identifier}{ICON_CHANGED_SUFFIX}");
                         // SAFETY: the plug-in stays loaded while the Dock
                         // holds it, and removes itself as it lets the tile
                         // go; the selector is the class's own, of one
@@ -100,7 +102,7 @@ define_class!(
                             center.addObserver_selector_name_object(
                                 self,
                                 sel!(iconChanged:),
-                                Some(&NSString::from_str(ICON_CHANGED)),
+                                Some(&NSString::from_str(&name)),
                                 None,
                             );
                         }
@@ -161,9 +163,10 @@ fn draw(tile: &NSDockTile) {
 /// anew each time, as the app writes them from its own process; none of
 /// a name that is not a variant's.
 fn variant() -> Option<String> {
+    let identifier = app_identifier()?;
     let defaults = NSUserDefaults::initWithSuiteName(
         NSUserDefaults::alloc(),
-        Some(&NSString::from_str(IDENTIFIER)),
+        Some(&NSString::from_str(&identifier)),
     )?;
     defaults.synchronize();
     let name = defaults.stringForKey(&NSString::from_str(ICON_KEY))?;
@@ -179,6 +182,16 @@ fn is_variant(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// The bundle identifier of the plug-in's own app, whose defaults hold the
+/// variant's name and whose notification tells it changed, as its bundle's
+/// `Info.plist` names it.
+fn app_identifier() -> Option<String> {
+    let image = own_image()?;
+    let app = app_contents(&image)?.parent()?;
+    let bundle = NSBundle::bundleWithPath(&NSString::from_str(&app.to_string_lossy()))?;
+    Some(bundle.bundleIdentifier()?.to_string())
 }
 
 /// The image of the variant `name` in the plug-in's own app's bundle, if it

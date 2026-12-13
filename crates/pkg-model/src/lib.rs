@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 pub mod address;
 #[cfg(feature = "archive")]
 pub mod archive;
+pub mod identity;
 pub mod list;
 pub mod lock;
 pub mod manifest;

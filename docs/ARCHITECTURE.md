@@ -237,6 +237,8 @@ On macOS too the config lives in `~/.config`, so it can be versioned with dotfil
 
 `LOKYR_DATA_HOME`, where it names an absolute folder, holds the state and the installed packages in its `state/` and `store/`, in place of the places above, for Lokyr and Sleip alike: a measurement or a test keeps them apart from the user's own.
 
+A development build, every build but a release's, which `LOKYR_IDENTITY=release` makes, is an app of its own, `Lokyr Dev`, of the bundle identifier `io.github.sephiroth74.lokyr.dev`: each `lokyr` folder above is `lokyr-dev` for it, Sleip's of that build too, its log is in `~/Library/Logs/Lokyr Dev/`, its preferences are its identifier's, and it checks for no update, so that it runs beside the Lokyr installed and shares nothing with it.
+
 ## Glossary
 
 | Term | Meaning |

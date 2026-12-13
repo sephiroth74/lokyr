@@ -1,6 +1,7 @@
 //! The app's log: a file of its own, `~/Library/Logs/Lokyr/lokyr.log` on
 //! the Mac, where Console shows it, and `~/.local/state/lokyr/lokyr.log`
-//! elsewhere, or under `$XDG_STATE_HOME`. A panic writes there its version,
+//! elsewhere, or under `$XDG_STATE_HOME`; a development's build's in
+//! `Lokyr Dev` and `lokyr-dev`. A panic writes there its version,
 //! its thread, its message and place, and its backtrace, before the
 //! process ends or its plugin is disabled; and the app's standard error
 //! goes there too when no terminal reads it, as when the Finder or the Dock
@@ -20,19 +21,30 @@ use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use lokyr_pkg_model::identity::Identity;
+
 /// The size past which the log starts again.
 const MOST: u64 = 1024 * 1024;
 
-/// The log's file of this system, if the user has a home.
+/// The log's file of this system and the build's identity, if the user
+/// has a home.
 pub fn file() -> Option<PathBuf> {
+    Some(file_of(Identity::of_build(), &std::env::home_dir()?))
+}
+
+/// The log's file of `identity` in the home folder `home`.
+fn file_of(identity: Identity, home: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        return Some(std::env::home_dir()?.join("Library/Logs/Lokyr/lokyr.log"));
+        return home
+            .join("Library/Logs")
+            .join(identity.name())
+            .join("lokyr.log");
     }
     let state = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .or_else(|| Some(std::env::home_dir()?.join(".local/state")))?;
-    Some(state.join("lokyr/lokyr.log"))
+        .unwrap_or_else(|| home.join(".local/state"));
+    state.join(identity.folder()).join("lokyr.log")
 }
 
 /// Starts the log at `path` for the app of `version`: its directory made,
@@ -529,12 +541,30 @@ mod tests {
     }
 
     #[test]
-    fn the_log_s_file_is_the_system_s_place() {
-        let file = file().unwrap();
-        if cfg!(target_os = "macos") {
-            assert!(file.ends_with("Library/Logs/Lokyr/lokyr.log"));
-        } else {
-            assert!(file.ends_with("lokyr/lokyr.log"));
+    fn the_log_s_file_is_the_system_s_place_of_each_identity() {
+        let identity = Identity::of_build();
+        assert_eq!(
+            file(),
+            Some(file_of(identity, &std::env::home_dir().unwrap()))
+        );
+        let home = PathBuf::from("/Users/me");
+        for (identity, name, folder) in [
+            (Identity::Release, "Lokyr", "lokyr"),
+            (Identity::Development, "Lokyr Dev", "lokyr-dev"),
+        ] {
+            let file = file_of(identity, &home);
+            if cfg!(target_os = "macos") {
+                assert_eq!(
+                    file,
+                    PathBuf::from(format!("/Users/me/Library/Logs/{name}/lokyr.log"))
+                );
+            } else {
+                assert!(
+                    file.ends_with(format!("{folder}/lokyr.log")),
+                    "{}",
+                    file.display()
+                );
+            }
         }
     }
 }

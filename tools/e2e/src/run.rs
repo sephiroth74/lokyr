@@ -57,9 +57,13 @@ impl Home {
         // The guard before anything is in it, so that a failure leaves
         // nothing behind.
         let home = Self { path, keep: false };
-        let config = home.config().join("lokyr");
-        fs::create_dir_all(&config).with_context(|| format!("making {}", config.display()))?;
-        fs::write(config.join("config.toml"), CONFIG)?;
+        // The folder of each identity, a release's and a development's, so
+        // that the bundle checked reads it whichever it is.
+        for folder in ["lokyr", "lokyr-dev"] {
+            let config = home.config().join(folder);
+            fs::create_dir_all(&config).with_context(|| format!("making {}", config.display()))?;
+            fs::write(config.join("config.toml"), CONFIG)?;
+        }
         Ok(home)
     }
 

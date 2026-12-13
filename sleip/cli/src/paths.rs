@@ -1,10 +1,13 @@
 //! Where Sleip finds what it handles, the app's own places: the config's
 //! folder, of `plugins.toml`, `plugins.lock` and `permissions.toml`; the
 //! store of the packages; Sleip's cache; and the app, whose plugin API the
-//! plugins are resolved against.
+//! plugins are resolved against. The places are those of the build's
+//! identity, as the app's of the same build: a development's Sleip never
+//! touches a release's plugins.
 
 use std::path::{Path, PathBuf};
 
+use lokyr_pkg_model::identity::Identity;
 use lokyr_pkg_model::store::Store;
 
 /// The places of an installation.
@@ -31,9 +34,10 @@ impl Paths {
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute())
         };
+        let identity = Identity::of_build();
         let config = absolute("XDG_CONFIG_HOME")
             .unwrap_or_else(|| home.join(".config"))
-            .join("lokyr");
+            .join(identity.folder());
         let store = Store::of_place(
             lokyr_pkg_model::data_home().as_deref(),
             &home,
@@ -44,7 +48,8 @@ impl Paths {
         } else {
             absolute("XDG_CACHE_HOME").unwrap_or_else(|| home.join(".cache"))
         }
-        .join("lokyr/sleip");
+        .join(identity.folder())
+        .join("sleip");
         Ok(Self {
             config,
             store,

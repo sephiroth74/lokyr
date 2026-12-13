@@ -7,10 +7,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
+use lokyr_pkg_model::identity::Identity;
 use lokyr_pkg_model::lock::{Lock, Locked, Source};
 use lokyr_pkg_model::manifest::Kind;
 use lokyr_pkg_model::store::{Store, digest_of};
 use serde_json::Value;
+
+/// The config's folder of the home folder `home`, of the build's identity,
+/// which the Sleip under test shares.
+fn config_of(home: &Path) -> PathBuf {
+    home.join(".config").join(Identity::of_build().folder())
+}
 
 /// A home folder of a test's own, of an installation.
 struct Sandbox {
@@ -21,7 +28,7 @@ impl Sandbox {
     fn new(name: &str) -> Self {
         let home = std::env::temp_dir().join(format!("sleip-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join(".config/lokyr")).unwrap();
+        std::fs::create_dir_all(config_of(&home)).unwrap();
         // The app's plugin API, as its bundle's resource tells it: this
         // Sleip's, as `new` writes its plugins' constraint of it.
         std::fs::write(
@@ -33,7 +40,7 @@ impl Sandbox {
     }
 
     fn config(&self) -> PathBuf {
-        self.home.join(".config/lokyr")
+        config_of(&self.home)
     }
 
     fn store(&self) -> Store {
@@ -1531,7 +1538,11 @@ fn add_installs_a_plugin_of_a_git_repository_at_a_tag_or_a_commit() {
     let output = sandbox.sleip(&["add", "--git", &url, "--tag", "v9"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("has no tag `v9`"));
-    let clones = sandbox.home.join("Library/Caches/lokyr/sleip/git");
+    let clones = sandbox
+        .home
+        .join("Library/Caches")
+        .join(Identity::of_build().folder())
+        .join("sleip/git");
     assert!(std::fs::read_dir(&clones).map_or(true, |mut entries| entries.next().is_none()));
 }
 
