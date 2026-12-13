@@ -31,7 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE / "configs" / "base"
-BACKUP = Path.home() / "Library/Caches/lokyr/ttybench-preferences"
+BACKUP = Path.home() / "Library/Caches/lokyr-bench/ttybench-preferences"
 DYNAMIC = Path.home() / "Library/Application Support/iTerm2/DynamicProfiles"
 PROFILE = "ttybench"
 
