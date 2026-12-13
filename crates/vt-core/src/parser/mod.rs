@@ -141,12 +141,13 @@ impl Parser {
     /// Parses `bytes` as [`Parser::advance`] does, but stops right after
     /// the start of a DCS of no intermediates, of the one parameter `param`
     /// and the final byte `final_byte`, which the handler has had as
-    /// [`Handler::dcs_start`]: how many bytes it took, all of them of no
-    /// such start. The bytes after it are the caller's, as a protocol that
-    /// a DCS opens, whose stream no longer is a terminal's, as tmux's
-    /// control mode (`DCS 1000 p`); the parser waits in the string's
-    /// payload, which the next bytes that it parses carry on, as the
-    /// string terminator that ends it.
+    /// [`Handler::dcs_start`]: how many bytes it took up to the start's end,
+    /// all of them where the start ends `bytes`, or `None` once it parsed
+    /// every byte of no such start. The bytes after it are the caller's, as
+    /// a protocol that a DCS opens, whose stream no longer is a terminal's,
+    /// as tmux's control mode (`DCS 1000 p`); the parser waits in the
+    /// string's payload, which the next bytes that it parses carry on, as
+    /// the string terminator that ends it.
     ///
     /// ```
     /// use lokyr_vt_core::parser::{Action, Parser, Recorder};
@@ -155,7 +156,8 @@ impl Parser {
     /// let mut recorder = Recorder::new();
     /// let bytes = b"a\x1bP1000p%begin 1 2 0\r\n";
     /// let taken = parser.advance_until_dcs(&mut recorder, bytes, 1000, b'p');
-    /// assert_eq!(&bytes[taken..], b"%begin 1 2 0\r\n");
+    /// assert_eq!(taken, Some(8));
+    /// assert_eq!(&bytes[8..], b"%begin 1 2 0\r\n");
     /// // The protocol ends; the string terminator ends the string.
     /// parser.advance(&mut recorder, b"\x1b\\b");
     /// assert_eq!(recorder.actions().len(), 3);
@@ -166,7 +168,7 @@ impl Parser {
         bytes: &[u8],
         param: u16,
         final_byte: u8,
-    ) -> usize {
+    ) -> Option<usize> {
         self.parse(handler, bytes, Some((param, final_byte)))
     }
 
@@ -183,14 +185,15 @@ impl Parser {
 
     /// Parses `bytes` up to the DCS's start of `stop`, of its parameter and
     /// final byte, if any, which [`Parser::advance`] has none of: how many
-    /// bytes it took.
+    /// bytes it took up to that start's end, or `None` once it took them
+    /// all of no such start.
     #[inline(always)]
     fn parse<H: Handler>(
         &mut self,
         handler: &mut H,
         bytes: &[u8],
         stop: Option<(u16, u8)>,
-    ) -> usize {
+    ) -> Option<usize> {
         let mut i = 0;
         while let Some(&byte) = bytes.get(i) {
             if self.utf8.is_partial() {
@@ -245,11 +248,11 @@ impl Parser {
                 } else if transition.action == table::Action::DcsStart
                     && stop.is_some_and(|stop| self.hooked(stop, byte))
                 {
-                    return i;
+                    return Some(i);
                 }
             }
         }
-        bytes.len()
+        None
     }
 
     /// Parses the parameters of a CSI sequence at the start of `bytes`, and

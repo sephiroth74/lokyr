@@ -170,11 +170,9 @@ fn record_stopping(limits: &Limits, reads: &[&[u8]]) -> (Vec<Action>, usize) {
     let mut stops = 0;
     for read in reads {
         let mut rest = *read;
-        loop {
-            let taken = parser.advance_until_dcs(&mut recorder, rest, 1000, b'p');
-            if taken == rest.len() {
-                break;
-            }
+        // A stop takes the hook's last byte at least, so that a read
+        // that ends with it stops too, of nothing left.
+        while let Some(taken) = parser.advance_until_dcs(&mut recorder, rest, 1000, b'p') {
             stops += 1;
             rest = &rest[taken..];
         }
@@ -203,6 +201,12 @@ proptest! {
         let whole = record(&limits, &[&input]);
         let (stopping, stops) = record_stopping(&limits, &split(&input, &lens));
         prop_assert_eq!(&stopping, &whole);
+        // The reads' ends stop no fewer nor more than the whole input,
+        // a read that ends with the hook too.
+        let (_, whole_stops) = record_stopping(&limits, &[&input]);
+        prop_assert_eq!(stops, whole_stops);
+        let (_, byte_stops) = record_stopping(&limits, &split(&input, &[1]));
+        prop_assert_eq!(byte_stops, whole_stops);
         // Each stop is of a hook, which the input holds at least as many of.
         let hooks = input.windows(7).filter(|window| window == b"\x1bP1000p").count();
         prop_assert!(stops <= hooks, "{stops} stops of {hooks} hooks");

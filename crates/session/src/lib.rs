@@ -1141,10 +1141,13 @@ impl Reading<'_> {
         let mut terminal = shared.terminal.lock_in_turn();
         let bells = terminal.bells();
         self.matching.before(&mut terminal);
-        let taken = self
+        // The control mode's start may end the read, as tmux writes it
+        // alone: it starts there all the same.
+        let stopped = self
             .parser
             .advance_until_dcs(&mut *terminal, bytes, CONTROL_MODE, b'p');
-        let control = taken < bytes.len();
+        let control = stopped.is_some();
+        let taken = stopped.unwrap_or(bytes.len());
         // The prompts that came are the terminal's own shell's while it is
         // in the foreground, as it draws them, and another machine's
         // otherwise, as of `ssh`, whose remote shell marks its commands:

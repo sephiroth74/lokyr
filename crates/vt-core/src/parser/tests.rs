@@ -252,7 +252,7 @@ fn dcs_strings_keep_their_introducer() {
 
 /// How many bytes each of `reads` took, parsed by
 /// [`Parser::advance_until_dcs`] of tmux's control mode, and the actions.
-fn stops_in_reads(reads: &[&[u8]]) -> (Vec<usize>, Vec<Action>) {
+fn stops_in_reads(reads: &[&[u8]]) -> (Vec<Option<usize>>, Vec<Action>) {
     let mut parser = Parser::new();
     let mut recorder = Recorder::new();
     let taken = reads
@@ -265,7 +265,7 @@ fn stops_in_reads(reads: &[&[u8]]) -> (Vec<usize>, Vec<Action>) {
 #[test]
 fn a_dcs_of_its_parameter_and_final_byte_stops_the_parse_after_its_start() {
     let (taken, actions) = stops_in_reads(&[b"ab\x1bP1000p%begin\r\n\x1b[1m"]);
-    assert_eq!(taken, [9]);
+    assert_eq!(taken, [Some(9)]);
     assert_eq!(actions, [print("ab")]);
     // Its start has reached the handler, which the end tells of.
     let mut parser = Parser::new();
@@ -273,7 +273,8 @@ fn a_dcs_of_its_parameter_and_final_byte_stops_the_parse_after_its_start() {
     let bytes = b"\x1bP1000p%exit\r\n";
     let taken = parser.advance_until_dcs(&mut recorder, bytes, 1000, b'p');
     parser.advance(&mut recorder, b"\x1b\\c");
-    assert_eq!(&bytes[taken..], b"%exit\r\n");
+    assert_eq!(taken, Some(7));
+    assert_eq!(&bytes[7..], b"%exit\r\n");
     assert_eq!(
         recorder.into_actions(),
         [dcs(&[&[1000]], b"", b'p', b""), print("c")]
@@ -285,8 +286,19 @@ fn a_dcs_split_across_reads_stops_the_read_that_ends_its_start() {
     let (taken, actions) = stops_in_reads(&[b"a\x1bP1", b"00", b"0p%", b"x"]);
     // The last read is parsed as the string's payload, as nothing stops
     // the parser twice in one string.
-    assert_eq!(taken, [4, 2, 2, 1]);
+    assert_eq!(taken, [None, None, Some(2), None]);
     assert_eq!(actions, [print("a")]);
+}
+
+#[test]
+fn a_read_that_ends_with_the_dcs_s_start_stops_of_all_its_bytes() {
+    // As tmux writes the start alone, before what it tells: the read
+    // stops, of nothing left after it, rather than seem parsed whole.
+    let (taken, actions) = stops_in_reads(&[b"a\x1bP1000p", b"%begin"]);
+    assert_eq!(taken, [Some(8), None]);
+    assert_eq!(actions, [print("a")]);
+    let (taken, _) = stops_in_reads(&[b"\x1bP1000", b"p"]);
+    assert_eq!(taken, [None, Some(1)]);
 }
 
 #[test]
@@ -303,7 +315,7 @@ fn other_dcs_strings_stop_nothing() {
         b"\x1bP1000 !\"p\x1b\\",
     ] {
         let (taken, actions) = stops_in_reads(&[other]);
-        assert_eq!(taken, [other.len()], "{other:?}");
+        assert_eq!(taken, [None], "{other:?}");
         assert_eq!(actions, parse(other), "{other:?}");
     }
 }

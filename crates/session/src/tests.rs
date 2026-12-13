@@ -1567,6 +1567,35 @@ fn a_control_mode_takes_tmux_s_commands_alone() {
 }
 
 #[test]
+fn a_control_mode_whose_start_ends_a_read_starts_all_the_same() {
+    // As tmux writes the start alone, then waits for a command before it
+    // writes again: the read ends with the start.
+    let script = r#"stty -echo; printf '\033P1000p'; IFS= read -r line; printf '%%session-changed $1 work\r\n%%exit\r\n\033\\'; stty echo; exec cat"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    session
+        .send_tmux(&lokyr_tmux::Command::detach_client())
+        .unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            ControlEvent::Told(lokyr_tmux::Event::Notification(
+                lokyr_tmux::Notification::SessionChanged { name, .. }
+            )) if name == "work"
+        )),
+        "{events:?}"
+    );
+    session.send("after\n");
+    wait_for(&session, "the keys after the control mode", |terminal| {
+        shows(terminal, "after")
+    });
+    assert!(!shows(&session.lock(), "%"));
+}
+
+#[test]
 fn an_end_of_lokyr_s_side_gives_the_terminal_the_line_s_start() {
     // A control mode whose client was killed: the shell's prompt comes of
     // no line's end, and tmux never writes `%exit`.
