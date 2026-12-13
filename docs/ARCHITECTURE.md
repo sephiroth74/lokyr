@@ -205,7 +205,7 @@ Versions and maturity must be rechecked when coding starts.
 | UI | `taffy`, `accesskit` | |
 | Formats and config | `plist`, `toml_edit` (errors with line and column), `serde`, `ciborium` (CBOR), `notify` | |
 | Plugins | `mlua` with the `luau` and `luau-jit` features, from vendored sources | Luau ships every week or two; pin it and upgrade deliberately |
-| Sleip | `pubgrub`, `ureq` + `rustls`, `ed25519-dalek`, `ruzstd`, `tar` | ed25519 signatures before Sigstore |
+| Sleip | `pubgrub`, `ureq` + `rustls` of `rustls-graviola`, `ed25519-dalek`, `ruzstd`, `tar` | ed25519 signatures before Sigstore |
 | Tests and benchmarks | `insta`, `proptest`, `cargo-fuzz`, `criterion`, `gungraun` (formerly iai-callgrind) | |
 
 ## Conventions

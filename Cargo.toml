@@ -113,10 +113,13 @@ tar = { version = "0.4.46", default-features = false }
 ed25519-dalek = "3.0.0"
 base64 = "0.23.1"
 getrandom = "0.4.3"
-# Sleip's requests of the registry, over HTTPS: rustls of ring, the system's
-# trust store through the platform's verifier, no list of roots of its own.
-ureq = { version = "3.5.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# Sleip's requests of the registry, over HTTPS: rustls of graviola's
+# cryptography, of Rust alone and of a post-quantum key exchange, the
+# system's trust store through the platform's verifier, no list of roots of
+# its own.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "logging"] }
+rustls-graviola = "0.4.6"
 # The plugins' READMEs on the registry's site, its raw HTML shown as text.
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 unicode-normalization = "0.1.25"

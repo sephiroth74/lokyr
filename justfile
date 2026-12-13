@@ -17,7 +17,7 @@ vt_core_msrv := "1.99.0"
 
 # The nightly toolchain that cargo-fuzz needs, pinned like the main one:
 # bump it in a dedicated commit.
-fuzz_toolchain := "nightly-2026-11-30"
+fuzz_toolchain := "nightly-2026-12-12"
 
 # The nightly that builds the VT core's docs as docs.rs does, which builds
 # them with a nightly of its own: the fuzzing's stands for it.
