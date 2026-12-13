@@ -11,8 +11,15 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use lokyr_pkg_model::identity::Identity;
 use serde_json::Value;
 use sleip_index::signing::{self, Entry, Listed, SecretKey, Timestamp};
+
+/// The config's folder of the home folder `home`, of the build's identity,
+/// which the Sleip under test shares.
+fn config_of(home: &Path) -> PathBuf {
+    home.join(".config").join(Identity::of_build().folder())
+}
 
 /// A registry served over HTTP on the machine, of the files of its
 /// folder, each of an ETag of its bytes; how many times it answered "not
@@ -155,7 +162,7 @@ fn search_and_info_read_the_registry_s_signed_index_cached_and_offline() {
     let root = std::env::temp_dir().join(format!("sleip-search-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let (home, site) = (root.join("home"), root.join("site"));
-    std::fs::create_dir_all(home.join(".config/lokyr")).unwrap();
+    std::fs::create_dir_all(config_of(&home)).unwrap();
     std::fs::create_dir_all(site.join("index/acme")).unwrap();
     // The registry: its keys, its list and an index file, signed.
     let (root_key, index_key) = (
@@ -204,7 +211,7 @@ fn search_and_info_read_the_registry_s_signed_index_cached_and_offline() {
     .unwrap();
     let served = serve(&site);
     std::fs::write(
-        home.join(".config/lokyr/plugins.toml"),
+        config_of(&home).join("plugins.toml"),
         format!(
             "[registries]\ndefault = \"http://127.0.0.1:{}\"\n",
             served.port
@@ -385,10 +392,10 @@ fn search_and_info_read_the_registry_s_signed_index_cached_and_offline() {
     )
     .unwrap();
     let fresh_home = root.join("fresh-home");
-    std::fs::create_dir_all(fresh_home.join(".config/lokyr")).unwrap();
+    std::fs::create_dir_all(config_of(&fresh_home)).unwrap();
     std::fs::copy(
-        home.join(".config/lokyr/plugins.toml"),
-        fresh_home.join(".config/lokyr/plugins.toml"),
+        config_of(&home).join("plugins.toml"),
+        config_of(&fresh_home).join("plugins.toml"),
     )
     .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_sleip"))
@@ -410,9 +417,9 @@ fn search_and_info_read_the_registry_s_signed_index_cached_and_offline() {
     std::fs::write(site.join("keys.json"), keys).unwrap();
     // A registry's address of a user, its host the one after its `@`.
     let other_home = root.join("other-home");
-    std::fs::create_dir_all(other_home.join(".config/lokyr")).unwrap();
+    std::fs::create_dir_all(config_of(&other_home)).unwrap();
     std::fs::write(
-        other_home.join(".config/lokyr/plugins.toml"),
+        config_of(&other_home).join("plugins.toml"),
         format!(
             "[registries]\ndefault = \"http://127.0.0.1:{}@evil.example\"\n",
             served.port
@@ -482,7 +489,7 @@ fn add_and_update_install_the_registry_s_versions_checked_against_its_index() {
     let root = std::env::temp_dir().join(format!("sleip-install-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let (home, site) = (root.join("home"), root.join("site"));
-    std::fs::create_dir_all(home.join(".config/lokyr")).unwrap();
+    std::fs::create_dir_all(config_of(&home)).unwrap();
     std::fs::create_dir_all(site.join("index/acme")).unwrap();
     std::fs::create_dir_all(site.join("archives")).unwrap();
     std::fs::write(
@@ -539,7 +546,7 @@ fn add_and_update_install_the_registry_s_versions_checked_against_its_index() {
     };
     publish(&[("0.1.0", false), ("0.2.0", false)], at);
     std::fs::write(
-        home.join(".config/lokyr/plugins.toml"),
+        config_of(&home).join("plugins.toml"),
         format!(
             "[registries]\ndefault = \"http://127.0.0.1:{}\"\n",
             served.port
@@ -560,11 +567,11 @@ fn add_and_update_install_the_registry_s_versions_checked_against_its_index() {
             .unwrap()
     };
     let locked = || {
-        lokyr_pkg_model::lock::Lock::read(&home.join(".config/lokyr/plugins.lock"))
+        lokyr_pkg_model::lock::Lock::read(&config_of(&home).join("plugins.lock"))
             .unwrap()
             .unwrap()
     };
-    let list = || std::fs::read_to_string(home.join(".config/lokyr/plugins.toml")).unwrap();
+    let list = || std::fs::read_to_string(config_of(&home).join("plugins.toml")).unwrap();
     // Of a constraint given: the newest version that it takes, written as
     // given, the capabilities told.
     let output = sleip(&["--json", "add", "acme/hello@^0.1"]);
@@ -641,9 +648,9 @@ fn add_and_update_install_the_registry_s_versions_checked_against_its_index() {
         &[("0.1.0", false), ("0.1.1", false), ("0.2.0", false)],
         Timestamp(at.0 + 180),
     );
-    std::fs::remove_file(home.join(".config/lokyr/plugins.lock")).unwrap();
+    std::fs::remove_file(config_of(&home).join("plugins.lock")).unwrap();
     std::fs::write(
-        home.join(".config/lokyr/plugins.toml"),
+        config_of(&home).join("plugins.toml"),
         format!(
             "[registries]\ndefault = \"http://127.0.0.1:{}\"\n",
             served.port
@@ -875,14 +882,14 @@ fn installs_keep_the_locked_versions_and_reproduce_a_lockfile() {
     // A home of the registry, of Lokyr's plugin API.
     let home_of = |name: &str| {
         let home = root.join(name);
-        std::fs::create_dir_all(home.join(".config/lokyr")).unwrap();
+        std::fs::create_dir_all(config_of(&home)).unwrap();
         std::fs::write(
             home.join("api-version"),
             format!("{}\n", lokyr_plugin_sdk::API_VERSION),
         )
         .unwrap();
         std::fs::write(
-            home.join(".config/lokyr/plugins.toml"),
+            config_of(&home).join("plugins.toml"),
             format!(
                 "[registries]\ndefault = \"http://127.0.0.1:{}\"\n",
                 served.port
@@ -905,7 +912,7 @@ fn installs_keep_the_locked_versions_and_reproduce_a_lockfile() {
             .unwrap()
     };
     let locked = |home: &Path| {
-        Lock::read(&home.join(".config/lokyr/plugins.lock"))
+        Lock::read(&config_of(home).join("plugins.lock"))
             .unwrap()
             .unwrap()
     };
@@ -946,11 +953,7 @@ fn installs_keep_the_locked_versions_and_reproduce_a_lockfile() {
     // digests, the lockfile as it was.
     let copy = home_of("copy");
     for file in ["plugins.toml", "plugins.lock"] {
-        std::fs::copy(
-            home.join(".config/lokyr").join(file),
-            copy.join(".config/lokyr").join(file),
-        )
-        .unwrap();
+        std::fs::copy(config_of(&home).join(file), config_of(&copy).join(file)).unwrap();
     }
     let output = sleip(&copy, &["--json", "update", "--locked"]);
     assert!(output.status.success(), "{output:?}");
@@ -973,15 +976,15 @@ fn installs_keep_the_locked_versions_and_reproduce_a_lockfile() {
     // nothing written.
     let forged = home_of("forged");
     std::fs::copy(
-        home.join(".config/lokyr/plugins.toml"),
-        forged.join(".config/lokyr/plugins.toml"),
+        config_of(&home).join("plugins.toml"),
+        config_of(&forged).join("plugins.toml"),
     )
     .unwrap();
     let mut lock = locked(&home);
     let base_digest = lock.packages["acme/base"].checksum.unwrap();
     let other_digest = lock.packages["acme/app"].checksum.unwrap();
     lock.packages.get_mut("acme/base").unwrap().checksum = Some(other_digest);
-    lock.write(&forged.join(".config/lokyr/plugins.lock"))
+    lock.write(&config_of(&forged).join("plugins.lock"))
         .unwrap();
     let output = sleip(&forged, &["update", "--locked"]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
@@ -996,7 +999,7 @@ fn installs_keep_the_locked_versions_and_reproduce_a_lockfile() {
     let stuck = home_of("stuck");
     let output = sleip(&stuck, &["add", "acme/app"]);
     assert!(output.status.success(), "{output:?}");
-    let config = stuck.join(".config/lokyr");
+    let config = config_of(&stuck);
     let shut = root.join("shut");
     std::fs::create_dir_all(&shut).unwrap();
     std::fs::rename(config.join("plugins.lock"), shut.join("plugins.lock")).unwrap();
@@ -1127,14 +1130,14 @@ impl TestRegistry {
     /// A home of the registry, of Lokyr's plugin API.
     fn home(&self, name: &str) -> PathBuf {
         let home = self.root.join(name);
-        std::fs::create_dir_all(home.join(".config/lokyr")).unwrap();
+        std::fs::create_dir_all(config_of(&home)).unwrap();
         std::fs::write(
             home.join("api-version"),
             format!("{}\n", lokyr_plugin_sdk::API_VERSION),
         )
         .unwrap();
         std::fs::write(
-            home.join(".config/lokyr/plugins.toml"),
+            config_of(&home).join("plugins.toml"),
             format!(
                 "[registries]\ndefault = \"http://127.0.0.1:{}\"\n",
                 self.served.port
@@ -1171,7 +1174,7 @@ fn installs_move_a_conflict_s_plugins_alone_keep_dev_folders_and_take_folders_ne
 
     let registry = TestRegistry::new("moves");
     let locked = |home: &Path| {
-        Lock::read(&home.join(".config/lokyr/plugins.lock"))
+        Lock::read(&config_of(home).join("plugins.lock"))
             .unwrap()
             .unwrap()
     };
@@ -1209,7 +1212,7 @@ fn installs_move_a_conflict_s_plugins_alone_keep_dev_folders_and_take_folders_ne
     assert_eq!(locked(&home).packages["acme/base"].version, "0.1.0");
     // A constraint edited by hand that the locked version no longer meets:
     // resolved afresh, not a conflict.
-    let list_path = home.join(".config/lokyr/plugins.toml");
+    let list_path = config_of(&home).join("plugins.toml");
     let list = std::fs::read_to_string(&list_path).unwrap();
     std::fs::write(&list_path, format!("{list}\"acme/base\" = \"^0.1.1\"\n")).unwrap();
     let output = registry.sleip(&home, &["update", "acme/needer"]);
@@ -1232,7 +1235,7 @@ fn installs_move_a_conflict_s_plugins_alone_keep_dev_folders_and_take_folders_ne
         .unwrap()
         .dependencies
         .insert("acme/base".to_owned(), "0.1.0".to_owned());
-    lock.write(&dev.join(".config/lokyr/plugins.lock")).unwrap();
+    lock.write(&config_of(&dev).join("plugins.lock")).unwrap();
     let output = registry.sleip(&dev, &["add", "acme/needer"]);
     assert!(output.status.success(), "{output:?}");
     let now = locked(&dev);

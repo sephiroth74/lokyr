@@ -3,6 +3,7 @@
 //! question before what is another program's is replaced, and the
 //! platform's outcome told.
 
+use lokyr_pkg_model::identity::Identity;
 use lokyr_platform_core::{LinkOutcome, ToolLink};
 
 use super::*;
@@ -18,6 +19,7 @@ fn tools_app(fake: &mut Fake, base: &std::path::Path) -> App {
     let mut app = app(Config::default(), quiet());
     app.tools_places.folder = base.join("bin");
     app.tools_places.source = Some(bundle);
+    app.tools_places.identity = Identity::Release;
     fake.start(&mut app);
     app
 }
@@ -199,5 +201,38 @@ fn an_app_of_no_folder_of_its_own_tells_the_tools_missing_before_its_place() {
     let (message, detail) = last_alert(&fake);
     assert!(!message.contains("Move Lokyr"), "{message}");
     assert!(detail.contains("is not there"), "{detail}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_development_s_links_are_named_apart_from_a_release_s() {
+    let base = real_directory("tools-development");
+    let mut fake = Fake::default();
+    let mut app = tools_app(&mut fake, &base);
+    app.tools_places.identity = Identity::Development;
+    // A release's links are there: a development's leaves them alone.
+    let bin = base.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for name in ["lokyr", "sleip"] {
+        std::os::unix::fs::symlink(
+            "/Applications/Lokyr.app/Contents/MacOS/lokyr",
+            bin.join(name),
+        )
+        .unwrap();
+    }
+    fake.send_app(&mut app, AppEvent::Command(INSTALL_TOOLS.to_owned()));
+    let [(asked, _)] = fake.tool_links() else {
+        panic!("one ask: {:?}", fake.tool_links());
+    };
+    assert_eq!(
+        asked,
+        &["lokyr", "sleip"]
+            .iter()
+            .map(|name| ToolLink {
+                link: bin.join(format!("{name}-dev")),
+                target: base.join("bundle").join(name),
+            })
+            .collect::<Vec<_>>()
+    );
     let _ = std::fs::remove_dir_all(&base);
 }

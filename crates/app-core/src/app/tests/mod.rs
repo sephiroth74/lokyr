@@ -664,6 +664,7 @@ fn the_updates_start_with_the_config_s_checks_and_the_menu_checks_now() {
     fake.set_can_update(true);
     let mut app =
         App::new(None, Config::read(&path).unwrap(), Some(path.clone())).with_program(quiet());
+    app.self_updates = true;
     fake.start(&mut app);
     // Started once the window opened, the checks off as the file says.
     assert_eq!(fake.windows().count(), 1);
@@ -770,6 +771,7 @@ fn the_checks_start_off_of_a_config_that_fell_back_and_follow_it_once_it_applies
     let mut app = App::new(None, Config::default(), Some(path.clone()))
         .with_program(quiet())
         .with_diagnostics(diagnostics);
+    app.self_updates = true;
     fake.start(&mut app);
     assert!(app.config.updates.check);
     assert_eq!(fake.update_checks(), Some(false));
@@ -782,6 +784,25 @@ fn the_checks_start_off_of_a_config_that_fell_back_and_follow_it_once_it_applies
     change(&mut fake, &mut app);
     assert_eq!(fake.update_checks(), Some(false));
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_development_s_build_loads_the_updater_and_checks_for_nothing() {
+    let mut fake = Fake::default();
+    fake.set_can_update(true);
+    let mut app = App::new(None, Config::default(), None).with_program(quiet());
+    app.self_updates = false;
+    fake.start(&mut app);
+    // Loaded as a release's is, of no checks whatever the config says, the
+    // menu's item dimmed, which checks nothing.
+    assert!(app.config.updates.check);
+    assert_eq!(fake.update_checks(), Some(false));
+    assert!(!fake.command_enabled(CHECK_UPDATES));
+    fake.send_app(&mut app, AppEvent::Command(CHECK_UPDATES.to_owned()));
+    assert_eq!(fake.updates_checked(), 0);
+    // A config of checks keeps them off.
+    app.apply(&mut fake, Config::default());
+    assert_eq!(fake.update_checks(), Some(false));
 }
 
 #[test]

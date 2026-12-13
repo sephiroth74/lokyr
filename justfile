@@ -464,13 +464,14 @@ bench-prepare a b: bench-configs
     copy "{{a}}" a
     copy "{{b}}" b
 
-# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them.
+# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them; each Lokyr config as `lokyr` and `lokyr-dev`, the folders of a release's and a development's build.
 bench-configs:
     #!/usr/bin/env bash
     set -euo pipefail
     place=/tmp/lokyr/ttybench
     mkdir -p "$place"
     rm -rf "$place/configs" && cp -R tools/bench/sessions/configs "$place/configs"
+    for config in "$place"/configs/*/lokyr; do cp -R "$config" "$(dirname "$config")/lokyr-dev"; done
     rm -rf "$place/plugins" && cp -R tools/bench/sessions/scenarios/plugins "$place/plugins"
     rm -rf "$place/home" && mkdir -p "$place/home/warp/.warp"
     cp tools/bench/sessions/configs/base/warp/settings.toml "$place/home/warp/.warp/settings.toml"

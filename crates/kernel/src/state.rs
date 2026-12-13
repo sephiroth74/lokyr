@@ -9,6 +9,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use lokyr_pkg_model::identity::Identity;
+
 pub mod scrollback;
 pub mod windows;
 
@@ -22,26 +24,39 @@ const RECENT_FOLDERS: &str = "recent-folders";
 /// The directory of the app's state: `state` in the folder that
 /// `LOKYR_DATA_HOME` names, where it names one; else
 /// `~/Library/Application Support/lokyr/state/` on macOS, and
-/// `$XDG_STATE_HOME/lokyr/`, or `~/.local/state/lokyr/`, elsewhere. `None`
-/// without a home directory.
+/// `$XDG_STATE_HOME/lokyr/`, or `~/.local/state/lokyr/`, elsewhere,
+/// `lokyr-dev` in place of `lokyr` of a development's build. `None` without
+/// a home directory.
 pub fn directory() -> Option<PathBuf> {
-    directory_of(lokyr_pkg_model::data_home(), std::env::home_dir())
+    directory_of(
+        Identity::of_build(),
+        lokyr_pkg_model::data_home(),
+        std::env::home_dir(),
+    )
 }
 
 /// The state's directory of Lokyr's own data's folder `own`, or of the
-/// home directory `home`.
-fn directory_of(own: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+/// home directory `home`, of `identity`'s folder.
+fn directory_of(
+    identity: Identity,
+    own: Option<PathBuf>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
     if let Some(own) = own.filter(|own| own.is_absolute()) {
         return Some(own.join("state"));
     }
     if cfg!(target_os = "macos") {
-        return home.map(|home| home.join("Library/Application Support/lokyr/state"));
+        return home.map(|home| {
+            home.join("Library/Application Support")
+                .join(identity.folder())
+                .join("state")
+        });
     }
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|state| state.is_absolute())
         .or_else(|| home.map(|home| home.join(".local/state")))
-        .map(|state| state.join("lokyr"))
+        .map(|state| state.join(identity.folder()))
 }
 
 /// The directory that the last window that closed was in, as `state` keeps
@@ -163,15 +178,38 @@ mod tests {
     #[test]
     fn lokyr_s_own_data_s_folder_holds_the_state() {
         let home = Some(PathBuf::from("/Users/me"));
-        assert_eq!(
-            directory_of(Some(PathBuf::from("/bench/data")), home.clone()),
-            Some(PathBuf::from("/bench/data/state"))
-        );
-        // A relative one is no place: the system's.
-        assert_eq!(
-            directory_of(Some(PathBuf::from("relative")), home.clone()),
-            directory_of(None, home)
-        );
+        for identity in [Identity::Release, Identity::Development] {
+            assert_eq!(
+                directory_of(identity, Some(PathBuf::from("/bench/data")), home.clone()),
+                Some(PathBuf::from("/bench/data/state"))
+            );
+            // A relative one is no place: the system's.
+            assert_eq!(
+                directory_of(identity, Some(PathBuf::from("relative")), home.clone()),
+                directory_of(identity, None, home.clone())
+            );
+        }
+    }
+
+    #[test]
+    fn each_identity_s_state_is_in_its_own_folder() {
+        let home = Some(PathBuf::from("/Users/me"));
+        for (identity, folder) in [
+            (Identity::Release, "lokyr"),
+            (Identity::Development, "lokyr-dev"),
+        ] {
+            let state = directory_of(identity, None, home.clone()).unwrap();
+            if cfg!(target_os = "macos") {
+                assert_eq!(
+                    state,
+                    PathBuf::from(format!(
+                        "/Users/me/Library/Application Support/{folder}/state"
+                    ))
+                );
+            } else {
+                assert!(state.ends_with(folder), "{}", state.display());
+            }
+        }
     }
 
     #[test]
@@ -179,10 +217,11 @@ mod tests {
         let Some(state) = directory() else {
             return;
         };
+        let folder = Identity::of_build().folder();
         if cfg!(target_os = "macos") {
-            assert!(state.ends_with("Library/Application Support/lokyr/state"));
+            assert!(state.ends_with(format!("Library/Application Support/{folder}/state")));
         } else {
-            assert!(state.ends_with("lokyr"));
+            assert!(state.ends_with(folder));
         }
     }
 }

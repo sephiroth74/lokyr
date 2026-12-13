@@ -1,5 +1,6 @@
 //! The command line tools, `lokyr` and `sleip`, linked into a folder of the
-//! shells' `PATH`, `/usr/local/bin`, so that another terminal and the
+//! shells' `PATH`, `/usr/local/bin`, as `lokyr-dev` and `sleip-dev` of a
+//! development's build, so that another terminal and the
 //! scripts run them as the app's panes do, whose `PATH` ends in the
 //! folder of the app's binaries: what is there looked at, the user asked
 //! before what is not this app's is replaced, a folder left alone, and the
@@ -9,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use lokyr_kernel::l10n::Arg;
+use lokyr_pkg_model::identity::Identity;
 use lokyr_platform_core::{Alert, AlertStyle, LinkOutcome, Platform, ToolLink};
 
 use super::App;
@@ -25,6 +27,9 @@ pub(super) struct Places {
     /// The folder of the binaries; the app's own executable's, its links
     /// resolved, if none.
     pub(super) source: Option<PathBuf>,
+    /// The identity whose names the links take, so that a development's
+    /// links never take a release's place: `lokyr-dev` and `sleip-dev`.
+    pub(super) identity: Identity,
 }
 
 impl Default for Places {
@@ -32,6 +37,7 @@ impl Default for Places {
         Self {
             folder: PathBuf::from("/usr/local/bin"),
             source: None,
+            identity: Identity::of_build(),
         }
     }
 }
@@ -100,10 +106,11 @@ impl<B: Backend> App<B> {
             .clone()
             .or_else(own_folder)
             .unwrap_or_default();
+        let identity = self.tools_places.identity;
         let links: Vec<ToolLink> = TOOLS
             .iter()
             .map(|name| ToolLink {
-                link: folder.join(name),
+                link: folder.join(identity.tool_link(name)),
                 target: source.join(name),
             })
             .collect();

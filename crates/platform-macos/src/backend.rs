@@ -1505,9 +1505,10 @@ fn quarantine(path: &Path) -> std::io::Result<()> {
 /// the app is not running.
 const DOCK_TILE_ICON: &str = "DockTileIcon";
 
-/// The distributed notification by which the plug-in learns that the icon
-/// changed.
-const DOCK_TILE_ICON_CHANGED: &str = "io.github.sephiroth74.lokyr.DockTileIconChanged";
+/// What ends the distributed notification by which the plug-in learns that
+/// the icon changed, after the app's bundle identifier, so that each
+/// identity's app tells its own plug-in alone.
+const DOCK_TILE_ICON_CHANGED: &str = ".DockTileIconChanged";
 
 /// Keeps the icon's variant of the image at `icon`, or the bundle's own of
 /// none, for the Dock tile plug-in: its name in the app's defaults, written
@@ -1525,11 +1526,15 @@ fn keep_dock_tile_icon(icon: Option<&Path>) {
         None => defaults.removeObjectForKey(&key),
     }
     defaults.synchronize();
+    // Outside a bundle, no plug-in listens.
+    let Some(identifier) = objc2_foundation::NSBundle::mainBundle().bundleIdentifier() else {
+        return;
+    };
     let center = objc2_foundation::NSDistributedNotificationCenter::defaultCenter();
     // SAFETY: a notification of a name alone, of no object nor user info.
     unsafe {
         center.postNotificationName_object_userInfo_deliverImmediately(
-            &NSString::from_str(DOCK_TILE_ICON_CHANGED),
+            &NSString::from_str(&format!("{identifier}{DOCK_TILE_ICON_CHANGED}")),
             None,
             None,
             true,

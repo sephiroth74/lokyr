@@ -1,7 +1,9 @@
 //! The store of the installed packages: a folder each, which Sleip unpacks
 //! and never changes, named by its digest, the SHA-256 of its files, so
 //! that the app, which reads the store, can check a package as it loads it:
-//! `~/Library/Application Support/lokyr/store/<digest>/` on macOS.
+//! `~/Library/Application Support/lokyr/store/<digest>/` on macOS, of a
+//! release's identity, and `lokyr-dev` in place of `lokyr` of a
+//! development's.
 //!
 //! A package's digest is of its files alone, in the byte order of their
 //! paths, of `/` between their folders: each its path, a zero byte, its
@@ -15,6 +17,8 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use sha2::{Digest as _, Sha256};
+
+use crate::identity::Identity;
 
 /// The prefix of a digest's text.
 const PREFIX: &str = "sha256:";
@@ -146,7 +150,8 @@ impl Store {
     /// The user's store, of the home folder `home`: in `Library/Application
     /// Support/lokyr/store` on macOS, in the data folder of the XDG's base
     /// directories elsewhere, `data` if it is given, as
-    /// `$XDG_DATA_HOME`, or `.local/share` in `home`.
+    /// `$XDG_DATA_HOME`, or `.local/share` in `home`; `lokyr-dev` in place
+    /// of `lokyr` of a development's build.
     pub fn of_user(home: &Path, data: Option<&Path>) -> Self {
         Self::of_place(None, home, data)
     }
@@ -155,6 +160,17 @@ impl Store {
     /// `LOKYR_DATA_HOME` names it, in its `store`; else the user's, as
     /// [`Store::of_user`] tells.
     pub fn of_place(own: Option<&Path>, home: &Path, data: Option<&Path>) -> Self {
+        Self::of_identity(Identity::of_build(), own, home, data)
+    }
+
+    /// The store of `own`, or the user's, as [`Store::of_place`] tells, of
+    /// `identity`'s folder.
+    pub fn of_identity(
+        identity: Identity,
+        own: Option<&Path>,
+        home: &Path,
+        data: Option<&Path>,
+    ) -> Self {
         if let Some(own) = own.filter(|own| own.is_absolute()) {
             return Self::new(own.join("store"));
         }
@@ -164,7 +180,7 @@ impl Store {
             data.filter(|data| data.is_absolute())
                 .map_or_else(|| home.join(".local/share"), Path::to_path_buf)
         };
-        Self::new(base.join("lokyr/store"))
+        Self::new(base.join(identity.folder()).join("store"))
     }
 
     /// Its folder.

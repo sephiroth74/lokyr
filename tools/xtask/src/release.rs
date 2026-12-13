@@ -364,7 +364,7 @@ impl Release {
         let root = &self.root;
         status(
             Command::new(env!("CARGO"))
-                .args(["xtask", "bundle"])
+                .args(["xtask", "bundle", "--identity", "release"])
                 .env("LOKYR_RELEASE", &self.version)
                 .current_dir(root),
             "building the bundle",
@@ -372,6 +372,14 @@ impl Release {
         let app = root.join("target").join(format!("{}.app", bundle::NAME));
         let info = fs::read_to_string(app.join("Contents/Info.plist"))
             .context("reading the Info.plist")?;
+        // A release is of the release's identity alone, never a
+        // development's bundle.
+        let identifier = plist_string(&info, "CFBundleIdentifier");
+        ensure!(
+            identifier == Some(bundle::IDENTIFIER),
+            "the bundle is of {identifier:?}, not a release's {}",
+            bundle::IDENTIFIER
+        );
         let number: u64 = plist_string(&info, "CFBundleVersion")
             .and_then(|number| number.parse().ok())
             .context("the bundle's CFBundleVersion")?;

@@ -27,6 +27,7 @@ use lokyr_kernel::workspace::{
     self, Environment, Event, Exited, Grid, Pane, PaneId, Settings, TITLE_DASH, Workspace,
     directory_name, place_label,
 };
+use lokyr_pkg_model::identity::Identity;
 use lokyr_platform_core::Layer;
 use lokyr_platform_core::{
     AboutLine, AboutPanel, Alert, AlertId, AlertStyle, AppEvent, Appearance, DoubleTaps, GlobalKey,
@@ -1132,6 +1133,10 @@ pub struct App<B: Backend> {
     /// The updates' checks now and then, on or off, as the platform has
     /// them.
     update_checks: bool,
+    /// Whether the app updates itself: a release's build alone, a
+    /// development's loading the updater alike, so that both do the same
+    /// work as they start, and checking for nothing.
+    self_updates: bool,
     /// Whether the system asked to quit, and waits for the answer.
     system_quit: bool,
     /// The environment of the programs that the app starts, which the
@@ -1402,6 +1407,7 @@ impl<B: Backend> App<B> {
             config_fell_back: false,
             config_error: None,
             update_checks: false,
+            self_updates: Identity::of_build() == Identity::Release,
             system_quit: false,
             environment: {
                 let resources = environment::resources();
@@ -2615,14 +2621,16 @@ impl<B: Backend> App<B> {
         let benched = self.benched;
         // Off where the config in force is the defaults of a file that did
         // not apply, which may have turned them off.
-        self.update_checks = self.config.updates.check && !self.config_fell_back;
+        self.update_checks =
+            self.self_updates && self.config.updates.check && !self.config_fell_back;
         let can = !benched && platform.start_updates(self.update_checks);
-        platform.set_command_enabled(CHECK_UPDATES, can);
+        platform.set_command_enabled(CHECK_UPDATES, can && self.self_updates);
     }
 
     /// Has the updates' checks now and then follow `check`, of a config
-    /// that applied, if they do not.
+    /// that applied, if they do not; never on of a development's build.
     fn settle_update_checks(&mut self, platform: &mut dyn Platform, check: bool) {
+        let check = check && self.self_updates;
         if self.update_checks != check {
             self.update_checks = check;
             platform.set_update_checks(check);
@@ -3872,7 +3880,9 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 CHECK_UPDATES => {
-                    platform.check_for_updates();
+                    if self.self_updates {
+                        platform.check_for_updates();
+                    }
                     Ok(())
                 }
                 REPORT_ISSUE => {

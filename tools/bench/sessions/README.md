@@ -104,7 +104,7 @@ just bench-session scenarios/animations-keys
 
 Six terminals, each of the configs alike in [`configs/base`](configs/base), Lokyr's smooth scrolling off: Lokyr, Ghostty, kitty, iTerm2, Warp and Terminal.app; Alacritty's cask, which Homebrew disabled as it does not pass Gatekeeper, is left out. Each config is given at the launch, and nothing of yours changes for good:
 
-- Lokyr, Ghostty and kitty read their configs' folder of `XDG_CONFIG_HOME`.
+- Lokyr, Ghostty and kitty read their configs' folder of `XDG_CONFIG_HOME`; Lokyr's is `lokyr` of a release's build, a DMG's, and `lokyr-dev` of a development's, a bundle of `just bundle`, which `just bench-configs` copies alike.
 - Warp launches in a home of its own, `HOME` of `/tmp/lokyr/ttybench/home/warp`, whose `.warp/settings.toml` is [`configs/base/warp/settings.toml`](configs/base/warp/settings.toml).
 - Terminal.app and iTerm2 read no config folder, and write a profile given at their launch into their preferences: [`profiles.py`](profiles.py) exports their preferences, adds the profile `ttybench` of [`configs/base/terminal`](configs/base/terminal) and [`configs/base/iterm2`](configs/base/iterm2) and makes it the default, and gives them back as they were once the step ends, however it ends, which `just bench-session compare/...` does of each step. Both launch of none of their saved windows (`-ApplePersistenceIgnoreState YES`, of the terminals' `args`, which ttybench takes from 0.3.1).
 

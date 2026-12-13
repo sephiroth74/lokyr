@@ -132,20 +132,37 @@ fn the_store_holds_its_packages_by_their_digests_and_checks_them() {
     assert!(store.check(&Digest::of_bytes(b"none")).is_err());
     store.remove(&digest).unwrap();
     assert!(!store.holds(&digest));
-    // The user's store.
+    // The user's store, of the build's identity, and of each.
     let home = Path::new("/Users/me");
     let mine = Store::of_user(home, Some(Path::new("/data")));
-    if cfg!(target_os = "macos") {
-        assert_eq!(
-            mine.root(),
-            Path::new("/Users/me/Library/Application Support/lokyr/store")
-        );
-    } else {
-        assert_eq!(mine.root(), Path::new("/data/lokyr/store"));
-        assert_eq!(
-            Store::of_user(home, Some(Path::new("relative"))).root(),
-            Path::new("/Users/me/.local/share/lokyr/store")
-        );
+    assert_eq!(
+        mine,
+        Store::of_identity(Identity::of_build(), None, home, Some(Path::new("/data")))
+    );
+    for (identity, folder) in [
+        (Identity::Release, "lokyr"),
+        (Identity::Development, "lokyr-dev"),
+    ] {
+        let of = |data: &str| Store::of_identity(identity, None, home, Some(Path::new(data)));
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                of("/data").root(),
+                Path::new("/Users/me/Library/Application Support")
+                    .join(folder)
+                    .join("store")
+            );
+        } else {
+            assert_eq!(
+                of("/data").root(),
+                Path::new("/data").join(folder).join("store")
+            );
+            assert_eq!(
+                of("relative").root(),
+                Path::new("/Users/me/.local/share")
+                    .join(folder)
+                    .join("store")
+            );
+        }
     }
     // Lokyr's own data's folder over the system's, an absolute one alone.
     assert_eq!(

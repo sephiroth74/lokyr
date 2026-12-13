@@ -3128,6 +3128,7 @@ dependencies = [
  "cargo_metadata",
  "libc",
  "lokyr-kernel",
+ "lokyr-pkg-model",
  "lokyr-plugin-host-luau",
  "lokyr-plugin-sdk",
  "plist",
