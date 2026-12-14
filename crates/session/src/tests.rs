@@ -1761,6 +1761,85 @@ fn a_captured_tmux_pane_shows_its_history_and_screen_before_its_output_after() {
     );
 }
 
+#[test]
+fn a_paused_tmux_pane_goes_on_and_shows_its_screens_as_tmux_has_them() {
+    // A tmux of a pane of 20 columns and 3 rows, which it paused after
+    // four lines, and which, once it goes on, printed `dropped` as the
+    // capture's commands came, then `after` once it was taken; it writes
+    // the commands that it read to a file.
+    let read = std::env::temp_dir().join(format!("lokyr-paused-{}", std::process::id()));
+    let _ = std::fs::remove_file(&read);
+    let script = format!(
+        r#"stty -echo; printf '\033P1000p%%output %%1 one\\015\\012two\\015\\012three\\015\\012four\r\n%%pause %%1\r\n'; for i in 1 2 3 4 5; do IFS= read -r line; printf '%s\n' "$line" >> '{}'; done; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%continue %%1\r\n%%output %%1 dropped\r\n%%begin 1 2 1\r\n20 3 50 0 4294967295 4294967295 4 1 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\nhistory\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\n\r\n%%end 1 4 1\r\n%%begin 1 5 1\r\nnow\r\nhere\r\n%%end 1 5 1\r\n%%output %%1 after\r\n'; exec sleep 60"#,
+        read.display()
+    );
+    let gateway = Session::spawn(&sh(&script), || {}).unwrap();
+    control_events_until(&gateway, "the pause", |events| {
+        events.contains(&ControlEvent::Told(lokyr_tmux::Event::Notification(
+            lokyr_tmux::Notification::Pause {
+                pane: lokyr_tmux::PaneId(1),
+            },
+        )))
+    });
+    let mut options = sh("");
+    options.pty.size = Size {
+        cols: 20,
+        rows: 3,
+        ..options.pty.size
+    };
+    let (pane, source, _, _) = of_source(&options);
+    gateway.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    wait_for(&pane, "the output before the pause", |terminal| {
+        shows(terminal, "four")
+    });
+    assert!(gateway.continue_tmux_pane(lokyr_tmux::PaneId(1), 20));
+    wait_for(&pane, "the output after the capture", |terminal| {
+        shows(terminal, "after")
+    });
+    let terminal = pane.lock();
+    let rows: Vec<String> = (0..3).map(|y| terminal.row_text(y)).collect();
+    assert_eq!(rows, ["now", "hereafter", ""]);
+    // What the terminal showed before is its history still, the screen
+    // that the pause left above tmux's; tmux's history is not drawn again.
+    let mut kept = Terminal::new(20, 10, terminal::Options::default());
+    Parser::new().advance(&mut kept, &terminal.archive(usize::MAX));
+    let kept: Vec<String> = (0..10).map(|y| kept.row_text(y)).collect();
+    let kept = kept.join("|");
+    assert!(kept.starts_with("one|two|three|four|"), "{kept}");
+    assert!(kept.contains("now|hereafter"), "{kept}");
+    assert!(
+        !kept.contains("dropped") && !kept.contains("history"),
+        "{kept}"
+    );
+    drop(terminal);
+    let commands = std::fs::read_to_string(&read).unwrap();
+    let _ = std::fs::remove_file(&read);
+    let commands: Vec<&str> = commands.lines().collect();
+    assert_eq!(commands[0], "refresh-client -A '%1:continue'");
+    assert_eq!(commands[2], "capture-pane -p -e -C -J -t %1 -S -1 -E -1");
+}
+
+#[test]
+fn the_control_mode_s_end_shows_its_owner_s_line_before_the_prompt() {
+    // A tmux that exits as it reads a command, of a reason, after which
+    // the shell's prompt comes.
+    let script = r#"stty -echo; printf '\033P1000p%%session-changed $1 work\r\n'; IFS= read -r line; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%exit server exited\r\n\033\\'; printf 'bash$ '; exec sleep 60"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    // Given before what ends it.
+    session.set_control_end_line(Some("tmux: work ended".to_owned()));
+    session
+        .send_tmux(&lokyr_tmux::Command::detach_client())
+        .unwrap();
+    control_events_until(&session, "the control mode's end", ended);
+    wait_for(&session, "the prompt", |terminal| shows(terminal, "bash$"));
+    let terminal = session.lock();
+    assert_eq!(terminal.row_text(0), "[tmux: work ended (server exited)]");
+    assert_eq!(terminal.row_text(1), "bash$");
+}
+
 /// The captures of tmux 3.8a's recording 5, by its commands' tags: the
 /// terminal that each pane's capture draws, of 80 columns and 24 rows.
 fn captured_of_recording_5() -> [Terminal; 2] {

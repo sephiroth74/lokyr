@@ -4833,5 +4833,5 @@ fn a_pane_s_gateway_lasts_while_its_program_runs_tmux_s_control_mode() {
     });
     assert!(events.contains(&Event::Gateway(id)), "{events:?}");
     assert!(!workspace.pane_mut(id).unwrap().detach_tmux());
-    assert!(!workspace.pane(id).unwrap().end_control_mode());
+    assert!(!workspace.pane_mut(id).unwrap().end_control_mode());
 }

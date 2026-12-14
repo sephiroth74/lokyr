@@ -28,8 +28,26 @@ pub(super) fn layout(body: &str) -> String {
 }
 
 /// A workspace of a window of a pane in tmux's control mode, and the tmux
-/// that the tests play, which reads the commands into a file.
+/// that the tests play, which reads the commands into a file, of tmux
+/// 3.8a.
 pub(super) fn gateway() -> (Workspace, Tmux) {
+    let (mut workspace, mut tmux) = gateway_of_no_version();
+    // tmux 3.8a, which Lokyr takes, and pauses the panes that it falls
+    // behind.
+    let version = tmux.tag_of(&mut workspace, "display -p");
+    tmux.reply(&mut workspace, version, &["3.8a"]);
+    assert_eq!(
+        tmux.acts(&mut workspace),
+        [
+            lokyr_tmux::Command::version().line(),
+            lokyr_tmux::Command::pause_after(super::super::gateway::PAUSE_AFTER).line()
+        ]
+    );
+    (workspace, tmux)
+}
+
+/// A workspace as [`gateway`]'s, whose tmux told no version yet.
+fn gateway_of_no_version() -> (Workspace, Tmux) {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let file = std::env::temp_dir().join(format!(
         "lokyr-tmux-sent-{}-{}",
@@ -514,7 +532,7 @@ fn a_listing_sent_once_the_control_mode_ended_shows_nothing() {
     let (mut workspace, tmux) = gateway();
     let gateway = tmux.gateway;
     // Ended of Lokyr's side: no pane can take tmux's output.
-    assert!(workspace.pane(gateway).unwrap().end_control_mode());
+    assert!(workspace.pane_mut(gateway).unwrap().end_control_mode());
     // A listing that reached tmux before the end, of the tags 0 and 1.
     let mut tags = 0;
     super::super::gateway::take(
@@ -546,6 +564,101 @@ fn a_listing_sent_once_the_control_mode_ended_shows_nothing() {
     );
     show(&mut workspace, gateway);
     assert!(tmux_window(&workspace, gateway).is_none());
+}
+
+#[test]
+fn a_tmux_older_than_3_2_shows_no_window_and_captures_nothing() {
+    let (mut workspace, mut tmux) = gateway_of_no_version();
+    let gateway = tmux.gateway;
+    tmux.acts(&mut workspace);
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::SessionChanged {
+            session: SessionId(0),
+            name: "work".to_owned(),
+        })],
+    );
+    tmux.list(
+        &mut workspace,
+        &[format!("@0 0 1 80 24 {} one", layout("80x24,0,0,0"))],
+        &["@0 %0 1 0"],
+    );
+    let version = tmux.tag_of(&mut workspace, "display -p");
+    tmux.reply(&mut workspace, version, &["3.1"]);
+    show(&mut workspace, gateway);
+    assert!(tmux_window(&workspace, gateway).is_none());
+    let state = workspace.pane(gateway).unwrap().gateway().unwrap();
+    assert_eq!(state.refused(), Some("3.1"));
+    // The listing alone went, and no capture.
+    assert_eq!(
+        tmux.acts(&mut workspace),
+        [
+            lokyr_tmux::Command::list_windows().line(),
+            lokyr_tmux::Command::list_panes().line(),
+            lokyr_tmux::Command::subscribe_programs().line()
+        ]
+    );
+}
+
+#[test]
+fn the_control_mode_s_end_closes_tmux_s_window_and_the_gateway_stays() {
+    let (mut workspace, gateway, _tmux) = attached();
+    let window = tmux_window(&workspace, gateway).unwrap().id();
+    workspace.take_events();
+    // Of Lokyr's side, as X ends it; tmux's `%exit` ends it alike.
+    assert!(workspace.pane_mut(gateway).unwrap().end_control_mode());
+    let start = Instant::now();
+    while workspace.pane(gateway).unwrap().gateway().is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no end");
+        workspace.collect(&[gateway], Instant::now());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(tmux_window(&workspace, gateway).is_none());
+    assert!(workspace.windows().all(|shown| shown.id() != window));
+    let events = workspace.take_events();
+    assert!(
+        events.contains(&crate::workspace::Event::Changed(
+            WorkspaceEvent::WindowClosed {
+                window: window.into(),
+            }
+        )),
+        "{events:?}"
+    );
+    assert!(workspace.pane(gateway).is_some());
+}
+
+#[test]
+fn a_paused_pane_goes_on_and_is_captured_again() {
+    let (mut workspace, _, mut tmux) = attached();
+    let rows = |columns| {
+        let page = lokyr_vt_core::page::Capacity::standard(columns);
+        let rows = Settings::default().scrollback.limit / page.bytes() * usize::from(page.rows);
+        u32::try_from(rows).unwrap()
+    };
+    let continued = |pane, history| {
+        let mut lines = vec![
+            lokyr_tmux::Command::continue_pane(tmux::PaneId(pane))
+                .line()
+                .to_owned(),
+        ];
+        lines.extend(
+            lokyr_tmux::capture_commands(tmux::PaneId(pane), history)
+                .map(|command| command.line().to_owned()),
+        );
+        lines
+    };
+    let pause = |pane| {
+        told(Notification::Pause {
+            pane: tmux::PaneId(pane),
+        })
+    };
+    // Paused before its capture came, which this tmux never answers:
+    // captured whole again, of its width's history. The session draws
+    // the screens alone of a pane whose capture came.
+    tmux.tell(&mut workspace, &[pause(1), pause(2)]);
+    let mut expected = continued(1, rows(39));
+    expected.extend(continued(2, rows(80)));
+    assert_eq!(tmux.acts(&mut workspace), expected);
 }
 
 #[test]

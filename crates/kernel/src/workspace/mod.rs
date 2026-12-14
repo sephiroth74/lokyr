@@ -1053,12 +1053,16 @@ impl Workspace {
     /// [`TOLD_PACE`] waits for its turn, as its session wakes the main
     /// thread for nothing it tells meanwhile. A tab's split pane's program
     /// other than a shell that prints of its own marks it while it prints,
-    /// until [`PRINTING`] after its last output of its own. This returns
-    /// when the first pane that waits has its turn, or the first that
-    /// prints may be quiet, for the app to collect again.
+    /// until [`PRINTING`] after its last output of its own. A gateway's
+    /// control mode that ended closes the window of tmux's tabs that it
+    /// showed. This returns when the first pane that waits has its turn, or
+    /// the first that prints may be quiet, for the app to collect again.
     pub fn collect(&mut self, panes: &[PaneId], now: Instant) -> Option<Instant> {
         let mut asked: BTreeSet<PaneId> = std::mem::take(&mut self.waiting);
         asked.extend(panes);
+        // The windows of tmux's tabs whose control modes ended, tmux's
+        // programs running on in tmux.
+        let mut ended_tmux = Vec::new();
         for id in asked {
             let Some(pane) = self.panes.get_mut(&id) else {
                 continue;
@@ -1073,6 +1077,9 @@ impl Workspace {
             pane.look_at_printing(now);
             if pane.take_control(&happened.control) {
                 self.events.push(Event::Gateway(id));
+            }
+            if let Some(window) = pane.take_ended_tmux_window() {
+                ended_tmux.push(window);
             }
             // A program that tells its status is an agent, whether the
             // config lists it or not, of the foreground's group as it
@@ -1354,6 +1361,9 @@ impl Workspace {
             if happened.ended {
                 self.events.push(Event::Ended(id));
             }
+        }
+        for window in ended_tmux {
+            self.close_window(window);
         }
         // The programs that printed, quiet once their time is up but if
         // they printed since.

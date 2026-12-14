@@ -46,11 +46,17 @@ fn a_gateway_tells_its_session_detaches_of_escape_and_ends_of_x() {
     run_until(&mut fake, &mut app, |fake, _| {
         label(fake, window).as_deref() == Some("Terminal, tmux: detaching…")
     });
-    // X ends the control mode of Lokyr's side: a terminal again.
+    // X ends the control mode of Lokyr's side: a terminal again, which
+    // tells it.
     fake.send(&mut app, window, typed(KeyCode::KeyX, "x", false));
     run_until(&mut fake, &mut app, |fake, app| {
         app.workspace.pane(pane).unwrap().gateway().is_none()
             && label(fake, window).as_deref() == Some("Terminal")
+            && pane_shows(
+                app,
+                pane,
+                "[tmux: control mode ended by Lokyr; tmux's client still runs]",
+            )
     });
 }
 
@@ -108,15 +114,21 @@ fn a_gateway_s_band_lies_across_its_pane_s_middle() {
 /// above `left`, `%1`'s alternate screen `vim-like` over `$ vim`, its
 /// cursor at its fourth column of its third row, and `logs-pane`; which
 /// prints the keys that it takes in their pane:
-/// `w` adds the window `build`, and `l` splits `logs`, of a new pane `%4`
-/// below; and the sizes that it is told in `logs`, laying out no window
-/// anew of them. `split-window` splits `logs` of `%4` at its right; of a
-/// variable `sent` set before it, it writes there each command other than
-/// a listing, a capture, keys or a size.
+/// `w` adds the window `build`, `l` splits `logs`, of a new pane `%4`
+/// below, `p` has tmux pause `logs`, whose capture tells `caught-up` once
+/// it goes on, and `q` has tmux exit; and the sizes that it is told in
+/// `logs`, laying out no window anew of them. `split-window` splits `logs`
+/// of `%4` at its right; `detach-client` exits; after an exit, the shell's
+/// prompt `shell$`, which echoes the keys. It tells the version of a
+/// variable `version` set before it, 3.8a of none; of a variable `sent`, it
+/// writes there each command other than a listing, a capture, keys or a
+/// size.
 const TMUX: &str = r#"echo ready
 stty -echo
 n=0
 added=0
+paused=0
+exited() { printf '%%exit\r\n\033\\'; stty echo; printf 'shell$ '; exec sleep 60; }
 reply() { n=$((n+1)); printf '%%begin 1 %d 1\r\n' "$n"; for l in "$@"; do printf '%s\r\n' "$l"; done; printf '%%end 1 %d 1\r\n' "$n"; }
 printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%session-changed $0 work\r\n'
 while IFS= read -r line; do
@@ -133,6 +145,7 @@ while IFS= read -r line; do
     else
       reply '@0 %0 0 0' '@0 %1 1 0' '@1 %2 1 0'
     fi ;;
+  "display -p '#{version}'") reply "${version-3.8a}" ;;
   display*)
     set -- $line
     case $4 in
@@ -157,7 +170,7 @@ while IFS= read -r line; do
     case $6 in
     %0) reply left ;;
     %1) reply vim-like ;;
-    %2) reply logs-pane ;;
+    %2) if [ $paused = 1 ]; then reply caught-up; else reply logs-pane; fi ;;
     *) reply ;;
     esac ;;
   send-keys*)
@@ -167,7 +180,18 @@ while IFS= read -r line; do
     case $5 in
     77) added=1; printf '%%window-add @2\r\n' ;;
     6c) printf '%%window-pane-changed @1 %%4\r\n%%layout-change @1 419f,80x24,0,0[80x12,0,0,2,80x11,0,13,4] 419f,80x24,0,0[80x12,0,0,2,80x11,0,13,4] *\r\n' ;;
+    70) paused=1; printf '%%pause %%2\r\n' ;;
+    71) exited ;;
     esac ;;
+  'refresh-client -f '*) reply ;;
+  'refresh-client -A '*)
+    [ -n "${sent-}" ] && printf '%s\n' "$line" >> "$sent"
+    reply
+    printf '%%continue %%2\r\n' ;;
+  detach-client)
+    [ -n "${sent-}" ] && printf '%s\n' "$line" >> "$sent"
+    reply
+    exited ;;
   refresh-client*)
     reply
     printf '%%output %%2 %s\\015\\012\r\n' "$line" ;;
@@ -522,5 +546,147 @@ fn lokyr_s_acts_in_tmux_s_tabs_ask_tmux_and_show_as_tmux_tells_them() {
     app.focus_pane(&mut fake, tmux, left);
     wrote(&mut fake, &mut app, "select-window -t @0");
     wrote(&mut fake, &mut app, "select-pane -t %0");
+    let _ = std::fs::remove_file(&file);
+}
+
+/// A file of its own for the commands that the tmux of [`TMUX`] writes,
+/// of `name`, and the script that writes there, of `before` set first.
+fn sending(name: &str, before: &str) -> (std::path::PathBuf, String) {
+    let file = std::env::temp_dir().join(format!("lokyr-app-tmux-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let script = format!("{before}sent='{}'\n{TMUX}", file.display());
+    (file, script)
+}
+
+/// Runs until tmux's tabs beside `window` show both of tmux's windows.
+fn attached(fake: &mut Fake, app: &mut App, window: WindowId) -> WindowId {
+    run_until(fake, app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let logs = layout(app, tmux, 1).first_pane();
+            tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
+        })
+    });
+    tmux_window(fake, window).unwrap()
+}
+
+/// Runs until the control mode of `gateway`, the pane of `window`, ended
+/// and tmux's client gave its pane back to the shell, which shows its
+/// prompt; then whether the pane tells `line` on the row above the prompt.
+fn ended_of(fake: &mut Fake, app: &mut App, window: WindowId, gateway: PaneId, line: &str) {
+    run_until(fake, app, |fake, app| {
+        tmux_window(fake, window).is_none()
+            && app.workspace.pane(gateway).unwrap().gateway().is_none()
+            && pane_shows(app, gateway, "shell$")
+    });
+    let rows = super::screen_of(app.workspace.pane(gateway).unwrap());
+    let told = rows
+        .iter()
+        .position(|row| row.trim_end() == line)
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert!(rows[told + 1].starts_with("shell$"), "{rows:?}");
+}
+
+#[test]
+fn escape_at_the_gateway_detaches_tmux_closes_its_tabs_and_the_pane_tells_it() {
+    let (file, script) = sending("escape", "");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    attached(&mut fake, &mut app, window);
+    fake.send(&mut app, window, typed(KeyCode::Escape, "\u{1b}", false));
+    ended_of(
+        &mut fake,
+        &mut app,
+        window,
+        gateway,
+        "[tmux: work detached; its programs run on in tmux]",
+    );
+    assert_eq!(sent(&file), ["detach-client"]);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn closing_tmux_s_window_detaches_tmux_whose_programs_run_on() {
+    let (file, script) = sending("close", "");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    let tmux = attached(&mut fake, &mut app, window);
+    fake.send(&mut app, tmux, WindowEvent::CloseRequested);
+    ended_of(
+        &mut fake,
+        &mut app,
+        window,
+        gateway,
+        "[tmux: work detached; its programs run on in tmux]",
+    );
+    // Closing the window asked tmux to kill nothing.
+    assert_eq!(sent(&file), ["detach-client"]);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn tmux_s_own_exit_closes_its_tabs_and_the_pane_tells_it() {
+    let (file, script) = sending("exit", "");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    let tmux = attached(&mut fake, &mut app, window);
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    fake.send(&mut app, tmux, typed(KeyCode::KeyQ, "q", false));
+    ended_of(
+        &mut fake,
+        &mut app,
+        window,
+        gateway,
+        "[tmux: work detached or ended]",
+    );
+    assert!(sent(&file).is_empty(), "{:?}", sent(&file));
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_tmux_pane_paused_goes_on_and_shows_its_screen_as_tmux_has_it() {
+    let (file, script) = sending("pause", "");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    let tmux = attached(&mut fake, &mut app, window);
+    let logs = layout(&app, tmux, 1).first_pane();
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    assert_eq!(app.focused(tmux), Some(logs));
+    fake.send(&mut app, tmux, typed(KeyCode::KeyP, "p", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        sent(&file)
+            .iter()
+            .any(|line| line == "refresh-client -A '%2:continue'")
+            && pane_shows(app, logs, "caught-up")
+    });
+    // Its screen as tmux has it, of nothing it printed before the pause.
+    assert!(!pane_shows(&app, logs, "logs-pane"));
+    assert!(!pane_shows(&app, logs, "keys:70"));
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_tmux_older_than_3_2_is_detached_shows_no_tab_and_the_pane_tells_its_version() {
+    let (file, script) = sending("old", "version=3.1\n");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    // No window of tmux's tabs opens meanwhile.
+    let mut opened = false;
+    run_until(&mut fake, &mut app, |fake, app| {
+        opened |= fake.windows().count() > 1;
+        app.workspace.pane(gateway).unwrap().gateway().is_none()
+    });
+    assert!(!opened);
+    ended_of(
+        &mut fake,
+        &mut app,
+        window,
+        gateway,
+        "[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]",
+    );
+    assert_eq!(sent(&file), ["detach-client"]);
     let _ = std::fs::remove_file(&file);
 }

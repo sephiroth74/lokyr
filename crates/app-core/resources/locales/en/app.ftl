@@ -313,6 +313,18 @@ tmux-detaching = tmux: detaching…
 tmux-detach = Detach
 tmux-end = End Control Mode
 
+# The line in a pane whose tmux control mode ended, after tmux's last
+# line: Lokyr detached it, as tmux's version is too old, as Escape was
+# pressed or tmux's window closed; Lokyr ended it of its own side, as X
+# was pressed; or tmux ended it, of no reason that it tells apart.
+tmux-line-refused = tmux { $version } is older than 3.2, which Lokyr needs; its session runs on in tmux
+tmux-line-refused-unknown = this tmux is older than 3.2, which Lokyr needs; its session runs on in tmux
+tmux-line-detached = tmux: { $session } detached; its programs run on in tmux
+tmux-line-detached-none = tmux: detached; its programs run on in tmux
+tmux-line-ended-here = tmux: control mode ended by Lokyr; tmux's client still runs
+tmux-line-ended = tmux: { $session } detached or ended
+tmux-line-ended-none = tmux: control mode ended
+
 # The notice of a floating pane or a popup asked for over a tab of tmux's
 # windows, and of Float Pane asked for one of tmux's panes: tmux has no
 # floating panes.

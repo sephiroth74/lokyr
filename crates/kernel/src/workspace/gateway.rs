@@ -2,7 +2,9 @@
 //! gateway to tmux, which shows the session attached across it, and whose
 //! keys detach the client or end the control mode. It keeps what tmux
 //! tells of the session's windows, their panes and their layouts, which
-//! the workspace shows as the tabs of a window of their own.
+//! the workspace shows as the tabs of a window of their own, once tmux's
+//! version is one that it takes; and the panes that tmux paused, as its
+//! client fell behind them, for the pane to have them go on.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
@@ -12,6 +14,12 @@ use lokyr_tmux::{self as tmux, Command, Event, Layout, Notification, Reply, Sess
 
 use super::{PaneId, RESIZE_PACE, TabId, WindowId};
 
+/// How far behind a pane's output, in seconds, its client may fall before
+/// tmux pauses that pane, which then goes on, drawn again as tmux has it:
+/// so that a pane that prints more than the client reads holds the others
+/// no longer than that.
+pub const PAUSE_AFTER: u32 = 5;
+
 /// What a pane in tmux's control mode knows of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gateway {
@@ -19,6 +27,12 @@ pub struct Gateway {
     session: Option<(SessionId, String)>,
     /// Whether a detach was asked, which tmux's `%exit` ends.
     detaching: bool,
+    /// Whether Lokyr ended the control mode of its own side.
+    ended_here: bool,
+    /// What the gateway knows of tmux's version.
+    version: Version,
+    /// The panes that tmux paused, which go on as the pane takes them.
+    paused: Vec<tmux::PaneId>,
     /// The attached session's windows, as tmux told them last.
     windows: BTreeMap<tmux::WindowId, TmuxWindow>,
     /// The session's current window.
@@ -46,6 +60,17 @@ pub struct Gateway {
     /// The panes to capture, of their widths, as a session's first listing
     /// told them, which the pane's owner sends.
     captures: Vec<(tmux::PaneId, u16)>,
+}
+
+/// What a gateway knows of tmux's version: asked, of the tag of its
+/// command; one that it takes, which shows tmux's windows; or one that it
+/// refuses, older than [`tmux::OLDEST_VERSION`], as tmux told it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Version {
+    Asked(u64),
+    #[default]
+    Taken,
+    Refused(String),
 }
 
 /// What a command's reply gives: the pane, or the window and its pane,
@@ -143,6 +168,27 @@ impl Gateway {
         self.detaching
     }
 
+    /// Whether Lokyr ended the control mode of its own side, tmux's client
+    /// running on.
+    pub fn ended_here(&self) -> bool {
+        self.ended_here
+    }
+
+    /// tmux's version, as it told it, if it is older than
+    /// [`tmux::OLDEST_VERSION`], which Lokyr refuses: none of one that it
+    /// takes, or that it waits for; empty of a tmux that tells none.
+    pub fn refused(&self) -> Option<&str> {
+        match &self.version {
+            Version::Refused(version) => Some(version),
+            _ => None,
+        }
+    }
+
+    /// Whether tmux's version is one that Lokyr takes, whose windows show.
+    pub(super) fn takes(&self) -> bool {
+        self.version == Version::Taken
+    }
+
     /// The attached session's windows, as tmux told them last.
     pub fn windows(&self) -> &BTreeMap<tmux::WindowId, TmuxWindow> {
         &self.windows
@@ -156,6 +202,28 @@ impl Gateway {
     /// Notes that the client's detach was asked.
     pub(super) fn detach(&mut self) {
         self.detaching = true;
+    }
+
+    /// Notes that Lokyr ended the control mode of its own side.
+    pub(super) fn end_here(&mut self) {
+        self.ended_here = true;
+    }
+
+    /// The panes that tmux paused since the last call, of their widths,
+    /// as their windows' layouts tell them: of 80 columns of a pane that
+    /// none tells.
+    pub(super) fn take_paused(&mut self) -> Vec<(tmux::PaneId, u16)> {
+        let widths: BTreeMap<tmux::PaneId, u32> = self
+            .windows
+            .values()
+            .flat_map(|window| window.layout.sizes())
+            .map(|(pane, width, _)| (pane, width))
+            .collect();
+        let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+        std::mem::take(&mut self.paused)
+            .into_iter()
+            .map(|pane| (pane, widths.get(&pane).copied().map_or(80, cells)))
+            .collect()
     }
 
     /// Keeps `promise`, which the reply of the command of `tag` gives.
@@ -323,6 +391,12 @@ impl Gateway {
                 self.programs.insert(*pane, value.clone());
                 false
             }
+            Notification::Pause { pane } => {
+                if !self.paused.contains(pane) {
+                    self.paused.push(*pane);
+                }
+                false
+            }
             Notification::WindowPaneChanged { window, pane } => {
                 match self.windows.get_mut(window) {
                     Some(known) => {
@@ -339,6 +413,15 @@ impl Gateway {
     /// Takes the reply of the command of `tag`, if it is the listing's, or
     /// one that a promise waits for.
     fn replied(&mut self, tag: u64, reply: &Reply) -> bool {
+        if self.version == Version::Asked(tag) {
+            // A tmux that cannot tell is taken, as its control mode runs.
+            let version = (!reply.failed).then(|| tmux::version_of(&reply.lines));
+            self.version = match version {
+                Some(version) if !tmux::takes_version(&version) => Version::Refused(version),
+                _ => Version::Taken,
+            };
+            return self.changed();
+        }
         if let Some(promise) = self.promised.remove(&tag) {
             if !reply.failed {
                 match promise {
@@ -431,8 +514,12 @@ impl Gateway {
     }
 
     /// The panes to capture, of their widths, once: those that tmux kept
-    /// before the session attached, as its first listing told them.
+    /// before the session attached, as its first listing told them, once
+    /// tmux's version is one that Lokyr takes.
     pub(super) fn take_captures(&mut self) -> Vec<(tmux::PaneId, u16)> {
+        if !self.takes() {
+            return Vec::new();
+        }
         std::mem::take(&mut self.captures)
     }
 
@@ -461,9 +548,11 @@ impl Gateway {
 }
 
 /// Takes `events` of a pane's control mode into its `gateway`, sending
-/// tmux what lists its windows through `send`: whether what it shows
-/// changed, as the control mode started, ended, tmux named the session
-/// attached, or its windows changed.
+/// tmux through `send` what asks its version and has it pause the panes
+/// that the client falls behind, as the control mode starts, and what
+/// lists its windows as they change: whether what it shows changed, as
+/// the control mode started, ended, tmux told its version, named the
+/// session attached, or its windows changed.
 pub(super) fn take(
     gateway: &mut Option<Gateway>,
     send: &mut dyn FnMut(&Command) -> Option<u64>,
@@ -473,7 +562,12 @@ pub(super) fn take(
     for event in events {
         match event {
             ControlEvent::Started => {
-                *gateway = Some(Gateway::default());
+                let version = send(&Command::version()).map_or(Version::Taken, Version::Asked);
+                send(&Command::pause_after(PAUSE_AFTER));
+                *gateway = Some(Gateway {
+                    version,
+                    ..Gateway::default()
+                });
                 changed = true;
             }
             ControlEvent::Told(event) => {
@@ -658,7 +752,8 @@ mod tests {
     }
 
     /// A gateway attached to a session of two windows, the first of two
-    /// panes side by side, zoomed, the second current, of one pane.
+    /// panes side by side, zoomed, the second current, of one pane, of
+    /// tmux 3.8a.
     fn attached(sent: &mut Sent) -> Option<Gateway> {
         let mut gateway = None;
         take(
@@ -675,11 +770,18 @@ mod tests {
         assert_eq!(
             sent.0,
             [
+                Command::version().line(),
+                Command::pause_after(PAUSE_AFTER).line(),
                 Command::list_windows().line(),
                 Command::list_panes().line(),
                 Command::subscribe_programs().line()
             ]
         );
+        assert!(take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(0, &["3.8a".to_owned()])]
+        ));
         let windows = [
             format!(
                 "@0 0 0 80 24 {} editor",
@@ -691,9 +793,108 @@ mod tests {
         assert!(take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(0, &windows), reply(1, &panes)]
+            &[reply(2, &windows), reply(3, &panes)]
         ));
         gateway
+    }
+
+    #[test]
+    fn a_version_before_3_2_is_refused_and_one_from_it_taken() {
+        let started = |sent: &mut Sent| {
+            let mut gateway = None;
+            take(&mut gateway, &mut sent.send(), &[ControlEvent::Started]);
+            gateway
+        };
+        let mut sent = Sent::default();
+        let mut gateway = started(&mut sent);
+        let known = gateway.as_ref().unwrap();
+        assert!(!known.takes() && known.refused().is_none(), "asked");
+        // Listed before the version came: captured not yet.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::SessionChanged {
+                session: SessionId(0),
+                name: "work".to_owned(),
+            })],
+        );
+        let windows = [format!("@0 0 1 80 24 {} one", layout("80x24,0,0,0"))];
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(2, &windows), reply(3, &["@0 %0 1 0".to_owned()])],
+        );
+        assert_eq!(gateway.as_mut().unwrap().take_captures(), []);
+        assert!(take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(0, &["3.1c".to_owned()])]
+        ));
+        let known = gateway.as_mut().unwrap();
+        assert_eq!(known.refused(), Some("3.1c"));
+        assert!(!known.takes());
+        assert_eq!(known.take_captures(), []);
+        // A tmux of no version's format tells an empty line.
+        let mut sent = Sent::default();
+        let mut gateway = started(&mut sent);
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(0, &[String::new()])],
+        );
+        assert_eq!(gateway.as_ref().unwrap().refused(), Some(""));
+        // 3.2 is taken, and a version that tmux could not tell too, the
+        // panes listed before it captured as it comes.
+        for version in [reply(0, &["3.2".to_owned()]), {
+            let ControlEvent::Told(Event::Reply { tag, mut reply }) = reply(0, &["3.0".to_owned()])
+            else {
+                unreachable!()
+            };
+            reply.failed = true;
+            ControlEvent::Told(Event::Reply { tag, reply })
+        }] {
+            let mut sent = Sent::default();
+            let mut gateway = started(&mut sent);
+            take(
+                &mut gateway,
+                &mut sent.send(),
+                &[notification(Notification::SessionChanged {
+                    session: SessionId(0),
+                    name: "work".to_owned(),
+                })],
+            );
+            take(
+                &mut gateway,
+                &mut sent.send(),
+                &[reply(2, &windows), reply(3, &["@0 %0 1 0".to_owned()])],
+            );
+            take(&mut gateway, &mut sent.send(), &[version]);
+            let known = gateway.as_mut().unwrap();
+            assert!(known.takes() && known.refused().is_none());
+            assert_eq!(known.take_captures(), [(tmux::PaneId(0), 80)]);
+        }
+    }
+
+    #[test]
+    fn a_paused_pane_is_taken_once_of_its_width() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let pause = |pane| {
+            notification(Notification::Pause {
+                pane: tmux::PaneId(pane),
+            })
+        };
+        assert!(!take(
+            &mut gateway,
+            &mut sent.send(),
+            &[pause(1), pause(1), pause(7)]
+        ));
+        let known = gateway.as_mut().unwrap();
+        assert_eq!(
+            known.take_paused(),
+            [(tmux::PaneId(1), 39), (tmux::PaneId(7), 80)]
+        );
+        assert_eq!(known.take_paused(), [], "once");
     }
 
     #[test]
@@ -740,7 +941,7 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(3, &windows), reply(4, &panes)],
+            &[reply(5, &windows), reply(6, &panes)],
         );
         assert_eq!(gateway.as_ref().unwrap().windows().len(), 2);
         assert_eq!(captures(&mut gateway), []);
@@ -756,7 +957,7 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(5, &windows), reply(6, &panes)],
+            &[reply(7, &windows), reply(8, &panes)],
         );
         assert_eq!(captures(&mut gateway), []);
         // Another session's panes, kept before it attached, are captured
@@ -770,11 +971,11 @@ mod tests {
             })],
         );
         let failed = ControlEvent::Told(Event::Reply {
-            tag: 8,
+            tag: 10,
             reply: Reply {
                 guard: tmux::Guard {
                     time: 1,
-                    number: 8,
+                    number: 10,
                     flags: 1,
                 },
                 failed: true,
@@ -795,12 +996,12 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(11, &windows), reply(12, &["@5 %9 1 0".to_owned()])],
+            &[reply(13, &windows), reply(14, &["@5 %9 1 0".to_owned()])],
         );
         assert_eq!(captures(&mut gateway), [(tmux::PaneId(9), 120)]);
         // The tags of the replies above.
         assert_eq!(
-            &sent.0[8..13],
+            &sent.0[10..15],
             [
                 Command::list_windows().line(),
                 Command::list_panes().line(),

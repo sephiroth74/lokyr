@@ -22,9 +22,9 @@ use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
 use lokyr_plugin_sdk::host::{ShellCommand, ViewFold, Viewport};
 
-use super::PaneId;
 use super::agent::{Agent, Told};
 use super::gateway::{Gateway, Promise};
+use super::{PaneId, WindowId};
 use crate::config::CloseOnExit;
 use crate::l10n::{Arg, Texts};
 
@@ -311,6 +311,9 @@ pub struct Pane {
     opener: Option<String>,
     /// Its gateway to tmux, while its program runs tmux's control mode.
     pub(super) gateway: Option<Gateway>,
+    /// The window of tmux's tabs that its gateway showed, as its control
+    /// mode ended, for the workspace to close.
+    ended_tmux: Option<WindowId>,
     /// Whether its terminal's size is its source's, which tells it between
     /// the output, as the program's own sizes elsewhere: the pane's grid
     /// then places it, and resizes its terminal no more.
@@ -584,6 +587,7 @@ impl Pane {
             read_only: false,
             opener: None,
             gateway: None,
+            ended_tmux: None,
             sized_by_source: false,
         }
     }
@@ -2265,6 +2269,14 @@ impl Pane {
         self.gateway.as_ref()
     }
 
+    /// Has the end of its control mode under way show `line` in its
+    /// terminal, as [`Session::set_control_end_line`] does.
+    pub fn set_control_end_line(&self, line: Option<String>) {
+        if let Some(session) = &self.session {
+            session.set_control_end_line(line);
+        }
+    }
+
     /// Asks tmux to detach its client, in the control mode under way, the
     /// session's programs running on in tmux; tmux's `%exit` ends the
     /// control mode. Whether one was under way.
@@ -2336,20 +2348,41 @@ impl Pane {
     /// [`gateway::take`] does, of its session's commands to tmux: the
     /// panes that tmux kept before the session attached captured, as
     /// [`Session::capture_tmux_pane`] does, as the first listing tells
-    /// them.
+    /// them, and those that tmux paused going on, as
+    /// [`Session::continue_tmux_pane`] has them; the window of tmux's tabs
+    /// kept, as its control mode ends, for
+    /// [`Pane::take_ended_tmux_window`].
     pub(super) fn take_control(&mut self, events: &[ControlEvent]) -> bool {
         let session = self.session.as_ref();
+        let shown = self
+            .gateway
+            .as_ref()
+            .and_then(|gateway| gateway.shown.window);
         let changed = super::gateway::take(
             &mut self.gateway,
             &mut |command| session.and_then(|session| session.send_tmux(command)),
             events,
         );
+        if let Some(window) = shown
+            && events.contains(&ControlEvent::Ended)
+        {
+            self.ended_tmux = Some(window);
+        }
         if let (Some(gateway), Some(session)) = (&mut self.gateway, session) {
             for (pane, columns) in gateway.take_captures() {
                 session.capture_tmux_pane(pane, columns);
             }
+            for (pane, columns) in gateway.take_paused() {
+                session.continue_tmux_pane(pane, columns);
+            }
         }
         changed
+    }
+
+    /// The window of tmux's tabs that its gateway showed, once, as its
+    /// control mode ended: tmux's session goes on without it.
+    pub(super) fn take_ended_tmux_window(&mut self) -> Option<WindowId> {
+        self.ended_tmux.take()
     }
 
     /// What writes the input of tmux's `pane` in its control mode under
@@ -2377,8 +2410,15 @@ impl Pane {
     /// Ends the control mode under way of Lokyr's side, as
     /// [`Session::end_control_mode`] does, tmux's client running on in the
     /// program: whether one was under way.
-    pub fn end_control_mode(&self) -> bool {
-        self.gateway.is_some() && self.session.as_ref().is_some_and(Session::end_control_mode)
+    pub fn end_control_mode(&mut self) -> bool {
+        let Some(gateway) = &mut self.gateway else {
+            return false;
+        };
+        let ended = self.session.as_ref().is_some_and(Session::end_control_mode);
+        if ended {
+            gateway.end_here();
+        }
+        ended
     }
 
     /// The pane read-only, of `read_only`, as a kept window or a layout

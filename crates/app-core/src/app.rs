@@ -3459,6 +3459,9 @@ impl<B: Backend> App<B> {
                 }
             }
             self.forget_theme_asks(window);
+            // A window of tmux's tabs detaches its client: tmux's programs
+            // run on.
+            self.detach_tmux_of(state.window);
             self.workspace.close_window(state.window);
         }
         self.quick.remove(&window);

@@ -102,7 +102,8 @@ impl Workspace {
     /// keyboard on its window's active pane, zoomed as that window is, and
     /// the window showing the session's current window, as tmux changes
     /// them. What Lokyr closed opens not again: a tab, a pane, or the whole
-    /// window, after which nothing shows.
+    /// window, after which nothing shows. Nothing shows before tmux told
+    /// its version, nor of a version that Lokyr refuses.
     pub fn show_tmux(&mut self, gateway: PaneId, make: &mut MakePane<'_>) {
         let Some(pane) = self.panes.get_mut(&gateway) else {
             return;
@@ -114,7 +115,7 @@ impl Workspace {
         let Some(state) = pane
             .gateway
             .as_mut()
-            .filter(|state| state.unshown && !state.lists())
+            .filter(|state| state.unshown && !state.lists() && state.takes())
         else {
             return;
         };

@@ -48,7 +48,7 @@ impl Workspace {
 
     /// The gateway whose tmux windows `window` shows, as their tabs, if it
     /// is one.
-    fn tmux_gateway_of(&self, window: WindowId) -> Option<PaneId> {
+    pub fn tmux_gateway_of(&self, window: WindowId) -> Option<PaneId> {
         self.panes.values().find_map(|gateway| {
             let state = gateway.gateway.as_ref()?;
             (state.shown.window == Some(window)).then(|| gateway.id())

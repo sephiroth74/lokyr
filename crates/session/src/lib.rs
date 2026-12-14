@@ -1127,6 +1127,28 @@ impl Session {
             .capture(pane, history_rows(limit, columns), &self.shared.queue)
     }
 
+    /// Has `pane`, which tmux paused as its client fell behind, go on, in
+    /// the control mode under way, and draws it again as tmux has it: its
+    /// screens alone where its terminal shows what it printed before, as
+    /// what tmux dropped meanwhile is lost; of `columns`, the rows of its
+    /// history that [`Session::capture_tmux_pane`] takes otherwise, as of a
+    /// pane paused before its capture came. Whether its commands went.
+    pub fn continue_tmux_pane(&self, pane: lokyr_tmux::PaneId, columns: u16) -> bool {
+        let limit = self.lock().scrollback_limit();
+        self.shared
+            .control
+            .continue_pane(pane, history_rows(limit, columns), &self.shared.queue)
+    }
+
+    /// Has the end of the control mode under way, of tmux's `%exit` or of
+    /// [`Session::end_control_mode`], show `line` in the terminal, on a row
+    /// of its own, dimmed, before what the program writes next: of the
+    /// reason that `%exit` tells after it; none of none. A control mode
+    /// that starts shows none until it is given one.
+    pub fn set_control_end_line(&self, line: Option<String>) {
+        self.shared.control.set_end_line(line);
+    }
+
     /// Routes `pane`'s output nowhere from now, as its terminal goes: its
     /// source drops.
     pub fn unroute_tmux_pane(&self, pane: lokyr_tmux::PaneId) {
@@ -1326,9 +1348,8 @@ fn read_output(
         if shared.control.take_end_asked()
             && let Some(partial) = shared.control.end(&shared.queue)
         {
-            let mut bytes = b"\x1b\\".to_vec();
-            bytes.extend_from_slice(&partial);
-            reading.parse_all(&bytes);
+            reading.end_control_mode();
+            reading.parse_all(&partial);
         }
         // A wait past the deadline still takes what is there, so that output
         // that never stops never times a wait out: the deadline is looked
@@ -1403,6 +1424,10 @@ impl Reading<'_> {
                     if told {
                         self.shared.told();
                     }
+                    // tmux's `%exit` ended it.
+                    if !self.shared.control.is_open() {
+                        self.end_control_mode();
+                    }
                     taken
                 }
                 // Each parse takes a byte at least.
@@ -1410,6 +1435,21 @@ impl Reading<'_> {
             };
             rest = &rest[taken..];
         }
+    }
+
+    /// Shows, as tmux's control mode ended, the line that its owner gave
+    /// for its end, on a row of its own: after the string terminator that
+    /// ends the control mode's string, which tmux's own after it ends no
+    /// more, and before what the program writes next.
+    fn end_control_mode(&mut self) {
+        let mut bytes = b"\x1b\\".to_vec();
+        if let Some(line) = self.shared.control.take_end_line() {
+            if self.shared.terminal.lock_in_turn().cursor().x > 0 {
+                bytes.extend_from_slice(b"\r\n");
+            }
+            bytes.extend_from_slice(format!("\x1b[0;2m[{line}]\x1b[0m\r\n").as_bytes());
+        }
+        self.parse(&bytes);
     }
 
     /// Parses `bytes` into the terminal, under its lock, up to tmux's

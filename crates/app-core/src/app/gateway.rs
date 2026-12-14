@@ -2,10 +2,13 @@
 //! to tmux, a band across it of the session attached and of its keys,
 //! Escape detaching tmux's client, X ending the control mode of Lokyr's
 //! side; the other keys do nothing there, as tmux would read them as its
-//! commands.
+//! commands. A tmux older than the oldest that Lokyr takes is detached as
+//! it tells its version. The control mode's end shows a line in the pane
+//! of how it ended, which the pane's session is given before the end can
+//! come.
 
 use lokyr_kernel::l10n::{Arg, Texts};
-use lokyr_kernel::workspace::{Gateway, PaneId};
+use lokyr_kernel::workspace::{Gateway, Pane, PaneId};
 use lokyr_platform_core::{KeyEvent, KeyState, Platform, WindowId};
 use lokyr_vt_core::input::Key;
 
@@ -19,6 +22,69 @@ pub(super) enum GatewayKey {
     Detach,
     /// Ends the control mode of Lokyr's side: X.
     End,
+}
+
+/// How a gateway's control mode ends, which the line in its pane tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TmuxEnd {
+    /// Lokyr detached tmux's client, as tmux's version is older than it
+    /// takes.
+    Refused,
+    /// Lokyr detached tmux's client: Escape, or tmux's window closed.
+    Detached,
+    /// Lokyr ended the control mode of its own side: X.
+    EndedHere,
+    /// tmux ended it: its session ended, its server, or another client
+    /// detached this one, which tmux tells alike.
+    Ended,
+}
+
+impl TmuxEnd {
+    /// How `gateway`'s control mode would end now, as Lokyr asked it.
+    fn of(gateway: &Gateway) -> Self {
+        if gateway.refused().is_some() {
+            Self::Refused
+        } else if gateway.ended_here() {
+            Self::EndedHere
+        } else if gateway.detaching() {
+            Self::Detached
+        } else {
+            Self::Ended
+        }
+    }
+}
+
+/// The line in `gateway`'s pane, in `texts`, as its control mode ends as
+/// `end` tells.
+pub(super) fn tmux_end_line(texts: &Texts, gateway: &Gateway, end: TmuxEnd) -> String {
+    let session = gateway.session();
+    match (end, session) {
+        (TmuxEnd::Refused, _) => match gateway.refused().filter(|version| !version.is_empty()) {
+            Some(version) => {
+                texts.text_with("tmux-line-refused", &[("version", Arg::Text(version))])
+            }
+            None => texts.text("tmux-line-refused-unknown"),
+        },
+        (TmuxEnd::Detached, Some(session)) => {
+            texts.text_with("tmux-line-detached", &[("session", Arg::Text(session))])
+        }
+        (TmuxEnd::Detached, None) => texts.text("tmux-line-detached-none"),
+        (TmuxEnd::EndedHere, _) => texts.text("tmux-line-ended-here"),
+        (TmuxEnd::Ended, Some(session)) => {
+            texts.text_with("tmux-line-ended", &[("session", Arg::Text(session))])
+        }
+        (TmuxEnd::Ended, None) => texts.text("tmux-line-ended-none"),
+    }
+}
+
+/// Detaches `pane`'s tmux client, in `texts`, as [`Pane::detach_tmux`]
+/// does, its line given first: whether a control mode was under way.
+fn detach(texts: &Texts, pane: &mut Pane, end: TmuxEnd) -> bool {
+    let Some(gateway) = pane.gateway() else {
+        return false;
+    };
+    pane.set_control_end_line(Some(tmux_end_line(texts, gateway, end)));
+    pane.detach_tmux()
 }
 
 /// What `key` does at a gateway, as it goes down: Escape and X of no
@@ -45,6 +111,7 @@ impl<B: Backend> App<B> {
         pane: PaneId,
         keys: &[KeyEvent],
     ) -> bool {
+        let texts = &self.texts;
         let Some(pane) = self
             .workspace
             .pane_mut(pane)
@@ -55,8 +122,15 @@ impl<B: Backend> App<B> {
         let mut changed = false;
         for key in keys {
             changed |= match gateway_key(key) {
-                Some(GatewayKey::Detach) => pane.detach_tmux(),
-                Some(GatewayKey::End) => pane.end_control_mode(),
+                Some(GatewayKey::Detach) => detach(texts, pane, TmuxEnd::Detached),
+                Some(GatewayKey::End) => match pane.gateway() {
+                    Some(gateway) => {
+                        let line = tmux_end_line(texts, gateway, TmuxEnd::EndedHere);
+                        pane.set_control_end_line(Some(line));
+                        pane.end_control_mode()
+                    }
+                    None => false,
+                },
                 None => false,
             };
         }
@@ -68,11 +142,34 @@ impl<B: Backend> App<B> {
         true
     }
 
+    /// Detaches the tmux client of the gateway whose tabs `window` shows, if
+    /// it shows some, as the window closes: tmux's programs run on.
+    pub(super) fn detach_tmux_of(&mut self, window: lokyr_kernel::workspace::WindowId) {
+        let Some(gateway) = self.workspace.tmux_gateway_of(window) else {
+            return;
+        };
+        if let Some(pane) = self.workspace.pane_mut(gateway) {
+            detach(&self.texts, pane, TmuxEnd::Detached);
+        }
+    }
+
     /// A pane's gateway to tmux changed: its window draws it, and tells
     /// accessibility, anew, and tmux's windows show as tabs, each of its
     /// panes a terminal of no PTY, of the program's environment, the
-    /// config's terminal and the theme's colors.
+    /// config's terminal and the theme's colors. A tmux of a version that
+    /// Lokyr refuses is detached; the control mode's end has its line.
     pub(super) fn gateway_changed(&mut self, platform: &mut dyn Platform, pane: PaneId) {
+        if let Some(gateway_pane) = self.workspace.pane_mut(pane)
+            && let Some(gateway) = gateway_pane.gateway()
+        {
+            let end = TmuxEnd::of(gateway);
+            if end == TmuxEnd::Refused && !gateway.detaching() {
+                detach(&self.texts, gateway_pane, end);
+            } else {
+                let line = tmux_end_line(&self.texts, gateway, end);
+                gateway_pane.set_control_end_line(Some(line));
+            }
+        }
         let settings = self.settings();
         let colors = self.colors(platform.appearance());
         let mut start = spawn::Start {

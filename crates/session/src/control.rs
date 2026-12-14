@@ -18,7 +18,13 @@
 //! history, its screens, its cursor and its modes, drawn again in its
 //! terminal before what it prints after. Its output until the capture's
 //! last reply is the capture's already, as tmux runs a command after the
-//! output that it told before its reply, and goes nowhere.
+//! output that it told before its reply, and goes nowhere. A pane that
+//! tmux paused, as the client fell behind, goes on and is captured again,
+//! its screens alone, as what tmux dropped meanwhile is lost to the client.
+//!
+//! The control mode's end, of `%exit` or as the owner ends it, shows the
+//! line that the owner gave in its pane, after tmux's last line, before
+//! what the program writes next, as a shell's prompt.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -71,6 +77,17 @@ pub(crate) struct Control {
     /// How many of the panes' outputs were dropped, as the output held
     /// for the panes not routed was [`MOST_HELD_OUTPUT`].
     dropped: AtomicU64,
+    /// The line that the control mode's end shows, which the owner gave,
+    /// and the reason that tmux's `%exit` told.
+    end: Mutex<End>,
+}
+
+/// What the control mode's end shows: the owner's line, and tmux's reason
+/// after it.
+#[derive(Debug, Default)]
+struct End {
+    line: Option<String>,
+    reason: Option<String>,
 }
 
 /// Where the panes' outputs go: each routed pane's source, which a lock
@@ -89,11 +106,13 @@ struct Routes {
 }
 
 /// A pane's capture under way: the tag of its first command, the others'
-/// after it, and the replies come.
+/// after it, the replies come, and whether it draws the pane's screens
+/// alone, as a pane that tmux paused catches up.
 #[derive(Debug)]
 struct Capturing {
     first: u64,
     replies: Vec<Reply>,
+    screens_alone: bool,
 }
 
 impl Routes {
@@ -122,6 +141,7 @@ impl Control {
             self.starts.fetch_add(1, Ordering::AcqRel);
         }
         self.end_asked.store(false, Ordering::Release);
+        *lock(&self.end) = End::default();
         queue.hold(true);
         self.open.store(true, Ordering::Release);
         self.push(ControlEvent::Started);
@@ -154,6 +174,13 @@ impl Control {
                         self.push(ControlEvent::Told(Event::Reply { tag, reply }));
                         any = true;
                     }
+                }
+                Event::Notification(Notification::Exit { reason }) => {
+                    lock(&self.end).reason.clone_from(&reason);
+                    self.push(ControlEvent::Told(Event::Notification(
+                        Notification::Exit { reason },
+                    )));
+                    any = true;
                 }
                 event => {
                     if let Event::Notification(Notification::LayoutChange {
@@ -208,19 +235,50 @@ impl Control {
     /// the capture holds. Whether they went: not outside a control mode,
     /// nor of a pane whose terminal went.
     pub(crate) fn capture(&self, pane: PaneId, history: u32, queue: &Queue) -> bool {
+        self.capture_after(pane, history, None, queue)
+    }
+
+    /// Has `pane`, which tmux paused as the client fell behind, go on, and
+    /// captures it again, as [`Control::capture`] does: its screens alone
+    /// where its terminal shows what it printed before and no capture
+    /// draws it, whole of `history` rows otherwise, as one that tmux
+    /// paused before its capture came. Whether its commands went: not
+    /// outside a control mode; a pane whose terminal went goes on alone.
+    pub(crate) fn continue_pane(&self, pane: PaneId, history: u32, queue: &Queue) -> bool {
+        self.capture_after(pane, history, Some(Command::continue_pane(pane)), queue)
+    }
+
+    /// Captures `pane` as [`Control::capture`] and [`Control::continue_pane`]
+    /// do, `first` sent before.
+    fn capture_after(
+        &self,
+        pane: PaneId,
+        history: u32,
+        first: Option<Command>,
+        queue: &Queue,
+    ) -> bool {
         let mut client = lock(&self.client);
         let Some(client) = client.as_mut() else {
             return false;
         };
+        let continues = first.is_some();
+        let mut bytes = Vec::new();
         // The tags in a row, of the client's lock, which every send takes.
-        let first = self
-            .tags
-            .fetch_add(CAPTURE_COMMANDS as u64, Ordering::Relaxed);
-        {
+        if let Some(command) = first {
+            let tag = self.tags.fetch_add(1, Ordering::Relaxed);
+            bytes.extend(client.send(&command, tag));
+        }
+        let screens_alone = {
             let mut routes = lock(&self.routes);
             if routes.gone.contains(&pane) {
-                return false;
+                if continues {
+                    queue.push_command(bytes);
+                }
+                return continues;
             }
+            let screens_alone = continues
+                && routes.sources.contains_key(&pane)
+                && !routes.capturing.contains_key(&pane);
             if let Some(held) = routes.held.remove(&pane) {
                 routes.held_bytes -= held.len();
             }
@@ -228,14 +286,19 @@ impl Control {
             routes.capturing.insert(
                 pane,
                 Capturing {
-                    first,
+                    first: self.tags.load(Ordering::Relaxed),
                     replies: Vec::new(),
+                    screens_alone,
                 },
             );
-        }
+            screens_alone
+        };
+        let first = self
+            .tags
+            .fetch_add(CAPTURE_COMMANDS as u64, Ordering::Relaxed);
+        let history = if screens_alone { 0 } else { history };
         // One write, which tmux reads at once and runs of no output of the
         // pane between.
-        let mut bytes = Vec::new();
         for (tag, command) in (first..).zip(lokyr_tmux::capture_commands(pane, history)) {
             bytes.extend(client.send(&command, tag));
         }
@@ -256,13 +319,21 @@ impl Control {
         if capturing.replies.len() < CAPTURE_COMMANDS {
             return None;
         }
-        let replies = routes.capturing.remove(&pane)?.replies;
+        let Capturing {
+            replies,
+            screens_alone,
+            ..
+        } = routes.capturing.remove(&pane)?;
         if routes.gone.contains(&pane) {
             return None;
         }
         // A capture that tmux told not draws nothing; what the pane prints
         // after goes on.
-        let bytes = lokyr_tmux::drawn(&replies)?;
+        let bytes = if screens_alone {
+            lokyr_tmux::caught_up(&replies)?
+        } else {
+            lokyr_tmux::drawn(&replies)?
+        };
         let Some(source) = routes.sources.get(&pane).cloned() else {
             routes.captured.insert(pane, bytes);
             return None;
@@ -358,6 +429,31 @@ impl Control {
         let partial = lock(&self.client).take()?.take_partial();
         self.finish(queue);
         Some(partial)
+    }
+
+    /// Has the control mode's end show `line`, of its reason that tmux's
+    /// `%exit` tells after it, as [`Control::take_end_line`] gives it; none
+    /// of none.
+    pub(crate) fn set_end_line(&self, line: Option<String>) {
+        lock(&self.end).line = line;
+    }
+
+    /// The line that the control mode's end shows, once, as the owner
+    /// gave it, tmux's reason after it.
+    pub(crate) fn take_end_line(&self) -> Option<String> {
+        let End { line, reason } = std::mem::take(&mut *lock(&self.end));
+        let line = line?;
+        // tmux's words alone, none of a control of the terminal's.
+        let reason = reason.map(|reason| {
+            reason
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+        });
+        Some(match reason.filter(|reason| !reason.is_empty()) {
+            Some(reason) => format!("{line} ({reason})"),
+            None => line,
+        })
     }
 
     /// Whether the owner asked the control mode to end, once.
@@ -679,6 +775,76 @@ mod tests {
         // Outside a control mode, none.
         control.feed(b"%exit\r\n", &queue);
         assert!(!control.capture(PaneId(3), 100, &queue));
+    }
+
+    #[test]
+    fn a_paused_pane_goes_on_and_draws_its_screens_alone_or_whole() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        // A routed pane: its terminal keeps what it printed before, and its
+        // capture draws its screens alone, of no history.
+        let (one, mut output) = source(256);
+        control.route(PaneId(1), one);
+        control.feed(b"%output %1 before\r\n%pause %1\r\n", &queue);
+        assert_eq!(read(&mut output), b"before");
+        assert!(control.continue_pane(PaneId(1), 100, &queue));
+        let written = queue.next().unwrap().0;
+        let lines: Vec<&[u8]> = written.split(|&byte| byte == b'\n').collect();
+        assert_eq!(lines.len(), CAPTURE_COMMANDS + 2);
+        assert_eq!(lines[0], b"refresh-client -A '%1:continue'");
+        assert!(lines[1].starts_with(b"display -p -t %1 "));
+        assert_eq!(lines[2], b"capture-pane -p -e -C -J -t %1 -S -1 -E -1");
+        // tmux's reply of the continue, then its output dropped until the
+        // capture's last reply.
+        control.feed(b"%begin 1 1 1\r\n%end 1 1 1\r\n%continue %1\r\n", &queue);
+        control.feed(b"%output %1 during\r\n", &queue);
+        control.feed(&capture_replies(2), &queue);
+        control.feed(b"%output %1 after\r\n", &queue);
+        let drawn = read(&mut output);
+        let (set_back, drawn_again) = drawn.split_at(drawn.len() - CAPTURED.len() - 5);
+        assert!(set_back.starts_with(b"\x1b[?1049l"));
+        assert!(set_back.ends_with(b"\x1b[H\x1b[2J"));
+        assert_eq!(drawn_again, [CAPTURED, b"after"].concat());
+        // A pane not routed yet: its capture whole, of its history.
+        control.feed(b"%output %2 held\r\n%pause %2\r\n", &queue);
+        assert!(control.continue_pane(PaneId(2), 100, &queue));
+        let written = queue.next().unwrap().0;
+        assert!(written.ends_with(b"capture-pane -p -e -C -t %2\n"));
+        assert!(
+            written
+                .split(|&byte| byte == b'\n')
+                .any(|line| line == b"capture-pane -p -e -C -J -t %2 -S -100 -E -1")
+        );
+        assert_eq!(lock(&control.routes).held_bytes, 0);
+        // A pane gone: it goes on alone.
+        control.unroute(PaneId(3));
+        assert!(control.continue_pane(PaneId(3), 100, &queue));
+        assert_eq!(
+            queue.next().unwrap().0,
+            b"refresh-client -A '%3:continue'\n"
+        );
+        // Nothing after it, but what comes next.
+        queue.push_command(b"next".to_vec());
+        assert_eq!(queue.next().unwrap().0, b"next");
+    }
+
+    #[test]
+    fn the_end_s_line_is_the_owner_s_of_tmux_s_reason_once() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        assert_eq!(control.take_end_line(), None);
+        control.set_end_line(Some("ended".to_owned()));
+        control.feed(b"%exit server\x1b[2J exited\r\n", &queue);
+        assert_eq!(
+            control.take_end_line().as_deref(),
+            Some("ended (server[2J exited)")
+        );
+        assert_eq!(control.take_end_line(), None, "once");
+        // A new control mode shows none until it is given one.
+        control.set_end_line(Some("stale".to_owned()));
+        control.start(&queue);
+        control.feed(b"%exit\r\n", &queue);
+        assert_eq!(control.take_end_line(), None);
     }
 
     #[test]

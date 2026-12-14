@@ -175,6 +175,46 @@ pub fn drawn(replies: &[Reply]) -> Option<Vec<u8>> {
     Some(draw(&state, &rows(history), &rows(saved), &rows(screen)))
 }
 
+/// What sets a terminal that shows a pane back to one that shows nothing,
+/// of its scrollback kept: the screen that the alternate screen hides
+/// shown, the modes that [`draw`] sets at their defaults, the character
+/// sets ASCII, the pen reset, the screen cleared and the cursor home.
+const SET_BACK: &[u8] = concat!(
+    "\x1b[?1049l\x1b[?6l\x1b[r\x1b[?7h\x1b[4l\x1b[?25h\x1b[0 q",
+    "\x1b[?1l\x1b>",
+    "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?2004l",
+    "\x1b(B\x1b)B\x0f\x1b[0m\x1b[H\x1b[2J"
+)
+.as_bytes();
+
+/// The bytes that draw again, in a terminal that shows the pane as it was
+/// before tmux paused it, what the replies of [`capture_commands`] tell of
+/// its screens, its cursor and its modes, as tmux has them now: its
+/// history left as the terminal has it, as what tmux dropped meanwhile is
+/// not the client's. None as [`drawn`] gives none.
+pub fn caught_up(replies: &[Reply]) -> Option<Vec<u8>> {
+    let [state, _, saved, screen] = replies else {
+        return None;
+    };
+    if state.failed {
+        return None;
+    }
+    let state = PaneState {
+        history: 0,
+        ..PaneState::of(&state.lines)?
+    };
+    let rows = |reply: &Reply| {
+        if reply.failed {
+            Vec::new()
+        } else {
+            captured_of(&reply.lines)
+        }
+    };
+    let mut bytes = SET_BACK.to_vec();
+    bytes.extend(draw(&state, &[], &rows(saved), &rows(screen)));
+    Some(bytes)
+}
+
 /// The bytes that draw a pane of `state` again, of its `history`'s rows,
 /// the newest last, `saved`, the screen that its alternate screen hides,
 /// and `screen`, each row's text and its escape sequences.
@@ -424,5 +464,39 @@ mod tests {
             None
         );
         assert_eq!(drawn(&[state, screen]), None);
+    }
+
+    #[test]
+    fn a_pane_caught_up_is_set_back_and_draws_its_screens_alone() {
+        let mut told = line(true, "1 default 0 0 0 0 0 0 0 0 0 0 0 1");
+        // Of a history of 9 rows, which tmux's capture gives and the
+        // terminal keeps as it had it.
+        told.replace_range(5..6, "9");
+        let replies = [
+            reply(&[told.as_bytes()]),
+            reply(&[b"old"]),
+            reply(&[b"normal"]),
+            reply(&[b"vim"]),
+        ];
+        let bytes = String::from_utf8(caught_up(&replies).unwrap()).unwrap();
+        let drawn_again = bytes.strip_prefix(std::str::from_utf8(SET_BACK).unwrap());
+        assert_eq!(
+            drawn_again,
+            Some(concat!(
+                "normal\r\n\r\n\r\n\r\n",
+                "\x1b[5;3H\x1b[?1049h\x1b[H",
+                "vim\r\n\r\n\r\n\r\n",
+                "\x1b[3;4H"
+            ))
+        );
+        assert!(!bytes.contains("old"));
+        // As a capture that tmux told not, none.
+        let mut no_state = replies[0].clone();
+        no_state.failed = true;
+        assert_eq!(
+            caught_up(&[no_state, reply(&[]), reply(&[]), reply(&[])]),
+            None
+        );
+        assert_eq!(caught_up(&replies[..3]), None);
     }
 }

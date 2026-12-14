@@ -16,7 +16,7 @@ The pane where you ran it shows a band, `tmux: demo attached`, and a new window 
 tmux split-window -h
 ```
 
-The tab splits in two, side by side. Press Escape in the first pane, the one with the band, to detach: tmux's session keeps running, and the pane becomes your shell again.
+The tab splits in two, side by side. Press Escape in the first pane, the one with the band, to detach: tmux's tabs close, tmux's session keeps running, and the pane becomes your shell again, under the line `[tmux: demo detached; its programs run on in tmux]`.
 
 ## What it gives you
 
@@ -53,16 +53,22 @@ A tab or a pane of tmux's stays in tmux's window, and your own tabs and panes do
 ## Attach and detach
 
 - **Attach**: run `tmux -CC`, such as `tmux -CC new -A -s work` to attach to the session `work`, or to start it. tmux's windows open in a new window, in the session of Lokyr's that you're in.
-- **Detach**: press Escape in the pane where you ran tmux. tmux's session keeps its programs running, and `tmux -CC attach -t work` brings it back.
-- **End the control mode**: press X in that pane when tmux no longer answers, such as after a network drop over ssh. Lokyr stops reading tmux's protocol, and the pane shows the text that follows.
+- **Detach**: press Escape in the pane where you ran tmux, or close the window of tmux's tabs. tmux's tabs close and its session keeps its programs running; the pane where you ran tmux shows `[tmux: work detached; its programs run on in tmux]` above your shell's prompt, and `tmux -CC attach -t work` brings the session back.
+- **When tmux ends**: as tmux's session or its server ends, or another client detaches yours, such as with `tmux detach-client -a`, tmux's tabs close and the pane shows `[tmux: work detached or ended]`, as tmux tells these alike. When tmux gives a reason, it follows in parentheses, such as `(server exited)`.
+- **End the control mode**: press X in that pane when tmux no longer answers, such as after a network drop over ssh. tmux's tabs close, Lokyr stops reading tmux's protocol, and the pane shows `[tmux: control mode ended by Lokyr; tmux's client still runs]` and the text that follows.
+- **An older tmux**: Lokyr needs tmux 3.2 or later. With an older one, Lokyr detaches at once, no tab opens, and the pane tells tmux's version, such as `[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]`.
 
 ## How it works
 
-`tmux -CC` speaks tmux's [control mode](https://github.com/tmux/tmux/wiki/Control-Mode): it starts with the escape sequence DCS `1000p`, then writes lines of its own protocol, which Lokyr reads rather than showing. Lokyr asks tmux for its windows and panes, with `list-windows` and `list-panes`, and follows the notifications that tmux sends as they change, such as `%layout-change` for a window's splits. Each pane's output comes in `%output` lines, which go straight to that pane's terminal. What you type in a pane goes to tmux as `send-keys` commands, the keys typed together in one command.
+`tmux -CC` speaks tmux's [control mode](https://github.com/tmux/tmux/wiki/Control-Mode): it starts with the escape sequence DCS `1000p`, then writes lines of its own protocol, which Lokyr reads rather than showing. Lokyr asks tmux for its version, with `display -p '#{version}'`, and shows nothing of a tmux older than 3.2. It asks tmux for its windows and panes, with `list-windows` and `list-panes`, and follows the notifications that tmux sends as they change, such as `%layout-change` for a window's splits. Each pane's output comes in `%output` lines, which go straight to that pane's terminal. What you type in a pane goes to tmux as `send-keys` commands, the keys typed together in one command.
 
 As a tab's room changes, Lokyr tells tmux how many columns and rows it holds, after the panes' padding, dividers and headers, with `refresh-client -C @<window>:<columns>x<rows>`, at most 40 times a second through a live resize. tmux lays the window out at that size and resizes its panes, whose programs then draw again. tmux never makes the window larger than that room, but another client attached to the same session can keep it smaller: the panes then show at tmux's size, and the rest of the tab stays empty.
 
 As you attach, Lokyr captures each pane that tmux kept: its state with `display -p`, such as the cursor, the scroll region, the cursor's shape and the modes of the keys and the mouse, then its history and its screens with `capture-pane -e`, which keeps the colors, the attributes and the links. Lokyr draws them in the pane's terminal, the screen that a program saved under its alternate screen too, then what the pane prints after. The history asks for as many rows as your scrollback holds at the pane's width, as [`[scrollback] limit`](CONFIGURATION.md#limit) sets it, and gets those that tmux kept, 2000 by its default `history-limit`. A pane that tmux makes after the attach prints from its start, and needs no capture.
+
+tmux sends every pane's output on one line, so a pane whose program prints faster than Lokyr reads it, such as `yes` over a slow connection, would hold up the others. Lokyr asks tmux to pause a pane whose output it reads more than 5 seconds after tmux had it, with `refresh-client -f pause-after=5`: tmux stops sending that pane's output and tells `%pause`. Lokyr has it go on at once, with `refresh-client -A '%<pane>:continue'`, and captures the pane's screens again, as at the attach, so that the pane shows what its program shows now; the screen from before the pause goes into the pane's scrollback.
+
+As the control mode ends, tmux writes `%exit` and leaves its protocol. Lokyr closes tmux's tabs and writes a line in the pane where you ran tmux, of how it ended. A detach is `detach-client`, which leaves tmux's session and its programs running.
 
 The panes have no program of their own on your Mac: their programs run in tmux, wherever tmux runs, such as on a server over ssh.
 
@@ -71,7 +77,8 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 ## Limits
 
 - **The history from before the attach holds text, colors and links alone**: tmux keeps no marks of the shell integration, so the commands from before have no blocks, gutter marks or jumps between prompts, and no images.
-- **Closing the last tab of tmux's window closes Lokyr's window alone**: tmux's window and its programs keep running, and show again as you attach again.
+- **What a paused pane printed beyond its screen stays in tmux's history alone**: as a pane goes on after a pause, Lokyr shows its screens as tmux has them, not the lines that scrolled away meanwhile.
+- **A connection that drops leaves the band**: as ssh's connection to a server goes away, tmux can't write its last line, and the band stays until you press X.
 - **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A tab of tmux's windows takes no [floating panes](floating-panes.md) or popups**, as tmux has none: a new floating pane or a popup doesn't open there, and tmux's panes don't float. Open them in a tab of your own.
 
@@ -84,6 +91,14 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 **Fix**: detach with `detach-client` and a Return, then run tmux again with two: `tmux -CC attach`.
 
 **Check**: the pane shows the band `tmux: … attached`.
+
+### tmux detaches as soon as it starts
+
+**Why**: tmux is older than 3.2, whose control mode Lokyr needs. The pane names its version, such as `[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]`.
+
+**Fix**: install a newer tmux where it runs, such as on the server you reach over ssh.
+
+**Check**: `tmux -V` shows 3.2 or later.
 
 ## See also
 

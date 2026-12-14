@@ -387,6 +387,65 @@ impl Command {
             line: "detach-client".to_owned(),
         }
     }
+
+    /// `display -p`: tmux's version, its reply read by [`version_of`].
+    pub fn version() -> Self {
+        Self {
+            line: format!("display -p {}", quoted("#{version}")),
+        }
+    }
+
+    /// `refresh-client -f pause-after=`: tmux pauses a pane whose output
+    /// the client reads more than `seconds` after tmux had it, telling
+    /// `%pause` and its output after as `%extended-output`, so that a pane
+    /// that the client falls behind holds the others no longer.
+    pub fn pause_after(seconds: u32) -> Self {
+        Self {
+            line: format!("refresh-client -f pause-after={seconds}"),
+        }
+    }
+
+    /// `refresh-client -A`: `pane`, which tmux paused, goes on, from
+    /// what its program prints next; tmux tells `%continue`.
+    pub fn continue_pane(pane: PaneId) -> Self {
+        Self {
+            line: format!("refresh-client -A {}", quoted(&format!("{pane}:continue"))),
+        }
+    }
+}
+
+/// The oldest tmux whose control mode Lokyr takes, its major and minor
+/// numbers: 3.2, which brought the sizes of each window, the
+/// subscriptions and the pauses.
+pub const OLDEST_VERSION: (u32, u32) = (3, 2);
+
+/// tmux's version of [`Command::version`]'s reply, as tmux tells it, as
+/// `3.8a`: empty of a tmux that has no version's format, which is older
+/// than any that tells one.
+pub fn version_of(lines: &[Vec<u8>]) -> String {
+    lines.first().map_or_else(String::new, |line| {
+        String::from_utf8_lossy(line).trim().to_owned()
+    })
+}
+
+/// Whether Lokyr takes the control mode of the tmux of `version`, as
+/// [`version_of`] read it: not of an empty one, nor of one whose first
+/// numbers, as `3.1` of `3.1c`, are older than [`OLDEST_VERSION`]; of one
+/// of no numbers, as a build of tmux's latest source tells, it takes it.
+pub fn takes_version(version: &str) -> bool {
+    if version.is_empty() {
+        return false;
+    }
+    // The first numbers, of `next-3.6` or `openbsd-7.4` too.
+    let Some(start) = version.find(|c: char| c.is_ascii_digit()) else {
+        return true;
+    };
+    let mut numbers = version[start..]
+        .split(|c: char| !c.is_ascii_digit())
+        .map(str::parse::<u32>);
+    let major = numbers.next().and_then(Result::ok).unwrap_or(0);
+    let minor = numbers.next().and_then(Result::ok).unwrap_or(0);
+    (major, minor) >= OLDEST_VERSION
 }
 
 /// `text` as one argument of tmux's command parser: in single quotes, which
@@ -592,6 +651,36 @@ mod tests {
         );
         assert_eq!(Command::detach_client().line(), "detach-client");
         assert_eq!(Command::kill_pane(PaneId(4)).bytes(), b"kill-pane -t %4\n");
+        assert_eq!(Command::version().line(), "display -p '#{version}'");
+        assert_eq!(
+            Command::pause_after(5).line(),
+            "refresh-client -f pause-after=5"
+        );
+        assert_eq!(
+            Command::continue_pane(PaneId(1)).line(),
+            "refresh-client -A '%1:continue'"
+        );
+    }
+
+    #[test]
+    fn a_version_from_3_2_is_taken_and_one_before_or_of_none_refused() {
+        assert_eq!(version_of(&[b"3.8a".to_vec()]), "3.8a");
+        assert_eq!(version_of(&[b"".to_vec()]), "");
+        assert_eq!(version_of(&[]), "");
+        for taken in [
+            "3.2",
+            "3.2a",
+            "3.8a",
+            "4.0",
+            "next-3.6",
+            "openbsd-7.4",
+            "master",
+        ] {
+            assert!(takes_version(taken), "{taken}");
+        }
+        for refused in ["", "3.1", "3.1c", "2.9a", "3", "next-3.1"] {
+            assert!(!takes_version(refused), "{refused}");
+        }
     }
 
     #[test]
