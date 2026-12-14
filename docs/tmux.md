@@ -45,6 +45,7 @@ The panes have no program of their own on your Mac: their programs run in tmux, 
 - **A pane shows what its programs print from the attach on.** The screen and the history from before the attach don't show yet.
 - **Lokyr's own splits, tab moves and closes act on Lokyr's side alone**: they don't change tmux's session yet. A tab or a pane that you close in Lokyr stays closed until you attach again.
 - **Dragging a divider between tmux's panes doesn't move it yet**: the panes keep the sizes that tmux gives them.
+- **A tab of tmux's windows takes no [floating panes](floating-panes.md) or popups**, as tmux has none: a new floating pane or a popup doesn't open there, and tmux's panes don't float. Open them in a tab of your own.
 
 ## Troubleshooting
 

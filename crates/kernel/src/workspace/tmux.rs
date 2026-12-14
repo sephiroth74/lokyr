@@ -68,6 +68,16 @@ impl Workspace {
         })
     }
 
+    /// Whether `tab` shows a window of tmux's, which takes no floating pane
+    /// nor popup, as tmux has none.
+    pub fn is_tmux_tab(&self, tab: TabId) -> bool {
+        self.panes.values().any(|pane| {
+            pane.gateway
+                .as_ref()
+                .is_some_and(|state| state.shown.tabs.values().any(|&shown| shown == tab))
+        })
+    }
+
     /// Tells tmux that `tab`'s window has room for `size`, its columns and
     /// its rows, at the pace of [`super::RESIZE_PACE`] after `now`, which
     /// [`Pane::pace`] of its gateway keeps: when to tell it, if it waits.
@@ -488,4 +498,4 @@ fn tree_of(split: &Split, panes: &BTreeMap<tmux::PaneId, PaneId>) -> Option<Layo
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

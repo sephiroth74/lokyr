@@ -5335,13 +5335,15 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 width,
                 height,
             } => {
-                // The tab that takes it, the settings' none, before the
-                // command starts.
+                // The tab that takes it, the settings' none nor one of
+                // tmux's, before the command starts.
                 let tab = window
                     .or(context.focused)
                     .and_then(|window| context.workspace.window(window))
                     .map(crate::workspace::Window::active_tab)
-                    .filter(|&tab| context.workspace.tab(tab).is_some());
+                    .filter(|&tab| {
+                        context.workspace.tab(tab).is_some() && !context.workspace.is_tmux_tab(tab)
+                    });
                 if let Some(tab) = tab {
                     let near = context
                         .workspace
@@ -7556,6 +7558,18 @@ impl Host<'_, '_> {
                     }
                     None => None,
                 };
+                // A tab of tmux's keeps tmux's panes alone.
+                let workspace = &self.context.workspace;
+                let over_tmux = window
+                    .or(self.context.focused)
+                    .and_then(|window| workspace.window(window))
+                    .is_some_and(|held| workspace.is_tmux_tab(held.active_tab()));
+                if over_tmux {
+                    return Err(Error::new(
+                        Code::Failed,
+                        lokyr_plugin_sdk::message::TMUX_FLOATS_NOT,
+                    ));
+                }
                 self.count_pane()?;
                 let pane = PaneId::new();
                 self.writes.push(Write::OpenPopup {

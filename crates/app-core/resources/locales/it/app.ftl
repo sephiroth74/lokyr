@@ -267,6 +267,8 @@ tmux-attached = tmux: sessione { $session } collegata
 tmux-detaching = tmux: scollegamento…
 tmux-detach = Scollega
 tmux-end = Termina la modalità di controllo
+tmux-floats-not = Una scheda delle finestre di tmux mostra solo i pannelli di tmux: non accoglie pannelli flottanti né popup.
+tmux-floats-not-split = I pannelli di tmux restano split: tmux non ha pannelli flottanti.
 
 theme-install-message = Installare il tema «{ $name }»?
 theme-install-detail = Lokyr lo copia nella sua cartella dei temi, { $folder }, dove la sezione [theme] della configurazione può nominarlo.

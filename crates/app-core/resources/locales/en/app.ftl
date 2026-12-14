@@ -313,6 +313,12 @@ tmux-detaching = tmux: detaching…
 tmux-detach = Detach
 tmux-end = End Control Mode
 
+# The notice of a floating pane or a popup asked for over a tab of tmux's
+# windows, and of Float Pane asked for one of tmux's panes: tmux has no
+# floating panes.
+tmux-floats-not = A tab of tmux's windows shows tmux's panes alone, so it takes no floating panes or popups.
+tmux-floats-not-split = tmux's panes stay splits, as tmux has no floating panes.
+
 # The question of a theme's file that the Finder opens with Lokyr, or that
 # is dropped on its icon, and its buttons, the default one first; and the
 # alert of a file that cannot be installed.

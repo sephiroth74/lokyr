@@ -29,6 +29,8 @@ mod sessions;
 #[cfg(test)]
 mod tests;
 mod tmux;
+#[cfg(test)]
+pub(crate) use tmux::tests::tmux_tabs;
 mod waiting;
 
 use std::collections::{BTreeMap, BTreeSet};

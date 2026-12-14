@@ -185,13 +185,16 @@ impl<B: Backend> App<B> {
         // its tab.
         let placed = shown.and_then(|shown| {
             let pane = self.workspace.focused(shown)?.id();
-            let tab = self.workspace.tab(self.workspace.tab_of(pane)?)?;
+            let tab_id = self.workspace.tab_of(pane)?;
+            let tab = self.workspace.tab(tab_id)?;
             if tab.is_popup(pane) {
                 None
             } else if tab.is_floating(pane) {
                 Some(DOCK_PANE)
             } else {
-                (tab.layout().panes().len() > 1).then_some(FLOAT_PANE)
+                // tmux's panes stay where tmux lays them out.
+                (tab.layout().panes().len() > 1 && !self.workspace.is_tmux_tab(tab_id))
+                    .then_some(FLOAT_PANE)
             }
         });
         if let Some(name) = placed {

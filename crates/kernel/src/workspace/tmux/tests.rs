@@ -10,7 +10,7 @@ use lokyr_vt_core::terminal::Colors;
 
 use super::*;
 use crate::l10n::Texts;
-use crate::workspace::{Environment, Settings};
+use crate::workspace::{Environment, FloatingFrame, Settings};
 
 fn grid() -> Grid {
     Grid {
@@ -178,6 +178,14 @@ fn attached() -> (Workspace, PaneId, Tmux) {
     );
     show(&mut workspace, gateway);
     (workspace, gateway, tmux)
+}
+
+/// A workspace of a gateway attached to the session of [`attached`], and
+/// the window of tmux's tabs, for the other modules' tests.
+pub(crate) fn tmux_tabs() -> (Workspace, super::super::WindowId) {
+    let (workspace, gateway, _) = attached();
+    let window = tmux_window(&workspace, gateway).unwrap().id();
+    (workspace, window)
 }
 
 #[test]
@@ -472,4 +480,45 @@ fn a_new_current_window_shows_once_its_tab_opens_as_tmux_tells_it_first() {
         let shown = tmux_window(&workspace, gateway).unwrap();
         assert_eq!(shown.active_tab(), tab, "@{window} shows");
     }
+}
+
+#[test]
+fn a_tab_of_tmux_s_takes_no_floating_pane_nor_popup_and_its_panes_float_not() {
+    let (mut workspace, gateway, _) = attached();
+    let texts = Texts::new("en", &crate::l10n::KERNEL);
+    let lone = || {
+        Pane::of_source(
+            PaneId::new(),
+            &Environment::default(),
+            &Settings::default(),
+            grid(),
+            &Colors::default(),
+            &texts,
+            std::io::sink(),
+            |_| {},
+            || {},
+        )
+        .0
+    };
+    let frame = FloatingFrame::centered(0.5, 0.5);
+    let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();
+    let editor = tabs[0];
+    assert!(workspace.is_tmux_tab(editor));
+    let left = workspace.tab(editor).unwrap().layout().first_pane();
+    // tmux's pane stays a split.
+    assert!(!workspace.float_split_pane(left, frame));
+    assert!(workspace.tab(editor).unwrap().layout().contains(left));
+    // No pane floats over the tab, a popup neither.
+    assert_eq!(workspace.float_pane(editor, lone(), frame), None);
+    assert_eq!(workspace.open_popup(editor, lone(), frame), None);
+    let now = Instant::now();
+    assert_eq!(
+        workspace.open_plugin_popup(editor, lone(), frame, now),
+        None
+    );
+    assert!(workspace.tab(editor).unwrap().floating().is_empty());
+    // The gateway's own tab is Lokyr's, which takes them.
+    let own = workspace.tab_of(gateway).unwrap();
+    assert!(!workspace.is_tmux_tab(own));
+    assert!(workspace.float_pane(own, lone(), frame).is_some());
 }

@@ -263,3 +263,66 @@ fn a_tmux_window_is_told_its_room_and_drawn_at_its_own_size_within_it() {
     assert_eq!((pane.snapshot().cols(), pane.snapshot().rows()), (80, 24));
     assert!(pane_shows(&app, logs, "logs-pane"));
 }
+
+/// The text of Lokyr's own notice that shows.
+fn own_notice(app: &App) -> Option<String> {
+    match app.diagnostics.shown()? {
+        lokyr_kernel::diagnostics::Notice::Own(own) => Some(own.notice.text.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_tab_of_tmux_s_takes_no_floating_pane_its_panes_float_not_and_a_notice_tells_it() {
+    let (mut fake, mut app, window) = started_with(shell(TMUX));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let logs = layout(app, tmux, 1).first_pane();
+            tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
+        })
+    });
+    let tmux = tmux_window(&fake, window).unwrap();
+    let logs = layout(&app, tmux, 1).first_pane();
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    let tab = app.workspace.tab_of(logs).unwrap();
+    let panes = app.workspace.pane_ids().len();
+    // A new floating pane starts no shell, a notice telling why.
+    super::floating::command(&mut fake, &mut app, NEW_FLOATING);
+    assert!(app.workspace.tab(tab).unwrap().floating().is_empty());
+    assert_eq!(app.workspace.pane_ids().len(), panes);
+    assert_eq!(
+        own_notice(&app).as_deref(),
+        Some(
+            "A tab of tmux's windows shows tmux's panes alone, so it takes no floating panes or \
+             popups."
+        )
+    );
+    // tmux splits the logs: its panes stay splits, of no Float Pane in the
+    // context menu.
+    fake.send(&mut app, tmux, typed(KeyCode::KeyL, "l", false));
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, tmux, 1).panes().len() == 2
+    });
+    super::floating::command(&mut fake, &mut app, FLOAT_PANE);
+    let held = app.workspace.tab(tab).unwrap();
+    assert!(held.floating().is_empty());
+    assert_eq!(held.layout().panes().len(), 2);
+    assert_eq!(
+        own_notice(&app).as_deref(),
+        Some("tmux's panes stay splits, as tmux has no floating panes.")
+    );
+    let menus = fake.context_menus().len();
+    right_click(
+        &mut fake,
+        &mut app,
+        tmux,
+        Point { x: 20.0, y: 60.0 },
+        Modifiers::NONE,
+    );
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.context_menus().len() > menus
+    });
+    let items = context_menu(&fake, tmux).1;
+    assert!(!items.iter().any(|item| item == "Float Pane"), "{items:?}");
+    assert!(items.iter().any(|item| item == "Copy"), "{items:?}");
+}
