@@ -112,13 +112,16 @@ impl<B: Backend> std::fmt::Debug for TabDrag<B> {
 /// The half of a pane of another tab than a dragged one, under the
 /// pointer, which lights up for the tab's drop there: its window, the pane,
 /// its edge nearest the pointer, and that half, in pixels from the window's
-/// content's corner.
+/// content's corner; and whether the drop is refused there, as tmux's
+/// panes take no other tab, nor tmux's tabs go into another's, which
+/// lights nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Lit {
     window: WindowId,
     pane: workspace::PaneId,
     edge: Edge,
     half: Rect,
+    refused: bool,
 }
 
 /// What a tab's drop does.
@@ -590,6 +593,13 @@ impl<B: Backend> App<B> {
         let size = platform.window_size(dest)?;
         let position = local_of(platform, dest, at)?;
         let state = self.windows.get(&dest)?;
+        // A bar of tmux's windows takes no other tab, nor does tmux's tab
+        // go to another's bar.
+        if let Some(drag) = self.tab_drag.as_ref()
+            && self.workspace.tmux_keeps_tab(drag.tab, Some(state.window))
+        {
+            return None;
+        }
         // A title has no tabs to open a room among; the drop over it goes
         // after the window's tab.
         if chrome::tab_bar_place(&state.chrome, &self.plugins) == BarPlace::Title {
@@ -690,6 +700,7 @@ impl<B: Backend> App<B> {
             pane,
             edge,
             half,
+            refused: self.workspace.tmux_keeps_tab_from_pane(drag.tab, pane),
         })
     }
 
@@ -699,7 +710,7 @@ impl<B: Backend> App<B> {
         self.tab_drag
             .as_ref()
             .and_then(|drag| drag.lit)
-            .filter(|lit| lit.window == window)
+            .filter(|lit| lit.window == window && !lit.refused)
             .map(|lit| lit.half)
     }
 
@@ -740,6 +751,11 @@ impl<B: Backend> App<B> {
             return Some(Dropping::Back);
         };
         let Some(dest) = platform.window_at(at) else {
+            // tmux's tab stays in tmux's window.
+            if self.workspace.tmux_keeps_tab(tab, None) {
+                self.tell_tmux_keeps(platform);
+                return Some(Dropping::Back);
+            }
             self.placing_size = Some((tab, content));
             let place = UiEventKind::DropOutside {
                 x: at.x - alone.0,
@@ -752,6 +768,10 @@ impl<B: Backend> App<B> {
         if room.is_none_or(|(over, _)| over != dest)
             && let Some(lit) = self.pane_half_under(platform, at)
         {
+            if lit.refused {
+                self.tell_tmux_keeps(platform);
+                return Some(Dropping::Back);
+            }
             let there = UiEventKind::DropOnPane {
                 pane: lit.pane.into(),
                 edge: lit.edge,
@@ -767,6 +787,13 @@ impl<B: Backend> App<B> {
         }
         let now = Instant::now();
         let shown = self.windows.get(&dest).map(|state| state.window);
+        // tmux's tab goes to no other window, nor another tab into tmux's.
+        if let Some(shown) = shown
+            && self.workspace.tmux_keeps_tab(tab, Some(shown))
+        {
+            self.tell_tmux_keeps(platform);
+            return Some(Dropping::Back);
+        }
         let index = match room {
             Some((over, id)) if over == dest => self
                 .windows

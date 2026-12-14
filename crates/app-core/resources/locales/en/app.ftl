@@ -319,6 +319,10 @@ tmux-end = End Control Mode
 tmux-floats-not = A tab of tmux's windows shows tmux's panes alone, so it takes no floating panes or popups.
 tmux-floats-not-split = tmux's panes stay splits, as tmux has no floating panes.
 
+# The notice of a tab or a pane of tmux's moved out of tmux's window, or
+# of another moved into it: tmux knows only its own.
+tmux-keeps = tmux's tabs and panes move only within tmux's window, and other tabs and panes can't move into it.
+
 # The question of a theme's file that the Finder opens with Lokyr, or that
 # is dropped on its icon, and its buttons, the default one first; and the
 # alert of a file that cannot be installed.

@@ -34,6 +34,9 @@ const CASCADE: f64 = 0.04;
 /// The key of the notice that a tab of tmux's takes no floating pane.
 const TMUX_FLOATS_NOT: &str = "tmux-floats-not";
 
+/// The key of the notice of a move out of tmux's window or into it.
+const TMUX_KEEPS: &str = "tmux-keeps";
+
 /// The shares of the tab's room that a popup takes across and down, of a
 /// command that asks for none, as of a plugin's.
 pub(super) use lokyr_kernel::plugins::host::{POPUP_HEIGHT, POPUP_WIDTH};
@@ -433,6 +436,23 @@ impl<B: Backend> App<B> {
                 level: NoticeLevel::Info,
                 title: "tmux".to_owned(),
                 text: self.texts.text(text),
+            },
+            actions: Vec::new(),
+            stays: false,
+        });
+        self.request_frames(platform);
+    }
+
+    /// Tells that a tab or a pane of tmux's moves within tmux's window
+    /// alone, and that no other moves into it, as tmux knows of none but
+    /// its own.
+    pub(super) fn tell_tmux_keeps(&mut self, platform: &mut dyn Platform) {
+        self.diagnostics.tell_own(OwnNotice {
+            key: TMUX_KEEPS.to_owned(),
+            notice: Notice {
+                level: NoticeLevel::Info,
+                title: "tmux".to_owned(),
+                text: self.texts.text("tmux-keeps"),
             },
             actions: Vec::new(),
             stays: false,

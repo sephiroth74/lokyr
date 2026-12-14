@@ -8,13 +8,15 @@ use std::time::Instant;
 
 use lokyr_tmux::{self as tmux, Split};
 
-use super::gateway::{Shown, TmuxWindow};
+use super::gateway::{Reserved, Shown, TmuxWindow};
 use super::layout::{Direction, Layout, Ratio};
 use super::{Grid, Pane, PaneId, Source, TabId, Workspace, WorkspaceEvent};
 
-/// What makes the pane of a tmux pane: a terminal of `Grid`, whose input
-/// goes to the writer, and its source, as [`Pane::of_source`] makes one.
-pub type MakePane<'a> = dyn FnMut(Grid, Box<dyn Write + Send>) -> (Pane, Option<Source>) + 'a;
+/// What makes the pane of a tmux pane: a terminal of the id and the
+/// `Grid`, whose input goes to the writer, and its source, as
+/// [`Pane::of_source`] makes one.
+pub type MakePane<'a> =
+    dyn FnMut(PaneId, Grid, Box<dyn Write + Send>) -> (Pane, Option<Source>) + 'a;
 
 /// A tab that shows a window of tmux's: the pane of its gateway, tmux's
 /// window, and the size, its columns and its rows, of each of the tab's
@@ -106,15 +108,23 @@ impl Workspace {
             return;
         };
         let cell = pane.grid();
-        let Some(state) = pane.gateway.as_mut().filter(|state| state.unshown) else {
+        // Not while a listing is under way, which tells where the panes
+        // that left their windows went: a pane that tmux moves to a new
+        // window leaves its layout before the window is known.
+        let Some(state) = pane
+            .gateway
+            .as_mut()
+            .filter(|state| state.unshown && !state.lists())
+        else {
             return;
         };
         state.unshown = false;
         let (windows, current) = (state.windows().clone(), state.current());
         let mut shown = std::mem::take(&mut state.shown);
+        let mut reserved = std::mem::take(&mut state.reserved);
         self.let_go(gateway, &mut shown);
         if !shown.closed {
-            self.show_windows(gateway, &mut shown, &windows, cell, make);
+            self.show_windows(gateway, &mut shown, &mut reserved, &windows, cell, make);
             self.show_focus(&mut shown, &windows, current);
         }
         if let Some(state) = self
@@ -123,6 +133,7 @@ impl Workspace {
             .and_then(|pane| pane.gateway.as_mut())
         {
             state.shown = shown;
+            state.reserved = reserved;
         }
     }
 
@@ -178,11 +189,15 @@ impl Workspace {
     }
 
     /// Shows `windows` as tabs and their panes as splits, as
-    /// [`Workspace::show_tmux`] does, of `cell`'s size of a cell.
+    /// [`Workspace::show_tmux`] does, of `cell`'s size of a cell, a tab or
+    /// a pane that tmux made of Lokyr's command of the id that `reserved`
+    /// gives it; a pane that went to another of tmux's windows moves to its
+    /// tab, of its screen, but the last of its tab, which shows anew.
     fn show_windows(
         &mut self,
         gateway: PaneId,
         shown: &mut Shown,
+        reserved: &mut Reserved,
         windows: &BTreeMap<tmux::WindowId, TmuxWindow>,
         cell: Grid,
         make: &mut MakePane<'_>,
@@ -201,8 +216,25 @@ impl Workspace {
                 }
             }
         }
-        // The panes that went, or went to another window, whose terminals
-        // close, as those of the windows that went.
+        // The panes that went to another window, which move out of their
+        // tabs, but the last of theirs; and those that went, whose
+        // terminals close, as those of the windows that went.
+        let mut moving: BTreeMap<tmux::WindowId, Vec<(PaneId, TabId)>> = BTreeMap::new();
+        for (&pane, entry) in &mut shown.panes {
+            let (window, id) = *entry;
+            let Some(&to) = wanted.get(&pane).filter(|&&to| to != window) else {
+                continue;
+            };
+            let Some(&from) = self.tab_of.get(&id) else {
+                continue;
+            };
+            if self.tabs.get(&from).is_none_or(|tab| tab.alone(id)) {
+                continue;
+            }
+            self.detach_pane(id);
+            moving.entry(to).or_default().push((id, from));
+            *entry = (to, id);
+        }
         let mut closing = BTreeSet::new();
         let mut left = Vec::new();
         shown.panes.retain(|pane, &mut (window, id)| {
@@ -243,7 +275,12 @@ impl Workspace {
                     rows: u16::try_from(height).unwrap_or(u16::MAX),
                     ..cell
                 };
-                let (mut made, source) = make(grid, Box::new(input));
+                let id = reserved
+                    .panes
+                    .remove(&pane)
+                    .filter(|id| !self.panes.contains_key(id))
+                    .unwrap_or_else(PaneId::new);
+                let (mut made, source) = make(id, grid, Box::new(input));
                 // Its sizes tmux's, which its output tells.
                 made.take_sizes_of_source();
                 if let (Some(source), Some(gateway)) = (source, self.panes.get(&gateway)) {
@@ -261,32 +298,20 @@ impl Workspace {
             let Some(tree) = tree_of(&known.layout.splits(), &panes) else {
                 continue;
             };
+            let mut moved = moving.remove(&window).unwrap_or_default();
             let tab = match shown.tabs.get(&window) {
                 Some(&tab) => tab,
                 None => {
-                    let mut new_panes = new.into_iter();
-                    let Some(first) = new_panes.next() else {
+                    let Some(tab) =
+                        self.open_tmux_tab(shown, reserved, window, &mut new, &mut moved)
+                    else {
                         continue;
                     };
-                    let tab = match shown.window {
-                        Some(shown_window) => {
-                            let Some(tab) = self.open_tab(shown_window, first, usize::MAX) else {
-                                continue;
-                            };
-                            tab
-                        }
-                        None => {
-                            let opened = self.open_window(first);
-                            shown.window = Some(opened);
-                            self.windows[&opened].active
-                        }
-                    };
                     shown.tabs.insert(window, tab);
-                    new = new_panes.collect();
                     tab
                 }
             };
-            self.take_tmux_layout(tab, tree, new, &closing);
+            self.take_tmux_layout(tab, tree, new, &moved, &closing);
             if self
                 .tabs
                 .get(&tab)
@@ -308,15 +333,59 @@ impl Workspace {
         self.order_tmux_tabs(shown, &ordered);
     }
 
+    /// Opens the tab of tmux's `window`, of the first of its panes `new`
+    /// or `moved`, which it takes, of the id that `reserved` gives it, in
+    /// `shown`'s window, or a window of its own of the first: none of no
+    /// pane.
+    fn open_tmux_tab(
+        &mut self,
+        shown: &mut Shown,
+        reserved: &mut Reserved,
+        window: tmux::WindowId,
+        new: &mut Vec<Pane>,
+        moved: &mut Vec<(PaneId, TabId)>,
+    ) -> Option<TabId> {
+        let id = reserved
+            .tabs
+            .remove(&window)
+            .filter(|id| !self.tabs.contains_key(id));
+        let Some(shown_window) = shown.window else {
+            if new.is_empty() {
+                return None;
+            }
+            let opened = self.open_window(new.remove(0));
+            shown.window = Some(opened);
+            return Some(self.windows[&opened].active);
+        };
+        if !new.is_empty() {
+            let first = new.remove(0);
+            let id = id.unwrap_or_else(TabId::new);
+            return self.open_tab_as(shown_window, first, usize::MAX, id);
+        }
+        if moved.is_empty() {
+            return None;
+        }
+        let (first, from) = moved.remove(0);
+        let tab = self.insert_tab(shown_window, first, usize::MAX);
+        self.created(tab, &[]);
+        self.changed(WorkspaceEvent::PaneMoved {
+            pane: first.into(),
+            from: from.into(),
+            tab: tab.into(),
+        });
+        Some(tab)
+    }
+
     /// Gives `tab` the layout `tree`, of the panes `new`, which the
-    /// workspace takes, its panes that `tree` lacks closing; a pane of the
-    /// tab's own that is not tmux's, as `closing` tells those that are,
-    /// stays right of tmux's.
+    /// workspace takes, and `moved`, of the tabs that they come from, its
+    /// panes that `tree` lacks closing; a pane of the tab's own that is not
+    /// tmux's, as `closing` tells those that are, stays right of tmux's.
     fn take_tmux_layout(
         &mut self,
         tab_id: TabId,
         mut tree: Layout,
         new: Vec<Pane>,
+        moved: &[(PaneId, TabId)],
         closing: &BTreeSet<PaneId>,
     ) {
         let Some(tab) = self.tabs.get(&tab_id) else {
@@ -328,6 +397,7 @@ impl Workspace {
             .into_iter()
             .filter(|pane| !tree.contains(*pane) && !closing.contains(pane))
             .filter(|pane| !new.iter().any(|new| new.id() == *pane))
+            .filter(|pane| !moved.iter().any(|&(moved, _)| moved == *pane))
             .collect();
         for pane in own {
             tree = Layout::Split {
@@ -343,6 +413,14 @@ impl Workspace {
             self.tab_of.insert(id, tab_id);
             self.changed(WorkspaceEvent::PaneCreated {
                 pane: id.into(),
+                tab: tab_id.into(),
+            });
+        }
+        for &(id, from) in moved {
+            self.tab_of.insert(id, tab_id);
+            self.changed(WorkspaceEvent::PaneMoved {
+                pane: id.into(),
+                from: from.into(),
                 tab: tab_id.into(),
             });
         }
@@ -496,6 +574,10 @@ fn tree_of(split: &Split, panes: &BTreeMap<tmux::PaneId, PaneId>) -> Option<Layo
         },
     }
 }
+
+mod acts;
+
+pub use acts::Routed;
 
 #[cfg(test)]
 pub(super) mod tests;

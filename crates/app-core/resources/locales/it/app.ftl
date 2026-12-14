@@ -269,6 +269,7 @@ tmux-detach = Scollega
 tmux-end = Termina la modalità di controllo
 tmux-floats-not = Una scheda delle finestre di tmux mostra solo i pannelli di tmux: non accoglie pannelli flottanti né popup.
 tmux-floats-not-split = I pannelli di tmux restano split: tmux non ha pannelli flottanti.
+tmux-keeps = Le schede e i pannelli di tmux si spostano solo nella finestra di tmux, e altre schede e pannelli non possono entrarvi.
 
 theme-install-message = Installare il tema «{ $name }»?
 theme-install-detail = Lokyr lo copia nella sua cartella dei temi, { $folder }, dove la sezione [theme] della configurazione può nominarlo.

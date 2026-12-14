@@ -2558,6 +2558,7 @@ fn bar_tabs() -> Vec<TabInfo> {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let mut colored = tab(1, "lokyr — vim", false);
     colored.color = Some(Color::Rgb(0x3a, 0x7b, 0xe6));
@@ -2698,6 +2699,7 @@ impl BarTabs {
                             group: None,
                             broadcast: false,
                             read_only: Vec::new(),
+                            tmux: false,
                         }
                     })
                     .collect();

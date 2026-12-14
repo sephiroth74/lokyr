@@ -25,6 +25,29 @@ The tab splits in two, side by side. Press Escape in the first pane, the one wit
 - **tmux learns each tab's room**: as you resize Lokyr's window, tmux lays its window out at the tab's size, and the programs in its panes, such as vim, draw at that size.
 - **Your keys go to tmux's pane**, and what its programs print shows there.
 - **Changes in tmux show at once**: a window added, closed or renamed, a pane split or closed, another window or pane chosen, such as with tmux's own commands or keys in another client.
+- **What you do in tmux's tabs, tmux does**: a new tab, a split, a close, a rename or a zoom, from the keys, the menus, the command palette or a pane's header, asks tmux, and shows as tmux makes it.
+
+## Work in tmux's tabs
+
+In a tab of tmux's, Lokyr's actions become tmux's commands, whichever way you give them:
+
+| In Lokyr | tmux does |
+|---|---|
+| A new tab | `new-window`, in the folder of the pane you're in |
+| A split, such as Split Right or a header's split button | `split-window`, in that pane's folder |
+| Close a pane | `kill-pane` |
+| Close a tab | `kill-window` |
+| Rename a tab | `rename-window`; clearing the name lets tmux name it after its program again |
+| Zoom a pane | `resize-pane -Z` |
+| Drag a divider, or resize a pane from the keyboard | `resize-pane` |
+| Swap two panes | `swap-pane`, the keyboard staying on its pane |
+| Drag a tab to another place in the bar | `move-window` |
+| Move Pane to New Tab | `break-pane`, the pane keeping its screen |
+| Click a pane or a tab | `select-pane` or `select-window` |
+
+Closing a pane or a tab where a program other than a shell runs, such as vim, asks first, as for your own panes: Lokyr asks tmux which program each pane runs.
+
+A tab or a pane of tmux's stays in tmux's window, and your own tabs and panes don't move into it, as tmux's session holds only its own: dragging one there puts it back, a notice tells why, and Move Tab to New Window and Move Pane to New Window are dimmed in tmux's tabs.
 
 ## Attach and detach
 
@@ -40,11 +63,13 @@ As a tab's room changes, Lokyr tells tmux how many columns and rows it holds, af
 
 The panes have no program of their own on your Mac: their programs run in tmux, wherever tmux runs, such as on a server over ssh.
 
+Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr sends tmux the command, such as `split-window` or `resize-pane`, and shows the result as tmux tells it, with `%layout-change` and its other notifications. tmux's session stays the one truth, alike in every client attached to it. A new pane keeps the place that Lokyr gave it, such as the tab's position, as tmux's reply names the window or pane that it made. Which program runs in each pane comes of a subscription to tmux's `pane_current_command`, which tmux tells as it changes.
+
 ## Limits
 
 - **A pane shows what its programs print from the attach on.** The screen and the history from before the attach don't show yet.
-- **Lokyr's own splits, tab moves and closes act on Lokyr's side alone**: they don't change tmux's session yet. A tab or a pane that you close in Lokyr stays closed until you attach again.
-- **Dragging a divider between tmux's panes doesn't move it yet**: the panes keep the sizes that tmux gives them.
+- **Closing the last tab of tmux's window closes Lokyr's window alone**: tmux's window and its programs keep running, and show again as you attach again.
+- **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A tab of tmux's windows takes no [floating panes](floating-panes.md) or popups**, as tmux has none: a new floating pane or a popup doesn't open there, and tmux's panes don't float. Open them in a tab of your own.
 
 ## Troubleshooting

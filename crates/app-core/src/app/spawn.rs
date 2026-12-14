@@ -89,15 +89,15 @@ impl Start<'_> {
         pane
     }
 
-    /// A pane of `grid` whose program runs elsewhere, as tmux's does: its
-    /// output comes of the source that this gives, its input goes to
+    /// A pane `id` of `grid` whose program runs elsewhere, as tmux's does:
+    /// its output comes of the source that this gives, its input goes to
     /// `input`; its session wakes the app as [`Start::pane`]'s does.
     pub(super) fn pane_of_source(
         &mut self,
+        id: PaneId,
         grid: Grid,
         input: Box<dyn std::io::Write + Send>,
     ) -> (Pane, Option<Source>) {
-        let id = PaneId::new();
         let wake = Arc::new(PaneWake::default());
         let woken = Arc::clone(&wake);
         let waker = self.waker.clone();

@@ -32,6 +32,56 @@ pub struct Gateway {
     pub(super) shown: Shown,
     /// The sizes that tmux was told of the windows.
     sizes: Sizes,
+    /// What the replies of the commands sent, by their tags, give.
+    promised: BTreeMap<u64, Promise>,
+    /// The ids that Lokyr gave the tabs and the panes that tmux makes of
+    /// its commands, before they show.
+    pub(super) reserved: Reserved,
+    /// The program in the foreground of each of tmux's panes, as tmux's
+    /// subscription tells it.
+    programs: BTreeMap<tmux::PaneId, String>,
+}
+
+/// What a command's reply gives: the pane, or the window and its pane,
+/// that it made, which show of the ids that Lokyr gave them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Promise {
+    /// `split-window`'s pane, of the id of Lokyr's pane.
+    Pane(PaneId),
+    /// `new-window`'s window and its pane, of the ids of Lokyr's tab and
+    /// pane.
+    Window(TabId, PaneId),
+}
+
+/// The ids that Lokyr gave the tabs and the panes that tmux made of its
+/// commands, by tmux's, which the workspace takes as they show: the most
+/// recent [`Reserved::MOST`] of each.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Reserved {
+    pub(super) panes: BTreeMap<tmux::PaneId, PaneId>,
+    pub(super) tabs: BTreeMap<tmux::WindowId, TabId>,
+}
+
+impl Reserved {
+    /// The most ids that wait, of tabs and of panes each, the oldest going
+    /// first: as tmux's panes show at once, more than a call opens.
+    const MOST: usize = 64;
+
+    /// Notes that tmux's `pane` shows as `id`.
+    fn pane(&mut self, pane: tmux::PaneId, id: PaneId) {
+        self.panes.insert(pane, id);
+        while self.panes.len() > Self::MOST {
+            self.panes.pop_first();
+        }
+    }
+
+    /// Notes that tmux's `window` shows as `tab`.
+    fn tab(&mut self, window: tmux::WindowId, tab: TabId) {
+        self.tabs.insert(window, tab);
+        while self.tabs.len() > Self::MOST {
+            self.tabs.pop_first();
+        }
+    }
 }
 
 /// The sizes of tmux's windows, in cells, that its client was told, those
@@ -100,6 +150,17 @@ impl Gateway {
     /// Notes that the client's detach was asked.
     pub(super) fn detach(&mut self) {
         self.detaching = true;
+    }
+
+    /// Keeps `promise`, which the reply of the command of `tag` gives.
+    pub(super) fn promise(&mut self, tag: u64, promise: Promise) {
+        self.promised.insert(tag, promise);
+    }
+
+    /// The program in the foreground of tmux's `pane`, as tmux told it
+    /// last.
+    pub fn program(&self, pane: tmux::PaneId) -> Option<&str> {
+        self.programs.get(&pane).map(String::as_str)
     }
 
     /// Tells tmux, through `send`, that its client has `size`, its columns
@@ -188,6 +249,7 @@ impl Gateway {
                 }
                 self.session = Some((*session, name.clone()));
                 self.list(send);
+                send(&Command::subscribe_programs());
                 true
             }
             Notification::SessionRenamed { session, name } if self.is_attached(*session) => {
@@ -206,8 +268,13 @@ impl Gateway {
                 self.list(send);
                 false
             }
+            // A listing tells whether the window went: tmux tells a window
+            // that moved within the session closed, as it left its place.
             Notification::WindowClose { window } => {
-                self.windows.remove(window).is_some() && self.changed()
+                if self.windows.contains_key(window) {
+                    self.list(send);
+                }
+                false
             }
             Notification::WindowRenamed { window, name } => match self.windows.get_mut(window) {
                 Some(known) => {
@@ -240,6 +307,15 @@ impl Gateway {
                     false
                 }
             },
+            Notification::SubscriptionChanged {
+                name,
+                pane: Some(pane),
+                value,
+                ..
+            } if name == tmux::PROGRAMS => {
+                self.programs.insert(*pane, value.clone());
+                false
+            }
             Notification::WindowPaneChanged { window, pane } => {
                 match self.windows.get_mut(window) {
                     Some(known) => {
@@ -253,8 +329,27 @@ impl Gateway {
         }
     }
 
-    /// Takes the reply of the command of `tag`, if it is the listing's.
+    /// Takes the reply of the command of `tag`, if it is the listing's, or
+    /// one that a promise waits for.
     fn replied(&mut self, tag: u64, reply: &Reply) -> bool {
+        if let Some(promise) = self.promised.remove(&tag) {
+            if !reply.failed {
+                match promise {
+                    Promise::Pane(id) => {
+                        if let Some(pane) = tmux::new_pane_of(&reply.lines) {
+                            self.reserved.pane(pane, id);
+                        }
+                    }
+                    Promise::Window(tab, id) => {
+                        if let Some((window, pane)) = tmux::new_window_of(&reply.lines) {
+                            self.reserved.tab(window, tab);
+                            self.reserved.pane(pane, id);
+                        }
+                    }
+                }
+            }
+            return false;
+        }
         let Some((windows, panes)) = self.listing else {
             return false;
         };
@@ -289,6 +384,13 @@ impl Gateway {
                 );
             }
             self.windows = known;
+            // The programs of the panes that went go with them.
+            let panes: BTreeSet<tmux::PaneId> = self
+                .windows
+                .values()
+                .flat_map(|window| window.layout.panes())
+                .collect();
+            self.programs.retain(|pane, _| panes.contains(pane));
             return self.changed();
         }
         if tag != panes {
@@ -310,6 +412,11 @@ impl Gateway {
             }
         }
         self.changed()
+    }
+
+    /// Whether a listing of the windows is under way.
+    pub(super) fn lists(&self) -> bool {
+        self.listing.is_some()
     }
 
     /// Lists the session's windows and their panes anew.
@@ -545,7 +652,11 @@ mod tests {
         );
         assert_eq!(
             sent.0,
-            [Command::list_windows().line(), Command::list_panes().line()]
+            [
+                Command::list_windows().line(),
+                Command::list_panes().line(),
+                Command::subscribe_programs().line()
+            ]
         );
         let windows = [
             format!(
@@ -649,12 +760,158 @@ mod tests {
             sent.0,
             [Command::list_windows().line(), Command::list_panes().line()]
         );
-        // A window closed goes.
-        assert!(take(
+        // A window closed goes once a listing tells it gone.
+        sent.0.clear();
+        assert!(!take(
             &mut gateway,
             &mut sent.send(),
             &[notification(Notification::WindowClose { window })]
         ));
+        assert_eq!(
+            sent.0,
+            [Command::list_windows().line(), Command::list_panes().line()]
+        );
+        let windows = [format!(
+            "@0 0 1 80 24 {} editor",
+            layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
+        )];
+        let panes = ["@0 %0 0 1", "@0 %1 1 1"].map(str::to_owned);
+        assert!(take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(0, &windows), reply(1, &panes)]
+        ));
         assert!(!gateway.as_ref().unwrap().windows().contains_key(&window));
+    }
+
+    #[test]
+    fn a_window_that_moved_within_the_session_stays() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        sent.0.clear();
+        let window = tmux::WindowId(0);
+        // tmux 3.8a tells a window that moves as added, then closed.
+        assert!(!take(
+            &mut gateway,
+            &mut sent.send(),
+            &[
+                notification(Notification::WindowAdd { window }),
+                notification(Notification::WindowClose { window }),
+            ]
+        ));
+        let windows = [
+            format!("@1 0 1 80 24 {} two words", layout("80x24,0,0,2")),
+            format!(
+                "@0 1 0 80 24 {} editor",
+                layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
+            ),
+        ];
+        let panes = ["@1 %2 1 0", "@0 %0 0 1", "@0 %1 1 1"].map(str::to_owned);
+        // The second listing, of the tags after the cleared ones.
+        assert_eq!(sent.0.len(), 4);
+        assert!(take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(2, &windows), reply(3, &panes)]
+        ));
+        let known = gateway.as_ref().unwrap().windows();
+        assert_eq!(known[&window].index, 1);
+        assert_eq!(known[&tmux::WindowId(1)].index, 0);
+    }
+
+    #[test]
+    fn a_pane_s_program_follows_its_subscription_and_goes_with_it() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let program = |gateway: &Option<Gateway>, pane| {
+            gateway
+                .as_ref()
+                .unwrap()
+                .program(tmux::PaneId(pane))
+                .map(str::to_owned)
+        };
+        let changed = |pane: u32, value: &str| {
+            notification(Notification::SubscriptionChanged {
+                name: tmux::PROGRAMS.to_owned(),
+                session: SessionId(0),
+                window: Some(tmux::WindowId(1)),
+                pane: Some(tmux::PaneId(pane)),
+                value: value.to_owned(),
+            })
+        };
+        take(&mut gateway, &mut sent.send(), &[changed(2, "vim")]);
+        assert_eq!(program(&gateway, 2).as_deref(), Some("vim"));
+        // Another subscription's value is not a program.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::SubscriptionChanged {
+                name: "other".to_owned(),
+                session: SessionId(0),
+                window: Some(tmux::WindowId(1)),
+                pane: Some(tmux::PaneId(2)),
+                value: "less".to_owned(),
+            })],
+        );
+        assert_eq!(program(&gateway, 2).as_deref(), Some("vim"));
+        // A pane that a listing finds no more takes its program away.
+        sent.0.clear();
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::WindowAdd {
+                window: tmux::WindowId(1),
+            })],
+        );
+        let windows = [format!(
+            "@0 0 1 80 24 {} editor",
+            layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
+        )];
+        let panes = ["@0 %0 0 1", "@0 %1 1 1"].map(str::to_owned);
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(0, &windows), reply(1, &panes)],
+        );
+        assert_eq!(program(&gateway, 2), None);
+    }
+
+    #[test]
+    fn a_promise_s_reply_reserves_the_ids_that_tmux_gave() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let pane = PaneId::new();
+        let (tab, first) = (TabId::new(), PaneId::new());
+        let known = gateway.as_mut().unwrap();
+        known.promise(10, Promise::Pane(pane));
+        known.promise(11, Promise::Window(tab, first));
+        known.promise(12, Promise::Pane(PaneId::new()));
+        let failed = ControlEvent::Told(Event::Reply {
+            tag: 12,
+            reply: Reply {
+                guard: tmux::Guard {
+                    time: 1,
+                    number: 12,
+                    flags: 1,
+                },
+                failed: true,
+                lines: vec![b"%9".to_vec()],
+                cut: false,
+            },
+        });
+        assert!(!take(
+            &mut gateway,
+            &mut sent.send(),
+            &[
+                reply(10, &["%4".to_owned()]),
+                reply(11, &["@3 %5".to_owned()]),
+                failed,
+            ]
+        ));
+        let reserved = &gateway.as_ref().unwrap().reserved;
+        assert_eq!(reserved.panes.get(&tmux::PaneId(4)), Some(&pane));
+        assert_eq!(reserved.panes.get(&tmux::PaneId(5)), Some(&first));
+        assert_eq!(reserved.tabs.get(&tmux::WindowId(3)), Some(&tab));
+        assert_eq!(reserved.panes.get(&tmux::PaneId(9)), None);
     }
 }

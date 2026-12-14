@@ -84,8 +84,9 @@ impl<B: Backend> App<B> {
             waker: platform.waker(),
             wakes: &mut self.pane_wakes,
         };
-        self.workspace
-            .show_tmux(pane, &mut |grid, input| start.pane_of_source(grid, input));
+        self.workspace.show_tmux(pane, &mut |id, grid, input| {
+            start.pane_of_source(id, grid, input)
+        });
         let Some(window) = self.window_of(pane) else {
             return;
         };

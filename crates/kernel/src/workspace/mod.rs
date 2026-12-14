@@ -55,7 +55,7 @@ pub use pane::{
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
-pub use tmux::{MakePane, TmuxTab};
+pub use tmux::{MakePane, Routed, TmuxTab};
 pub use waiting::{POPUP_PAUSE, WaitingSession};
 
 /// The last id that the process gave, to a window, a tab or a pane.
@@ -2773,12 +2773,19 @@ impl Workspace {
 
     /// Swaps `pane` and `with`, of one tab, each taking the other's room,
     /// the tab's keyboard staying with its pane; whether both are of one
-    /// tab.
+    /// tab. Of tmux's, tmux swaps them, as [`Workspace::tmux_swap`] asks.
     pub fn swap_panes(&mut self, pane: PaneId, with: PaneId) -> bool {
         let (Some(tab), Some(other)) = (self.tab_of(pane), self.tab_of(with)) else {
             return false;
         };
-        tab == other && self.relayout(tab, |layout| layout.swap(pane, with))
+        if tab != other {
+            return false;
+        }
+        match self.tmux_swap(pane, with) {
+            Routed::Lokyr => self.relayout(tab, |layout| layout.swap(pane, with)),
+            Routed::Tmux => true,
+            Routed::Refused => false,
+        }
     }
 
     /// Shares the room of every split of `tab` by its parts' weights;
@@ -2791,8 +2798,17 @@ impl Workspace {
     }
 
     /// Changes `tab`'s layout with `change`, and tells it if the layout is
-    /// another; what `change` returns, or false without the tab.
+    /// another; what `change` returns, or false without the tab. A tab of
+    /// tmux's keeps its layout, which tmux lays out as the change would,
+    /// as [`Workspace::tmux_relayout`] asks, its layout then tmux's.
     fn relayout(&mut self, tab: TabId, change: impl FnOnce(&mut Layout) -> bool) -> bool {
+        if self.is_tmux_tab(tab) {
+            let Some(mut after) = self.tabs.get(&tab).map(|shown| shown.layout.clone()) else {
+                return false;
+            };
+            let done = change(&mut after);
+            return done && self.tmux_relayout(tab, &after) == Routed::Tmux;
+        }
         let Some(shown) = self.tabs.get_mut(&tab) else {
             return false;
         };

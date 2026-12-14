@@ -24,7 +24,7 @@ use lokyr_plugin_sdk::host::{ShellCommand, ViewFold, Viewport};
 
 use super::PaneId;
 use super::agent::{Agent, Told};
-use super::gateway::Gateway;
+use super::gateway::{Gateway, Promise};
 use crate::config::CloseOnExit;
 use crate::l10n::{Arg, Texts};
 
@@ -2281,6 +2281,30 @@ impl Pane {
             gateway.detach();
         }
         sent
+    }
+
+    /// Sends tmux `command` in its control mode under way, its gateway
+    /// keeping `promise`, what the command's reply gives, if it holds
+    /// one: whether it went.
+    pub(super) fn send_tmux(
+        &mut self,
+        command: &lokyr_tmux::Command,
+        promise: Option<Promise>,
+    ) -> bool {
+        let Some(gateway) = &mut self.gateway else {
+            return false;
+        };
+        let Some(tag) = self
+            .session
+            .as_ref()
+            .and_then(|session| session.send_tmux(command))
+        else {
+            return false;
+        };
+        if let Some(promise) = promise {
+            gateway.promise(tag, promise);
+        }
+        true
     }
 
     /// Has its terminal take the sizes that its source tells between its

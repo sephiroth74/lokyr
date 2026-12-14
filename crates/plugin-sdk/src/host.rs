@@ -823,6 +823,12 @@ pub struct TabInfo {
     /// keyboard, the mouse, a paste nor a plugin.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub read_only: Vec<PaneId>,
+    /// Whether it shows a window of tmux's, of a pane in tmux's control
+    /// mode, its panes tmux's: it and its panes move to no other window,
+    /// nor a tab or a pane of another's into its window, and it takes no
+    /// floating pane.
+    #[serde(default)]
+    pub tmux: bool,
 }
 
 /// The status that a program tells of its session, as iTerm2's OSC 21337

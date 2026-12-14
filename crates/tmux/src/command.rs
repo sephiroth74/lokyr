@@ -15,17 +15,60 @@ pub struct Command {
 }
 
 /// A text that no argument may hold: a control character, which would end
-/// the command's line or reach tmux's parser as one.
+/// the command's line or reach tmux's parser as one; or an environment
+/// variable's name that is empty or holds `=`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BadText;
 
 impl std::fmt::Display for BadText {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the text holds a control character")
+        f.write_str("the text holds a control character, or a variable's name is not one")
     }
 }
 
 impl std::error::Error for BadText {}
+
+/// The name of the client's subscription to its panes' programs, which
+/// `%subscription-changed` tells.
+pub const PROGRAMS: &str = "lokyr-programs";
+
+/// Where and how the program of a new window or a new pane starts: in a
+/// folder, of environment variables of their own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Start {
+    /// The folder that it starts in, a path, whose `~` tmux takes for the
+    /// home folder.
+    pub folder: Option<String>,
+    /// Whether it starts, of no `folder`, in the folder of the pane that
+    /// it splits, or of a new window, of the active pane of the session's
+    /// current window, as tmux 3.8a reads the format there, rather than in
+    /// the session's.
+    pub beside: bool,
+    /// Its environment variables, each a name and its value, over the
+    /// session's.
+    pub environment: Vec<(String, String)>,
+}
+
+impl Start {
+    /// Its arguments, each after a space: `-c` of the folder, whose `#`
+    /// tmux would read as a format's start written as `##`, or of the
+    /// format of the pane's folder, and `-e` of each variable.
+    fn arguments(&self) -> Result<String, BadText> {
+        let mut arguments = String::new();
+        if let Some(folder) = &self.folder {
+            let _ = write!(arguments, " -c {}", quote(&folder.replace('#', "##"))?);
+        } else if self.beside {
+            let _ = write!(arguments, " -c {}", quoted("#{pane_current_path}"));
+        }
+        for (name, value) in &self.environment {
+            if name.is_empty() || name.contains('=') {
+                return Err(BadText);
+            }
+            let _ = write!(arguments, " -e {}", quote(&format!("{name}={value}"))?);
+        }
+        Ok(arguments)
+    }
+}
 
 /// The format of `new-window`'s and `split-window`'s replies.
 const NEW_WINDOW_FORMAT: &str = "#{window_id} #{pane_id}";
@@ -93,6 +136,48 @@ impl Command {
         }
     }
 
+    /// `new-window`: a window beside `window`, before it or after it,
+    /// which becomes the session's current window, its program started as
+    /// `start` tells, its reply read by [`new_window_of`].
+    pub fn new_window_beside(
+        window: WindowId,
+        before: bool,
+        start: &Start,
+    ) -> Result<Self, BadText> {
+        let side = if before { "-b" } else { "-a" };
+        Ok(Self {
+            line: format!(
+                "new-window {side} -t {window}{} -P -F {}",
+                start.arguments()?,
+                quoted(NEW_WINDOW_FORMAT)
+            ),
+        })
+    }
+
+    /// `split-window`: `pane` split, the new pane right of it or below it,
+    /// or left of it or above it `before`, which takes its window's
+    /// keyboard, its program started as `start` tells, its reply read by
+    /// [`new_pane_of`].
+    pub fn split_window_beside(
+        pane: PaneId,
+        direction: Direction,
+        before: bool,
+        start: &Start,
+    ) -> Result<Self, BadText> {
+        let side = match direction {
+            Direction::Horizontal => "-h",
+            Direction::Vertical => "-v",
+        };
+        let before = if before { " -b" } else { "" };
+        Ok(Self {
+            line: format!(
+                "split-window {side}{before} -t {pane}{} -P -F {}",
+                start.arguments()?,
+                quoted(NEW_PANE_FORMAT)
+            ),
+        })
+    }
+
     /// `kill-pane`: `pane` closed, and its window with its last pane.
     pub fn kill_pane(pane: PaneId) -> Self {
         Self {
@@ -136,6 +221,83 @@ impl Command {
     pub fn resize_pane(pane: PaneId, width: u32, height: u32) -> Self {
         Self {
             line: format!("resize-pane -t {pane} -x {width} -y {height}"),
+        }
+    }
+
+    /// `resize-pane -x`: `pane` of `width` columns, which moves the edge
+    /// between its part of its window's nearest row of parts and the next,
+    /// or the one before of the row's last.
+    pub fn resize_pane_width(pane: PaneId, width: u32) -> Self {
+        Self {
+            line: format!("resize-pane -t {pane} -x {width}"),
+        }
+    }
+
+    /// `resize-pane -y`: `pane` of `height` rows, as
+    /// [`Command::resize_pane_width`] of its window's nearest column.
+    pub fn resize_pane_height(pane: PaneId, height: u32) -> Self {
+        Self {
+            line: format!("resize-pane -t {pane} -y {height}"),
+        }
+    }
+
+    /// `resize-pane -Z`: `pane`'s window zoomed on it, or, zoomed, no
+    /// longer.
+    pub fn zoom_pane(pane: PaneId) -> Self {
+        Self {
+            line: format!("resize-pane -Z -t {pane}"),
+        }
+    }
+
+    /// `swap-pane`: `pane` and `with` each in the other's place, the
+    /// window's keyboard staying in its place, on the pane that comes
+    /// there.
+    pub fn swap_pane(pane: PaneId, with: PaneId) -> Self {
+        Self {
+            line: format!("swap-pane -s {pane} -t {with}"),
+        }
+    }
+
+    /// `move-window -d`: `window` moved before `beside` or after it, in
+    /// one session, the windows after it moving on; the session's current
+    /// window staying as it is.
+    pub fn move_window(window: WindowId, beside: WindowId, before: bool) -> Self {
+        let side = if before { "-b" } else { "-a" };
+        Self {
+            line: format!("move-window -d {side} -s {window} -t {beside}"),
+        }
+    }
+
+    /// `break-pane -d`: `pane` out of its window into a window of its own
+    /// after `after`, the session's current window staying as it is, its
+    /// reply read by [`new_window_of`].
+    pub fn break_pane(pane: PaneId, after: WindowId) -> Self {
+        Self {
+            line: format!(
+                "break-pane -d -a -s {pane} -t {after} -P -F {}",
+                quoted(NEW_WINDOW_FORMAT)
+            ),
+        }
+    }
+
+    /// `set-option -w automatic-rename on`: `window` named of its active
+    /// pane's program again, rather than of the name that it was given.
+    pub fn automatic_rename(window: WindowId) -> Self {
+        Self {
+            line: format!("set-option -w -t {window} automatic-rename on"),
+        }
+    }
+
+    /// `refresh-client -B`: a subscription of the client, of
+    /// [`PROGRAMS`], to the program in the foreground of each pane of the
+    /// session, which `%subscription-changed` tells as it changes, at most
+    /// once a second.
+    pub fn subscribe_programs() -> Self {
+        Self {
+            line: format!(
+                "refresh-client -B {}",
+                quoted(&format!("{PROGRAMS}:%*:#{{pane_current_command}}"))
+            ),
         }
     }
 
@@ -376,6 +538,108 @@ mod tests {
         );
         assert_eq!(Command::detach_client().line(), "detach-client");
         assert_eq!(Command::kill_pane(PaneId(4)).bytes(), b"kill-pane -t %4\n");
+    }
+
+    #[test]
+    fn lokyr_s_acts_are_of_one_line_each() {
+        let start = Start::default();
+        assert_eq!(
+            Command::new_window_beside(WindowId(2), false, &start)
+                .unwrap()
+                .line(),
+            "new-window -a -t @2 -P -F '#{window_id} #{pane_id}'"
+        );
+        assert_eq!(
+            Command::new_window_beside(WindowId(0), true, &start)
+                .unwrap()
+                .line(),
+            "new-window -b -t @0 -P -F '#{window_id} #{pane_id}'"
+        );
+        assert_eq!(
+            Command::split_window_beside(PaneId(1), Direction::Horizontal, true, &start)
+                .unwrap()
+                .line(),
+            "split-window -h -b -t %1 -P -F '#{pane_id}'"
+        );
+        assert_eq!(
+            Command::split_window_beside(PaneId(1), Direction::Vertical, false, &start)
+                .unwrap()
+                .line(),
+            "split-window -v -t %1 -P -F '#{pane_id}'"
+        );
+        assert_eq!(
+            Command::resize_pane_width(PaneId(3), 20).line(),
+            "resize-pane -t %3 -x 20"
+        );
+        assert_eq!(
+            Command::resize_pane_height(PaneId(3), 7).line(),
+            "resize-pane -t %3 -y 7"
+        );
+        assert_eq!(Command::zoom_pane(PaneId(3)).line(), "resize-pane -Z -t %3");
+        assert_eq!(
+            Command::swap_pane(PaneId(0), PaneId(3)).line(),
+            "swap-pane -s %0 -t %3"
+        );
+        assert_eq!(
+            Command::move_window(WindowId(0), WindowId(2), false).line(),
+            "move-window -d -a -s @0 -t @2"
+        );
+        assert_eq!(
+            Command::move_window(WindowId(2), WindowId(0), true).line(),
+            "move-window -d -b -s @2 -t @0"
+        );
+        assert_eq!(
+            Command::break_pane(PaneId(3), WindowId(0)).line(),
+            "break-pane -d -a -s %3 -t @0 -P -F '#{window_id} #{pane_id}'"
+        );
+        assert_eq!(
+            Command::automatic_rename(WindowId(1)).line(),
+            "set-option -w -t @1 automatic-rename on"
+        );
+        assert_eq!(
+            Command::subscribe_programs().line(),
+            "refresh-client -B 'lokyr-programs:%*:#{pane_current_command}'"
+        );
+    }
+
+    #[test]
+    fn a_start_s_folder_and_variables_are_quoted() {
+        let start = Start {
+            folder: Some("/tmp/it's #1".to_owned()),
+            beside: true,
+            environment: vec![
+                ("A".to_owned(), "b c".to_owned()),
+                ("EMPTY".to_owned(), String::new()),
+            ],
+        };
+        assert_eq!(
+            Command::split_window_beside(PaneId(0), Direction::Horizontal, false, &start)
+                .unwrap()
+                .line(),
+            r"split-window -h -t %0 -c '/tmp/it'\''s ##1' -e 'A=b c' -e 'EMPTY=' -P -F '#{pane_id}'"
+        );
+        let beside = Start {
+            beside: true,
+            ..Start::default()
+        };
+        assert_eq!(
+            Command::new_window_beside(WindowId(1), false, &beside)
+                .unwrap()
+                .line(),
+            "new-window -a -t @1 -c '#{pane_current_path}' -P -F '#{window_id} #{pane_id}'"
+        );
+        let bad = |environment: Vec<(String, String)>, folder: Option<&str>| {
+            let start = Start {
+                folder: folder.map(str::to_owned),
+                environment,
+                ..Start::default()
+            };
+            Command::new_window_beside(WindowId(0), false, &start)
+        };
+        assert_eq!(bad(vec![(String::new(), "x".into())], None), Err(BadText));
+        assert_eq!(bad(vec![("A=B".into(), "x".into())], None), Err(BadText));
+        assert_eq!(bad(vec![("A".into(), "x\ny".into())], None), Err(BadText));
+        assert_eq!(bad(Vec::new(), Some("/tmp/a\nb")), Err(BadText));
     }
 
     #[test]

@@ -561,6 +561,8 @@ pub struct TabMarks {
     pub pinned: bool,
     /// Its panes that are read-only.
     pub read_only: Vec<host::PaneId>,
+    /// It shows a window of tmux's.
+    pub tmux: bool,
 }
 
 /// What a tab's leaving did to its window, which is told after the tab's
@@ -2935,6 +2937,7 @@ impl FakeHost {
                 _ => false,
             },
             read_only: marks.read_only.clone(),
+            tmux: marks.tmux,
         })
     }
 

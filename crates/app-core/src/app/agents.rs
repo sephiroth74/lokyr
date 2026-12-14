@@ -202,6 +202,7 @@ impl<B: Backend> App<B> {
         };
         self.workspace.activate_tab(tab);
         self.workspace.focus_pane(pane);
+        self.workspace.tell_tmux_shown(pane);
         platform.focus_window(window);
     }
 

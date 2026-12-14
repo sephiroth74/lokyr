@@ -839,11 +839,12 @@ impl<B: Backend> App<B> {
     }
 
     /// The program other than a shell that runs in one of `closing`'s
-    /// panes, which closing it ends; none of a shell alone.
+    /// panes, which closing it ends; none of a shell alone. Of tmux's
+    /// panes, as tmux tells it.
     fn part_program(&self, closing: Closing) -> Option<String> {
         self.part_panes(closing)
             .into_iter()
-            .find_map(|pane| self.workspace.pane(pane).and_then(Pane::running))
+            .find_map(|pane| self.workspace.running(pane))
     }
 
     /// Whether `closing`, a tab or a pane, is still open in `window`, as
@@ -899,6 +900,11 @@ impl<B: Backend> App<B> {
                     .is_none_or(|shown| shown.tabs().len() <= 1)
                 {
                     self.close(platform, window);
+                    return;
+                }
+                // Of tmux's, tmux kills its window, which goes as tmux
+                // tells it, kept for none.
+                if self.workspace.tmux_close_tab(tab) == workspace::Routed::Tmux {
                     return;
                 }
                 // Kept for its seconds, its panes' wakes kept, to give back.

@@ -3499,6 +3499,7 @@ impl<B: Backend> App<B> {
         if self.window_of(pane) != Some(window) || !self.workspace.focus_pane(pane) {
             return;
         }
+        self.workspace.tell_tmux_shown(pane);
         self.keyboard_moved(platform, window);
         self.show_title(platform, window);
     }
@@ -3578,6 +3579,10 @@ impl<B: Backend> App<B> {
         };
         if self.workspace.panes_of(shown).len() <= 1 {
             self.close(platform, window);
+            return;
+        }
+        // Of tmux's, tmux kills it, which goes as tmux tells it.
+        if self.workspace.tmux_close_pane(pane) == workspace::Routed::Tmux {
             return;
         }
         self.forget_panes(&[pane]);
@@ -4518,6 +4523,7 @@ impl<B: Backend> App<B> {
                     self.diagnostics.tell(&plugin, notice);
                     self.request_frames(platform);
                 }
+                Request::TmuxKeeps => self.tell_tmux_keeps(platform),
                 Request::Packages { plugin, id, call } => {
                     self.start_packages(platform, (plugin, id), &call);
                 }

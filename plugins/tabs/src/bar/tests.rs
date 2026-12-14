@@ -33,6 +33,7 @@ fn tab(id: u64, title: &str, active: bool) -> TabInfo {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     }
 }
 

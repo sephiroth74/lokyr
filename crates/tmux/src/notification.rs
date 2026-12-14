@@ -127,6 +127,20 @@ pub enum Notification {
         /// The pane.
         pane: PaneId,
     },
+    /// `%subscription-changed`: the value of a format that the client
+    /// subscribed to changed, of a session, a window or a pane.
+    SubscriptionChanged {
+        /// The subscription's name.
+        name: String,
+        /// The session.
+        session: SessionId,
+        /// The window, of a window's or a pane's.
+        window: Option<WindowId>,
+        /// The pane, of a pane's.
+        pane: Option<PaneId>,
+        /// The format's value.
+        value: String,
+    },
     /// `%exit`: the client leaves the control mode, the end of its lines.
     Exit {
         /// Why, where tmux tells it.
@@ -290,6 +304,22 @@ impl Notification {
             b"continue" => Self::Continue {
                 pane: pane_id(words.only()?)?,
             },
+            // `<name> $<session> @<window> <index> %<pane> : <value>`, a
+            // `-` of each part that the subscription is not of.
+            b"subscription-changed" => {
+                let colon = rest
+                    .windows(3)
+                    .position(|w| w == b" : ")
+                    .ok_or(Malformed::Words)?;
+                let [name, session, window, _index, pane] = Words(&rest[..colon]).exactly()?;
+                Self::SubscriptionChanged {
+                    name: text(name),
+                    session: session_id(session)?,
+                    window: (window != b"-").then(|| window_id(window)).transpose()?,
+                    pane: (pane != b"-").then(|| pane_id(pane)).transpose()?,
+                    value: text(&rest[colon + 3..]),
+                }
+            }
             b"exit" => Self::Exit {
                 reason: (!rest.is_empty()).then(|| text(rest)),
             },
@@ -392,6 +422,48 @@ mod tests {
                 pane: PaneId(0),
                 data: "é ✔\r\n".as_bytes().to_vec()
             })
+        );
+    }
+
+    #[test]
+    fn a_subscription_s_change_tells_its_pane_or_window_and_its_value() {
+        assert_eq!(
+            parsed("%subscription-changed lokyr-programs $0 @2 4 %2 : sleep"),
+            Notification::SubscriptionChanged {
+                name: "lokyr-programs".into(),
+                session: SessionId(0),
+                window: Some(WindowId(2)),
+                pane: Some(PaneId(2)),
+                value: "sleep".into(),
+            }
+        );
+        assert_eq!(
+            parsed("%subscription-changed x $1 @3 0 - : a : b"),
+            Notification::SubscriptionChanged {
+                name: "x".into(),
+                session: SessionId(1),
+                window: Some(WindowId(3)),
+                pane: None,
+                value: "a : b".into(),
+            }
+        );
+        assert_eq!(
+            parsed("%subscription-changed s $1 - - - : "),
+            Notification::SubscriptionChanged {
+                name: "s".into(),
+                session: SessionId(1),
+                window: None,
+                pane: None,
+                value: String::new(),
+            }
+        );
+        assert_eq!(
+            Notification::parse(b"%subscription-changed x $1 @3 0 %1 sleep"),
+            Err(Malformed::Words)
+        );
+        assert_eq!(
+            Notification::parse(b"%subscription-changed x $1 @3 %1 : sleep"),
+            Err(Malformed::Words)
         );
     }
 
@@ -550,10 +622,10 @@ mod tests {
     #[test]
     fn a_notification_of_another_name_is_kept() {
         assert_eq!(
-            parsed("%subscription-changed name $0 @1 0 %1 : value"),
+            parsed("%paste-buffer-changed buffer0"),
             Notification::Other {
-                name: "subscription-changed".into(),
-                rest: b"name $0 @1 0 %1 : value".to_vec()
+                name: "paste-buffer-changed".into(),
+                rest: b"buffer0".to_vec()
             }
         );
         assert_eq!(

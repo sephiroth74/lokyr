@@ -1,6 +1,7 @@
 //! tmux's windows shown as tabs, of a pane in a real control mode, whose
 //! tmux reads its commands into nothing, and of what tmux would tell.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::Program;
@@ -12,7 +13,7 @@ use super::*;
 use crate::l10n::Texts;
 use crate::workspace::{Environment, FloatingFrame, Settings};
 
-fn grid() -> Grid {
+pub(super) fn grid() -> Grid {
     Grid {
         columns: 80,
         rows: 24,
@@ -22,17 +23,25 @@ fn grid() -> Grid {
 }
 
 /// A layout's text of `body`, its checksum first.
-fn layout(body: &str) -> String {
+pub(super) fn layout(body: &str) -> String {
     format!("{:04x},{body}", tmux::checksum(body.as_bytes()))
 }
 
-/// A workspace of a window of a pane in tmux's control mode, and that pane.
-fn gateway() -> (Workspace, PaneId) {
+/// A workspace of a window of a pane in tmux's control mode, and the tmux
+/// that the tests play, which reads the commands into a file.
+pub(super) fn gateway() -> (Workspace, Tmux) {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let file = std::env::temp_dir().join(format!(
+        "lokyr-tmux-sent-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let program = Program::command(
         "/bin/sh",
         [
             "-c",
-            r"stty -echo; printf '\033P1000p'; exec cat >/dev/null",
+            r#"stty raw -echo; printf '\033P1000p'; exec cat >"$0""#,
+            file.to_str().unwrap(),
         ],
     );
     let pane = Pane::spawn(
@@ -54,75 +63,138 @@ fn gateway() -> (Workspace, PaneId) {
         std::thread::sleep(Duration::from_millis(10));
     }
     workspace.take_events();
-    (workspace, id)
+    let tmux = Tmux {
+        gateway: id,
+        file,
+        marks: 0,
+        seen: 0,
+    };
+    (workspace, tmux)
 }
 
-/// What tmux tells the gateway, its commands of the tags that follow.
-struct Tmux {
-    gateway: PaneId,
-    tags: u64,
+/// What tmux tells the gateway, which sends its commands through its
+/// session, each of the tag of its line in the file.
+pub(super) struct Tmux {
+    pub(super) gateway: PaneId,
+    file: std::path::PathBuf,
+    /// How many marks were sent, of [`Tmux::sent`].
+    marks: usize,
+    /// How many commands [`Tmux::acts`] gave.
+    seen: usize,
+}
+
+impl Drop for Tmux {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
 }
 
 impl Tmux {
+    /// A command that no test sends but to mark where the commands sent
+    /// before it end.
+    fn mark() -> lokyr_tmux::Command {
+        lokyr_tmux::Command::select_window(tmux::WindowId(999_999))
+    }
+
     /// Tells `events`.
-    fn tell(&mut self, workspace: &mut Workspace, events: &[ControlEvent]) {
-        let pane = workspace.panes.get_mut(&self.gateway).unwrap();
-        let tags = &mut self.tags;
-        super::super::gateway::take(
-            &mut pane.gateway,
-            &mut |_| {
-                *tags += 1;
-                Some(*tags - 1)
-            },
-            events,
+    pub(super) fn tell(&mut self, workspace: &mut Workspace, events: &[ControlEvent]) {
+        workspace
+            .panes
+            .get_mut(&self.gateway)
+            .unwrap()
+            .take_control(events);
+    }
+
+    /// Every command sent so far, each at its tag, once tmux read them.
+    pub(super) fn sent(&mut self, workspace: &mut Workspace) -> Vec<String> {
+        let mark = Self::mark();
+        assert!(
+            workspace
+                .panes
+                .get_mut(&self.gateway)
+                .unwrap()
+                .send_tmux(&mark, None)
         );
+        self.marks += 1;
+        let start = Instant::now();
+        loop {
+            let text = std::fs::read_to_string(&self.file).unwrap_or_default();
+            let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+            if lines.iter().filter(|line| *line == mark.line()).count() == self.marks {
+                return lines;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "{lines:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The commands sent since the last call, the marks left out.
+    pub(super) fn acts(&mut self, workspace: &mut Workspace) -> Vec<String> {
+        let sent = self.sent(workspace);
+        let acts = sent[self.seen..]
+            .iter()
+            .filter(|line| **line != Self::mark().line())
+            .cloned()
+            .collect();
+        self.seen = sent.len();
+        acts
+    }
+
+    /// The tag of the last command sent that starts with `start`.
+    pub(super) fn tag_of(&mut self, workspace: &mut Workspace, start: &str) -> u64 {
+        let sent = self.sent(workspace);
+        let index = sent
+            .iter()
+            .rposition(|line| line.starts_with(start))
+            .unwrap_or_else(|| panic!("no {start} in {sent:?}"));
+        index as u64
+    }
+
+    /// Answers the command of `tag` of `lines`.
+    pub(super) fn reply(&mut self, workspace: &mut Workspace, tag: u64, lines: &[&str]) {
+        self.tell(workspace, &[reply(tag, lines)]);
     }
 
     /// Answers the last listing of `windows` and `panes`, as tmux 3.8a
     /// writes them.
-    fn list(&mut self, workspace: &mut Workspace, windows: &[String], panes: &[&str]) {
-        let reply = |tag: u64, lines: Vec<Vec<u8>>| {
-            ControlEvent::Told(Event::Reply {
-                tag,
-                reply: Reply {
-                    guard: Guard {
-                        time: 1,
-                        number: tag,
-                        flags: 1,
-                    },
-                    failed: false,
-                    lines,
-                    cut: false,
-                },
-            })
-        };
-        let events = [
-            reply(
-                self.tags - 2,
-                windows
-                    .iter()
-                    .map(|line| line.as_bytes().to_vec())
-                    .collect(),
-            ),
-            reply(
-                self.tags - 1,
-                panes.iter().map(|line| line.as_bytes().to_vec()).collect(),
-            ),
-        ];
-        self.tell(workspace, &events);
+    pub(super) fn list(&mut self, workspace: &mut Workspace, windows: &[String], panes: &[&str]) {
+        let windows_tag = self.tag_of(workspace, "list-windows");
+        let panes_tag = self.tag_of(workspace, "list-panes");
+        let windows: Vec<&str> = windows.iter().map(String::as_str).collect();
+        self.tell(
+            workspace,
+            &[reply(windows_tag, &windows), reply(panes_tag, panes)],
+        );
     }
 }
 
-fn told(notification: Notification) -> ControlEvent {
+/// tmux's reply to the command of `tag`, of `lines`.
+pub(super) fn reply(tag: u64, lines: &[&str]) -> ControlEvent {
+    ControlEvent::Told(Event::Reply {
+        tag,
+        reply: Reply {
+            guard: Guard {
+                time: 1,
+                number: tag,
+                flags: 1,
+            },
+            failed: false,
+            lines: lines.iter().map(|line| line.as_bytes().to_vec()).collect(),
+            cut: false,
+        },
+    })
+}
+
+pub(super) fn told(notification: Notification) -> ControlEvent {
     ControlEvent::Told(Event::Notification(notification))
 }
 
 /// Shows what tmux told, each pane of no PTY.
-fn show(workspace: &mut Workspace, gateway: PaneId) {
+pub(super) fn show(workspace: &mut Workspace, gateway: PaneId) {
     let texts = Texts::new("en", &crate::l10n::KERNEL);
-    workspace.show_tmux(gateway, &mut |grid, input| {
+    workspace.show_tmux(gateway, &mut |id, grid, input| {
         Pane::of_source(
-            PaneId::new(),
+            id,
             &Environment::default(),
             &Settings::default(),
             grid,
@@ -136,13 +208,13 @@ fn show(workspace: &mut Workspace, gateway: PaneId) {
 }
 
 /// The window of tmux's tabs.
-fn tmux_window(workspace: &Workspace, gateway: PaneId) -> Option<&super::super::Window> {
+pub(super) fn tmux_window(workspace: &Workspace, gateway: PaneId) -> Option<&super::super::Window> {
     let of_gateway = workspace.tab(workspace.tab_of(gateway)?)?.window();
     workspace.windows().find(|window| window.id() != of_gateway)
 }
 
 /// The titles of the tabs of tmux's window.
-fn titles(workspace: &Workspace, gateway: PaneId) -> Vec<String> {
+pub(super) fn titles(workspace: &Workspace, gateway: PaneId) -> Vec<String> {
     tmux_window(workspace, gateway).map_or_else(Vec::new, |window| {
         window
             .tabs()
@@ -154,9 +226,9 @@ fn titles(workspace: &Workspace, gateway: PaneId) -> Vec<String> {
 
 /// A session of two windows: `editor` of two panes side by side, zoomed,
 /// and `logs`, the current one, of one.
-fn attached() -> (Workspace, PaneId, Tmux) {
-    let (mut workspace, gateway) = gateway();
-    let mut tmux = Tmux { gateway, tags: 0 };
+pub(super) fn attached() -> (Workspace, PaneId, Tmux) {
+    let (mut workspace, mut tmux) = gateway();
+    let gateway = tmux.gateway;
     tmux.tell(
         &mut workspace,
         &[told(Notification::SessionChanged {
@@ -164,7 +236,16 @@ fn attached() -> (Workspace, PaneId, Tmux) {
             name: "work".to_owned(),
         })],
     );
-    assert_eq!(tmux.tags, 2, "a listing of the windows and their panes");
+    let sent = tmux.acts(&mut workspace);
+    assert_eq!(
+        sent,
+        [
+            lokyr_tmux::Command::list_windows().line(),
+            lokyr_tmux::Command::list_panes().line(),
+            lokyr_tmux::Command::subscribe_programs().line()
+        ],
+        "a listing of the windows and their panes, and their programs"
+    );
     tmux.list(
         &mut workspace,
         &[
@@ -359,6 +440,18 @@ fn the_tabs_follow_tmux_s_windows_their_layouts_names_and_keyboards() {
             }),
         ],
     );
+    // A window closed goes once a listing finds it no more.
+    tmux.list(
+        &mut workspace,
+        &[
+            format!(
+                "@0 1 1 80 24 {} vim",
+                layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
+            ),
+            format!("@1 2 0 80 24 {} logs", layout("80x24,0,0,2")),
+        ],
+        &["@0 %0 0 0", "@0 %1 1 0", "@1 %2 1 0"],
+    );
     let panes = workspace.pane_ids().len();
     show(&mut workspace, gateway);
     assert_eq!(titles(&workspace, gateway), ["vim", "logs"]);
@@ -401,12 +494,18 @@ fn what_lokyr_closed_opens_not_again() {
 
 #[test]
 fn a_listing_sent_once_the_control_mode_ended_shows_nothing() {
-    let (mut workspace, gateway) = gateway();
+    let (mut workspace, tmux) = gateway();
+    let gateway = tmux.gateway;
     // Ended of Lokyr's side: no pane can take tmux's output.
     assert!(workspace.pane(gateway).unwrap().end_control_mode());
-    let mut tmux = Tmux { gateway, tags: 0 };
-    tmux.tell(
-        &mut workspace,
+    // A listing that reached tmux before the end, of the tags 0 and 1.
+    let mut tags = 0;
+    super::super::gateway::take(
+        &mut workspace.panes.get_mut(&gateway).unwrap().gateway,
+        &mut |_| {
+            tags += 1;
+            Some(tags - 1)
+        },
         &[told(Notification::SessionChanged {
             session: SessionId(0),
             name: "work".to_owned(),
@@ -422,10 +521,11 @@ fn a_listing_sent_once_the_control_mode_ended_shows_nothing() {
         assert!(start.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(10));
     }
-    tmux.list(
-        &mut workspace,
-        &[format!("@0 0 1 80 24 {} one", layout("80x24,0,0,0"))],
-        &["@0 %0 1 0"],
+    let windows = format!("@0 0 1 80 24 {} one", layout("80x24,0,0,0"));
+    super::super::gateway::take(
+        &mut workspace.panes.get_mut(&gateway).unwrap().gateway,
+        &mut |_| None,
+        &[reply(0, &[&windows]), reply(1, &["@0 %0 1 0"])],
     );
     show(&mut workspace, gateway);
     assert!(tmux_window(&workspace, gateway).is_none());
