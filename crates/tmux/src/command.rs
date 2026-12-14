@@ -258,13 +258,17 @@ impl Command {
         }
     }
 
-    /// `move-window -d`: `window` moved before `beside` or after it, in
-    /// one session, the windows after it moving on; the session's current
-    /// window staying as it is.
-    pub fn move_window(window: WindowId, beside: WindowId, before: bool) -> Self {
+    /// `move-window`: `window` moved before `beside` or after it, in one
+    /// session, the windows after it moving on; the session's current
+    /// window staying as it is, `window` itself if `current` tells that it
+    /// is that window: tmux 3.8a makes the window current before it current
+    /// again as it moves the current window of `-d`, and the moved window
+    /// current as it moves another of none.
+    pub fn move_window(window: WindowId, beside: WindowId, before: bool, current: bool) -> Self {
         let side = if before { "-b" } else { "-a" };
+        let stays = if current { "" } else { "-d " };
         Self {
-            line: format!("move-window -d {side} -s {window} -t {beside}"),
+            line: format!("move-window {stays}{side} -s {window} -t {beside}"),
         }
     }
 
@@ -581,12 +585,12 @@ mod tests {
             "swap-pane -s %0 -t %3"
         );
         assert_eq!(
-            Command::move_window(WindowId(0), WindowId(2), false).line(),
+            Command::move_window(WindowId(0), WindowId(2), false, false).line(),
             "move-window -d -a -s @0 -t @2"
         );
         assert_eq!(
-            Command::move_window(WindowId(2), WindowId(0), true).line(),
-            "move-window -d -b -s @2 -t @0"
+            Command::move_window(WindowId(2), WindowId(0), true, true).line(),
+            "move-window -b -s @2 -t @0"
         );
         assert_eq!(
             Command::break_pane(PaneId(3), WindowId(0)).line(),

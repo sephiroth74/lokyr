@@ -305,8 +305,9 @@ impl Workspace {
 
     /// Moves `tab` to `window` at `index` of its tabs: a tab of tmux's
     /// within its window, of tmux's `move-window` after the window of the
-    /// tab that it lands after, or before the first; refused to another
-    /// window, as a tab into tmux's window.
+    /// tab that it lands after, or before the first, the session's current
+    /// window staying so; refused to another window, as a tab into tmux's
+    /// window.
     pub fn tmux_move_tab(&mut self, tab: TabId, window: WindowId, index: usize) -> Routed {
         if self.tmux_keeps_tab(tab, Some(window)) {
             return Routed::Refused;
@@ -322,8 +323,15 @@ impl Workspace {
             .filter(|&shown| shown != tab)
             .filter_map(|shown| self.tmux_window_of(shown).map(|(_, window)| window))
             .collect();
+        // The tab that Lokyr shows is tmux's current window, or will be as
+        // tmux reads the `select-window` sent of it.
+        let current = self
+            .windows
+            .get(&window)
+            .is_some_and(|shown| shown.active == tab);
         if let Some((beside, before)) = beside(&others, index) {
-            self.send_tmux(gateway, &Command::move_window(moved, beside, before), None);
+            let command = Command::move_window(moved, beside, before, current);
+            self.send_tmux(gateway, &command, None);
         }
         Routed::Tmux
     }

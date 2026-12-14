@@ -458,22 +458,23 @@ fn a_divider_moved_resizes_tmux_s_pane_of_its_cells() {
 fn a_tab_moves_within_tmux_s_window_and_not_out_of_it_nor_in() {
     let mut session = Session::new();
     let (window, editor, logs) = (session.window, session.editor, session.logs);
-    // The logs first: before the editor's window.
+    // The logs first: before the editor's window, the current one staying
+    // so.
     assert_eq!(
         session.workspace.tmux_move_tab(logs, window, 0),
         Routed::Tmux
     );
-    // The editor last: after the logs'.
+    // The editor last: after the logs', not the current one.
     assert_eq!(
         session.workspace.tmux_move_tab(editor, window, 1),
         Routed::Tmux
     );
     assert_eq!(
         session.acts(),
-        lines(&[
-            Command::move_window(tmux::WindowId(1), tmux::WindowId(0), true),
-            Command::move_window(tmux::WindowId(0), tmux::WindowId(1), false)
-        ])
+        [
+            "move-window -b -s @1 -t @0",
+            "move-window -d -a -s @0 -t @1"
+        ]
     );
     // Out of tmux's window, to another or one of its own, refused.
     let own = session.workspace.tab_of(session.gateway).unwrap();
