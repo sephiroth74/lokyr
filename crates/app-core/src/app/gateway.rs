@@ -52,16 +52,17 @@ impl<B: Backend> App<B> {
         else {
             return false;
         };
+        let mut changed = false;
         for key in keys {
-            match gateway_key(key) {
-                Some(GatewayKey::Detach) => {
-                    pane.detach_tmux();
-                }
-                Some(GatewayKey::End) => {
-                    pane.end_control_mode();
-                }
-                None => {}
-            }
+            changed |= match gateway_key(key) {
+                Some(GatewayKey::Detach) => pane.detach_tmux(),
+                Some(GatewayKey::End) => pane.end_control_mode(),
+                None => false,
+            };
+        }
+        // The band's title, which accessibility tells too.
+        if changed {
+            self.tell_accessibility_soon(platform, window);
         }
         platform.request_frame(window);
         true
@@ -90,9 +91,7 @@ impl<B: Backend> App<B> {
         let Some(window) = self.window_of(pane) else {
             return;
         };
-        if let Some(state) = self.windows.get_mut(&window) {
-            state.access_changed = true;
-        }
+        self.tell_accessibility_soon(platform, window);
         platform.request_frame(window);
     }
 }

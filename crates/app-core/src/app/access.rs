@@ -9,7 +9,7 @@
 //! costs nothing. A client's focus of a pane gives it the keyboard, and its
 //! actions on a view's nodes go to them, as their plugins hear.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use accesskit::{Action, ActionRequest};
 use lokyr_kernel::plugins::ui::Role as PanelRole;
@@ -124,6 +124,23 @@ impl<B: Backend> App<B> {
             Target::Pane => focused.and_then(number).map(access::pane_id),
         };
         platform.update_accessibility(window, tree.finish(&title, focus));
+    }
+
+    /// Notes that what `window`'s tree tells changed of no frame's
+    /// look, such as a gateway's band: it goes within its rate, once a
+    /// client asked for it.
+    pub(super) fn tell_accessibility_soon(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+    ) {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        state.access_changed = true;
+        if platform.accessibility_asked(window) && self.access_timer.is_none() {
+            self.access_timer = Some(platform.start_timer(Instant::now() + RATE));
+        }
     }
 
     /// The time of the windows' trees came: those whose panes changed go.

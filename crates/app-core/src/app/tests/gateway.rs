@@ -19,15 +19,23 @@ fn label(fake: &Fake, window: WindowId) -> Option<String> {
 
 #[test]
 fn a_gateway_tells_its_session_detaches_of_escape_and_ends_of_x() {
-    // As `tmux -CC`: the control mode's start, then tmux's session.
+    // As `tmux -CC`: the control mode's start, then tmux's session, of no
+    // echo of the commands sent, which tmux reads.
     let (mut fake, mut app, window) = started_with(shell(
-        r"echo ready; printf '\033P1000p%%session-changed $1 work\r\n'; exec sleep 60",
+        r"echo ready; stty -echo; printf '\033P1000p%%session-changed $1 work\r\n'; exec sleep 60",
     ));
     fake.send(&mut app, window, WindowEvent::Focused(true));
     let pane = app.focused(window).unwrap();
     assert!(fake.ask_accessibility(&mut app, window));
     run_until(&mut fake, &mut app, |fake, _| {
         label(fake, window).as_deref() == Some("Terminal, tmux: work attached")
+    });
+    // Once the tab's marks of its output went and the window's tree that
+    // they changed was told, so that the keys alone tell the band's title.
+    run_until(&mut fake, &mut app, |fake, app| {
+        !app.workspace.pane(pane).unwrap().printing()
+            && app.access_timer.is_none()
+            && !fake.window(window).unwrap().frame_requested
     });
     // Another key does nothing there; Escape detaches tmux's client.
     fake.send(&mut app, window, typed(KeyCode::KeyA, "a", false));

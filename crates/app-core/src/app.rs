@@ -5455,8 +5455,8 @@ impl<B: Backend> App<B> {
                 self.show_broadcast(platform, front);
                 let shown = showing(self, workspace::WindowId::of(window.0));
                 // What accessibility calls its panes changes too.
-                if let Some(state) = shown.and_then(|shown| self.windows.get_mut(&shown)) {
-                    state.access_changed = true;
+                if let Some(shown) = shown {
+                    self.tell_accessibility_soon(platform, shown);
                 }
                 vec![shown]
             }
