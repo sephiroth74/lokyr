@@ -381,3 +381,54 @@ fn a_listing_sent_once_the_control_mode_ended_shows_nothing() {
     show(&mut workspace, gateway);
     assert!(tmux_window(&workspace, gateway).is_none());
 }
+
+#[test]
+fn a_new_current_window_shows_once_its_tab_opens_as_tmux_tells_it_first() {
+    let (mut workspace, gateway, mut tmux) = attached();
+    // tmux 3.8a tells the session's new current window before the window.
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::SessionWindowChanged {
+            session: SessionId(0),
+            window: tmux::WindowId(2),
+        })],
+    );
+    show(&mut workspace, gateway);
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::WindowAdd {
+            window: tmux::WindowId(2),
+        })],
+    );
+    show(&mut workspace, gateway);
+    tmux.list(
+        &mut workspace,
+        &[
+            format!(
+                "@0 0 0 80 24 {} editor",
+                layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
+            ),
+            format!("@1 1 0 80 24 {} logs", layout("80x24,0,0,2")),
+            format!("@2 2 1 80 24 {} build", layout("80x24,0,0,3")),
+        ],
+        &["@0 %0 0 1", "@0 %1 1 1", "@1 %2 1 0", "@2 %3 1 0"],
+    );
+    show(&mut workspace, gateway);
+    let window = tmux_window(&workspace, gateway).unwrap();
+    let tabs = window.tabs().to_vec();
+    assert_eq!(titles(&workspace, gateway), ["editor", "logs", "build"]);
+    assert_eq!(window.active_tab(), tabs[2], "the new window shows");
+    // A window chosen in tmux shows, and the one before again.
+    for (window, tab) in [(0, tabs[0]), (2, tabs[2])] {
+        tmux.tell(
+            &mut workspace,
+            &[told(Notification::SessionWindowChanged {
+                session: SessionId(0),
+                window: tmux::WindowId(window),
+            })],
+        );
+        show(&mut workspace, gateway);
+        let shown = tmux_window(&workspace, gateway).unwrap();
+        assert_eq!(shown.active_tab(), tab, "@{window} shows");
+    }
+}

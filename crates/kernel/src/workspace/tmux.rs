@@ -376,11 +376,13 @@ impl Workspace {
                 self.zoom(tab, zoomed);
             }
         }
-        if current != shown.current {
+        // tmux tells a new window current before it tells the window: its
+        // tab shows once it opens.
+        if current != shown.current
+            && let Some(&tab) = current.and_then(|window| shown.tabs.get(&window))
+        {
             shown.current = current;
-            if let Some(&tab) = current.and_then(|window| shown.tabs.get(&window)) {
-                self.activate_tab(tab);
-            }
+            self.activate_tab(tab);
         }
     }
 
