@@ -13,10 +13,13 @@
 //!   parse of their replies ([`new_window_of`], [`windows_of`], …).
 //! - [`Notification`]: the notifications.
 //! - [`Layout`]: a window's layout, of its checksum, and its [`Split`]s.
+//! - [`capture_commands`] and [`drawn`]: a pane's history, screen, cursor
+//!   and modes, captured as a client attaches, drawn again.
 //!
 //! The control mode is described at
 //! <https://github.com/tmux/tmux/wiki/Control-Mode>.
 
+mod capture;
 mod client;
 mod command;
 mod escape;
@@ -26,6 +29,7 @@ mod lines;
 mod notification;
 mod parser;
 
+pub use capture::{CAPTURE_COMMANDS, CursorShape, PaneState, capture_commands, draw, drawn};
 pub use client::{Client, Event};
 pub use command::{
     BadText, Command, PROGRAMS, PaneInfo, Start, WindowInfo, captured_of, new_pane_of,

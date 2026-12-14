@@ -258,7 +258,24 @@ pub(super) fn attached() -> (Workspace, PaneId, Tmux) {
         &["@0 %0 0 1", "@0 %1 1 1", "@1 %2 1 0"],
     );
     show(&mut workspace, gateway);
+    assert_captured(&tmux.acts(&mut workspace), &[(0, 40), (1, 39), (2, 80)]);
     (workspace, gateway, tmux)
+}
+
+/// Checks that `sent` captures `panes`, tmux's numbers and their widths,
+/// in order: each pane's state, its history, of the rows that a
+/// scrollback of the default limit holds at its width, and its screens.
+pub(super) fn assert_captured(sent: &[String], panes: &[(u32, u16)]) {
+    let expected: Vec<String> = panes
+        .iter()
+        .flat_map(|&(pane, columns)| {
+            let page = lokyr_vt_core::page::Capacity::standard(columns);
+            let rows = Settings::default().scrollback.limit / page.bytes() * usize::from(page.rows);
+            lokyr_tmux::capture_commands(tmux::PaneId(pane), u32::try_from(rows).unwrap())
+                .map(|command| command.line().to_owned())
+        })
+        .collect();
+    assert_eq!(sent, expected, "each pane kept before the attach captured");
 }
 
 /// A workspace of a gateway attached to the session of [`attached`], and

@@ -1719,6 +1719,109 @@ fn a_tmux_pane_takes_its_new_size_between_its_output_before_and_after() {
     assert!(!shows(&terminal, "one$"));
 }
 
+#[test]
+fn a_captured_tmux_pane_shows_its_history_and_screen_before_its_output_after() {
+    // A tmux of a pane of 20 columns and 3 rows, of two rows of history,
+    // whose program printed `lost` as the capture's commands came, which
+    // the capture holds, and `after` once it was taken, at its cursor.
+    let script = r#"stty -echo; printf '\033P1000p'; IFS= read -r a; IFS= read -r b; IFS= read -r c; IFS= read -r d; printf '%%output %%1 lost\r\n%%begin 1 1 1\r\n20 3 2 0 4294967295 4294967295 4 2 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 1 1\r\n%%begin 1 2 1\r\nold one\r\nold two\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\n\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\ntop\r\n\033[1mmid\033[0m\r\nend\r\n%%end 1 4 1\r\n%%output %%1 after\r\n'; exec sleep 60"#;
+    let gateway = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    let mut options = sh("");
+    options.pty.size = Size {
+        cols: 20,
+        rows: 3,
+        ..options.pty.size
+    };
+    let (pane, source, _, _) = of_source(&options);
+    gateway.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    assert!(gateway.capture_tmux_pane(lokyr_tmux::PaneId(1), 20));
+    wait_for(&pane, "the output after the capture", |terminal| {
+        shows(terminal, "after")
+    });
+    let terminal = pane.lock();
+    let rows: Vec<String> = (0..3).map(|y| terminal.row_text(y)).collect();
+    assert_eq!(rows, ["top", "mid", "end after"]);
+    assert_eq!((terminal.cursor().x, terminal.cursor().y), (9, 2));
+    // The history above the screen, of the pane's own scrollback.
+    let mut kept = Terminal::new(20, 10, terminal::Options::default());
+    Parser::new().advance(&mut kept, &terminal.archive(usize::MAX));
+    let kept: Vec<String> = (0..5).map(|y| kept.row_text(y)).collect();
+    assert_eq!(kept, ["old one", "old two", "top", "mid", "end after"]);
+    drop(terminal);
+    // None of the capture's replies told.
+    let events = gateway.take_control_events();
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, ControlEvent::Told(lokyr_tmux::Event::Reply { .. }))),
+        "{events:?}"
+    );
+}
+
+/// The captures of tmux 3.8a's recording 5, by its commands' tags: the
+/// terminal that each pane's capture draws, of 80 columns and 24 rows.
+fn captured_of_recording_5() -> [Terminal; 2] {
+    let bytes = std::fs::read(control_recording(5)).unwrap();
+    let bytes = &bytes[b"\x1bP1000p".len()..bytes.len() - b"\x1b\\".len()];
+    let mut client = lokyr_tmux::Client::new();
+    // Its thirteen commands, of the recording's own lines.
+    for tag in 0..13_u64 {
+        client.send(&lokyr_tmux::Command::list_windows(), tag);
+    }
+    let mut replies = std::collections::BTreeMap::new();
+    client.feed(bytes, |event| {
+        if let lokyr_tmux::Event::Reply { tag, reply } = event {
+            replies.insert(tag, reply);
+        }
+    });
+    [5, 9].map(|first: u64| {
+        let replies: Vec<_> = (first..first + 4)
+            .map(|tag| replies[&tag].clone())
+            .collect();
+        let mut terminal = Terminal::new(80, 24, terminal::Options::default());
+        terminal.feed(&lokyr_tmux::drawn(&replies).unwrap());
+        terminal
+    })
+}
+
+#[test]
+fn a_capture_gives_a_terminal_tmux_s_history_screens_cursor_and_modes() {
+    let [shell, program] = captured_of_recording_5();
+    // A shell's pane: nine rows of history above its screen, its prompt
+    // at the bottom, the cursor after it.
+    assert_eq!(shell.scrollback_rows(), 9);
+    assert!(!shell.is_alternate_screen());
+    assert_eq!(shell.row_text(23), "$");
+    assert_eq!((shell.cursor().x, shell.cursor().y), (2, 23));
+    assert_eq!(shell.cursor_style(), None);
+    assert_eq!(shell.input_modes(), terminal::InputModes::default());
+    // A program's alternate screen, over the shell's screen that it saved.
+    assert!(program.is_alternate_screen());
+    assert_eq!(program.row_text(0), "vim-like");
+    assert_eq!((program.cursor().x, program.cursor().y), (8, 6));
+    assert_eq!(program.scroll_region(), (1, 19));
+    assert_eq!(
+        program.cursor_style(),
+        Some(terminal::CursorStyle {
+            shape: terminal::CursorShape::Bar,
+            blinking: true,
+        })
+    );
+    let modes = program.input_modes();
+    assert!(modes.cursor_keys_application && modes.keypad_application);
+    assert!(modes.bracketed_paste);
+    assert_eq!(modes.mouse_tracking, terminal::MouseTracking::ButtonEvent);
+    assert_eq!(modes.mouse_encoding, terminal::MouseEncoding::Sgr);
+    let mut normal = program;
+    normal.feed(b"\x1b[?1049l");
+    assert!(!normal.is_alternate_screen());
+    assert!(normal.row_text(0).starts_with("$ printf"));
+    assert_eq!((normal.cursor().x, normal.cursor().y), (0, 2));
+}
+
 /// What a source's session writes, the input of its program, as its sink
 /// takes it.
 struct Sink(mpsc::Sender<Vec<u8>>);

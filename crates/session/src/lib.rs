@@ -1114,6 +1114,19 @@ impl Session {
         self.shared.control.route(pane, source);
     }
 
+    /// Captures tmux's `pane`, which tmux kept before the control mode
+    /// attached, of `columns`, in the control mode under way: its
+    /// history, within the rows that the terminal's scrollback holds at
+    /// that width, its screens, its cursor and its modes, drawn in its own
+    /// terminal before what it prints after, as [`ControlEvent::Told`]
+    /// tells none of their replies. Whether its commands went.
+    pub fn capture_tmux_pane(&self, pane: lokyr_tmux::PaneId, columns: u16) -> bool {
+        let limit = self.lock().scrollback_limit();
+        self.shared
+            .control
+            .capture(pane, history_rows(limit, columns), &self.shared.queue)
+    }
+
     /// Routes `pane`'s output nowhere from now, as its terminal goes: its
     /// source drops.
     pub fn unroute_tmux_pane(&self, pane: lokyr_tmux::PaneId) {
@@ -1130,6 +1143,14 @@ impl Session {
             pending: Vec::new(),
         })
     }
+}
+
+/// The rows of a scrollback of `limit` bytes at `columns`, of the pages
+/// that it holds whole.
+fn history_rows(limit: usize, columns: u16) -> u32 {
+    let page = lokyr_vt_core::page::Capacity::standard(columns.max(1));
+    let rows = limit / page.bytes().max(1) * usize::from(page.rows);
+    u32::try_from(rows).unwrap_or(u32::MAX)
 }
 
 /// Appends to `bytes` the left or the right arrows of `arrows`, as the

@@ -2333,14 +2333,23 @@ impl Pane {
     }
 
     /// Takes `events` of its control mode into its gateway, as
-    /// [`gateway::take`] does, of its session's commands to tmux.
+    /// [`gateway::take`] does, of its session's commands to tmux: the
+    /// panes that tmux kept before the session attached captured, as
+    /// [`Session::capture_tmux_pane`] does, as the first listing tells
+    /// them.
     pub(super) fn take_control(&mut self, events: &[ControlEvent]) -> bool {
         let session = self.session.as_ref();
-        super::gateway::take(
+        let changed = super::gateway::take(
             &mut self.gateway,
             &mut |command| session.and_then(|session| session.send_tmux(command)),
             events,
-        )
+        );
+        if let (Some(gateway), Some(session)) = (&mut self.gateway, session) {
+            for (pane, columns) in gateway.take_captures() {
+                session.capture_tmux_pane(pane, columns);
+            }
+        }
+        changed
     }
 
     /// What writes the input of tmux's `pane` in its control mode under

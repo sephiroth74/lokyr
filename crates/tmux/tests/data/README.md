@@ -15,3 +15,7 @@ config set the panes' shell to `/bin/sh` of a prompt of `$ `.
    list of sessions, and the server killed.
 3. A pane's output of UTF-8 text.
 4. The command lines that `Command`'s builders write, and their replies.
+5. The captures that a client takes as it attaches: a shell's pane of a
+   history and colors, and a program's pane of its alternate screen, a
+   scroll region, a bar cursor and the modes of the cursor keys, the
+   keypad, the mouse and bracketed pastes.

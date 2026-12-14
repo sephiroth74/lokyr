@@ -322,12 +322,45 @@ impl Command {
         }
     }
 
-    /// `capture-pane`: `pane`'s screen and the `history` rows above it, of
-    /// their colors and attributes as escape sequences, wrapped lines
-    /// joined, its reply read by [`captured_of`].
-    pub fn capture_pane(pane: PaneId, history: u32) -> Self {
+    /// `display -p`: `pane`'s size, history and alternate screen, its
+    /// cursor, its scroll region and the modes that its program set, its
+    /// reply read by [`PaneState::of`](crate::PaneState::of).
+    pub fn pane_state(pane: PaneId) -> Self {
         Self {
-            line: format!("capture-pane -p -e -C -J -t {pane} -S -{history}"),
+            line: format!(
+                "display -p -t {pane} {}",
+                quoted(crate::capture::STATE_FORMAT)
+            ),
+        }
+    }
+
+    /// `capture-pane`: the `rows` rows of `pane`'s history, at most, the
+    /// newest last, of their colors and attributes as escape sequences,
+    /// wrapped lines joined, its reply read by [`captured_of`]. tmux 3.8a
+    /// gives the screen's first row of a pane of no history.
+    pub fn capture_history(pane: PaneId, rows: u32) -> Self {
+        Self {
+            line: format!(
+                "capture-pane -p -e -C -J -t {pane} -S -{} -E -1",
+                rows.max(1)
+            ),
+        }
+    }
+
+    /// `capture-pane -a`: `pane`'s screen that its alternate screen hides,
+    /// a row a line, as [`Command::capture_history`] gives them, none of
+    /// no alternate screen.
+    pub fn capture_saved_screen(pane: PaneId) -> Self {
+        Self {
+            line: format!("capture-pane -p -e -C -a -q -t {pane}"),
+        }
+    }
+
+    /// `capture-pane`: `pane`'s screen, the alternate one where it shows, a
+    /// row a line, as [`Command::capture_history`] gives them.
+    pub fn capture_screen(pane: PaneId) -> Self {
+        Self {
+            line: format!("capture-pane -p -e -C -t {pane}"),
         }
     }
 
@@ -537,8 +570,25 @@ mod tests {
             "refresh-client -C @3:120x40"
         );
         assert_eq!(
-            Command::capture_pane(PaneId(0), 2000).line(),
-            "capture-pane -p -e -C -J -t %0 -S -2000"
+            Command::capture_history(PaneId(0), 2000).line(),
+            "capture-pane -p -e -C -J -t %0 -S -2000 -E -1"
+        );
+        assert_eq!(
+            Command::capture_history(PaneId(0), 0).line(),
+            "capture-pane -p -e -C -J -t %0 -S -1 -E -1"
+        );
+        assert_eq!(
+            Command::capture_saved_screen(PaneId(0)).line(),
+            "capture-pane -p -e -C -a -q -t %0"
+        );
+        assert_eq!(
+            Command::capture_screen(PaneId(0)).line(),
+            "capture-pane -p -e -C -t %0"
+        );
+        assert!(
+            Command::pane_state(PaneId(0))
+                .line()
+                .starts_with("display -p -t %0 '#{pane_width} ")
         );
         assert_eq!(Command::detach_client().line(), "detach-client");
         assert_eq!(Command::kill_pane(PaneId(4)).bytes(), b"kill-pane -t %4\n");

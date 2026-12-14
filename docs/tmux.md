@@ -23,6 +23,7 @@ The tab splits in two, side by side. Press Escape in the first pane, the one wit
 - **tmux's windows as tabs**, in tmux's order, each named as tmux names it.
 - **tmux's panes as splits**, in tmux's places and sizes, the pane that tmux has active with the keyboard, and a zoomed window's pane alone.
 - **tmux learns each tab's room**: as you resize Lokyr's window, tmux lays its window out at the tab's size, and the programs in its panes, such as vim, draw at that size.
+- **Each pane as tmux kept it**: as you attach, a pane shows its screen and its history from before, with their colors and links, up to the rows that your scrollback holds. A program such as vim shows on its alternate screen, the cursor where it was, and the modes that it set, such as the mouse and bracketed paste, keep working.
 - **Your keys go to tmux's pane**, and what its programs print shows there.
 - **Changes in tmux show at once**: a window added, closed or renamed, a pane split or closed, another window or pane chosen, such as with tmux's own commands or keys in another client.
 - **What you do in tmux's tabs, tmux does**: a new tab, a split, a close, a rename or a zoom, from the keys, the menus, the command palette or a pane's header, asks tmux, and shows as tmux makes it.
@@ -61,13 +62,15 @@ A tab or a pane of tmux's stays in tmux's window, and your own tabs and panes do
 
 As a tab's room changes, Lokyr tells tmux how many columns and rows it holds, after the panes' padding, dividers and headers, with `refresh-client -C @<window>:<columns>x<rows>`, at most 40 times a second through a live resize. tmux lays the window out at that size and resizes its panes, whose programs then draw again. tmux never makes the window larger than that room, but another client attached to the same session can keep it smaller: the panes then show at tmux's size, and the rest of the tab stays empty.
 
+As you attach, Lokyr captures each pane that tmux kept: its state with `display -p`, such as the cursor, the scroll region, the cursor's shape and the modes of the keys and the mouse, then its history and its screens with `capture-pane -e`, which keeps the colors, the attributes and the links. Lokyr draws them in the pane's terminal, the screen that a program saved under its alternate screen too, then what the pane prints after. The history asks for as many rows as your scrollback holds at the pane's width, as [`[scrollback] limit`](CONFIGURATION.md#limit) sets it, and gets those that tmux kept, 2000 by its default `history-limit`. A pane that tmux makes after the attach prints from its start, and needs no capture.
+
 The panes have no program of their own on your Mac: their programs run in tmux, wherever tmux runs, such as on a server over ssh.
 
 Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr sends tmux the command, such as `split-window` or `resize-pane`, and shows the result as tmux tells it, with `%layout-change` and its other notifications. tmux's session stays the one truth, alike in every client attached to it. A new pane keeps the place that Lokyr gave it, such as the tab's position, as tmux's reply names the window or pane that it made. Which program runs in each pane comes of a subscription to tmux's `pane_current_command`, which tmux tells as it changes.
 
 ## Limits
 
-- **A pane shows what its programs print from the attach on.** The screen and the history from before the attach don't show yet.
+- **The history from before the attach holds text, colors and links alone**: tmux keeps no marks of the shell integration, so the commands from before have no blocks, gutter marks or jumps between prompts, and no images.
 - **Closing the last tab of tmux's window closes Lokyr's window alone**: tmux's window and its programs keep running, and show again as you attach again.
 - **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A tab of tmux's windows takes no [floating panes](floating-panes.md) or popups**, as tmux has none: a new floating pane or a popup doesn't open there, and tmux's panes don't float. Open them in a tab of your own.

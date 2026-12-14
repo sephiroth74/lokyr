@@ -5,6 +5,7 @@
 
 use accesskit::Role;
 use lokyr_platform_core::KeyCode;
+use lokyr_vt_core::terminal::{Options as TerminalOptions, Terminal};
 
 use super::*;
 
@@ -103,12 +104,15 @@ fn a_gateway_s_band_lies_across_its_pane_s_middle() {
 }
 
 /// A tmux of two windows, `editor` of the panes `%0` and `%1`, `logs` of
-/// `%2`, the current one, which prints the keys that it takes in their
-/// pane: `w` adds the window `build`, and `l` splits `logs`, of a new pane
-/// `%4` below; and the sizes that it is told in `logs`, laying out no
-/// window anew of them. `split-window` splits `logs` of `%4` at its right;
-/// of a variable `sent` set before it, it writes there each command other
-/// than a listing, keys or a size.
+/// `%2`, the current one, whose captures tell `%0`'s two rows of history
+/// above `left`, `%1`'s alternate screen `vim-like` over `$ vim`, its
+/// cursor at its fourth column of its third row, and `logs-pane`; which
+/// prints the keys that it takes in their pane:
+/// `w` adds the window `build`, and `l` splits `logs`, of a new pane `%4`
+/// below; and the sizes that it is told in `logs`, laying out no window
+/// anew of them. `split-window` splits `logs` of `%4` at its right; of a
+/// variable `sent` set before it, it writes there each command other than
+/// a listing, a capture, keys or a size.
 const TMUX: &str = r#"echo ready
 stty -echo
 n=0
@@ -128,8 +132,34 @@ while IFS= read -r line; do
       reply '@0 %0 0 0' '@0 %1 1 0' '@1 %2 1 0' '@2 %3 1 0'
     else
       reply '@0 %0 0 0' '@0 %1 1 0' '@1 %2 1 0'
-      printf '%%output %%0 left\\015\\012\r\n%%output %%2 logs-pane\\015\\012\r\n'
     fi ;;
+  display*)
+    set -- $line
+    case $4 in
+    %0) reply '40 24 2 0 4294967295 4294967295 0 1 0 23 1 default 0 0 0 0 0 0 0 0 0 0 0 1' ;;
+    %1) reply '39 24 0 1 0 1 3 2 0 23 1 bar 0 1 0 0 0 0 0 0 1 0 0 1' ;;
+    *) reply '80 24 0 0 4294967295 4294967295 0 1 0 23 1 default 0 0 0 0 0 0 0 0 0 0 0 1' ;;
+    esac ;;
+  'capture-pane -p -e -C -J -t '*)
+    set -- $line
+    case $7 in
+    %0) reply old-0 old-1 ;;
+    *) reply ;;
+    esac ;;
+  'capture-pane -p -e -C -a -q -t '*)
+    set -- $line
+    case $8 in
+    %1) reply '$ vim' ;;
+    *) reply '' ;;
+    esac ;;
+  'capture-pane -p -e -C -t '*)
+    set -- $line
+    case $6 in
+    %0) reply left ;;
+    %1) reply vim-like ;;
+    %2) reply logs-pane ;;
+    *) reply ;;
+    esac ;;
   send-keys*)
     reply
     set -- $line
@@ -227,6 +257,52 @@ fn tmux_s_windows_show_as_tabs_of_their_splits_drawn_typed_into_and_followed() {
     let split = layout(&app, tmux, 1);
     assert_eq!(split.first_pane(), logs);
     assert_eq!(app.focused(tmux), Some(split.last_pane()));
+}
+
+#[test]
+fn tmux_s_panes_show_their_history_screens_and_cursors_as_tmux_kept_them() {
+    let (mut fake, mut app, window) = started_with(shell(TMUX));
+    // Row `y` of `pane`'s screen, as its terminal has it.
+    let row = |app: &App, pane: PaneId, y: u16| {
+        app.workspace
+            .pane(pane)
+            .and_then(lokyr_kernel::workspace::Pane::terminal)
+            .map(|terminal| terminal.row_text(y))
+    };
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let editor = layout(app, tmux, 0);
+            tabs(app, tmux).0.len() == 2
+                && row(app, editor.first_pane(), 0).as_deref() == Some("left")
+                && row(app, editor.last_pane(), 0).as_deref() == Some("vim-like")
+        })
+    });
+    let tmux = tmux_window(&fake, window).unwrap();
+    let editor = layout(&app, tmux, 0);
+    // A shell's pane: its history above its screen, its cursor on the row
+    // after its prompt.
+    let shell = app.workspace.pane(editor.first_pane()).unwrap();
+    let terminal = shell.terminal().unwrap();
+    assert!(!terminal.is_alternate_screen());
+    assert_eq!(terminal.scrollback_rows(), 2);
+    assert_eq!((terminal.cursor().x, terminal.cursor().y), (0, 1));
+    let mut kept = Terminal::new(40, 30, TerminalOptions::default());
+    kept.feed(&terminal.archive(usize::MAX));
+    assert_eq!(kept.row_text(0), "old-0");
+    assert_eq!(kept.row_text(1), "old-1");
+    assert_eq!(kept.row_text(2), "left");
+    drop(terminal);
+    // A program's alternate screen over the shell's that it saved, its
+    // cursor and its modes as tmux kept them.
+    let program = app.workspace.pane(editor.last_pane()).unwrap();
+    let terminal = program.terminal().unwrap();
+    assert!(terminal.is_alternate_screen());
+    assert_eq!((terminal.cursor().x, terminal.cursor().y), (3, 2));
+    let modes = terminal.input_modes();
+    assert!(modes.cursor_keys_application && modes.bracketed_paste);
+    let mut saved = Terminal::new(39, 24, TerminalOptions::default());
+    saved.feed(&terminal.archive(usize::MAX));
+    assert_eq!(saved.row_text(0), "$ vim");
 }
 
 #[test]

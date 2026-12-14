@@ -40,6 +40,12 @@ pub struct Gateway {
     /// The program in the foreground of each of tmux's panes, as tmux's
     /// subscription tells it.
     programs: BTreeMap<tmux::PaneId, String>,
+    /// Whether the next listing of the panes is the first of a session
+    /// attached, whose panes tmux kept before: captured, as they show.
+    capture_listed: bool,
+    /// The panes to capture, of their widths, as a session's first listing
+    /// told them, which the pane's owner sends.
+    captures: Vec<(tmux::PaneId, u16)>,
 }
 
 /// What a command's reply gives: the pane, or the window and its pane,
@@ -246,6 +252,7 @@ impl Gateway {
                     self.windows.clear();
                     self.current = None;
                     self.unshown = true;
+                    self.capture_listed = true;
                 }
                 self.session = Some((*session, name.clone()));
                 self.list(send);
@@ -411,7 +418,22 @@ impl Gateway {
                 }
             }
         }
+        if std::mem::take(&mut self.capture_listed) {
+            let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+            self.captures = self
+                .windows
+                .values()
+                .flat_map(|window| window.layout.sizes())
+                .map(|(pane, width, _)| (pane, cells(width)))
+                .collect();
+        }
         self.changed()
+    }
+
+    /// The panes to capture, of their widths, once: those that tmux kept
+    /// before the session attached, as its first listing told them.
+    pub(super) fn take_captures(&mut self) -> Vec<(tmux::PaneId, u16)> {
+        std::mem::take(&mut self.captures)
     }
 
     /// Whether a listing of the windows is under way.
@@ -690,6 +712,102 @@ mod tests {
         assert_eq!(
             (second.active, second.zoomed),
             (Some(tmux::PaneId(2)), false)
+        );
+    }
+
+    #[test]
+    fn a_session_s_first_listing_alone_tells_the_panes_to_capture() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let captures = |gateway: &mut Option<Gateway>| gateway.as_mut().unwrap().take_captures();
+        let (zero, one, two) = (tmux::PaneId(0), tmux::PaneId(1), tmux::PaneId(2));
+        assert_eq!(captures(&mut gateway), [(zero, 40), (one, 39), (two, 80)]);
+        assert_eq!(captures(&mut gateway), [], "once");
+        // A window added later lists the panes anew, whose new pane prints
+        // from its start: none captured.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::WindowAdd {
+                window: tmux::WindowId(2),
+            })],
+        );
+        let windows = [
+            format!("@1 1 1 80 24 {} two words", layout("80x24,0,0,2")),
+            format!("@2 2 0 80 24 {} new", layout("80x24,0,0,3")),
+        ];
+        let panes = ["@1 %2 1 0", "@2 %3 1 0"].map(str::to_owned);
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(3, &windows), reply(4, &panes)],
+        );
+        assert_eq!(gateway.as_ref().unwrap().windows().len(), 2);
+        assert_eq!(captures(&mut gateway), []);
+        // The same session told again keeps its panes.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::SessionChanged {
+                session: SessionId(0),
+                name: "work".to_owned(),
+            })],
+        );
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(5, &windows), reply(6, &panes)],
+        );
+        assert_eq!(captures(&mut gateway), []);
+        // Another session's panes, kept before it attached, are captured
+        // of the first listing that succeeds.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::SessionChanged {
+                session: SessionId(1),
+                name: "other".to_owned(),
+            })],
+        );
+        let failed = ControlEvent::Told(Event::Reply {
+            tag: 8,
+            reply: Reply {
+                guard: tmux::Guard {
+                    time: 1,
+                    number: 8,
+                    flags: 1,
+                },
+                failed: true,
+                lines: Vec::new(),
+                cut: false,
+            },
+        });
+        take(&mut gateway, &mut sent.send(), &[failed]);
+        assert_eq!(captures(&mut gateway), []);
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::WindowAdd {
+                window: tmux::WindowId(5),
+            })],
+        );
+        let windows = [format!("@5 0 1 120 40 {} far", layout("120x40,0,0,9"))];
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(11, &windows), reply(12, &["@5 %9 1 0".to_owned()])],
+        );
+        assert_eq!(captures(&mut gateway), [(tmux::PaneId(9), 120)]);
+        // The tags of the replies above.
+        assert_eq!(
+            &sent.0[8..13],
+            [
+                Command::list_windows().line(),
+                Command::list_panes().line(),
+                Command::subscribe_programs().line(),
+                Command::list_windows().line(),
+                Command::list_panes().line(),
+            ]
         );
     }
 

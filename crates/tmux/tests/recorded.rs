@@ -2,8 +2,9 @@
 //! 3.8a: `tests/data/README.md` tells how.
 
 use lokyr_tmux::{
-    Client, Command, Direction, Event, Notification, PaneId, SessionId, WindowId, captured_of,
-    new_pane_of, new_window_of, windows_of,
+    Client, Command, CursorShape, Direction, Event, Notification, PaneId, PaneState, Reply,
+    SessionId, WindowId, capture_commands, captured_of, drawn, new_pane_of, new_window_of,
+    windows_of,
 };
 
 /// A recording's bytes between the control mode's start and its end, and
@@ -264,18 +265,21 @@ fn the_builders_write_the_recorded_lines_and_read_their_replies() {
     for (command, line) in built.iter().zip(&commands) {
         assert_eq!(command.line(), line);
     }
+    // The capture's line, of the history and the screen at once, is the
+    // recording's own; the attach's captures are recording 5's.
+    let capture = "capture-pane -p -e -C -J -t %0 -S -5";
     for (command, line) in [
-        Command::list_windows(),
-        Command::resize_pane(PaneId(1), 30, 12),
-        Command::select_window(WindowId(0)),
-        Command::capture_pane(PaneId(0), 5),
-        Command::kill_pane(PaneId(3)),
-        Command::kill_window(WindowId(1)),
+        Command::list_windows().line(),
+        Command::resize_pane(PaneId(1), 30, 12).line(),
+        Command::select_window(WindowId(0)).line(),
+        capture,
+        Command::kill_pane(PaneId(3)).line(),
+        Command::kill_window(WindowId(1)).line(),
     ]
     .iter()
     .zip(&commands[6..])
     {
-        assert_eq!(command.line(), line);
+        assert_eq!(command, line);
     }
 
     let events = events_of(4, usize::MAX);
@@ -306,7 +310,7 @@ fn the_builders_write_the_recorded_lines_and_read_their_replies() {
     assert_eq!(windows[1].name, "it's #1; $HOME ~ {x}");
     assert_eq!((windows[1].width, windows[1].height), (80, 24));
     assert_eq!(windows[1].layout.panes(), [PaneId(1), PaneId(2), PaneId(3)]);
-    let rows = captured_of(&reply_of(&events, Command::capture_pane(PaneId(0), 5).line()).lines);
+    let rows = captured_of(&reply_of(&events, capture).lines);
     assert_eq!(rows.len(), 24);
     assert_eq!(rows[1], "é\t\x1b[1mb\x1b[0m\\".as_bytes());
     assert!(
@@ -314,5 +318,68 @@ fn the_builders_write_the_recorded_lines_and_read_their_replies() {
             window: WindowId(1),
             name: "it's #1; $HOME ~ {x}".into()
         })
+    );
+}
+
+/// The replies of the captures of `pane` in `events`, as
+/// [`capture_commands`] writes them, of 2000 rows of history.
+fn captures_of(events: &[Event<String>], pane: PaneId) -> Vec<Reply> {
+    capture_commands(pane, 2000)
+        .iter()
+        .map(|command| reply_of(events, command.line()).clone())
+        .collect()
+}
+
+#[test]
+fn a_pane_s_captures_tell_its_history_its_screens_and_its_modes() {
+    let (_, commands) = recording(5);
+    for (pane, at) in [(PaneId(0), 5), (PaneId(1), 9)] {
+        for (command, line) in capture_commands(pane, 2000).iter().zip(&commands[at..]) {
+            assert_eq!(command.line(), line);
+        }
+    }
+    let events = events_of(5, 7);
+    // A shell's pane, of nine rows of history.
+    let shell = captures_of(&events, PaneId(0));
+    let state = PaneState::of(&shell[0].lines).unwrap();
+    assert_eq!((state.width, state.height, state.history), (80, 24, 9));
+    assert!(!state.alternate);
+    assert_eq!(state.cursor, (2, 23));
+    assert_eq!(state.scroll_region, (0, 23));
+    assert_eq!(state.cursor_shape, None);
+    assert!(state.cursor_visible && state.wrap && !state.mouse_button);
+    let bytes = drawn(&shell).unwrap();
+    assert!(bytes.starts_with(b"$ seq 1 30; printf"));
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("\r\n8\r\n9\r\n"), "{text}");
+    assert!(text.contains("\x1b[1m\x1b[31mred\x1b[0m \x1b[44mblue\x1b[49m\x1b[0m\r\n$"));
+    assert!(text.ends_with("\x1b[24;3H"), "{text}");
+    // A program's alternate screen and its modes, of no history: tmux's
+    // row in its place is not drawn.
+    let program = captures_of(&events, PaneId(1));
+    let state = PaneState::of(&program[0].lines).unwrap();
+    assert_eq!(state.history, 0);
+    assert!(state.alternate);
+    assert_eq!(state.saved_cursor, (0, 2));
+    assert_eq!(state.cursor, (8, 6));
+    assert_eq!(state.scroll_region, (1, 19));
+    assert_eq!(state.cursor_shape, Some((CursorShape::Bar, true)));
+    assert!(state.cursor_keys && state.keypad && state.bracketed_paste);
+    assert!(state.mouse_button && state.mouse_sgr && !state.mouse_standard);
+    let bytes = drawn(&program).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.starts_with("$ printf"), "{text}");
+    // The typed command's and the alternate screen's, not the history's.
+    assert_eq!(text.matches("vim-like").count(), 2, "{text}");
+    assert!(
+        text.contains("\x1b[3;1H\x1b[?1049h\x1b[Hvim-like\r\n"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(concat!(
+            "\x1b[2;20r\x1b[7;9H\x1b[5 q\x1b[?1h\x1b=",
+            "\x1b[?1002h\x1b[?1006h\x1b[?2004h"
+        )),
+        "{text}"
     );
 }

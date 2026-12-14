@@ -13,12 +13,18 @@
 //! panes' new sizes, as a window's new layout tells them, go there too,
 //! between what they printed before and after, as their programs draw
 //! again of them.
+//!
+//! A pane that tmux kept before the client attached is captured: its
+//! history, its screens, its cursor and its modes, drawn again in its
+//! terminal before what it prints after. Its output until the capture's
+//! last reply is the capture's already, as tmux runs a command after the
+//! output that it told before its reply, and goes nowhere.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lokyr_tmux::{Client, Command, Event, Layout, Notification, PaneId};
+use lokyr_tmux::{CAPTURE_COMMANDS, Client, Command, Event, Layout, Notification, PaneId, Reply};
 
 use crate::Source;
 use crate::queue::Queue;
@@ -69,14 +75,36 @@ pub(crate) struct Control {
 
 /// Where the panes' outputs go: each routed pane's source, which a lock
 /// of its own keeps in order as the owner gives it what was held; the
-/// output held for the panes not routed yet; and the panes whose
-/// terminals went, whose output goes nowhere.
+/// output held for the panes not routed yet; the panes whose terminals
+/// went, whose output goes nowhere; and the captures under way, and those
+/// read of the panes not routed yet, which go before what was held.
 #[derive(Debug, Default)]
 struct Routes {
     sources: HashMap<PaneId, Arc<Mutex<Source>>>,
     held: HashMap<PaneId, Vec<u8>>,
     held_bytes: usize,
     gone: HashSet<PaneId>,
+    capturing: HashMap<PaneId, Capturing>,
+    captured: HashMap<PaneId, Vec<u8>>,
+}
+
+/// A pane's capture under way: the tag of its first command, the others'
+/// after it, and the replies come.
+#[derive(Debug)]
+struct Capturing {
+    first: u64,
+    replies: Vec<Reply>,
+}
+
+impl Routes {
+    /// The pane whose capture's command is of `tag`.
+    fn capture_of(&self, tag: u64) -> Option<PaneId> {
+        self.capturing.iter().find_map(|(&pane, capturing)| {
+            (capturing.first..capturing.first + CAPTURE_COMMANDS as u64)
+                .contains(&tag)
+                .then_some(pane)
+        })
+    }
 }
 
 impl Control {
@@ -121,6 +149,12 @@ impl Control {
                     Notification::Output { pane, data }
                     | Notification::ExtendedOutput { pane, data, .. },
                 ) => self.deliver(pane, &data),
+                Event::Reply { tag, reply } => {
+                    if let Some(reply) = self.take_capture_reply(tag, reply) {
+                        self.push(ControlEvent::Told(Event::Reply { tag, reply }));
+                        any = true;
+                    }
+                }
                 event => {
                     if let Event::Notification(Notification::LayoutChange {
                         layout, visible, ..
@@ -144,7 +178,8 @@ impl Control {
     /// its terminal went.
     fn deliver(&self, pane: PaneId, data: &[u8]) {
         let mut routes = lock(&self.routes);
-        if routes.gone.contains(&pane) {
+        // A capture under way holds what the pane printed before it.
+        if routes.gone.contains(&pane) || routes.capturing.contains_key(&pane) {
             return;
         }
         let Some(source) = routes.sources.get(&pane).cloned() else {
@@ -165,6 +200,82 @@ impl Control {
             routes.sources.remove(&pane);
             routes.gone.insert(pane);
         }
+    }
+
+    /// Captures `pane`, of `history` rows of its history at most: its
+    /// commands sent together, through `queue`, what was held of its
+    /// output dropped, as is what it prints until their last reply, which
+    /// the capture holds. Whether they went: not outside a control mode,
+    /// nor of a pane whose terminal went.
+    pub(crate) fn capture(&self, pane: PaneId, history: u32, queue: &Queue) -> bool {
+        let mut client = lock(&self.client);
+        let Some(client) = client.as_mut() else {
+            return false;
+        };
+        // The tags in a row, of the client's lock, which every send takes.
+        let first = self
+            .tags
+            .fetch_add(CAPTURE_COMMANDS as u64, Ordering::Relaxed);
+        {
+            let mut routes = lock(&self.routes);
+            if routes.gone.contains(&pane) {
+                return false;
+            }
+            if let Some(held) = routes.held.remove(&pane) {
+                routes.held_bytes -= held.len();
+            }
+            routes.captured.remove(&pane);
+            routes.capturing.insert(
+                pane,
+                Capturing {
+                    first,
+                    replies: Vec::new(),
+                },
+            );
+        }
+        // One write, which tmux reads at once and runs of no output of the
+        // pane between.
+        let mut bytes = Vec::new();
+        for (tag, command) in (first..).zip(lokyr_tmux::capture_commands(pane, history)) {
+            bytes.extend(client.send(&command, tag));
+        }
+        queue.push_command(bytes);
+        true
+    }
+
+    /// Takes `reply` of the command of `tag` if it is a capture's: the
+    /// last one's capture drawn in its pane's terminal, or held for it
+    /// until the owner routes it. The reply back, of no capture.
+    fn take_capture_reply(&self, tag: u64, reply: Reply) -> Option<Reply> {
+        let mut routes = lock(&self.routes);
+        let Some(pane) = routes.capture_of(tag) else {
+            return Some(reply);
+        };
+        let capturing = routes.capturing.get_mut(&pane)?;
+        capturing.replies.push(reply);
+        if capturing.replies.len() < CAPTURE_COMMANDS {
+            return None;
+        }
+        let replies = routes.capturing.remove(&pane)?.replies;
+        if routes.gone.contains(&pane) {
+            return None;
+        }
+        // A capture that tmux told not draws nothing; what the pane prints
+        // after goes on.
+        let bytes = lokyr_tmux::drawn(&replies)?;
+        let Some(source) = routes.sources.get(&pane).cloned() else {
+            routes.captured.insert(pane, bytes);
+            return None;
+        };
+        // Its push waits while its terminal is behind, which no other
+        // thread waits for under the routes' lock.
+        drop(routes);
+        if !lock(&source).push(&bytes) {
+            let mut routes = lock(&self.routes);
+            routes.sources.remove(&pane);
+            routes.gone.insert(pane);
+        }
+        None
     }
 
     /// Gives the routed panes of a window their sizes in `layout`, or in
@@ -195,7 +306,8 @@ impl Control {
     }
 
     /// Routes `pane`'s output to `source`, from what was held for it, in
-    /// order: none outside a control mode, which drops `source`.
+    /// order, its capture first: none outside a control mode, which drops
+    /// `source`.
     pub(crate) fn route(&self, pane: PaneId, source: Source) {
         let route = Arc::new(Mutex::new(source));
         // The output that comes meanwhile waits for what was held.
@@ -210,8 +322,10 @@ impl Control {
             }
             routes.gone.remove(&pane);
             routes.sources.insert(pane, route);
-            let held = routes.held.remove(&pane).unwrap_or_default();
-            routes.held_bytes -= held.len();
+            let mut held = routes.captured.remove(&pane).unwrap_or_default();
+            let output = routes.held.remove(&pane).unwrap_or_default();
+            routes.held_bytes -= output.len();
+            held.extend(output);
             held
         };
         if !held.is_empty() && !held_source.push(&held) {
@@ -229,6 +343,8 @@ impl Control {
         if let Some(held) = routes.held.remove(&pane) {
             routes.held_bytes -= held.len();
         }
+        // A capture under way takes its replies still, which go nowhere.
+        routes.captured.remove(&pane);
         routes.gone.insert(pane);
         drop(routes);
         drop(source);
@@ -473,6 +589,96 @@ mod tests {
         control.route(PaneId(1), one);
         control.unroute(PaneId(1));
         assert_eq!(reading.join().unwrap(), MOST_HELD_OUTPUT / 1000 * 1000);
+    }
+
+    /// tmux's replies to a capture's commands, from the reply numbered
+    /// `number`, of a pane of 4 columns and 2 rows, of no history, its
+    /// cursor at the second row's second column, its screen `ab` in bold
+    /// and `cd`.
+    fn capture_replies(number: u64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (at, lines) in [
+            &["4 2 0 0 0 0 1 1 0 1 1 default 0 0 0 0 0 0 0 0 0 0 0 1"][..],
+            &[][..],
+            &[""][..],
+            &["\\033[1mab", "cd"][..],
+        ]
+        .iter()
+        .enumerate()
+        {
+            let number = number + at as u64;
+            bytes.extend(format!("%begin 1 {number} 1\r\n").into_bytes());
+            for line in *lines {
+                bytes.extend(format!("{line}\r\n").into_bytes());
+            }
+            bytes.extend(format!("%end 1 {number} 1\r\n").into_bytes());
+        }
+        bytes
+    }
+
+    /// What the capture of [`capture_replies`] draws.
+    const CAPTURED: &[u8] = b"\x1b[1mab\x1b[0m\r\ncd\x1b[2;2H";
+
+    #[test]
+    fn a_capture_draws_before_the_output_after_it_and_takes_the_output_before() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        // A command before, whose reply is the owner's.
+        assert_eq!(control.send(&Command::list_panes(), &queue), Some(0));
+        control.feed(b"%output %1 before\r\n", &queue);
+        assert!(control.capture(PaneId(1), 100, &queue));
+        // The commands in one write, after the one before.
+        queue.next();
+        let written = queue.next().unwrap().0;
+        let lines: Vec<&[u8]> = written.split(|&byte| byte == b'\n').collect();
+        assert_eq!(lines.len(), CAPTURE_COMMANDS + 1);
+        assert!(lines[0].starts_with(b"display -p -t %1 "));
+        assert_eq!(lines[1], b"capture-pane -p -e -C -J -t %1 -S -100 -E -1");
+        // What it prints until the last reply is the capture's.
+        control.feed(b"%begin 1 1 1\r\n%end 1 1 1\r\n", &queue);
+        control.feed(b"%output %1 during\r\n", &queue);
+        control.feed(&capture_replies(2), &queue);
+        control.feed(b"%output %1 after\r\n", &queue);
+        let (one, mut output) = source(64);
+        control.route(PaneId(1), one);
+        let mut drawn = CAPTURED.to_vec();
+        drawn.extend_from_slice(b"after");
+        assert_eq!(read(&mut output), drawn);
+        // The owner had the reply of its own command alone.
+        let events = control.take_events();
+        assert_eq!(events.len(), 2, "{events:?}");
+        assert!(matches!(
+            &events[1],
+            ControlEvent::Told(Event::Reply { tag: 0, .. })
+        ));
+        assert_eq!(lock(&control.routes).held_bytes, 0);
+    }
+
+    #[test]
+    fn a_routed_pane_s_capture_goes_to_its_terminal_and_a_gone_one_s_nowhere() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        let (one, mut output) = source(64);
+        control.route(PaneId(1), one);
+        assert!(control.capture(PaneId(1), 100, &queue));
+        control.feed(b"%output %1 during\r\n", &queue);
+        assert_eq!(read(&mut output), b"");
+        control.feed(&capture_replies(1), &queue);
+        control.feed(b"%output %1 after\r\n", &queue);
+        let mut drawn = CAPTURED.to_vec();
+        drawn.extend_from_slice(b"after");
+        assert_eq!(read(&mut output), drawn);
+        // A pane gone before its capture's replies: they go nowhere, and
+        // a pane gone is captured no more.
+        assert!(control.capture(PaneId(2), 100, &queue));
+        control.unroute(PaneId(2));
+        control.feed(&capture_replies(5), &queue);
+        assert!(lock(&control.routes).captured.is_empty());
+        assert!(!control.capture(PaneId(2), 100, &queue));
+        assert_eq!(control.take_events().len(), 1, "the start alone");
+        // Outside a control mode, none.
+        control.feed(b"%exit\r\n", &queue);
+        assert!(!control.capture(PaneId(3), 100, &queue));
     }
 
     #[test]

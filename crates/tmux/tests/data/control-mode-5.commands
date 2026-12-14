@@ -1,0 +1,14 @@
+send-keys -t %0 -l "seq 1 30; printf '\\033[1;31mred\\033[0m \\033[44mblue\\033[0m\\n'"
+send-keys -t %0 Enter
+new-window -P -F '#{window_id} #{pane_id}'
+send-keys -t %1 -l "printf '\\033[?1049h\\033[?1h\\033=\\033[?1002h\\033[?1006h\\033[?2004h\\033[2;20r\\033[5 q\\033[Hvim-like\\033[7;9H'; sleep 30"
+send-keys -t %1 Enter
+display -p -t %0 '#{pane_width} #{pane_height} #{history_size} #{alternate_on} #{alternate_saved_x} #{alternate_saved_y} #{cursor_x} #{cursor_y} #{scroll_region_upper} #{scroll_region_lower} #{cursor_flag} #{cursor_shape} #{cursor_blinking} #{keypad_cursor_flag} #{keypad_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{mouse_utf8_flag} #{bracket_paste_flag} #{insert_flag} #{origin_flag} #{wrap_flag}'
+capture-pane -p -e -C -J -t %0 -S -2000 -E -1
+capture-pane -p -e -C -a -q -t %0
+capture-pane -p -e -C -t %0
+display -p -t %1 '#{pane_width} #{pane_height} #{history_size} #{alternate_on} #{alternate_saved_x} #{alternate_saved_y} #{cursor_x} #{cursor_y} #{scroll_region_upper} #{scroll_region_lower} #{cursor_flag} #{cursor_shape} #{cursor_blinking} #{keypad_cursor_flag} #{keypad_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{mouse_utf8_flag} #{bracket_paste_flag} #{insert_flag} #{origin_flag} #{wrap_flag}'
+capture-pane -p -e -C -J -t %1 -S -2000 -E -1
+capture-pane -p -e -C -a -q -t %1
+capture-pane -p -e -C -t %1
+kill-server
