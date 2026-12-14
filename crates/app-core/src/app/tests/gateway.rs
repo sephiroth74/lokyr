@@ -98,7 +98,9 @@ fn a_gateway_s_band_lies_across_its_pane_s_middle() {
 /// `%2`, the current one, which prints the keys that it takes in their
 /// pane: `w` adds the window `build`, and `l` splits `logs`, of a new pane
 /// `%4` below; and the sizes that it is told in `logs`, laying out no
-/// window anew of them.
+/// window anew of them. `split-window` splits `logs` of `%4` at its right;
+/// of a variable `sent` set before it, it writes there each command other
+/// than a listing, keys or a size.
 const TMUX: &str = r#"echo ready
 stty -echo
 n=0
@@ -131,7 +133,13 @@ while IFS= read -r line; do
   refresh-client*)
     reply
     printf '%%output %%2 %s\\015\\012\r\n' "$line" ;;
-  *) reply ;;
+  split-window*)
+    [ -n "${sent-}" ] && printf '%s\n' "$line" >> "$sent"
+    reply '%4'
+    printf '%%window-pane-changed @1 %%4\r\n%%layout-change @1 020f,80x24,0,0{40x24,0,0,2,39x24,41,0,4} 020f,80x24,0,0{40x24,0,0,2,39x24,41,0,4} *\r\n' ;;
+  *)
+    [ -n "${sent-}" ] && printf '%s\n' "$line" >> "$sent"
+    reply ;;
   esac
 done"#;
 
@@ -325,4 +333,110 @@ fn a_tab_of_tmux_s_takes_no_floating_pane_its_panes_float_not_and_a_notice_tells
     let items = context_menu(&fake, tmux).1;
     assert!(!items.iter().any(|item| item == "Float Pane"), "{items:?}");
     assert!(items.iter().any(|item| item == "Copy"), "{items:?}");
+}
+
+/// The commands that the tmux of [`TMUX`] wrote to `sent`.
+fn sent(sent: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(sent)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn lokyr_s_acts_in_tmux_s_tabs_ask_tmux_and_show_as_tmux_tells_them() {
+    let file = std::env::temp_dir().join(format!("lokyr-app-tmux-acts-{}", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let script = format!("sent='{}'\n{TMUX}", file.display());
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let logs = layout(app, tmux, 1).first_pane();
+            tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
+        })
+    });
+    let tmux = tmux_window(&fake, window).unwrap();
+    let logs = layout(&app, tmux, 1).first_pane();
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    assert_eq!(app.focused(tmux), Some(logs));
+    let wrote = |fake: &mut Fake, app: &mut App, line: &str| {
+        run_until(fake, app, |_, _| {
+            sent(&file).iter().any(|sent| sent.starts_with(line))
+        });
+    };
+    let direction = |towards: &str| {
+        Args::from([(
+            "direction".to_owned(),
+            lokyr_kernel::commands::Value::String(towards.to_owned()),
+        )])
+    };
+    // A split asks tmux, whose layout shows it, the new pane at the right
+    // taking the keyboard.
+    app.run(&mut fake, "splits.split", direction("right"));
+    wrote(
+        &mut fake,
+        &mut app,
+        "split-window -h -t %2 -c '#{pane_current_path}' -P -F",
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, tmux, 1).panes().len() == 2
+    });
+    let right = layout(&app, tmux, 1).last_pane();
+    assert_eq!(layout(&app, tmux, 1).first_pane(), logs);
+    assert_eq!(app.focused(tmux), Some(right));
+    // A divider moved from the keyboard, a zoom, a new tab, a pane's close
+    // and a tab's: each asks tmux, which changes nothing here.
+    let cells = Args::from([
+        (
+            "direction".to_owned(),
+            lokyr_kernel::commands::Value::String("left".to_owned()),
+        ),
+        (
+            "cells".to_owned(),
+            lokyr_kernel::commands::Value::Integer(5),
+        ),
+    ]);
+    app.run(&mut fake, "splits.resize", cells);
+    wrote(&mut fake, &mut app, "resize-pane -t %2 -x ");
+    app.run(&mut fake, "splits.zoom-toggle", Args::new());
+    wrote(&mut fake, &mut app, "resize-pane -Z -t %4");
+    app.run(&mut fake, "tabs.new", Args::new());
+    wrote(
+        &mut fake,
+        &mut app,
+        "new-window -a -t @1 -c '#{pane_current_path}' -P -F",
+    );
+    app.run(&mut fake, "splits.close", Args::new());
+    wrote(&mut fake, &mut app, "kill-pane -t %4");
+    // The tab whole, as its close button asks.
+    let tab = app.workspace.tab_of(logs).unwrap();
+    app.ask_close_part(&mut fake, lokyr_kernel::plugins::Closing::Tab(tab));
+    wrote(&mut fake, &mut app, "kill-window -t @1");
+    assert_eq!(tabs(&app, tmux), (vec!["editor".into(), "logs".into()], 1));
+    assert_eq!(layout(&app, tmux, 1).panes(), [logs, right]);
+    assert!(
+        app.workspace
+            .tab(app.workspace.tab_of(logs).unwrap())
+            .unwrap()
+            .zoomed()
+            .is_none()
+    );
+    // The tab to a window of its own stays, a notice telling why.
+    app.run(&mut fake, "tabs.detach", Args::new());
+    run_until(&mut fake, &mut app, |_, app| {
+        own_notice(app).as_deref()
+            == Some(
+                "tmux's tabs and panes move only within tmux's window, and other tabs and \
+                 panes can't move into it.",
+            )
+    });
+    assert_eq!(fake.windows().count(), 2);
+    assert_eq!(tabs(&app, tmux).0.len(), 2);
+    // A pane of another tab given the keyboard: tmux's window and pane.
+    let left = layout(&app, tmux, 0).first_pane();
+    app.focus_pane(&mut fake, tmux, left);
+    wrote(&mut fake, &mut app, "select-window -t @0");
+    wrote(&mut fake, &mut app, "select-pane -t %0");
+    let _ = std::fs::remove_file(&file);
 }
