@@ -4,8 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
+use std::time::Instant;
 
-use lokyr_tmux::{self as tmux, Kind, Split};
+use lokyr_tmux::{self as tmux, Split};
 
 use super::gateway::{Shown, TmuxWindow};
 use super::layout::{Direction, Layout, Ratio};
@@ -15,7 +16,72 @@ use super::{Grid, Pane, PaneId, Source, TabId, Workspace, WorkspaceEvent};
 /// goes to the writer, and its source, as [`Pane::of_source`] makes one.
 pub type MakePane<'a> = dyn FnMut(Grid, Box<dyn Write + Send>) -> (Pane, Option<Source>) + 'a;
 
+/// A tab that shows a window of tmux's: the pane of its gateway, tmux's
+/// window, and the size, its columns and its rows, of each of the tab's
+/// panes that are tmux's, as tmux lays them out, the zoomed one's the
+/// window's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TmuxTab {
+    /// The pane in tmux's control mode that shows the window.
+    pub gateway: PaneId,
+    /// tmux's window.
+    pub window: tmux::WindowId,
+    /// Each of the tab's tmux panes, of its size.
+    pub sizes: BTreeMap<PaneId, (u16, u16)>,
+}
+
 impl Workspace {
+    /// The window of tmux's that `tab` shows, if it shows one, and the
+    /// sizes of its panes.
+    pub fn tmux_tab(&self, tab: TabId) -> Option<TmuxTab> {
+        self.panes.values().find_map(|pane| {
+            let state = pane.gateway.as_ref()?;
+            let (&window, _) = state.shown.tabs.iter().find(|(_, shown)| **shown == tab)?;
+            let known = state.windows().get(&window)?;
+            let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+            let laid: BTreeMap<tmux::PaneId, (u16, u16)> = known
+                .layout
+                .sizes()
+                .into_iter()
+                .map(|(pane, width, height)| (pane, (cells(width), cells(height))))
+                .collect();
+            let root = &known.layout.root;
+            let sizes = state
+                .shown
+                .panes
+                .iter()
+                .filter(|(_, (of, _))| *of == window)
+                .filter_map(|(tmux_pane, &(_, id))| {
+                    let size = if known.zoomed && known.active == Some(*tmux_pane) {
+                        (cells(root.width), cells(root.height))
+                    } else {
+                        *laid.get(tmux_pane)?
+                    };
+                    Some((id, size))
+                })
+                .collect();
+            Some(TmuxTab {
+                gateway: pane.id(),
+                window,
+                sizes,
+            })
+        })
+    }
+
+    /// Tells tmux that `tab`'s window has room for `size`, its columns and
+    /// its rows, at the pace of [`super::RESIZE_PACE`] after `now`, which
+    /// [`Pane::pace`] of its gateway keeps: when to tell it, if it waits.
+    pub fn tell_tmux_size(
+        &mut self,
+        tab: &TmuxTab,
+        size: (u16, u16),
+        now: Instant,
+    ) -> Option<Instant> {
+        self.panes
+            .get_mut(&tab.gateway)?
+            .tell_tmux_size(tab.window, size, now)
+    }
+
     /// Shows what tmux told across `gateway`, a pane in tmux's control
     /// mode, once it changed: a window of a tab each of tmux's windows, in
     /// their order, a tab's splits its window's layout, each of tmux's
@@ -151,7 +217,7 @@ impl Workspace {
         // Each window's tab, of its new panes.
         for &(&window, known) in &ordered {
             let mut new = Vec::new();
-            for (pane, width, height) in cells(&known.layout) {
+            for (pane, width, height) in known.layout.sizes() {
                 if wanted.get(&pane) != Some(&window) || shown.panes.contains_key(&pane) {
                     continue;
                 }
@@ -167,7 +233,9 @@ impl Workspace {
                     rows: u16::try_from(height).unwrap_or(u16::MAX),
                     ..cell
                 };
-                let (made, source) = make(grid, Box::new(input));
+                let (mut made, source) = make(grid, Box::new(input));
+                // Its sizes tmux's, which its output tells.
+                made.take_sizes_of_source();
                 if let (Some(source), Some(gateway)) = (source, self.panes.get(&gateway)) {
                     gateway.route_tmux_pane(pane, source);
                 }
@@ -392,19 +460,6 @@ impl Workspace {
             gateway.unroute_tmux_pane(pane);
         }
     }
-}
-
-/// The panes of `layout`, each of its columns and rows.
-fn cells(layout: &tmux::Layout) -> Vec<(tmux::PaneId, u32, u32)> {
-    let mut found = Vec::new();
-    let mut cells = vec![&layout.root];
-    while let Some(cell) = cells.pop() {
-        match &cell.kind {
-            Kind::Pane(pane) => found.push((*pane, cell.width, cell.height)),
-            Kind::Row(children) | Kind::Column(children) => cells.extend(children.iter().rev()),
-        }
-    }
-    found
 }
 
 /// The layout of `split` of the panes of `panes`, a split of a part of none

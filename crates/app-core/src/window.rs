@@ -361,6 +361,14 @@ pub(crate) struct Window<B: Backend> {
     /// them out, in pixels from the content's corner, which a hidden tab's
     /// panes take too.
     pub(crate) panes_room: Option<lokyr_render_core::Rect>,
+    /// The sizes, the columns and the rows, that tmux gives the panes of
+    /// its window that its active tab shows, as its last layout found
+    /// them, which their grids take.
+    pub(crate) tmux_sizes: BTreeMap<PaneId, (u16, u16)>,
+    /// The size, its columns and its rows, that the room of its active tab
+    /// gives that tab's window of tmux's, as its last layout found it, for
+    /// its frame to tell tmux.
+    pub(crate) tmux_room: Option<(workspace::TmuxTab, (u16, u16))>,
     /// The indeterminate progresses of its slots' views that the platform
     /// moves, and the moment from which their sweeps run.
     pub(crate) sweeps: (Vec<Sweep>, Instant),
@@ -574,6 +582,8 @@ impl<B: Backend> Window<B> {
             accessory: None,
             panes_top: 0,
             panes_room: None,
+            tmux_sizes: BTreeMap::new(),
+            tmux_room: None,
             sweeps: (Vec::new(), now),
             fills: Vec::new(),
             focus: Focus::new(),

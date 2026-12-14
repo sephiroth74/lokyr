@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use super::io::{PtyReader, Ready, poll, pollfd, wait};
 use super::wake::Wake;
-use crate::ReadOutcome;
+use crate::{ReadOutcome, Size};
 
 /// How many buffers the reader and the parser pass between them: the
 /// reader reads that many batches ahead at most, past which the program
@@ -75,6 +75,7 @@ pub struct Batch<'a> {
     shared: &'a Shared,
     buffer: Vec<u8>,
     len: usize,
+    size: Option<Size>,
 }
 
 /// What the reader and the parser share.
@@ -93,8 +94,9 @@ struct Shared {
 
 #[derive(Debug, Default)]
 struct State {
-    /// The batches read, in order, each with its length.
-    full: VecDeque<(Vec<u8>, usize)>,
+    /// The batches read, in order, each with its length, and the size that
+    /// the terminal takes before it, as a [`Pusher`] gives one.
+    full: VecDeque<(Vec<u8>, usize, Option<Size>)>,
     /// The buffers that the reader can read into.
     empty: Vec<Vec<u8>>,
     /// Whether the parser has a batch.
@@ -165,12 +167,13 @@ impl ReadAhead {
             if std::mem::take(&mut state.woken) {
                 return Next::TimedOut;
             }
-            if let Some((buffer, len)) = state.full.pop_front() {
+            if let Some((buffer, len, size)) = state.full.pop_front() {
                 state.parsing = true;
                 return Next::Output(Batch {
                     shared,
                     buffer,
                     len,
+                    size,
                 });
             }
             if state.ended {
@@ -242,7 +245,7 @@ impl Pusher {
                 if state.gone || state.ended {
                     return false;
                 }
-                if let Some((buffer, len)) = state.full.back_mut()
+                if let Some((buffer, len, _)) = state.full.back_mut()
                     && *len < buffer.len()
                 {
                     let n = (buffer.len() - *len).min(bytes.len());
@@ -254,7 +257,7 @@ impl Pusher {
                 if let Some(mut buffer) = state.empty.pop() {
                     let n = buffer.len().min(bytes.len());
                     buffer[..n].copy_from_slice(&bytes[..n]);
-                    state.full.push_back((buffer, n));
+                    state.full.push_back((buffer, n, None));
                     bytes = &bytes[n..];
                     break;
                 }
@@ -263,6 +266,34 @@ impl Pusher {
             drop(state);
             shared.ready.notify_one();
         }
+        true
+    }
+
+    /// Gives the terminal `size`, after the bytes given before, which it
+    /// takes before the bytes given after, as a program's own terminal is
+    /// resized between its writes: the batch that the next bytes go onto
+    /// tells it, a size that no bytes followed yet giving way to the next,
+    /// waiting for a buffer as [`Pusher::push`] does. Whether the parser
+    /// takes it.
+    pub fn push_size(&self, size: Size) -> bool {
+        let shared = &*self.shared;
+        let mut state = lock(&shared.state);
+        loop {
+            if state.gone || state.ended {
+                return false;
+            }
+            if let Some((_, 0, told @ Some(_))) = state.full.back_mut() {
+                *told = Some(size);
+                return true;
+            }
+            if let Some(buffer) = state.empty.pop() {
+                state.full.push_back((buffer, 0, Some(size)));
+                break;
+            }
+            state = recover(shared.room.wait(state));
+        }
+        drop(state);
+        shared.ready.notify_one();
         true
     }
 
@@ -291,6 +322,14 @@ impl Drop for ReadAhead {
 impl std::fmt::Debug for Batch<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_tuple("Batch").field(&&**self).finish()
+    }
+}
+
+impl Batch<'_> {
+    /// The size that the terminal takes before the batch's bytes, as
+    /// [`Pusher::push_size`] gave it.
+    pub fn size(&self) -> Option<Size> {
+        self.size
     }
 }
 
@@ -331,7 +370,7 @@ fn read(mut reader: PtyReader, shared: &Shared) {
         {
             let mut state = lock(&shared.state);
             if len > 0 {
-                state.full.push_back((buffer, len));
+                state.full.push_back((buffer, len, None));
             } else {
                 state.empty.push(buffer);
             }

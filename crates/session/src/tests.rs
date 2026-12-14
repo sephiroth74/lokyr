@@ -1682,6 +1682,43 @@ fn a_tmux_pane_s_output_reaches_its_own_terminal_and_its_keys_go_back_as_send_ke
     writes.write_all(b"c").unwrap_err();
 }
 
+#[test]
+fn a_tmux_pane_takes_its_new_size_between_its_output_before_and_after() {
+    // A tmux of one pane, its prompt marked, whose window a new layout
+    // narrows, then whose shell draws its prompt again of it, once the
+    // pane is routed, as a command tells.
+    let layout = lokyr_tmux::Layout {
+        root: lokyr_tmux::Cell {
+            width: 60,
+            height: 10,
+            x: 0,
+            y: 0,
+            kind: lokyr_tmux::Kind::Pane(lokyr_tmux::PaneId(1)),
+        },
+    };
+    let script = format!(
+        r#"stty -echo; printf '\033P1000p'; IFS= read -r line; printf '%%output %%1 \\033]133;A\\007one$ \\033]133;B\\007\r\n%%layout-change @0 {layout} {layout} *\r\n%%output %%1 \\033]133;A\\007two$ \\033]133;B\\007\r\n'; exec sleep 60"#
+    );
+    let gateway = Session::spawn(&sh(&script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    let (pane, source, _, _) = of_source(&sh(""));
+    assert_ne!(pane.lock().cols(), 60);
+    gateway.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    gateway
+        .send_tmux(&lokyr_tmux::Command::list_windows())
+        .unwrap();
+    wait_for(&pane, "the prompt drawn again", |terminal| {
+        shows(terminal, "two$")
+    });
+    // The prompt before the size was cleared as of a PTY's resize, and the
+    // one drawn after it kept.
+    let terminal = pane.lock();
+    assert_eq!((terminal.cols(), terminal.rows()), (60, 10));
+    assert!(!shows(&terminal, "one$"));
+}
+
 /// What a source's session writes, the input of its program, as its sink
 /// takes it.
 struct Sink(mpsc::Sender<Vec<u8>>);

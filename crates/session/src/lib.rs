@@ -380,6 +380,21 @@ impl Source {
         self.pusher.push(bytes)
     }
 
+    /// Resizes the terminal to `columns` by `rows`, after the bytes given
+    /// before and before those given after, as the program's own terminal
+    /// was resized between them, which it then draws again for: the
+    /// prompt that it draws again is cleared as of a resize of a PTY's.
+    /// Whether the terminal takes it: none once the session has gone, nor
+    /// after the end.
+    pub fn resize(&self, columns: u16, rows: u16) -> bool {
+        self.pusher.push_size(Size {
+            cols: columns,
+            rows,
+            width: 0,
+            height: 0,
+        })
+    }
+
     /// Ends the output, after the bytes given before, the program having
     /// ended as `exit` tells, if the source knows: [`Session::exit`] gives
     /// it once [`Session::has_ended`] tells the end.
@@ -1316,6 +1331,9 @@ fn read_output(
             Next::TimedOut => continue,
             Next::End => break,
         };
+        if let Some(size) = slice.size() {
+            reading.resize(size);
+        }
         shared
             .bytes
             .fetch_add(slice.len() as u64, Ordering::Relaxed);
@@ -1342,6 +1360,16 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
+    /// Resizes the terminal to `size`'s columns and rows, as its source
+    /// told, between its bytes.
+    fn resize(&mut self, size: Size) {
+        self.shared
+            .terminal
+            .lock_in_turn()
+            .resize(size.cols, size.rows);
+        self.shared.changed(false);
+    }
+
     /// Takes `bytes` of output: the terminal's, parsed, and those of tmux's
     /// control mode, from its start to its end, its client's.
     fn parse_all(&mut self, bytes: &[u8]) {

@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Next, Options, Program, ReadAhead, spawn};
+use lokyr_pty::{Next, Options, Program, ReadAhead, Size, spawn};
 
 /// The size of a batch, as a terminal's parser takes it.
 const SIZE: usize = 64 * 1024;
@@ -189,6 +189,44 @@ fn what_is_pushed_comes_whole_and_in_order_then_its_end() {
         assert_eq!(text, long);
         // Nothing goes once the output ended.
         assert!(!pusher.push(b"late"));
+    });
+}
+
+#[test]
+fn a_size_pushed_comes_between_the_bytes_before_and_after_it() {
+    within(|| {
+        let (mut output, pusher) = ReadAhead::pushed(16).unwrap();
+        let size = |cols| Size {
+            cols,
+            rows: 24,
+            width: 0,
+            height: 0,
+        };
+        assert!(pusher.push(b"before"));
+        // A size that no bytes followed gives way to the next.
+        assert!(pusher.push_size(size(80)));
+        assert!(pusher.push_size(size(90)));
+        assert!(pusher.push(b"after"));
+        assert!(pusher.push_size(size(100)));
+        pusher.end();
+        let mut batches = Vec::new();
+        loop {
+            match output.next(None) {
+                Next::Output(batch) => batches.push((batch.size(), batch.to_vec())),
+                Next::End => break,
+                Next::TimedOut => panic!("a wait of no deadline timed out"),
+            }
+        }
+        assert_eq!(
+            batches,
+            [
+                (None, b"before".to_vec()),
+                (Some(size(90)), b"after".to_vec()),
+                (Some(size(100)), Vec::new()),
+            ]
+        );
+        // Nothing goes once the output ended.
+        assert!(!pusher.push_size(size(80)));
     });
 }
 

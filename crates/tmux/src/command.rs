@@ -147,6 +147,15 @@ impl Command {
         }
     }
 
+    /// `refresh-client -C @<window>:`: the client's size of `window`,
+    /// `width` columns by `height` rows, which tmux lays that window out
+    /// within, whatever the client's own size.
+    pub fn refresh_window_size(window: WindowId, width: u32, height: u32) -> Self {
+        Self {
+            line: format!("refresh-client -C {window}:{width}x{height}"),
+        }
+    }
+
     /// `capture-pane`: `pane`'s screen and the `history` rows above it, of
     /// their colors and attributes as escape sequences, wrapped lines
     /// joined, its reply read by [`captured_of`].
@@ -356,6 +365,10 @@ mod tests {
         assert_eq!(
             Command::refresh_client_size(100, 30).line(),
             "refresh-client -C 100x30"
+        );
+        assert_eq!(
+            Command::refresh_window_size(WindowId(3), 120, 40).line(),
+            "refresh-client -C @3:120x40"
         );
         assert_eq!(
             Command::capture_pane(PaneId(0), 2000).line(),

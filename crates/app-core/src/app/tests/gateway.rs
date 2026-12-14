@@ -97,7 +97,8 @@ fn a_gateway_s_band_lies_across_its_pane_s_middle() {
 /// A tmux of two windows, `editor` of the panes `%0` and `%1`, `logs` of
 /// `%2`, the current one, which prints the keys that it takes in their
 /// pane: `w` adds the window `build`, and `l` splits `logs`, of a new pane
-/// `%4` below.
+/// `%4` below; and the sizes that it is told in `logs`, laying out no
+/// window anew of them.
 const TMUX: &str = r#"echo ready
 stty -echo
 n=0
@@ -127,6 +128,9 @@ while IFS= read -r line; do
     77) added=1; printf '%%window-add @2\r\n' ;;
     6c) printf '%%window-pane-changed @1 %%4\r\n%%layout-change @1 419f,80x24,0,0[80x12,0,0,2,80x11,0,13,4] 419f,80x24,0,0[80x12,0,0,2,80x11,0,13,4] *\r\n' ;;
     esac ;;
+  refresh-client*)
+    reply
+    printf '%%output %%2 %s\\015\\012\r\n' "$line" ;;
   *) reply ;;
   esac
 done"#;
@@ -207,4 +211,55 @@ fn tmux_s_windows_show_as_tabs_of_their_splits_drawn_typed_into_and_followed() {
     let split = layout(&app, tmux, 1);
     assert_eq!(split.first_pane(), logs);
     assert_eq!(app.focused(tmux), Some(split.last_pane()));
+}
+
+#[test]
+fn a_tmux_window_is_told_its_room_and_drawn_at_its_own_size_within_it() {
+    let (mut fake, mut app, window) = started_with(shell(TMUX));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let logs = layout(app, tmux, 1).first_pane();
+            tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
+        })
+    });
+    let tmux = tmux_window(&fake, window).unwrap();
+    let logs = layout(&app, tmux, 1).first_pane();
+    // The room of the logs' tab, in cells of 8 by 16 pixels, as tmux is
+    // told it for that window, and for the new ones.
+    let told = |fake: &mut Fake, app: &mut App, size: WindowSize| {
+        fake.send(app, tmux, WindowEvent::Resized(size));
+        fake.send(app, tmux, WindowEvent::Frame);
+        let room = app.windows[&tmux].panes_room.unwrap();
+        let cells = format!("{}x{}", room.width / 8, room.height / 16);
+        run_until(fake, app, |_, app| {
+            pane_shows(app, logs, &format!("refresh-client -C @1:{cells}"))
+                && pane_shows(app, logs, &format!("refresh-client -C {cells}"))
+        });
+        room
+    };
+    let view = |app: &App| {
+        app.windows[&tmux]
+            .views
+            .iter()
+            .find(|view| view.pane == logs)
+            .copied()
+            .unwrap()
+    };
+    // A room larger than tmux's window of 80 by 24: the pane lies at that
+    // size, its grid tmux's, the rest of the room the window's.
+    let room = told(&mut fake, &mut app, points(500.0, 400.0));
+    assert!(room.width > 80 * 8 && room.height > 24 * 16, "{room:?}");
+    let shown = view(&app);
+    assert_eq!((shown.grid.columns, shown.grid.rows), (80, 24));
+    assert_eq!((shown.rect.width, shown.rect.height), (80 * 8, 24 * 16));
+    // A smaller one: until tmux lays its window out anew, the pane keeps
+    // tmux's size, of its terminal and its prompt, cut at the room.
+    let room = told(&mut fake, &mut app, points(200.0, 120.0));
+    assert!(room.width < 80 * 8 && room.height < 24 * 16, "{room:?}");
+    let shown = view(&app);
+    assert_eq!((shown.grid.columns, shown.grid.rows), (80, 24));
+    assert_eq!(shown.rect, room);
+    let pane = app.workspace.pane(logs).unwrap();
+    assert_eq!((pane.snapshot().cols(), pane.snapshot().rows()), (80, 24));
+    assert!(pane_shows(&app, logs, "logs-pane"));
 }

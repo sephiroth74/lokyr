@@ -311,6 +311,10 @@ pub struct Pane {
     opener: Option<String>,
     /// Its gateway to tmux, while its program runs tmux's control mode.
     pub(super) gateway: Option<Gateway>,
+    /// Whether its terminal's size is its source's, which tells it between
+    /// the output, as the program's own sizes elsewhere: the pane's grid
+    /// then places it, and resizes its terminal no more.
+    sized_by_source: bool,
 }
 
 impl std::fmt::Debug for Pane {
@@ -580,6 +584,7 @@ impl Pane {
             read_only: false,
             opener: None,
             gateway: None,
+            sized_by_source: false,
         }
     }
 
@@ -931,8 +936,23 @@ impl Pane {
     /// place of one that it held. Taken before its signal, its screen
     /// reflowed would clear the prompt, which the shell draws again only as
     /// it learns of the grid, so that the prompt flickered, through a live
-    /// resize as at its end. Returns when to take it, if it waits.
+    /// resize as at its end. Returns when to take it, if it waits. A pane
+    /// whose source tells its terminal's size, as tmux's do, takes `grid`
+    /// at once as its place alone, of its cells' size.
     pub fn resize(&mut self, grid: Grid, now: Instant) -> Option<Instant> {
+        if self.sized_by_source {
+            // Its terminal's columns and rows its source's, its cells the
+            // font's.
+            if grid != self.grid {
+                self.grid = grid;
+                if let Some(session) = &self.session {
+                    session
+                        .lock()
+                        .set_cell_size(grid.cell_width, grid.cell_height);
+                }
+            }
+            return None;
+        }
         self.held = (grid != self.grid).then_some(grid);
         self.pace(now)
     }
@@ -963,8 +983,25 @@ impl Pane {
     /// within [`RESIZE_PACE`] before `now`: then returns when to tell it,
     /// and when the terminal takes the grid that it holds. A grid back at
     /// the one told is told by SIGWINCH alone, as the PTY's size,
-    /// unchanged, would not signal it.
+    /// unchanged, would not signal it. And tells tmux, of a pane in its
+    /// control mode, the sizes of its windows that wait, as
+    /// [`Pane::tell_tmux_size`] holds them.
     pub fn pace(&mut self, now: Instant) -> Option<Instant> {
+        let grid = self.pace_grid(now);
+        let sizes = self.gateway.as_mut().and_then(|gateway| {
+            let session = self.session.as_ref();
+            gateway.pace(now, &mut |command| {
+                session.and_then(|session| session.send_tmux(command))
+            })
+        });
+        match (grid, sizes) {
+            (Some(grid), Some(sizes)) => Some(grid.min(sizes)),
+            (grid, sizes) => grid.or(sizes),
+        }
+    }
+
+    /// Paces the grid's changes, as [`Pane::pace`] tells.
+    fn pace_grid(&mut self, now: Instant) -> Option<Instant> {
         let (told, at) = self.told;
         // A grid held the terminal takes as the program learns of it, at the
         // pace.
@@ -2244,6 +2281,31 @@ impl Pane {
             gateway.detach();
         }
         sent
+    }
+
+    /// Has its terminal take the sizes that its source tells between its
+    /// output, as a pane of tmux's does: its grid places it alone from
+    /// now, resizing its terminal no more, nor telling its program.
+    pub(super) fn take_sizes_of_source(&mut self) {
+        self.sized_by_source = true;
+    }
+
+    /// Tells tmux, in its control mode under way, that its client has
+    /// `size`, its columns and its rows, for its `window`, at the pace of
+    /// [`RESIZE_PACE`], as [`Pane::pace`] tells them: when to tell it, if
+    /// it waits.
+    pub(super) fn tell_tmux_size(
+        &mut self,
+        window: lokyr_tmux::WindowId,
+        size: (u16, u16),
+        now: Instant,
+    ) -> Option<Instant> {
+        let session = self.session.as_ref();
+        self.gateway
+            .as_mut()?
+            .tell_size(window, size, now, &mut |command| {
+                session.and_then(|session| session.send_tmux(command))
+            })
     }
 
     /// Takes `events` of its control mode into its gateway, as

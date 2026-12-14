@@ -66,6 +66,14 @@ fn nested_splits_read_as_a_tree() {
         }
     );
     assert_eq!(layout.panes(), [PaneId(1), PaneId(2), PaneId(3)]);
+    assert_eq!(
+        layout.sizes(),
+        [
+            (PaneId(1), 50, 30),
+            (PaneId(2), 49, 15),
+            (PaneId(3), 49, 14)
+        ]
+    );
 }
 
 #[test]

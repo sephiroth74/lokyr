@@ -22,6 +22,7 @@ The tab splits in two, side by side. Press Escape in the first pane, the one wit
 
 - **tmux's windows as tabs**, in tmux's order, each named as tmux names it.
 - **tmux's panes as splits**, in tmux's places and sizes, the pane that tmux has active with the keyboard, and a zoomed window's pane alone.
+- **tmux learns each tab's room**: as you resize Lokyr's window, tmux lays its window out at the tab's size, and the programs in its panes, such as vim, draw at that size.
 - **Your keys go to tmux's pane**, and what its programs print shows there.
 - **Changes in tmux show at once**: a window added, closed or renamed, a pane split or closed, another window or pane chosen, such as with tmux's own commands or keys in another client.
 
@@ -35,13 +36,15 @@ The tab splits in two, side by side. Press Escape in the first pane, the one wit
 
 `tmux -CC` speaks tmux's [control mode](https://github.com/tmux/tmux/wiki/Control-Mode): it starts with the escape sequence DCS `1000p`, then writes lines of its own protocol, which Lokyr reads rather than showing. Lokyr asks tmux for its windows and panes, with `list-windows` and `list-panes`, and follows the notifications that tmux sends as they change, such as `%layout-change` for a window's splits. Each pane's output comes in `%output` lines, which go straight to that pane's terminal. What you type in a pane goes to tmux as `send-keys` commands, the keys typed together in one command.
 
+As a tab's room changes, Lokyr tells tmux how many columns and rows it holds, after the panes' padding, dividers and headers, with `refresh-client -C @<window>:<columns>x<rows>`, at most 40 times a second through a live resize. tmux lays the window out at that size and resizes its panes, whose programs then draw again. tmux never makes the window larger than that room, but another client attached to the same session can keep it smaller: the panes then show at tmux's size, and the rest of the tab stays empty.
+
 The panes have no program of their own on your Mac: their programs run in tmux, wherever tmux runs, such as on a server over ssh.
 
 ## Limits
 
 - **A pane shows what its programs print from the attach on.** The screen and the history from before the attach don't show yet.
 - **Lokyr's own splits, tab moves and closes act on Lokyr's side alone**: they don't change tmux's session yet. A tab or a pane that you close in Lokyr stays closed until you attach again.
-- **A pane's size is Lokyr's**: tmux doesn't learn it yet, so a full-screen program, such as vim, draws at the size that tmux gives it.
+- **Dragging a divider between tmux's panes doesn't move it yet**: the panes keep the sizes that tmux gives them.
 
 ## Troubleshooting
 

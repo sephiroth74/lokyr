@@ -181,6 +181,47 @@ fn attached() -> (Workspace, PaneId, Tmux) {
 }
 
 #[test]
+fn a_tab_of_tmux_s_tells_its_panes_sizes_the_zoomed_one_the_window_s() {
+    let (workspace, gateway, _) = attached();
+    let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();
+    let editor = workspace.tmux_tab(tabs[0]).expect("tmux's tab");
+    assert_eq!(
+        (editor.gateway, editor.window),
+        (gateway, tmux::WindowId(0))
+    );
+    let panes = workspace.tab(tabs[0]).unwrap().layout().panes();
+    assert_eq!(
+        editor.sizes,
+        BTreeMap::from([(panes[0], (40, 24)), (panes[1], (80, 24))])
+    );
+    let logs = workspace.tmux_tab(tabs[1]).expect("tmux's tab");
+    assert_eq!(logs.window, tmux::WindowId(1));
+    assert_eq!(logs.sizes.values().collect::<Vec<_>>(), [&(80, 24)]);
+    // The gateway's own tab shows none of tmux's windows.
+    assert_eq!(workspace.tmux_tab(workspace.tab_of(gateway).unwrap()), None);
+}
+
+#[test]
+fn a_tmux_pane_s_grid_places_it_alone_its_size_tmux_s() {
+    let (mut workspace, gateway, _) = attached();
+    let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();
+    let pane = workspace.tab(tabs[1]).unwrap().layout().first_pane();
+    let pane = workspace.pane_mut(pane).unwrap();
+    let wider = Grid {
+        columns: 100,
+        ..grid()
+    };
+    // Taken at once, its program told nothing, its terminal resized of no
+    // pace.
+    let now = Instant::now();
+    assert_eq!(pane.resize(wider, now), None);
+    assert_eq!(pane.grid(), wider);
+    assert_eq!(pane.told().columns, 80);
+    assert_eq!(pane.pace(now + Duration::from_secs(1)), None);
+    assert_eq!(pane.answer_due(), None);
+}
+
+#[test]
 fn an_attach_opens_a_window_of_a_tab_each_window_of_its_splits() {
     let (workspace, gateway, _) = attached();
     let window = tmux_window(&workspace, gateway).expect("tmux's window");

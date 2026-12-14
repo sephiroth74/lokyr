@@ -53,7 +53,7 @@ pub use pane::{
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
-pub use tmux::MakePane;
+pub use tmux::{MakePane, TmuxTab};
 pub use waiting::{POPUP_PAUSE, WaitingSession};
 
 /// The last id that the process gave, to a window, a tab or a pane.

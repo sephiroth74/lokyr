@@ -165,6 +165,20 @@ impl Layout {
         panes
     }
 
+    /// The size of each pane of the layout, its columns and its rows, in
+    /// its order.
+    pub fn sizes(&self) -> Vec<(PaneId, u32, u32)> {
+        let mut sizes = Vec::new();
+        let mut cells = vec![&self.root];
+        while let Some(cell) = cells.pop() {
+            match &cell.kind {
+                Kind::Pane(pane) => sizes.push((*pane, cell.width, cell.height)),
+                Kind::Row(children) | Kind::Column(children) => cells.extend(children.iter().rev()),
+            }
+        }
+        sizes
+    }
+
     /// The layout as a binary tree of splits: a row or a column of more
     /// than two cells its first cell and a split of the others, each share
     /// that of its cells without the dividers between them.

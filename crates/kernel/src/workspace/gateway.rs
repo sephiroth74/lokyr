@@ -5,11 +5,12 @@
 //! the workspace shows as the tabs of a window of their own.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 use lokyr_session::ControlEvent;
 use lokyr_tmux::{self as tmux, Command, Event, Layout, Notification, Reply, SessionId};
 
-use super::{PaneId, TabId, WindowId};
+use super::{PaneId, RESIZE_PACE, TabId, WindowId};
 
 /// What a pane in tmux's control mode knows of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,6 +30,17 @@ pub struct Gateway {
     pub(super) unshown: bool,
     /// What the workspace shows of them.
     pub(super) shown: Shown,
+    /// The sizes that tmux was told of the windows.
+    sizes: Sizes,
+}
+
+/// The sizes of tmux's windows, in cells, that its client was told, those
+/// that wait to be told at [`RESIZE_PACE`], and when it was told last.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Sizes {
+    told: BTreeMap<tmux::WindowId, (u16, u16)>,
+    held: BTreeMap<tmux::WindowId, (u16, u16)>,
+    at: Option<Instant>,
 }
 
 /// A window of tmux's, as its gateway knows it.
@@ -88,6 +100,66 @@ impl Gateway {
     /// Notes that the client's detach was asked.
     pub(super) fn detach(&mut self) {
         self.detaching = true;
+    }
+
+    /// Tells tmux, through `send`, that its client has `size`, its columns
+    /// and its rows, for `window`, and for the windows that it was told
+    /// none for, as new ones: unless it was told that size already, or a
+    /// size within [`RESIZE_PACE`] before `now`, the size then held until
+    /// then, in place of one held before. Returns when to tell it, if it
+    /// waits.
+    pub(super) fn tell_size(
+        &mut self,
+        window: tmux::WindowId,
+        size: (u16, u16),
+        now: Instant,
+        send: &mut dyn FnMut(&Command) -> Option<u64>,
+    ) -> Option<Instant> {
+        if self.sizes.told.get(&window) == Some(&size) {
+            self.sizes.held.remove(&window);
+        } else {
+            self.sizes.held.insert(window, size);
+        }
+        self.pace(now, send)
+    }
+
+    /// Tells tmux the sizes held, through `send`, once none was told within
+    /// [`RESIZE_PACE`] before `now`: returns when to tell them, if they
+    /// wait.
+    pub(super) fn pace(
+        &mut self,
+        now: Instant,
+        send: &mut dyn FnMut(&Command) -> Option<u64>,
+    ) -> Option<Instant> {
+        let sizes = &mut self.sizes;
+        if sizes.held.is_empty() {
+            return None;
+        }
+        if let Some(at) = sizes.at
+            && now < at + RESIZE_PACE
+        {
+            return Some(at + RESIZE_PACE);
+        }
+        sizes.at = Some(now);
+        let mut last = None;
+        for (window, size) in std::mem::take(&mut sizes.held) {
+            let (columns, rows) = size;
+            send(&Command::refresh_window_size(
+                window,
+                u32::from(columns),
+                u32::from(rows),
+            ));
+            sizes.told.insert(window, size);
+            last = Some(size);
+        }
+        // The client's own, which tmux gives a new window.
+        if let Some((columns, rows)) = last {
+            send(&Command::refresh_client_size(
+                u32::from(columns),
+                u32::from(rows),
+            ));
+        }
+        None
     }
 
     /// Takes what tmux told of the attached session, sending through `send`
@@ -328,6 +400,70 @@ mod tests {
                 cut: false,
             },
         })
+    }
+
+    #[test]
+    fn a_window_s_size_is_told_once_at_the_pace_of_the_last_held() {
+        let mut gateway = Gateway::default();
+        let mut sent = Sent::default();
+        let (one, two) = (tmux::WindowId(1), tmux::WindowId(2));
+        let start = Instant::now();
+        assert_eq!(
+            gateway.tell_size(one, (100, 30), start, &mut sent.send()),
+            None
+        );
+        assert_eq!(
+            sent.0,
+            ["refresh-client -C @1:100x30", "refresh-client -C 100x30"]
+        );
+        // The same size again tells nothing.
+        let soon = start + RESIZE_PACE / 2;
+        assert_eq!(
+            gateway.tell_size(one, (100, 30), soon, &mut sent.send()),
+            None
+        );
+        assert_eq!(sent.0.len(), 2);
+        // Sizes within the pace wait, the last held of each window.
+        let due = Some(start + RESIZE_PACE);
+        assert_eq!(
+            gateway.tell_size(one, (90, 30), soon, &mut sent.send()),
+            due
+        );
+        assert_eq!(
+            gateway.tell_size(one, (80, 30), soon, &mut sent.send()),
+            due
+        );
+        assert_eq!(
+            gateway.tell_size(two, (70, 20), soon, &mut sent.send()),
+            due
+        );
+        assert_eq!(gateway.pace(soon, &mut sent.send()), due);
+        assert_eq!(sent.0.len(), 2);
+        assert_eq!(gateway.pace(start + RESIZE_PACE, &mut sent.send()), None);
+        assert_eq!(
+            sent.0[2..],
+            [
+                "refresh-client -C @1:80x30",
+                "refresh-client -C @2:70x20",
+                "refresh-client -C 70x20"
+            ]
+        );
+        // A size held back to the one told goes untold.
+        let later = start + RESIZE_PACE * 3 / 2;
+        assert!(
+            gateway
+                .tell_size(one, (60, 30), later, &mut sent.send())
+                .is_some()
+        );
+        assert_eq!(
+            gateway.tell_size(one, (80, 30), later, &mut sent.send()),
+            None
+        );
+        assert_eq!(
+            gateway.pace(start + RESIZE_PACE * 3, &mut sent.send()),
+            None
+        );
+        assert_eq!(sent.0.len(), 5);
     }
 
     #[test]

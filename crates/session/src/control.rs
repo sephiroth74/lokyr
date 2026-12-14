@@ -9,13 +9,16 @@
 //!
 //! What tmux's panes print goes, on the I/O thread, to the source of each
 //! pane's own terminal that the owner routed it to, never through the
-//! owner's thread: held until the owner routes it, within a bound.
+//! owner's thread: held until the owner routes it, within a bound. The
+//! panes' new sizes, as a window's new layout tells them, go there too,
+//! between what they printed before and after, as their programs draw
+//! again of them.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lokyr_tmux::{Client, Command, Event, Notification, PaneId};
+use lokyr_tmux::{Client, Command, Event, Layout, Notification, PaneId};
 
 use crate::Source;
 use crate::queue::Queue;
@@ -119,6 +122,12 @@ impl Control {
                     | Notification::ExtendedOutput { pane, data, .. },
                 ) => self.deliver(pane, &data),
                 event => {
+                    if let Event::Notification(Notification::LayoutChange {
+                        layout, visible, ..
+                    }) = &event
+                    {
+                        self.resize(layout, visible.as_ref());
+                    }
                     self.push(ControlEvent::Told(event));
                     any = true;
                 }
@@ -155,6 +164,33 @@ impl Control {
             let mut routes = lock(&self.routes);
             routes.sources.remove(&pane);
             routes.gone.insert(pane);
+        }
+    }
+
+    /// Gives the routed panes of a window their sizes in `layout`, or in
+    /// `visible`, of its zoomed pane, where it holds them, after what they
+    /// printed before.
+    fn resize(&self, layout: &Layout, visible: Option<&Layout>) {
+        let mut sizes: HashMap<PaneId, (u32, u32)> = layout
+            .sizes()
+            .into_iter()
+            .map(|(pane, width, height)| (pane, (width, height)))
+            .collect();
+        for (pane, width, height) in visible.map_or_default(Layout::sizes) {
+            sizes.insert(pane, (width, height));
+        }
+        let routed: Vec<_> = {
+            let routes = lock(&self.routes);
+            sizes
+                .into_iter()
+                .filter_map(|(pane, size)| Some((routes.sources.get(&pane)?.clone(), size)))
+                .collect()
+        };
+        let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+        // Each push may wait while its terminal is behind, which no other
+        // thread waits for under the routes' lock.
+        for (source, (width, height)) in routed {
+            lock(&source).resize(cells(width), cells(height));
         }
     }
 

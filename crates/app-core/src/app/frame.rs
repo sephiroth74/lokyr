@@ -5,6 +5,7 @@
 //! the text that blinks, which the window server blinks; and the timers
 //! of their blinking and of the labels.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
@@ -217,6 +218,25 @@ impl<B: Backend> App<B> {
         };
         let content = inset(content, margin);
         let (width, height) = self.cell_pixels(size.scale);
+        let cell = (width, height);
+        // A tab of a window of tmux's: its panes of tmux's sizes, below
+        // their headers.
+        let tmux = self
+            .windows
+            .get(&window)
+            .and_then(|state| self.workspace.window(state.window))
+            .and_then(|shown| self.workspace.tmux_tab(shown.active_tab()));
+        let fixed = tmux.as_ref().map(|tmux| {
+            let widths = tmux
+                .sizes
+                .iter()
+                .map(|(&pane, &(columns, _))| (pane, u32::from(columns).saturating_mul(width)))
+                .collect();
+            Fixed {
+                sizes: tmux.sizes.clone(),
+                headers: self.header_heights(window, &widths),
+            }
+        });
         let Some(state) = self.windows.get_mut(&window) else {
             return Vec::new();
         };
@@ -225,11 +245,36 @@ impl<B: Backend> App<B> {
             .workspace
             .window(state.window)
             .and_then(|shown| self.workspace.tab(shown.active_tab()));
+        // Where tmux lays out every pane of the splits, they lie at its
+        // sizes, within the room that they take, the rest of the content
+        // the window's background; and the content's room, in cells, is
+        // tmux's to know.
+        let placed = fixed.as_ref().zip(tab).filter(|(fixed, tab)| {
+            tab.layout()
+                .panes()
+                .iter()
+                .all(|pane| fixed.sizes.contains_key(pane))
+        });
+        state.tmux_room = tmux.zip(placed).map(|(tmux, (fixed, tab))| {
+            let cells = fixed.cells_of(tab.layout(), tab.zoomed(), content, cell, gap);
+            (tmux, cells)
+        });
+        state.tmux_sizes = fixed.as_ref().map_or_default(|fixed| fixed.sizes.clone());
         let (rooms, lines) = match tab {
-            Some(tab) => (
-                pane_rects(tab.layout(), tab.zoomed(), content, (width, height), gap),
-                dividers(tab.layout(), tab.zoomed(), content, (width, height), gap),
-            ),
+            Some(tab) => {
+                let fixed = placed.map(|(fixed, _)| fixed);
+                let area = fixed
+                    .and_then(|fixed| fixed.shown_need(tab.layout(), tab.zoomed(), cell, gap))
+                    .map_or(content, |(across, down)| Rect {
+                        width: content.width.min(across),
+                        height: content.height.min(down),
+                        ..content
+                    });
+                (
+                    pane_rects(tab.layout(), tab.zoomed(), area, (cell, gap), fixed),
+                    dividers(tab.layout(), tab.zoomed(), area, (cell, gap), fixed),
+                )
+            }
             None => (Vec::new(), Vec::new()),
         };
         // The tab's floating panes over its layout that show, from the back
@@ -320,11 +365,23 @@ impl<B: Backend> App<B> {
         // Each pane's header at its room's top, and its grid below it.
         self.lay_out_headers(window, &mut rooms, &mut shown);
         let pixels = |cell: u32| u16::try_from(cell).unwrap_or(u16::MAX);
-        let grid = |room: Rect| Grid {
-            columns: fit(room.width, width),
-            rows: fit(room.height, height),
-            cell_width: pixels(width),
-            cell_height: pixels(height),
+        // A pane of tmux's of the size that tmux gives it, as its terminal
+        // is, whatever its room.
+        let sizes = self
+            .windows
+            .get(&window)
+            .map_or_default(|state| state.tmux_sizes.clone());
+        let grid = |pane: PaneId, room: Rect| {
+            let (columns, rows) = sizes
+                .get(&pane)
+                .copied()
+                .unwrap_or_else(|| (fit(room.width, width), fit(room.height, height)));
+            Grid {
+                columns,
+                rows,
+                cell_width: pixels(width),
+                cell_height: pixels(height),
+            }
         };
         let splits = rooms
             .iter()
@@ -332,7 +389,7 @@ impl<B: Backend> App<B> {
             .map(|(&(pane, room), &(_, rect))| PaneView {
                 pane,
                 rect,
-                grid: grid(room),
+                grid: grid(pane, room),
             });
         // The floating panes' grids after the layout's, as they draw over
         // them, each less its scroll bar's room where the bars show always.
@@ -345,7 +402,7 @@ impl<B: Backend> App<B> {
             PaneView {
                 pane,
                 rect: cells,
-                grid: grid(cells),
+                grid: grid(pane, cells),
             }
         });
         let views: Vec<PaneView> = splits.chain(floating).collect();
@@ -619,7 +676,13 @@ impl<B: Backend> App<B> {
         let minimum_contrast = self.config.theme.minimum_contrast.value();
         let thickness = self.config.cursor;
         let shown = self.workspace.tab(tab)?;
-        let rooms = pane_rects(shown.layout(), shown.zoomed(), room, (width, height), gap);
+        let rooms = pane_rects(
+            shown.layout(),
+            shown.zoomed(),
+            room,
+            ((width, height), gap),
+            None,
+        );
         let background = cells::background(self.workspace.pane(shown.active_pane())?.snapshot());
         let drawing = self.drawing.as_mut()?;
         let oldest = drawing.renderer.drawing_from();
@@ -945,8 +1008,12 @@ impl<B: Backend> App<B> {
         let at = |pixels: i32| u32::try_from(pixels).unwrap_or(0);
         let (left, top) = (at(rect.x), at(rect.y));
         // Each pane's terminal takes its grid with its program's signal, at
-        // the resizes' pace, and the others' output shows in this frame too.
-        let mut due = None;
+        // the resizes' pace, and the others' output shows in this frame too;
+        // tmux learns the room of its window that the active tab shows.
+        let mut due = state
+            .tmux_room
+            .take()
+            .and_then(|(tab, cells)| self.workspace.tell_tmux_size(&tab, cells, now));
         let mut others = false;
         let mut split_output = false;
         // The panes other than the split pane and the one with the keyboard
@@ -1458,8 +1525,33 @@ impl<B: Backend> App<B> {
                 .find(|view| view.pane == pane)
                 .map_or(0, |view| view.rect.width)
         };
+        let room = |pane: PaneId| {
+            views
+                .iter()
+                .find(|view| view.pane == pane)
+                .map(|view| view.rect)
+        };
         let rows_of = |snapshot: &lokyr_vt_core::terminal::Snapshot, at: (i32, i32), pane| {
-            cells::rows_at(snapshot, &cell, at, across_of(pane, at.0, width(pane)))
+            let rows = cells::rows_at(snapshot, &cell, at, across_of(pane, at.0, width(pane)));
+            // A pane whose cells reach past its room, as one of tmux's of
+            // a window larger than the room, keeps within it.
+            match room(pane) {
+                Some(room)
+                    if u32::from(snapshot.cols()) * cell.width > room.width
+                        || u32::from(snapshot.rows()) * cell.height > room.height =>
+                {
+                    let band = rows.clip.unwrap_or(room);
+                    cells::Rows {
+                        clip: Some(meet(band, room).unwrap_or(Rect {
+                            width: 0,
+                            height: 0,
+                            ..room
+                        })),
+                        ..rows
+                    }
+                }
+                _ => rows,
+            }
         };
         let rows = rows_of(snapshot, (x, y), active);
         let others_drawn: Vec<(&Pane, (i32, i32))> = others
@@ -3073,6 +3165,20 @@ impl Gap {
         }
     }
 
+    /// The room between a split's parts along `direction`, the split's:
+    /// the line, the padding on either side, and the bar's room of a split
+    /// across.
+    fn between(self, direction: Direction) -> u32 {
+        let (along, _) = self.paddings(direction);
+        let bar = match direction {
+            Direction::Horizontal => self.bar,
+            Direction::Vertical => 0,
+        };
+        self.line
+            .saturating_add(along.saturating_mul(2))
+            .saturating_add(bar)
+    }
+
     /// The padding along `direction`, a split's, and across it.
     fn paddings(self, direction: Direction) -> (u32, u32) {
         match direction {
@@ -3192,32 +3298,160 @@ fn backgrounds_apart(mut batch: CellBatch) -> (CellBatch, CellBatch) {
     };
     (backgrounds, batch)
 }
+/// The sizes that tmux gives the panes of a tab that shows one of its
+/// windows, each its columns and rows, and the height of each one's header,
+/// in pixels, which place them as tmux's cells, rather than by their
+/// splits' shares.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Fixed {
+    pub(super) sizes: BTreeMap<PaneId, (u16, u16)>,
+    pub(super) headers: BTreeMap<PaneId, u32>,
+}
+
+impl Fixed {
+    /// The room, in pixels, across and down, that `layout`'s panes take at
+    /// their sizes, of `cell` and with `gap` between them: none if one of
+    /// them has no size.
+    pub(super) fn need(&self, layout: &Layout, cell: (u32, u32), gap: Gap) -> Option<(u32, u32)> {
+        match layout {
+            Layout::Leaf(pane) => {
+                let &(columns, rows) = self.sizes.get(pane)?;
+                let header = self.headers.get(pane).copied().unwrap_or(0);
+                Some((
+                    u32::from(columns).saturating_mul(cell.0),
+                    u32::from(rows)
+                        .saturating_mul(cell.1)
+                        .saturating_add(header),
+                ))
+            }
+            Layout::Split {
+                direction,
+                first,
+                second,
+                ..
+            } => {
+                let first = self.need(first, cell, gap)?;
+                let second = self.need(second, cell, gap)?;
+                let between = gap.between(*direction);
+                Some(match direction {
+                    Direction::Horizontal => (
+                        first.0.saturating_add(between).saturating_add(second.0),
+                        first.1.max(second.1),
+                    ),
+                    Direction::Vertical => (
+                        first.0.max(second.0),
+                        first.1.saturating_add(between).saturating_add(second.1),
+                    ),
+                })
+            }
+        }
+    }
+
+    /// The room, in pixels, across and down, that `layout`'s panes take
+    /// at their sizes, as [`Fixed::need`] tells, `zoomed`'s alone while one
+    /// is.
+    pub(super) fn shown_need(
+        &self,
+        layout: &Layout,
+        zoomed: Option<PaneId>,
+        cell: (u32, u32),
+        gap: Gap,
+    ) -> Option<(u32, u32)> {
+        match zoomed.filter(|&pane| layout.contains(pane)) {
+            Some(pane) => self.need(&Layout::Leaf(pane), cell, gap),
+            None => self.need(layout, cell, gap),
+        }
+    }
+
+    /// The cells, its columns and its rows, of a window of tmux's whose
+    /// panes, laid out as `layout`, `zoomed` alone while one is, of `cell`
+    /// and with `gap` between them, fill `room` at most: its headers and
+    /// its gaps taken off the room, less the divider's cell of tmux's that
+    /// each gap stands for, one at least each way.
+    pub(super) fn cells_of(
+        &self,
+        layout: &Layout,
+        zoomed: Option<PaneId>,
+        room: Rect,
+        cell: (u32, u32),
+        gap: Gap,
+    ) -> (u16, u16) {
+        let leaf;
+        let layout = match zoomed.filter(|&pane| layout.contains(pane)) {
+            Some(pane) => {
+                leaf = Layout::Leaf(pane);
+                &leaf
+            }
+            None => layout,
+        };
+        let (across, down) = self.beyond(layout, cell, gap);
+        let fit = |room: u32, beyond: i64, step: u32| {
+            let cells = (i64::from(room) - beyond) / i64::from(step.max(1));
+            u16::try_from(cells.max(1)).unwrap_or(u16::MAX)
+        };
+        (
+            fit(room.width, across, cell.0),
+            fit(room.height, down, cell.1),
+        )
+    }
+
+    /// The pixels, across and down, that `layout` takes beyond the cells of
+    /// tmux's window that holds it: its panes' headers, and the gaps
+    /// between them, each less the divider's cell of tmux's in its place.
+    fn beyond(&self, layout: &Layout, cell: (u32, u32), gap: Gap) -> (i64, i64) {
+        match layout {
+            Layout::Leaf(pane) => (0, i64::from(self.headers.get(pane).copied().unwrap_or(0))),
+            Layout::Split {
+                direction,
+                first,
+                second,
+                ..
+            } => {
+                let first = self.beyond(first, cell, gap);
+                let second = self.beyond(second, cell, gap);
+                let between = i64::from(gap.between(*direction));
+                match direction {
+                    Direction::Horizontal => (
+                        first.0 + second.0 + between - i64::from(cell.0),
+                        first.1.max(second.1),
+                    ),
+                    Direction::Vertical => (
+                        first.0.max(second.0),
+                        first.1 + second.1 + between - i64::from(cell.1),
+                    ),
+                }
+            }
+        }
+    }
+}
+
 /// The rooms of the grids of the panes of `layout` in `area`, in pixels: a
 /// split's first part takes its share of the area less `gap`, the divider's
 /// line and the panes' padding on either side of it, cut at a whole cell of
 /// `cell`, its width or its height, so that its grid fills it, and the
 /// second the rest, past the gap; `zoomed`, while one is, takes the whole
-/// area. In the layout's order.
+/// area. In the layout's order. Of `fixed` sizes, the first part takes the
+/// room that its panes need, as [`Fixed::need`] tells.
 pub(super) fn pane_rects(
     layout: &Layout,
     zoomed: Option<PaneId>,
     area: Rect,
-    cell: (u32, u32),
-    gap: Gap,
+    (cell, gap): ((u32, u32), Gap),
+    fixed: Option<&Fixed>,
 ) -> Vec<(PaneId, Rect)> {
     if let Some(zoomed) = zoomed.filter(|&pane| layout.contains(pane)) {
         return vec![(zoomed, area)];
     }
     let mut rooms = Vec::new();
-    split_rooms(layout, area, cell, gap, &mut rooms);
+    split_rooms(layout, area, (cell, gap), fixed, &mut rooms);
     rooms
 }
 
 fn split_rooms(
     layout: &Layout,
     area: Rect,
-    cell: (u32, u32),
-    gap: Gap,
+    (cell, gap): ((u32, u32), Gap),
+    fixed: Option<&Fixed>,
     rooms: &mut Vec<(PaneId, Rect)>,
 ) {
     let Layout::Split {
@@ -3232,9 +3466,9 @@ fn split_rooms(
         }
         return;
     };
-    let (first_area, _, second_area, _) = cut(layout, *direction, area, cell, gap);
-    split_rooms(first, first_area, cell, gap, rooms);
-    split_rooms(second, second_area, cell, gap, rooms);
+    let (first_area, _, second_area, _) = cut(layout, *direction, area, (cell, gap), fixed);
+    split_rooms(first, first_area, (cell, gap), fixed, rooms);
+    split_rooms(second, second_area, (cell, gap), fixed, rooms);
 }
 
 /// The parts of `area`, in pixels, that `layout`, a split of `direction`,
@@ -3245,13 +3479,15 @@ fn split_rooms(
 /// the first part's padding and, across, its scroll bar's room, and as long
 /// as the area and the padding across at either end, so that the lines meet
 /// and reach the panes' room's edges; the second the rest, past the gap.
-/// And the room that the parts share, the area less the gap.
+/// And the room that the parts share, the area less the gap. Of `fixed`
+/// sizes, the first part takes the room that its panes need, within the
+/// room.
 fn cut(
     layout: &Layout,
     direction: Direction,
     area: Rect,
-    cell: (u32, u32),
-    gap: Gap,
+    (cell, gap): ((u32, u32), Gap),
+    fixed: Option<&Fixed>,
 ) -> (Rect, Rect, Rect, u32) {
     let share = layout.share().unwrap_or(0.5);
     let (length, step) = match direction {
@@ -3269,9 +3505,22 @@ fn cut(
         .saturating_add(along.saturating_mul(2))
         .saturating_add(bar);
     let room = length.saturating_sub(between);
-    let cells = (f64::from(room) * share / f64::from(step)).round() as u32;
-    let most = (room / step).saturating_sub(1).max(1);
-    let first_length = (cells.clamp(1, most) * step).min(room);
+    let needed = match (fixed, layout) {
+        (Some(fixed), Layout::Split { first, .. }) => fixed.need(first, cell, gap),
+        _ => None,
+    };
+    let first_length = match needed {
+        Some((across, down)) => match direction {
+            Direction::Horizontal => across,
+            Direction::Vertical => down,
+        }
+        .min(room),
+        None => {
+            let cells = (f64::from(room) * share / f64::from(step)).round() as u32;
+            let most = (room / step).saturating_sub(1).max(1);
+            (cells.clamp(1, most) * step).min(room)
+        }
+    };
     let second_length = room - first_length;
     let at = |length: u32| i32::try_from(length).unwrap_or(i32::MAX);
     let parts = match direction {
@@ -3339,12 +3588,12 @@ pub(super) fn dividers(
     layout: &Layout,
     zoomed: Option<PaneId>,
     area: Rect,
-    cell: (u32, u32),
-    gap: Gap,
+    (cell, gap): ((u32, u32), Gap),
+    fixed: Option<&Fixed>,
 ) -> Vec<Divider> {
     let mut found = Vec::new();
     if zoomed.is_none_or(|pane| !layout.contains(pane)) {
-        divider_rooms(layout, (area, Vec::new()), cell, gap, &mut found);
+        divider_rooms(layout, (area, Vec::new()), (cell, gap), fixed, &mut found);
     }
     found
 }
@@ -3352,8 +3601,8 @@ pub(super) fn dividers(
 fn divider_rooms(
     layout: &Layout,
     (area, path): (Rect, Vec<lokyr_kernel::workspace::Side>),
-    cell: (u32, u32),
-    gap: Gap,
+    (cell, gap): ((u32, u32), Gap),
+    fixed: Option<&Fixed>,
     found: &mut Vec<Divider>,
 ) {
     use lokyr_kernel::workspace::Side;
@@ -3367,7 +3616,7 @@ fn divider_rooms(
     else {
         return;
     };
-    let (first_area, line, second_area, room) = cut(layout, *direction, area, cell, gap);
+    let (first_area, line, second_area, room) = cut(layout, *direction, area, (cell, gap), fixed);
     found.push(Divider {
         path: path.clone(),
         direction: *direction,
@@ -3380,12 +3629,18 @@ fn divider_rooms(
         path.push(side);
         path
     };
-    divider_rooms(first, (first_area, deeper(Side::First)), cell, gap, found);
+    divider_rooms(
+        first,
+        (first_area, deeper(Side::First)),
+        (cell, gap),
+        fixed,
+        found,
+    );
     divider_rooms(
         second,
         (second_area, deeper(Side::Second)),
-        cell,
-        gap,
+        (cell, gap),
+        fixed,
         found,
     );
 }
@@ -3866,6 +4121,26 @@ fn show_layer<B: Backend>(
         platform.place_layer(window, layer, sent.as_ref());
         state.place = place;
     }
+}
+
+/// Where `one` and `other` meet; none where they do not.
+fn meet(one: Rect, other: Rect) -> Option<Rect> {
+    let end = |rect: Rect| {
+        (
+            i64::from(rect.x) + i64::from(rect.width),
+            i64::from(rect.y) + i64::from(rect.height),
+        )
+    };
+    let (x, y) = (one.x.max(other.x), one.y.max(other.y));
+    let (right, bottom) = (end(one).0.min(end(other).0), end(one).1.min(end(other).1));
+    let width = u32::try_from(right - i64::from(x)).ok()?;
+    let height = u32::try_from(bottom - i64::from(y)).ok()?;
+    (width > 0 && height > 0).then_some(Rect {
+        x,
+        y,
+        width,
+        height,
+    })
 }
 
 /// The part of `rect` within `band`, from its top to its bottom; `None`
