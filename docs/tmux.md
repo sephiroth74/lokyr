@@ -42,7 +42,7 @@ In a tab of tmux's, Lokyr's actions become tmux's commands, whichever way you gi
 | Drag a divider, or resize a pane from the keyboard | `resize-pane` |
 | Swap two panes | `swap-pane`, the keyboard staying on its pane |
 | Drag a tab to another place in the bar | `move-window` |
-| Move Pane to New Tab | `break-pane`, the pane keeping its screen |
+| Move Pane to New Tab | `break-pane`, the pane keeping its screen; its new tab shows, as tmux makes the new window current |
 | Click a pane or a tab | `select-pane` or `select-window` |
 
 Closing a pane or a tab where a program other than a shell runs, such as vim, asks first, as for your own panes: Lokyr asks tmux which program each pane runs.

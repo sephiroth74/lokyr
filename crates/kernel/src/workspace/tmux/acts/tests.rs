@@ -553,7 +553,7 @@ fn a_pane_to_a_new_tab_is_tmux_s_break_pane_keeping_lokyr_s_pane() {
         lines(&[Command::break_pane(tmux::PaneId(0), tmux::WindowId(0))])
     );
     // tmux 3.8a's order: the reply, the old window's pane and layout, the
-    // new window.
+    // new window, which becomes current.
     let tag = session.tmux.tag_of(&mut session.workspace, "break-pane");
     session.tmux.reply(&mut session.workspace, tag, &["@2 %0"]);
     let one = tmux::Layout::parse(&layout("80x24,0,0,1")).unwrap();
@@ -571,6 +571,10 @@ fn a_pane_to_a_new_tab_is_tmux_s_break_pane_keeping_lokyr_s_pane() {
         told(Notification::WindowAdd {
             window: tmux::WindowId(2),
         }),
+        told(Notification::SessionWindowChanged {
+            session: SessionId(0),
+            window: tmux::WindowId(2),
+        }),
     ]);
     // Nothing shows of the old window without the pane until the new
     // window is known.
@@ -583,8 +587,8 @@ fn a_pane_to_a_new_tab_is_tmux_s_break_pane_keeping_lokyr_s_pane() {
         &mut session.workspace,
         &[
             format!("@0 0 0 80 24 {} editor", layout("80x24,0,0,1")),
-            format!("@2 1 0 80 24 {} zsh", layout("80x24,0,0,0")),
-            format!("@1 2 1 80 24 {} logs", layout("80x24,0,0,2")),
+            format!("@2 1 1 80 24 {} zsh", layout("80x24,0,0,0")),
+            format!("@1 2 0 80 24 {} logs", layout("80x24,0,0,2")),
         ],
         &["@0 %1 1 0", "@2 %0 1 0", "@1 %2 1 0"],
     );
@@ -599,15 +603,14 @@ fn a_pane_to_a_new_tab_is_tmux_s_break_pane_keeping_lokyr_s_pane() {
         session.workspace.tab(editor).unwrap().layout().panes(),
         [right]
     );
-    // The pane moved, the same, its tab the new window's.
+    // The pane moved, the same, its tab the new window's, which shows of
+    // the pane's keyboard.
     let tab = session.workspace.tab_of(left).unwrap();
     assert_ne!(tab, editor);
-    assert_eq!(
-        tmux_window(&session.workspace, session.gateway)
-            .unwrap()
-            .tabs()[1],
-        tab
-    );
+    let shown = tmux_window(&session.workspace, session.gateway).unwrap();
+    assert_eq!(shown.tabs()[1], tab);
+    assert_eq!(shown.active_tab(), tab);
+    assert_eq!(session.workspace.active_pane(window), Some(left));
     // To another window, refused.
     let own = session.workspace.tab_of(session.gateway).unwrap();
     let other = session.workspace.tab(own).unwrap().window();

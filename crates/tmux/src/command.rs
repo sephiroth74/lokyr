@@ -272,13 +272,13 @@ impl Command {
         }
     }
 
-    /// `break-pane -d`: `pane` out of its window into a window of its own
-    /// after `after`, the session's current window staying as it is, its
+    /// `break-pane`: `pane` out of its window into a window of its own
+    /// after `after`, which becomes the session's current window, its
     /// reply read by [`new_window_of`].
     pub fn break_pane(pane: PaneId, after: WindowId) -> Self {
         Self {
             line: format!(
-                "break-pane -d -a -s {pane} -t {after} -P -F {}",
+                "break-pane -a -s {pane} -t {after} -P -F {}",
                 quoted(NEW_WINDOW_FORMAT)
             ),
         }
@@ -594,7 +594,7 @@ mod tests {
         );
         assert_eq!(
             Command::break_pane(PaneId(3), WindowId(0)).line(),
-            "break-pane -d -a -s %3 -t @0 -P -F '#{window_id} #{pane_id}'"
+            "break-pane -a -s %3 -t @0 -P -F '#{window_id} #{pane_id}'"
         );
         assert_eq!(
             Command::automatic_rename(WindowId(1)).line(),

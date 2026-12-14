@@ -338,8 +338,9 @@ impl Workspace {
 
     /// Moves `pane` into a tab of its own in `window`: a pane of tmux's
     /// within its window, of tmux's `break-pane` after the window of its
-    /// tab, the pane and its screen moving as tmux tells it; refused to
-    /// another window, as a pane into tmux's window.
+    /// tab, the pane and its screen moving as tmux tells it, its tab shown
+    /// as tmux makes its window current; refused to another window, as a
+    /// pane into tmux's window.
     pub fn tmux_pane_to_new_tab(&mut self, pane: PaneId, window: WindowId) -> Routed {
         if self.tmux_keeps_pane(pane, Some(window)) {
             return Routed::Refused;
