@@ -454,8 +454,10 @@ impl Gateway {
                 value,
                 ..
             } if name == tmux::PROGRAMS => {
+                // Of no control character, as the subscription asks.
                 if self.holds(*pane) {
-                    self.programs.insert(*pane, value.clone());
+                    let program = value.chars().filter(|c| !c.is_control()).collect();
+                    self.programs.insert(*pane, program);
                 }
                 false
             }
@@ -1500,6 +1502,14 @@ mod tests {
                 value: value.to_owned(),
             })
         };
+        // A name of control characters, which a tmux of the subscription's
+        // format never tells, of none of them.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[changed(2, "v\u{1b}i\tm\u{7f}")],
+        );
+        assert_eq!(program(&gateway, 2).as_deref(), Some("vim"));
         take(&mut gateway, &mut sent.send(), &[changed(2, "vim")]);
         assert_eq!(program(&gateway, 2).as_deref(), Some("vim"));
         // Another subscription's value is not a program.

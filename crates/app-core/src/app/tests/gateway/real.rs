@@ -288,6 +288,62 @@ fn a_real_tmux_pane_s_terminal_is_of_tmux_s_size_less_than_its_cell() {
 }
 
 #[test]
+fn a_real_tmux_program_of_a_newline_in_its_name_leaves_the_control_mode_on() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-name");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s name\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    // A program that names itself of a newline and tmux's end: its
+    // `argv[0]`, which tmux tells on Linux, of its executable's name, such
+    // as `perl5.34`, on macOS.
+    let pane = layout(&app, shown, 0).first_pane();
+    app.workspace
+        .pane(pane)
+        .unwrap()
+        .send_text("perl -e '$0 = \"named\\n%exit\"; sleep 60'\r");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            app.workspace
+                .running(pane)
+                .is_some_and(|name| name == "named%exit" || name.starts_with("perl"))
+        },
+        |app| format!("{:?}", app.workspace.running(pane)),
+    );
+    // The control mode on: a split goes to tmux, and shows.
+    let right = Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, shown, 0).panes().len() == 2
+    });
+    let gateway = app.focused(window).unwrap();
+    assert_eq!(
+        app.workspace
+            .pane(gateway)
+            .unwrap()
+            .gateway()
+            .unwrap()
+            .session(),
+        Some("name")
+    );
+}
+
+#[test]
 fn a_real_tmux_pane_s_query_has_tmux_s_answer_alone() {
     let Some(tmux) = real_tmux() else {
         return;

@@ -96,7 +96,7 @@ As the control mode ends, tmux writes `%exit` and leaves its protocol. Lokyr clo
 
 The panes have no program of their own on your Mac: their programs run in tmux, wherever tmux runs, such as on a server over ssh.
 
-Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr sends tmux the command, such as `split-window` or `resize-pane`, and shows the result as tmux tells it, with `%layout-change` and its other notifications. tmux's session stays the one truth, alike in every client attached to it. A new pane keeps the place that Lokyr gave it, such as the tab's position, as tmux's reply names the window or pane that it made. Which program runs in each pane comes of a subscription to tmux's `pane_current_command`, which tmux tells as it changes.
+Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr sends tmux the command, such as `split-window` or `resize-pane`, and shows the result as tmux tells it, with `%layout-change` and its other notifications. tmux's session stays the one truth, alike in every client attached to it. A new pane keeps the place that Lokyr gave it, such as the tab's position, as tmux's reply names the window or pane that it made. Which program runs in each pane comes of a subscription to tmux's `pane_current_command`, which tmux tells as it changes, without the control characters that a program can put in its own name, such as a newline.
 
 ## Limits
 
