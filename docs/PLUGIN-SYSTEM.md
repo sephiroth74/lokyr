@@ -1206,14 +1206,16 @@ type Cx = {
     -- `ask_choice`); another call's, of a timer, another event, a script or a shortcut, is refused, as is a second
     -- panel of the same act, so that no panel comes on its own, nor again as one is cancelled · Since 1.8.1.
     save_file: (window: WindowId?, name: string, bytes: string) -> (number?, Error?),
-    -- Shows `text` in Lokyr's notice card, at the panes' top right, as the app's own notices: of the icon and the color
-    -- of `level`, "info" by default (the accent's info), "success" (a green check), "warning" (a yellow warning) or
-    -- "error" (a red error), and of `title` beside the plugin's namespace, or the namespace alone, with the card's
-    -- buttons that copy its text and close it. It goes by itself after 4 seconds, 8 of a warning or an error, unless the
-    -- pointer rests on it, and takes the place of the plugin's last notice, the notices under it showing again as it
-    -- goes; Lokyr's own notices, as a config that does not read, show over the plugins'. A text of 1 to 1024
-    -- characters and a title of 1 to 100, of no control character nor one that hides the text around it; one notice a
-    -- second, a second one within it refused. No capability, as the card names the plugin.
+    -- Shows `text` in Lokyr's notice card, at the panes' top right, as the app's own notices: of the icon and the
+    -- color of `level`, "info" by default (the accent's info), "success" (a green check), "warning" (a yellow
+    -- warning) or "error" (a red error), and of `title` beside the plugin's namespace, or the namespace alone, with
+    -- the card's buttons that copy its text and close it. A text longer than two lines ends with a Show More link,
+    -- which shows it whole, of twenty lines at most · not released yet. It goes by itself after 4 seconds, 8 of a
+    -- warning or an error, unless the pointer rests on it, and takes the place of the plugin's last notice, the
+    -- notices under it showing again as it goes; Lokyr's own notices, as a config that does not read, show over the
+    -- plugins'. A text of 1 to 1024 characters and a title of 1 to 100, of no control character nor one that hides
+    -- the text around it; one notice a second, a second one within it refused. No capability, as the card names the
+    -- plugin.
     notify: (text: string, level: ("info" | "success" | "warning" | "error")?, title: string?) -> (boolean, Error?),
     -- The text of a message of the plugin's catalogs, of its arguments, a text or a number each, in the language
     -- shown, or English's where that one lacks it, as a view's texts, labels and tooltips take them: the id itself

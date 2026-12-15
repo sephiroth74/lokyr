@@ -26,6 +26,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Changed
 
 - `sleip` encrypts its connections to the plugin registry with a post-quantum key exchange where the server offers one, as the registry's site and its downloads do.
+- A notice whose text is longer than its card's two lines ends them with a Show More link, rather than an ellipsis: a click shows the whole text, the card growing down. A screen reader reads the whole text from the start.
 
 ## [1.8.1] - 2026-12-12
 
