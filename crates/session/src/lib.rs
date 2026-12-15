@@ -449,10 +449,17 @@ impl Write for TmuxInput {
         let shared = self.shared()?;
         let pending = std::mem::take(&mut self.pending);
         for command in lokyr_tmux::Command::send_keys(self.pane, &pending) {
-            shared
+            // A full queue's room waited for, as a terminal's own writes
+            // wait for a program that reads not; the control mode's end
+            // ends the wait.
+            while shared
                 .control
                 .send_in(self.started, &command, &shared.queue)
-                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+                .is_none()
+            {
+                self.shared()?;
+                shared.queue.wait_for_room();
+            }
         }
         Ok(())
     }

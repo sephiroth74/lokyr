@@ -8,10 +8,17 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 /// queries and never reads its input cannot grow the queue without end.
 pub(crate) const REPLY_BYTES: usize = 1 << 20;
 
+/// The bytes of tmux's commands that can wait to be written: past them, the
+/// owner's next commands are refused and a pane's keys wait, so that a tmux
+/// that reads not its input cannot grow the queue without end.
+pub(crate) const COMMAND_BYTES: usize = 64 << 20;
+
 #[derive(Debug, Default)]
 struct State {
-    /// The writes, each with whether it is a reply.
-    entries: VecDeque<(Vec<u8>, bool)>,
+    /// The writes, each with whether it is a reply and whether a command.
+    entries: VecDeque<(Vec<u8>, bool, bool)>,
+    /// The bytes of the commands among them.
+    commands: usize,
     /// The bytes of the replies among them, and of the reply that the
     /// writer writes, until it asks for the next entry.
     replies: usize,
@@ -28,6 +35,8 @@ struct State {
 pub(crate) struct Queue {
     state: Mutex<State>,
     ready: Condvar,
+    /// Told as a command is taken, or the queue closes.
+    room: Condvar,
 }
 
 impl Queue {
@@ -54,6 +63,25 @@ impl Queue {
         self.add(bytes, false, true);
     }
 
+    /// Whether commands of `bytes` more fit within [`COMMAND_BYTES`].
+    pub(crate) fn has_room(&self, bytes: usize) -> bool {
+        self.state().commands + bytes <= COMMAND_BYTES
+    }
+
+    /// Waits, a tenth of a second at most, for a command to be taken, or
+    /// for the queue to close.
+    pub(crate) fn wait_for_room(&self) {
+        let state = self.state();
+        if state.closed {
+            return;
+        }
+        drop(
+            self.room
+                .wait_timeout(state, std::time::Duration::from_millis(100))
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+    }
+
     /// Takes commands alone, the keys, the pastes and the replies dropped,
     /// while `held`; what waits already goes.
     pub(crate) fn hold(&self, held: bool) {
@@ -72,7 +100,10 @@ impl Queue {
         if reply {
             state.replies += bytes.len();
         }
-        state.entries.push_back((bytes, reply));
+        if command {
+            state.commands += bytes.len();
+        }
+        state.entries.push_back((bytes, reply, command));
         self.ready.notify_one();
     }
 
@@ -88,7 +119,7 @@ impl Queue {
         self.state()
             .entries
             .iter()
-            .map(|(bytes, _)| bytes.len())
+            .map(|(bytes, _, _)| bytes.len())
             .sum()
     }
 
@@ -98,8 +129,10 @@ impl Queue {
         state.closed = true;
         state.entries.clear();
         state.replies = 0;
+        state.commands = 0;
         state.in_flight = 0;
         self.ready.notify_one();
+        self.room.notify_all();
     }
 
     /// Whether no write waits.
@@ -122,9 +155,13 @@ impl Queue {
             if state.closed {
                 return None;
             }
-            if let Some((bytes, reply)) = state.entries.pop_front() {
+            if let Some((bytes, reply, command)) = state.entries.pop_front() {
                 if reply {
                     state.in_flight = bytes.len();
+                }
+                if command {
+                    state.commands -= bytes.len();
+                    self.room.notify_all();
                 }
                 return Some((bytes, reply));
             }

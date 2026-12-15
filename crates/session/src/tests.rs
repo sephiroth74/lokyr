@@ -1764,6 +1764,35 @@ fn a_captured_tmux_pane_shows_its_history_and_screen_before_its_output_after() {
 }
 
 #[test]
+fn a_tmux_pane_s_keys_wait_for_room_in_a_full_queue() {
+    // A tmux that reads none of its input until a file is there.
+    let go = std::env::temp_dir().join(format!("lokyr-full-{}", std::process::id()));
+    let _ = std::fs::remove_file(&go);
+    let script = format!(
+        r#"stty raw -echo; printf '\033P1000p'; while [ ! -e '{}' ]; do sleep 0.05; done; exec cat > /dev/null"#,
+        go.display()
+    );
+    let gateway = Session::spawn(&sh(&script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    // The writer held on the first, the second fills the queue.
+    let queue = &gateway.shared.queue;
+    queue.push_command(vec![b'x'; 1 << 20]);
+    queue.push_command(vec![b'x'; crate::queue::COMMAND_BYTES]);
+    assert!(!queue.has_room(64));
+    let mut writes = gateway.tmux_input(lokyr_tmux::PaneId(1)).unwrap();
+    let typed = thread::spawn(move || {
+        writes.write_all(b"a")?;
+        writes.flush()
+    });
+    // Read, the queue has room again, and the keys go.
+    std::fs::write(&go, b"").unwrap();
+    typed.join().unwrap().unwrap();
+    let _ = std::fs::remove_file(&go);
+}
+
+#[test]
 fn a_paused_tmux_pane_goes_on_and_shows_its_screens_as_tmux_has_them() {
     // A tmux of a pane of 20 columns and 3 rows, which it paused after
     // four lines, and which, once it goes on, printed `dropped` as the

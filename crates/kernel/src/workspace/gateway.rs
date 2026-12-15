@@ -20,6 +20,13 @@ use super::{PaneId, RESIZE_PACE, TabId, WindowId};
 /// no longer than that.
 pub const PAUSE_AFTER: u32 = 5;
 
+/// The most of a session's windows that show, in tmux's order: those past
+/// it, or past [`MOST_PANES`], are left out, as each pane is a terminal.
+pub const MOST_WINDOWS: usize = 256;
+
+/// The most of a session's panes that show, of the windows that hold them.
+pub const MOST_PANES: usize = 512;
+
 /// What a pane in tmux's control mode knows of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gateway {
@@ -43,6 +50,15 @@ pub struct Gateway {
     /// The tags of the listing under way, of `list-windows` and of
     /// `list-panes`.
     listing: Option<(u64, u64)>,
+    /// Whether the listing under way told its windows already, of a reply
+    /// that came, which a change told after it tells not.
+    windows_listed: bool,
+    /// Whether a listing was asked after the windows of the one under way,
+    /// which follows it.
+    relist: bool,
+    /// The windows left out past [`MOST_WINDOWS`] or [`MOST_PANES`], as the
+    /// last listing told them.
+    left_out: BTreeSet<tmux::WindowId>,
     /// Whether the windows changed since the workspace showed them.
     pub(super) unshown: bool,
     /// What the workspace shows of them.
@@ -239,9 +255,9 @@ impl Gateway {
         self.ended_here = true;
     }
 
-    /// The panes that tmux paused since the last call, of their widths,
-    /// as their windows' layouts tell them: of 80 columns of a pane that
-    /// none tells.
+    /// The panes that tmux paused since the last call that a window shown
+    /// holds, of their widths, as their windows' layouts tell them; the
+    /// others wait for a listing that shows them.
     pub(super) fn take_paused(&mut self) -> Vec<(tmux::PaneId, u16)> {
         let widths: BTreeMap<tmux::PaneId, u32> = self
             .windows
@@ -250,9 +266,12 @@ impl Gateway {
             .map(|(pane, width, _)| (pane, width))
             .collect();
         let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
-        std::mem::take(&mut self.paused)
+        let (held, waiting) = std::mem::take(&mut self.paused)
             .into_iter()
-            .map(|pane| (pane, widths.get(&pane).copied().map_or(80, cells)))
+            .partition(|pane| widths.contains_key(pane));
+        self.paused = waiting;
+        held.into_iter()
+            .map(|pane: tmux::PaneId| (pane, cells(widths[&pane])))
             .collect()
     }
 
@@ -346,15 +365,20 @@ impl Gateway {
         match notification {
             Notification::SessionChanged { session, name } => {
                 // Another session's windows, which a listing tells.
-                if self.session.as_ref().is_none_or(|(id, _)| id != session) {
+                let another = self.session.as_ref().is_none_or(|(id, _)| id != session);
+                if another {
                     self.windows.clear();
+                    self.left_out.clear();
                     self.current = None;
                     self.unshown = true;
                     self.capture_listed = true;
                 }
                 self.session = Some((*session, name.clone()));
                 self.list(send);
-                send(&Command::subscribe_programs());
+                // The client's subscription, once of each session.
+                if another {
+                    send(&Command::subscribe_programs());
+                }
                 true
             }
             Notification::SessionRenamed { session, name } if self.is_attached(*session) => {
@@ -388,6 +412,18 @@ impl Gateway {
                 }
                 None => false,
             },
+            // A window whose panes would pass the bound is left out.
+            Notification::LayoutChange { window, layout, .. }
+                if self.windows.contains_key(window)
+                    && self.panes_but(*window) + layout.panes().len() > MOST_PANES =>
+            {
+                self.windows.remove(window);
+                self.left_out.insert(*window);
+                if self.current == Some(*window) {
+                    self.current = None;
+                }
+                self.changed()
+            }
             Notification::LayoutChange {
                 window,
                 layout,
@@ -406,7 +442,7 @@ impl Gateway {
                     self.changed()
                 }
                 None => {
-                    if self.listing.is_none() {
+                    if !self.left_out.contains(window) {
                         self.list(send);
                     }
                     false
@@ -418,11 +454,15 @@ impl Gateway {
                 value,
                 ..
             } if name == tmux::PROGRAMS => {
-                self.programs.insert(*pane, value.clone());
+                if self.holds(*pane) {
+                    self.programs.insert(*pane, value.clone());
+                }
                 false
             }
+            // A pane that no window shows waits to be captured and
+            // continued until one does, as many as the panes shown.
             Notification::Pause { pane } => {
-                if !self.paused.contains(pane) {
+                if !self.paused.contains(pane) && self.paused.len() < MOST_PANES {
                     self.paused.push(*pane);
                 }
                 false
@@ -490,15 +530,23 @@ impl Gateway {
                 .then(|| tmux::windows_of(&reply.lines))
                 .flatten();
             let Some(listed) = listed else {
-                self.listing = None;
+                self.listed(send);
                 return false;
             };
+            self.windows_listed = true;
             // Each window's keyboard and zoom as they were, until the
-            // panes' listing tells them.
+            // panes' listing tells them; those past the bounds left out.
             let mut known = BTreeMap::new();
+            let mut left_out = BTreeSet::new();
+            let mut shown_panes = 0;
             for window in listed {
                 let before = self.windows.get(&window.window);
                 let panes = window.layout.panes();
+                if known.len() == MOST_WINDOWS || shown_panes + panes.len() > MOST_PANES {
+                    left_out.insert(window.window);
+                    continue;
+                }
+                shown_panes += panes.len();
                 if window.active {
                     self.current = Some(window.window);
                 }
@@ -516,6 +564,7 @@ impl Gateway {
                 );
             }
             self.windows = known;
+            self.left_out = left_out;
             // The programs of the panes that went go with them.
             let panes: BTreeSet<tmux::PaneId> = self
                 .windows
@@ -528,7 +577,7 @@ impl Gateway {
         if tag != panes {
             return false;
         }
-        self.listing = None;
+        self.listed(send);
         let Some(listed) = (!reply.failed)
             .then(|| tmux::panes_of(&reply.lines))
             .flatten()
@@ -571,10 +620,45 @@ impl Gateway {
     }
 
     /// Lists the session's windows and their panes anew.
+    /// A listing under way tells what changed before its windows' reply,
+    /// as tmux writes its notifications and its replies in the order of
+    /// what they tell: one is asked again after it alone of a change told
+    /// between its two replies.
     fn list(&mut self, send: &mut dyn FnMut(&Command) -> Option<u64>) {
+        if self.listing.is_some() {
+            self.relist |= self.windows_listed;
+            return;
+        }
         let windows = send(&Command::list_windows());
         let panes = send(&Command::list_panes());
         self.listing = windows.zip(panes);
+        self.windows_listed = false;
+    }
+
+    /// The listing under way ended: the one asked after its windows is
+    /// sent.
+    fn listed(&mut self, send: &mut dyn FnMut(&Command) -> Option<u64>) {
+        self.listing = None;
+        self.windows_listed = false;
+        if std::mem::take(&mut self.relist) {
+            self.list(send);
+        }
+    }
+
+    /// How many panes the windows shown but `window` hold.
+    fn panes_but(&self, window: tmux::WindowId) -> usize {
+        self.windows
+            .iter()
+            .filter(|(id, _)| **id != window)
+            .map(|(_, known)| known.layout.panes().len())
+            .sum()
+    }
+
+    /// Whether a window shown holds `pane`.
+    fn holds(&self, pane: tmux::PaneId) -> bool {
+        self.windows
+            .values()
+            .any(|window| window.layout.panes().contains(&pane))
     }
 
     /// Whether `session` is the one attached.
@@ -879,6 +963,145 @@ mod tests {
         gateway
     }
 
+    /// A window's line of `list-windows`, of `panes` panes in a row, its
+    /// first `first`.
+    fn row_window(window: u32, first: u32, panes: u32) -> String {
+        let width = 2 * panes - 1;
+        let cells: Vec<String> = (0..panes)
+            .map(|n| format!("1x1,{},0,{}", 2 * n, first + n))
+            .collect();
+        let body = if panes == 1 {
+            format!("1x1,0,0,{first}")
+        } else {
+            format!("{width}x1,0,0{{{}}}", cells.join(","))
+        };
+        format!("@{window} {window} 0 {width} 1 {} w", layout(&body))
+    }
+
+    /// Answers the listing under way of `windows` and no panes.
+    fn listed(gateway: &mut Option<Gateway>, sent: &mut Sent, windows: &[String]) {
+        let (windows_tag, panes_tag) = gateway.as_ref().unwrap().listing.unwrap();
+        take(
+            gateway,
+            &mut sent.send(),
+            &[reply(windows_tag, windows), reply(panes_tag, &[])],
+        );
+    }
+
+    #[test]
+    fn windows_past_their_bound_are_left_out_and_heard_not() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let add = notification(Notification::WindowAdd {
+            window: tmux::WindowId(9),
+        });
+        take(&mut gateway, &mut sent.send(), &[add]);
+        let count = u32::try_from(MOST_WINDOWS).unwrap() + 44;
+        let windows: Vec<String> = (0..count).map(|n| row_window(n, n, 1)).collect();
+        listed(&mut gateway, &mut sent, &windows);
+        let known = gateway.as_ref().unwrap();
+        assert_eq!(known.windows().len(), MOST_WINDOWS);
+        assert_eq!(known.left_out.len(), 44);
+        // A left-out window's change asks no listing; its pane's program
+        // is not kept, and its pause waits.
+        let before = sent.0.len();
+        let last = tmux::WindowId(count - 1);
+        let pane = tmux::PaneId(count - 1);
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[
+                notification(Notification::LayoutChange {
+                    window: last,
+                    layout: Layout::parse(&layout(&format!("1x1,0,0,{}", pane.0))).unwrap(),
+                    visible: None,
+                    flags: String::new(),
+                }),
+                notification(Notification::SubscriptionChanged {
+                    name: tmux::PROGRAMS.to_owned(),
+                    session: SessionId(0),
+                    window: Some(last),
+                    pane: Some(pane),
+                    value: "vim".to_owned(),
+                }),
+                notification(Notification::Pause { pane }),
+            ],
+        );
+        assert_eq!(sent.0.len(), before);
+        let known = gateway.as_mut().unwrap();
+        assert_eq!(known.program(pane), None);
+        assert_eq!(known.take_paused(), []);
+        assert_eq!(known.paused, [pane]);
+    }
+
+    #[test]
+    fn panes_past_their_bound_leave_their_windows_out() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let add = notification(Notification::WindowAdd {
+            window: tmux::WindowId(9),
+        });
+        take(&mut gateway, &mut sent.send(), &[add]);
+        let windows: Vec<String> = (0..3).map(|n| row_window(n, 200 * n, 200)).collect();
+        listed(&mut gateway, &mut sent, &windows);
+        let known = gateway.as_ref().unwrap();
+        assert_eq!(
+            known.windows().keys().copied().collect::<Vec<_>>(),
+            [tmux::WindowId(0), tmux::WindowId(1)]
+        );
+        assert_eq!(known.left_out, BTreeSet::from([tmux::WindowId(2)]));
+        // A window that grows past the bound is left out too.
+        let grown = row_window(0, 1000, 313);
+        let grown = grown.split(' ').nth(5).unwrap();
+        assert!(take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::LayoutChange {
+                window: tmux::WindowId(0),
+                layout: Layout::parse(grown).unwrap(),
+                visible: None,
+                flags: String::new(),
+            })]
+        ));
+        let known = gateway.as_ref().unwrap();
+        assert_eq!(
+            known.windows().keys().copied().collect::<Vec<_>>(),
+            [tmux::WindowId(1)]
+        );
+        assert!(known.left_out.contains(&tmux::WindowId(0)));
+    }
+
+    #[test]
+    fn a_change_told_between_a_listing_s_replies_lists_again_after_it() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let add = |window| {
+            notification(Notification::WindowAdd {
+                window: tmux::WindowId(window),
+            })
+        };
+        take(&mut gateway, &mut sent.send(), &[add(9)]);
+        // A change before the windows' reply is the listing's own.
+        take(&mut gateway, &mut sent.send(), &[add(10)]);
+        let (windows_tag, panes_tag) = gateway.as_ref().unwrap().listing.unwrap();
+        let before = sent.0.len();
+        let windows = [row_window(0, 0, 1)];
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(windows_tag, &windows), add(11)],
+        );
+        assert_eq!(sent.0.len(), before, "none while one is under way");
+        take(&mut gateway, &mut sent.send(), &[reply(panes_tag, &[])]);
+        assert_eq!(
+            sent.0[before..],
+            [
+                Command::list_windows().line().to_owned(),
+                Command::list_panes().line().to_owned()
+            ]
+        );
+    }
+
     #[test]
     fn tmux_s_integration_turns_off_as_tmux_starts_and_never_once_attached() {
         let mut sent = Sent::default();
@@ -1008,11 +1231,10 @@ mod tests {
             &[pause(1), pause(1), pause(7)]
         ));
         let known = gateway.as_mut().unwrap();
-        assert_eq!(
-            known.take_paused(),
-            [(tmux::PaneId(1), 39), (tmux::PaneId(7), 80)]
-        );
+        // A pane that no window shows waits for one that does.
+        assert_eq!(known.take_paused(), [(tmux::PaneId(1), 39)]);
         assert_eq!(known.take_paused(), [], "once");
+        assert_eq!(known.paused, [tmux::PaneId(7)]);
     }
 
     #[test]
@@ -1089,11 +1311,11 @@ mod tests {
             })],
         );
         let failed = ControlEvent::Told(Event::Reply {
-            tag: 11,
+            tag: 10,
             reply: Reply {
                 guard: tmux::Guard {
                     time: 1,
-                    number: 11,
+                    number: 10,
                     flags: 1,
                 },
                 failed: true,
@@ -1114,12 +1336,12 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(14, &windows), reply(15, &["@5 %9 1 0".to_owned()])],
+            &[reply(13, &windows), reply(14, &["@5 %9 1 0".to_owned()])],
         );
         assert_eq!(captures(&mut gateway), [(tmux::PaneId(9), 120)]);
         // The tags of the replies above.
         assert_eq!(
-            &sent.0[11..16],
+            &sent.0[10..15],
             [
                 Command::list_windows().line(),
                 Command::list_panes().line(),
@@ -1197,28 +1419,28 @@ mod tests {
             sent.0,
             [Command::list_windows().line(), Command::list_panes().line()]
         );
-        // A window closed goes once a listing tells it gone.
+        // A window closed goes once a listing tells it gone: the one under
+        // way, whose reply comes after the close.
         sent.0.clear();
         assert!(!take(
             &mut gateway,
             &mut sent.send(),
             &[notification(Notification::WindowClose { window })]
         ));
-        assert_eq!(
-            sent.0,
-            [Command::list_windows().line(), Command::list_panes().line()]
-        );
+        assert!(sent.0.is_empty(), "{:?}", sent.0);
         let windows = [format!(
             "@0 0 1 80 24 {} editor",
             layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
         )];
         let panes = ["@0 %0 0 1", "@0 %1 1 1"].map(str::to_owned);
+        let (windows_tag, panes_tag) = gateway.as_ref().unwrap().listing.unwrap();
         assert!(take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(0, &windows), reply(1, &panes)]
+            &[reply(windows_tag, &windows), reply(panes_tag, &panes)]
         ));
         assert!(!gateway.as_ref().unwrap().windows().contains_key(&window));
+        assert!(sent.0.is_empty(), "{:?}", sent.0);
     }
 
     #[test]
@@ -1244,13 +1466,15 @@ mod tests {
             ),
         ];
         let panes = ["@1 %2 1 0", "@0 %0 0 1", "@0 %1 1 1"].map(str::to_owned);
-        // The second listing, of the tags after the cleared ones.
-        assert_eq!(sent.0.len(), 4);
+        // One listing, of the tags after the cleared ones, which tells
+        // both.
+        assert_eq!(sent.0.len(), 2);
         assert!(take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(2, &windows), reply(3, &panes)]
+            &[reply(0, &windows), reply(1, &panes)]
         ));
+        assert_eq!(sent.0.len(), 2);
         let known = gateway.as_ref().unwrap().windows();
         assert_eq!(known[&window].index, 1);
         assert_eq!(known[&tmux::WindowId(1)].index, 0);

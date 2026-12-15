@@ -273,6 +273,10 @@ impl Control {
         let Some(client) = client.as_mut() else {
             return false;
         };
+        // Of a tmux that reads not its commands, a capture's at most.
+        if !queue.has_room(4096) {
+            return false;
+        }
         let continues = first.is_some();
         let mut bytes = Vec::new();
         // The tags in a row, of the client's lock, which every send takes.
@@ -510,6 +514,10 @@ impl Control {
             return None;
         }
         let client = client.as_mut()?;
+        // A tmux that reads not its commands gets no more past the bound.
+        if !queue.has_room(command.line().len() + 1) {
+            return None;
+        }
         let tag = self.tags.fetch_add(1, Ordering::Relaxed);
         // Under the client's lock, so that the commands reach tmux in the
         // order of their tags, which their replies come in.
@@ -666,6 +674,19 @@ mod tests {
             bytes.extend_from_slice(&batch);
         }
         bytes
+    }
+
+    #[test]
+    fn commands_past_the_queue_s_bound_are_refused_until_it_has_room() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        queue.push_command(vec![b'x'; crate::queue::COMMAND_BYTES]);
+        assert_eq!(control.send(&Command::list_windows(), &queue), None);
+        assert!(!control.capture(PaneId(1), 10, &queue));
+        // The writer takes it.
+        assert!(queue.next().is_some());
+        assert_eq!(control.send(&Command::list_windows(), &queue), Some(0));
+        assert!(control.capture(PaneId(1), 10, &queue));
     }
 
     #[test]
