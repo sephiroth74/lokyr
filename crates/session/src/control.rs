@@ -118,6 +118,10 @@ struct Answer {
     came: Option<bool>,
     /// The commands sent before it, each its queue's entry.
     waiting: Vec<Vec<u8>>,
+    /// Whether `detach-client` was sent: tmux reads no command after it,
+    /// as its client leaves, so that what follows would reach the program
+    /// that reads the terminal next, as the shell.
+    detached: bool,
 }
 
 /// What the control mode's end shows: the owner's line, and tmux's reason
@@ -428,10 +432,13 @@ impl Control {
     }
 
     /// Queues `bytes` of commands once tmux's first block came, kept until
-    /// it does, dropped of a client whose first block failed; under the
-    /// client's lock.
+    /// it does, dropped of a client whose first block failed or that was
+    /// asked to detach; under the client's lock.
     fn push_command(&self, bytes: Vec<u8>, queue: &Queue) {
         let mut answer = lock(&self.answer);
+        if answer.detached {
+            return;
+        }
         match answer.came {
             Some(true) => queue.push_command(bytes),
             Some(false) => {}
@@ -736,6 +743,9 @@ impl Control {
             return None;
         }
         let client = client.as_mut()?;
+        if lock(&self.answer).detached {
+            return None;
+        }
         // A tmux that reads not its commands gets no more past the bound.
         if !self.has_room(command.line().len() + 1, queue) {
             return None;
@@ -744,6 +754,9 @@ impl Control {
         // Under the client's lock, so that the commands reach tmux in the
         // order of their tags, which their replies come in.
         self.push_command(client.send(command, tag), queue);
+        if *command == Command::detach_client() {
+            lock(&self.answer).detached = true;
+        }
         Some(tag)
     }
 
@@ -884,6 +897,36 @@ mod tests {
                 .send_in(second, &Command::list_panes(), &queue)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn nothing_goes_to_tmux_after_its_detach() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        assert!(control.send(&Command::list_panes(), &queue).is_some());
+        assert!(control.send(&Command::detach_client(), &queue).is_some());
+        // As a size told after it, which the shell would read once tmux's
+        // client left: none, of a command, a pane's size or keys.
+        assert_eq!(
+            control.send(&Command::refresh_client_size(80, 24), &queue),
+            None
+        );
+        control.ask_sizes(WindowId(1), &queue);
+        let lines: Vec<Vec<u8>> =
+            std::iter::from_fn(|| (!queue.is_empty()).then(|| queue.next().unwrap().0)).collect();
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|line| String::from_utf8_lossy(line).trim_end().to_owned())
+            .collect();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].starts_with("list-panes"), "{lines:?}");
+        assert_eq!(lines[1], "detach-client");
+        // A control mode after it takes commands again.
+        control.feed(b"%exit\r\n", &queue);
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        assert!(control.send(&Command::list_panes(), &queue).is_some());
     }
 
     /// A source, and the read-ahead that its terminal would parse.
