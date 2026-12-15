@@ -396,6 +396,80 @@ fn a_question_holds_its_commands_runs_within_a_bound() {
     assert_eq!(refused, 4);
 }
 
+/// A plugin of a thread of its own whose command saves a file and tells
+/// whether the app showed its panel.
+struct Saving(Did);
+
+impl Plugin for Saving {
+    fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        cx.register_command(command("asker.go"))
+    }
+
+    fn on_command(&mut self, cx: &mut Cx<'_>, _: &str, _: Args) -> Result<(), Error> {
+        let saved = cx.save_file(None, "Lokyr.png", b"x".to_vec());
+        let told = match saved {
+            Ok(_) => "saved".to_owned(),
+            Err(error) => format!("refused {:?}", error.code),
+        };
+        self.0.lock().unwrap().push(told);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_command_held_by_the_question_saves_of_a_grant_alone_and_of_an_act_alone() {
+    let since = Instant::now().checked_sub(host::SAVE_WITHIN + Duration::from_secs(1));
+    // Whether the question is granted, and whether the user's act ran the
+    // command, as long before the answer as a person reads the question.
+    for (allowed, asked, told) in [
+        (true, since, "saved"),
+        (true, None, "refused Unavailable"),
+        (false, since, "refused Unavailable"),
+    ] {
+        let mut app = App::default();
+        window(&mut app, "sleep 10");
+        let did = Did::default();
+        let mut plugins = Plugins::new();
+        plugins
+            .add_installed(
+                manifest(
+                    &["command:asker.go"],
+                    "[contributes]\ncommands = [{ name = \"asker.go\", title = \"Go\" }]\n",
+                ),
+                {
+                    let did = Arc::clone(&did);
+                    Box::new(move || Box::new(Saving(Arc::clone(&did))))
+                },
+                (&[], &[]),
+            )
+            .unwrap();
+        assert!(plugins.activate(&mut app.context()).is_empty());
+        app.workspace.set_asked(asked);
+        plugins
+            .run("asker.go", Args::new(), &mut app.context())
+            .unwrap();
+        app.workspace.turn_ended();
+        assert_eq!(questions(&mut plugins).len(), 1);
+        assert!(
+            plugins
+                .consent(
+                    "acme/asker",
+                    &[Capability::Open],
+                    allowed,
+                    &mut app.context()
+                )
+                .is_empty()
+        );
+        let start = Instant::now();
+        while did.lock().unwrap().is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(10), "no run");
+            plugins.serve(&mut app.context());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(*did.lock().unwrap(), [told], "{allowed} {asked:?}");
+    }
+}
+
 /// The answer to the question of `acme/asker`, which allows `open` and
 /// what `more` names, then its activation served and its events delivered.
 fn answered(plugins: &mut Plugins, app: &mut App, more: &[Capability]) {

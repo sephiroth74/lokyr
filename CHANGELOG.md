@@ -27,6 +27,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - `sleip` encrypts its connections to the plugin registry with a post-quantum key exchange where the server offers one, as the registry's site and its downloads do.
 
+### Fixed
+
+- The first time that you run a plugin's command that saves a file, such as a screenshot plugin's, and the plugin asks for its permissions, the save panel shows once you allow them, however long you take to answer, rather than the command saving nothing. If you don't allow them, the command shows no save panel.
+
 ## [1.8.1] - 2026-12-12
 
 ### Added
