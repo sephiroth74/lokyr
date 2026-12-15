@@ -1,7 +1,9 @@
 //! A pane whose program runs tmux's control mode: its gateway, which
 //! accessibility tells by its band's title, Escape detaching tmux's
 //! client and X ending the control mode, the pane a terminal again; and
-//! tmux's windows, shown as the tabs of a window of their own.
+//! tmux's windows, shown as the tabs of a window of their own; against
+//! a script that speaks tmux's control mode, and against this machine's
+//! tmux.
 
 use accesskit::Role;
 use lokyr_kernel::state::windows;
@@ -9,6 +11,8 @@ use lokyr_platform_core::KeyCode;
 use lokyr_vt_core::terminal::{Options as TerminalOptions, Terminal};
 
 use super::*;
+
+mod real;
 
 /// What accessibility calls `window`'s terminal.
 fn label(fake: &Fake, window: WindowId) -> Option<String> {

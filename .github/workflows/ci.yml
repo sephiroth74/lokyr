@@ -131,10 +131,16 @@ jobs:
           else
             echo "::notice title=Golden tests::The runner has no Metal device, and the golden tests skip."
           fi
+      # The tests of tmux's control mode against a real tmux, which fail
+      # rather than skip where it lacks.
+      - name: Install tmux
+        run: brew install tmux
       - run: just clippy
       - run: just build
       - run: just build-minimal
       - run: just test
+        env:
+          LOKYR_TEST_TMUX: required
       - run: just check-docs
         timeout-minutes: 8
       # Signed ad hoc, as the runner has no Developer ID.
@@ -168,7 +174,13 @@ jobs:
       - run: just check-theme-guide
       - run: just check-dist
       - run: just deny
+      # The tests of tmux's control mode against a real tmux, which fail
+      # rather than skip where it lacks.
+      - name: Install tmux
+        run: sudo apt-get update && sudo apt-get install --yes tmux
       - run: just test-portable
+        env:
+          LOKYR_TEST_TMUX: required
       - run: just vt-core-stable
       - run: just vt-core-msrv
 
