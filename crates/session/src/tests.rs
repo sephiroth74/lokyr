@@ -1580,17 +1580,49 @@ fn a_control_mode_takes_tmux_s_commands_alone() {
 }
 
 #[test]
+fn a_program_that_prints_tmux_s_start_alone_is_written_no_command() {
+    // As `cat` of a file of it: the start, then the end once a file is
+    // there, of no first block; then a line read, which the keys give.
+    let go = std::env::temp_dir().join(format!("lokyr-start-alone-{}", std::process::id()));
+    let _ = std::fs::remove_file(&go);
+    let script = format!(
+        r#"stty -echo; printf '\033P1000p'; while [ ! -e '{}' ]; do sleep 0.05; done; printf '%%exit\r\n\033\\'; IFS= read -r line; printf 'got:%s\n' "$line"; exec sleep 60"#,
+        go.display()
+    );
+    let session = Session::spawn(&sh(&script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    assert!(session.send_tmux(&lokyr_tmux::Command::version()).is_some());
+    std::fs::write(&go, b"").unwrap();
+    control_events_until(&session, "the control mode's end", ended);
+    session.send("after\n");
+    wait_for(&session, "the line read", |terminal| {
+        shows(terminal, "got:")
+    });
+    assert!(shows(&session.lock(), "got:after"));
+    let _ = std::fs::remove_file(&go);
+}
+
+#[test]
 fn a_control_mode_whose_start_ends_a_read_starts_all_the_same() {
-    // As tmux writes the start alone, then waits for a command before it
-    // writes again: the read ends with the start.
-    let script = r#"stty -echo; printf '\033P1000p'; IFS= read -r line; printf '%%session-changed $1 work\r\n%%exit\r\n\033\\'; stty echo; exec cat"#;
-    let session = Session::spawn(&sh(script), || {}).unwrap();
+    // A tmux that writes the start alone, then its first block once a
+    // file is there, which the test makes as the start came: the read
+    // ends with the start.
+    let go = std::env::temp_dir().join(format!("lokyr-start-read-{}", std::process::id()));
+    let _ = std::fs::remove_file(&go);
+    let script = format!(
+        r#"stty -echo; printf '\033P1000p'; while [ ! -e '{}' ]; do sleep 0.05; done; printf '%%begin 1 0 0\r\n%%end 1 0 0\r\n'; IFS= read -r line; printf '%%session-changed $1 work\r\n%%exit\r\n\033\\'; stty echo; exec cat"#,
+        go.display()
+    );
+    let session = Session::spawn(&sh(&script), || {}).unwrap();
     control_events_until(&session, "the control mode's start", |events| {
         events.contains(&ControlEvent::Started)
     });
     session
         .send_tmux(&lokyr_tmux::Command::detach_client())
         .unwrap();
+    std::fs::write(&go, b"").unwrap();
     let events = control_events_until(&session, "the control mode's end", ended);
     assert!(
         events.iter().any(|event| matches!(
@@ -1606,6 +1638,7 @@ fn a_control_mode_whose_start_ends_a_read_starts_all_the_same() {
         shows(terminal, "after")
     });
     assert!(!shows(&session.lock(), "%"));
+    let _ = std::fs::remove_file(&go);
 }
 
 #[test]
@@ -1651,7 +1684,7 @@ fn the_output_s_end_ends_the_control_mode() {
 #[test]
 fn a_tmux_pane_s_output_reaches_its_own_terminal_and_its_keys_go_back_as_send_keys() {
     // A tmux of one pane, which prints in it each command that it reads.
-    let script = r#"stty -echo; printf '\033P1000p%%output %%1 held\\015\\012\r\n'; while IFS= read -r line; do printf '%%output %%1 %s\\015\\012\r\n' "$line"; done"#;
+    let script = r#"stty -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%output %%1 held\\015\\012\r\n'; while IFS= read -r line; do printf '%%output %%1 %s\\015\\012\r\n' "$line"; done"#;
     let gateway = Session::spawn(&sh(script), || {}).unwrap();
     control_events_until(&gateway, "the control mode's start", |events| {
         events.contains(&ControlEvent::Started)
@@ -1699,7 +1732,7 @@ fn a_tmux_pane_takes_its_new_size_between_its_output_before_and_after() {
         },
     };
     let script = format!(
-        r#"stty -echo; printf '\033P1000p'; IFS= read -r line; printf '%%output %%1 \\033]133;A\\007one$ \\033]133;B\\007\r\n%%layout-change @0 {layout} {layout} *\r\n%%output %%1 \\033]133;A\\007two$ \\033]133;B\\007\r\n'; exec sleep 60"#
+        r#"stty -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n'; IFS= read -r line; printf '%%output %%1 \\033]133;A\\007one$ \\033]133;B\\007\r\n%%layout-change @0 {layout} {layout} *\r\n%%output %%1 \\033]133;A\\007two$ \\033]133;B\\007\r\n'; exec sleep 60"#
     );
     let gateway = Session::spawn(&sh(&script), || {}).unwrap();
     control_events_until(&gateway, "the control mode's start", |events| {
@@ -1726,7 +1759,7 @@ fn a_captured_tmux_pane_shows_its_history_and_screen_before_its_output_after() {
     // A tmux of a pane of 20 columns and 3 rows, of two rows of history,
     // whose program printed `lost` as the capture's commands came, which
     // the capture holds, and `after` once it was taken, at its cursor.
-    let script = r#"stty -echo; printf '\033P1000p'; IFS= read -r a; IFS= read -r b; IFS= read -r c; IFS= read -r d; printf '%%output %%1 lost\r\n%%begin 1 1 1\r\n20 3 2 0 4294967295 4294967295 4 2 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 1 1\r\n%%begin 1 2 1\r\nold one\r\nold two\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\n\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\ntop\r\n\033[1mmid\033[0m\r\nend\r\n%%end 1 4 1\r\n%%output %%1 after\r\n'; exec sleep 60"#;
+    let script = r#"stty -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n'; IFS= read -r a; IFS= read -r b; IFS= read -r c; IFS= read -r d; printf '%%output %%1 lost\r\n%%begin 1 1 1\r\n20 3 2 0 4294967295 4294967295 4 2 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 1 1\r\n%%begin 1 2 1\r\nold one\r\nold two\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\n\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\ntop\r\n\033[1mmid\033[0m\r\nend\r\n%%end 1 4 1\r\n%%output %%1 after\r\n'; exec sleep 60"#;
     let gateway = Session::spawn(&sh(script), || {}).unwrap();
     control_events_until(&gateway, "the control mode's start", |events| {
         events.contains(&ControlEvent::Started)
@@ -1769,7 +1802,7 @@ fn a_tmux_pane_s_keys_wait_for_room_in_a_full_queue() {
     let go = std::env::temp_dir().join(format!("lokyr-full-{}", std::process::id()));
     let _ = std::fs::remove_file(&go);
     let script = format!(
-        r#"stty raw -echo; printf '\033P1000p'; while [ ! -e '{}' ]; do sleep 0.05; done; exec cat > /dev/null"#,
+        r#"stty raw -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n'; while [ ! -e '{}' ]; do sleep 0.05; done; exec cat > /dev/null"#,
         go.display()
     );
     let gateway = Session::spawn(&sh(&script), || {}).unwrap();
@@ -1801,7 +1834,7 @@ fn a_paused_tmux_pane_goes_on_and_shows_its_screens_as_tmux_has_them() {
     let read = std::env::temp_dir().join(format!("lokyr-paused-{}", std::process::id()));
     let _ = std::fs::remove_file(&read);
     let script = format!(
-        r#"stty -echo; printf '\033P1000p%%output %%1 one\\015\\012two\\015\\012three\\015\\012four\r\n%%pause %%1\r\n'; for i in 1 2 3 4 5; do IFS= read -r line; printf '%s\n' "$line" >> '{}'; done; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%continue %%1\r\n%%output %%1 dropped\r\n%%begin 1 2 1\r\n20 3 50 0 4294967295 4294967295 4 1 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\nhistory\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\n\r\n%%end 1 4 1\r\n%%begin 1 5 1\r\nnow\r\nhere\r\n%%end 1 5 1\r\n%%output %%1 after\r\n'; exec sleep 60"#,
+        r#"stty -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%output %%1 one\\015\\012two\\015\\012three\\015\\012four\r\n%%pause %%1\r\n'; for i in 1 2 3 4 5; do IFS= read -r line; printf '%s\n' "$line" >> '{}'; done; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%continue %%1\r\n%%output %%1 dropped\r\n%%begin 1 2 1\r\n20 3 50 0 4294967295 4294967295 4 1 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\nhistory\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\n\r\n%%end 1 4 1\r\n%%begin 1 5 1\r\nnow\r\nhere\r\n%%end 1 5 1\r\n%%output %%1 after\r\n'; exec sleep 60"#,
         read.display()
     );
     let gateway = Session::spawn(&sh(&script), || {}).unwrap();
@@ -1854,7 +1887,7 @@ fn a_paused_tmux_pane_goes_on_and_shows_its_screens_as_tmux_has_them() {
 fn the_control_mode_s_end_shows_its_owner_s_line_before_the_prompt() {
     // A tmux that exits as it reads a command, of a reason, after which
     // the shell's prompt comes.
-    let script = r#"stty -echo; printf '\033P1000p%%session-changed $1 work\r\n'; IFS= read -r line; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%exit server exited\r\n\033\\'; printf 'bash$ '; exec sleep 60"#;
+    let script = r#"stty -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%session-changed $1 work\r\n'; IFS= read -r line; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%exit server exited\r\n\033\\'; printf 'bash$ '; exec sleep 60"#;
     let session = Session::spawn(&sh(script), || {}).unwrap();
     control_events_until(&session, "the control mode's start", |events| {
         events.contains(&ControlEvent::Started)

@@ -59,7 +59,7 @@ fn gateway_of_no_version() -> (Workspace, Tmux) {
         "/bin/sh",
         [
             "-c",
-            r#"stty raw -echo; printf '\033P1000p'; exec cat >"$0""#,
+            r#"stty raw -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n'; exec cat >"$0""#,
             file.to_str().unwrap(),
         ],
     );

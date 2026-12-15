@@ -71,6 +71,10 @@ pub(crate) struct Control {
     client: Mutex<Option<Client<u64>>>,
     /// Whether a control mode is under way, read without the lock.
     open: AtomicBool,
+    /// The commands sent before tmux's first block, which wait for it, and
+    /// whether it came, of the control mode under way: taken under the
+    /// client's lock, so that they keep their order.
+    answer: Mutex<Answer>,
     /// Whether the owner asked the control mode to end, which the I/O
     /// thread does.
     end_asked: AtomicBool,
@@ -90,6 +94,19 @@ pub(crate) struct Control {
     /// The line that the control mode's end shows, which the owner gave,
     /// and the reason that tmux's `%exit` told.
     end: Mutex<End>,
+}
+
+/// Whether tmux answered as a control mode started, its first block, of
+/// the command that started its client, and the commands that wait for
+/// it: a program that only prints tmux's start, as `cat` of a file of it,
+/// is written nothing, as what reads the terminal then is not tmux.
+#[derive(Debug, Default)]
+struct Answer {
+    /// None until the first block; whether it succeeded, a failed one
+    /// ending its client, which reads no more.
+    came: Option<bool>,
+    /// The commands sent before it, each its queue's entry.
+    waiting: Vec<Vec<u8>>,
 }
 
 /// What the control mode's end shows: the owner's line, and tmux's reason
@@ -148,6 +165,7 @@ impl Control {
         {
             let mut client = lock(&self.client);
             *client = Some(Client::new());
+            *lock(&self.answer) = Answer::default();
             self.starts.fetch_add(1, Ordering::AcqRel);
         }
         self.end_asked.store(false, Ordering::Release);
@@ -170,6 +188,24 @@ impl Control {
         let exited = reading.exited();
         if exited {
             *client = None;
+        }
+        // tmux's first block lets the commands that waited for it go, under
+        // the client's lock, before the next.
+        let first = told.iter().find_map(|event| match event {
+            Event::Reply { reply, .. } | Event::Unasked(reply) => Some(reply.failed),
+            _ => None,
+        });
+        if let Some(failed) = first {
+            let mut answer = lock(&self.answer);
+            if answer.came.is_none() {
+                answer.came = Some(!failed);
+                let waiting = std::mem::take(&mut answer.waiting);
+                if !failed {
+                    for bytes in waiting {
+                        queue.push_command(bytes);
+                    }
+                }
+            }
         }
         drop(client);
         let mut any = exited;
@@ -274,7 +310,7 @@ impl Control {
             return false;
         };
         // Of a tmux that reads not its commands, a capture's at most.
-        if !queue.has_room(4096) {
+        if !self.has_room(4096, queue) {
             return false;
         }
         let continues = first.is_some();
@@ -288,7 +324,7 @@ impl Control {
             let mut routes = lock(&self.routes);
             if routes.gone.contains(&pane) {
                 if continues {
-                    queue.push_command(bytes);
+                    self.push_command(bytes, queue);
                 }
                 return continues;
             }
@@ -318,8 +354,28 @@ impl Control {
         for (tag, command) in (first..).zip(lokyr_tmux::capture_commands(pane, history)) {
             bytes.extend(client.send(&command, tag));
         }
-        queue.push_command(bytes);
+        self.push_command(bytes, queue);
         true
+    }
+
+    /// Whether commands of `bytes` more fit, those that wait for tmux's
+    /// first block with those that the queue holds; under the client's
+    /// lock.
+    fn has_room(&self, bytes: usize, queue: &Queue) -> bool {
+        let waiting: usize = lock(&self.answer).waiting.iter().map(Vec::len).sum();
+        queue.has_room(bytes + waiting)
+    }
+
+    /// Queues `bytes` of commands once tmux's first block came, kept until
+    /// it does, dropped of a client whose first block failed; under the
+    /// client's lock.
+    fn push_command(&self, bytes: Vec<u8>, queue: &Queue) {
+        let mut answer = lock(&self.answer);
+        match answer.came {
+            Some(true) => queue.push_command(bytes),
+            Some(false) => {}
+            None => answer.waiting.push(bytes),
+        }
     }
 
     /// Takes `reply` of the command of `tag` if it is a capture's: the
@@ -515,13 +571,13 @@ impl Control {
         }
         let client = client.as_mut()?;
         // A tmux that reads not its commands gets no more past the bound.
-        if !queue.has_room(command.line().len() + 1) {
+        if !self.has_room(command.line().len() + 1, queue) {
             return None;
         }
         let tag = self.tags.fetch_add(1, Ordering::Relaxed);
         // Under the client's lock, so that the commands reach tmux in the
         // order of their tags, which their replies come in.
-        queue.push_command(client.send(command, tag));
+        self.push_command(client.send(command, tag), queue);
         Some(tag)
     }
 
@@ -548,6 +604,8 @@ impl Control {
     fn finish(&self, queue: &Queue) {
         self.open.store(false, Ordering::SeqCst);
         self.end_asked.store(false, Ordering::Release);
+        // What waited for a first block that never came goes nowhere.
+        *lock(&self.answer) = Answer::default();
         queue.hold(false);
         let routes = std::mem::take(&mut *lock(&self.routes));
         drop(routes);
@@ -796,10 +854,57 @@ mod tests {
     /// What the capture of [`capture_replies`] draws.
     const CAPTURED: &[u8] = b"\x1b[1mab\x1b[0m\r\ncd\x1b[2;2H";
 
+    /// tmux's first block, of the command that started its client.
+    const FIRST: &[u8] = b"%begin 1 0 0\r\n%end 1 0 0\r\n";
+
+    #[test]
+    fn commands_wait_for_tmux_s_first_block_and_go_nowhere_of_a_failed_one() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        // A program that only printed tmux's start is written nothing.
+        assert_eq!(control.send(&Command::version(), &queue), Some(0));
+        assert!(control.capture(PaneId(1), 10, &queue));
+        assert!(queue.is_empty());
+        control.feed(b"%output %1 a\r\n", &queue);
+        assert!(queue.is_empty());
+        // tmux's first block lets them go, in their order, and those after.
+        control.feed(FIRST, &queue);
+        assert!(
+            queue
+                .next()
+                .unwrap()
+                .0
+                .starts_with(b"display -p '#{version}'")
+        );
+        assert!(queue.next().unwrap().0.starts_with(b"display -p -t %1 "));
+        assert_eq!(control.send(&Command::detach_client(), &queue), Some(5));
+        assert_eq!(queue.next().unwrap().0, b"detach-client\n");
+        control.feed(b"%exit\r\n", &queue);
+        // Of a failed first block, none goes; the next start waits anew.
+        control.start(&queue);
+        assert!(control.send(&Command::version(), &queue).is_some());
+        control.feed(b"%begin 1 0 0\r\nno server\r\n%error 1 0 0\r\n", &queue);
+        assert!(control.send(&Command::detach_client(), &queue).is_some());
+        assert!(queue.is_empty());
+        control.feed(b"%exit\r\n", &queue);
+        control.start(&queue);
+        assert!(control.send(&Command::version(), &queue).is_some());
+        assert!(queue.is_empty());
+        control.feed(FIRST, &queue);
+        assert!(
+            queue
+                .next()
+                .unwrap()
+                .0
+                .starts_with(b"display -p '#{version}'")
+        );
+    }
+
     #[test]
     fn a_capture_draws_before_the_output_after_it_and_takes_the_output_before() {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
+        control.feed(FIRST, &queue);
         // A command before, whose reply is the owner's.
         assert_eq!(control.send(&Command::list_panes(), &queue), Some(0));
         control.feed(b"%output %1 before\r\n", &queue);
@@ -862,6 +967,7 @@ mod tests {
     fn a_paused_pane_goes_on_and_draws_its_screens_alone_or_whole() {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
+        control.feed(FIRST, &queue);
         // A routed pane: its terminal keeps what it printed before, and its
         // capture draws its screens alone, of no history.
         let (one, mut output) = source(256);

@@ -28,7 +28,7 @@ fn a_gateway_tells_its_session_detaches_of_escape_and_ends_of_x() {
     // As `tmux -CC`: the control mode's start, then tmux's session, of no
     // echo of the commands sent, which tmux reads.
     let (mut fake, mut app, window) = started_with(shell(
-        r"echo ready; stty -echo; printf '\033P1000p%%session-changed $1 work\r\n'; exec sleep 60",
+        r"echo ready; stty -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%session-changed $1 work\r\n'; exec sleep 60",
     ));
     fake.send(&mut app, window, WindowEvent::Focused(true));
     let pane = app.focused(window).unwrap();
@@ -69,7 +69,9 @@ fn a_gateway_tells_its_session_detaches_of_escape_and_ends_of_x() {
 fn a_gateway_s_band_lies_across_its_pane_s_middle() {
     let (mut fake, mut app, window) = super::scrollbars::drawn(
         Config::default(),
-        shell(r"printf '\033P1000p%%session-changed $1 work\r\n'; exec sleep 60"),
+        shell(
+            r"printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n%%session-changed $1 work\r\n'; exec sleep 60",
+        ),
     );
     fake.send(&mut app, window, WindowEvent::Focused(true));
     let pane = app.focused(window).unwrap();
