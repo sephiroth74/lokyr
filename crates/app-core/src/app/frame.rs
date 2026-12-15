@@ -1338,6 +1338,7 @@ impl<B: Backend> App<B> {
         if let Some(context) = context {
             self.settle_menu(platform, &context, Some(active));
             self.settle_host_item(platform);
+            self.settle_tmux_items(platform);
             self.settle_read_only(platform, read_only);
         }
         let shown_cursor = self.cursor(platform, window, Instant::now());

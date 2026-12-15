@@ -4,6 +4,7 @@
 //! tmux's windows, shown as the tabs of a window of their own.
 
 use accesskit::Role;
+use lokyr_kernel::state::windows;
 use lokyr_platform_core::KeyCode;
 use lokyr_vt_core::terminal::{Options as TerminalOptions, Terminal};
 
@@ -120,9 +121,9 @@ fn a_gateway_s_band_lies_across_its_pane_s_middle() {
 /// `logs`, laying out no window anew of them. `split-window` splits `logs`
 /// of `%4` at its right; `detach-client` exits; after an exit, the shell's
 /// prompt `shell$`, which echoes the keys. It tells the version of a
-/// variable `version` set before it, 3.8a of none; of a variable `sent`, it
-/// writes there each command other than a listing, a capture, keys or a
-/// size.
+/// variable `version` set before it, 3.8a of none, and the path of its
+/// server's socket of a variable `socket`; of a variable `sent`, it writes
+/// there each command other than a listing, a capture, keys or a size.
 const TMUX: &str = r#"echo ready
 stty -echo
 n=0
@@ -146,6 +147,7 @@ while IFS= read -r line; do
       reply '@0 %0 0 0' '@0 %1 1 0' '@1 %2 1 0'
     fi ;;
   "display -p '#{version}'") reply "${version-3.8a}" ;;
+  "display -p '#{socket_path}'") reply "${socket-/tmp/tmux-0/default}" ;;
   display*)
     set -- $line
     case $4 in
@@ -648,12 +650,23 @@ fn sending(name: &str, before: &str) -> (std::path::PathBuf, String) {
 
 /// Runs until tmux's tabs beside `window` show both of tmux's windows.
 fn attached(fake: &mut Fake, app: &mut App, window: WindowId) -> WindowId {
-    run_until(fake, app, |fake, app| {
-        tmux_window(fake, window).is_some_and(|tmux| {
-            let logs = layout(app, tmux, 1).first_pane();
-            tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
-        })
-    });
+    run_until_or(
+        fake,
+        app,
+        |fake, app| {
+            tmux_window(fake, window).is_some_and(|tmux| {
+                let logs = layout(app, tmux, 1).first_pane();
+                tabs(app, tmux).0.len() == 2 && pane_shows(app, logs, "logs-pane")
+            })
+        },
+        |app| {
+            let gateway = app.workspace.pane_ids().first().copied();
+            format!(
+                "{:?}",
+                gateway.map(|pane| super::screen_of(app.workspace.pane(pane).unwrap()))
+            )
+        },
+    );
     tmux_window(fake, window).unwrap()
 }
 
@@ -822,6 +835,293 @@ fn a_tmux_older_than_3_2_is_detached_shows_no_tab_and_the_pane_tells_its_version
         window,
         gateway,
         "[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]",
+    );
+    assert_eq!(sent(&file), ["detach-client"]);
+    let _ = std::fs::remove_file(&file);
+}
+
+/// A program that runs the tmux of [`TMUX`] as this machine's tmux, which
+/// the system names `tmux`: of a link of that name to `/bin/sh`, in
+/// `folder`, running its script there, of the variables `before` set
+/// first, writing the commands to `sent`; and the script's path.
+fn named_tmux(folder: &std::path::Path, before: &str, sent: &std::path::Path) -> Program {
+    let link = folder.join("tmux");
+    std::os::unix::fs::symlink("/bin/sh", &link).unwrap();
+    let script = folder.join("tmux.sh");
+    std::fs::write(
+        &script,
+        format!("{before}sent='{}'\n{TMUX}", sent.display()),
+    )
+    .unwrap();
+    Program::command(link.to_str().unwrap(), [script.to_str().unwrap()])
+}
+
+/// The config that keeps the windows, whatever the system's settings say.
+fn restoring() -> Config {
+    let mut config = unpadded();
+    config.app.restore_windows = lokyr_kernel::config::RestoreWindows::Always;
+    config
+}
+
+/// The kept frame of `frame`.
+fn kept_frame(frame: lokyr_platform_core::ScreenRect) -> windows::Frame {
+    windows::Frame {
+        x: frame.x,
+        y: frame.y,
+        width: frame.width,
+        height: frame.height,
+    }
+}
+
+#[test]
+fn a_quit_detaches_tmux_and_keeps_this_machine_s_session_to_attach_again() {
+    let base = super::real_directory("tmux-quit");
+    let (state, file) = (base.join("state"), base.join("sent"));
+    let program = named_tmux(&base, "socket=/tmp/lokyr-tests/tmux-quit\n", &file);
+    let mut fake = Fake::default();
+    let mut app = app(restoring(), program).with_state(Some(state.clone()));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    let tmux = attached(&mut fake, &mut app, window);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(gateway)
+            .unwrap()
+            .gateway()
+            .unwrap()
+            .socket()
+            == Some("/tmp/lokyr-tests/tmux-quit")
+    });
+    let frame = fake.window_frame(tmux).unwrap();
+    // The quit asks nothing of tmux, whose session runs on.
+    fake.send_app(&mut app, AppEvent::QuitRequested);
+    assert!(fake.has_quit());
+    assert!(fake.alerts().is_empty());
+    // The gateway's window alone is kept, its pane of the session to
+    // attach again and the frame of tmux's window; tmux's tabs are not.
+    let kept = windows::read(&state).unwrap().unwrap();
+    assert_eq!(kept.windows.len(), 1, "{kept:?}");
+    assert_eq!(kept.windows[0].tabs.len(), 1);
+    let windows::Layout::Pane {
+        tmux: Some(session),
+        ..
+    } = &kept.windows[0].tabs[0].layout
+    else {
+        panic!("{kept:?}");
+    };
+    assert_eq!(
+        *session,
+        windows::Tmux {
+            session: "work".to_owned(),
+            socket: Some("/tmp/lokyr-tests/tmux-quit".to_owned()),
+            frame: Some(kept_frame(frame)),
+        }
+    );
+    // tmux's client detached, its session running on.
+    run_until(&mut fake, &mut app, |_, _| {
+        sent(&file).iter().any(|line| line == "detach-client")
+    });
+    assert_eq!(sent(&file), ["detach-client"]);
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn a_quit_keeps_no_session_of_a_gateway_of_another_program_and_asks_nothing() {
+    // As `ssh host tmux -CC`: tmux under another program, here `perl`,
+    // which no question names, and whose session no start attaches.
+    let base = super::real_directory("tmux-quit-elsewhere");
+    let (state, file) = (base.join("state"), base.join("sent"));
+    let script = base.join("tmux.sh");
+    std::fs::write(&script, format!("sent='{}'\n{TMUX}", file.display())).unwrap();
+    let program = Program::command(
+        "perl",
+        [
+            "-e",
+            "system('/bin/sh', $ARGV[0]); sleep 60",
+            script.to_str().unwrap(),
+        ],
+    );
+    let mut fake = Fake::default();
+    let mut app = app(restoring(), program).with_state(Some(state.clone()));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    attached(&mut fake, &mut app, window);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace
+            .pane(gateway)
+            .is_some_and(|pane| pane.running().as_deref() == Some("perl"))
+    });
+    fake.send_app(&mut app, AppEvent::QuitRequested);
+    assert!(fake.has_quit());
+    assert!(fake.alerts().is_empty());
+    let kept = windows::read(&state).unwrap().unwrap();
+    assert_eq!(kept.windows.len(), 1, "{kept:?}");
+    assert!(
+        matches!(
+            kept.windows[0].tabs[0].layout,
+            windows::Layout::Pane { tmux: None, .. }
+        ),
+        "{kept:?}"
+    );
+    run_until(&mut fake, &mut app, |_, _| {
+        sent(&file).iter().any(|line| line == "detach-client")
+    });
+    let _ = std::fs::remove_dir_all(base);
+}
+
+/// Keeps, in `state`, a window of a pane whose control mode attached
+/// `session` of the server of `socket`, whose tmux window was at `frame`.
+fn keep_gateway(state: &std::path::Path, session: &str, socket: &str, frame: windows::Frame) {
+    let kept = windows::Kept::new(
+        vec![windows::Window {
+            frame: None,
+            tabs: vec![windows::Tab {
+                title: None,
+                color: None,
+                layout: windows::Layout::Pane {
+                    directory: None,
+                    scrollback: None,
+                    command: None,
+                    read_only: false,
+                    tmux: Some(windows::Tmux {
+                        session: session.to_owned(),
+                        socket: Some(socket.to_owned()),
+                        frame: Some(frame),
+                    }),
+                },
+                active: 0,
+                zoomed: None,
+                pinned: false,
+                group: None,
+                floating: Vec::new(),
+                floating_shown: true,
+            }],
+            active: 0,
+            groups: Vec::new(),
+            session: None,
+        }],
+        None,
+    );
+    windows::write(state, &kept).unwrap();
+}
+
+/// A program that keeps the first line typed into it in `typed`, then
+/// runs the tmux of [`TMUX`], writing its commands to `sent`.
+fn typed_then_tmux(
+    folder: &std::path::Path,
+    typed: &std::path::Path,
+    sent: &std::path::Path,
+) -> Program {
+    let script = folder.join("tmux.sh");
+    std::fs::write(&script, format!("sent='{}'\n{TMUX}", sent.display())).unwrap();
+    shell(&format!(
+        "IFS= read -r line; printf '%s\\n' \"$line\" > '{}'; exec /bin/sh '{}'",
+        typed.display(),
+        script.display()
+    ))
+}
+
+#[test]
+fn a_start_attaches_a_kept_tmux_session_again_its_window_where_it_was() {
+    let base = super::real_directory("tmux-restore");
+    let (state, typed_file, file) = (base.join("state"), base.join("typed"), base.join("sent"));
+    let frame = windows::Frame {
+        x: 310.0,
+        y: 220.0,
+        width: 700.0,
+        height: 400.0,
+    };
+    keep_gateway(&state, "work", "/tmp/lokyr-tests/tmux-restore", frame);
+    let program = typed_then_tmux(&base, &typed_file, &file);
+    let mut fake = Fake::default();
+    let mut app = app(restoring(), program).with_state(Some(state.clone()));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    // Its pane typed tmux's attach, as a shell reads it, which started the
+    // control mode: tmux's window opens where it was.
+    let tmux = attached(&mut fake, &mut app, window);
+    assert_eq!(
+        std::fs::read_to_string(&typed_file).unwrap(),
+        "tmux -S /tmp/lokyr-tests/tmux-restore -CC attach -t '=work'\n"
+    );
+    let shown = fake.window_frame(tmux).unwrap();
+    assert_eq!((shown.x, shown.y), (frame.x, frame.y));
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn a_start_attaches_no_kept_tmux_session_of_tmux_s_integration_off() {
+    // Nothing is typed: the first line is ours.
+    let frame = windows::Frame {
+        x: 310.0,
+        y: 220.0,
+        width: 700.0,
+        height: 400.0,
+    };
+    let base = super::real_directory("tmux-restore-off");
+    let (state, typed_file, file) = (base.join("state"), base.join("typed"), base.join("sent"));
+    keep_gateway(&state, "work", "/tmp/lokyr-tests/tmux-restore", frame);
+    let mut config = restoring();
+    config.terminal.tmux_integration = false;
+    let program = typed_then_tmux(&base, &typed_file, &file);
+    let mut fake = Fake::default();
+    let mut app = app(config, program).with_state(Some(state.clone()));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, typed(KeyCode::KeyZ, "z", false));
+    fake.send(&mut app, window, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |_, _| {
+        std::fs::read_to_string(&typed_file).is_ok_and(|typed| typed.ends_with('\n'))
+    });
+    assert_eq!(std::fs::read_to_string(&typed_file).unwrap(), "z\n");
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn the_shell_menu_s_tmux_detaches_and_shows_the_gateway_and_the_title_names_the_session() {
+    let (file, script) = sending("menu", "");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Frame);
+    // The gateway's own window shows no tmux windows: dimmed.
+    assert!(!fake.command_enabled(DETACH_TMUX));
+    assert!(!fake.command_enabled(SHOW_TMUX_GATEWAY));
+    let tmux = attached(&mut fake, &mut app, window);
+    // tmux's window: the session's name, then its tab's, then tmux's size.
+    let title = std::cell::RefCell::new(String::new());
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, _| {
+            title.replace(fake.window(tmux).unwrap().title.clone());
+            *title.borrow() == "work — logs — 80×24"
+        },
+        |_| title.borrow().clone(),
+    );
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    fake.send(&mut app, tmux, WindowEvent::Frame);
+    assert!(fake.command_enabled(DETACH_TMUX));
+    assert!(fake.command_enabled(SHOW_TMUX_GATEWAY));
+    // Show Gateway brings the gateway's window forward, its pane with the
+    // keyboard.
+    fake.send_app(&mut app, AppEvent::Command(SHOW_TMUX_GATEWAY.to_owned()));
+    assert_eq!(fake.focus_requests().last(), Some(&window));
+    assert_eq!(app.focused(window), Some(gateway));
+    // Detach detaches tmux's client, as Escape at the gateway does.
+    fake.send_app(&mut app, AppEvent::Command(DETACH_TMUX.to_owned()));
+    ended_of(
+        &mut fake,
+        &mut app,
+        window,
+        gateway,
+        "[tmux: work detached; its programs run on in tmux]",
     );
     assert_eq!(sent(&file), ["detach-client"]);
     let _ = std::fs::remove_file(&file);

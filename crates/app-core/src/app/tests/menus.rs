@@ -87,6 +87,7 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "Pane",
             "-",
             "Broadcast Input",
+            "tmux",
             "-",
             "Connect to Host… shift+cmd+k",
             "Install Lokyr Integration on Host…",
@@ -225,6 +226,7 @@ fn the_menus_follow_the_keys_of_the_config() {
             "Pane",
             "-",
             "Broadcast Input",
+            "tmux",
             "-",
             "Connect to Host… shift+cmd+k",
             "Install Lokyr Integration on Host…",
@@ -540,6 +542,7 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("window.close", "Close Window", Category::Windows),
             ("window.close-session", "Close Session", Category::Windows),
+            ("window.detach-tmux", "Detach tmux", Category::Windows),
             ("window.goto", "Go to Window", Category::Windows),
             ("window.new", "New Window", Category::Windows),
             ("window.new-session", "New Session", Category::Windows),
@@ -562,6 +565,11 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
                 Category::Windows
             ),
             ("window.set-title", "Set Title…", Category::Windows),
+            (
+                "window.show-tmux-gateway",
+                "Show tmux Gateway",
+                Category::Windows
+            ),
             (
                 "window.switch-session",
                 "Switch to Session",

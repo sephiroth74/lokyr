@@ -22,12 +22,13 @@ use lokyr_vt_core::terminal::{SelectionShape, SelectionUnit};
 
 use super::{
     ABOUT, ANNOTATE, APPEARANCES, App, BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW, BROADCASTS,
-    CHECK_UPDATES, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DOCK_PANE, EDIT_NOTE, FLOAT_ON_TOP,
-    FLOAT_PANE, IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST,
-    LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH,
-    MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
+    CHECK_UPDATES, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DETACH_TMUX, DOCK_PANE, EDIT_NOTE,
+    FLOAT_ON_TOP, FLOAT_PANE, IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS,
+    JOIN_BROADCAST, LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME,
+    MAN_SEARCH, MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
     PREVIOUS_WINDOW, READ_ONLY, REMOVE_HOST, REMOVE_NOTE, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT,
-    SESSIONS, SETTINGS, SETTINGS_TAB, SHOW_TIP, context, show_selection, shown_number,
+    SESSIONS, SETTINGS, SETTINGS_TAB, SHOW_TIP, SHOW_TMUX_GATEWAY, context, show_selection,
+    shown_number,
 };
 use crate::drawing::Backend;
 use crate::mouse;
@@ -339,6 +340,8 @@ impl<B: Backend> App<B> {
             // The tabs' close closes the settings' window in front.
             CLOSE_TAB if self.settings_in_front(platform) => return true,
             INSTALL_HOST | REMOVE_HOST => return self.host_install_applies(platform),
+            DETACH_TMUX => return self.detaches_tmux(platform),
+            SHOW_TMUX_GATEWAY => return self.acting_tmux_gateway(platform).is_some(),
             // A selection over another annotation, or too long, takes none.
             ANNOTATE => {
                 return self
@@ -596,6 +599,7 @@ impl<B: Backend> App<B> {
         self.show_opacity(platform, front);
         self.show_broadcast(platform, front);
         self.settle_host_item(platform);
+        self.settle_tmux_items(platform);
         self.menu_contexts = menu_contexts(&self.commands, &self.menu_items);
         // The plugins' items of the menu bar ticked as their plugins say,
         // each, as the items' places change with the menu.
@@ -811,6 +815,8 @@ pub(super) fn main_menu(
                     && command.name != PREVIOUS_WINDOW
                     && !SESSIONS.contains(&command.name.as_str())
                     && !BROADCASTS.contains(&command.name.as_str())
+                    && command.name != DETACH_TMUX
+                    && command.name != SHOW_TMUX_GATEWAY
                     && command.name != LEAVE_BROADCAST
                     && command.name != JOIN_BROADCAST
                     && command.name != READ_ONLY
@@ -1119,11 +1125,36 @@ pub(super) fn main_menu(
         Category::Panes,
         Category::Input,
     ]);
-    if !broadcast_items.is_empty() {
+    let broadcasts = !broadcast_items.is_empty();
+    if broadcasts {
         shell.push(MenuItem::Separator);
         shell.push(MenuItem::Submenu(Menu {
             title: texts.text("menu-broadcast"),
             items: broadcast_items,
+            role: None,
+        }));
+    }
+    // The Shell menu's tmux, of a window of tmux's windows, by short
+    // titles, after the broadcast.
+    let tmux_items: Vec<MenuItem> = [
+        (DETACH_TMUX, "menu-tmux-detach"),
+        (SHOW_TMUX_GATEWAY, "menu-tmux-gateway"),
+    ]
+    .into_iter()
+    .filter(|(name, _)| commands.get(name).is_some())
+    .map(|(name, title)| MenuItem::Command {
+        title: texts.text(title),
+        command: name.to_owned(),
+        shortcut: keymap.shortcut(name).and_then(shortcut),
+    })
+    .collect();
+    if !tmux_items.is_empty() {
+        if !broadcasts {
+            shell.push(MenuItem::Separator);
+        }
+        shell.push(MenuItem::Submenu(Menu {
+            title: texts.text("menu-tmux"),
+            items: tmux_items,
             role: None,
         }));
     }

@@ -13,7 +13,7 @@ use lokyr_kernel::workspace::{Gateway, Pane, PaneId};
 use lokyr_platform_core::{KeyEvent, KeyState, Platform, WindowId};
 use lokyr_vt_core::input::Key;
 
-use super::{App, spawn};
+use super::{App, DETACH_TMUX, SHOW_TMUX_GATEWAY, spawn};
 use crate::{Backend, keys};
 
 /// What a key does at a gateway.
@@ -149,6 +149,94 @@ impl<B: Backend> App<B> {
         true
     }
 
+    /// The gateway whose tabs the window that the commands run in shows,
+    /// if it shows tmux's windows.
+    pub(super) fn acting_tmux_gateway(&self, platform: &dyn Platform) -> Option<PaneId> {
+        let window = self.acting.or_else(|| platform.focused_window())?;
+        let shown = self.windows.get(&window)?.window;
+        self.workspace.tmux_gateway_of(shown)
+    }
+
+    /// Whether Shell › tmux › Detach would detach a client: the window that
+    /// the commands run in shows tmux's windows, of a gateway that does not
+    /// detach yet.
+    pub(super) fn detaches_tmux(&self, platform: &dyn Platform) -> bool {
+        self.acting_tmux_gateway(platform)
+            .and_then(|gateway| self.workspace.pane(gateway)?.gateway())
+            .is_some_and(|gateway| !gateway.detaching())
+    }
+
+    /// Detaches the tmux client whose windows the window that the commands
+    /// run in shows, as Escape at its gateway does: Shell › tmux › Detach.
+    pub(super) fn detach_acting_tmux(&mut self, platform: &mut dyn Platform) {
+        let Some(gateway) = self.acting_tmux_gateway(platform) else {
+            return;
+        };
+        if let Some(pane) = self.workspace.pane_mut(gateway) {
+            detach(&self.texts, pane, TmuxEnd::Detached);
+        }
+        if let Some(window) = self.window_of(gateway) {
+            self.tell_accessibility_soon(platform, window);
+            platform.request_frame(window);
+        }
+    }
+
+    /// Brings the gateway whose windows the window that the commands run in
+    /// shows forward, its tab shown and its pane with the keyboard: Shell ›
+    /// tmux › Show Gateway.
+    pub(super) fn show_acting_tmux_gateway(&mut self, platform: &mut dyn Platform) {
+        let Some(gateway) = self.acting_tmux_gateway(platform) else {
+            return;
+        };
+        if let Some(tab) = self.workspace.tab_of(gateway) {
+            self.workspace.activate_tab(tab);
+        }
+        self.workspace.focus_pane(gateway);
+        let Some(window) = self.window_of(gateway) else {
+            return;
+        };
+        if let Some(&(place, _)) = self.quick.get(&window) {
+            self.show_quick(platform, window, Some(place));
+        } else {
+            platform.focus_window(window);
+        }
+        platform.request_frame(window);
+    }
+
+    /// Enables the Shell menu's tmux items while the window in front shows
+    /// tmux's windows, Detach while their client does not detach yet, and
+    /// dims them otherwise: only a change reaches the platform.
+    pub(super) fn settle_tmux_items(&mut self, platform: &mut dyn Platform) {
+        let gateway = platform
+            .focused_window()
+            .and_then(|window| self.windows.get(&window))
+            .and_then(|state| self.workspace.tmux_gateway_of(state.window));
+        let detaches = gateway
+            .and_then(|gateway| self.workspace.pane(gateway)?.gateway())
+            .is_some_and(|gateway| !gateway.detaching());
+        for (command, enabled) in [
+            (DETACH_TMUX, detaches),
+            (SHOW_TMUX_GATEWAY, gateway.is_some()),
+        ] {
+            if self.menu_enabled.get(command) != Some(&enabled) {
+                platform.set_command_enabled(command, enabled);
+                self.menu_enabled.insert(command.to_owned(), enabled);
+            }
+        }
+    }
+
+    /// Detaches every gateway's tmux client, as the app quits once the
+    /// windows were kept: tmux's sessions run on, which the next start
+    /// attaches again.
+    pub(super) fn detach_every_tmux(&mut self) {
+        let texts = &self.texts;
+        for pane in self.workspace.panes_mut() {
+            if pane.gateway().is_some_and(|gateway| !gateway.detaching()) {
+                detach(texts, pane, TmuxEnd::Detached);
+            }
+        }
+    }
+
     /// Detaches the tmux client of the gateway whose tabs `window` shows, if
     /// it shows some, as the window closes: tmux's programs run on.
     pub(super) fn detach_tmux_of(&mut self, window: lokyr_kernel::workspace::WindowId) {
@@ -196,6 +284,17 @@ impl<B: Backend> App<B> {
         self.workspace.show_tmux(pane, &mut |id, grid, input| {
             start.pane_of_source(id, grid, input)
         });
+        // The window of tmux's tabs takes the session's name in its title,
+        // as it is renamed too.
+        let tmux_window = self
+            .windows
+            .iter()
+            .find(|(_, state)| self.workspace.tmux_gateway_of(state.window) == Some(pane))
+            .map(|(&window, _)| window);
+        if let Some(window) = tmux_window {
+            self.show_title(platform, window);
+        }
+        self.settle_tmux_items(platform);
         let Some(window) = self.window_of(pane) else {
             return;
         };

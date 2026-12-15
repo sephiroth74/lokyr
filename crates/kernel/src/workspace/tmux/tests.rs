@@ -33,14 +33,15 @@ pub(super) fn layout(body: &str) -> String {
 pub(super) fn gateway() -> (Workspace, Tmux) {
     let (mut workspace, mut tmux) = gateway_of_no_version();
     // tmux 3.8a, which Lokyr takes, and pauses the panes that it falls
-    // behind.
+    // behind; its server's socket is asked once its version came.
     let version = tmux.tag_of(&mut workspace, "display -p");
     tmux.reply(&mut workspace, version, &["3.8a"]);
     assert_eq!(
         tmux.acts(&mut workspace),
         [
             lokyr_tmux::Command::version().line(),
-            lokyr_tmux::Command::pause_after(super::super::gateway::PAUSE_AFTER).line()
+            lokyr_tmux::Command::pause_after(super::super::gateway::PAUSE_AFTER).line(),
+            lokyr_tmux::Command::socket_path().line()
         ]
     );
     (workspace, tmux)

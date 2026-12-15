@@ -4,7 +4,10 @@
 //! `[app] restore-scrollback` says, what each pane showed, its scrollback
 //! within `[scrollback] limit`, which it shows again. Every session comes
 //! back, the active one shown: the windows of the others open as each first
-//! shows, so that the start pays for the windows that show alone.
+//! shows, so that the start pays for the windows that show alone. A pane
+//! whose control mode attached this machine's tmux attaches its session
+//! again, as though `tmux -CC attach` were typed, while tmux's integration
+//! is on; the window of tmux's tabs goes where it was.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -17,7 +20,9 @@ use lokyr_kernel::plugins::host::LocalTime;
 use lokyr_kernel::state::windows::{self, Kept};
 use lokyr_kernel::state::{self, scrollback};
 use lokyr_kernel::workspace::{self, Environment, PaneId, Restored};
-use lokyr_platform_core::{Platform, ScreenRect, WindowAttributes, WindowId, WindowSize};
+use lokyr_platform_core::{
+    Platform, ScreenPoint, ScreenRect, WindowAttributes, WindowId, WindowSize,
+};
 
 use super::{App, TITLE, WINDOW_SIZE, spawn};
 use crate::drawing::Backend;
@@ -321,6 +326,9 @@ impl<B: Backend> App<B> {
         // The commands of a layout's panes whose folders are not there,
         // which run nowhere else.
         let mut unrun: Vec<(String, std::path::PathBuf)> = Vec::new();
+        // The places of the windows of tmux's that the panes attach again.
+        let mut tmux_places: Vec<(PaneId, ScreenPoint)> = Vec::new();
+        let attaches_tmux = config.terminal.tmux_integration;
         let shown = kept.open(&mut self.workspace, |pane| {
             let restored = state
                 .zip(pane.scrollback)
@@ -361,8 +369,23 @@ impl<B: Backend> App<B> {
                 (Some(command), _) => new.send_text(&format!("{command}\r")),
                 (None, _) => {}
             }
+            // The tmux session that its control mode attached, attached
+            // again as though typed, its window where it was.
+            if let Some(tmux) = pane.tmux.filter(|_| attaches_tmux && pane.command.is_none())
+                && let Some(line) = tmux.attach_line()
+            {
+                new.send_text(&format!("{line}\r"));
+                if let Some(frame) = tmux.frame.and_then(usable) {
+                    let at = ScreenPoint {
+                        x: frame.x,
+                        y: frame.y,
+                    };
+                    tmux_places.push((new.id(), at));
+                }
+            }
             new
         });
+        self.tmux_places.extend(tmux_places);
         if !unrun.is_empty() {
             let told: Vec<String> = unrun
                 .iter()

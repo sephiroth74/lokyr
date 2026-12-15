@@ -18,6 +18,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Detaching from tmux, with Escape or by closing the window of tmux's tabs, closes the tabs while tmux's programs run on, and the pane where you ran tmux tells how its control mode ended above your shell's prompt, such as `[tmux: work detached; its programs run on in tmux]`. tmux's tabs close too as its session or its server ends, or as X ends the control mode.
 - A pane of tmux's whose program prints faster than Lokyr reads it no longer holds up the others: tmux pauses it, and Lokyr has it go on at once and shows its screen as tmux has it.
 - A tmux older than 3.2 is detached as it starts, and the pane tells its version.
+- Quitting Lokyr while tmux's tabs show detaches tmux, whose session runs on, and asks nothing about its programs. As Lokyr opens your windows again, the pane where you ran tmux on your Mac attaches the session again, and tmux's tabs open where they were.
+- Shell › tmux, in a window of tmux's tabs: Detach detaches tmux, and Show Gateway brings forward the pane where you ran it. That window's title names tmux's session, then the tab's, such as `work — logs`.
 - `[terminal] tmux-integration` turns tmux's control mode off: with `false`, `tmux -CC` opens no tab, tmux's session runs on, and the pane tells how to turn it on.
 - Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`.
 

@@ -35,8 +35,9 @@ pub use capture::{
 };
 pub use client::{Client, Event};
 pub use command::{
-    BadText, Command, OLDEST_VERSION, PROGRAMS, PaneInfo, Start, WindowInfo, captured_of,
-    new_pane_of, new_window_of, panes_of, quote, takes_version, version_of, windows_of,
+    BadText, Command, MOST_SESSION_NAME, MOST_SOCKET_PATH, OLDEST_VERSION, PROGRAMS, PaneInfo,
+    Start, WindowInfo, attach_line, captured_of, new_pane_of, new_window_of, panes_of, quote,
+    socket_path_of, takes_version, version_of, windows_of,
 };
 pub use escape::unescape;
 pub use id::{PaneId, SessionId, WindowId};

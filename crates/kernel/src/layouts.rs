@@ -680,6 +680,7 @@ impl Part {
                 scrollback: None,
                 command: pane.command.clone().map(|command| command.0),
                 read_only: pane.read_only,
+                tmux: None,
             },
             Self::Split(split) => windows::Layout::Split {
                 direction: match split.direction {

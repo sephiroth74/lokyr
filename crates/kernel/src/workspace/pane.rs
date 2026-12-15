@@ -2269,6 +2269,20 @@ impl Pane {
         self.gateway.as_ref()
     }
 
+    /// The tmux session that its control mode attached, its name and the
+    /// path of its server's socket as tmux told it, for a start to attach
+    /// it again: of this machine's tmux alone, which runs in its foreground
+    /// itself; none of one over `ssh` or another program, nor of one that
+    /// detaches, that Lokyr ended the control mode of, or of a version
+    /// that it refuses.
+    pub fn tmux_to_attach(&self) -> Option<(&str, Option<&str>)> {
+        let gateway = self.gateway()?;
+        let attached = gateway.takes() && !gateway.detaching() && !gateway.ended_here();
+        let session = gateway.session().filter(|_| attached)?;
+        let here = self.foreground_names().iter().any(|name| name == "tmux");
+        here.then(|| (session, gateway.socket()))
+    }
+
     /// Has the end of its control mode under way show `line` in its
     /// terminal, as [`Session::set_control_end_line`] does.
     pub fn set_control_end_line(&self, line: Option<String>) {

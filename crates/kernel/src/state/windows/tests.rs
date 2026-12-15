@@ -46,6 +46,7 @@ fn sample() -> Kept {
         scrollback: None,
         command: None,
         read_only: false,
+        tmux: None,
     };
     Kept {
         sessions: Vec::new(),
@@ -145,6 +146,7 @@ fn sample() -> Kept {
                             scrollback: None,
                             command: None,
                             read_only: false,
+                            tmux: None,
                         }),
                         second: Box::new(pane("/e")),
                     },
@@ -234,6 +236,7 @@ fn a_newer_or_unreadable_file_is_left_aside() {
                 scrollback: None,
                 command: None,
                 read_only: false,
+                tmux: None,
             },
             active: 0,
             zoomed: None,
@@ -471,6 +474,7 @@ fn each_pane_names_its_scrollback_s_file_in_the_layout_s_order() {
             scrollback: None,
             command: None,
             read_only: false,
+            tmux: None,
         }
     );
 }
@@ -543,6 +547,7 @@ fn a_session_that_never_showed_keeps_its_windows_and_their_files_new_names() {
                 scrollback: Some("7.scrollback".to_owned()),
                 command: None,
                 read_only: false,
+                tmux: None,
             },
             active: 0,
             zoomed: None,
@@ -672,6 +677,7 @@ fn sessions_past_the_bounds_keep_within_them_the_active_one_whole() {
                     scrollback: None,
                     command: None,
                     read_only: false,
+                    tmux: None,
                 },
                 active: 0,
                 zoomed: None,

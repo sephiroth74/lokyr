@@ -395,6 +395,14 @@ impl Command {
         }
     }
 
+    /// `display -p`: the path of the socket of tmux's server, its reply
+    /// read by [`socket_path_of`], which another client attaches through.
+    pub fn socket_path() -> Self {
+        Self {
+            line: format!("display -p {}", quoted("#{socket_path}")),
+        }
+    }
+
     /// `refresh-client -f pause-after=`: tmux pauses a pane whose output
     /// the client reads more than `seconds` after tmux had it, telling
     /// `%pause` and its output after as `%extended-output`, so that a pane
@@ -426,6 +434,66 @@ pub fn version_of(lines: &[Vec<u8>]) -> String {
     lines.first().map_or_else(String::new, |line| {
         String::from_utf8_lossy(line).trim().to_owned()
     })
+}
+
+/// The most bytes of a socket's path that [`socket_path_of`] takes, as a
+/// path of the system's at most.
+pub const MOST_SOCKET_PATH: usize = 1024;
+
+/// The path of tmux's socket of [`Command::socket_path`]'s reply: an
+/// absolute path of no control character, within [`MOST_SOCKET_PATH`]
+/// bytes; none of another reply.
+pub fn socket_path_of(lines: &[Vec<u8>]) -> Option<String> {
+    let [line] = lines else { return None };
+    let path = std::str::from_utf8(line).ok()?.trim_end_matches('\r');
+    let fits = path.starts_with('/')
+        && path.len() <= MOST_SOCKET_PATH
+        && !path.chars().any(char::is_control);
+    fits.then(|| path.to_owned())
+}
+
+/// The most bytes of a session's name that [`attach_line`] takes.
+pub const MOST_SESSION_NAME: usize = 256;
+
+/// The command line, as a shell reads it, that attaches the session named
+/// `session` in control mode, of the server of the socket `socket`: `tmux
+/// -CC attach -t '=<session>'`, the `=` of the name alone and not its
+/// start, and `-S <socket>` of a socket whose name is not `default`, of a
+/// server that `tmux -L` or `-S` started; each word quoted where a shell
+/// would read it otherwise. None of an empty name, one longer than
+/// [`MOST_SESSION_NAME`] or of a control character, nor of a socket's path
+/// that [`socket_path_of`] would not take.
+pub fn attach_line(session: &str, socket: Option<&str>) -> Option<String> {
+    let name_fits = !session.is_empty()
+        && session.len() <= MOST_SESSION_NAME
+        && !session.chars().any(char::is_control);
+    if !name_fits {
+        return None;
+    }
+    let mut line = "tmux".to_owned();
+    if let Some(socket) = socket {
+        socket_path_of(&[socket.as_bytes().to_vec()])?;
+        if socket.rsplit('/').next() != Some("default") {
+            line.push_str(" -S ");
+            line.push_str(&shell_word(socket));
+        }
+    }
+    line.push_str(" -CC attach -t ");
+    line.push_str(&shell_word(&format!("={session}")));
+    Some(line)
+}
+
+/// `text` as one word of a shell's: as it is where each character is one
+/// that no shell reads otherwise, in single quotes else, a single quote of
+/// its own written `'\''`. A word that starts with `=`, which zsh expands
+/// to a command's path, is quoted.
+fn shell_word(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+:,./-".contains(c);
+    if !text.is_empty() && text.chars().all(plain) {
+        text.to_owned()
+    } else {
+        quoted(text)
+    }
 }
 
 /// Whether Lokyr takes the control mode of the tmux of `version`, as
@@ -660,6 +728,58 @@ mod tests {
             Command::continue_pane(PaneId(1)).line(),
             "refresh-client -A '%1:continue'"
         );
+    }
+
+    #[test]
+    fn a_socket_s_path_is_an_absolute_one_of_no_control_character() {
+        assert_eq!(Command::socket_path().line(), "display -p '#{socket_path}'");
+        let of = |line: &[u8]| socket_path_of(&[line.to_vec()]);
+        assert_eq!(
+            of(b"/private/tmp/tmux-501/default").as_deref(),
+            Some("/private/tmp/tmux-501/default")
+        );
+        assert_eq!(
+            of(b"/tmp/a socket's place/x").as_deref(),
+            Some("/tmp/a socket's place/x")
+        );
+        assert_eq!(of(b"default"), None, "relative");
+        assert_eq!(of(b""), None);
+        assert_eq!(of(b"/tmp/a\x1b[2Jb"), None, "a control character");
+        assert_eq!(of(b"/tmp/\xff"), None, "not text");
+        assert_eq!(of(&[b'/'; MOST_SOCKET_PATH + 1]), None);
+        assert!(of(&[b'/'; MOST_SOCKET_PATH]).is_some());
+        assert_eq!(socket_path_of(&[]), None);
+        assert_eq!(socket_path_of(&[b"/a".to_vec(), b"/b".to_vec()]), None);
+    }
+
+    #[test]
+    fn an_attach_line_names_the_session_alone_and_a_socket_not_the_default() {
+        assert_eq!(
+            attach_line("prova", Some("/private/tmp/tmux-501/default")).as_deref(),
+            Some("tmux -CC attach -t '=prova'")
+        );
+        assert_eq!(
+            attach_line("prova", None).as_deref(),
+            Some("tmux -CC attach -t '=prova'")
+        );
+        assert_eq!(
+            attach_line("work", Some("/private/tmp/tmux-501/lokyr-f5b62")).as_deref(),
+            Some("tmux -S /private/tmp/tmux-501/lokyr-f5b62 -CC attach -t '=work'")
+        );
+        assert_eq!(
+            attach_line("it's mine", Some("/tmp/a socket/x")).as_deref(),
+            Some(r"tmux -S '/tmp/a socket/x' -CC attach -t '=it'\''s mine'")
+        );
+        assert_eq!(
+            attach_line("$(rm)", Some("/tmp/x;y")).as_deref(),
+            Some("tmux -S '/tmp/x;y' -CC attach -t '=$(rm)'")
+        );
+        assert_eq!(attach_line("", None), None);
+        assert_eq!(attach_line("a\nb", None), None);
+        assert_eq!(attach_line(&"s".repeat(MOST_SESSION_NAME + 1), None), None);
+        assert!(attach_line(&"s".repeat(MOST_SESSION_NAME), None).is_some());
+        assert_eq!(attach_line("prova", Some("default")), None, "relative");
+        assert_eq!(attach_line("prova", Some("/tmp/a\x1bb")), None);
     }
 
     #[test]

@@ -1147,7 +1147,8 @@ impl<B: Backend> App<B> {
     /// Quits, once the user confirms it while programs other than shells
     /// run, which quitting ends: the system's request, when `system`, waits
     /// for the answer, and gives up when the user cancels. A question that
-    /// waits for its answer takes the request too.
+    /// waits for its answer takes the request too. A gateway's tmux is no
+    /// such program, as the quit detaches it and its session runs on.
     pub(super) fn ask_quit(&mut self, platform: &mut dyn Platform, system: bool) {
         self.system_quit |= system;
         if self.quit_ask.is_some() {
@@ -1158,7 +1159,12 @@ impl<B: Backend> App<B> {
         for state in self.windows.values() {
             let mut running = false;
             for pane in self.workspace.panes_of(state.window) {
-                if let Some(program) = self.workspace.pane(pane).and_then(Pane::running) {
+                let ends = self
+                    .workspace
+                    .pane(pane)
+                    .filter(|pane| pane.gateway().is_none())
+                    .and_then(Pane::running);
+                if let Some(program) = ends {
                     running = true;
                     let program = self.program_name(program);
                     if !programs.contains(&program) {

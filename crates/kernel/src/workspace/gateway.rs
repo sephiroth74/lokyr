@@ -31,6 +31,9 @@ pub struct Gateway {
     ended_here: bool,
     /// What the gateway knows of tmux's version.
     version: Version,
+    /// The path of the socket of tmux's server, as tmux told it once its
+    /// version was one that Lokyr takes.
+    socket: Option<String>,
     /// The panes that tmux paused, which go on as the pane takes them.
     paused: Vec<tmux::PaneId>,
     /// The attached session's windows, as tmux told them last.
@@ -84,6 +87,8 @@ pub(super) enum Promise {
     /// `new-window`'s window and its pane, of the ids of Lokyr's tab and
     /// pane.
     Window(TabId, PaneId),
+    /// The path of the socket of tmux's server.
+    Socket,
 }
 
 /// The ids that Lokyr gave the tabs and the panes that tmux made of its
@@ -184,6 +189,12 @@ impl Gateway {
             Version::Refused(version) => Some(version),
             _ => None,
         }
+    }
+
+    /// The path of the socket of tmux's server, once tmux told it, which
+    /// another client attaches the session through.
+    pub fn socket(&self) -> Option<&str> {
+        self.socket.as_deref()
     }
 
     /// Whether tmux's integration was off as tmux started: nothing of
@@ -322,7 +333,7 @@ impl Gateway {
     fn told(&mut self, event: &Event<u64>, send: &mut dyn FnMut(&Command) -> Option<u64>) -> bool {
         match event {
             Event::Notification(notification) => self.notified(notification, send),
-            Event::Reply { tag, reply } => self.replied(*tag, reply),
+            Event::Reply { tag, reply } => self.replied(*tag, reply, send),
             _ => false,
         }
     }
@@ -429,9 +440,15 @@ impl Gateway {
         }
     }
 
-    /// Takes the reply of the command of `tag`, if it is the listing's, or
-    /// one that a promise waits for.
-    fn replied(&mut self, tag: u64, reply: &Reply) -> bool {
+    /// Takes the reply of the command of `tag`, if it is the version's,
+    /// the listing's, or one that a promise waits for; a version that
+    /// Lokyr takes asks, through `send`, the path of the server's socket.
+    fn replied(
+        &mut self,
+        tag: u64,
+        reply: &Reply,
+        send: &mut dyn FnMut(&Command) -> Option<u64>,
+    ) -> bool {
         if self.version == Version::Asked(tag) {
             // A tmux that cannot tell is taken, as its control mode runs.
             let version = (!reply.failed).then(|| tmux::version_of(&reply.lines));
@@ -439,6 +456,11 @@ impl Gateway {
                 Some(version) if !tmux::takes_version(&version) => Version::Refused(version),
                 _ => Version::Taken,
             };
+            if self.takes()
+                && let Some(tag) = send(&Command::socket_path())
+            {
+                self.promise(tag, Promise::Socket);
+            }
             return self.changed();
         }
         if let Some(promise) = self.promised.remove(&tag) {
@@ -455,6 +477,7 @@ impl Gateway {
                             self.reserved.pane(pane, id);
                         }
                     }
+                    Promise::Socket => self.socket = tmux::socket_path_of(&reply.lines),
                 }
             }
             return false;
@@ -814,6 +837,18 @@ mod tests {
             &mut sent.send(),
             &[reply(2, &windows), reply(3, &panes)]
         ));
+        // The server's socket, asked once the version came.
+        assert_eq!(sent.0[5], Command::socket_path().line());
+        assert_eq!(gateway.as_ref().unwrap().socket(), None);
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[reply(5, &["/private/tmp/tmux-501/default".to_owned()])],
+        );
+        assert_eq!(
+            gateway.as_ref().unwrap().socket(),
+            Some("/private/tmp/tmux-501/default")
+        );
         gateway
     }
 
@@ -997,7 +1032,7 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(5, &windows), reply(6, &panes)],
+            &[reply(6, &windows), reply(7, &panes)],
         );
         assert_eq!(gateway.as_ref().unwrap().windows().len(), 2);
         assert_eq!(captures(&mut gateway), []);
@@ -1013,7 +1048,7 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(7, &windows), reply(8, &panes)],
+            &[reply(8, &windows), reply(9, &panes)],
         );
         assert_eq!(captures(&mut gateway), []);
         // Another session's panes, kept before it attached, are captured
@@ -1027,11 +1062,11 @@ mod tests {
             })],
         );
         let failed = ControlEvent::Told(Event::Reply {
-            tag: 10,
+            tag: 11,
             reply: Reply {
                 guard: tmux::Guard {
                     time: 1,
-                    number: 10,
+                    number: 11,
                     flags: 1,
                 },
                 failed: true,
@@ -1052,12 +1087,12 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(13, &windows), reply(14, &["@5 %9 1 0".to_owned()])],
+            &[reply(14, &windows), reply(15, &["@5 %9 1 0".to_owned()])],
         );
         assert_eq!(captures(&mut gateway), [(tmux::PaneId(9), 120)]);
         // The tags of the replies above.
         assert_eq!(
-            &sent.0[10..15],
+            &sent.0[11..16],
             [
                 Command::list_windows().line(),
                 Command::list_panes().line(),
