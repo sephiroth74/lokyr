@@ -737,7 +737,18 @@ fn closing_the_gateway_s_pane_tab_or_window_closes_tmux_s_window() {
     // Its pane beside a split, its tab beside another, which would be kept
     // to give back, and its window.
     for close in 0..3 {
-        let (file, script) = sending(&format!("gone-{close}"), "");
+        // tmux's script in the first pane alone: a split or a tab runs the
+        // app's program too, which would be a gateway of its own.
+        let once = std::env::temp_dir().join(format!(
+            "lokyr-app-tmux-once-{close}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&once);
+        let before = format!(
+            "[ -e '{once}' ] && exec sleep 60\n: > '{once}'\n",
+            once = once.display()
+        );
+        let (file, script) = sending(&format!("gone-{close}"), &before);
         let (mut fake, mut app, window) = started_with(shell(&script));
         fake.send(&mut app, window, WindowEvent::Focused(true));
         let gateway = app.focused(window).unwrap();
@@ -778,25 +789,31 @@ fn closing_the_gateway_s_pane_tab_or_window_closes_tmux_s_window() {
         // tmux's window closes with the gateway, whose tmux client is hung
         // up of its PTY; the gateway's window stays of its other pane.
         let left = usize::from(close < 2);
-        run_until_or(
-            &mut fake,
-            &mut app,
-            |fake, app| {
-                fake.windows().count() == left
-                    && app.workspace.pane(gateway).is_none()
-                    && app.workspace.panes().all(|pane| pane.gateway().is_none())
-            },
-            |app| {
-                format!(
-                    "{close}: {:?}",
-                    app.workspace
-                        .windows()
-                        .map(|shown| shown.tabs().len())
-                        .collect::<Vec<_>>()
-                )
-            },
-        );
+        let closed = |fake: &Fake, app: &App| {
+            fake.windows().count() == left
+                && app.workspace.pane(gateway).is_none()
+                && app.workspace.panes().all(|pane| pane.gateway().is_none())
+        };
+        let told = |app: &App| {
+            let pane = app.workspace.pane(gateway);
+            format!(
+                "{close}: {:?}, the gateway's pane {}, its gateway {}, of the window {:?}, its window's panes {}",
+                app.workspace
+                    .windows()
+                    .map(|shown| shown.tabs().len())
+                    .collect::<Vec<_>>(),
+                pane.is_some(),
+                pane.and_then(lokyr_kernel::workspace::Pane::gateway)
+                    .is_some(),
+                app.window_of(gateway),
+                app.windows
+                    .get(&window)
+                    .map_or_default(|state| app.workspace.panes_of(state.window).len()),
+            )
+        };
+        run_until_or(&mut fake, &mut app, closed, told);
         let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_file(&once);
     }
 }
 

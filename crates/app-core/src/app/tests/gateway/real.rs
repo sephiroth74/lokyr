@@ -188,23 +188,62 @@ fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_agai
     assert_eq!(panes.len(), 3, "{panes:?}");
     // The detach: tmux's tabs close, its session runs on.
     fake.send_app(&mut app, AppEvent::Command(DETACH_TMUX.to_owned()));
-    run_until(&mut fake, &mut app, |fake, app| {
-        tmux_window(fake, window).is_none()
-            && app.workspace.pane(gateway).unwrap().gateway().is_none()
-            && pane_shows(app, gateway, "once-detached")
-    });
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, app| {
+            tmux_window(fake, window).is_none()
+                && app.workspace.pane(gateway).unwrap().gateway().is_none()
+                && pane_shows(app, gateway, "once-detached")
+        },
+        |app| {
+            let pane = app.workspace.pane(gateway).unwrap();
+            format!(
+                "tmux's tabs {:?}, detaching {:?}, the gateway's {:?}, tmux's clients {:?}",
+                app.workspace
+                    .windows()
+                    .map(|shown| shown.tabs().len())
+                    .collect::<Vec<_>>(),
+                pane.gateway()
+                    .map(lokyr_kernel::workspace::Gateway::detaching),
+                super::super::screen_of(pane),
+                server.ask(&["list-clients"]),
+            )
+        },
+    );
     assert!(pane_shows(&app, gateway, "[tmux: real detached;"));
     let windows = server.ask(&["list-windows", "-t", "=real"]);
     assert_eq!(windows.len(), 2, "{windows:?}");
     // The attach again: tmux's two windows as tabs, the first pane's screen
     // as tmux kept it.
     app.workspace.pane(gateway).unwrap().send_text("\n");
-    run_until(&mut fake, &mut app, |fake, app| {
+    let attached_again = |fake: &Fake, app: &App| {
         tmux_window(fake, window).is_some_and(|shown| {
             tabs(app, shown).0.len() == 2
                 && holds(app, layout(app, shown, 0).first_pane(), "real-out")
         })
-    });
+    };
+    let seen = std::cell::RefCell::new(None);
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, app| {
+            // What the window of tmux's tabs shows, as the failure tells it.
+            *seen.borrow_mut() = tmux_window(fake, window).map(|shown| {
+                let first = layout(app, shown, 0).first_pane();
+                let screen = app.workspace.pane(first).map(super::super::screen_of);
+                (tabs(app, shown).0.len(), screen)
+            });
+            attached_again(fake, app)
+        },
+        |app| {
+            format!(
+                "{:?}; the gateway's {:?}",
+                seen.borrow(),
+                app.workspace.pane(gateway).map(super::super::screen_of)
+            )
+        },
+    );
 }
 
 /// The columns and rows of `pane`'s terminal.
