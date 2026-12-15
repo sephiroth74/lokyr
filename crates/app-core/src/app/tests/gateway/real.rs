@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::{Args, Value};
 
@@ -204,6 +205,96 @@ fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_agai
                 && holds(app, layout(app, shown, 0).first_pane(), "real-out")
         })
     });
+}
+
+/// What woke the app in a turn of its loop: a thread's wake, the timers
+/// that fired, the windows that asked for a frame, each drawn.
+fn turn(fake: &mut Fake, app: &mut App) -> Option<String> {
+    let woke = fake.deliver_wake(app);
+    let fired = fake.fire_timers(app, Instant::now());
+    let asked: Vec<WindowId> = fake
+        .windows()
+        .filter(|&window| fake.window(window).unwrap().frame_requested)
+        .collect();
+    for &window in &asked {
+        fake.send(app, window, WindowEvent::Frame);
+    }
+    (woke || fired > 0 || !asked.is_empty())
+        .then(|| format!("woken: {woke}, timers fired: {fired}, frames: {asked:?}"))
+}
+
+/// Runs the app until it is at rest: no timer armed, and nothing woke it
+/// for half a second; what still woke it, after 30 seconds.
+fn rested(fake: &mut Fake, app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut quiet = Instant::now();
+    let mut last = None;
+    loop {
+        if let Some(woke) = turn(fake, app) {
+            quiet = Instant::now();
+            last = Some(woke);
+        }
+        if fake.timers().next().is_none() && quiet.elapsed() >= Duration::from_millis(500) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "never at rest: last {last:?}, timers {:?}",
+            fake.timers().collect::<Vec<_>>()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Runs the app for `long`, failing at the first thing that wakes it.
+fn stays_at_rest(fake: &mut Fake, app: &mut App, long: Duration) {
+    let end = Instant::now() + long;
+    while Instant::now() < end {
+        if let Some(woke) = turn(fake, app) {
+            panic!("woken at rest: {woke}");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_real_tmux_session_at_rest_wakes_lokyr_no_more_than_a_plain_pane() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-rest");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    // A plain pane first, its shell waiting for a line; then `tmux -CC`.
+    // The cursor blinks for a while after each key or output, of a pane of
+    // tmux's as of any: not blinking, an app at rest wakes for nothing.
+    let mut config = unpadded();
+    config.cursor.blink = false;
+    let program = shell(&format!(
+        "echo ready\n\
+         read go\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s rest\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    ));
+    let (mut fake, mut app, window) = started_with_config(config, program);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    // The plain pane: at rest, no timer armed and nothing that wakes it.
+    rested(&mut fake, &mut app);
+    stays_at_rest(&mut fake, &mut app, Duration::from_secs(2));
+    // tmux's session, attached and settled, its window focused: alike.
+    app.workspace.pane(gateway).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|shown| {
+            tabs(app, shown).0.len() == 1 && holds(app, layout(app, shown, 0).first_pane(), "pane$")
+        })
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    rested(&mut fake, &mut app);
+    stays_at_rest(&mut fake, &mut app, Duration::from_secs(2));
 }
 
 #[test]
