@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use crate::MOST_SIZE;
 use crate::escape::unescape;
 use crate::id::{PaneId, WindowId, number};
 use crate::layout::{Direction, Layout};
@@ -78,6 +79,9 @@ const NEW_PANE_FORMAT: &str = "#{pane_id}";
 const WINDOWS_FORMAT: &str = "#{window_id} #{window_index} #{window_active} #{window_width} #{window_height} #{window_layout} #{window_name}";
 /// The format of `list-panes`' lines.
 const PANES_FORMAT: &str = "#{window_id} #{pane_id} #{pane_active} #{window_zoomed_flag}";
+/// Each pane's line of [`Command::pane_sizes`]: its number, its columns and
+/// its rows.
+const SIZES_FORMAT: &str = "#{pane_id} #{pane_width} #{pane_height}";
 
 impl Command {
     /// The most bytes that one `send-keys` carries, so that its line stays
@@ -380,6 +384,24 @@ impl Command {
         }
     }
 
+    /// `list-panes -t`: the size of each pane of `window`, its reply read
+    /// by [`pane_sizes_of`]: tmux's own, which its pane options can make
+    /// smaller than its layout's cell, such as a border's status line or
+    /// a scroll bar.
+    pub fn pane_sizes(window: WindowId) -> Self {
+        Self {
+            line: format!("list-panes -t {window} -F {}", quoted(SIZES_FORMAT)),
+        }
+    }
+
+    /// `display -p -t`: the size of `pane`, its reply read by
+    /// [`pane_sizes_of`], as [`Command::pane_sizes`] tells each pane's.
+    pub fn pane_size(pane: PaneId) -> Self {
+        Self {
+            line: format!("display -p -t {pane} {}", quoted(SIZES_FORMAT)),
+        }
+    }
+
     /// `detach-client`: the client detached, the session's programs
     /// running on; tmux ends the control mode of `%exit`.
     pub fn detach_client() -> Self {
@@ -648,9 +670,56 @@ pub fn panes_of(lines: &[Vec<u8>]) -> Option<Vec<PaneInfo>> {
         .collect()
 }
 
+/// The panes' sizes of [`Command::pane_sizes`]' reply, each pane's
+/// columns and rows, those of tmux's sizes alone; a line that is not one
+/// left out.
+pub fn pane_sizes_of(lines: &[Vec<u8>]) -> Vec<(PaneId, u32, u32)> {
+    lines
+        .iter()
+        .filter_map(|line| {
+            let mut words = line.split(|&byte| byte == b' ');
+            let pane = PaneId::parse(words.next()?)?;
+            let width = number(words.next()?)?;
+            let height = number(words.next()?)?;
+            let sizes = 1..=MOST_SIZE;
+            (words.next().is_none() && sizes.contains(&width) && sizes.contains(&height))
+                .then_some((pane, width, height))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_s_pane_sizes_are_asked_and_read_within_tmux_s_bounds() {
+        assert_eq!(
+            Command::pane_sizes(WindowId(2)).line(),
+            "list-panes -t @2 -F '#{pane_id} #{pane_width} #{pane_height}'"
+        );
+        assert_eq!(
+            Command::pane_size(PaneId(4)).line(),
+            "display -p -t %4 '#{pane_id} #{pane_width} #{pane_height}'"
+        );
+        let lines: Vec<Vec<u8>> = [
+            "%0 40 23",
+            "%1 39 11",
+            "%2 0 5",
+            "%3 10001 5",
+            "%4 3",
+            "%5 3 4 5",
+            "x 3 4",
+            "%6 4294967296 4",
+        ]
+        .iter()
+        .map(|line| line.as_bytes().to_vec())
+        .collect();
+        assert_eq!(
+            pane_sizes_of(&lines),
+            [(PaneId(0), 40, 23), (PaneId(1), 39, 11)]
+        );
+    }
 
     #[test]
     fn keys_go_as_hexadecimal_bytes_in_short_lines() {

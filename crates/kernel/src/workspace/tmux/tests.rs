@@ -147,12 +147,15 @@ impl Tmux {
         }
     }
 
-    /// The commands sent since the last call, the marks left out.
+    /// The commands sent since the last call, the marks left out, and the
+    /// panes' sizes that the session asks of its own.
     pub(super) fn acts(&mut self, workspace: &mut Workspace) -> Vec<String> {
         let sent = self.sent(workspace);
+        let asked = lokyr_tmux::Command::pane_size(tmux::PaneId(0));
+        let sizes = &asked.line()[asked.line().find(" '").unwrap()..];
         let acts = sent[self.seen..]
             .iter()
-            .filter(|line| **line != Self::mark().line())
+            .filter(|line| **line != Self::mark().line() && !line.ends_with(sizes))
             .cloned()
             .collect();
         self.seen = sent.len();

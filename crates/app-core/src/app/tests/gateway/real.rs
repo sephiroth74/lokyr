@@ -207,6 +207,86 @@ fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_agai
     });
 }
 
+/// The columns and rows of `pane`'s terminal.
+fn grid_of(app: &App, pane: PaneId) -> Option<(u16, u16)> {
+    app.workspace
+        .pane(pane)
+        .and_then(lokyr_kernel::workspace::Pane::terminal)
+        .map(|terminal| (terminal.cols(), terminal.rows()))
+}
+
+#[test]
+fn a_real_tmux_pane_s_terminal_is_of_tmux_s_size_less_than_its_cell() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-border");
+    // A status line on each pane's top border, which takes a row of the
+    // panes at the window's top.
+    let mut config = std::fs::read_to_string(server.config()).unwrap();
+    config.push_str("set -g pane-border-status top\n");
+    std::fs::write(server.config(), config).unwrap();
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s border\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    // Each pane, the first and one split after the attach, of tmux's
+    // size, which its program is told.
+    let right = Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, shown, 0).panes().len() == 2
+    });
+    // tmux's panes' sizes, which its own client gives no room to, are
+    // Lokyr's terminals' sizes, each told to its program.
+    let tmux_sizes = |server: &Server| {
+        let mut sizes: Vec<(u16, u16)> = server
+            .ask(&["list-panes", "-a", "-F", "#{pane_width} #{pane_height}"])
+            .iter()
+            .map(|line| {
+                let (columns, rows) = line.split_once(' ').unwrap();
+                (columns.parse().unwrap(), rows.parse().unwrap())
+            })
+            .collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    let lokyr_sizes = |app: &App| {
+        let mut sizes: Vec<(u16, u16)> = layout(app, shown, 0)
+            .panes()
+            .into_iter()
+            .filter_map(|pane| grid_of(app, pane))
+            .collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            let tmux = tmux_sizes(&server);
+            tmux.len() == 2 && lokyr_sizes(app) == tmux
+        },
+        |app| format!("{:?} of tmux's {:?}", lokyr_sizes(app), tmux_sizes(&server)),
+    );
+    for pane in layout(&app, shown, 0).panes() {
+        let (columns, rows) = grid_of(&app, pane).unwrap();
+        app.workspace.pane(pane).unwrap().send_text("stty size\r");
+        let told = format!("{rows} {columns}");
+        run_until(&mut fake, &mut app, |_, app| pane_shows(app, pane, &told));
+    }
+}
+
 #[test]
 fn a_real_tmux_pane_s_query_has_tmux_s_answer_alone() {
     let Some(tmux) = real_tmux() else {

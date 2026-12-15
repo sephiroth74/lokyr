@@ -372,6 +372,8 @@ struct Sink {
 pub struct Source {
     pusher: Pusher,
     exit: Arc<Mutex<Option<Exit>>>,
+    /// The columns and rows that its terminal started of.
+    size: (u16, u16),
 }
 
 impl Source {
@@ -533,7 +535,8 @@ impl Session {
             Process::Source(sink),
             wake,
         )?;
-        Ok((session, Source { pusher, exit }))
+        let size = (options.pty.size.cols, options.pty.size.rows);
+        Ok((session, Source { pusher, exit, size }))
     }
 
     /// Starts the session's threads, of `output`'s bytes and of `writer`,
@@ -1126,7 +1129,7 @@ impl Session {
     /// which ends its terminal's output, as the control mode's end drops
     /// every source.
     pub fn route_tmux_pane(&self, pane: lokyr_tmux::PaneId, source: Source) {
-        self.shared.control.route(pane, source);
+        self.shared.control.route(pane, source, &self.shared.queue);
     }
 
     /// Captures tmux's `pane`, which tmux kept before the control mode
