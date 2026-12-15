@@ -2096,7 +2096,7 @@ fn a_dropped_source_ends_the_output_of_no_status() {
 }
 
 #[test]
-fn a_source_s_keys_pastes_and_replies_reach_its_sink() {
+fn a_source_s_keys_pastes_and_focus_reach_its_sink_and_its_terminal_answers_nothing() {
     let (session, source, written, _told) = of_source(&sh(""));
     let key = KeyEvent {
         key: Key::Char('a'),
@@ -2112,17 +2112,24 @@ fn a_source_s_keys_pastes_and_replies_reach_its_sink() {
     let paste = "b".repeat(3 * PASTE_CHUNK);
     session.paste(&paste);
     written_until(&written, paste.as_bytes());
-    // A query of the program's, whose reply goes to the sink, as a
-    // program's own terminal would answer it.
-    assert!(source.push(b"\x1b[c"));
-    written_until(&written, b"\x1b[?62;22c");
-    // Bracketed paste, which the program turned on.
-    assert!(source.push(b"\x1b[?2004h"));
+    // A query of the program's, which the terminal that it runs under
+    // answers, not this one; then bracketed paste, which the program
+    // turned on.
+    assert!(source.push(b"\x1b[c\x1b[6n\x1b]11;?\x07\x1b[?2004$p"));
+    assert!(source.push(b"\x1b[?2004h\x1b[?1004h"));
     wait_for(&session, "bracketed paste", |terminal| {
         terminal.input_modes().bracketed_paste
     });
     session.paste("c");
-    written_until(&written, b"\x1b[200~c\x1b[201~");
+    let taken = written_until(&written, b"\x1b[200~c\x1b[201~");
+    assert_eq!(
+        taken,
+        b"\x1b[200~c\x1b[201~",
+        "{:?}",
+        String::from_utf8_lossy(&taken)
+    );
+    session.focus(true);
+    written_until(&written, b"\x1b[I");
     session.send("text");
     written_until(&written, b"text");
 }

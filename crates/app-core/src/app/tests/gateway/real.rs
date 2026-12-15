@@ -208,6 +208,52 @@ fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_agai
 }
 
 #[test]
+fn a_real_tmux_pane_s_query_has_tmux_s_answer_alone() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-query");
+    // A script that asks the terminal's attributes, then reads the line
+    // that the answers and the keys typed after them make, and counts the
+    // answers, each ending in `c`.
+    let script = server.folder.join("ask.sh");
+    std::fs::write(
+        &script,
+        "stty -echo\n\
+         printf '\\033[c'\n\
+         echo asked\n\
+         IFS= read -r line\n\
+         stty echo\n\
+         n=$(printf '%s' \"$line\" | tr -cd c | wc -c | tr -d ' ')\n\
+         echo \"answers:$n\"\n",
+    )
+    .unwrap();
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s query\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    let pane = layout(&app, shown, 0).first_pane();
+    app.workspace
+        .pane(pane)
+        .unwrap()
+        .send_text(&format!("sh {}\r", quoted(&script)));
+    run_until(&mut fake, &mut app, |_, app| pane_shows(app, pane, "asked"));
+    app.workspace.pane(pane).unwrap().send_text("Z\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_shows(app, pane, "answers:")
+    });
+    assert!(pane_shows(&app, pane, "answers:1"));
+}
+
+#[test]
 fn a_real_tmux_s_gateway_closed_closes_its_tabs_and_its_session_runs_on() {
     let Some(tmux) = real_tmux() else {
         return;
