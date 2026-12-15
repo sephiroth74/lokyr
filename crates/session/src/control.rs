@@ -40,6 +40,11 @@ use crate::queue::Queue;
 /// that routes none would let them fill memory.
 pub const MOST_HELD_OUTPUT: usize = 4 << 20;
 
+/// The most of tmux's notifications that wait for the owner, past which
+/// the next are dropped and the owner told [`ControlEvent::Lost`], as an
+/// owner that falls behind a stream of them would let them fill memory.
+pub const MOST_EVENTS: usize = 4096;
+
 /// What tmux's control mode tells the session's owner, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlEvent {
@@ -49,6 +54,10 @@ pub enum ControlEvent {
     /// [`Session::send_tmux`](crate::Session::send_tmux) gave it, a
     /// notification, `%exit` the last.
     Told(Event<u64>),
+    /// Notifications were dropped before this, past [`MOST_EVENTS`] of
+    /// them waiting: what the owner knows of tmux's windows is to be
+    /// listed anew.
+    Lost,
     /// The control mode ended, of `%exit`, of
     /// [`Session::end_control_mode`](crate::Session::end_control_mode), or
     /// as the output did: the program's output is the terminal's again.
@@ -70,8 +79,9 @@ pub(crate) struct Control {
     /// How many control modes started, which tells one from the next, set
     /// under the client's lock.
     starts: AtomicU64,
-    /// The events that wait for the owner.
-    events: Mutex<Vec<ControlEvent>>,
+    /// The events that wait for the owner, and whether notifications were
+    /// dropped since the owner last took them.
+    events: Mutex<(Vec<ControlEvent>, bool)>,
     /// Where the panes' outputs go.
     routes: Mutex<Routes>,
     /// How many of the panes' outputs were dropped, as the output held
@@ -182,14 +192,16 @@ impl Control {
                     )));
                     any = true;
                 }
-                event => {
-                    if let Event::Notification(Notification::LayoutChange {
+                // Lines that tell the owner nothing.
+                Event::Unasked(_) | Event::Malformed { .. } | Event::Stray(_) => {}
+                Event::Notification(notification) => {
+                    if let Notification::LayoutChange {
                         layout, visible, ..
-                    }) = &event
+                    } = &notification
                     {
                         self.resize(layout, visible.as_ref());
                     }
-                    self.push(ControlEvent::Told(event));
+                    self.push_notification(notification);
                     any = true;
                 }
             }
@@ -505,9 +517,16 @@ impl Control {
         Some(tag)
     }
 
-    /// The events since the last call, in order.
+    /// The events since the last call, in order, [`ControlEvent::Lost`]
+    /// after them of notifications dropped meanwhile.
     pub(crate) fn take_events(&self) -> Vec<ControlEvent> {
-        std::mem::take(&mut *lock(&self.events))
+        let mut events = lock(&self.events);
+        let (mut taken, lost) = std::mem::take(&mut *events);
+        drop(events);
+        if lost {
+            taken.push(ControlEvent::Lost);
+        }
+        taken
     }
 
     /// How many of the panes' outputs were dropped, as the output held for
@@ -529,7 +548,20 @@ impl Control {
 
     /// Keeps `event` for the owner.
     fn push(&self, event: ControlEvent) {
-        lock(&self.events).push(event);
+        lock(&self.events).0.push(event);
+    }
+
+    /// Keeps `notification` for the owner, unless [`MOST_EVENTS`] wait
+    /// already: the owner is told that it lost some.
+    fn push_notification(&self, notification: Notification) {
+        let mut events = lock(&self.events);
+        if events.0.len() < MOST_EVENTS {
+            events
+                .0
+                .push(ControlEvent::Told(Event::Notification(notification)));
+        } else {
+            events.1 = true;
+        }
     }
 }
 
@@ -634,6 +666,34 @@ mod tests {
             bytes.extend_from_slice(&batch);
         }
         bytes
+    }
+
+    #[test]
+    fn notifications_past_their_bound_are_lost_and_stray_lines_kept_not() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.take_events();
+        // Lines that tell the owner nothing are kept not.
+        let (_, told) = control.feed(
+            b"stray\r\n%begin 1 1 0\r\n%end 1 1 0\r\n%window-add x\r\n",
+            &queue,
+        );
+        assert!(!told);
+        assert!(control.take_events().is_empty());
+        let flood = "%window-add @1\r\n".repeat(MOST_EVENTS + 100);
+        control.feed(flood.as_bytes(), &queue);
+        assert_eq!(control.send(&Command::list_windows(), &queue), Some(0));
+        control.feed(b"%begin 1 2 1\r\n%end 1 2 1\r\n", &queue);
+        let events = control.take_events();
+        assert_eq!(events.len(), MOST_EVENTS + 2, "the reply and the loss");
+        assert!(matches!(
+            &events[MOST_EVENTS],
+            ControlEvent::Told(Event::Reply { tag: 0, .. })
+        ));
+        assert_eq!(events.last(), Some(&ControlEvent::Lost));
+        // The owner took them: the next are kept, of no loss.
+        control.feed(b"%window-add @2\r\n", &queue);
+        assert_eq!(control.take_events().len(), 1);
     }
 
     #[test]

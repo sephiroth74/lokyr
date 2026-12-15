@@ -592,9 +592,10 @@ impl Gateway {
 /// Takes `events` of a pane's control mode into its `gateway`, sending
 /// tmux through `send` what asks its version and has it pause the panes
 /// that the client falls behind, as the control mode starts, and what
-/// lists its windows as they change: whether what it shows changed, as
-/// the control mode started, ended, tmux told its version, named the
-/// session attached, or its windows changed.
+/// lists its windows as they change, or as what tmux told was lost:
+/// whether what it shows changed, as the control mode started, ended,
+/// tmux told its version, named the session attached, or its windows
+/// changed.
 pub(super) fn take(
     gateway: &mut Option<Gateway>,
     send: &mut dyn FnMut(&Command) -> Option<u64>,
@@ -616,6 +617,13 @@ pub(super) fn take(
                 changed |= gateway
                     .as_mut()
                     .is_some_and(|gateway| gateway.told(event, send));
+            }
+            // What tmux told was dropped as the app fell behind: its
+            // windows are listed anew.
+            ControlEvent::Lost => {
+                if let Some(gateway) = gateway.as_mut() {
+                    gateway.list(send);
+                }
             }
             ControlEvent::Ended => {
                 changed |= gateway.take().is_some();
@@ -780,6 +788,25 @@ mod tests {
         assert_eq!(gateway.as_ref().and_then(Gateway::session), Some("renamed"));
         assert!(take(&mut gateway, &mut sent.send(), &[ControlEvent::Ended]));
         assert_eq!(gateway, None);
+    }
+
+    #[test]
+    fn notifications_lost_list_tmux_s_windows_anew() {
+        let mut gateway = None;
+        let mut sent = Sent::default();
+        // Of no control mode, nothing to list.
+        take(&mut gateway, &mut sent.send(), &[ControlEvent::Lost]);
+        assert!(sent.0.is_empty());
+        take(&mut gateway, &mut sent.send(), &[ControlEvent::Started]);
+        let started = sent.0.len();
+        take(&mut gateway, &mut sent.send(), &[ControlEvent::Lost]);
+        assert_eq!(
+            sent.0[started..],
+            [
+                Command::list_windows().line().to_owned(),
+                Command::list_panes().line().to_owned()
+            ]
+        );
     }
 
     #[test]

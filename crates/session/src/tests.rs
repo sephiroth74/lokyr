@@ -1501,7 +1501,7 @@ fn a_recorded_control_mode_reaches_its_client_and_none_of_it_the_grid() {
     });
     // Its events are the client's of the same bytes, none of them asked,
     // between its start and its end, but the panes' output, which goes to
-    // their own terminals.
+    // their own terminals, and the lines that tell the owner nothing.
     let bytes = std::fs::read(&path).unwrap();
     let tmux = &bytes[b"\x1bP1000p".len()..];
     let mut client = lokyr_tmux::Client::<u64>::new();
@@ -1512,7 +1512,9 @@ fn a_recorded_control_mode_reaches_its_client_and_none_of_it_the_grid() {
             lokyr_tmux::Event::Notification(
                 lokyr_tmux::Notification::Output { .. }
                     | lokyr_tmux::Notification::ExtendedOutput { .. }
-            )
+            ) | lokyr_tmux::Event::Unasked(_)
+                | lokyr_tmux::Event::Malformed { .. }
+                | lokyr_tmux::Event::Stray(_)
         ) {
             expected.push(ControlEvent::Told(event));
         }
