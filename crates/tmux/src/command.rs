@@ -299,17 +299,18 @@ impl Command {
     /// `refresh-client -B`: a subscription of the client, of
     /// [`PROGRAMS`], to the program in the foreground of each pane of the
     /// session, which `%subscription-changed` tells as it changes, at most
-    /// once a second. The name of no control character, as tmux writes a
+    /// once a second. The name of printable ASCII alone, as tmux writes a
     /// subscription's value as it is, which a program chooses, such as its
     /// `argv[0]` that tmux reads on Linux: a newline in it would end the
-    /// line, and what follows would read as tmux's own. The class's colons
-    /// escaped, `#:`, as a modifier's ends at a colon.
+    /// line, and what follows would read as tmux's own. A range rather
+    /// than a class, `[:cntrl:]`, whose colons end a modifier in every
+    /// tmux, and whose escape, `#:`, tmux 3.4 has not.
     pub fn subscribe_programs() -> Self {
         Self {
             line: format!(
                 "refresh-client -B {}",
                 quoted(&format!(
-                    "{PROGRAMS}:%*:#{{s/[[#:cntrl#:]]//:pane_current_command}}"
+                    "{PROGRAMS}:%*:#{{s/[^ -~]//:pane_current_command}}"
                 ))
             ),
         }
@@ -949,7 +950,7 @@ mod tests {
         );
         assert_eq!(
             Command::subscribe_programs().line(),
-            "refresh-client -B 'lokyr-programs:%*:#{s/[[#:cntrl#:]]//:pane_current_command}'"
+            "refresh-client -B 'lokyr-programs:%*:#{s/[^ -~]//:pane_current_command}'"
         );
     }
 
