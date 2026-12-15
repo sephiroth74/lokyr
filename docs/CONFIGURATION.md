@@ -262,8 +262,9 @@ wrap-around = true                   # true | false: a step past the last match 
 background = "panel.bg"              # the theme's token of the pill's background, by its name
 text = "text"                        # the theme's token of its text
 border = "panel.border"              # the theme's token of its border, as "accent"
-line = "panel.border"                # the theme's token of the line across the pane
+line = "panel.border"                # the theme's token of the line across the pane, while pill-line is on
 hover = "button.hover.bg"            # the theme's token over its background under the pointer
+pill-line = true                     # true | false: the line through the pill
 font-size = 0                        # points, 0 to 200, of the terminal's font; 0 for its own size
 font-weight = "regular"              # light | regular | medium | semibold | bold | heavy
 padding-x = 8                        # points, 0 to 40, left and right of the text
@@ -280,8 +281,9 @@ spacing = true                       # true | false
 background = "panel.bg"              # the theme's token of the pill's background, by its name
 text = "text"                        # the theme's token of its text
 border = "panel.border"              # the theme's token of its border, as "accent"
-line = "panel.border"                # the theme's token of the line across the pane
+line = "panel.border"                # the theme's token of the line across the pane, while pill-line is on
 hover = "button.hover.bg"            # the theme's token over its background under the pointer
+pill-line = true                     # true | false: the line through the pill
 font-size = 0                        # points, 0 to 200, of the terminal's font; 0 for its own size
 font-weight = "regular"              # light | regular | medium | semibold | bold | heavy
 padding-x = 8                        # points, 0 to 40, left and right of the text
@@ -2496,6 +2498,19 @@ The theme's tokens of the header's colors, by their names: the pill's background
 - `border = "accent"` draws the pill's border in the theme's accent.
 - They apply at once, as you save the file, to a header that shows too.
 
+### `pill-line`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether a thin line across the pane runs through the header's pill.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- With `false`, the pill shows alone, in its place along the pane's top, and `line` colors nothing.
+- It applies at once, as you save the file, to a header that shows too.
+
 ### `font-size`
 
 <sub>Platforms: macOS</sub>
@@ -2660,6 +2675,21 @@ The theme's tokens of the header's colors, by their names: the pill's background
 - The tokens are those of the theme in force, as a theme's `[interface]` names them, and each follows the light and the dark appearance; a name that the theme lacks takes the color of its name without its last part, as `panel` for `panel.foo`, then none.
 - `border = "accent"` draws the pill's border in the theme's accent.
 - They apply at once, as you save the file, to a header that shows too.
+
+### `pill-line`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+Whether a thin line across the pane runs through the header's pill.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- With `false`, the pill shows alone, in its place along the pane's top, and `line` colors nothing.
+- It applies at once, as you save the file, to a header that shows too.
 
 ### `font-size`
 

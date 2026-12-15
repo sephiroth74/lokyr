@@ -435,6 +435,17 @@ fn the_config_names_the_theme_s_tokens_and_sets_the_text_the_padding_and_the_pla
     host.deliver(&mut plugin).unwrap();
     let right = look(&mut host, &mut plugin);
     assert_eq!((right.font.1, right.sides), (None, [None, Some(LEAD)]));
+    // No line: the pill alone, in its place, `line` coloring nothing.
+    host.set_config(config(&[
+        ("align", text("right")),
+        ("pill-line", Data::Boolean(false)),
+    ]));
+    host.deliver(&mut plugin).unwrap();
+    let alone = look(&mut host, &mut plugin);
+    assert_eq!(
+        (&alone.tokens[..4], alone.tokens[4].as_str(), alone.sides),
+        (&right.tokens[..4], "", [None, Some(LEAD)])
+    );
     // The same config asks nothing.
     host.take_renders();
     host.post(Event::ConfigChanged);
@@ -459,6 +470,7 @@ fn the_guide_tells_every_key_of_the_schema_in_its_example_and_its_section() {
             "border",
             "line",
             "hover",
+            "pill-line",
             "font-size",
             "font-weight",
             "padding-x",
