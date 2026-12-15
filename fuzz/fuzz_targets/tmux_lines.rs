@@ -1,13 +1,14 @@
 //! tmux's control mode: any bytes, in reads of any length, read by a
-//! client that waits for replies, every reply read as each command's;
-//! each read taken whole until `%exit`, which ends what the client takes.
+//! client that waits for replies, every reply read as each command's, a
+//! capture's four drawn; each read taken whole until `%exit`, which ends
+//! what the client takes.
 
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
 use lokyr_tmux::{
-    Client, Command, Direction, Event, Layout, Notification, PaneId, captured_of, new_pane_of,
-    new_window_of, windows_of,
+    CAPTURE_COMMANDS, Client, Command, Direction, Event, Layout, Notification, PaneId, Reply,
+    capture_commands, captured_of, caught_up, drawn, new_pane_of, new_window_of, windows_of,
 };
 
 fuzz_target!(|data: &[u8]| {
@@ -16,12 +17,13 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let mut client = Client::new();
-    let commands = [
+    let mut commands = vec![
         Command::list_windows(),
         Command::new_window(),
         Command::split_window(PaneId(0), Direction::Horizontal),
-        Command::capture_pane(PaneId(0), 10),
     ];
+    commands.extend(capture_commands(PaneId(0), 10));
+    let mut captured: Vec<Reply> = Vec::new();
     for round in 0..4 {
         for (index, command) in commands.iter().enumerate() {
             client.send(command, (round, index));
@@ -47,6 +49,12 @@ fuzz_target!(|data: &[u8]| {
                 _ => {
                     let rows = captured_of(&reply.lines);
                     assert_eq!(rows.len(), reply.lines.len());
+                    captured.push(reply);
+                    if captured.len() == CAPTURE_COMMANDS {
+                        let _ = drawn(&captured);
+                        let _ = caught_up(&captured);
+                        captured.clear();
+                    }
                 }
             },
             Event::Notification(Notification::LayoutChange { layout, visible, .. }) => {
