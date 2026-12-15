@@ -63,14 +63,16 @@ pub struct Gateway {
 }
 
 /// What a gateway knows of tmux's version: asked, of the tag of its
-/// command; one that it takes, which shows tmux's windows; or one that it
-/// refuses, older than [`tmux::OLDEST_VERSION`], as tmux told it.
+/// command; one that it takes, which shows tmux's windows; one that it
+/// refuses, older than [`tmux::OLDEST_VERSION`], as tmux told it; or none
+/// that it waits for, as tmux's integration was off as tmux started.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Version {
     Asked(u64),
     #[default]
     Taken,
     Refused(String),
+    Off,
 }
 
 /// What a command's reply gives: the pane, or the window and its pane,
@@ -184,9 +186,26 @@ impl Gateway {
         }
     }
 
+    /// Whether tmux's integration was off as tmux started: nothing of
+    /// tmux's shows, its client detached.
+    pub fn off(&self) -> bool {
+        self.version == Version::Off
+    }
+
     /// Whether tmux's version is one that Lokyr takes, whose windows show.
     pub(super) fn takes(&self) -> bool {
         self.version == Version::Taken
+    }
+
+    /// Turns tmux's integration off, of a gateway that waits for tmux's
+    /// version, as tmux starts: whether it did, nothing of tmux's showing
+    /// from then on; one whose version came keeps showing.
+    pub(super) fn turn_off(&mut self) -> bool {
+        let starting = matches!(self.version, Version::Asked(_));
+        if starting {
+            self.version = Version::Off;
+        }
+        starting
     }
 
     /// The attached session's windows, as tmux told them last.
@@ -796,6 +815,43 @@ mod tests {
             &[reply(2, &windows), reply(3, &panes)]
         ));
         gateway
+    }
+
+    #[test]
+    fn tmux_s_integration_turns_off_as_tmux_starts_and_never_once_attached() {
+        let mut sent = Sent::default();
+        let mut gateway = None;
+        take(&mut gateway, &mut sent.send(), &[ControlEvent::Started]);
+        // Off as it waits for the version: the version that comes, and the
+        // windows listed, show nothing.
+        assert!(gateway.as_mut().unwrap().turn_off());
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::SessionChanged {
+                session: SessionId(0),
+                name: "work".to_owned(),
+            })],
+        );
+        let windows = [format!("@0 0 1 80 24 {} one", layout("80x24,0,0,0"))];
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[
+                reply(0, &["3.8a".to_owned()]),
+                reply(2, &windows),
+                reply(3, &["@0 %0 1 0".to_owned()]),
+            ],
+        );
+        let known = gateway.as_mut().unwrap();
+        assert!(known.off() && !known.takes() && known.refused().is_none());
+        assert_eq!(known.take_captures(), []);
+        // Once attached, it stays on.
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let known = gateway.as_mut().unwrap();
+        assert!(!known.turn_off());
+        assert!(!known.off() && known.takes());
     }
 
     #[test]

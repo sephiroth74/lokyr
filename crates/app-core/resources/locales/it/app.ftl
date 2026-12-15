@@ -274,6 +274,7 @@ tmux-line-detached-none = tmux: scollegato; i programmi continuano in tmux
 tmux-line-ended-here = tmux: modalità di controllo terminata da Lokyr; il client di tmux è ancora in esecuzione
 tmux-line-ended = tmux: sessione { $session } scollegata o terminata
 tmux-line-ended-none = tmux: modalità di controllo terminata
+tmux-line-off = tmux: integrazione spenta, la sua sessione continua in tmux; per accenderla imposta [terminal] tmux-integration = true
 tmux-floats-not = Una scheda delle finestre di tmux mostra solo i pannelli di tmux: non accoglie pannelli flottanti né popup.
 tmux-floats-not-split = I pannelli di tmux restano split: tmux non ha pannelli flottanti.
 tmux-keeps = Le schede e i pannelli di tmux si spostano solo nella finestra di tmux, e altre schede e pannelli non possono entrarvi.

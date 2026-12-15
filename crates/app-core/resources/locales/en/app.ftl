@@ -324,6 +324,7 @@ tmux-line-detached-none = tmux: detached; its programs run on in tmux
 tmux-line-ended-here = tmux: control mode ended by Lokyr; tmux's client still runs
 tmux-line-ended = tmux: { $session } detached or ended
 tmux-line-ended-none = tmux: control mode ended
+tmux-line-off = tmux: integration off, so its session runs on in tmux; set [terminal] tmux-integration = true to turn it on
 
 # The notice of a floating pane or a popup asked for over a tab of tmux's
 # windows, and of Float Pane asked for one of tmux's panes: tmux has no

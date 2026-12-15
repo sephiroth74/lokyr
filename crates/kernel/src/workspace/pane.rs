@@ -2277,6 +2277,14 @@ impl Pane {
         }
     }
 
+    /// Turns tmux's integration off for the control mode that starts, one
+    /// that waits for tmux's version: nothing of tmux's shows from then on,
+    /// and [`Pane::detach_tmux`] detaches its client. Whether it did; a
+    /// control mode whose version came keeps its windows.
+    pub fn turn_tmux_off(&mut self) -> bool {
+        self.gateway.as_mut().is_some_and(Gateway::turn_off)
+    }
+
     /// Asks tmux to detach its client, in the control mode under way, the
     /// session's programs running on in tmux; tmux's `%exit` ends the
     /// control mode. Whether one was under way.

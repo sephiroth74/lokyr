@@ -58,6 +58,17 @@ A tab or a pane of tmux's stays in tmux's window, and your own tabs and panes do
 - **End the control mode**: press X in that pane when tmux no longer answers, such as after a network drop over ssh. tmux's tabs close, Lokyr stops reading tmux's protocol, and the pane shows `[tmux: control mode ended by Lokyr; tmux's client still runs]` and the text that follows.
 - **An older tmux**: Lokyr needs tmux 3.2 or later. With an older one, Lokyr detaches at once, no tab opens, and the pane tells tmux's version, such as `[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]`.
 
+## Turn it off
+
+To have `tmux -CC` open no tabs, such as while a tmux misbehaves in control mode, set [`tmux-integration`](CONFIGURATION.md#tmux-integration) to `false`:
+
+```toml
+[terminal]
+tmux-integration = false
+```
+
+The next `tmux -CC` is detached as it starts: no tab opens, tmux's session keeps running, and the pane shows `[tmux: integration off, so its session runs on in tmux; set [terminal] tmux-integration = true to turn it on]` above your shell's prompt. A session already attached stays until you detach it. Plain `tmux`, without `-CC`, works the same either way.
+
 ## How it works
 
 `tmux -CC` speaks tmux's [control mode](https://github.com/tmux/tmux/wiki/Control-Mode): it starts with the escape sequence DCS `1000p`, then writes lines of its own protocol, which Lokyr reads rather than showing. Lokyr asks tmux for its version, with `display -p '#{version}'`, and shows nothing of a tmux older than 3.2. It asks tmux for its windows and panes, with `list-windows` and `list-panes`, and follows the notifications that tmux sends as they change, such as `%layout-change` for a window's splits. Each pane's output comes in `%output` lines, which go straight to that pane's terminal. What you type in a pane goes to tmux as `send-keys` commands, the keys typed together in one command.
@@ -94,11 +105,11 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 
 ### tmux detaches as soon as it starts
 
-**Why**: tmux is older than 3.2, whose control mode Lokyr needs. The pane names its version, such as `[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]`.
+**Why**: tmux is older than 3.2, whose control mode Lokyr needs, and the pane names its version, such as `[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]`. Or the integration is off, and the pane says `[tmux: integration off, …]`.
 
-**Fix**: install a newer tmux where it runs, such as on the server you reach over ssh.
+**Fix**: install a newer tmux where it runs, such as on the server you reach over ssh. For the integration, set [`tmux-integration`](CONFIGURATION.md#tmux-integration) to `true`.
 
-**Check**: `tmux -V` shows 3.2 or later.
+**Check**: `tmux -V` shows 3.2 or later, and `tmux -CC` shows the band `tmux: … attached`.
 
 ## See also
 

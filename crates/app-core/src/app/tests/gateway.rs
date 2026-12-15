@@ -756,6 +756,54 @@ fn a_tmux_pane_paused_goes_on_and_shows_its_screen_as_tmux_has_it() {
 }
 
 #[test]
+fn tmux_s_integration_off_detaches_tmux_as_it_starts_and_the_pane_tells_it() {
+    let (file, script) = sending("off", "");
+    let mut config = unpadded();
+    config.terminal.tmux_integration = false;
+    let (mut fake, mut app, window) = super::started_with_config(config, shell(&script));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    // No window of tmux's tabs opens meanwhile.
+    let mut opened = false;
+    run_until(&mut fake, &mut app, |fake, app| {
+        opened |= fake.windows().count() > 1;
+        app.workspace.pane(gateway).unwrap().gateway().is_none()
+    });
+    assert!(!opened);
+    ended_of(
+        &mut fake,
+        &mut app,
+        window,
+        gateway,
+        "[tmux: integration off, so its session runs on in tmux; set [terminal] \
+         tmux-integration = true to turn it on]",
+    );
+    assert_eq!(sent(&file), ["detach-client"]);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_tmux_session_attached_stays_as_tmux_s_integration_turns_off() {
+    let (file, script) = sending("stays", "");
+    let (mut fake, mut app, window) = started_with(shell(&script));
+    let gateway = app.focused(window).unwrap();
+    let tmux = attached(&mut fake, &mut app, window);
+    app.config.terminal.tmux_integration = false;
+    // tmux adds a window, which shows as a tab: the session stays.
+    fake.send(&mut app, tmux, WindowEvent::Focused(true));
+    fake.send(&mut app, tmux, typed(KeyCode::KeyW, "w", false));
+    run_until(&mut fake, &mut app, |_, app| tabs(app, tmux).0.len() == 3);
+    let state = app.workspace.pane(gateway).unwrap().gateway().unwrap();
+    assert!(!state.detaching() && !state.off());
+    assert!(
+        !sent(&file).iter().any(|line| line == "detach-client"),
+        "{:?}",
+        sent(&file)
+    );
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
 fn a_tmux_older_than_3_2_is_detached_shows_no_tab_and_the_pane_tells_its_version() {
     let (file, script) = sending("old", "version=3.1\n");
     let (mut fake, mut app, window) = started_with(shell(&script));

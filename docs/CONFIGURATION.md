@@ -123,6 +123,7 @@ normalization = "nfc"                # none | nfc | nfd | hfs+
 shell-integration = false            # true | false: the shell tells its prompts and its folder
 ssh-integration = false              # true | false: ssh picks each session's TERM
 ssh-hosts-ignored = ["*.example.com"]   # hosts whose sessions keep xterm-256color
+tmux-integration = false             # true | false: tmux -CC shows tmux's windows as tabs
 image-memory = 128                   # MiB of a pane's inline images, 0 showing none
 
 [scrollback]
@@ -1171,6 +1172,21 @@ The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) 
 - Use it for hosts where you'd rather keep Lokyr's terminfo entry out, such as shared machines: no notice comes at their first session. A notice's Ignore This Host adds its host here.
 - An install on a host that it names puts the entry there all the same, and says that the host's sessions keep `xterm-256color`.
 - A change applies to the next `ssh`.
+
+### `tmux-integration`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether `tmux -CC` shows tmux's session as tabs and splits.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `true`: each of tmux's windows opens as a tab, and each of its panes as a split, as [tmux control mode](tmux.md) tells.
+- `false`: `tmux -CC` opens no tab. Lokyr detaches tmux as it starts, tmux's session keeps running, and the pane where you ran it tells that the integration is off and how to turn it on. Use it when a tmux misbehaves in control mode, or when you'd rather not have it.
+- Plain `tmux`, without `-CC`, never uses it, and works the same either way.
+- A change applies to the next `tmux -CC`: a session already attached stays until you detach it.
 
 ### `image-memory`
 

@@ -1836,8 +1836,13 @@ fn reader(modes: &str) -> Program {
 /// The app without padding, its window running `program`, once it
 /// shows `ready`.
 fn started_with(program: Program) -> (Fake, App, WindowId) {
+    started_with_config(unpadded(), program)
+}
+
+/// [`started_with`], of `config`.
+fn started_with_config(config: Config, program: Program) -> (Fake, App, WindowId) {
     let mut fake = Fake::default();
-    let mut app = app(unpadded(), program);
+    let mut app = app(config, program);
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
     run_until(&mut fake, &mut app, |_, app| {
