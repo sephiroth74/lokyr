@@ -117,6 +117,36 @@ impl plugins::Plugin for Bars {
     }
 }
 
+/// An app drawn of a titlebar of 28 points, of the views of [`Bars`] in
+/// every slot, the panes' headers among them, round its panes, whose
+/// window runs `program`: the app, the fake and the window.
+pub(super) fn barred(program: Program) -> (Fake, App, WindowId) {
+    let bars = Bars {
+        empty: Rc::new(RefCell::new(Vec::new())),
+        panics: Rc::new(Cell::new(false)),
+        views: Vec::new(),
+        closed: Rc::new(Cell::new(0)),
+        place: Rc::new(Cell::new(plugins::host::BarPlace::default())),
+        resized: Rc::new(Cell::new(None)),
+    };
+    let manifest = concat!(
+        "[plugin]\nname = \"lokyr/bars\"\nkind = \"builtin\"\nlicense = \"MIT\"\n",
+        "[contributes]\nslots = [\"tab-bar\", \"window-strip\", \"status-bar\", \"pane-header\"]\n",
+    );
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    fake.set_bar(28.0);
+    let mut config = unpadded();
+    config.slots.pane_header = Some("lokyr/bars".to_owned());
+    let mut app = App::new(Some(drawing), config, None)
+        .with_program(program)
+        .with_builtin(manifest, Box::new(bars));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    (fake, app, window)
+}
+
 /// The rectangles of the shapes of `items`.
 fn shapes(items: &[Item]) -> Vec<Rect> {
     items

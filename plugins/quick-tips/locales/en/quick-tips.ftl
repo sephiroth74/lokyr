@@ -79,6 +79,8 @@ tip-floating = Press { $keys } for a pane that floats over the tab, such as a sc
 tip-read-only = Right-click a pane and choose Read-Only, such as for a log that you follow, and its program takes none of your keys or pastes; a lock marks it, and Read-Only again lets you type into it.
 tip-annotate = Select some text, right-click it and choose Annotate… to add a note, such as why a line of a log matters: a dotted line marks the text, and the note shows when the pointer rests over it.
 tip-popup = Bind a key to `pane.popup` with a command, such as lazygit, to run it in a popup over the tab that closes as the command ends.
+tip-tmux = Run tmux -CC, such as `tmux -CC new -A -s work`, and tmux's windows open as tabs of a window of their own, its panes as splits, where a new tab, a split or a close acts in tmux; press Escape in the pane where you ran it to detach.
+tip-tmux-quit = Quit Lokyr while tmux -CC runs and tmux's session runs on: as Lokyr opens your windows again, it attaches the session in its pane; Shell › tmux › Show Gateway brings that pane forward.
 tip-broadcast = Press { $keys } to type into every pane of the tab at once, or { $also } for every pane of the window, such as the same command on several servers; a red ring marks each pane, and the same keys stop it.
 tip-smooth-scroll = Set smooth-scroll = true under [window] in the config, and the trackpad scrolls the text by pixels, gliding on as you lift your fingers; a mouse wheel's step glides too.
 tip-animations = Split panes slide into place, and floating panes and popups fade in and out. Set animations = false under [window] in the config, and they show and hide at once, as the tab bar, the find bar and the notices do then.

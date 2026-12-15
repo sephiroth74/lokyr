@@ -61,8 +61,8 @@ use crate::keymap::{self, Binding, Invocation, When};
 use crate::l10n::{Arg, Texts};
 use crate::paste::{self, Paste};
 use crate::workspace::{
-    Direction, Edge, GroupId, Layout, Pane, PaneId, Ratio, SessionId, Side, TabId, WindowId,
-    Workspace,
+    Direction, Edge, GroupId, Layout, Pane, PaneId, Ratio, Routed, SessionId, Side, TabId,
+    WindowId, Workspace,
 };
 
 mod mouse;
@@ -338,6 +338,10 @@ pub enum Request {
         /// The capabilities, in their order.
         capabilities: Vec<Capability>,
     },
+    /// Tell the user that a tab or a pane of tmux's stays in tmux's
+    /// window, and one of Lokyr's goes not into it, as a plugin asked to
+    /// move one.
+    TmuxKeeps,
     /// Show a plugin's notice in the notice card, in place of its last.
     Notify {
         /// The plugin.
@@ -5283,7 +5287,8 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 continue;
             }
             // A tab or a split of a window or a pane that an earlier write
-            // of the call closed starts no program.
+            // of the call closed starts no program; one of tmux's, tmux
+            // makes, of the ids that the call gave.
             Write::NewTab {
                 window,
                 index,
@@ -5292,7 +5297,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 directory,
                 environment,
             } => {
-                if context.workspace.window(window).is_some() {
+                let start = tmux_start(directory.as_deref(), &environment);
+                let routed = context.workspace.tmux_new_tab(
+                    window,
+                    index.unwrap_or(usize::MAX),
+                    (tab, pane),
+                    &start,
+                );
+                if routed == Routed::Lokyr && context.workspace.window(window).is_some() {
                     let near = context.workspace.active_pane(window);
                     let near = near.and_then(|near| context.workspace.pane(near));
                     let new =
@@ -5313,7 +5325,13 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 directory,
                 environment,
             } => {
-                if let Some(near) = context.workspace.pane(split) {
+                let start = tmux_start(directory.as_deref(), &environment);
+                let routed = context
+                    .workspace
+                    .tmux_split(split, direction, side, new, &start);
+                if routed == Routed::Lokyr
+                    && let Some(near) = context.workspace.pane(split)
+                {
                     let new = context.panes.spawn_with(
                         new,
                         Some(near),
@@ -5335,13 +5353,15 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 width,
                 height,
             } => {
-                // The tab that takes it, the settings' none, before the
-                // command starts.
+                // The tab that takes it, the settings' none nor one of
+                // tmux's, before the command starts.
                 let tab = window
                     .or(context.focused)
                     .and_then(|window| context.workspace.window(window))
                     .map(crate::workspace::Window::active_tab)
-                    .filter(|&tab| context.workspace.tab(tab).is_some());
+                    .filter(|&tab| {
+                        context.workspace.tab(tab).is_some() && !context.workspace.is_tmux_tab(tab)
+                    });
                 if let Some(tab) = tab {
                     let near = context
                         .workspace
@@ -5619,6 +5639,10 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::ClosePane { pane, ask: true } => {
                 requests.push(Request::CloseAsked(Closing::Pane(PaneId::of(pane.0)), 0));
             }
+            // A tab of tmux's closes as tmux closes its window, kept not.
+            Asked::CloseTab {
+                tab, ask: false, ..
+            } if context.workspace.tmux_close_tab(TabId::of(tab.0)) != Routed::Lokyr => {}
             Asked::CloseTab {
                 tab,
                 ask: false,
@@ -5638,10 +5662,16 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 context.workspace.reopen_tab(WindowId::of(window.0));
             }
             Asked::ClosePane { pane, ask: false } => {
-                context.workspace.close_pane(PaneId::of(pane.0));
+                let pane = PaneId::of(pane.0);
+                if context.workspace.tmux_close_pane(pane) == Routed::Lokyr {
+                    context.workspace.close_pane(pane);
+                }
             }
             Asked::SetTabTitle { tab, title } => {
-                context.workspace.set_tab_title(TabId::of(tab.0), title);
+                let tab = TabId::of(tab.0);
+                if context.workspace.tmux_rename(tab, title.as_deref()) == Routed::Lokyr {
+                    context.workspace.set_tab_title(tab, title);
+                }
             }
             Asked::SetTabBarPlace(place) => state.bar_place = place,
             Asked::SetStatusBarSide(side) => state.status_bar_side = Some(side),
@@ -5720,8 +5750,11 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                         });
                 }
             }
+            // tmux's current window and active pane follow Lokyr's.
             Asked::ActivateTab(tab) => {
-                context.workspace.activate_tab(TabId::of(tab.0));
+                let tab = TabId::of(tab.0);
+                context.workspace.activate_tab(tab);
+                context.workspace.tell_tmux_tab(tab);
             }
             // A plugin's popup that waits for the keyboard takes it as the
             // user pauses or clicks it, not as a plugin asks.
@@ -5729,12 +5762,26 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 let pane = PaneId::of(pane.0);
                 if !context.workspace.waits_for_keyboard(pane) {
                     context.workspace.focus_pane(pane);
+                    context.workspace.tell_tmux_focus(pane);
                 }
             }
+            // tmux's tabs and panes move within tmux's window alone, as
+            // tmux moves them, and Lokyr's into it not, which a notice
+            // tells.
             Asked::MoveTab { tab, window, index } => {
-                context
-                    .workspace
-                    .move_tab(TabId::of(tab.0), WindowId::of(window.0), index);
+                let (tab, window) = (TabId::of(tab.0), WindowId::of(window.0));
+                match context.workspace.tmux_move_tab(tab, window, index) {
+                    Routed::Lokyr => {
+                        context.workspace.move_tab(tab, window, index);
+                    }
+                    Routed::Tmux => {}
+                    Routed::Refused => requests.push(Request::TmuxKeeps),
+                }
+            }
+            Asked::TabToNewWindow { tab, .. }
+                if context.workspace.tmux_keeps_tab(TabId::of(tab.0), None) =>
+            {
+                requests.push(Request::TmuxKeeps);
             }
             Asked::TabToNewWindow { tab, at } => {
                 let window = context.workspace.tab_to_new_window(TabId::of(tab.0));
@@ -5747,11 +5794,19 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 window,
                 index,
             } => {
-                context.workspace.pane_to_new_tab(
-                    PaneId::of(pane.0),
-                    WindowId::of(window.0),
-                    index,
-                );
+                let (pane, window) = (PaneId::of(pane.0), WindowId::of(window.0));
+                match context.workspace.tmux_pane_to_new_tab(pane, window) {
+                    Routed::Lokyr => {
+                        context.workspace.pane_to_new_tab(pane, window, index);
+                    }
+                    Routed::Tmux => {}
+                    Routed::Refused => requests.push(Request::TmuxKeeps),
+                }
+            }
+            Asked::PaneToNewWindow(pane)
+                if context.workspace.tmux_keeps_pane(PaneId::of(pane.0), None) =>
+            {
+                requests.push(Request::TmuxKeeps);
             }
             Asked::PaneToNewWindow(pane) => {
                 context.workspace.pane_to_new_window(PaneId::of(pane.0));
@@ -5764,6 +5819,13 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 context
                     .workspace
                     .resize_pane(PaneId::of(pane.0), edge(moved), by);
+            }
+            Asked::TabIntoPane { tab, pane, .. }
+                if context
+                    .workspace
+                    .tmux_keeps_tab_from_pane(TabId::of(tab.0), PaneId::of(pane.0)) =>
+            {
+                requests.push(Request::TmuxKeeps);
             }
             Asked::TabIntoPane {
                 tab,
@@ -5789,9 +5851,10 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     .swap_panes(PaneId::of(pane.0), PaneId::of(with.0));
             }
             Asked::Zoom { tab, pane } => {
-                context
-                    .workspace
-                    .zoom(TabId::of(tab.0), pane.map(|pane| PaneId::of(pane.0)));
+                let (tab, pane) = (TabId::of(tab.0), pane.map(|pane| PaneId::of(pane.0)));
+                if context.workspace.tmux_zoom(tab, pane) == Routed::Lokyr {
+                    context.workspace.zoom(tab, pane);
+                }
             }
             Asked::SetState(value) => {
                 let Some(file) = &state.stored.file else {
@@ -7556,6 +7619,18 @@ impl Host<'_, '_> {
                     }
                     None => None,
                 };
+                // A tab of tmux's keeps tmux's panes alone.
+                let workspace = &self.context.workspace;
+                let over_tmux = window
+                    .or(self.context.focused)
+                    .and_then(|window| workspace.window(window))
+                    .is_some_and(|held| workspace.is_tmux_tab(held.active_tab()));
+                if over_tmux {
+                    return Err(Error::new(
+                        Code::Failed,
+                        lokyr_plugin_sdk::message::TMUX_FLOATS_NOT,
+                    ));
+                }
                 self.count_pane()?;
                 let pane = PaneId::new();
                 self.writes.push(Write::OpenPopup {
@@ -8936,6 +9011,7 @@ fn tab_info(workspace: &Workspace, tab: &crate::workspace::Tab, reads: bool) -> 
         pinned: marks.pinned,
         group: tab.group().map(Into::into),
         broadcast: workspace.broadcasts_tab(tab.id()),
+        tmux: workspace.is_tmux_tab(tab.id()),
         read_only: tab
             .panes()
             .into_iter()
@@ -9011,6 +9087,7 @@ fn any_tab_info(workspace: &Workspace, tab: TabId, reads: bool) -> Option<host::
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     })
 }
 
@@ -9028,6 +9105,20 @@ fn group_info(workspace: &Workspace, group: &crate::workspace::Group) -> host::G
             .group_tabs(group.id())
             .into_iter()
             .map(Into::into)
+            .collect(),
+    }
+}
+
+/// How the program of a tab or a split that tmux makes starts: in the
+/// folder asked, or of none the folder of the pane beside, as Lokyr's
+/// start there, of `environment`.
+fn tmux_start(directory: Option<&str>, environment: &host::Variables) -> lokyr_tmux::Start {
+    lokyr_tmux::Start {
+        folder: directory.map(str::to_owned),
+        beside: true,
+        environment: environment
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
             .collect(),
     }
 }

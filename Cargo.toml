@@ -153,6 +153,7 @@ lokyr-render-metal = { path = "crates/render-metal" }
 lokyr-replay = { path = "tools/replay" }
 lokyr-search = { path = "crates/search" }
 lokyr-session = { path = "crates/session" }
+lokyr-tmux = { path = "crates/tmux" }
 lokyr-progress = { path = "plugins/progress" }
 lokyr-automation = { path = "plugins/automation" }
 lokyr-quick-terminal = { path = "plugins/quick-terminal" }

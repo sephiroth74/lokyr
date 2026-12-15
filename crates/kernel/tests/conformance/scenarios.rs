@@ -1115,6 +1115,7 @@ fn tabs(world: &World) -> Scenario {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let other = |id, active, pane| TabInfo {
         id,
@@ -2025,6 +2026,7 @@ fn groups(world: &World) -> Scenario {
         group,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let shown = |name: &str, color, folded, tabs| GroupInfo {
         id: group(0),
@@ -4521,6 +4523,7 @@ fn workspace(world: &World) -> Scenario {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let split = |ratio| Layout::Split {
         direction: Direction::Vertical,

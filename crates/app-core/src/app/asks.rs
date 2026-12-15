@@ -839,11 +839,12 @@ impl<B: Backend> App<B> {
     }
 
     /// The program other than a shell that runs in one of `closing`'s
-    /// panes, which closing it ends; none of a shell alone.
+    /// panes, which closing it ends; none of a shell alone. Of tmux's
+    /// panes, as tmux tells it.
     fn part_program(&self, closing: Closing) -> Option<String> {
         self.part_panes(closing)
             .into_iter()
-            .find_map(|pane| self.workspace.pane(pane).and_then(Pane::running))
+            .find_map(|pane| self.workspace.running(pane))
     }
 
     /// Whether `closing`, a tab or a pane, is still open in `window`, as
@@ -899,6 +900,11 @@ impl<B: Backend> App<B> {
                     .is_none_or(|shown| shown.tabs().len() <= 1)
                 {
                     self.close(platform, window);
+                    return;
+                }
+                // Of tmux's, tmux kills its window, which goes as tmux
+                // tells it, kept for none.
+                if self.workspace.tmux_close_tab(tab) == workspace::Routed::Tmux {
                     return;
                 }
                 // Kept for its seconds, its panes' wakes kept, to give back.
@@ -1141,7 +1147,8 @@ impl<B: Backend> App<B> {
     /// Quits, once the user confirms it while programs other than shells
     /// run, which quitting ends: the system's request, when `system`, waits
     /// for the answer, and gives up when the user cancels. A question that
-    /// waits for its answer takes the request too.
+    /// waits for its answer takes the request too. A gateway's tmux is no
+    /// such program, as the quit detaches it and its session runs on.
     pub(super) fn ask_quit(&mut self, platform: &mut dyn Platform, system: bool) {
         self.system_quit |= system;
         if self.quit_ask.is_some() {
@@ -1152,7 +1159,12 @@ impl<B: Backend> App<B> {
         for state in self.windows.values() {
             let mut running = false;
             for pane in self.workspace.panes_of(state.window) {
-                if let Some(program) = self.workspace.pane(pane).and_then(Pane::running) {
+                let ends = self
+                    .workspace
+                    .pane(pane)
+                    .filter(|pane| pane.gateway().is_none())
+                    .and_then(Pane::running);
+                if let Some(program) = ends {
                     running = true;
                     let program = self.program_name(program);
                     if !programs.contains(&program) {

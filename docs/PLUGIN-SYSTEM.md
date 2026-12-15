@@ -281,6 +281,7 @@ type TabInfo = {
     pinned: boolean, -- pinned at its window's start, after the tabs pinned before it
     group: GroupId?, -- the group that it is in
     read_only: { PaneId }?, -- its read-only panes, whose programs take no input of the keyboard, the mouse, a paste nor a plugin; none of none · Since 1.8
+    tmux: boolean?, -- it shows a window of tmux's control mode, whose panes are tmux's: a new tab, a split, a close or a move there asks tmux, and its tabs and panes stay in tmux's window · not released yet
 }
 
 -- A group of a window's tabs, as a read of its groups gives it: its tabs next to one another, of no pinned tab.

@@ -44,14 +44,12 @@ impl<B: Backend> App<B> {
             return Err(Error::new(Code::Failed, host::read_only_pane(id.into())));
         }
         self.workspace.set_read_only(id, read_only);
-        if let Some(state) = self.windows.get_mut(&window) {
-            // A composition under way goes, as its commit would go nowhere,
-            // and what accessibility calls the pane changes.
-            if read_only {
-                state.preedit = None;
-            }
-            state.access_changed = true;
+        // A composition under way goes, as its commit would go nowhere,
+        // and what accessibility calls the pane changes.
+        if read_only && let Some(state) = self.windows.get_mut(&window) {
+            state.preedit = None;
         }
+        self.tell_accessibility_soon(platform, window);
         self.settle_read_only(platform, read_only);
         platform.request_frame(window);
         Ok(())

@@ -21,6 +21,8 @@ command-window-open-layout = Open Layout
 command-window-broadcast-off = Stop Broadcasting Input
 command-window-broadcast-to-tab = Broadcast Input to the Tab's Panes
 command-window-broadcast-to-window = Broadcast Input to the Window's Panes
+command-window-detach-tmux = Detach tmux
+command-window-show-tmux-gateway = Show tmux Gateway
 command-pane-leave-broadcast = Leave Broadcast
 command-pane-join-broadcast = Join Broadcast
 command-pane-toggle-read-only = Read-Only
@@ -140,6 +142,10 @@ menu-broadcast = Broadcast Input
 menu-broadcast-off = Off
 menu-broadcast-tab = To the Tab's Panes
 menu-broadcast-window = To the Window's Panes
+# The Shell menu's submenu of a window of tmux's windows, and its items.
+menu-tmux = tmux
+menu-tmux-detach = Detach
+menu-tmux-gateway = Show Gateway
 menu-appearance-system = Automatic
 menu-appearance-light = Light
 menu-appearance-dark = Dark
@@ -302,6 +308,39 @@ notice-close = Close
 access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
 access-pane-read-only = Terminal, Read-Only
+access-pane-tmux = Terminal, { $title }
+
+# The band across a pane whose program runs tmux's control mode: its title
+# as tmux's session attaches, once it is attached, and as it detaches; and
+# its keys' actions, Escape's and X's.
+tmux-attaching = tmux: attaching…
+tmux-attached = tmux: { $session } attached
+tmux-detaching = tmux: detaching…
+tmux-detach = Detach
+tmux-end = End Control Mode
+
+# The line in a pane whose tmux control mode ended, after tmux's last
+# line: Lokyr detached it, as tmux's version is too old, as Escape was
+# pressed or tmux's window closed; Lokyr ended it of its own side, as X
+# was pressed; or tmux ended it, of no reason that it tells apart.
+tmux-line-refused = tmux { $version } is older than 3.2, which Lokyr needs; its session runs on in tmux
+tmux-line-refused-unknown = this tmux is older than 3.2, which Lokyr needs; its session runs on in tmux
+tmux-line-detached = tmux: { $session } detached; its programs run on in tmux
+tmux-line-detached-none = tmux: detached; its programs run on in tmux
+tmux-line-ended-here = tmux: control mode ended by Lokyr; tmux's client still runs
+tmux-line-ended = tmux: { $session } detached or ended
+tmux-line-ended-none = tmux: control mode ended
+tmux-line-off = tmux: integration off, so its session runs on in tmux; set [terminal] tmux-integration = true to turn it on
+
+# The notice of a floating pane or a popup asked for over a tab of tmux's
+# windows, and of Float Pane asked for one of tmux's panes: tmux has no
+# floating panes.
+tmux-floats-not = A tab of tmux's windows shows tmux's panes alone, so it takes no floating panes or popups.
+tmux-floats-not-split = tmux's panes stay splits, as tmux has no floating panes.
+
+# The notice of a tab or a pane of tmux's moved out of tmux's window, or
+# of another moved into it: tmux knows only its own.
+tmux-keeps = tmux's tabs and panes move only within tmux's window, and other tabs and panes can't move into it.
 
 # The question of a theme's file that the Finder opens with Lokyr, or that
 # is dropped on its icon, and its buttons, the default one first; and the

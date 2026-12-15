@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod control;
 mod lock;
 mod queue;
 
@@ -13,17 +14,19 @@ use std::fmt;
 use std::io::{self, Write};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Foreground, Next, Pty, PtyWriter, ReadAhead, Size};
+use lokyr_pty::{Exit, Foreground, Next, Pty, Pusher, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::LineEnd;
 use lokyr_vt_core::terminal::{self, ClipboardRequest, Colors, Scroll, Snapshot, Terminal};
 
+use control::Control;
+pub use control::{ControlEvent, MOST_HELD_OUTPUT};
 use lock::FairMutex;
 use queue::Queue;
 
@@ -231,6 +234,11 @@ struct Shared {
     /// The lines that matched last, of the I/O thread's reads and of the
     /// matcher's texts, [`MOST_RECENT_LINES`] at most.
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
+    /// tmux's control mode, while the program's output is tmux's.
+    control: Control,
+    /// Whether the owner dropped the session, which ends the output of a
+    /// source, of no hang-up to end it.
+    closed: AtomicBool,
 }
 
 impl Shared {
@@ -251,6 +259,14 @@ impl Shared {
     fn asked_now(&self) {
         self.asked
             .store(self.stamp(Instant::now()), Ordering::SeqCst);
+    }
+
+    /// Tells the main thread of something told, unless something told
+    /// waits for it already, of no change of the grid.
+    fn told(&self) {
+        if !self.told_woken.swap(true, Ordering::AcqRel) {
+            (self.wake)();
+        }
     }
 
     /// Tells the main thread of a change of the grid, unless it has one to
@@ -316,9 +332,130 @@ impl std::fmt::Debug for Reader {
 /// its input never keeps its output from being read; the replies that wait
 /// take at most about a MiB, past which the next are dropped. Dropping the session
 /// hangs the program up, ends its threads, and closes the terminal.
+///
+/// A program that runs elsewhere, of [`Session::of_source`], has no PTY:
+/// its [`Source`] gives the output, from a thread of its owner's, which the
+/// I/O thread parses as a PTY's, and the writer writes the input to its
+/// sink; dropping the session ends its output and its threads.
 pub struct Session {
     shared: Arc<Shared>,
-    pty: Pty,
+    process: Process,
+    /// Wakes the I/O thread's wait for output, as the control mode's end
+    /// that the owner asks for does.
+    waker: Waker,
+}
+
+/// What runs behind a session: a program in a PTY of its own, or a source
+/// whose program runs elsewhere.
+enum Process {
+    Pty(Pty),
+    Source(Sink),
+}
+
+/// A source's side of the session that keeps it: what the terminal's new
+/// sizes are told to, the last size told, and the status that the source
+/// gives at its end.
+struct Sink {
+    resized: Box<dyn Fn(Size) + Send + Sync>,
+    told: Mutex<Size>,
+    exit: Arc<Mutex<Option<Exit>>>,
+}
+
+/// The output of a session of no PTY, as [`Session::of_source`] gives it,
+/// which its owner gives from any thread: the program's bytes, in order,
+/// then its end. Dropping it ends the output, of no status.
+#[derive(Debug)]
+pub struct Source {
+    pusher: Pusher,
+    exit: Arc<Mutex<Option<Exit>>>,
+}
+
+impl Source {
+    /// Gives the terminal `bytes` of output, after those given before,
+    /// waiting while the bytes that wait for the I/O thread fill its
+    /// buffers, as a program waits while its terminal is behind. Whether
+    /// the terminal takes them: none once the session has gone, nor after
+    /// the end.
+    pub fn push(&self, bytes: &[u8]) -> bool {
+        self.pusher.push(bytes)
+    }
+
+    /// Resizes the terminal to `columns` by `rows`, after the bytes given
+    /// before and before those given after, as the program's own terminal
+    /// was resized between them, which it then draws again for: the
+    /// prompt that it draws again is cleared as of a resize of a PTY's.
+    /// Whether the terminal takes it: none once the session has gone, nor
+    /// after the end.
+    pub fn resize(&self, columns: u16, rows: u16) -> bool {
+        self.pusher.push_size(Size {
+            cols: columns,
+            rows,
+            width: 0,
+            height: 0,
+        })
+    }
+
+    /// Ends the output, after the bytes given before, the program having
+    /// ended as `exit` tells, if the source knows: [`Session::exit`] gives
+    /// it once [`Session::has_ended`] tells the end.
+    pub fn end(self, exit: Option<Exit>) {
+        *lock(&self.exit) = exit;
+        self.pusher.end();
+    }
+}
+
+/// What writes a terminal's input to a pane of tmux's, in the control mode
+/// of the session that gave it, as `send-keys` commands: of what was
+/// written since the last flush, which the writer thread does once no
+/// input waits, so that the keys typed meanwhile go in one command. Its
+/// writes fail once that control mode has ended, or its session has gone.
+#[derive(Debug)]
+pub struct TmuxInput {
+    shared: Weak<Shared>,
+    /// The number of its control mode.
+    started: u64,
+    pane: lokyr_tmux::PaneId,
+    /// What was written since the last flush.
+    pending: Vec<u8>,
+}
+
+impl TmuxInput {
+    /// The most bytes that wait for a flush, past which they go.
+    const MOST_PENDING: usize = 16 * lokyr_tmux::Command::KEYS_A_LINE;
+
+    /// The session whose control mode is still its own.
+    fn shared(&self) -> io::Result<Arc<Shared>> {
+        self.shared
+            .upgrade()
+            .filter(|shared| shared.control.under_way() == Some(self.started))
+            .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))
+    }
+}
+
+impl Write for TmuxInput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.shared()?;
+        self.pending.extend_from_slice(bytes);
+        if self.pending.len() >= Self::MOST_PENDING {
+            self.flush()?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let shared = self.shared()?;
+        let pending = std::mem::take(&mut self.pending);
+        for command in lokyr_tmux::Command::send_keys(self.pane, &pending) {
+            shared
+                .control
+                .send_in(self.started, &command, &shared.queue)
+                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        }
+        Ok(())
+    }
 }
 
 impl Session {
@@ -333,7 +470,6 @@ impl Session {
         options: &Options,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
-        let size = options.pty.size;
         let pty = lokyr_pty::spawn(&options.pty)?;
         let output = pty
             .reader()
@@ -341,6 +477,65 @@ impl Session {
             .map_err(Error::Threads)?;
         let writer = pty.writer().map_err(Error::Threads)?;
         let foreground = pty.foreground().map_err(Error::Threads)?;
+        let token = pty.shell_token().map(str::to_owned);
+        Self::start(
+            options,
+            output,
+            writer,
+            Some(foreground),
+            token.as_deref(),
+            Process::Pty(pty),
+            wake,
+        )
+    }
+
+    /// Starts a terminal whose program runs elsewhere, of no PTY nor
+    /// process of its own, as a pane of a remote multiplexer's is: its
+    /// output comes of the [`Source`] that this gives, its input, the
+    /// keys, the pastes and the terminal's replies, goes to `input`, and
+    /// its new sizes to `resized`, each as the PTY's would. Its size is
+    /// `options.pty.size`, of `options.pty`'s alone; the terminal's, the
+    /// triggers' and the rest of `options` as [`Session::spawn`] takes
+    /// them, as `wake` is. The process's reads tell none, as of a terminal
+    /// that has none.
+    pub fn of_source(
+        options: &Options,
+        input: impl Write + Send + 'static,
+        resized: impl Fn(Size) + Send + Sync + 'static,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<(Self, Source), Error> {
+        let (output, pusher) = ReadAhead::pushed(SLICE).map_err(Error::Threads)?;
+        let exit = Arc::new(Mutex::new(None));
+        let sink = Sink {
+            resized: Box::new(resized),
+            told: Mutex::new(options.pty.size),
+            exit: Arc::clone(&exit),
+        };
+        let session = Self::start(
+            options,
+            output,
+            input,
+            None,
+            None,
+            Process::Source(sink),
+            wake,
+        )?;
+        Ok((session, Source { pusher, exit }))
+    }
+
+    /// Starts the session's threads, of `output`'s bytes and of `writer`,
+    /// as [`Session::spawn`] and [`Session::of_source`] give them.
+    fn start(
+        options: &Options,
+        output: ReadAhead,
+        writer: impl Write + Send + 'static,
+        foreground: Option<Foreground>,
+        shell_token: Option<&str>,
+        process: Process,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        let size = options.pty.size;
+        let waker = output.waker();
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
         let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
@@ -351,7 +546,7 @@ impl Session {
             terminal.set_cell_size(width, height);
         }
         // The marks of the shell's integration tell its token.
-        terminal.set_shell_token(pty.shell_token());
+        terminal.set_shell_token(shell_token);
         let shared = Arc::new(Shared {
             terminal: FairMutex::new(terminal),
             queue: Queue::default(),
@@ -373,6 +568,8 @@ impl Session {
             #[cfg(test)]
             matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
+            control: Control::default(),
+            closed: AtomicBool::new(false),
         });
         let sync_timeout = options.sync_timeout;
         let restored = options.restored.clone();
@@ -392,7 +589,11 @@ impl Session {
                 .spawn(move || write_input(&shared, writer))
                 .map_err(Error::Threads)?;
         }
-        Ok(Self { shared, pty })
+        Ok(Self {
+            shared,
+            process,
+            waker,
+        })
     }
 
     /// Locks the terminal, ahead of the I/O thread's next slice.
@@ -503,13 +704,13 @@ impl Session {
     /// The name of the program in the terminal's foreground, as
     /// [`Pty::foreground_program`] gives it.
     pub fn foreground_program(&self) -> Option<String> {
-        self.pty.foreground_program()
+        self.pty().and_then(Pty::foreground_program)
     }
 
     /// Whether the terminal hides what is typed, as a password's prompt
     /// does, as [`Pty::hides_input`] tells.
     pub fn hides_input(&self) -> bool {
-        self.pty.hides_input()
+        self.pty().is_some_and(Pty::hides_input)
     }
 
     /// How many bytes of output the program has written, which the I/O
@@ -521,60 +722,79 @@ impl Session {
     /// The names of the processes of the terminal, the program's and its
     /// jobs', as [`Pty::programs`] gives them.
     pub fn programs(&self) -> Vec<String> {
-        self.pty.programs()
+        self.pty().map_or_default(Pty::programs)
     }
 
     /// The process group in the terminal's foreground, as
     /// [`Pty::foreground_process_group`] gives it.
     pub fn foreground_group(&self) -> Option<u32> {
-        self.pty.foreground_process_group()
+        self.pty().and_then(Pty::foreground_process_group)
     }
 
     /// The number of the terminal's device, as
     /// [`Pty::terminal_device`] gives it.
     pub fn terminal_device(&self) -> Option<u64> {
-        self.pty.terminal_device()
+        self.pty().and_then(Pty::terminal_device)
     }
 
     /// The names that the programs in the terminal's foreground go by, as
     /// [`Pty::foreground_names`] gives them.
     pub fn foreground_names(&self) -> Vec<String> {
-        self.pty.foreground_names()
+        self.pty().map_or_default(Pty::foreground_names)
     }
 
     /// The executable of the program in the terminal's foreground, as
     /// [`Pty::foreground_executable`] gives it.
     pub fn foreground_executable(&self) -> Option<std::path::PathBuf> {
-        self.pty.foreground_executable()
+        self.pty().and_then(Pty::foreground_executable)
     }
 
     /// The arguments of the program in the terminal's foreground, its name
     /// first, as [`Pty::foreground_arguments`] gives them.
     pub fn foreground_arguments(&self) -> Vec<String> {
-        self.pty.foreground_arguments()
+        self.pty().map_or_default(Pty::foreground_arguments)
     }
 
     /// The names that each process of the terminal's foreground's group
     /// goes by, as [`Pty::foreground_process_names`] gives them.
     pub fn foreground_process_names(&self) -> Vec<Vec<String>> {
-        self.pty.foreground_process_names()
+        self.pty().map_or_default(Pty::foreground_process_names)
     }
 
     /// The working directory of the program in the terminal's foreground,
     /// as [`Pty::foreground_directory`] gives it.
     pub fn foreground_directory(&self) -> Option<std::path::PathBuf> {
-        self.pty.foreground_directory()
+        self.pty().and_then(Pty::foreground_directory)
     }
 
     /// The working directory of the terminal's session, its shell's, as
     /// [`Pty::session_directory`] gives it.
     pub fn session_directory(&self) -> Option<std::path::PathBuf> {
-        self.pty.session_directory()
+        self.pty().and_then(Pty::session_directory)
     }
 
-    /// How the program ended, if it has.
+    /// Whether the program runs in a PTY of the session's own, as
+    /// [`Session::spawn`] starts it, rather than elsewhere, of a
+    /// [`Source`], whose process's reads tell none.
+    pub fn has_pty(&self) -> bool {
+        self.pty().is_some()
+    }
+
+    /// The PTY of the program, unless it runs elsewhere.
+    fn pty(&self) -> Option<&Pty> {
+        match &self.process {
+            Process::Pty(pty) => Some(pty),
+            Process::Source(_) => None,
+        }
+    }
+
+    /// How the program ended, if it has: of a [`Source`], the status that
+    /// it gave at its end, if any.
     pub fn exit(&mut self) -> io::Result<Option<Exit>> {
-        self.pty.try_wait()
+        match &mut self.process {
+            Process::Pty(pty) => pty.try_wait(),
+            Process::Source(sink) => Ok(*lock(&sink.exit)),
+        }
     }
 
     /// Sends `bytes` to the program, as they are, leaving the view where it
@@ -798,7 +1018,7 @@ impl Session {
     pub fn resize(&self, size: Size) -> io::Result<()> {
         self.lock().resize(size.cols, size.rows);
         self.shared.asked_now();
-        self.pty.resize(size)
+        self.tell_size(size)
     }
 
     /// Tells the program that its terminal's size changed, through SIGWINCH,
@@ -807,7 +1027,13 @@ impl Session {
     /// draw again, as the grid's prompt or screen changed meanwhile.
     pub fn signal_resize(&self) -> io::Result<()> {
         self.shared.asked_now();
-        self.pty.signal_resize()
+        match &self.process {
+            Process::Pty(pty) => pty.signal_resize(),
+            Process::Source(sink) => {
+                (sink.resized)(*lock(&sink.told));
+                Ok(())
+            }
+        }
     }
 
     /// Tells the program `size` through the PTY, without resizing the grid,
@@ -816,7 +1042,19 @@ impl Session {
     /// redraws a few times a second rather than at each step.
     pub fn resize_pty(&self, size: Size) -> io::Result<()> {
         self.shared.asked_now();
-        self.pty.resize(size)
+        self.tell_size(size)
+    }
+
+    /// Tells the program `size`: through the PTY, or to the source.
+    fn tell_size(&self, size: Size) -> io::Result<()> {
+        match &self.process {
+            Process::Pty(pty) => pty.resize(size),
+            Process::Source(sink) => {
+                *lock(&sink.told) = size;
+                (sink.resized)(size);
+                Ok(())
+            }
+        }
     }
 
     /// How many slices of output the I/O thread has parsed, as an embedder
@@ -824,6 +1062,117 @@ impl Session {
     pub fn slices(&self) -> u64 {
         self.shared.slices.load(Ordering::Acquire)
     }
+
+    /// Whether tmux's control mode is under way in the terminal, as
+    /// `tmux -CC` started it: the program's output is tmux's, which the
+    /// terminal shows none of, and the program takes none of the keys,
+    /// the pastes nor the terminal's replies, but tmux's commands of
+    /// [`Session::send_tmux`].
+    pub fn in_control_mode(&self) -> bool {
+        self.shared.control.is_open()
+    }
+
+    /// Sends `command` to tmux, in the control mode under way: the tag
+    /// that its reply comes with, as [`ControlEvent::Told`] tells it; none
+    /// outside a control mode.
+    pub fn send_tmux(&self, command: &lokyr_tmux::Command) -> Option<u64> {
+        self.shared.control.send(command, &self.shared.queue)
+    }
+
+    /// Ends the control mode under way of Lokyr's side, of no word to tmux,
+    /// whose client runs on: the program's output is the terminal's again,
+    /// from the line that came of no end, and it takes the keys again, as
+    /// after a client that was killed. The I/O thread ends it, at once,
+    /// whether output comes or not. Whether a control mode was under way.
+    pub fn end_control_mode(&self) -> bool {
+        let asked = self.shared.control.ask_end();
+        if asked {
+            self.waker.wake();
+        }
+        asked
+    }
+
+    /// What tmux's control mode told since the last call, in order, which
+    /// tells the main thread as an event of the terminal does: its start,
+    /// tmux's replies and notifications, and its end.
+    pub fn take_control_events(&self) -> Vec<ControlEvent> {
+        self.shared.control.take_events()
+    }
+
+    /// How many of the panes' outputs that tmux told were dropped, as the
+    /// output held for the panes not routed yet was [`MOST_HELD_OUTPUT`].
+    pub fn dropped_control_output(&self) -> u64 {
+        self.shared.control.dropped()
+    }
+
+    /// Routes what tmux tells of `pane`'s output, in the control mode under
+    /// way, to `source`, of that pane's own terminal, from what was held
+    /// for it, on the I/O thread; outside a control mode, `source` drops,
+    /// which ends its terminal's output, as the control mode's end drops
+    /// every source.
+    pub fn route_tmux_pane(&self, pane: lokyr_tmux::PaneId, source: Source) {
+        self.shared.control.route(pane, source);
+    }
+
+    /// Captures tmux's `pane`, which tmux kept before the control mode
+    /// attached, of `columns`, in the control mode under way: its
+    /// history, within the rows that the terminal's scrollback holds at
+    /// that width, its screens, its cursor and its modes, drawn in its own
+    /// terminal before what it prints after, as [`ControlEvent::Told`]
+    /// tells none of their replies. Whether its commands went.
+    pub fn capture_tmux_pane(&self, pane: lokyr_tmux::PaneId, columns: u16) -> bool {
+        let limit = self.lock().scrollback_limit();
+        self.shared
+            .control
+            .capture(pane, history_rows(limit, columns), &self.shared.queue)
+    }
+
+    /// Has `pane`, which tmux paused as its client fell behind, go on, in
+    /// the control mode under way, and draws it again as tmux has it: its
+    /// screens alone where its terminal shows what it printed before, as
+    /// what tmux dropped meanwhile is lost; of `columns`, the rows of its
+    /// history that [`Session::capture_tmux_pane`] takes otherwise, as of a
+    /// pane paused before its capture came. Whether its commands went.
+    pub fn continue_tmux_pane(&self, pane: lokyr_tmux::PaneId, columns: u16) -> bool {
+        let limit = self.lock().scrollback_limit();
+        self.shared
+            .control
+            .continue_pane(pane, history_rows(limit, columns), &self.shared.queue)
+    }
+
+    /// Has the end of the control mode under way, of tmux's `%exit` or of
+    /// [`Session::end_control_mode`], show `line` in the terminal, on a row
+    /// of its own, dimmed, before what the program writes next: of the
+    /// reason that `%exit` tells after it; none of none. A control mode
+    /// that starts shows none until it is given one.
+    pub fn set_control_end_line(&self, line: Option<String>) {
+        self.shared.control.set_end_line(line);
+    }
+
+    /// Routes `pane`'s output nowhere from now, as its terminal goes: its
+    /// source drops.
+    pub fn unroute_tmux_pane(&self, pane: lokyr_tmux::PaneId) {
+        self.shared.control.unroute(pane);
+    }
+
+    /// What writes the input of `pane`'s own terminal to tmux, in the
+    /// control mode under way; none outside one.
+    pub fn tmux_input(&self, pane: lokyr_tmux::PaneId) -> Option<TmuxInput> {
+        Some(TmuxInput {
+            shared: Arc::downgrade(&self.shared),
+            started: self.shared.control.under_way()?,
+            pane,
+            pending: Vec::new(),
+        })
+    }
+}
+
+/// The rows of a scrollback of `limit` bytes at `columns`, of the pages
+/// that it holds whole.
+fn history_rows(limit: usize, columns: u16) -> u32 {
+    let page = lokyr_vt_core::page::Capacity::standard(columns.max(1));
+    let rows = limit / page.bytes().max(1) * usize::from(page.rows);
+    u32::try_from(rows).unwrap_or(u32::MAX)
 }
 
 /// Appends to `bytes` the left or the right arrows of `arrows`, as the
@@ -889,8 +1238,13 @@ fn typed(terminal: &mut Terminal, bytes: &[u8]) {
 impl Drop for Session {
     fn drop(&mut self) {
         // The writer stops; the program's hang-up, as the PTY drops, ends
-        // the output, and with it the I/O thread.
+        // the output, and with it the I/O thread; a source's output ends
+        // here, whatever its source gives after.
         self.shared.queue.close();
+        if let Process::Source(_) = self.process {
+            self.shared.closed.store(true, Ordering::Release);
+            self.waker.wake();
+        }
     }
 }
 
@@ -960,7 +1314,7 @@ const LEFT_AS_NEW: &str = concat!(
 fn read_output(
     shared: &Arc<Shared>,
     mut output: ReadAhead,
-    mut foreground: Foreground,
+    foreground: Option<Foreground>,
     sync_timeout: Duration,
     restored: Option<&Restored>,
 ) {
@@ -971,31 +1325,138 @@ fn read_output(
     if let Some(restored) = restored {
         replay(shared, &mut parser, restored);
     }
-    // The triggers match the lines that the program writes, none that the
-    // pane showed again.
-    let mut matching = Matching::new(shared);
-    // The synchronized update under way, by its number, and its deadline.
-    let mut update = 0;
-    let mut deadline = None;
+    let mut reading = Reading {
+        shared,
+        parser,
+        // The triggers match the lines that the program writes, none that
+        // the pane showed again.
+        matching: Matching::new(shared),
+        foreground,
+        sync_timeout,
+        update: 0,
+        deadline: None,
+    };
     loop {
+        // The session has gone, of a source's output that ends of nothing
+        // else.
+        if shared.closed.load(Ordering::Acquire) {
+            break;
+        }
+        // The control mode's end that the owner asked for, of the line
+        // that came of no end, which is the terminal's, after the string
+        // terminator that tmux would have written.
+        if shared.control.take_end_asked()
+            && let Some(partial) = shared.control.end(&shared.queue)
+        {
+            reading.end_control_mode();
+            reading.parse_all(&partial);
+        }
         // A wait past the deadline still takes what is there, so that output
         // that never stops never times a wait out: the deadline is looked
         // at before each slice, rather than left to the wait.
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            deadline = None;
+        if reading
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            reading.deadline = None;
             let mut terminal = shared.terminal.lock_in_turn();
-            let late = terminal.synchronized_output() && terminal.synchronized_updates() == update;
+            let late =
+                terminal.synchronized_output() && terminal.synchronized_updates() == reading.update;
             if late {
                 terminal.end_synchronized_output();
                 drop(terminal);
                 shared.changed(false);
             }
         }
-        let slice = match output.next(deadline) {
+        let slice = match output.next(reading.deadline) {
             Next::Output(slice) => slice,
             Next::TimedOut => continue,
             Next::End => break,
         };
+        if let Some(size) = slice.size() {
+            reading.resize(size);
+        }
+        shared
+            .bytes
+            .fetch_add(slice.len() as u64, Ordering::Relaxed);
+        reading.parse_all(&slice);
+        // Its buffer goes back to the reader.
+        drop(slice);
+    }
+    // The control mode under way ends with the output, of the line that
+    // came of no end, which no one reads.
+    shared.control.end(&shared.queue);
+}
+
+/// What the I/O thread keeps between its slices: the parser, the triggers'
+/// matching, the terminal's foreground, none of a source, and the
+/// synchronized update under way, by its number, and its deadline.
+struct Reading<'a> {
+    shared: &'a Arc<Shared>,
+    parser: Parser,
+    matching: Matching,
+    foreground: Option<Foreground>,
+    sync_timeout: Duration,
+    update: u64,
+    deadline: Option<Instant>,
+}
+
+impl Reading<'_> {
+    /// Resizes the terminal to `size`'s columns and rows, as its source
+    /// told, between its bytes.
+    fn resize(&mut self, size: Size) {
+        self.shared
+            .terminal
+            .lock_in_turn()
+            .resize(size.cols, size.rows);
+        self.shared.changed(false);
+    }
+
+    /// Takes `bytes` of output: the terminal's, parsed, and those of tmux's
+    /// control mode, from its start to its end, its client's.
+    fn parse_all(&mut self, bytes: &[u8]) {
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let fed = (self.shared.control.is_open())
+                .then(|| self.shared.control.feed(rest, &self.shared.queue));
+            let taken = match fed {
+                Some((taken @ 1.., told)) => {
+                    if told {
+                        self.shared.told();
+                    }
+                    // tmux's `%exit` ended it.
+                    if !self.shared.control.is_open() {
+                        self.end_control_mode();
+                    }
+                    taken
+                }
+                // Each parse takes a byte at least.
+                _ => self.parse(rest),
+            };
+            rest = &rest[taken..];
+        }
+    }
+
+    /// Shows, as tmux's control mode ended, the line that its owner gave
+    /// for its end, on a row of its own: after the string terminator that
+    /// ends the control mode's string, which tmux's own after it ends no
+    /// more, and before what the program writes next.
+    fn end_control_mode(&mut self) {
+        let mut bytes = b"\x1b\\".to_vec();
+        if let Some(line) = self.shared.control.take_end_line() {
+            if self.shared.terminal.lock_in_turn().cursor().x > 0 {
+                bytes.extend_from_slice(b"\r\n");
+            }
+            bytes.extend_from_slice(format!("\x1b[0;2m[{line}]\x1b[0m\r\n").as_bytes());
+        }
+        self.parse(&bytes);
+    }
+
+    /// Parses `bytes` into the terminal, under its lock, up to tmux's
+    /// control mode's start, if they hold it, which starts the control
+    /// mode: how many it took.
+    fn parse(&mut self, bytes: &[u8]) -> usize {
+        let shared = self.shared;
         // Output of the program's own, rather than its answer to input or
         // to a new size; its first since the main thread found it quiet
         // tells it.
@@ -1007,27 +1468,34 @@ fn read_output(
             shared.printed.store(shared.stamp(came), Ordering::SeqCst);
             !shared.printed_woken.swap(true, Ordering::SeqCst)
         };
-        let n = slice.len();
         let mut terminal = shared.terminal.lock_in_turn();
         let bells = terminal.bells();
-        matching.before(&mut terminal);
-        parser.advance(&mut *terminal, &slice);
-        // Its buffer goes back to the reader.
-        drop(slice);
+        self.matching.before(&mut terminal);
+        // The control mode's start may end the read, as tmux writes it
+        // alone: it starts there all the same.
+        let stopped = self
+            .parser
+            .advance_until_dcs(&mut *terminal, bytes, CONTROL_MODE, b'p');
+        let control = stopped.is_some();
+        let taken = stopped.unwrap_or(bytes.len());
         // The prompts that came are the terminal's own shell's while it is
         // in the foreground, as it draws them, and another machine's
         // otherwise, as of `ssh`, whose remote shell marks its commands:
         // a look at once, some microseconds, under the lock, so that no
         // read finds them of this machine's meanwhile. The output is read
         // behind the program, which may have ended as its marks are read:
-        // a shell that tells its token tells whose they are itself.
+        // a shell that tells its token tells whose they are itself. A
+        // source's program, of no foreground here, runs elsewhere.
         if let Some(first) = terminal.take_new_commands()
             && !terminal.tells_shell_token()
-            && !foreground.is_own_shell()
+            && !self
+                .foreground
+                .as_mut()
+                .is_some_and(Foreground::is_own_shell)
         {
             terminal.set_foreign_since(first);
         }
-        let matched = matching.after(&mut terminal);
+        let matched = self.matching.after(&mut terminal);
         let told = started || matched || terminal.has_events() || terminal.bells() != bells;
         if terminal.output_scrolls_view() {
             terminal.scroll_viewport(Scroll::Bottom);
@@ -1038,17 +1506,25 @@ fn read_output(
             .then(|| terminal.synchronized_updates());
         shared.slices.fetch_add(1, Ordering::AcqRel);
         drop(terminal);
-        shared.bytes.fetch_add(n as u64, Ordering::Relaxed);
+        // The replies of the output before the control mode's start go
+        // before it holds the queue; tmux's output starts after them.
         shared.queue.push_replies(replies);
+        if control {
+            shared.control.start(&shared.queue);
+        }
         // Each update that starts has its own deadline, which output does
         // not put off.
-        if let Some(started) = synchronized.filter(|&started| started != update) {
-            update = started;
-            deadline = Some(Instant::now() + sync_timeout);
+        if let Some(started) = synchronized.filter(|&started| started != self.update) {
+            self.update = started;
+            self.deadline = Some(Instant::now() + self.sync_timeout);
         }
-        shared.changed(told);
+        shared.changed(told || control);
+        taken
     }
 }
+
+/// The parameter of the DCS that starts tmux's control mode, `DCS 1000 p`.
+const CONTROL_MODE: u16 = 1000;
 
 /// The most lines that the I/O thread remembers having matched, of their
 /// rows and texts, so that a line that a program ends again as it was, as
@@ -1439,7 +1915,7 @@ impl Drop for Ending<'_> {
 /// The writer thread: writes what the queue holds, in order, each entry in
 /// writes of [`PASTE_CHUNK`] bytes at most, so that it stops between two
 /// of them once the session closes.
-fn write_input(shared: &Shared, mut writer: PtyWriter) {
+fn write_input(shared: &Shared, mut writer: impl Write) {
     while let Some((bytes, reply)) = shared.queue.next() {
         for chunk in bytes.chunks(PASTE_CHUNK) {
             if shared.queue.is_closed() {
@@ -1461,6 +1937,12 @@ fn write_input(shared: &Shared, mut writer: PtyWriter) {
             if !reply {
                 shared.asked_now();
             }
+        }
+        // What was written goes once no more waits, as a writer that
+        // gathers its writes, as tmux's keys, sends them.
+        if shared.queue.is_empty() && writer.flush().is_err() {
+            shared.queue.close();
+            return;
         }
     }
 }

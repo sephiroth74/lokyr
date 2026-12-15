@@ -841,6 +841,12 @@ impl Platform for Backend {
         }
     }
 
+    fn resize_window_by(&mut self, window: WindowId, width: f64, height: f64) {
+        if let Some(open) = self.windows.get(&window) {
+            open.resize_by(width, height);
+        }
+    }
+
     fn window_at(&self, at: ScreenPoint) -> Option<WindowId> {
         let point = screens::point_in_appkit(at, screens::top(self.mtm));
         // The front window that a press there would reach, of any app's:

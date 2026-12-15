@@ -8,6 +8,21 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- `tmux -CC` in a pane starts tmux's control mode there: rather than tmux's protocol scrolling by as text, the pane shows a band of the session attached, such as `tmux: work attached`. Press Escape to detach from the session, or X to end the control mode on Lokyr's side if tmux no longer answers; other keys do nothing there, as tmux would read them as its commands. The pane becomes your shell again once tmux leaves.
+- tmux's windows open as tabs of a window of their own, named as tmux names them, and each window's panes as its splits, in tmux's places and sizes. What you type in a pane goes to tmux's pane, and what its programs print shows there. As tmux adds, closes, renames, splits or zooms a window, or moves to another pane or window, the tabs and the splits follow. As tmux has no floating panes, a tab of tmux's takes none, nor popups, and tmux's panes don't float.
+- As you attach, each of tmux's panes shows its screen and its history as tmux kept them, with their colors and links, up to the rows that your scrollback holds: a program such as vim on its alternate screen, the cursor where it was, and the modes that the program set, such as the mouse and bracketed paste.
+- tmux learns the room of the tab that shows each of its windows: as you resize Lokyr's window, tmux lays that window out anew, and programs such as vim draw at the new size. A window that another client keeps smaller shows at tmux's size within the tab. The window of tmux's tabs opens at the size of tmux's window and keeps it until you resize it, so a session that you attach again opens as large as you left it.
+- In tmux's tabs, what you do asks tmux, whether from the keys, the menus, the command palette or a pane's header: a new tab is a new tmux window and a split splits tmux's pane, both in the folder of the pane you're in; closing a pane or a tab kills tmux's pane or window, asking first while a program other than a shell runs there; renaming a tab renames tmux's window, and zooming, swapping panes, dragging a divider, reordering tabs and Move Pane to New Tab do the same in tmux. Clicking a pane or a tab makes it tmux's active pane or current window. Each change shows as tmux makes it, for every client attached alike. A tab or a pane of tmux's stays in tmux's window, and no other moves into it: a notice tells it, and Move Tab to New Window and Move Pane to New Window are dimmed there.
+- Detaching from tmux, with Escape or by closing the window of tmux's tabs, closes the tabs while tmux's programs run on, and the pane where you ran tmux tells how its control mode ended above your shell's prompt, such as `[tmux: work detached; its programs run on in tmux]`. tmux's tabs close too as its session or its server ends, or as X ends the control mode.
+- A pane of tmux's whose program prints faster than Lokyr reads it no longer holds up the others: tmux pauses it, and Lokyr has it go on at once and shows its screen as tmux has it.
+- A tmux older than 3.2 is detached as it starts, and the pane tells its version.
+- Quitting Lokyr while tmux's tabs show detaches tmux, whose session runs on, and asks nothing about its programs. As Lokyr opens your windows again, the pane where you ran tmux on your Mac attaches the session again, and tmux's tabs open where they were.
+- Shell › tmux, in a window of tmux's tabs: Detach detaches tmux, and Show Gateway brings forward the pane where you ran it. That window's title names tmux's session, then the tab's, such as `work — logs`.
+- `[terminal] tmux-integration` turns tmux's control mode off: with `false`, `tmux -CC` opens no tab, tmux's session runs on, and the pane tells how to turn it on.
+- Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`.
+
 ### Changed
 
 - `sleip` encrypts its connections to the plugin registry with a post-quantum key exchange where the server offers one, as the registry's site and its downloads do.

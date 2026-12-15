@@ -744,6 +744,13 @@ pub trait Platform {
     /// window opened for a tab dropped there goes under the pointer.
     fn set_window_origin(&mut self, window: WindowId, origin: ScreenPoint);
 
+    /// Makes `window` `width` points wider and `height` points taller, or
+    /// narrower and shorter of negative ones, its top left corner staying,
+    /// within the visible part of its screen, as a window that shows
+    /// another program's grid of a size of its own holds it; a window in
+    /// full screen stays as it is, as [`Platform::window_size`] tells.
+    fn resize_window_by(&mut self, window: WindowId, width: f64, height: f64);
+
     /// The application's window that shows at `at` on the screens, over
     /// the others: `None` where another application's window, the menu bar
     /// or the Dock shows, or no window, as a tab dropped there opens a

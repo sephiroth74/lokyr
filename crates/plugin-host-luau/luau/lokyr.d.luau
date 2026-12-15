@@ -1273,6 +1273,7 @@ export type TabInfo = {
     group: GroupId?,
     broadcast: boolean?,
     read_only: { PaneId }?,
+    tmux: boolean?,
 }
 
 export type TabKind =

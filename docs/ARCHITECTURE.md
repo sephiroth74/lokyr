@@ -37,7 +37,7 @@ This document describes Lokyr as a whole. Each subsystem has its own document wi
 
 | Layer | Crates | Responsibilities |
 |---|---|---|
-| Terminal | `vt-core`, `pty`, `session`, `search` | Parsing, state and grid; child processes; per-pane I/O; search engine. No UI |
+| Terminal | `vt-core`, `pty`, `session`, `search`, `tmux` | Parsing, state and grid; child processes; per-pane I/O; search engine; tmux's control mode, its lines, layouts and commands. No UI |
 | Kernel | `kernel` | Data model, commands, keymap, events, config, services, native plugin host, window composition |
 | UI engine | `ui-core`, `text-core`, `render-core` | View tree, layout, widgets, text, display list. Platform-independent |
 | Per-OS backends | `platform-*`, `render-*`, `font-*` | Windows and events, GPU, fonts. One crate per OS and engine, behind the traits of the `*-core` crates |
@@ -176,7 +176,7 @@ sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model
 
 | Rule | Why | Enforced by |
 |---|---|---|
-| `vt-core` and `search` do not depend on UI, platform or plugins | Headless tests, fuzzing, reuse | `xtask check-deps` |
+| `vt-core`, `search` and `tmux` do not depend on UI, platform or plugins | Headless tests, fuzzing, reuse | `xtask check-deps` |
 | `plugin-sdk` depends on no other workspace crate | The SDK must be publishable and usable on its own | `xtask check-deps` |
 | Only `app` and `app-core` depend on `kernel`, and `xtask`, which converts the themes that the bundle holds with the kernel's importer and never ships | Plugins must not be able to bypass the SDK | `cargo-deny` (`wrappers`) and `xtask check-deps` |
 | `plugins/*` depend only on `plugin-sdk`, plus a whitelist of utility crates | Proves the public API is sufficient | `xtask check-deps` |
@@ -185,7 +185,7 @@ sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model
 | HTTP/TLS (`ureq`, `rustls`) only in `sleip/*`, and no other HTTP stack (`hyper`, `reqwest`, …) | No networking code of the app's own; Sparkle's updater, a framework, is its one network client | `cargo-deny` (`bans` + `wrappers`) |
 | No async runtime (`tokio`, `async-std`, …), Sleip's blocking client included | Fewer threads, less memory, fewer dependencies | `cargo-deny` |
 | Only `app` picks the backends, via `cfg(target_os)` | Core crates stay portable | `xtask check-deps` (`backends-only-in-app`) |
-| Platform-independent crates (`vt-core`, `pty`, `session`, `search`, `kernel`, `*-core`) build and pass their tests on Linux, and expose no macOS types | Keeps Linux possible after 1.0 | Linux CI job, and `xtask check-deps` on Linux's dependencies |
+| Platform-independent crates (`vt-core`, `pty`, `session`, `search`, `tmux`, `kernel`, `*-core`) build and pass their tests on Linux, and expose no macOS types | Keeps Linux possible after 1.0 | Linux CI job, and `xtask check-deps` on Linux's dependencies |
 
 The platform, render and font traits are deliberately thin. They describe what the macOS backend needs rather than a lowest common denominator, and the Linux backends will extend them in F7.
 

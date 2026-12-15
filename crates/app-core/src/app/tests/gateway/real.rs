@@ -1,0 +1,310 @@
+//! The gateway against this machine's tmux, of a server of the test's own:
+//! its socket and its config in a folder of their own, its panes running
+//! `/bin/sh`, so that nothing of the machine's tmux nor of its shells'
+//! startup files reaches it.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use lokyr_kernel::commands::{Args, Value};
+
+use super::{layout, pane_shows, tabs, tmux_window};
+use crate::app::DETACH_TMUX;
+use crate::app::tests::*;
+
+/// The variable that makes a machine of no tmux 3.2 or later fail these
+/// tests rather than skip them, as CI and the container of Linux's checks
+/// set it: `required`.
+const REQUIRED: &str = "LOKYR_TEST_TMUX";
+
+/// This machine's tmux, of version 3.2 or later, by its path; or none,
+/// which a line tells, as the test skips; where [`REQUIRED`] is
+/// `required`, none fails the test.
+fn real_tmux() -> Option<PathBuf> {
+    let found = Command::new("/bin/sh")
+        .args(["-c", "command -v tmux"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))
+        .filter(|path| path.is_absolute());
+    let version = found
+        .as_ref()
+        .and_then(|path| Command::new(path).arg("-V").output().ok())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned());
+    if version.as_deref().is_some_and(takes) {
+        return found;
+    }
+    assert!(
+        std::env::var(REQUIRED).as_deref() != Ok("required"),
+        "{REQUIRED} is `required`, and this machine has no tmux 3.2 or later: {version:?}"
+    );
+    eprintln!("skipped: no tmux 3.2 or later on this machine ({version:?})");
+    None
+}
+
+/// Whether `tmux -V`'s line, as `tmux 3.8a` or `tmux next-3.9`, tells
+/// 3.2 or later.
+fn takes(line: &str) -> bool {
+    let version = line.trim_start_matches("tmux ").trim_start_matches("next-");
+    let Some((major, minor)) = version.split_once('.') else {
+        return false;
+    };
+    let minor: String = minor.chars().take_while(char::is_ascii_digit).collect();
+    match (major.parse::<u32>(), minor.parse::<u32>()) {
+        (Ok(major), Ok(minor)) => (major, minor) >= (3, 2),
+        _ => false,
+    }
+}
+
+/// A tmux server of the test's own, which goes as the test ends, however
+/// it ends: its socket and its config in `folder`.
+struct Server {
+    tmux: PathBuf,
+    folder: PathBuf,
+}
+
+impl Server {
+    /// A folder of `name`'s own, of the server's config: its panes' shell
+    /// `/bin/sh` of a prompt of its own, of no startup file.
+    fn new(tmux: PathBuf, name: &str) -> Self {
+        let folder = super::super::real_directory(name);
+        std::fs::write(
+            folder.join("tmux.conf"),
+            "set -g default-shell /bin/sh\n\
+             set -g default-command \"env -u ENV PS1='pane$ ' /bin/sh\"\n",
+        )
+        .unwrap();
+        Self { tmux, folder }
+    }
+
+    /// The path of the server's socket.
+    fn socket(&self) -> PathBuf {
+        self.folder.join("s")
+    }
+
+    /// The path of the server's config.
+    fn config(&self) -> PathBuf {
+        self.folder.join("tmux.conf")
+    }
+
+    /// What `tmux` tells of `args`, run against the server, line by line.
+    fn ask(&self, args: &[&str]) -> Vec<String> {
+        let out = Command::new(&self.tmux)
+            .arg("-S")
+            .arg(self.socket())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = Command::new(&self.tmux)
+            .arg("-S")
+            .arg(self.socket())
+            .arg("kill-server")
+            .output();
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+/// Whether `pane`'s screen, as its terminal has it, holds `text`: a pane
+/// of a tab not shown yet has drawn no snapshot.
+fn holds(app: &App, pane: PaneId, text: &str) -> bool {
+    app.workspace
+        .pane(pane)
+        .and_then(lokyr_kernel::workspace::Pane::terminal)
+        .is_some_and(|terminal| (0..terminal.rows()).any(|y| terminal.row_text(y).contains(text)))
+}
+
+/// `path` as a word of the shell, of single quotes.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
+}
+
+#[test]
+fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_again() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    // The gateway: `tmux -CC` of a new session; detached, a line, then
+    // `tmux -CC attach` of the same once a line is typed.
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s real\n\
+         echo once-detached\n\
+         read go\n\
+         {tmux} -S {socket} -CC attach -t '=real'\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    let gateway = app.focused(window).unwrap();
+    // The attach: a window of tmux's tabs, of its one window.
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    assert_eq!(
+        app.workspace
+            .pane(gateway)
+            .unwrap()
+            .gateway()
+            .unwrap()
+            .session(),
+        Some("real")
+    );
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    // A pane's output: what is typed there goes to tmux's pane, whose shell
+    // prints it.
+    let first = layout(&app, shown, 0).first_pane();
+    app.workspace
+        .pane(first)
+        .unwrap()
+        .send_text("printf 'real-%s\\n' out\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_shows(app, first, "real-out")
+    });
+    // A split and a tab from Lokyr: tmux makes them, and Lokyr shows them.
+    let right = Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, shown, 0).panes().len() == 2
+    });
+    app.run(&mut fake, "tabs.new", Args::new());
+    run_until(&mut fake, &mut app, |_, app| tabs(app, shown).0.len() == 2);
+    let panes = server.ask(&["list-panes", "-s", "-t", "=real", "-F", "#{window_index}"]);
+    assert_eq!(panes.len(), 3, "{panes:?}");
+    // The detach: tmux's tabs close, its session runs on.
+    fake.send_app(&mut app, AppEvent::Command(DETACH_TMUX.to_owned()));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_none()
+            && app.workspace.pane(gateway).unwrap().gateway().is_none()
+            && pane_shows(app, gateway, "once-detached")
+    });
+    assert!(pane_shows(&app, gateway, "[tmux: real detached;"));
+    let windows = server.ask(&["list-windows", "-t", "=real"]);
+    assert_eq!(windows.len(), 2, "{windows:?}");
+    // The attach again: tmux's two windows as tabs, the first pane's screen
+    // as tmux kept it.
+    app.workspace.pane(gateway).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|shown| {
+            tabs(app, shown).0.len() == 2
+                && holds(app, layout(app, shown, 0).first_pane(), "real-out")
+        })
+    });
+}
+
+/// What woke the app in a turn of its loop: a thread's wake, the timers
+/// that fired, the windows that asked for a frame, each drawn.
+fn turn(fake: &mut Fake, app: &mut App) -> Option<String> {
+    let woke = fake.deliver_wake(app);
+    let fired = fake.fire_timers(app, Instant::now());
+    let asked: Vec<WindowId> = fake
+        .windows()
+        .filter(|&window| fake.window(window).unwrap().frame_requested)
+        .collect();
+    for &window in &asked {
+        fake.send(app, window, WindowEvent::Frame);
+    }
+    (woke || fired > 0 || !asked.is_empty())
+        .then(|| format!("woken: {woke}, timers fired: {fired}, frames: {asked:?}"))
+}
+
+/// Runs the app until it is at rest: no timer armed, and nothing woke it
+/// for half a second; what still woke it, after 30 seconds.
+fn rested(fake: &mut Fake, app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut quiet = Instant::now();
+    let mut last = None;
+    loop {
+        if let Some(woke) = turn(fake, app) {
+            quiet = Instant::now();
+            last = Some(woke);
+        }
+        if fake.timers().next().is_none() && quiet.elapsed() >= Duration::from_millis(500) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "never at rest: last {last:?}, timers {:?}",
+            fake.timers().collect::<Vec<_>>()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Runs the app for `long`, failing at the first thing that wakes it.
+fn stays_at_rest(fake: &mut Fake, app: &mut App, long: Duration) {
+    let end = Instant::now() + long;
+    while Instant::now() < end {
+        if let Some(woke) = turn(fake, app) {
+            panic!("woken at rest: {woke}");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_real_tmux_session_at_rest_wakes_lokyr_no_more_than_a_plain_pane() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-rest");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    // A plain pane first, its shell waiting for a line; then `tmux -CC`.
+    // The cursor blinks for a while after each key or output, of a pane of
+    // tmux's as of any: not blinking, an app at rest wakes for nothing.
+    let mut config = unpadded();
+    config.cursor.blink = false;
+    let program = shell(&format!(
+        "echo ready\n\
+         read go\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s rest\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    ));
+    let (mut fake, mut app, window) = started_with_config(config, program);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let gateway = app.focused(window).unwrap();
+    // The plain pane: at rest, no timer armed and nothing that wakes it.
+    rested(&mut fake, &mut app);
+    stays_at_rest(&mut fake, &mut app, Duration::from_secs(2));
+    // tmux's session, attached and settled, its window focused: alike.
+    app.workspace.pane(gateway).unwrap().send_text("\n");
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|shown| {
+            tabs(app, shown).0.len() == 1 && holds(app, layout(app, shown, 0).first_pane(), "pane$")
+        })
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    rested(&mut fake, &mut app);
+    stays_at_rest(&mut fake, &mut app, Duration::from_secs(2));
+}
+
+#[test]
+fn tmux_s_version_line_is_taken_from_3_2() {
+    assert!(takes("tmux 3.8a"));
+    assert!(takes("tmux 3.2"));
+    assert!(takes("tmux next-3.9"));
+    assert!(takes("tmux 10.0"));
+    assert!(!takes("tmux 3.1c"));
+    assert!(!takes("tmux 2.9"));
+    assert!(!takes("tmux master"));
+    assert!(!takes(""));
+}

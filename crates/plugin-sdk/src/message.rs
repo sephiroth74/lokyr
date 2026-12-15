@@ -52,6 +52,11 @@ pub const FLOATING_SPLITS_NOT: &str = "a floating pane splits not";
 /// tab, as a popup stays over the tab that it opened in.
 pub const POPUP_STAYS: &str = "a popup stays over its tab";
 
+/// The message of the error of a request that opens a popup over a tab of
+/// tmux's windows, which keeps tmux's panes alone, as tmux has no floating
+/// panes.
+pub const TMUX_FLOATS_NOT: &str = "a tab of tmux's takes no popup";
+
 /// The error of a request of a tab's panes, title or color, of the settings
 /// tab, which has none of them.
 pub const SETTINGS_TAB: &str =

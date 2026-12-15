@@ -1,0 +1,13 @@
+send-keys -H -t %0 70 72 69 6e 74 66 20 27 5c 33 30 33 5c 32 35 31 5c 74 5c 30 33 33 5b 31 6d 62 5c 30 33 33 5b 30 6d 5c 5c 5c 6e 27 0d
+new-window -P -F '#{window_id} #{pane_id}'
+split-window -h -t %1 -P -F '#{pane_id}'
+split-window -v -t %2 -P -F '#{pane_id}'
+rename-window -t @1 'it'\''s ##1; $HOME ~ {x}'
+rename-window -t @0 'a#{window_id}b'
+list-windows -F '#{window_id} #{window_index} #{window_active} #{window_width} #{window_height} #{window_layout} #{window_name}'
+resize-pane -t %1 -x 30 -y 12
+select-window -t @0
+capture-pane -p -e -C -J -t %0 -S -5
+kill-pane -t %3
+kill-window -t @1
+kill-server

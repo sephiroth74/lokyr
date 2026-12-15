@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Next, Options, Program, ReadAhead, spawn};
+use lokyr_pty::{Next, Options, Program, ReadAhead, Size, spawn};
 
 /// The size of a batch, as a terminal's parser takes it.
 const SIZE: usize = 64 * 1024;
@@ -129,4 +129,143 @@ fn dropping_the_terminal_ends_what_is_read_ahead() {
     });
     // SAFETY: ending a test's own child, which would outlive the test.
     unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+}
+
+#[test]
+fn a_waker_times_a_wait_out_once_of_no_output() {
+    // A program that writes nothing until it is killed.
+    let pty = spawn(&Options::new(sh("exec sleep 60"), "xterm-256color")).unwrap();
+    let mut output = pty.reader().unwrap().read_ahead(SIZE).unwrap();
+    let waker = output.waker();
+    let woken = within(move || {
+        let (sender, receiver) = mpsc::channel::<()>();
+        let waiting = std::thread::spawn(move || {
+            // The wait that the waker cuts short, of no deadline.
+            let timed_out = matches!(output.next(None), Next::TimedOut);
+            let _ = sender.send(());
+            // Once: the next wait, of a deadline that passed, finds
+            // nothing either way, and tells no wake of its own.
+            (timed_out, output)
+        });
+        // The wait may start after the wake, which it tells all the same.
+        std::thread::sleep(Duration::from_millis(20));
+        waker.wake();
+        receiver.recv().unwrap();
+        waiting.join().unwrap()
+    });
+    let (timed_out, mut output) = woken;
+    assert!(timed_out);
+    assert!(matches!(output.next(Some(Instant::now())), Next::TimedOut));
+    drop(pty);
+}
+
+#[test]
+fn what_is_pushed_comes_whole_and_in_order_then_its_end() {
+    within(|| {
+        let (mut output, pusher) = ReadAhead::pushed(16).unwrap();
+        // Pushes join the batch that waits while it has room: 3 and 5
+        // bytes in one, then 16 more across it and the next.
+        assert!(pusher.push(b"abc"));
+        assert!(pusher.push(b"defgh"));
+        let mut text = Vec::new();
+        let Next::Output(batch) = output.next(None) else {
+            panic!("no batch");
+        };
+        assert_eq!(&*batch, b"abcdefgh");
+        drop(batch);
+        let long: Vec<u8> = (0..40).map(|i| b'a' + i % 26).collect();
+        assert!(pusher.push(&long));
+        pusher.end();
+        loop {
+            match output.next(None) {
+                Next::Output(batch) => {
+                    assert!(batch.len() <= 16, "{}", batch.len());
+                    text.extend_from_slice(&batch);
+                }
+                Next::End => break,
+                Next::TimedOut => panic!("a wait of no deadline timed out"),
+            }
+        }
+        assert_eq!(text, long);
+        // Nothing goes once the output ended.
+        assert!(!pusher.push(b"late"));
+    });
+}
+
+#[test]
+fn a_size_pushed_comes_between_the_bytes_before_and_after_it() {
+    within(|| {
+        let (mut output, pusher) = ReadAhead::pushed(16).unwrap();
+        let size = |cols| Size {
+            cols,
+            rows: 24,
+            width: 0,
+            height: 0,
+        };
+        assert!(pusher.push(b"before"));
+        // A size that no bytes followed gives way to the next.
+        assert!(pusher.push_size(size(80)));
+        assert!(pusher.push_size(size(90)));
+        assert!(pusher.push(b"after"));
+        assert!(pusher.push_size(size(100)));
+        pusher.end();
+        let mut batches = Vec::new();
+        loop {
+            match output.next(None) {
+                Next::Output(batch) => batches.push((batch.size(), batch.to_vec())),
+                Next::End => break,
+                Next::TimedOut => panic!("a wait of no deadline timed out"),
+            }
+        }
+        assert_eq!(
+            batches,
+            [
+                (None, b"before".to_vec()),
+                (Some(size(90)), b"after".to_vec()),
+                (Some(size(100)), Vec::new()),
+            ]
+        );
+        // Nothing goes once the output ended.
+        assert!(!pusher.push_size(size(80)));
+    });
+}
+
+#[test]
+fn a_pusher_waits_for_the_parser_while_every_buffer_is_full() {
+    within(|| {
+        let (mut output, pusher) = ReadAhead::pushed(8).unwrap();
+        // Far more than the buffers hold, from another thread, which waits
+        // for the parser's batches to come back.
+        let pushed: Vec<u8> = (0..1000_u32).map(|i| (i % 251) as u8).collect();
+        let pushing = pushed.clone();
+        let thread = std::thread::spawn(move || {
+            for part in pushing.chunks(13) {
+                assert!(pusher.push(part));
+            }
+        });
+        let mut text = Vec::new();
+        loop {
+            match output.next(None) {
+                Next::Output(batch) => text.extend_from_slice(&batch),
+                Next::End => break,
+                Next::TimedOut => panic!("a wait of no deadline timed out"),
+            }
+        }
+        thread.join().unwrap();
+        assert_eq!(text, pushed);
+    });
+}
+
+#[test]
+fn a_pusher_stops_once_the_parser_goes() {
+    within(|| {
+        let (output, pusher) = ReadAhead::pushed(4).unwrap();
+        // The buffers full, the push waits, until the parser goes: a pause
+        // lets it wait first, though it fails as well of a parser gone
+        // before it.
+        let thread = std::thread::spawn(move || pusher.push(&[0; 64]));
+        std::thread::sleep(Duration::from_millis(20));
+        drop(output);
+        assert!(!thread.join().unwrap());
+    });
 }

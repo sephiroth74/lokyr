@@ -21,12 +21,16 @@
 pub mod agent;
 mod broadcast;
 mod floating;
+mod gateway;
 mod groups;
 mod layout;
 mod pane;
 mod sessions;
 #[cfg(test)]
 mod tests;
+mod tmux;
+#[cfg(test)]
+pub(crate) use tmux::tests::tmux_tabs;
 mod waiting;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,14 +46,16 @@ use lokyr_vt_core::terminal::{self, ClipboardTarget, StatusState, Terminal};
 pub use agent::{Agent, AgentSettings, Hooked};
 use agent::{HOOKED, Told};
 pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
+pub use gateway::{Gateway, TmuxWindow};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
-pub use lokyr_session::TriggerMatch;
+pub use lokyr_session::{Source, TriggerMatch};
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
+pub use tmux::{MakePane, Routed, TmuxTab};
 pub use waiting::{POPUP_PAUSE, WaitingSession};
 
 /// The last id that the process gave, to a window, a tab or a pane.
@@ -507,6 +513,9 @@ pub enum Event {
     /// A pane's program's output ended: the program has, with the
     /// processes that it left.
     Ended(PaneId),
+    /// A pane's gateway to tmux changed, as its program's control mode
+    /// started or ended, or tmux named the session attached.
+    Gateway(PaneId),
     /// The state of the AI agent of a pane changed, as its program's work
     /// and requests tell it: of the agent's program's name, and its state
     /// before and now.
@@ -1044,12 +1053,16 @@ impl Workspace {
     /// [`TOLD_PACE`] waits for its turn, as its session wakes the main
     /// thread for nothing it tells meanwhile. A tab's split pane's program
     /// other than a shell that prints of its own marks it while it prints,
-    /// until [`PRINTING`] after its last output of its own. This returns
-    /// when the first pane that waits has its turn, or the first that
-    /// prints may be quiet, for the app to collect again.
+    /// until [`PRINTING`] after its last output of its own. A gateway's
+    /// control mode that ended closes the window of tmux's tabs that it
+    /// showed. This returns when the first pane that waits has its turn, or
+    /// the first that prints may be quiet, for the app to collect again.
     pub fn collect(&mut self, panes: &[PaneId], now: Instant) -> Option<Instant> {
         let mut asked: BTreeSet<PaneId> = std::mem::take(&mut self.waiting);
         asked.extend(panes);
+        // The windows of tmux's tabs whose control modes ended, tmux's
+        // programs running on in tmux.
+        let mut ended_tmux = Vec::new();
         for id in asked {
             let Some(pane) = self.panes.get_mut(&id) else {
                 continue;
@@ -1062,6 +1075,12 @@ impl Workspace {
                 continue;
             };
             pane.look_at_printing(now);
+            if pane.take_control(&happened.control) {
+                self.events.push(Event::Gateway(id));
+            }
+            if let Some(window) = pane.take_ended_tmux_window() {
+                ended_tmux.push(window);
+            }
             // A program that tells its status is an agent, whether the
             // config lists it or not, of the foreground's group as it
             // tells it.
@@ -1342,6 +1361,9 @@ impl Workspace {
             if happened.ended {
                 self.events.push(Event::Ended(id));
             }
+        }
+        for window in ended_tmux {
+            self.close_window(window);
         }
         // The programs that printed, quiet once their time is up but if
         // they printed since.
@@ -2117,8 +2139,8 @@ impl Workspace {
     }
 
     /// Whether the program of `tab`'s split pane prints of its own, while
-    /// it is marked of one that runs, other than a shell: a shell's prompt
-    /// tells nothing.
+    /// it is marked of one that runs, other than a shell, or runs
+    /// elsewhere: a shell's prompt tells nothing.
     fn tab_printing(&self, tab: TabId) -> bool {
         self.programs_of(tab).2
     }
@@ -2137,6 +2159,9 @@ impl Workspace {
             .any(|pane| self.panes.get(&pane).is_some_and(Pane::runs_program));
         let split = self.panes.get(&tab.split_active);
         let (runs, alternate) = split.map_or((false, false), |pane| pane.program);
+        // A program elsewhere, whose foreground no one here sees, is taken
+        // of its output alone.
+        let runs = runs || split.is_some_and(Pane::runs_elsewhere);
         let printing = runs && split.is_some_and(Pane::printing);
         (running, runs && alternate, printing)
     }
@@ -2758,12 +2783,19 @@ impl Workspace {
 
     /// Swaps `pane` and `with`, of one tab, each taking the other's room,
     /// the tab's keyboard staying with its pane; whether both are of one
-    /// tab.
+    /// tab. Of tmux's, tmux swaps them, as [`Workspace::tmux_swap`] asks.
     pub fn swap_panes(&mut self, pane: PaneId, with: PaneId) -> bool {
         let (Some(tab), Some(other)) = (self.tab_of(pane), self.tab_of(with)) else {
             return false;
         };
-        tab == other && self.relayout(tab, |layout| layout.swap(pane, with))
+        if tab != other {
+            return false;
+        }
+        match self.tmux_swap(pane, with) {
+            Routed::Lokyr => self.relayout(tab, |layout| layout.swap(pane, with)),
+            Routed::Tmux => true,
+            Routed::Refused => false,
+        }
     }
 
     /// Shares the room of every split of `tab` by its parts' weights;
@@ -2776,8 +2808,17 @@ impl Workspace {
     }
 
     /// Changes `tab`'s layout with `change`, and tells it if the layout is
-    /// another; what `change` returns, or false without the tab.
+    /// another; what `change` returns, or false without the tab. A tab of
+    /// tmux's keeps its layout, which tmux lays out as the change would,
+    /// as [`Workspace::tmux_relayout`] asks, its layout then tmux's.
     fn relayout(&mut self, tab: TabId, change: impl FnOnce(&mut Layout) -> bool) -> bool {
+        if self.is_tmux_tab(tab) {
+            let Some(mut after) = self.tabs.get(&tab).map(|shown| shown.layout.clone()) else {
+                return false;
+            };
+            let done = change(&mut after);
+            return done && self.tmux_relayout(tab, &after) == Routed::Tmux;
+        }
         let Some(shown) = self.tabs.get_mut(&tab) else {
             return false;
         };

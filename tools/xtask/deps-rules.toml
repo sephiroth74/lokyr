@@ -24,8 +24,8 @@
 [[rule]]
 name = "pure-terminal-core"
 kind = "forbid"
-description = "The terminal core and the search engine depend on no UI, platform or plugin crate, so they can be tested headless and fuzzed."
-crates = ["crates/vt-core", "crates/search"]
+description = "The terminal core, the search engine and tmux's control mode depend on no UI, platform or plugin crate, so they can be tested headless and fuzzed."
+crates = ["crates/vt-core", "crates/search", "crates/tmux"]
 forbidden = [
     "crates/app",
     "crates/font-*",
@@ -106,6 +106,7 @@ crates = [
     "crates/pty",
     "crates/search",
     "crates/session",
+    "crates/tmux",
     "crates/vt-core",
 ]
 forbidden = [
@@ -125,6 +126,7 @@ crates = [
     "crates/pty",
     "crates/search",
     "crates/session",
+    "crates/tmux",
     "crates/vt-core",
 ]
 forbidden = [

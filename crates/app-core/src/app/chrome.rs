@@ -858,6 +858,34 @@ impl<B: Backend> App<B> {
     /// on its way to it while it slides: its header, of that height, is
     /// laid out across that one, and the grid's room below it there is
     /// what `shown`'s becomes.
+    /// The height, in whole pixels, of the header of each of `widths`'
+    /// panes of `window` that shows one, measured across its width there,
+    /// in pixels.
+    pub(super) fn header_heights(
+        &mut self,
+        window: WindowId,
+        widths: &BTreeMap<PaneId, u32>,
+    ) -> BTreeMap<PaneId, u32> {
+        let (Some(drawing), Some(state)) = (self.drawing.as_mut(), self.windows.get_mut(&window))
+        else {
+            return BTreeMap::new();
+        };
+        let font = &mut drawing.font;
+        widths
+            .iter()
+            .filter_map(|(&pane, &width)| {
+                let header = ViewId::PaneHeader(host::PaneId::from(pane));
+                let view = state
+                    .chrome
+                    .iter_mut()
+                    .find(|view| view.view == header && view.shows())?;
+                let (_, height) = view.surface.measure((Some(width as f32), None), font)?;
+                // A cast from a float saturates.
+                Some((pane, height.max(0.0).ceil() as u32))
+            })
+            .collect()
+    }
+
     pub(super) fn lay_out_headers(
         &mut self,
         window: WindowId,

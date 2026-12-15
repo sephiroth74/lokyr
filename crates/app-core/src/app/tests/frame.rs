@@ -875,7 +875,7 @@ fn a_tab_s_panes_share_its_room_in_whole_cells() {
     // One pane takes the whole room.
     let one = Layout::Leaf(id(1));
     assert_eq!(
-        pane_rects(&one, None, area, cell, Gap::line(2)),
+        pane_rects(&one, None, area, (cell, Gap::line(2)), None),
         [(id(1), area)]
     );
     // Three split alike: a third each, past the dividers, the first parts
@@ -883,7 +883,7 @@ fn a_tab_s_panes_share_its_room_in_whole_cells() {
     let mut three = Layout::Leaf(id(1));
     three.split(id(1), Direction::Horizontal, id(2), Side::Second);
     three.split(id(2), Direction::Horizontal, id(3), Side::Second);
-    let rooms = pane_rects(&three, None, area, cell, Gap::line(2));
+    let rooms = pane_rects(&three, None, area, (cell, Gap::line(2)), None);
     let widths: Vec<u32> = rooms.iter().map(|(_, rect)| rect.width).collect();
     assert_eq!(widths, [264, 264, 268]);
     let lefts: Vec<i32> = rooms.iter().map(|(_, rect)| rect.x).collect();
@@ -896,7 +896,7 @@ fn a_tab_s_panes_share_its_room_in_whole_cells() {
     // Over each other, the same way down.
     let mut stacked = Layout::Leaf(id(1));
     stacked.split(id(1), Direction::Vertical, id(2), Side::Second);
-    let rooms = pane_rects(&stacked, None, area, cell, Gap::line(2));
+    let rooms = pane_rects(&stacked, None, area, (cell, Gap::line(2)), None);
     assert_eq!(
         rooms
             .iter()
@@ -906,13 +906,13 @@ fn a_tab_s_panes_share_its_room_in_whole_cells() {
     );
     // A zoomed pane takes the whole room.
     assert_eq!(
-        pane_rects(&three, Some(id(2)), area, cell, Gap::line(2)),
+        pane_rects(&three, Some(id(2)), area, (cell, Gap::line(2)), None),
         [(id(2), area)]
     );
     // A user's ratio, within the room.
     let mut ratio = stacked.clone();
     ratio.set_ratio(&[], Some(lokyr_kernel::workspace::Ratio::new(0.25)));
-    let rooms = pane_rects(&ratio, None, area, cell, Gap::line(2));
+    let rooms = pane_rects(&ratio, None, area, (cell, Gap::line(2)), None);
     assert_eq!(rooms[0].1.height, 96);
 }
 
@@ -931,8 +931,8 @@ fn a_tab_s_dividers_lie_between_its_panes_rooms() {
     let mut layout = Layout::Leaf(id(1));
     layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
     layout.split(id(2), Direction::Vertical, id(3), Side::Second);
-    let rooms = pane_rects(&layout, None, area, cell, Gap::line(2));
-    let found = dividers(&layout, None, area, cell, Gap::line(2));
+    let rooms = pane_rects(&layout, None, area, (cell, Gap::line(2)), None);
+    let found = dividers(&layout, None, area, (cell, Gap::line(2)), None);
     assert_eq!(found.len(), 2);
     // The top split's, between 1 and the right half, its whole height.
     assert_eq!(found[0].path, []);
@@ -961,8 +961,8 @@ fn a_tab_s_dividers_lie_between_its_panes_rooms() {
     );
     assert_eq!(found[1].line.y + 2, rooms[2].1.y);
     // A zoomed pane, or a pane alone, has none.
-    assert!(dividers(&layout, Some(id(2)), area, cell, Gap::line(2)).is_empty());
-    assert!(dividers(&Layout::Leaf(id(1)), None, area, cell, Gap::line(2)).is_empty());
+    assert!(dividers(&layout, Some(id(2)), area, (cell, Gap::line(2)), None).is_empty());
+    assert!(dividers(&Layout::Leaf(id(1)), None, area, (cell, Gap::line(2)), None).is_empty());
 }
 
 #[test]
@@ -1035,6 +1035,82 @@ fn a_window_of_two_panes_draws_both_each_in_its_room() {
 }
 
 #[test]
+fn a_tmux_window_s_panes_lie_at_its_sizes_and_its_cells_fill_the_room() {
+    use super::super::frame::{Fixed, dividers};
+    let id = |n| lokyr_kernel::workspace::PaneId::of(n);
+    let area = Rect {
+        x: 4,
+        y: 10,
+        width: 800,
+        height: 400,
+    };
+    let cell = (8, 16);
+    let gap = Gap {
+        line: 2,
+        padding: (4, 3),
+        bar: 0,
+    };
+    // 1 on the left, of 40 columns, and 2 over 3 on the right, of 39, the
+    // window's 80 by 24 as tmux lays it out, a divider's cell between; 2
+    // of a header of 20 pixels.
+    let mut layout = Layout::Leaf(id(1));
+    layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
+    layout.split(id(2), Direction::Vertical, id(3), Side::Second);
+    let fixed = Fixed {
+        sizes: [(id(1), (40, 24)), (id(2), (39, 11)), (id(3), (39, 12))].into(),
+        headers: [(id(2), 20)].into(),
+    };
+    // Each part its panes' cells and headers, the gaps between them, the
+    // whole the window's room, whatever the splits' shares.
+    let between: (u32, u32) = (2 + 2 * 4, 2 + 2 * 3);
+    let need = (
+        40 * 8 + between.0 + 39 * 8,
+        (20 + 11 * 16 + between.1 + 12 * 16).max(24 * 16),
+    );
+    assert_eq!(fixed.need(&layout, cell, gap), Some(need));
+    let rooms: Vec<Rect> = pane_rects(&layout, None, area, (cell, gap), Some(&fixed))
+        .into_iter()
+        .map(|(_, room)| room)
+        .collect();
+    assert_eq!(
+        rooms,
+        [
+            Rect {
+                width: 40 * 8,
+                ..area
+            },
+            Rect {
+                x: 4 + 40 * 8 + between.0 as i32,
+                y: 10,
+                width: 800 - 40 * 8 - between.0,
+                height: 20 + 11 * 16,
+            },
+            Rect {
+                x: 4 + 40 * 8 + between.0 as i32,
+                y: 10 + 20 + 11 * 16 + between.1 as i32,
+                width: 800 - 40 * 8 - between.0,
+                height: 400 - 20 - 11 * 16 - between.1,
+            },
+        ]
+    );
+    let found = dividers(&layout, None, area, (cell, gap), Some(&fixed));
+    assert_eq!(found[0].line.x, 4 + 40 * 8 + 4);
+    assert_eq!(found[1].line.y, 10 + 20 + 11 * 16 + 3);
+    // The window's cells that the room holds: its gaps less the dividers'
+    // cells, and the header, taken off it, 2 pixels across and 20 + 6 - 16
+    // down.
+    assert_eq!(fixed.cells_of(&layout, None, area, cell, gap), (99, 24));
+    // A zoomed pane's, of its own header alone; one of no size places none.
+    assert_eq!(
+        fixed.cells_of(&layout, Some(id(2)), area, cell, gap),
+        (100, 23)
+    );
+    let mut grown = layout.clone();
+    grown.split(id(3), Direction::Vertical, id(4), Side::Second);
+    assert_eq!(fixed.need(&grown, cell, gap), None);
+}
+
+#[test]
 fn a_tab_s_panes_keep_their_padding_beside_their_dividers() {
     use super::super::frame::dividers;
     let id = |n| lokyr_kernel::workspace::PaneId::of(n);
@@ -1055,11 +1131,11 @@ fn a_tab_s_panes_keep_their_padding_beside_their_dividers() {
     let mut layout = Layout::Leaf(id(1));
     layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
     layout.split(id(2), Direction::Vertical, id(3), Side::Second);
-    let rooms: Vec<Rect> = pane_rects(&layout, None, area, cell, gap)
+    let rooms: Vec<Rect> = pane_rects(&layout, None, area, (cell, gap), None)
         .into_iter()
         .map(|(_, room)| room)
         .collect();
-    let found = dividers(&layout, None, area, cell, gap);
+    let found = dividers(&layout, None, area, (cell, gap), None);
     let (left, right) = (found[0].line, found[1].line);
     // Half of the 786 that the gap of 14 leaves, in whole cells, then the
     // padding, the line, the padding.
@@ -1108,11 +1184,11 @@ fn a_pane_at_the_left_of_a_split_across_keeps_its_bar_s_room_before_the_line() {
     let mut layout = Layout::Leaf(id(1));
     layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
     layout.split(id(2), Direction::Vertical, id(3), Side::Second);
-    let rooms: Vec<Rect> = pane_rects(&layout, None, area, cell, gap)
+    let rooms: Vec<Rect> = pane_rects(&layout, None, area, (cell, gap), None)
         .into_iter()
         .map(|(_, room)| room)
         .collect();
-    let found = dividers(&layout, None, area, cell, gap);
+    let found = dividers(&layout, None, area, (cell, gap), None);
     let (left, right) = (found[0].line, found[1].line);
     // Half of the 756 that the gap of 44 leaves, in whole cells, then the
     // padding, the bar's room, the line, the padding.
@@ -1131,7 +1207,7 @@ fn a_pane_at_the_left_of_a_split_across_keeps_its_bar_s_room_before_the_line() {
     let mut layout = Layout::Leaf(id(1));
     layout.split(id(1), Direction::Horizontal, id(2), Side::Second);
     layout.split(id(1), Direction::Vertical, id(3), Side::Second);
-    let found = dividers(&layout, None, area, cell, gap);
+    let found = dividers(&layout, None, area, (cell, gap), None);
     let (across, down) = (found[0].line, found[1].line);
     assert_eq!(down.x + down.width as i32, across.x, "{down:?} {across:?}");
 }

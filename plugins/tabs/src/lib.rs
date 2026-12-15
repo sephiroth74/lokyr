@@ -864,6 +864,8 @@ impl Tabs {
                 .find(|shown| shown.id == tab)
         });
         let pinned = current.as_ref().is_some_and(|shown| shown.pinned);
+        // A tab of tmux's windows stays in tmux's window.
+        let of_tmux = current.as_ref().is_some_and(|shown| shown.tmux);
         let own_group = current.as_ref().and_then(|shown| shown.group);
         let groups = self
             .menu
@@ -940,7 +942,12 @@ impl Tabs {
             Node::button(pin).key(MENU_PIN),
             Node::button(title("command-tabs-rename", "Rename Tab…")).key(MENU_RENAME),
             Node::container(colors),
-            Node::button(title("command-tabs-detach", "Move Tab to New Window")).key(MENU_DETACH),
+            Node::new(view::Kind::Button(view::Button {
+                label: title("command-tabs-detach", "Move Tab to New Window"),
+                disabled: of_tmux,
+                ..view::Button::default()
+            }))
+            .key(MENU_DETACH),
         ];
         items.extend(grouping);
         items.extend([

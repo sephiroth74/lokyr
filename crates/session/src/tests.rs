@@ -496,7 +496,7 @@ fn dropping_a_session_ends_a_program_that_ignores_sighup() {
     })
     .unwrap();
     wait_for(&session, "ready", |terminal| shows(terminal, "ready"));
-    let pid = session.pty.process_id().to_string();
+    let pid = session.pty().unwrap().process_id().to_string();
     drop(session);
     assert!(
         freed.recv_timeout(Duration::from_secs(10)).is_ok(),
@@ -1452,4 +1452,662 @@ fn the_lines_that_stream_at_the_bottom_are_matched_of_their_texts_at_their_rows(
         let end = (rows - 1) * 20 + usize::from(found.end.0);
         assert!(read[start..=end].starts_with("error: "), "{read:?}");
     }
+}
+
+/// The recorded session of tmux's control mode `n`, as `tmux -CC` wrote
+/// it, from its start to its end.
+fn control_recording(n: u32) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../tmux/tests/data/control-mode-{n}.bin"))
+}
+
+/// The control mode's events, taken as they come, ten seconds at most,
+/// until `done` holds of those taken.
+fn control_events_until(
+    session: &Session,
+    what: &str,
+    done: impl Fn(&[ControlEvent]) -> bool,
+) -> Vec<ControlEvent> {
+    let start = Instant::now();
+    let mut events = Vec::new();
+    loop {
+        events.extend(session.take_control_events());
+        if done(&events) {
+            return events;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{what} never came, of {events:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn ended(events: &[ControlEvent]) -> bool {
+    events.last() == Some(&ControlEvent::Ended)
+}
+
+#[test]
+fn a_recorded_control_mode_reaches_its_client_and_none_of_it_the_grid() {
+    let path = control_recording(1);
+    let script = format!(
+        r#"printf 'before\r\n'; cat '{}'; printf 'after\r\n\033[1mbold\033[0m\r\n'; exec sleep 60"#,
+        path.display()
+    );
+    let session = Session::spawn(&sh(&script), || {}).unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    wait_for(&session, "the output after it", |terminal| {
+        shows(terminal, "bold")
+    });
+    // Its events are the client's of the same bytes, none of them asked,
+    // between its start and its end, but the panes' output, which goes to
+    // their own terminals.
+    let bytes = std::fs::read(&path).unwrap();
+    let tmux = &bytes[b"\x1bP1000p".len()..];
+    let mut client = lokyr_tmux::Client::<u64>::new();
+    let mut expected = vec![ControlEvent::Started];
+    client.feed(tmux, |event| {
+        if !matches!(
+            event,
+            lokyr_tmux::Event::Notification(
+                lokyr_tmux::Notification::Output { .. }
+                    | lokyr_tmux::Notification::ExtendedOutput { .. }
+            )
+        ) {
+            expected.push(ControlEvent::Told(event));
+        }
+    });
+    expected.push(ControlEvent::Ended);
+    assert_eq!(events, expected);
+    assert!(matches!(
+        &events[events.len() - 2],
+        ControlEvent::Told(lokyr_tmux::Event::Notification(
+            lokyr_tmux::Notification::Exit { .. }
+        ))
+    ));
+    // The grid shows the output around it, the string terminator taken.
+    let terminal = session.lock();
+    assert!(shows(&terminal, "before"));
+    assert!(shows(&terminal, "after"));
+    assert!(
+        (0..terminal.rows()).all(|y| !terminal.row_text(y).contains('%')),
+        "a line of tmux's reached the grid"
+    );
+    assert!(!session.in_control_mode());
+}
+
+#[test]
+fn a_control_mode_takes_tmux_s_commands_alone() {
+    // A tmux of one command: it echoes the line it reads as its reply,
+    // then exits, and the shell reads input again.
+    let script = r#"stty -echo; printf '\033P1000p%%begin 1 1 0\r\n%%end 1 1 0\r\n'; IFS= read -r line; printf '%%begin 2 2 1\r\n%s\r\n%%end 2 2 1\r\n%%exit\r\n\033\\' "$line"; stty echo; exec cat"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    assert!(session.in_control_mode());
+    // The keys, a paste and the terminal's replies never reach tmux.
+    session.send("typed\n");
+    session.paste("pasted\n");
+    session.focus(true);
+    let tag = session
+        .send_tmux(&lokyr_tmux::Command::detach_client())
+        .unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    let reply = events.iter().find_map(|event| match event {
+        ControlEvent::Told(lokyr_tmux::Event::Reply { tag: of, reply }) if *of == tag => {
+            Some(reply)
+        }
+        _ => None,
+    });
+    assert_eq!(
+        reply.map(|reply| reply.lines.clone()),
+        Some(vec![b"detach-client".to_vec()])
+    );
+    assert!(!session.in_control_mode());
+    assert_eq!(
+        session.send_tmux(&lokyr_tmux::Command::detach_client()),
+        None
+    );
+    // The shell's program takes the keys again.
+    session.send("again\n");
+    wait_for(&session, "the keys after the control mode", |terminal| {
+        shows(terminal, "again")
+    });
+    assert!(!shows(&session.lock(), "typed"));
+}
+
+#[test]
+fn a_control_mode_whose_start_ends_a_read_starts_all_the_same() {
+    // As tmux writes the start alone, then waits for a command before it
+    // writes again: the read ends with the start.
+    let script = r#"stty -echo; printf '\033P1000p'; IFS= read -r line; printf '%%session-changed $1 work\r\n%%exit\r\n\033\\'; stty echo; exec cat"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    session
+        .send_tmux(&lokyr_tmux::Command::detach_client())
+        .unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            ControlEvent::Told(lokyr_tmux::Event::Notification(
+                lokyr_tmux::Notification::SessionChanged { name, .. }
+            )) if name == "work"
+        )),
+        "{events:?}"
+    );
+    session.send("after\n");
+    wait_for(&session, "the keys after the control mode", |terminal| {
+        shows(terminal, "after")
+    });
+    assert!(!shows(&session.lock(), "%"));
+}
+
+#[test]
+fn an_end_of_lokyr_s_side_gives_the_terminal_the_line_s_start() {
+    // A control mode whose client was killed: the shell's prompt comes of
+    // no line's end, and tmux never writes `%exit`.
+    let script = r#"printf '\033P1000p%%output %%1 a\r\nbash$ '; exec sleep 60"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    // The pane's output read, and the prompt after it with it.
+    let (pane, source, _, _) = of_source(&sh(""));
+    session.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    wait_for(&pane, "the pane's output", |terminal| shows(terminal, "a"));
+    assert!(session.end_control_mode());
+    control_events_until(&session, "the control mode's end", ended);
+    wait_for(&session, "the prompt", |terminal| shows(terminal, "bash$"));
+    assert!(!session.end_control_mode(), "none under way");
+    // The terminal's echo of the keys, which reach the program again.
+    session.send("x");
+    wait_for(&session, "the echo", |terminal| shows(terminal, "bash$ x"));
+}
+
+#[test]
+fn the_output_s_end_ends_the_control_mode() {
+    let session =
+        Session::spawn(&sh(r#"printf '\033P1000p%%sessions-changed\r\n'"#), || {}).unwrap();
+    let events = control_events_until(&session, "the control mode's end", ended);
+    assert_eq!(
+        events,
+        [
+            ControlEvent::Started,
+            ControlEvent::Told(lokyr_tmux::Event::Notification(
+                lokyr_tmux::Notification::SessionsChanged
+            )),
+            ControlEvent::Ended,
+        ]
+    );
+    wait_for(&session, "the end", |_| session.has_ended());
+}
+
+#[test]
+fn a_tmux_pane_s_output_reaches_its_own_terminal_and_its_keys_go_back_as_send_keys() {
+    // A tmux of one pane, which prints in it each command that it reads.
+    let script = r#"stty -echo; printf '\033P1000p%%output %%1 held\\015\\012\r\n'; while IFS= read -r line; do printf '%%output %%1 %s\\015\\012\r\n' "$line"; done"#;
+    let gateway = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    let pane = lokyr_tmux::PaneId(1);
+    let input = gateway.tmux_input(pane).unwrap();
+    let (session, source) = Session::of_source(&sh(""), input, |_| {}, || {}).unwrap();
+    gateway.route_tmux_pane(pane, source);
+    wait_for(&session, "the output held for it", |terminal| {
+        shows(terminal, "held")
+    });
+    // What is written before a flush goes in one command.
+    let mut writes = gateway.tmux_input(pane).unwrap();
+    writes.write_all(b"a").unwrap();
+    writes.write_all(b"b").unwrap();
+    writes.flush().unwrap();
+    wait_for(&session, "the writes as one command", |terminal| {
+        shows(terminal, "send-keys -H -t %1 61 62")
+    });
+    // The pane's keys, as its terminal sends them.
+    session.send("hi");
+    wait_for(&session, "its keys as tmux read them", |terminal| {
+        shows(terminal, "send-keys -H -t %1 68 69")
+    });
+    assert!(!shows(&gateway.lock(), "held"));
+    // The control mode's end ends the pane's output, and its input.
+    assert!(gateway.end_control_mode());
+    wait_for(&session, "the pane's end", |_| session.has_ended());
+    assert!(gateway.tmux_input(pane).is_none());
+    writes.write_all(b"c").unwrap_err();
+}
+
+#[test]
+fn a_tmux_pane_takes_its_new_size_between_its_output_before_and_after() {
+    // A tmux of one pane, its prompt marked, whose window a new layout
+    // narrows, then whose shell draws its prompt again of it, once the
+    // pane is routed, as a command tells.
+    let layout = lokyr_tmux::Layout {
+        root: lokyr_tmux::Cell {
+            width: 60,
+            height: 10,
+            x: 0,
+            y: 0,
+            kind: lokyr_tmux::Kind::Pane(lokyr_tmux::PaneId(1)),
+        },
+    };
+    let script = format!(
+        r#"stty -echo; printf '\033P1000p'; IFS= read -r line; printf '%%output %%1 \\033]133;A\\007one$ \\033]133;B\\007\r\n%%layout-change @0 {layout} {layout} *\r\n%%output %%1 \\033]133;A\\007two$ \\033]133;B\\007\r\n'; exec sleep 60"#
+    );
+    let gateway = Session::spawn(&sh(&script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    let (pane, source, _, _) = of_source(&sh(""));
+    assert_ne!(pane.lock().cols(), 60);
+    gateway.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    gateway
+        .send_tmux(&lokyr_tmux::Command::list_windows())
+        .unwrap();
+    wait_for(&pane, "the prompt drawn again", |terminal| {
+        shows(terminal, "two$")
+    });
+    // The prompt before the size was cleared as of a PTY's resize, and the
+    // one drawn after it kept.
+    let terminal = pane.lock();
+    assert_eq!((terminal.cols(), terminal.rows()), (60, 10));
+    assert!(!shows(&terminal, "one$"));
+}
+
+#[test]
+fn a_captured_tmux_pane_shows_its_history_and_screen_before_its_output_after() {
+    // A tmux of a pane of 20 columns and 3 rows, of two rows of history,
+    // whose program printed `lost` as the capture's commands came, which
+    // the capture holds, and `after` once it was taken, at its cursor.
+    let script = r#"stty -echo; printf '\033P1000p'; IFS= read -r a; IFS= read -r b; IFS= read -r c; IFS= read -r d; printf '%%output %%1 lost\r\n%%begin 1 1 1\r\n20 3 2 0 4294967295 4294967295 4 2 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 1 1\r\n%%begin 1 2 1\r\nold one\r\nold two\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\n\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\ntop\r\n\033[1mmid\033[0m\r\nend\r\n%%end 1 4 1\r\n%%output %%1 after\r\n'; exec sleep 60"#;
+    let gateway = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&gateway, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    let mut options = sh("");
+    options.pty.size = Size {
+        cols: 20,
+        rows: 3,
+        ..options.pty.size
+    };
+    let (pane, source, _, _) = of_source(&options);
+    gateway.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    assert!(gateway.capture_tmux_pane(lokyr_tmux::PaneId(1), 20));
+    wait_for(&pane, "the output after the capture", |terminal| {
+        shows(terminal, "after")
+    });
+    let terminal = pane.lock();
+    let rows: Vec<String> = (0..3).map(|y| terminal.row_text(y)).collect();
+    assert_eq!(rows, ["top", "mid", "end after"]);
+    assert_eq!((terminal.cursor().x, terminal.cursor().y), (9, 2));
+    // The history above the screen, of the pane's own scrollback.
+    let mut kept = Terminal::new(20, 10, terminal::Options::default());
+    Parser::new().advance(&mut kept, &terminal.archive(usize::MAX));
+    let kept: Vec<String> = (0..5).map(|y| kept.row_text(y)).collect();
+    assert_eq!(kept, ["old one", "old two", "top", "mid", "end after"]);
+    drop(terminal);
+    // None of the capture's replies told.
+    let events = gateway.take_control_events();
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, ControlEvent::Told(lokyr_tmux::Event::Reply { .. }))),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn a_paused_tmux_pane_goes_on_and_shows_its_screens_as_tmux_has_them() {
+    // A tmux of a pane of 20 columns and 3 rows, which it paused after
+    // four lines, and which, once it goes on, printed `dropped` as the
+    // capture's commands came, then `after` once it was taken; it writes
+    // the commands that it read to a file.
+    let read = std::env::temp_dir().join(format!("lokyr-paused-{}", std::process::id()));
+    let _ = std::fs::remove_file(&read);
+    let script = format!(
+        r#"stty -echo; printf '\033P1000p%%output %%1 one\\015\\012two\\015\\012three\\015\\012four\r\n%%pause %%1\r\n'; for i in 1 2 3 4 5; do IFS= read -r line; printf '%s\n' "$line" >> '{}'; done; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%continue %%1\r\n%%output %%1 dropped\r\n%%begin 1 2 1\r\n20 3 50 0 4294967295 4294967295 4 1 0 2 1 default 0 0 0 0 0 0 0 0 0 0 0 1\r\n%%end 1 2 1\r\n%%begin 1 3 1\r\nhistory\r\n%%end 1 3 1\r\n%%begin 1 4 1\r\n\r\n%%end 1 4 1\r\n%%begin 1 5 1\r\nnow\r\nhere\r\n%%end 1 5 1\r\n%%output %%1 after\r\n'; exec sleep 60"#,
+        read.display()
+    );
+    let gateway = Session::spawn(&sh(&script), || {}).unwrap();
+    control_events_until(&gateway, "the pause", |events| {
+        events.contains(&ControlEvent::Told(lokyr_tmux::Event::Notification(
+            lokyr_tmux::Notification::Pause {
+                pane: lokyr_tmux::PaneId(1),
+            },
+        )))
+    });
+    let mut options = sh("");
+    options.pty.size = Size {
+        cols: 20,
+        rows: 3,
+        ..options.pty.size
+    };
+    let (pane, source, _, _) = of_source(&options);
+    gateway.route_tmux_pane(lokyr_tmux::PaneId(1), source);
+    wait_for(&pane, "the output before the pause", |terminal| {
+        shows(terminal, "four")
+    });
+    assert!(gateway.continue_tmux_pane(lokyr_tmux::PaneId(1), 20));
+    wait_for(&pane, "the output after the capture", |terminal| {
+        shows(terminal, "after")
+    });
+    let terminal = pane.lock();
+    let rows: Vec<String> = (0..3).map(|y| terminal.row_text(y)).collect();
+    assert_eq!(rows, ["now", "hereafter", ""]);
+    // What the terminal showed before is its history still, the screen
+    // that the pause left above tmux's; tmux's history is not drawn again.
+    let mut kept = Terminal::new(20, 10, terminal::Options::default());
+    Parser::new().advance(&mut kept, &terminal.archive(usize::MAX));
+    let kept: Vec<String> = (0..10).map(|y| kept.row_text(y)).collect();
+    let kept = kept.join("|");
+    assert!(kept.starts_with("one|two|three|four|"), "{kept}");
+    assert!(kept.contains("now|hereafter"), "{kept}");
+    assert!(
+        !kept.contains("dropped") && !kept.contains("history"),
+        "{kept}"
+    );
+    drop(terminal);
+    let commands = std::fs::read_to_string(&read).unwrap();
+    let _ = std::fs::remove_file(&read);
+    let commands: Vec<&str> = commands.lines().collect();
+    assert_eq!(commands[0], "refresh-client -A '%1:continue'");
+    assert_eq!(commands[2], "capture-pane -p -e -C -J -t %1 -S -1 -E -1");
+}
+
+#[test]
+fn the_control_mode_s_end_shows_its_owner_s_line_before_the_prompt() {
+    // A tmux that exits as it reads a command, of a reason, after which
+    // the shell's prompt comes.
+    let script = r#"stty -echo; printf '\033P1000p%%session-changed $1 work\r\n'; IFS= read -r line; printf '%%begin 1 1 1\r\n%%end 1 1 1\r\n%%exit server exited\r\n\033\\'; printf 'bash$ '; exec sleep 60"#;
+    let session = Session::spawn(&sh(script), || {}).unwrap();
+    control_events_until(&session, "the control mode's start", |events| {
+        events.contains(&ControlEvent::Started)
+    });
+    // Given before what ends it.
+    session.set_control_end_line(Some("tmux: work ended".to_owned()));
+    session
+        .send_tmux(&lokyr_tmux::Command::detach_client())
+        .unwrap();
+    control_events_until(&session, "the control mode's end", ended);
+    wait_for(&session, "the prompt", |terminal| shows(terminal, "bash$"));
+    let terminal = session.lock();
+    assert_eq!(terminal.row_text(0), "[tmux: work ended (server exited)]");
+    assert_eq!(terminal.row_text(1), "bash$");
+}
+
+/// The captures of tmux 3.8a's recording 5, by its commands' tags: the
+/// terminal that each pane's capture draws, of 80 columns and 24 rows.
+fn captured_of_recording_5() -> [Terminal; 2] {
+    let bytes = std::fs::read(control_recording(5)).unwrap();
+    let bytes = &bytes[b"\x1bP1000p".len()..bytes.len() - b"\x1b\\".len()];
+    let mut client = lokyr_tmux::Client::new();
+    // Its thirteen commands, of the recording's own lines.
+    for tag in 0..13_u64 {
+        client.send(&lokyr_tmux::Command::list_windows(), tag);
+    }
+    let mut replies = std::collections::BTreeMap::new();
+    client.feed(bytes, |event| {
+        if let lokyr_tmux::Event::Reply { tag, reply } = event {
+            replies.insert(tag, reply);
+        }
+    });
+    [5, 9].map(|first: u64| {
+        let replies: Vec<_> = (first..first + 4)
+            .map(|tag| replies[&tag].clone())
+            .collect();
+        let mut terminal = Terminal::new(80, 24, terminal::Options::default());
+        terminal.feed(&lokyr_tmux::drawn(&replies).unwrap());
+        terminal
+    })
+}
+
+#[test]
+fn a_capture_gives_a_terminal_tmux_s_history_screens_cursor_and_modes() {
+    let [shell, program] = captured_of_recording_5();
+    // A shell's pane: nine rows of history above its screen, its prompt
+    // at the bottom, the cursor after it.
+    assert_eq!(shell.scrollback_rows(), 9);
+    assert!(!shell.is_alternate_screen());
+    assert_eq!(shell.row_text(23), "$");
+    assert_eq!((shell.cursor().x, shell.cursor().y), (2, 23));
+    assert_eq!(shell.cursor_style(), None);
+    assert_eq!(shell.input_modes(), terminal::InputModes::default());
+    // A program's alternate screen, over the shell's screen that it saved.
+    assert!(program.is_alternate_screen());
+    assert_eq!(program.row_text(0), "vim-like");
+    assert_eq!((program.cursor().x, program.cursor().y), (8, 6));
+    assert_eq!(program.scroll_region(), (1, 19));
+    assert_eq!(
+        program.cursor_style(),
+        Some(terminal::CursorStyle {
+            shape: terminal::CursorShape::Bar,
+            blinking: true,
+        })
+    );
+    let modes = program.input_modes();
+    assert!(modes.cursor_keys_application && modes.keypad_application);
+    assert!(modes.bracketed_paste);
+    assert_eq!(modes.mouse_tracking, terminal::MouseTracking::ButtonEvent);
+    assert_eq!(modes.mouse_encoding, terminal::MouseEncoding::Sgr);
+    let mut normal = program;
+    normal.feed(b"\x1b[?1049l");
+    assert!(!normal.is_alternate_screen());
+    assert!(normal.row_text(0).starts_with("$ printf"));
+    assert_eq!((normal.cursor().x, normal.cursor().y), (0, 2));
+}
+
+/// What a source's session writes, the input of its program, as its sink
+/// takes it.
+struct Sink(mpsc::Sender<Vec<u8>>);
+
+impl Write for Sink {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0
+            .send(bytes.to_vec())
+            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A session of a source, of `options`' size, whose input comes out of
+/// the receiver, and its new sizes out of the other.
+fn of_source(
+    options: &Options,
+) -> (
+    Session,
+    Source,
+    mpsc::Receiver<Vec<u8>>,
+    mpsc::Receiver<Size>,
+) {
+    let (input, written) = mpsc::channel();
+    let (sizes, told) = mpsc::channel();
+    let sizes = Mutex::new(sizes);
+    let (session, source) = Session::of_source(
+        options,
+        Sink(input),
+        move |size| {
+            let _ = lock(&sizes).send(size);
+        },
+        || {},
+    )
+    .unwrap();
+    (session, source, written, told)
+}
+
+/// Takes what `written` gives, ten seconds at most, until it holds
+/// `wanted`: what it took.
+fn written_until(written: &mpsc::Receiver<Vec<u8>>, wanted: &[u8]) -> Vec<u8> {
+    let start = Instant::now();
+    let mut taken = Vec::new();
+    while !taken.windows(wanted.len()).any(|window| window == wanted) {
+        let left = Duration::from_secs(10).saturating_sub(start.elapsed());
+        match written.recv_timeout(left) {
+            Ok(bytes) => taken.extend(bytes),
+            Err(_) => panic!(
+                "{:?} never came, of {:?}",
+                String::from_utf8_lossy(wanted),
+                String::from_utf8_lossy(&taken)
+            ),
+        }
+    }
+    taken
+}
+
+#[test]
+fn a_source_s_output_reaches_the_grid_and_its_end_tells_its_status() {
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let (input, _written) = mpsc::channel();
+    let (mut session, source) = {
+        let wakes = Arc::clone(&wakes);
+        Session::of_source(
+            &sh(""),
+            Sink(input),
+            |_| {},
+            move || {
+                wakes.fetch_add(1, Ordering::SeqCst);
+            },
+        )
+        .unwrap()
+    };
+    assert!(!session.has_pty());
+    let first = b"one\r\n\x1b[1mtwo";
+    assert!(source.push(first));
+    // More than a slice, in several pushes, which come whole and in order.
+    let line = format!("{}\r\n", "x".repeat(79));
+    for _ in 0..1000 {
+        assert!(source.push(line.as_bytes()));
+    }
+    assert!(source.push(b"three"));
+    wait_for(&session, "the output", |terminal| shows(terminal, "three"));
+    assert_eq!(
+        session.output_bytes(),
+        (first.len() + 1000 * line.len() + "three".len()) as u64
+    );
+    assert!(wakes.load(Ordering::SeqCst) >= 1, "the output woke");
+    // A terminal of no process tells none.
+    assert_eq!(session.foreground_program(), None);
+    assert_eq!(session.programs(), Vec::<String>::new());
+    assert_eq!(session.foreground_group(), None);
+    assert_eq!(session.terminal_device(), None);
+    assert!(session.foreground_names().is_empty());
+    assert_eq!(session.foreground_executable(), None);
+    assert!(session.foreground_arguments().is_empty());
+    assert!(session.foreground_process_names().is_empty());
+    assert_eq!(session.foreground_directory(), None);
+    assert_eq!(session.session_directory(), None);
+    assert!(!session.hides_input());
+    assert!(!session.has_ended());
+    assert_eq!(session.exit().unwrap(), None);
+    source.end(Some(Exit::Code(2)));
+    let start = Instant::now();
+    while !session.has_ended() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no end came");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(session.exit().unwrap(), Some(Exit::Code(2)));
+}
+
+#[test]
+fn a_dropped_source_ends_the_output_of_no_status() {
+    let (mut session, source, _written, _told) = of_source(&sh(""));
+    assert!(source.push(b"last words"));
+    drop(source);
+    let start = Instant::now();
+    while !session.has_ended() {
+        assert!(start.elapsed() < Duration::from_secs(10), "no end came");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // What came before the end is there.
+    assert!(shows(&session.lock(), "last words"));
+    assert_eq!(session.exit().unwrap(), None);
+}
+
+#[test]
+fn a_source_s_keys_pastes_and_replies_reach_its_sink() {
+    let (session, source, written, _told) = of_source(&sh(""));
+    let key = KeyEvent {
+        key: Key::Char('a'),
+        action: KeyAction::Press,
+        mods: Mods::NONE,
+        text: "a",
+        unmodified: "a",
+        base_layout: None,
+    };
+    session.key(&key, KeyOptions::default());
+    written_until(&written, b"a");
+    // A paste longer than one write, of no bracket.
+    let paste = "b".repeat(3 * PASTE_CHUNK);
+    session.paste(&paste);
+    written_until(&written, paste.as_bytes());
+    // A query of the program's, whose reply goes to the sink, as a
+    // program's own terminal would answer it.
+    assert!(source.push(b"\x1b[c"));
+    written_until(&written, b"\x1b[?62;22c");
+    // Bracketed paste, which the program turned on.
+    assert!(source.push(b"\x1b[?2004h"));
+    wait_for(&session, "bracketed paste", |terminal| {
+        terminal.input_modes().bracketed_paste
+    });
+    session.paste("c");
+    written_until(&written, b"\x1b[200~c\x1b[201~");
+    session.send("text");
+    written_until(&written, b"text");
+}
+
+#[test]
+fn a_source_is_told_its_new_sizes() {
+    let (session, _source, _written, told) = of_source(&sh(""));
+    let size = |cols, rows| Size {
+        cols,
+        rows,
+        width: 7,
+        height: 15,
+    };
+    let next = || told.recv_timeout(Duration::from_secs(10)).unwrap();
+    session.resize(size(100, 30)).unwrap();
+    {
+        let terminal = session.lock();
+        assert_eq!((terminal.cols(), terminal.rows()), (100, 30));
+    }
+    assert_eq!(next(), size(100, 30));
+    // The size alone, the grid resized first, as a live resize does.
+    session.resize_pty(size(90, 20)).unwrap();
+    assert_eq!(next(), size(90, 20));
+    assert_eq!(session.lock().cols(), 100, "the grid stays");
+    // Told again, as of the size told last.
+    session.signal_resize().unwrap();
+    assert_eq!(next(), size(90, 20));
+}
+
+#[test]
+fn dropping_a_source_s_session_ends_its_threads() {
+    let (session, source, written, _told) = of_source(&sh(""));
+    assert!(source.push(b"ready"));
+    wait_for(&session, "ready", |terminal| shows(terminal, "ready"));
+    let shared = Arc::downgrade(&session.shared);
+    drop(session);
+    let start = Instant::now();
+    while shared.upgrade().is_some() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "a thread is still there"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    // The source learns that no one reads it, and the writer has let its
+    // sink go.
+    assert!(!source.push(b"to no one"));
+    assert!(matches!(
+        written.recv_timeout(Duration::from_secs(10)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ));
 }

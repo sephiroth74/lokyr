@@ -69,6 +69,7 @@ pub(crate) mod dividers;
 mod floating;
 mod folders;
 pub(crate) mod frame;
+mod gateway;
 mod held_views;
 pub(crate) mod images;
 mod inline_images;
@@ -243,6 +244,11 @@ const BROADCAST_WINDOW: &str = "window.broadcast-to-window";
 /// The broadcast's commands, which the Shell menu's Broadcast Input shows,
 /// ticked as the window in front broadcasts.
 const BROADCASTS: [&str; 3] = [BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW];
+/// The commands of a window that shows tmux's windows as its tabs, which
+/// the Shell menu's tmux shows: tmux's client detached, and the gateway's
+/// pane, where `tmux -CC` runs, brought forward.
+const DETACH_TMUX: &str = "window.detach-tmux";
+const SHOW_TMUX_GATEWAY: &str = "window.show-tmux-gateway";
 /// The commands that leave the pane with the keyboard out of its window's
 /// broadcast and take it back in, which its context menu shows.
 const LEAVE_BROADCAST: &str = "pane.leave-broadcast";
@@ -1121,6 +1127,10 @@ pub struct App<B: Backend> {
     /// every window opens, as its window's was, below the titlebar, until
     /// the window shows.
     placing_size: Option<(workspace::TabId, Size)>,
+    /// Where the window of tmux's tabs goes on the screens, of each pane
+    /// that a start attaches tmux's session again in, as it was, until it
+    /// shows.
+    tmux_places: BTreeMap<PaneId, ScreenPoint>,
     /// A tab dragged out of its bar, or back in it, until its drop.
     tab_drag: Option<tab_drag::TabDrag<B>>,
     /// The question before quitting, while it waits for its answer.
@@ -1401,6 +1411,7 @@ impl<B: Backend> App<B> {
             packages: packages::Jobs::beside_the_app(),
             placing: BTreeMap::new(),
             placing_size: None,
+            tmux_places: BTreeMap::new(),
             tab_drag: None,
             quit_ask: None,
             lone_alerts: BTreeSet::new(),
@@ -2892,6 +2903,20 @@ impl<B: Backend> App<B> {
         shown: workspace::WindowId,
         page: Option<String>,
     ) {
+        self.attach_holding(platform, window, shown, page, false);
+    }
+
+    /// Attaches `window` as [`App::attach`] does, holding the window of
+    /// tmux's that its active tab shows from its first frame, where
+    /// `holds_tmux`.
+    fn attach_holding(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+        shown: workspace::WindowId,
+        page: Option<String>,
+        holds_tmux: bool,
+    ) {
         let surfaces = Surfaces {
             window: self.surface(platform, window),
             text: self.layer_surface(platform, window, Layer::BlinkingText),
@@ -2904,6 +2929,7 @@ impl<B: Backend> App<B> {
         let mut state = Window::new(surfaces, shown, focused, Instant::now());
         self.workspace.set_window_focused(shown, focused);
         state.page = page;
+        state.tmux_fit = holds_tmux.then_some(size.points);
         state.keyboard = self.workspace.focused(shown).map(Pane::id);
         state.split = self.workspace.split_pane(shown).map(Pane::id);
         // The lowest number that no other open window of its session has;
@@ -3067,20 +3093,30 @@ impl<B: Backend> App<B> {
 
     /// Shows `shown`, a window of the workspace that a plugin's move made,
     /// as a tab's or a pane's out to a window of its own, in a window of
-    /// the platform's, of its focused pane's cells; a window that does not
-    /// open closes `shown`, with its panes, as the log tells.
+    /// the platform's, of its focused pane's cells, or of the cells of the
+    /// window of tmux's that it shows, which it then holds; a window that
+    /// does not open closes `shown`, with its panes, as the log tells.
     fn show_window(&mut self, platform: &mut dyn Platform, shown: workspace::WindowId) {
         let Some(grid) = self.workspace.focused(shown).map(Pane::grid) else {
             return;
         };
-        let cells = (u32::from(grid.columns), u32::from(grid.rows));
-        // A tab dropped out of every window takes its window's size.
-        let dropped = self
+        let tab = self
             .workspace
             .window(shown)
-            .map(workspace::Window::active_tab)
+            .map(workspace::Window::active_tab);
+        let tmux = tab.and_then(|tab| self.workspace.tmux_tab(tab));
+        let cells = tmux
+            .as_ref()
+            .map_or((u32::from(grid.columns), u32::from(grid.rows)), |tmux| {
+                (u32::from(tmux.size.0), u32::from(tmux.size.1))
+            });
+        // A tab dropped out of every window takes its window's size.
+        let dropped = tab
             .and_then(|tab| self.placing_size.take_if(|(placed, _)| *placed == tab))
             .map(|(_, size)| size);
+        // A window opened for tmux's holds it, past its chrome, until its
+        // size changes otherwise; one of a tab dropped keeps its own.
+        let holds_tmux = tmux.is_some() && dropped.is_none();
         let attributes = WindowAttributes {
             title: TITLE.to_owned(),
             size: dropped.unwrap_or_else(|| self.size_of(platform, cells)),
@@ -3089,12 +3125,17 @@ impl<B: Backend> App<B> {
             restore_size: false,
             frame: None,
         };
+        // A window of tmux's that a start attached again goes where it was.
+        let place = self.placing.remove(&shown).or_else(|| {
+            let gateway = tmux.as_ref().and(self.workspace.tmux_gateway_of(shown))?;
+            self.tmux_places.remove(&gateway)
+        });
         match platform.create_window(&attributes) {
             Ok(window) => {
-                if let Some(at) = self.placing.remove(&shown) {
+                if let Some(at) = place {
                     platform.set_window_origin(window, at);
                 }
-                self.attach(platform, window, shown, None);
+                self.attach_holding(platform, window, shown, None, holds_tmux);
                 self.show_title(platform, window);
             }
             Err(error) => {
@@ -3369,7 +3410,8 @@ impl<B: Backend> App<B> {
     }
 
     /// Quits, as the directory of the window in front is kept as the last
-    /// window's, and the windows for the next start, as the config says.
+    /// window's, and the windows for the next start, as the config says;
+    /// then tmux's clients detach, their sessions running on.
     fn quit(&mut self, platform: &mut dyn Platform) {
         let focused = platform
             .focused_window()
@@ -3378,6 +3420,7 @@ impl<B: Backend> App<B> {
             self.keep_directory(front);
         }
         self.keep_windows(platform);
+        self.detach_every_tmux();
         self.end_latency_bench(platform);
         self.leave(platform);
     }
@@ -3458,6 +3501,9 @@ impl<B: Backend> App<B> {
                 }
             }
             self.forget_theme_asks(window);
+            // A window of tmux's tabs detaches its client: tmux's programs
+            // run on.
+            self.detach_tmux_of(state.window);
             self.workspace.close_window(state.window);
         }
         self.quick.remove(&window);
@@ -3498,6 +3544,7 @@ impl<B: Backend> App<B> {
         if self.window_of(pane) != Some(window) || !self.workspace.focus_pane(pane) {
             return;
         }
+        self.workspace.tell_tmux_shown(pane);
         self.keyboard_moved(platform, window);
         self.show_title(platform, window);
     }
@@ -3579,6 +3626,10 @@ impl<B: Backend> App<B> {
             self.close(platform, window);
             return;
         }
+        // Of tmux's, tmux kills it, which goes as tmux tells it.
+        if self.workspace.tmux_close_pane(pane) == workspace::Routed::Tmux {
+            return;
+        }
         self.forget_panes(&[pane]);
         self.workspace.close_pane(pane);
         self.keyboard_moved(platform, window);
@@ -3596,6 +3647,7 @@ impl<B: Backend> App<B> {
         for &pane in panes {
             self.pane_wakes.remove(&pane);
             self.scripts.remove(&pane);
+            self.tmux_places.remove(&pane);
         }
     }
 
@@ -3935,6 +3987,14 @@ impl<B: Backend> App<B> {
                 }
                 LEAVE_BROADCAST | JOIN_BROADCAST => {
                     self.leave_broadcast(platform, name == LEAVE_BROADCAST);
+                    Ok(())
+                }
+                DETACH_TMUX => {
+                    self.detach_acting_tmux(platform);
+                    Ok(())
+                }
+                SHOW_TMUX_GATEWAY => {
+                    self.show_acting_tmux_gateway(platform);
                     Ok(())
                 }
                 READ_ONLY => self.toggle_read_only(platform),
@@ -4517,6 +4577,7 @@ impl<B: Backend> App<B> {
                     self.diagnostics.tell(&plugin, notice);
                     self.request_frames(platform);
                 }
+                Request::TmuxKeeps => self.tell_tmux_keeps(platform),
                 Request::Packages { plugin, id, call } => {
                     self.start_packages(platform, (plugin, id), &call);
                 }
@@ -5357,6 +5418,7 @@ impl<B: Backend> App<B> {
                 } => self.agent_changed(platform, pane, &name, (before, now), told),
                 Event::Reopened(panes) => self.reopened(platform, &panes),
                 Event::Triggered { pane, matches } => self.triggered(platform, pane, &matches),
+                Event::Gateway(pane) => self.gateway_changed(platform, pane),
                 Event::Ended(_) | Event::Terminal { .. } => {}
             }
         }
@@ -5447,8 +5509,8 @@ impl<B: Backend> App<B> {
                 self.show_broadcast(platform, front);
                 let shown = showing(self, workspace::WindowId::of(window.0));
                 // What accessibility calls its panes changes too.
-                if let Some(state) = shown.and_then(|shown| self.windows.get_mut(&shown)) {
-                    state.access_changed = true;
+                if let Some(shown) = shown {
+                    self.tell_accessibility_soon(platform, shown);
                 }
                 vec![shown]
             }
@@ -5673,6 +5735,9 @@ impl<B: Backend> App<B> {
         if settings {
             return self.workspace.settings_title().to_owned();
         }
+        if let Some(title) = self.tmux_title(window) {
+            return title;
+        }
         let name = self.window_name(window);
         let program = self
             .windows
@@ -5684,6 +5749,25 @@ impl<B: Backend> App<B> {
             Some(program) => format!("{name}{TITLE_DASH}{program}"),
             None => name,
         }
+    }
+
+    /// The title of `window`, if it shows tmux's windows as its tabs: the
+    /// name of tmux's session, then its active tab's title, tmux's window's
+    /// name, as `work — editor`.
+    fn tmux_title(&self, window: WindowId) -> Option<String> {
+        let shown = self.windows.get(&window)?.window;
+        let gateway = self.workspace.tmux_gateway_of(shown)?;
+        let session = self.workspace.pane(gateway)?.gateway()?.session()?;
+        let tab = self
+            .workspace
+            .window(shown)
+            .and_then(|shown| self.workspace.tab(shown.active_tab()))
+            .map(workspace::Tab::title)
+            .filter(|title| !title.is_empty() && *title != session);
+        Some(match tab {
+            Some(tab) => format!("{session}{TITLE_DASH}{tab}"),
+            None => session.to_owned(),
+        })
     }
 
     /// The name of `window`: its active tab's title, which its program
@@ -6653,6 +6737,7 @@ impl<B: Backend> App<B> {
                 }
                 self.settle_recording(platform);
                 self.settle_host_item(platform);
+                self.settle_tmux_items(platform);
                 if focused {
                     self.session_focused(platform, window);
                     self.show_floating(platform, Some(window));
@@ -6968,6 +7053,12 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             BROADCAST_WINDOW,
             "window-broadcast-to-window",
             Category::Input,
+        ),
+        (DETACH_TMUX, "window-detach-tmux", Category::Windows),
+        (
+            SHOW_TMUX_GATEWAY,
+            "window-show-tmux-gateway",
+            Category::Windows,
         ),
         (LEAVE_BROADCAST, "pane-leave-broadcast", Category::Panes),
         (JOIN_BROADCAST, "pane-join-broadcast", Category::Panes),

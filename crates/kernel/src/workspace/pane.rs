@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use lokyr_pty::{Exit, Program, Size};
 use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
-use lokyr_session::{Options, Reader, Session, TriggerMatch};
+use lokyr_session::{ControlEvent, Options, Reader, Session, Source, TmuxInput, TriggerMatch};
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
@@ -22,8 +22,9 @@ use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
 use lokyr_plugin_sdk::host::{ShellCommand, ViewFold, Viewport};
 
-use super::PaneId;
 use super::agent::{Agent, Told};
+use super::gateway::{Gateway, Promise};
+use super::{PaneId, WindowId};
 use crate::config::CloseOnExit;
 use crate::l10n::{Arg, Texts};
 
@@ -308,6 +309,15 @@ pub struct Pane {
     pub(super) read_only: bool,
     /// The plugin that opened it, a popup, by its name.
     opener: Option<String>,
+    /// Its gateway to tmux, while its program runs tmux's control mode.
+    pub(super) gateway: Option<Gateway>,
+    /// The window of tmux's tabs that its gateway showed, as its control
+    /// mode ended, for the workspace to close.
+    ended_tmux: Option<WindowId>,
+    /// Whether its terminal's size is its source's, which tells it between
+    /// the output, as the program's own sizes elsewhere: the pane's grid
+    /// then places it, and resizes its terminal no more.
+    sized_by_source: bool,
 }
 
 impl std::fmt::Debug for Pane {
@@ -380,6 +390,37 @@ fn pty_options(
     pty
 }
 
+/// The session's options of `pty`, in `environment`, of `settings`, at the
+/// size of `grid`, in `colors`.
+fn session_options(
+    pty: lokyr_pty::Options,
+    environment: &Environment,
+    settings: &Settings,
+    grid: Grid,
+    colors: &Colors,
+) -> Options {
+    let mut options = Options::new(pty);
+    // The wheel scrolls programs of the alternate screen, as `less`, by
+    // the cursor keys, unless they say otherwise.
+    options.terminal.alternate_scroll = true;
+    settings.term.clone_into(&mut options.terminal.term);
+    environment
+        .version
+        .clone_into(&mut options.terminal.version);
+    options.terminal.widths = settings.widths;
+    options.terminal.normalization = settings.normalization;
+    options.terminal.image_memory = settings.image_memory;
+    options.terminal.scrollback = settings.scrollback.clone();
+    // The terminal of the theme's colors before the program runs: a
+    // change of them after it, as a program that turns the reports of
+    // the color scheme on at once would be told of, is the user's.
+    options.colors = Some(colors.clone());
+    options.cell_size = Some((grid.cell_width, grid.cell_height));
+    options.restored.clone_from(&environment.restored);
+    options.triggers.clone_from(&settings.triggers);
+    options
+}
+
 /// What a pane's session told since the workspace last looked.
 pub(super) struct Happened {
     /// The terminal's events.
@@ -399,6 +440,8 @@ pub(super) struct Happened {
     pub(super) session: Option<terminal::SessionStatus>,
     /// The triggers' matches of the lines that completed.
     pub(super) triggered: Vec<TriggerMatch>,
+    /// What tmux's control mode told, in order.
+    pub(super) control: Vec<ControlEvent>,
 }
 
 impl Pane {
@@ -443,7 +486,62 @@ impl Pane {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         let pty = pty_options(program, environment, &settings.term, grid);
-        let mut pane = Self {
+        let mut pane = Self::of_grid(id, grid, colors, through_login(program));
+        let options = session_options(pty, environment, settings, grid, colors);
+        pane.saw_host(&lokyr_pty::host_name());
+        match Session::spawn(&options, wake) {
+            Ok(session) => {
+                pane.session = Some(session);
+            }
+            Err(error) => pane.cannot_start(&error, colors, texts),
+        }
+        pane
+    }
+
+    /// A pane of the id `id` whose program runs elsewhere, as a pane of a
+    /// remote multiplexer's does, of no PTY nor process here, in a
+    /// terminal of `settings` and `grid`, in `colors`, of `environment`'s
+    /// version alone: its output comes of the [`Source`] that this gives,
+    /// its input goes to `input`, and its new sizes to `resized`, as
+    /// [`Session::of_source`] has them; its changes call `wake`. When its
+    /// terminal cannot start, a pane whose screen tells why, in `texts`,
+    /// and no source.
+    #[allow(clippy::too_many_arguments)]
+    pub fn of_source(
+        id: PaneId,
+        environment: &Environment,
+        settings: &Settings,
+        grid: Grid,
+        colors: &Colors,
+        texts: &Texts,
+        input: impl std::io::Write + Send + 'static,
+        resized: impl Fn(Size) + Send + Sync + 'static,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> (Self, Option<Source>) {
+        // Of its size alone, as no program starts here.
+        let mut pty = lokyr_pty::Options::new(Program::LoginShell, &settings.term);
+        pty.size = grid.size();
+        let mut pane = Self::of_grid(id, grid, colors, false);
+        let mut options = session_options(pty, environment, settings, grid, colors);
+        // Nothing of the app's last run comes back in it.
+        options.restored = None;
+        pane.saw_host(&lokyr_pty::host_name());
+        match Session::of_source(&options, input, resized, wake) {
+            Ok((session, source)) => {
+                pane.session = Some(session);
+                (pane, Some(source))
+            }
+            Err(error) => {
+                pane.cannot_start(&error, colors, texts);
+                (pane, None)
+            }
+        }
+    }
+
+    /// A pane of no session yet, of the id `id`, of `grid`, in `colors`,
+    /// whose program starts through `login` as `through_login` says.
+    fn of_grid(id: PaneId, grid: Grid, colors: &Colors, through_login: bool) -> Self {
+        Self {
             id,
             session: None,
             hosts: Vec::new(),
@@ -459,7 +557,7 @@ impl Pane {
             ended: None,
             exit: None,
             kept: false,
-            through_login: through_login(program),
+            through_login,
             bells: 0,
             ended_told: false,
             told_at: None,
@@ -488,46 +586,26 @@ impl Pane {
             broadcast_left: false,
             read_only: false,
             opener: None,
-        };
-        let mut options = Options::new(pty);
-        // The wheel scrolls programs of the alternate screen, as `less`, by
-        // the cursor keys, unless they say otherwise.
-        options.terminal.alternate_scroll = true;
-        settings.term.clone_into(&mut options.terminal.term);
-        environment
-            .version
-            .clone_into(&mut options.terminal.version);
-        options.terminal.widths = settings.widths;
-        options.terminal.normalization = settings.normalization;
-        options.terminal.image_memory = settings.image_memory;
-        options.terminal.scrollback = settings.scrollback.clone();
-        // The terminal of the theme's colors before the program runs: a
-        // change of them after it, as a program that turns the reports of
-        // the color scheme on at once would be told of, is the user's.
-        options.colors = Some(colors.clone());
-        options.cell_size = Some((grid.cell_width, grid.cell_height));
-        options.restored.clone_from(&environment.restored);
-        options.triggers.clone_from(&settings.triggers);
-        pane.saw_host(&lokyr_pty::host_name());
-        match Session::spawn(&options, wake) {
-            Ok(session) => {
-                pane.session = Some(session);
-            }
-            Err(error) => {
-                eprintln!("lokyr: the program cannot start: {error}");
-                let mut terminal =
-                    Terminal::new(grid.columns, grid.rows, terminal::Options::default());
-                terminal.set_default_colors(colors.clone());
-                let error = error.to_string();
-                let why = texts.text_with("program-cannot-start", &[("error", Arg::Text(&error))]);
-                let line = format!("\x1b[2m[{why}]\x1b[0m");
-                Parser::new().advance(&mut terminal, line.as_bytes());
-                terminal.snapshot(&mut pane.snapshot);
-                // A key closes the pane, as after a program that ended.
-                pane.kept = true;
-            }
+            gateway: None,
+            ended_tmux: None,
+            sized_by_source: false,
         }
-        pane
+    }
+
+    /// Shows why the pane's program cannot start, `error`, in `colors` and
+    /// `texts`, the pane kept until a key closes it.
+    fn cannot_start(&mut self, error: &lokyr_session::Error, colors: &Colors, texts: &Texts) {
+        eprintln!("lokyr: the program cannot start: {error}");
+        let grid = self.grid;
+        let mut terminal = Terminal::new(grid.columns, grid.rows, terminal::Options::default());
+        terminal.set_default_colors(colors.clone());
+        let error = error.to_string();
+        let why = texts.text_with("program-cannot-start", &[("error", Arg::Text(&error))]);
+        let line = format!("\x1b[2m[{why}]\x1b[0m");
+        Parser::new().advance(&mut terminal, line.as_bytes());
+        terminal.snapshot(&mut self.snapshot);
+        // A key closes the pane, as after a program that ended.
+        self.kept = true;
     }
 
     /// The pane's id.
@@ -582,6 +660,14 @@ impl Pane {
     /// app last found it.
     pub fn runs_program(&self) -> bool {
         self.program.0
+    }
+
+    /// Whether its program runs elsewhere, of a source, of no process here
+    /// whose foreground the app could look at.
+    pub fn runs_elsewhere(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| !session.has_pty())
     }
 
     /// The AI agent that runs in its foreground, as the app finds it, and
@@ -644,13 +730,14 @@ impl Pane {
     pub(super) fn happened(&mut self, now: Instant) -> Option<Happened> {
         let session = self.session.as_ref()?;
         self.told_at = Some(now);
-        let (events, title, bells, (told, session_status), triggered) = {
+        let (events, title, bells, (told, session_status), (triggered, control)) = {
             let mut terminal = session.lock();
             // What the terminal tells from now on wakes the main thread
             // again, whether the pane is drawn or not.
             session.clear_told();
             let events = terminal.take_events();
             let triggered = session.take_trigger_matches();
+            let control = session.take_control_events();
             let titled = events.contains(&terminal::Event::TitleChanged);
             let title = titled.then(|| terminal.title().to_owned());
             let told = events
@@ -664,7 +751,7 @@ impl Pane {
                 title,
                 terminal.bells(),
                 (told, session_status),
-                triggered,
+                (triggered, control),
             )
         };
         let bell = bells != self.bells;
@@ -683,6 +770,7 @@ impl Pane {
             told,
             session: session_status,
             triggered,
+            control,
         })
     }
 
@@ -852,8 +940,23 @@ impl Pane {
     /// place of one that it held. Taken before its signal, its screen
     /// reflowed would clear the prompt, which the shell draws again only as
     /// it learns of the grid, so that the prompt flickered, through a live
-    /// resize as at its end. Returns when to take it, if it waits.
+    /// resize as at its end. Returns when to take it, if it waits. A pane
+    /// whose source tells its terminal's size, as tmux's do, takes `grid`
+    /// at once as its place alone, of its cells' size.
     pub fn resize(&mut self, grid: Grid, now: Instant) -> Option<Instant> {
+        if self.sized_by_source {
+            // Its terminal's columns and rows its source's, its cells the
+            // font's.
+            if grid != self.grid {
+                self.grid = grid;
+                if let Some(session) = &self.session {
+                    session
+                        .lock()
+                        .set_cell_size(grid.cell_width, grid.cell_height);
+                }
+            }
+            return None;
+        }
         self.held = (grid != self.grid).then_some(grid);
         self.pace(now)
     }
@@ -884,8 +987,25 @@ impl Pane {
     /// within [`RESIZE_PACE`] before `now`: then returns when to tell it,
     /// and when the terminal takes the grid that it holds. A grid back at
     /// the one told is told by SIGWINCH alone, as the PTY's size,
-    /// unchanged, would not signal it.
+    /// unchanged, would not signal it. And tells tmux, of a pane in its
+    /// control mode, the sizes of its windows that wait, as
+    /// [`Pane::tell_tmux_size`] holds them.
     pub fn pace(&mut self, now: Instant) -> Option<Instant> {
+        let grid = self.pace_grid(now);
+        let sizes = self.gateway.as_mut().and_then(|gateway| {
+            let session = self.session.as_ref();
+            gateway.pace(now, &mut |command| {
+                session.and_then(|session| session.send_tmux(command))
+            })
+        });
+        match (grid, sizes) {
+            (Some(grid), Some(sizes)) => Some(grid.min(sizes)),
+            (grid, sizes) => grid.or(sizes),
+        }
+    }
+
+    /// Paces the grid's changes, as [`Pane::pace`] tells.
+    fn pace_grid(&mut self, now: Instant) -> Option<Instant> {
         let (told, at) = self.told;
         // A grid held the terminal takes as the program learns of it, at the
         // pace.
@@ -2033,7 +2153,8 @@ impl Pane {
         let since = *self.ended.get_or_insert(now);
         let exit = match session.exit() {
             Ok(Some(exit)) => Some(exit),
-            Ok(None) if now < since + EXIT_WAIT => return None,
+            // A source tells its status with its end, or never.
+            Ok(None) if now < since + EXIT_WAIT && session.has_pty() => return None,
             Ok(None) => None,
             Err(error) => {
                 eprintln!("lokyr: the program's status cannot be read: {error}");
@@ -2141,6 +2262,187 @@ impl Pane {
         self.read_only
     }
 
+    /// Its gateway to tmux, while its program runs tmux's control mode, as
+    /// the workspace last took what its session told: its program takes
+    /// none of the keys, which tmux would read as its commands.
+    pub fn gateway(&self) -> Option<&Gateway> {
+        self.gateway.as_ref()
+    }
+
+    /// The tmux session that its control mode attached, its name and the
+    /// path of its server's socket as tmux told it, for a start to attach
+    /// it again: of this machine's tmux alone, which runs in its foreground
+    /// itself; none of one over `ssh` or another program, nor of one that
+    /// detaches, that Lokyr ended the control mode of, or of a version
+    /// that it refuses.
+    pub fn tmux_to_attach(&self) -> Option<(&str, Option<&str>)> {
+        let gateway = self.gateway()?;
+        let attached = gateway.takes() && !gateway.detaching() && !gateway.ended_here();
+        let session = gateway.session().filter(|_| attached)?;
+        let here = self.foreground_names().iter().any(|name| name == "tmux");
+        here.then(|| (session, gateway.socket()))
+    }
+
+    /// Has the end of its control mode under way show `line` in its
+    /// terminal, as [`Session::set_control_end_line`] does.
+    pub fn set_control_end_line(&self, line: Option<String>) {
+        if let Some(session) = &self.session {
+            session.set_control_end_line(line);
+        }
+    }
+
+    /// Turns tmux's integration off for the control mode that starts, one
+    /// that waits for tmux's version: nothing of tmux's shows from then on,
+    /// and [`Pane::detach_tmux`] detaches its client. Whether it did; a
+    /// control mode whose version came keeps its windows.
+    pub fn turn_tmux_off(&mut self) -> bool {
+        self.gateway.as_mut().is_some_and(Gateway::turn_off)
+    }
+
+    /// Asks tmux to detach its client, in the control mode under way, the
+    /// session's programs running on in tmux; tmux's `%exit` ends the
+    /// control mode. Whether one was under way.
+    pub fn detach_tmux(&mut self) -> bool {
+        let Some(gateway) = &mut self.gateway else {
+            return false;
+        };
+        let sent = self
+            .session
+            .as_ref()
+            .and_then(|session| session.send_tmux(&lokyr_tmux::Command::detach_client()))
+            .is_some();
+        if sent {
+            gateway.detach();
+        }
+        sent
+    }
+
+    /// Sends tmux `command` in its control mode under way, its gateway
+    /// keeping `promise`, what the command's reply gives, if it holds
+    /// one: whether it went.
+    pub(super) fn send_tmux(
+        &mut self,
+        command: &lokyr_tmux::Command,
+        promise: Option<Promise>,
+    ) -> bool {
+        let Some(gateway) = &mut self.gateway else {
+            return false;
+        };
+        let Some(tag) = self
+            .session
+            .as_ref()
+            .and_then(|session| session.send_tmux(command))
+        else {
+            return false;
+        };
+        if let Some(promise) = promise {
+            gateway.promise(tag, promise);
+        }
+        true
+    }
+
+    /// Has its terminal take the sizes that its source tells between its
+    /// output, as a pane of tmux's does: its grid places it alone from
+    /// now, resizing its terminal no more, nor telling its program.
+    pub(super) fn take_sizes_of_source(&mut self) {
+        self.sized_by_source = true;
+    }
+
+    /// Tells tmux, in its control mode under way, that its client has
+    /// `size`, its columns and its rows, for its `window`, at the pace of
+    /// [`RESIZE_PACE`], as [`Pane::pace`] tells them: when to tell it, if
+    /// it waits.
+    pub(super) fn tell_tmux_size(
+        &mut self,
+        window: lokyr_tmux::WindowId,
+        size: (u16, u16),
+        now: Instant,
+    ) -> Option<Instant> {
+        let session = self.session.as_ref();
+        self.gateway
+            .as_mut()?
+            .tell_size(window, size, now, &mut |command| {
+                session.and_then(|session| session.send_tmux(command))
+            })
+    }
+
+    /// Takes `events` of its control mode into its gateway, as
+    /// [`gateway::take`] does, of its session's commands to tmux: the
+    /// panes that tmux kept before the session attached captured, as
+    /// [`Session::capture_tmux_pane`] does, as the first listing tells
+    /// them, and those that tmux paused going on, as
+    /// [`Session::continue_tmux_pane`] has them; the window of tmux's tabs
+    /// kept, as its control mode ends, for
+    /// [`Pane::take_ended_tmux_window`].
+    pub(super) fn take_control(&mut self, events: &[ControlEvent]) -> bool {
+        let session = self.session.as_ref();
+        let shown = self
+            .gateway
+            .as_ref()
+            .and_then(|gateway| gateway.shown.window);
+        let changed = super::gateway::take(
+            &mut self.gateway,
+            &mut |command| session.and_then(|session| session.send_tmux(command)),
+            events,
+        );
+        if let Some(window) = shown
+            && events.contains(&ControlEvent::Ended)
+        {
+            self.ended_tmux = Some(window);
+        }
+        if let (Some(gateway), Some(session)) = (&mut self.gateway, session) {
+            for (pane, columns) in gateway.take_captures() {
+                session.capture_tmux_pane(pane, columns);
+            }
+            for (pane, columns) in gateway.take_paused() {
+                session.continue_tmux_pane(pane, columns);
+            }
+        }
+        changed
+    }
+
+    /// The window of tmux's tabs that its gateway showed, once, as its
+    /// control mode ended: tmux's session goes on without it.
+    pub(super) fn take_ended_tmux_window(&mut self) -> Option<WindowId> {
+        self.ended_tmux.take()
+    }
+
+    /// What writes the input of tmux's `pane` in its control mode under
+    /// way, as [`Session::tmux_input`] gives it.
+    pub(super) fn tmux_input(&self, pane: lokyr_tmux::PaneId) -> Option<TmuxInput> {
+        self.session.as_ref()?.tmux_input(pane)
+    }
+
+    /// Routes tmux's `pane`'s output to `source`, as
+    /// [`Session::route_tmux_pane`] does.
+    pub(super) fn route_tmux_pane(&self, pane: lokyr_tmux::PaneId, source: Source) {
+        if let Some(session) = &self.session {
+            session.route_tmux_pane(pane, source);
+        }
+    }
+
+    /// Routes tmux's `pane`'s output nowhere, as
+    /// [`Session::unroute_tmux_pane`] does.
+    pub(super) fn unroute_tmux_pane(&self, pane: lokyr_tmux::PaneId) {
+        if let Some(session) = &self.session {
+            session.unroute_tmux_pane(pane);
+        }
+    }
+
+    /// Ends the control mode under way of Lokyr's side, as
+    /// [`Session::end_control_mode`] does, tmux's client running on in the
+    /// program: whether one was under way.
+    pub fn end_control_mode(&mut self) -> bool {
+        let Some(gateway) = &mut self.gateway else {
+            return false;
+        };
+        let ended = self.session.as_ref().is_some_and(Session::end_control_mode);
+        if ended {
+            gateway.end_here();
+        }
+        ended
+    }
+
     /// The pane read-only, of `read_only`, as a kept window or a layout
     /// opens it, before the workspace holds it.
     #[must_use]
@@ -2176,11 +2478,12 @@ impl Pane {
     /// foreground's first, that is no shell, nor tmux or screen, whose
     /// sessions outlive the window. A job that the shell runs counts,
     /// stopped or in the background too, and a program that started a
-    /// shell, as vim's `:sh`. `None` at a shell's prompt without a job, or
-    /// once the program ended.
+    /// shell, as vim's `:sh`. `None` at a shell's prompt without a job,
+    /// once the program ended, or of a program that runs elsewhere, of a
+    /// source, which the pane's closing does not end.
     pub fn running(&self) -> Option<String> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
-        if session.has_ended() {
+        if session.has_ended() || !session.has_pty() {
             return None;
         }
         let programs = session.programs();
@@ -2452,6 +2755,66 @@ mod tests {
             assert!(Instant::now() < deadline, "{count} of {text:?}: {rows:?}");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn a_pane_of_a_source_shows_its_output_and_gives_its_input_and_sizes() {
+        let grid = |columns| Grid {
+            columns,
+            rows: 24,
+            cell_width: 8,
+            cell_height: 16,
+        };
+        let (input, written) = std::sync::mpsc::channel::<Vec<u8>>();
+        let (sizes, told) = std::sync::mpsc::channel();
+        let sizes = std::sync::Mutex::new(sizes);
+        struct Sink(std::sync::mpsc::Sender<Vec<u8>>);
+        impl std::io::Write for Sink {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                let _ = self.0.send(bytes.to_vec());
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let texts = Texts::new("en", &KERNEL);
+        let (mut pane, source) = Pane::of_source(
+            PaneId::new(),
+            &Environment::default(),
+            &Settings::default(),
+            grid(80),
+            &Colors::default(),
+            &texts,
+            Sink(input),
+            move |size| {
+                let _ = sizes.lock().unwrap().send(size);
+            },
+            || {},
+        );
+        let source = source.expect("the source");
+        assert!(source.push(b"ready\r\n"));
+        wait_for(&mut pane, "ready", 1);
+        // Closing it ends nothing here.
+        assert_eq!(pane.running(), None);
+        pane.paste("typed");
+        let wait = Duration::from_secs(10);
+        assert_eq!(written.recv_timeout(wait).unwrap(), b"typed");
+        assert_eq!(pane.resize(grid(90), Instant::now()), None);
+        assert_eq!(told.recv_timeout(wait).unwrap(), grid(90).size());
+        // Its end tells its status at once, of none.
+        source.end(None);
+        let start = Instant::now();
+        while !pane.session.as_ref().is_some_and(Session::has_ended) {
+            assert!(start.elapsed() < wait, "no end came");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            pane.exited(CloseOnExit::Clean, Instant::now(), &texts),
+            Some(Exited::Keep)
+        );
+        assert_eq!(pane.exit_status(), None);
+        wait_for(&mut pane, "[the program ended; a key closes the pane]", 1);
     }
 
     #[test]

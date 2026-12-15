@@ -1152,6 +1152,7 @@ dependencies = [
  "lokyr-session",
  "lokyr-text-core",
  "lokyr-themes",
+ "lokyr-tmux",
  "lokyr-ui-core",
  "lokyr-vt-core",
  "proptest",
@@ -1342,6 +1343,7 @@ version = "1.8.1"
 dependencies = [
  "lokyr-pty",
  "lokyr-search",
+ "lokyr-tmux",
  "lokyr-vt-core",
  "thiserror",
 ]
@@ -1384,6 +1386,13 @@ dependencies = [
  "lokyr-plugin-sdk",
  "plist",
  "toml_edit",
+]
+
+[[package]]
+name = "lokyr-tmux"
+version = "1.8.1"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]

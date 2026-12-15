@@ -3,7 +3,8 @@
 # ncurses' `tic` of the terminfo's tests, git of the checks that list the
 # repository's files, Python 3, as the runner has it, of the tests of the
 # scripts that the app opens, and no zsh, as the runner has none, OpenSSH's
-# server and client of the tests that reach a host over ssh, the
+# server and client of the tests that reach a host over ssh, tmux of the
+# tests of its control mode, which fail rather than skip without it, the
 # cross compilers for x86_64 of `just check-linux`,
 # the toolchain of rust-toolchain.toml and the tools of CI's versions.
 FROM docker.io/library/ubuntu:24.04
@@ -11,7 +12,7 @@ FROM docker.io/library/ubuntu:24.04
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
         ca-certificates curl git build-essential pkg-config ncurses-bin python3 \
-        openssh-server openssh-client \
+        openssh-server openssh-client tmux \
         gcc-x86-64-linux-gnu g++-x86-64-linux-gnu libc6-dev-amd64-cross \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
@@ -22,7 +23,8 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     CC_x86_64_unknown_linux_gnu=x86_64-linux-gnu-gcc \
     CXX_x86_64_unknown_linux_gnu=x86_64-linux-gnu-g++ \
     AR_x86_64_unknown_linux_gnu=x86_64-linux-gnu-ar \
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
+    LOKYR_TEST_TMUX=required
 
 # The toolchain that rust-toolchain.toml pins, which `just linux-image`
 # passes, with its components and targets, so that rustup, which reads the

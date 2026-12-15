@@ -123,6 +123,7 @@ normalization = "nfc"                # none | nfc | nfd | hfs+
 shell-integration = false            # true | false: the shell tells its prompts and its folder
 ssh-integration = false              # true | false: ssh picks each session's TERM
 ssh-hosts-ignored = ["*.example.com"]   # hosts whose sessions keep xterm-256color
+tmux-integration = false             # true | false: tmux -CC shows tmux's windows as tabs
 image-memory = 128                   # MiB of a pane's inline images, 0 showing none
 
 [scrollback]
@@ -1172,6 +1173,21 @@ The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) 
 - An install on a host that it names puts the entry there all the same, and says that the host's sessions keep `xterm-256color`.
 - A change applies to the next `ssh`.
 
+### `tmux-integration`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether `tmux -CC` shows tmux's session as tabs and splits.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `true`: each of tmux's windows opens as a tab, and each of its panes as a split, as [tmux control mode](tmux.md) tells.
+- `false`: `tmux -CC` opens no tab. Lokyr detaches tmux as it starts, tmux's session keeps running, and the pane where you ran it tells that the integration is off and how to turn it on. Use it when a tmux misbehaves in control mode, or when you'd rather not have it.
+- Plain `tmux`, without `-CC`, never uses it, and works the same either way.
+- A change applies to the next `tmux -CC`: a session already attached stays until you detach it.
+
 ### `image-memory`
 
 <sub>Platforms: macOS</sub>
@@ -1701,7 +1717,7 @@ Whether the windows that were open as you quit Lokyr open again as it starts: ea
 - `"system"` does as macOS's setting says, "Close windows when quitting an application" in System Settings › Desktop & Dock: with it on, as it is by default, the windows do not open again.
 - `"always"` opens them again, whatever macOS says; `"never"` never does.
 - What opens again: each window where it was, on a display that is still there, or on the nearest one, within it; a window in full screen opens out of it, where it was before; its tabs in their order, the one that showed, each tab's own title and color, its splits and their sizes, the pane that had the keyboard and the one zoomed. Each pane starts your shell anew, in the folder that its shell told last, or where its program worked: what the panes showed, and the programs that ran in them, do not come back.
-- The quick terminal and the man pages' windows are not kept.
+- The quick terminal and the man pages' windows are not kept, nor the tabs of tmux's control mode: the pane where tmux ran on your Mac attaches its session again, and tmux's tabs open as tmux tells them.
 - Lokyr keeps the windows as it quits, in `~/Library/Application Support/lokyr/state/` on macOS, not in the config file: after a crash or a force quit, the windows of the quit before open again. Quitting with no window open, or while this key keeps none, forgets them.
 - A file that a newer Lokyr wrote, or that cannot be read, is left aside, as a notice tells, and Lokyr opens a new window, as without it.
 - It applies as you quit, and at the next start.

@@ -107,7 +107,8 @@ pub struct Floating {
 impl Workspace {
     /// Floats `new` over `tab`'s layout, in `frame`, in front of its other
     /// floating panes, which show: it takes the tab's keyboard. Its id, or
-    /// none of a tab that is not there or the settings'.
+    /// none of a tab that is not there, the settings' or one of tmux's
+    /// windows, which keeps tmux's panes alone.
     pub fn float_pane(&mut self, tab: TabId, new: Pane, frame: FloatingFrame) -> Option<PaneId> {
         self.float(tab, new, frame, false, true)
     }
@@ -151,7 +152,7 @@ impl Workspace {
     }
 
     /// Floats `new` over `tab`'s layout, in `frame`, a popup or not, which
-    /// takes the tab's keyboard with `keyboard`.
+    /// takes the tab's keyboard with `keyboard`; none over a tab of tmux's.
     fn float(
         &mut self,
         tab: TabId,
@@ -160,6 +161,9 @@ impl Workspace {
         popup: bool,
         keyboard: bool,
     ) -> Option<PaneId> {
+        if self.is_tmux_tab(tab) {
+            return None;
+        }
         let shown = self.tabs.get_mut(&tab)?;
         let id = new.id();
         shown.floating.push(Floating {
@@ -217,11 +221,15 @@ impl Workspace {
 
     /// Floats `pane`, of its tab's layout, over the layout in `frame`, in
     /// front, with the keyboard: its room goes to its sibling. Whether it is
-    /// a pane of a layout of more than one, which a tab keeps.
+    /// a pane of a layout of more than one, which a tab keeps, and not of a
+    /// tab of tmux's, whose panes stay where tmux lays them out.
     pub fn float_split_pane(&mut self, pane: PaneId, frame: FloatingFrame) -> bool {
         let Some(&tab) = self.tab_of.get(&pane) else {
             return false;
         };
+        if self.is_tmux_tab(tab) {
+            return false;
+        }
         let Some(shown) = self.tabs.get_mut(&tab) else {
             return false;
         };

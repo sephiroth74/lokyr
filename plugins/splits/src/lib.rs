@@ -357,7 +357,8 @@ impl Plugin for Splits {
     /// Whether a command would change the focused tab: a pane beside to
     /// select or swap with, a tab of more than one pane to zoom, equalize,
     /// close or move a pane out of, and a window of more than one pane to
-    /// move one out of; a split, and a resize, always.
+    /// move one out of, but of tmux's, whose panes stay in tmux's window; a
+    /// split, and a resize, always.
     fn applies(&mut self, cx: &mut Cx<'_>, name: &str, args: &Args) -> bool {
         let Ok(Some((tab, pane))) = focused(cx) else {
             return false;
@@ -370,7 +371,9 @@ impl Plugin for Splits {
             FOCUS_NEXT | FOCUS_PREV => several && tab.zoomed.is_none(),
             ZOOM => several || tab.zoomed.is_some(),
             EQUALIZE | MOVE_TO_TAB | CLOSE => several,
-            MOVE_TO_WINDOW => several || cx.tabs(tab.window).is_ok_and(|tabs| tabs.len() > 1),
+            MOVE_TO_WINDOW => {
+                !tab.tmux && (several || cx.tabs(tab.window).is_ok_and(|tabs| tabs.len() > 1))
+            }
             _ => true,
         }
     }
@@ -697,7 +700,7 @@ impl Splits {
                 TO_WINDOW,
                 "command-splits-move-to-window",
                 "Move Pane to New Window",
-                !lone_window,
+                !lone_window && !tab.tmux,
             ),
             (FLOAT, "menu-float", "Float Pane", several),
         ];

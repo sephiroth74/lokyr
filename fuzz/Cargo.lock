@@ -232,8 +232,13 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "lokyr-differential",
+ "lokyr-tmux",
  "lokyr-vt-core",
 ]
+
+[[package]]
+name = "lokyr-tmux"
+version = "1.8.1"
 
 [[package]]
 name = "lokyr-vt-core"

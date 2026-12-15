@@ -27,6 +27,7 @@ pub mod field;
 pub mod floating;
 pub mod focus;
 pub mod font;
+pub mod gateway;
 pub mod image;
 pub mod interface;
 pub mod layout;

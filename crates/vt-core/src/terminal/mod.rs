@@ -1222,6 +1222,13 @@ impl Terminal {
     }
     }
 
+    /// The bytes that the primary screen's scrollback may take, as they
+    /// were configured, of the options or of
+    /// [`Terminal::set_scrollback_limit`].
+    pub fn scrollback_limit(&self) -> usize {
+        self.scrollback_limit
+    }
+
     /// Sets the bytes that the primary screen's scrollback may take, as
     /// [`Scrollback::limit`] says, and drops the oldest rows that pass
     /// them. Past the width that the embedder gave, a program's, the
