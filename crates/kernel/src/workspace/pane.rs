@@ -2375,11 +2375,8 @@ impl Pane {
     /// kept, as its control mode ends, for
     /// [`Pane::take_ended_tmux_window`].
     pub(super) fn take_control(&mut self, events: &[ControlEvent]) -> bool {
+        let shown = self.tmux_window();
         let session = self.session.as_ref();
-        let shown = self
-            .gateway
-            .as_ref()
-            .and_then(|gateway| gateway.shown.window);
         let changed = super::gateway::take(
             &mut self.gateway,
             &mut |command| session.and_then(|session| session.send_tmux(command)),
@@ -2399,6 +2396,14 @@ impl Pane {
             }
         }
         changed
+    }
+
+    /// The window of tmux's tabs that this pane shows as their gateway, if
+    /// it shows some.
+    pub(super) fn tmux_window(&self) -> Option<WindowId> {
+        self.gateway
+            .as_ref()
+            .and_then(|gateway| gateway.shown.window)
     }
 
     /// The window of tmux's tabs that its gateway showed, once, as its

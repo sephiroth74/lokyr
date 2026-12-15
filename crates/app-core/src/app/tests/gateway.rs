@@ -733,6 +733,74 @@ fn closing_tmux_s_window_detaches_tmux_whose_programs_run_on() {
 }
 
 #[test]
+fn closing_the_gateway_s_pane_tab_or_window_closes_tmux_s_window() {
+    // Its pane beside a split, its tab beside another, which would be kept
+    // to give back, and its window.
+    for close in 0..3 {
+        let (file, script) = sending(&format!("gone-{close}"), "");
+        let (mut fake, mut app, window) = started_with(shell(&script));
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        let gateway = app.focused(window).unwrap();
+        let tmux = attached(&mut fake, &mut app, window);
+        // The gateway's window in front, which the commands act in.
+        fake.send(&mut app, tmux, WindowEvent::Focused(false));
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        let closing = match close {
+            0 => {
+                let right =
+                    Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+                app.run(&mut fake, "splits.split", right);
+                Some(lokyr_kernel::plugins::Closing::Pane(gateway))
+            }
+            1 => {
+                app.run(&mut fake, "tabs.new", Args::new());
+                None
+            }
+            _ => None,
+        };
+        run_until(&mut fake, &mut app, |_, app| {
+            app.workspace.panes_of(app.windows[&window].window).len() == 2 || close == 2
+        });
+        match (closing, close) {
+            (Some(closing), _) => app.ask_close_part(&mut fake, closing),
+            // The tab as ⌘W closes it, kept to give back.
+            (None, 1) => {
+                app.run(&mut fake, "tabs.prev", Args::new());
+                run_until(&mut fake, &mut app, |_, app| {
+                    app.focused(window) == Some(gateway)
+                });
+                app.run(&mut fake, "tabs.close", Args::new());
+            }
+            (None, _) => {
+                fake.send(&mut app, window, WindowEvent::CloseRequested);
+            }
+        }
+        // tmux's window closes with the gateway, whose tmux client is hung
+        // up of its PTY; the gateway's window stays of its other pane.
+        let left = usize::from(close < 2);
+        run_until_or(
+            &mut fake,
+            &mut app,
+            |fake, app| {
+                fake.windows().count() == left
+                    && app.workspace.pane(gateway).is_none()
+                    && app.workspace.panes().all(|pane| pane.gateway().is_none())
+            },
+            |app| {
+                format!(
+                    "{close}: {:?}",
+                    app.workspace
+                        .windows()
+                        .map(|shown| shown.tabs().len())
+                        .collect::<Vec<_>>()
+                )
+            },
+        );
+        let _ = std::fs::remove_file(&file);
+    }
+}
+
+#[test]
 fn tmux_s_own_exit_closes_its_tabs_and_the_pane_tells_it() {
     let (file, script) = sending("exit", "");
     let (mut fake, mut app, window) = started_with(shell(&script));

@@ -207,6 +207,41 @@ fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_agai
     });
 }
 
+#[test]
+fn a_real_tmux_s_gateway_closed_closes_its_tabs_and_its_session_runs_on() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-closed");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s closed\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    // The gateway's window closed: tmux's tabs close with it, and tmux's
+    // client goes of its PTY's end, its session running on.
+    fake.send(&mut app, window, WindowEvent::CloseRequested);
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.windows().next().is_none()
+    });
+    let start = Instant::now();
+    while !server.ask(&["list-clients"]).is_empty() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "tmux's client stays"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let sessions = server.ask(&["list-sessions", "-F", "#{session_name}"]);
+    assert_eq!(sessions, ["closed"]);
+}
+
 /// What woke the app in a turn of its loop: a thread's wake, the timers
 /// that fired, the windows that asked for a frame, each drawn.
 fn turn(fake: &mut Fake, app: &mut App) -> Option<String> {

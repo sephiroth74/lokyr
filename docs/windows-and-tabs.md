@@ -187,6 +187,7 @@ Some tabs close for good at once:
 - A tab that you close while a program other than a shell runs there, as Lokyr asks first and closing it ends the program.
 - A tab whose program ends, the last tab of a window, and a window that you close.
 - The oldest of 16 closed tabs, when you close another.
+- The tab of the pane where you ran [`tmux -CC`](tmux.md), as closing it detaches tmux's session and closes tmux's tabs · not released yet.
 
 **Try it**: open a tab with ⌘T, run `ls`, and close the tab with ⌘W. Press ⇧⌘T within 10 seconds: the tab comes back, with the listing.
 
