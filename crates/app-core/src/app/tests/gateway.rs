@@ -380,6 +380,94 @@ fn a_tmux_window_is_told_its_room_and_drawn_at_its_own_size_within_it() {
     assert!(pane_shows(&app, logs, "logs-pane"));
 }
 
+/// The sizes, as `80x24`, that tmux was told of its window `@1`, as its
+/// pane `logs` prints them, from the first.
+fn told_sizes(app: &App, logs: PaneId) -> Vec<String> {
+    app.workspace.pane(logs).map_or_default(|pane| {
+        super::screen_of(pane)
+            .iter()
+            .filter_map(|line| line.trim().strip_prefix("refresh-client -C @1:"))
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+#[test]
+fn a_tmux_window_holds_tmux_s_past_its_chrome_until_it_is_resized() {
+    // A window of a status bar, and of a header over each pane, which take
+    // room round its panes, rendered once it opens.
+    let (mut fake, mut app, window) = super::chrome::barred(shell(TMUX));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| {
+            let logs = layout(app, tmux, 1).first_pane();
+            pane_shows(app, logs, "logs-pane")
+        })
+    });
+    let tmux = tmux_window(&fake, window).unwrap();
+    let logs = layout(&app, tmux, 1).first_pane();
+    let status = |app: &App| {
+        app.windows[&tmux].chrome.iter().any(|view| {
+            view.view.slot() == Some(lokyr_kernel::plugins::ui::Slot::StatusBar)
+                && view.frame.is_some()
+        })
+    };
+    // The window grows to hold tmux's window of 80 by 24 cells below the
+    // pane's header and above the status bar: its panes' room is the
+    // pane's grid and its header, no more and no less.
+    run_until(&mut fake, &mut app, |_, app| {
+        let state = &app.windows[&tmux];
+        let Some(view) = state.views.iter().find(|view| view.pane == logs) else {
+            return false;
+        };
+        let room = state.panes_room.unwrap();
+        let header = u32::try_from(view.rect.y - room.y).unwrap_or(0);
+        let grid = view.grid;
+        let whole = (
+            u32::from(grid.columns) * u32::from(grid.cell_width),
+            u32::from(grid.rows) * u32::from(grid.cell_height),
+        );
+        status(app)
+            && header > 0
+            && (view.rect.width, view.rect.height) == whole
+            && (room.width, room.height) == (whole.0, whole.1 + header)
+    });
+    let shown = app.windows[&tmux]
+        .views
+        .iter()
+        .find(|view| view.pane == logs)
+        .copied()
+        .unwrap();
+    assert_eq!((shown.grid.columns, shown.grid.rows), (80, 24));
+    // tmux is told its own size alone, so that the session attached again
+    // finds it as it was.
+    run_until(&mut fake, &mut app, |_, app| {
+        !told_sizes(app, logs).is_empty()
+    });
+    assert!(
+        told_sizes(&app, logs).iter().all(|size| size == "80x24"),
+        "{:?}",
+        told_sizes(&app, logs)
+    );
+    // Resized otherwise, the window tells tmux its room.
+    let size = fake.window(tmux).unwrap().size;
+    let larger = WindowSize {
+        bar: size.bar,
+        buttons: size.buttons,
+        ..WindowSize::new(
+            Size {
+                width: size.points.width + 100.0,
+                height: size.points.height + 100.0,
+            },
+            size.scale,
+        )
+    };
+    fake.send(&mut app, tmux, WindowEvent::Resized(larger));
+    run_until(&mut fake, &mut app, |_, app| {
+        told_sizes(app, logs).iter().any(|size| size != "80x24")
+    });
+    assert_eq!(fake.window(tmux).unwrap().size, larger);
+}
+
 /// The text of Lokyr's own notice that shows.
 fn own_notice(app: &App) -> Option<String> {
     match app.diagnostics.shown()? {

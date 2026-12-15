@@ -426,6 +426,43 @@ impl Window {
         self.ns_window.setFrame_display(moved, true);
     }
 
+    /// Makes the window `width` points wider and `height` points taller,
+    /// or narrower and shorter of negative ones, its top left corner
+    /// staying, within the visible part of its screen, moved up or left as
+    /// far as that takes; a window in full screen stays.
+    pub(crate) fn resize_by(&self, width: f64, height: f64) {
+        if self
+            .ns_window
+            .styleMask()
+            .contains(NSWindowStyleMask::FullScreen)
+        {
+            return;
+        }
+        let frame = self.ns_window.frame();
+        let mut size = NSSize::new(
+            (frame.size.width + width).max(1.0),
+            (frame.size.height + height).max(1.0),
+        );
+        // AppKit's frames go up from the screen's bottom: the top stays.
+        let top = frame.origin.y + frame.size.height;
+        let mut origin = NSPoint::new(frame.origin.x, top - size.height);
+        if let Some(screen) = self
+            .ns_window
+            .screen()
+            .or_else(|| NSScreen::mainScreen(self.ns_window.mtm()))
+        {
+            let visible = screen.visibleFrame();
+            size.width = size.width.min(visible.size.width);
+            size.height = size.height.min(visible.size.height);
+            origin.y = top - size.height;
+            let right = visible.origin.x + visible.size.width;
+            origin.x = origin.x.min(right - size.width).max(visible.origin.x);
+            origin.y = origin.y.max(visible.origin.y);
+        }
+        self.ns_window
+            .setFrame_display(NSRect::new(origin, size), true);
+    }
+
     pub(crate) fn view(&self) -> Retained<NSView> {
         Retained::into_super(self.view.clone())
     }

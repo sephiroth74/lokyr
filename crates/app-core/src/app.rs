@@ -2893,6 +2893,20 @@ impl<B: Backend> App<B> {
         shown: workspace::WindowId,
         page: Option<String>,
     ) {
+        self.attach_holding(platform, window, shown, page, false);
+    }
+
+    /// Attaches `window` as [`App::attach`] does, holding the window of
+    /// tmux's that its active tab shows from its first frame, where
+    /// `holds_tmux`.
+    fn attach_holding(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+        shown: workspace::WindowId,
+        page: Option<String>,
+        holds_tmux: bool,
+    ) {
         let surfaces = Surfaces {
             window: self.surface(platform, window),
             text: self.layer_surface(platform, window, Layer::BlinkingText),
@@ -2905,6 +2919,7 @@ impl<B: Backend> App<B> {
         let mut state = Window::new(surfaces, shown, focused, Instant::now());
         self.workspace.set_window_focused(shown, focused);
         state.page = page;
+        state.tmux_fit = holds_tmux.then_some(size.points);
         state.keyboard = self.workspace.focused(shown).map(Pane::id);
         state.split = self.workspace.split_pane(shown).map(Pane::id);
         // The lowest number that no other open window of its session has;
@@ -3068,20 +3083,30 @@ impl<B: Backend> App<B> {
 
     /// Shows `shown`, a window of the workspace that a plugin's move made,
     /// as a tab's or a pane's out to a window of its own, in a window of
-    /// the platform's, of its focused pane's cells; a window that does not
-    /// open closes `shown`, with its panes, as the log tells.
+    /// the platform's, of its focused pane's cells, or of the cells of the
+    /// window of tmux's that it shows, which it then holds; a window that
+    /// does not open closes `shown`, with its panes, as the log tells.
     fn show_window(&mut self, platform: &mut dyn Platform, shown: workspace::WindowId) {
         let Some(grid) = self.workspace.focused(shown).map(Pane::grid) else {
             return;
         };
-        let cells = (u32::from(grid.columns), u32::from(grid.rows));
-        // A tab dropped out of every window takes its window's size.
-        let dropped = self
+        let tab = self
             .workspace
             .window(shown)
-            .map(workspace::Window::active_tab)
+            .map(workspace::Window::active_tab);
+        let tmux = tab.and_then(|tab| self.workspace.tmux_tab(tab));
+        let cells = tmux
+            .as_ref()
+            .map_or((u32::from(grid.columns), u32::from(grid.rows)), |tmux| {
+                (u32::from(tmux.size.0), u32::from(tmux.size.1))
+            });
+        // A tab dropped out of every window takes its window's size.
+        let dropped = tab
             .and_then(|tab| self.placing_size.take_if(|(placed, _)| *placed == tab))
             .map(|(_, size)| size);
+        // A window opened for tmux's holds it, past its chrome, until its
+        // size changes otherwise; one of a tab dropped keeps its own.
+        let holds_tmux = tmux.is_some() && dropped.is_none();
         let attributes = WindowAttributes {
             title: TITLE.to_owned(),
             size: dropped.unwrap_or_else(|| self.size_of(platform, cells)),
@@ -3095,7 +3120,7 @@ impl<B: Backend> App<B> {
                 if let Some(at) = self.placing.remove(&shown) {
                     platform.set_window_origin(window, at);
                 }
-                self.attach(platform, window, shown, None);
+                self.attach_holding(platform, window, shown, None, holds_tmux);
                 self.show_title(platform, window);
             }
             Err(error) => {

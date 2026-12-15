@@ -1559,6 +1559,21 @@ impl Platform for Fake {
         }
     }
 
+    fn resize_window_by(&mut self, window: WindowId, width: f64, height: f64) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            let size = state.size;
+            let points = Size {
+                width: (size.points.width + width).max(1.0),
+                height: (size.points.height + height).max(1.0),
+            };
+            state.size = WindowSize {
+                bar: size.bar,
+                buttons: size.buttons,
+                ..WindowSize::new(points, size.scale)
+            };
+        }
+    }
+
     fn window_at(&self, at: ScreenPoint) -> Option<WindowId> {
         self.order.iter().copied().find(|window| {
             self.windows

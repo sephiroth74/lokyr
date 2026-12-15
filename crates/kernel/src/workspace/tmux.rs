@@ -28,6 +28,8 @@ pub struct TmuxTab {
     pub gateway: PaneId,
     /// tmux's window.
     pub window: tmux::WindowId,
+    /// The size of tmux's window, its columns and its rows.
+    pub size: (u16, u16),
     /// Each of the tab's tmux panes, of its size.
     pub sizes: BTreeMap<PaneId, (u16, u16)>,
 }
@@ -65,6 +67,7 @@ impl Workspace {
             Some(TmuxTab {
                 gateway: pane.id(),
                 window,
+                size: (cells(root.width), cells(root.height)),
                 sizes,
             })
         })

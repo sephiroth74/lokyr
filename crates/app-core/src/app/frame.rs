@@ -255,10 +255,34 @@ impl<B: Backend> App<B> {
                 .iter()
                 .all(|pane| fixed.sizes.contains_key(pane))
         });
-        state.tmux_room = tmux.zip(placed).map(|(tmux, (fixed, tab))| {
-            let cells = fixed.cells_of(tab.layout(), tab.zoomed(), content, cell, gap);
-            (tmux, cells)
-        });
+        // A window that holds tmux's, while it keeps the size that it had
+        // as it held it, grows or shrinks to its panes' room past its
+        // chrome, which its frame asks of the platform, rather than tell
+        // tmux a room of its own; one resized otherwise tells its room.
+        if state
+            .tmux_fit
+            .is_some_and(|fit| !same_size(fit, size.points, size.scale))
+        {
+            state.tmux_fit = None;
+        }
+        state.tmux_grow = state
+            .tmux_fit
+            .and(placed)
+            .and_then(|(fixed, tab)| fixed.shown_need(tab.layout(), tab.zoomed(), cell, gap))
+            .map(|(across, down)| {
+                (
+                    i64::from(across) - i64::from(content.width),
+                    i64::from(down) - i64::from(content.height),
+                )
+            })
+            .filter(|&grow| grow != (0, 0));
+        state.tmux_room =
+            tmux.zip(placed)
+                .filter(|_| state.tmux_grow.is_none())
+                .map(|(tmux, (fixed, tab))| {
+                    let cells = fixed.cells_of(tab.layout(), tab.zoomed(), content, cell, gap);
+                    (tmux, cells)
+                });
         state.tmux_sizes = fixed.as_ref().map_or_default(|fixed| fixed.sizes.clone());
         let (rooms, lines) = match tab {
             Some(tab) => {
@@ -776,6 +800,30 @@ impl<B: Backend> App<B> {
         }
     }
 
+    /// Grows or shrinks `window`, which holds a window of tmux's, by what
+    /// its last layout found it short of that window's room or beyond it,
+    /// and asks for a frame: whether it did; a window that keeps its size,
+    /// as in full screen, holds tmux's no more, and tells tmux its room.
+    fn fit_tmux_window(&mut self, platform: &mut dyn Platform, window: WindowId) -> bool {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return false;
+        };
+        let Some((across, down)) = state.tmux_grow.take() else {
+            return false;
+        };
+        let Some(before) = platform.window_size(window) else {
+            return false;
+        };
+        let points = |pixels: i64| i32::try_from(pixels).map_or(0.0, f64::from) / before.scale;
+        platform.resize_window_by(window, points(across), points(down));
+        let after = platform
+            .window_size(window)
+            .filter(|after| !same_size(after.points, before.points, before.scale));
+        state.tmux_fit = after.map(|after| after.points);
+        platform.request_frame(window);
+        after.is_some()
+    }
+
     /// Draws `window`, of `size`: its program's screen, brought up to date,
     /// in the grid that fits its content within the padding, with the
     /// cursor.
@@ -804,6 +852,11 @@ impl<B: Backend> App<B> {
         // The settings tab's view, as the window shows the tab or not.
         self.settle_settings(platform, window);
         let views = self.lay_out_panes(platform, window, size);
+        // A window that holds tmux's, short of its room or beyond it, draws
+        // as the platform tells its new size.
+        if self.fit_tmux_window(platform, window) {
+            return;
+        }
         // The theme that a view's part newly names: its files watched with
         // those of the themes in force.
         if self.theme_parts_new {
@@ -3238,6 +3291,13 @@ pub(super) fn lines_along(
         (right(tile) + wide, bottom(tile) + wide),
     );
     across.into_iter().chain(down)
+}
+
+/// Whether two sizes of a window, in points, of a display of `scale`, are
+/// the same within half a pixel each way.
+pub(super) fn same_size(one: Size, other: Size, scale: f64) -> bool {
+    let near = |one: f64, other: f64| ((one - other) * scale).abs() < 0.5;
+    near(one.width, other.width) && near(one.height, other.height)
 }
 
 /// `room` less `by` pixels on each side.

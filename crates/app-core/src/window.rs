@@ -11,7 +11,7 @@ use lokyr_kernel::plugins::view::{Key as NodeKey, UiEventKind};
 use lokyr_kernel::workspace::{self, Grid, PaneId};
 use lokyr_platform_core::{
     Appearance, Backdrop, ContentRect, Fill, KeyCode, KeyEvent, KeyState, LayerPlace, MouseButton,
-    PointerArea, PointerShape, Sweep, Titlebar,
+    PointerArea, PointerShape, Size, Sweep, Titlebar,
 };
 use lokyr_render_core::{CellBatch, Color, Item, Rect, Surface as _};
 use lokyr_ui_core::cursor::Blink;
@@ -369,6 +369,15 @@ pub(crate) struct Window<B: Backend> {
     /// gives that tab's window of tmux's, as its last layout found it, for
     /// its frame to tell tmux.
     pub(crate) tmux_room: Option<(workspace::TmuxTab, (u16, u16))>,
+    /// The size, in points, that the window had as it held its active
+    /// tab's window of tmux's, from its opening for it until its size
+    /// changes otherwise: while it keeps it, it grows or shrinks to hold
+    /// tmux's window past its chrome, rather than tell tmux its room.
+    pub(crate) tmux_fit: Option<Size>,
+    /// The pixels, across and down, that its last layout found it short of
+    /// tmux's window while it holds it, or beyond it of negative ones, for
+    /// its frame to grow or shrink it.
+    pub(crate) tmux_grow: Option<(i64, i64)>,
     /// The indeterminate progresses of its slots' views that the platform
     /// moves, and the moment from which their sweeps run.
     pub(crate) sweeps: (Vec<Sweep>, Instant),
@@ -584,6 +593,8 @@ impl<B: Backend> Window<B> {
             panes_room: None,
             tmux_sizes: BTreeMap::new(),
             tmux_room: None,
+            tmux_fit: None,
+            tmux_grow: None,
             sweeps: (Vec::new(), now),
             fills: Vec::new(),
             focus: Focus::new(),
