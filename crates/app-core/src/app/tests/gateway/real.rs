@@ -462,10 +462,23 @@ fn a_real_tmux_s_gateway_closed_closes_its_tabs_and_its_session_runs_on() {
     });
     // The gateway's window closed: tmux's tabs close with it, and tmux's
     // client goes of its PTY's end, its session running on.
+    let gateway = app.focused(window);
     fake.send(&mut app, window, WindowEvent::CloseRequested);
-    run_until(&mut fake, &mut app, |fake, _| {
-        fake.windows().next().is_none()
-    });
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, _| fake.windows().next().is_none(),
+        |app| {
+            format!(
+                "{:?}, the gateway's program {:?}",
+                app.workspace
+                    .windows()
+                    .map(|shown| shown.tabs().len())
+                    .collect::<Vec<_>>(),
+                gateway.and_then(|pane| app.workspace.running(pane)),
+            )
+        },
+    );
     let start = Instant::now();
     while !server.ask(&["list-clients"]).is_empty() {
         assert!(
