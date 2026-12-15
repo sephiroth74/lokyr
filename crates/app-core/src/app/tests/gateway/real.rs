@@ -318,11 +318,26 @@ fn a_real_tmux_pane_s_terminal_is_of_tmux_s_size_less_than_its_cell() {
         },
         |app| format!("{:?} of tmux's {:?}", lokyr_sizes(app), tmux_sizes(&server)),
     );
-    for pane in layout(&app, shown, 0).panes() {
+    // tmux gives a pane's terminal its size after its layout, a while
+    // later on Linux: the program sees it once tmux did. The line's echo
+    // holds no `sized-N`, which its arithmetic makes.
+    for (n, pane) in layout(&app, shown, 0).panes().into_iter().enumerate() {
         let (columns, rows) = grid_of(&app, pane).unwrap();
-        app.workspace.pane(pane).unwrap().send_text("stty size\r");
-        let told = format!("{rows} {columns}");
-        run_until(&mut fake, &mut app, |_, app| pane_shows(app, pane, &told));
+        app.workspace.pane(pane).unwrap().send_text(&format!(
+            "until [ \"$(stty size)\" = '{rows} {columns}' ]; do sleep 0.1; done; echo sized-$((40 + {n}))\r"
+        ));
+        let told = format!("sized-{}", 40 + n);
+        run_until_or(
+            &mut fake,
+            &mut app,
+            |_, app| pane_shows(app, pane, &told),
+            |app| {
+                format!(
+                    "{told}: {:?}",
+                    app.workspace.pane(pane).map(super::super::screen_of)
+                )
+            },
+        );
     }
 }
 
