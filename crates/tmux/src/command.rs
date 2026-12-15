@@ -462,17 +462,24 @@ pub const MOST_SESSION_NAME: usize = 256;
 /// server that `tmux -L` or `-S` started; each word quoted where a shell
 /// would read it otherwise. None of an empty name, one longer than
 /// [`MOST_SESSION_NAME`] or of a control character, nor of a socket's path
-/// that [`socket_path_of`] would not take.
+/// that [`socket_path_of`] would not take; none of a name or a path of a
+/// backslash or a single quote, which shells quote each their own way,
+/// fish reading a backslash in single quotes.
 pub fn attach_line(session: &str, socket: Option<&str>) -> Option<String> {
+    let quotes_alike = |text: &str| !text.contains(['\\', '\'']);
     let name_fits = !session.is_empty()
         && session.len() <= MOST_SESSION_NAME
-        && !session.chars().any(char::is_control);
+        && !session.chars().any(char::is_control)
+        && quotes_alike(session);
     if !name_fits {
         return None;
     }
     let mut line = "tmux".to_owned();
     if let Some(socket) = socket {
         socket_path_of(&[socket.as_bytes().to_vec()])?;
+        if !quotes_alike(socket) {
+            return None;
+        }
         if socket.rsplit('/').next() != Some("default") {
             line.push_str(" -S ");
             line.push_str(&shell_word(socket));
@@ -767,13 +774,19 @@ mod tests {
             Some("tmux -S /private/tmp/tmux-501/lokyr-f5b62 -CC attach -t '=work'")
         );
         assert_eq!(
-            attach_line("it's mine", Some("/tmp/a socket/x")).as_deref(),
-            Some(r"tmux -S '/tmp/a socket/x' -CC attach -t '=it'\''s mine'")
+            attach_line("mine", Some("/tmp/a socket/x")).as_deref(),
+            Some("tmux -S '/tmp/a socket/x' -CC attach -t '=mine'")
         );
         assert_eq!(
             attach_line("$(rm)", Some("/tmp/x;y")).as_deref(),
             Some("tmux -S '/tmp/x;y' -CC attach -t '=$(rm)'")
         );
+        // A backslash or a single quote, which shells quote each their own
+        // way: fish reads `\'` in single quotes as a quote.
+        assert_eq!(attach_line(r"x\';cmd #", None), None);
+        assert_eq!(attach_line("it's mine", None), None);
+        assert_eq!(attach_line("work", Some(r"/tmp/a\b")), None);
+        assert_eq!(attach_line("work", Some("/tmp/it's")), None);
         assert_eq!(attach_line("", None), None);
         assert_eq!(attach_line("a\nb", None), None);
         assert_eq!(attach_line(&"s".repeat(MOST_SESSION_NAME + 1), None), None);

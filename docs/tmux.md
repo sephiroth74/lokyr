@@ -66,7 +66,7 @@ When you quit Lokyr while tmux's tabs show, Lokyr detaches tmux and asks nothing
 
 When Lokyr opens your windows again as it starts, as [`restore-windows`](CONFIGURATION.md#restore-windows) sets it, the pane where you ran tmux types the attach into its shell, such as `tmux -CC attach -t '=work'`, and tmux's tabs open in a window where theirs was. Lokyr keeps no tabs of tmux's itself: tmux tells them again as it attaches, each pane with its screen and its history.
 
-This holds for a tmux that runs on your Mac, in the foreground of the pane where you ran it. When tmux runs under another program, such as `ssh server tmux -CC`, the pane comes back as your shell alone: run the attach again there. With [`tmux-integration`](CONFIGURATION.md#tmux-integration) set to `false`, the start types nothing.
+This holds for a tmux that runs on your Mac, in the foreground of the pane where you ran it. When tmux runs under another program, such as `ssh server tmux -CC`, the pane comes back as your shell alone: run the attach again there. With [`tmux-integration`](CONFIGURATION.md#tmux-integration) set to `false`, the start types nothing. Nor does it for a session whose name, or whose server's socket, holds a backslash or a single quote, which shells read each their own way: run its attach yourself.
 
 ## Turn it off
 
