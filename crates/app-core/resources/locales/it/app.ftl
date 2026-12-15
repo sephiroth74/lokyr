@@ -259,6 +259,7 @@ notice-repeated = { $title } · { $times } volte
 notice-copy = Copia i dettagli
 notice-plugin-titled = { $plugin } — { $title }
 notice-close = Chiudi
+notice-more = Mostra tutto
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that
 # takes its window's broadcast of the typed input.

@@ -2381,6 +2381,8 @@ fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
                         heading: &heading,
                         title: Some(title),
                         lines: &lines,
+                        text: &lines.join(" "),
+                        more: None,
                         look,
                         named: plugin,
                         buttons: ("Copy the details", "Close"),
@@ -2425,6 +2427,8 @@ fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_ima
                     heading: &heading,
                     title: None,
                     lines: &lines,
+                    text: &lines.join(" "),
+                    more: None,
                     look: ("check", "text.success"),
                     named: "Taildrop",
                     buttons: ("Copy the details", "Close"),
@@ -2461,6 +2465,8 @@ fn lokyr_s_own_notice_draws_its_actions_buttons_in_a_row_as_its_golden_images() 
                     heading: &heading,
                     title: None,
                     lines: &lines,
+                    text: &lines.join(" "),
+                    more: None,
                     look: ("info", "accent"),
                     named: "build",
                     buttons: ("Copy the details", "Close"),
@@ -2478,6 +2484,47 @@ fn lokyr_s_own_notice_draws_its_actions_buttons_in_a_row_as_its_golden_images() 
             check_tree("notice-actions", &room, (dark, scale), |_| {
                 (None, None, None, None)
             });
+        }
+    }
+}
+
+#[test]
+fn a_long_notice_ends_its_second_line_of_show_more_and_shows_whole_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines, notice_text_lines};
+    let text = "unknown key `fonts` at line 12, column 1 of config.toml, which the config \
+                does not know, as no section of it holds such a key at all: the keys of \
+                the font are in the section [font], as family, size and weight, and the \
+                file's other keys apply as they are";
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "The config file does not apply");
+            for (name, more) in [("notice-more", Some("Show More")), ("notice-whole", None)] {
+                let (lines, cut) = notice_text_lines(&mut drawing.font, text, more);
+                assert_eq!(cut.is_some(), more.is_some(), "{lines:?}");
+                assert!(lines.iter().all(|line| !line.ends_with('…')), "{lines:?}");
+                let card = notice_card(
+                    &NoticeLook {
+                        heading: &heading,
+                        title: None,
+                        lines: &lines,
+                        text,
+                        more: more.zip(cut),
+                        look: ("warning", "progress.paused"),
+                        named: "The config file does not apply",
+                        buttons: ("Copy the details", "Close"),
+                        actions: &[],
+                    },
+                    false,
+                );
+                let room = Node::container(vec![card]).layout(Box {
+                    padding: Edges::all(8.0),
+                    ..Box::default()
+                });
+                check_tree(name, &room, (dark, scale), |_| (None, None, None, None));
+            }
         }
     }
 }

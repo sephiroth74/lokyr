@@ -302,6 +302,8 @@ notice-copy = Copy the details
 # screen reader tell it: the plugin's name, then the title.
 notice-plugin-titled = { $plugin } — { $title }
 notice-close = Close
+# The link after a notice's text cut short, which shows it whole.
+notice-more = Show More
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that
 # takes its window's broadcast of the typed input.
