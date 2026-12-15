@@ -20,6 +20,11 @@
 //! The control mode is described at
 //! <https://github.com/tmux/tmux/wiki/Control-Mode>.
 
+/// The most columns or rows of a tmux window or pane, tmux's own bound:
+/// a size past it, which no tmux tells, is refused, as a terminal of it
+/// would take gigabytes.
+pub const MOST_SIZE: u32 = 10_000;
+
 mod capture;
 mod client;
 mod command;

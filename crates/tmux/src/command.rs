@@ -582,8 +582,8 @@ pub fn windows_of(lines: &[Vec<u8>]) -> Option<Vec<WindowInfo>> {
                 b"0" => false,
                 _ => return None,
             };
-            let width = number(words.next()?)?;
-            let height = number(words.next()?)?;
+            let width = number(words.next()?).filter(|&width| width <= crate::MOST_SIZE)?;
+            let height = number(words.next()?).filter(|&height| height <= crate::MOST_SIZE)?;
             let layout = Layout::parse(std::str::from_utf8(words.next()?).ok()?).ok()?;
             let name = String::from_utf8_lossy(words.next()?).into_owned();
             Some(WindowInfo {
@@ -961,6 +961,11 @@ mod tests {
         );
         assert_eq!(
             windows_of(&[b"@0 0 0 100 30 a87e,100x30,0,0,0 bash".to_vec()]),
+            None
+        );
+        // A window past tmux's sizes is none.
+        assert_eq!(
+            windows_of(&[b"@0 0 0 65535 30 a87d,100x30,0,0,0 bash".to_vec()]),
             None
         );
         assert_eq!(windows_of(&[]), Some(Vec::new()));

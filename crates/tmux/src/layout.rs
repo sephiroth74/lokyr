@@ -93,6 +93,8 @@ pub enum LayoutError {
     TooDeep,
     /// It holds more cells than [`Layout::MOST_CELLS`].
     TooMany,
+    /// A cell's size or place is past [`MOST_SIZE`](crate::MOST_SIZE).
+    TooLarge,
 }
 
 impl fmt::Display for LayoutError {
@@ -105,6 +107,7 @@ impl fmt::Display for LayoutError {
             Self::Sizes => f.write_str("its cells do not fill their row or column"),
             Self::TooDeep => write!(f, "its cells nest deeper than {}", Layout::DEEPEST),
             Self::TooMany => write!(f, "it holds more than {} cells", Layout::MOST_CELLS),
+            Self::TooLarge => write!(f, "a cell is past {} cells across", crate::MOST_SIZE),
         }
     }
 }
@@ -305,6 +308,12 @@ impl Reader<'_> {
         let x = self.number()?;
         self.expect(b',')?;
         let y = self.number()?;
+        if [width, height, x, y]
+            .iter()
+            .any(|&number| number > crate::MOST_SIZE)
+        {
+            return Err(LayoutError::TooLarge);
+        }
         let kind = match self.bytes.get(self.at) {
             Some(b',') => {
                 self.at += 1;
