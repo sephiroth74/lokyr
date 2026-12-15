@@ -77,16 +77,30 @@ fn a_held_key_s_repeats_go_to_the_pane_that_took_its_press_and_to_no_other() {
     for _ in 0..3 {
         fake.send(&mut app, window, repeated(e.clone()));
     }
-    run_until(&mut fake, &mut app, |_, app| {
-        pane_rows(app, popup) == ["ready"]
-    });
+    let told = |app: &App| {
+        format!(
+            "the popup's rows {:?}, the first pane's typed {:?}, the focus {:?} of {popup:?}",
+            pane_rows(app, popup),
+            typed(app),
+            app.focused(window),
+        )
+    };
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| pane_rows(app, popup) == ["ready"],
+        told,
+    );
     // Released and pressed again, a key types there, and repeats.
     fake.send(&mut app, window, up(KeyCode::KeyE, "e"));
     fake.send(&mut app, window, e.clone());
     fake.send(&mut app, window, repeated(e));
-    run_until(&mut fake, &mut app, |_, app| {
-        pane_rows(app, popup) == ["ready", "ee"]
-    });
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| pane_rows(app, popup) == ["ready", "ee"],
+        told,
+    );
     assert_eq!(typed(&app), "aaabcd=fe");
 }
 

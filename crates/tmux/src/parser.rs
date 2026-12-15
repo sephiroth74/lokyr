@@ -74,8 +74,13 @@ struct Open {
 
 impl Parser {
     /// The most bytes of a reply's lines, beyond which they are dropped, as
-    /// of a history of hundreds of thousands of rows.
+    /// of a history of hundreds of thousands of rows: each line counts its
+    /// bytes and [`Parser::LINE_COST`], so that empty lines are bounded too.
     pub const MOST_REPLY: usize = 64 * 1024 * 1024;
+
+    /// What a line kept costs beyond its bytes: its vector's own and the
+    /// least that an allocation of its bytes takes.
+    pub const LINE_COST: usize = 2 * std::mem::size_of::<Vec<u8>>();
 
     /// No reply under way.
     pub fn new() -> Self {
@@ -98,10 +103,11 @@ impl Parser {
                     cut: open.cut,
                 }));
             }
-            if open.cut || open.bytes + line.len() > Self::MOST_REPLY {
+            let cost = line.len() + Self::LINE_COST;
+            if open.cut || open.bytes + cost > Self::MOST_REPLY {
                 open.cut = true;
             } else {
-                open.bytes += line.len();
+                open.bytes += cost;
                 open.lines.push(line.to_vec());
             }
             return None;
@@ -304,7 +310,7 @@ mod tests {
     fn a_reply_past_its_bound_is_cut() {
         let mut parser = Parser::new();
         assert_eq!(parser.line(b"%begin 1 2 1"), None);
-        let line = vec![b'x'; Parser::MOST_REPLY / 2];
+        let line = vec![b'x'; Parser::MOST_REPLY / 2 - Parser::LINE_COST];
         assert_eq!(parser.line(&line), None);
         assert_eq!(parser.line(&line), None);
         assert_eq!(parser.line(b"x"), None);
@@ -315,6 +321,21 @@ mod tests {
         assert!(reply.cut);
         assert_eq!(reply.lines.len(), 2);
         assert!(!parser.in_reply());
+    }
+
+    #[test]
+    fn a_reply_of_empty_lines_is_cut_at_its_bound() {
+        let mut parser = Parser::new();
+        assert_eq!(parser.line(b"%begin 1 2 1"), None);
+        let most = Parser::MOST_REPLY / Parser::LINE_COST;
+        for _ in 0..most + 1000 {
+            assert_eq!(parser.line(b""), None);
+        }
+        let Some(Event::Reply(reply)) = parser.line(b"%end 1 2 1") else {
+            panic!("a reply");
+        };
+        assert!(reply.cut);
+        assert_eq!(reply.lines.len(), most);
     }
 
     #[test]

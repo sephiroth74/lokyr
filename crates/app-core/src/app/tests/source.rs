@@ -80,7 +80,7 @@ fn a_pane_of_a_source_is_drawn_typed_into_and_closed() {
             .iter()
             .any(|line| line.contains("from elsewhere"))
     });
-    // A key, a paste, a plugin's text and a reply to its program's query.
+    // A key, a paste and a plugin's text.
     fake.send(&mut app, window, typed(KeyCode::KeyK, "k", false));
     run_until(&mut fake, &mut app, |_, _| sink.holds(b"k"));
     fake.set_clipboard_text("pasted");
@@ -88,8 +88,17 @@ fn a_pane_of_a_source_is_drawn_typed_into_and_closed() {
     run_until(&mut fake, &mut app, |_, _| sink.holds(b"pasted"));
     app.workspace.pane(pane).unwrap().send_text("sent");
     run_until(&mut fake, &mut app, |_, _| sink.holds(b"sent"));
-    assert!(source.push(b"\x1b[c"));
-    run_until(&mut fake, &mut app, |_, _| sink.holds(b"\x1b[?62;22c"));
+    // A query of its program's, which the terminal that the program runs
+    // under answers, not this one.
+    assert!(source.push(b"\x1b[c asked\r\n"));
+    run_until(&mut fake, &mut app, |_, app| {
+        screen(app, window)
+            .iter()
+            .any(|line| line.contains("asked"))
+    });
+    fake.send(&mut app, window, typed(KeyCode::KeyQ, "q", false));
+    run_until(&mut fake, &mut app, |_, _| sink.holds(b"q"));
+    assert!(!sink.holds(b"\x1b[?62;22c"));
     // Nothing runs here that its closing would end: ⌘W asks nothing; kept
     // a while to give back, then closed for good, its source learns that
     // no one reads it.

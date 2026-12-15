@@ -457,7 +457,7 @@ impl Workspace {
         for pane in gone {
             self.tab_of.remove(&pane);
             let closed = self.panes.remove(&pane);
-            self.agent_gone(pane, closed);
+            self.pane_gone(pane, closed);
             self.waiting.remove(&pane);
             self.changed(WorkspaceEvent::PaneClosed {
                 pane: pane.into(),

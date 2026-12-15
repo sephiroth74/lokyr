@@ -1842,7 +1842,14 @@ impl Plugins {
                 self.out.renders.push(render);
             }
         }
-        for (command, args, chain) in deferred.commands {
+        // A grant is the user's act: the commands that their acts ran, held
+        // for it, are of it now, so that a save that one asks comes soon
+        // enough after it; a refusal leaves them of the acts that ran them.
+        let granted_at = allowed.then(Instant::now);
+        for (command, args, mut chain) in deferred.commands {
+            if chain.asked.is_some() && granted_at.is_some() {
+                chain.asked = granted_at;
+            }
             if let Err(error) = self.run_woken(at, &command, args, chain, context) {
                 errors.push(error);
             }

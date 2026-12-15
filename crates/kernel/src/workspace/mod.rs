@@ -750,7 +750,7 @@ impl Workspace {
         for pane in dropped.panes() {
             self.tab_of.remove(&pane);
             let gone = self.panes.remove(&pane);
-            self.agent_gone(pane, gone);
+            self.pane_gone(pane, gone);
             self.waiting.remove(&pane);
             self.changed(WorkspaceEvent::PaneClosed {
                 pane: pane.into(),
@@ -1883,15 +1883,27 @@ impl Workspace {
 
     /// Closes `tab` as [`Workspace::close_tab`] does, as its plugins and its
     /// window learn, but keeps it until `until`, its panes' programs running
-    /// and their output read, to give back: the settings tab, and a
-    /// window's last tab, which closes the window, close as before. Past
+    /// and their output read, to give back: the settings tab, a tab of a
+    /// gateway to tmux, and a window's last tab, which closes the window,
+    /// close as before. Past
     /// [`sdk::MOST_CLOSED_TABS`] kept, the oldest are due at once, which the next
     /// [`Workspace::drop_closed_tabs`] closes for good. Whether the tab was
     /// open.
     pub fn close_tab_kept(&mut self, tab: TabId, until: Instant) -> bool {
-        let Some(window) = self.tabs.get(&tab).map(|shown| shown.window) else {
+        let Some(shown) = self.tabs.get(&tab) else {
             return self.close_tab(tab);
         };
+        // A gateway's tab closes for good, so that its tmux client is hung
+        // up, tmux's tabs closing with it.
+        let gateway = shown.panes().iter().any(|pane| {
+            self.panes
+                .get(pane)
+                .is_some_and(|pane| pane.gateway().is_some())
+        });
+        let window = shown.window;
+        if gateway {
+            return self.close_tab(tab);
+        }
         let Some(index) = self
             .windows
             .get(&window)
@@ -2294,10 +2306,17 @@ impl Workspace {
         }
     }
 
-    /// Tells that the agent of `pane`, which `gone` held as it closed, is
-    /// gone, if it showed a state, as the Dock's badge counts it.
-    fn agent_gone(&mut self, pane: PaneId, gone: Option<Pane>) {
-        let Some(agent) = gone.and_then(|gone| gone.agent) else {
+    /// Lets `pane` go, which `gone` held as it closed: the window of tmux's
+    /// tabs that it showed as their gateway closes, its tmux client hung up
+    /// with its PTY, tmux's session running on; and its agent is gone, if
+    /// it showed a state, as the Dock's badge counts it.
+    fn pane_gone(&mut self, pane: PaneId, gone: Option<Pane>) {
+        let tmux = gone.as_ref().and_then(Pane::tmux_window);
+        let agent = gone.and_then(|gone| gone.agent);
+        if let Some(window) = tmux {
+            self.close_window(window);
+        }
+        let Some(agent) = agent else {
             return;
         };
         if let Some(before) = agent.state() {
@@ -2649,7 +2668,7 @@ impl Workspace {
             for popup in popups {
                 self.tab_of.remove(&popup);
                 let gone = self.panes.remove(&popup);
-                self.agent_gone(popup, gone);
+                self.pane_gone(popup, gone);
                 self.waiting.remove(&popup);
                 self.changed(WorkspaceEvent::PaneClosed {
                     pane: popup.into(),
@@ -2689,7 +2708,7 @@ impl Workspace {
             return false;
         };
         let gone = self.panes.remove(&pane);
-        self.agent_gone(pane, gone);
+        self.pane_gone(pane, gone);
         self.waiting.remove(&pane);
         self.changed(WorkspaceEvent::PaneClosed {
             pane: pane.into(),

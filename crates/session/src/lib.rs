@@ -236,6 +236,10 @@ struct Shared {
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
     /// tmux's control mode, while the program's output is tmux's.
     control: Control,
+    /// Whether the terminal answers its program's questions, such as its
+    /// attributes or the cursor's place: a source's program runs under
+    /// another terminal, which answers them already.
+    answers: bool,
     /// Whether the owner dropped the session, which ends the output of a
     /// source, of no hang-up to end it.
     closed: AtomicBool,
@@ -368,6 +372,8 @@ struct Sink {
 pub struct Source {
     pusher: Pusher,
     exit: Arc<Mutex<Option<Exit>>>,
+    /// The columns and rows that its terminal started of.
+    size: (u16, u16),
 }
 
 impl Source {
@@ -449,10 +455,17 @@ impl Write for TmuxInput {
         let shared = self.shared()?;
         let pending = std::mem::take(&mut self.pending);
         for command in lokyr_tmux::Command::send_keys(self.pane, &pending) {
-            shared
+            // A full queue's room waited for, as a terminal's own writes
+            // wait for a program that reads not; the control mode's end
+            // ends the wait.
+            while shared
                 .control
                 .send_in(self.started, &command, &shared.queue)
-                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+                .is_none()
+            {
+                self.shared()?;
+                shared.queue.wait_for_room();
+            }
         }
         Ok(())
     }
@@ -492,8 +505,10 @@ impl Session {
     /// Starts a terminal whose program runs elsewhere, of no PTY nor
     /// process of its own, as a pane of a remote multiplexer's is: its
     /// output comes of the [`Source`] that this gives, its input, the
-    /// keys, the pastes and the terminal's replies, goes to `input`, and
-    /// its new sizes to `resized`, each as the PTY's would. Its size is
+    /// keys, the pastes and the focus's reports, goes to `input`, and its
+    /// new sizes to `resized`, each as the PTY's would. The terminal
+    /// answers none of its program's questions, which the terminal that
+    /// the program runs under answers already. Its size is
     /// `options.pty.size`, of `options.pty`'s alone; the terminal's, the
     /// triggers' and the rest of `options` as [`Session::spawn`] takes
     /// them, as `wake` is. The process's reads tell none, as of a terminal
@@ -520,7 +535,8 @@ impl Session {
             Process::Source(sink),
             wake,
         )?;
-        Ok((session, Source { pusher, exit }))
+        let size = (options.pty.size.cols, options.pty.size.rows);
+        Ok((session, Source { pusher, exit, size }))
     }
 
     /// Starts the session's threads, of `output`'s bytes and of `writer`,
@@ -536,6 +552,7 @@ impl Session {
     ) -> Result<Self, Error> {
         let size = options.pty.size;
         let waker = output.waker();
+        let answers = matches!(process, Process::Pty(_));
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
         let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
@@ -569,6 +586,7 @@ impl Session {
             matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
             control: Control::default(),
+            answers,
             closed: AtomicBool::new(false),
         });
         let sync_timeout = options.sync_timeout;
@@ -964,7 +982,7 @@ impl Session {
             terminal.set_default_colors(colors);
             terminal.take_replies()
         };
-        if !replies.is_empty() {
+        if !replies.is_empty() && self.shared.answers {
             self.shared.queue.push_replies(replies);
         }
     }
@@ -1111,7 +1129,7 @@ impl Session {
     /// which ends its terminal's output, as the control mode's end drops
     /// every source.
     pub fn route_tmux_pane(&self, pane: lokyr_tmux::PaneId, source: Source) {
-        self.shared.control.route(pane, source);
+        self.shared.control.route(pane, source, &self.shared.queue);
     }
 
     /// Captures tmux's `pane`, which tmux kept before the control mode
@@ -1508,7 +1526,9 @@ impl Reading<'_> {
         drop(terminal);
         // The replies of the output before the control mode's start go
         // before it holds the queue; tmux's output starts after them.
-        shared.queue.push_replies(replies);
+        if shared.answers {
+            shared.queue.push_replies(replies);
+        }
         if control {
             shared.control.start(&shared.queue);
         }

@@ -268,6 +268,10 @@ check-language code:
 luau-types:
     cargo xtask luau-types
 
+# Check that the fuzz targets build, of the main toolchain, within target/ so that CI's cache keeps it: cargo-fuzz's own build, of its nightly, comes only as a target is fuzzed, so that a change of the crates that they call would break them unseen.
+check-fuzz:
+    cargo check --manifest-path fuzz/Cargo.toml --bins --locked --target-dir target/fuzz
+
 # Check that lokyr.d.luau is the SDK's.
 check-luau-types:
     cargo xtask luau-types --check
@@ -321,7 +325,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-fuzz check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:

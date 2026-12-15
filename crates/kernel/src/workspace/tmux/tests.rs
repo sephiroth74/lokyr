@@ -59,7 +59,7 @@ fn gateway_of_no_version() -> (Workspace, Tmux) {
         "/bin/sh",
         [
             "-c",
-            r#"stty raw -echo; printf '\033P1000p'; exec cat >"$0""#,
+            r#"stty raw -echo; printf '\033P1000p%%begin 1 0 0\r\n%%end 1 0 0\r\n'; exec cat >"$0""#,
             file.to_str().unwrap(),
         ],
     );
@@ -147,12 +147,15 @@ impl Tmux {
         }
     }
 
-    /// The commands sent since the last call, the marks left out.
+    /// The commands sent since the last call, the marks left out, and the
+    /// panes' sizes that the session asks of its own.
     pub(super) fn acts(&mut self, workspace: &mut Workspace) -> Vec<String> {
         let sent = self.sent(workspace);
+        let asked = lokyr_tmux::Command::pane_size(tmux::PaneId(0));
+        let sizes = &asked.line()[asked.line().find(" '").unwrap()..];
         let acts = sent[self.seen..]
             .iter()
-            .filter(|line| **line != Self::mark().line())
+            .filter(|line| **line != Self::mark().line() && !line.ends_with(sizes))
             .cloned()
             .collect();
         self.seen = sent.len();
@@ -626,6 +629,59 @@ fn the_control_mode_s_end_closes_tmux_s_window_and_the_gateway_stays() {
         "{events:?}"
     );
     assert!(workspace.pane(gateway).is_some());
+}
+
+#[test]
+fn a_gateway_s_pane_that_closes_closes_tmux_s_window() {
+    // Its pane, its tab, kept or not, and its window.
+    for close in 0..4 {
+        let (mut workspace, gateway, _tmux) = attached();
+        let window = tmux_window(&workspace, gateway).unwrap().id();
+        let tab = workspace.tab_of(gateway).unwrap();
+        let own = workspace.tab(tab).unwrap().window();
+        // A tab beside it, so that the tab kept is kept as any other.
+        let program = Program::command("/bin/sh", ["-c", "exec sleep 60"]);
+        let beside = Pane::spawn(
+            &program,
+            &Environment::default(),
+            &Settings::default(),
+            grid(),
+            &Colors::default(),
+            &Texts::new("en", &crate::l10n::KERNEL),
+            || {},
+        );
+        workspace.open_tab(own, beside, 1).unwrap();
+        workspace.take_events();
+        assert!(match close {
+            0 => workspace.close_pane(gateway),
+            1 => workspace.close_tab(tab),
+            2 => workspace.close_tab_kept(tab, Instant::now() + Duration::from_secs(60)),
+            _ => workspace.close_window(own),
+        });
+        assert!(workspace.pane(gateway).is_none(), "{close}");
+        assert!(
+            workspace.windows().all(|shown| shown.id() != window),
+            "{close}: tmux's window stays"
+        );
+        assert!(
+            workspace.panes().all(|pane| pane.gateway().is_none()),
+            "{close}"
+        );
+        // Of no tab kept to give it back.
+        assert!(
+            workspace.drop_closed_tabs(Instant::now(), true).is_empty(),
+            "{close}"
+        );
+        let events = workspace.take_events();
+        assert!(
+            events.contains(&crate::workspace::Event::Changed(
+                WorkspaceEvent::WindowClosed {
+                    window: window.into(),
+                }
+            )),
+            "{close}: {events:?}"
+        );
+    }
 }
 
 #[test]

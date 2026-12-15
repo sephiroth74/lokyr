@@ -102,8 +102,9 @@ pub struct PaneState {
 
 impl PaneState {
     /// The state of `display -p`'s reply of [`Command::pane_state`]: none
-    /// of a line of another shape, or of no size; a field that an older
-    /// tmux leaves empty, its default.
+    /// of a line of another shape, or of no size or one past
+    /// [`MOST_SIZE`](crate::MOST_SIZE); a field that an older tmux leaves
+    /// empty, its default.
     pub fn of(lines: &[Vec<u8>]) -> Option<Self> {
         let [line] = lines else { return None };
         let fields: Vec<&[u8]> = line.split(|&byte| byte == b' ').collect();
@@ -120,8 +121,9 @@ impl PaneState {
             b"0" => false,
             _ => default,
         };
-        let width = number(0).filter(|&width| width > 0)?;
-        let height = number(1).filter(|&height| height > 0)?;
+        let size = |at: usize| number(at).filter(|size| (1..=crate::MOST_SIZE).contains(size));
+        let width = size(0)?;
+        let height = size(1)?;
         let shape = match fields[11] {
             b"block" => Some(CursorShape::Block),
             b"underline" => Some(CursorShape::Underline),
@@ -247,12 +249,16 @@ pub fn draw(
     }
     // The scroll region, which takes the cursor home, before the cursor.
     let (upper, lower) = state.scroll_region;
-    if upper < lower && lower < state.height && (upper, lower) != (0, state.height - 1) {
+    let region = upper < lower && lower < state.height && (upper, lower) != (0, state.height - 1);
+    if region {
         push_csi(&mut bytes, &format!("{};{}r", upper + 1, lower + 1));
     }
     if state.origin {
         bytes.extend_from_slice(b"\x1b[?6h");
-        push_cursor(&mut bytes, state.cursor, upper.min(state.cursor.1), state);
+        // The cursor's row of the region's, which is the whole screen
+        // where none was set.
+        let top = if region { upper.min(state.cursor.1) } else { 0 };
+        push_cursor(&mut bytes, state.cursor, top, state);
     } else {
         push_cursor(&mut bytes, state.cursor, 0, state);
     }
@@ -284,7 +290,7 @@ fn push_rows<'a>(bytes: &mut Vec<u8>, rows: impl Iterator<Item = &'a [u8]>) {
 /// row less `top`, within the pane.
 fn push_cursor(bytes: &mut Vec<u8>, (column, row): (u32, u32), top: u32, state: &PaneState) {
     let column = column.min(state.width - 1);
-    let row = row.min(state.height - 1) - top;
+    let row = row.min(state.height - 1).saturating_sub(top);
     push_csi(bytes, &format!("{};{}H", row + 1, column + 1));
 }
 
@@ -443,6 +449,27 @@ mod tests {
                 .unwrap()
                 .ends_with("\x1b[2;4r\x1b[?6h\x1b[2;4H")
         );
+    }
+
+    #[test]
+    fn a_state_past_tmux_s_sizes_is_refused() {
+        let tall = format!("30 {} 0 0 2 4 3 2 0 4 {PLAIN}", u32::MAX);
+        assert_eq!(PaneState::of(&[tall.into_bytes()]), None);
+        let wide = format!("{} 5 0 0 2 4 3 2 0 4 {PLAIN}", crate::MOST_SIZE + 1);
+        assert_eq!(PaneState::of(&[wide.into_bytes()]), None);
+        let most = format!("{0} {0} 0 0 2 4 3 2 0 4 {PLAIN}", crate::MOST_SIZE);
+        assert!(PaneState::of(&[most.into_bytes()]).is_some());
+    }
+
+    #[test]
+    fn a_cursor_past_a_region_past_the_screen_is_drawn_within_it() {
+        // A region past the screen, which is not set, and its origin: the
+        // cursor's row of the whole screen, its last.
+        let mut told = state(&line(false, "1 default 0 0 0 0 0 0 0 0 0 0 1 1"));
+        told.scroll_region = (50, 60);
+        told.cursor = (0, 60);
+        let bytes = String::from_utf8(draw(&told, &[], &[], &[])).unwrap();
+        assert!(bytes.ends_with("\x1b[?6h\x1b[5;1H"), "{bytes:?}");
     }
 
     #[test]

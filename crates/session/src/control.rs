@@ -12,7 +12,10 @@
 //! owner's thread: held until the owner routes it, within a bound. The
 //! panes' new sizes, as a window's new layout tells them, go there too,
 //! between what they printed before and after, as their programs draw
-//! again of them.
+//! again of them: tmux's own, which its pane options can make smaller than
+//! the layout's cells, such as a border's status line or a scroll bar, as
+//! tmux told them last of each pane, which it is asked again at each new
+//! layout.
 //!
 //! A pane that tmux kept before the client attached is captured: its
 //! history, its screens, its cursor and its modes, drawn again in its
@@ -30,7 +33,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lokyr_tmux::{CAPTURE_COMMANDS, Client, Command, Event, Layout, Notification, PaneId, Reply};
+use lokyr_tmux::{
+    CAPTURE_COMMANDS, Client, Command, Event, Layout, Notification, PaneId, PaneState, Reply,
+    WindowId,
+};
 
 use crate::Source;
 use crate::queue::Queue;
@@ -39,6 +45,16 @@ use crate::queue::Queue;
 /// their panes, all of them, past which the next are dropped, as an owner
 /// that routes none would let them fill memory.
 pub const MOST_HELD_OUTPUT: usize = 4 << 20;
+
+/// The most of the panes' sizes asked of tmux whose replies wait, past
+/// which a new layout asks none, as a tmux that answers not would let
+/// them fill memory.
+const MOST_SIZING: usize = 1024;
+
+/// The most of tmux's notifications that wait for the owner, past which
+/// the next are dropped and the owner told [`ControlEvent::Lost`], as an
+/// owner that falls behind a stream of them would let them fill memory.
+pub const MOST_EVENTS: usize = 4096;
 
 /// What tmux's control mode tells the session's owner, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +65,10 @@ pub enum ControlEvent {
     /// [`Session::send_tmux`](crate::Session::send_tmux) gave it, a
     /// notification, `%exit` the last.
     Told(Event<u64>),
+    /// Notifications were dropped before this, past [`MOST_EVENTS`] of
+    /// them waiting: what the owner knows of tmux's windows is to be
+    /// listed anew.
+    Lost,
     /// The control mode ended, of `%exit`, of
     /// [`Session::end_control_mode`](crate::Session::end_control_mode), or
     /// as the output did: the program's output is the terminal's again.
@@ -62,6 +82,10 @@ pub(crate) struct Control {
     client: Mutex<Option<Client<u64>>>,
     /// Whether a control mode is under way, read without the lock.
     open: AtomicBool,
+    /// The commands sent before tmux's first block, which wait for it, and
+    /// whether it came, of the control mode under way: taken under the
+    /// client's lock, so that they keep their order.
+    answer: Mutex<Answer>,
     /// Whether the owner asked the control mode to end, which the I/O
     /// thread does.
     end_asked: AtomicBool,
@@ -70,8 +94,9 @@ pub(crate) struct Control {
     /// How many control modes started, which tells one from the next, set
     /// under the client's lock.
     starts: AtomicU64,
-    /// The events that wait for the owner.
-    events: Mutex<Vec<ControlEvent>>,
+    /// The events that wait for the owner, and whether notifications were
+    /// dropped since the owner last took them.
+    events: Mutex<(Vec<ControlEvent>, bool)>,
     /// Where the panes' outputs go.
     routes: Mutex<Routes>,
     /// How many of the panes' outputs were dropped, as the output held
@@ -80,6 +105,23 @@ pub(crate) struct Control {
     /// The line that the control mode's end shows, which the owner gave,
     /// and the reason that tmux's `%exit` told.
     end: Mutex<End>,
+}
+
+/// Whether tmux answered as a control mode started, its first block, of
+/// the command that started its client, and the commands that wait for
+/// it: a program that only prints tmux's start, as `cat` of a file of it,
+/// is written nothing, as what reads the terminal then is not tmux.
+#[derive(Debug, Default)]
+struct Answer {
+    /// None until the first block; whether it succeeded, a failed one
+    /// ending its client, which reads no more.
+    came: Option<bool>,
+    /// The commands sent before it, each its queue's entry.
+    waiting: Vec<Vec<u8>>,
+    /// Whether `detach-client` was sent: tmux reads no command after it,
+    /// as its client leaves, so that what follows would reach the program
+    /// that reads the terminal next, as the shell.
+    detached: bool,
 }
 
 /// What the control mode's end shows: the owner's line, and tmux's reason
@@ -102,7 +144,52 @@ struct Routes {
     held_bytes: usize,
     gone: HashSet<PaneId>,
     capturing: HashMap<PaneId, Capturing>,
-    captured: HashMap<PaneId, Vec<u8>>,
+    captured: HashMap<PaneId, Captured>,
+    /// Each routed pane's sizes.
+    sized: HashMap<PaneId, Sized>,
+    /// The tags of the panes' sizes asked of tmux, whose replies are the
+    /// control mode's own.
+    sizing: HashSet<u64>,
+}
+
+/// A routed pane's sizes, each its columns and its rows: of its layout's
+/// cell, as tmux told it last; how much smaller tmux's pane is, as tmux
+/// told it last of that pane; and its terminal's, as given last.
+#[derive(Clone, Copy, Debug)]
+struct Sized {
+    cell: (u32, u32),
+    less: (u32, u32),
+    given: (u32, u32),
+}
+
+impl Sized {
+    /// The size of tmux's pane in its cell, as far as tmux told.
+    fn of_tmux(self) -> (u32, u32) {
+        (
+            self.cell.0.saturating_sub(self.less.0).max(1),
+            self.cell.1.saturating_sub(self.less.1).max(1),
+        )
+    }
+
+    /// Takes tmux's `size` of the pane, of its cell as now; whether its
+    /// terminal is to take it.
+    fn told(&mut self, size: (u32, u32)) -> bool {
+        self.less = (
+            self.cell.0.saturating_sub(size.0),
+            self.cell.1.saturating_sub(size.1),
+        );
+        let changed = self.given != size;
+        self.given = size;
+        changed
+    }
+}
+
+/// A capture read of a pane not routed yet: its drawing, and tmux's size
+/// of the pane that it told, if it told one.
+#[derive(Debug, Default)]
+struct Captured {
+    drawing: Vec<u8>,
+    size: Option<(u32, u32)>,
 }
 
 /// A pane's capture under way: the tag of its first command, the others'
@@ -138,6 +225,7 @@ impl Control {
         {
             let mut client = lock(&self.client);
             *client = Some(Client::new());
+            *lock(&self.answer) = Answer::default();
             self.starts.fetch_add(1, Ordering::AcqRel);
         }
         self.end_asked.store(false, Ordering::Release);
@@ -161,6 +249,24 @@ impl Control {
         if exited {
             *client = None;
         }
+        // tmux's first block lets the commands that waited for it go, under
+        // the client's lock, before the next.
+        let first = told.iter().find_map(|event| match event {
+            Event::Reply { reply, .. } | Event::Unasked(reply) => Some(reply.failed),
+            _ => None,
+        });
+        if let Some(failed) = first {
+            let mut answer = lock(&self.answer);
+            if answer.came.is_none() {
+                answer.came = Some(!failed);
+                let waiting = std::mem::take(&mut answer.waiting);
+                if !failed {
+                    for bytes in waiting {
+                        queue.push_command(bytes);
+                    }
+                }
+            }
+        }
         drop(client);
         let mut any = exited;
         for event in told {
@@ -170,7 +276,9 @@ impl Control {
                     | Notification::ExtendedOutput { pane, data, .. },
                 ) => self.deliver(pane, &data),
                 Event::Reply { tag, reply } => {
-                    if let Some(reply) = self.take_capture_reply(tag, reply) {
+                    if lock(&self.routes).sizing.remove(&tag) {
+                        self.take_sizes(&reply);
+                    } else if let Some(reply) = self.take_capture_reply(tag, reply) {
                         self.push(ControlEvent::Told(Event::Reply { tag, reply }));
                         any = true;
                     }
@@ -182,14 +290,19 @@ impl Control {
                     )));
                     any = true;
                 }
-                event => {
-                    if let Event::Notification(Notification::LayoutChange {
-                        layout, visible, ..
-                    }) = &event
+                // Lines that tell the owner nothing.
+                Event::Unasked(_) | Event::Malformed { .. } | Event::Stray(_) => {}
+                Event::Notification(notification) => {
+                    if let Notification::LayoutChange {
+                        window,
+                        layout,
+                        visible,
+                        ..
+                    } = &notification
                     {
-                        self.resize(layout, visible.as_ref());
+                        self.resize(*window, layout, visible.as_ref(), queue);
                     }
-                    self.push(ControlEvent::Told(event));
+                    self.push_notification(notification);
                     any = true;
                 }
             }
@@ -261,6 +374,10 @@ impl Control {
         let Some(client) = client.as_mut() else {
             return false;
         };
+        // Of a tmux that reads not its commands, a capture's at most.
+        if !self.has_room(4096, queue) {
+            return false;
+        }
         let continues = first.is_some();
         let mut bytes = Vec::new();
         // The tags in a row, of the client's lock, which every send takes.
@@ -272,7 +389,7 @@ impl Control {
             let mut routes = lock(&self.routes);
             if routes.gone.contains(&pane) {
                 if continues {
-                    queue.push_command(bytes);
+                    self.push_command(bytes, queue);
                 }
                 return continues;
             }
@@ -302,8 +419,31 @@ impl Control {
         for (tag, command) in (first..).zip(lokyr_tmux::capture_commands(pane, history)) {
             bytes.extend(client.send(&command, tag));
         }
-        queue.push_command(bytes);
+        self.push_command(bytes, queue);
         true
+    }
+
+    /// Whether commands of `bytes` more fit, those that wait for tmux's
+    /// first block with those that the queue holds; under the client's
+    /// lock.
+    fn has_room(&self, bytes: usize, queue: &Queue) -> bool {
+        let waiting: usize = lock(&self.answer).waiting.iter().map(Vec::len).sum();
+        queue.has_room(bytes + waiting)
+    }
+
+    /// Queues `bytes` of commands once tmux's first block came, kept until
+    /// it does, dropped of a client whose first block failed or that was
+    /// asked to detach; under the client's lock.
+    fn push_command(&self, bytes: Vec<u8>, queue: &Queue) {
+        let mut answer = lock(&self.answer);
+        if answer.detached {
+            return;
+        }
+        match answer.came {
+            Some(true) => queue.push_command(bytes),
+            Some(false) => {}
+            None => answer.waiting.push(bytes),
+        }
     }
 
     /// Takes `reply` of the command of `tag` if it is a capture's: the
@@ -334,14 +474,31 @@ impl Control {
         } else {
             lokyr_tmux::drawn(&replies)?
         };
+        // Drawn at tmux's size of the pane, which its state tells.
+        let size = replies
+            .first()
+            .and_then(|state| PaneState::of(&state.lines))
+            .map(|state| (state.width, state.height));
         let Some(source) = routes.sources.get(&pane).cloned() else {
-            routes.captured.insert(pane, bytes);
+            let drawing = bytes;
+            routes.captured.insert(pane, Captured { drawing, size });
             return None;
         };
+        let resized = size.filter(|&size| {
+            routes
+                .sized
+                .get_mut(&pane)
+                .is_some_and(|sized| sized.told(size))
+        });
         // Its push waits while its terminal is behind, which no other
         // thread waits for under the routes' lock.
         drop(routes);
-        if !lock(&source).push(&bytes) {
+        let source = lock(&source);
+        if let Some((width, height)) = resized {
+            source.resize(cells(width), cells(height));
+        }
+        if !source.push(&bytes) {
+            drop(source);
             let mut routes = lock(&self.routes);
             routes.sources.remove(&pane);
             routes.gone.insert(pane);
@@ -349,10 +506,12 @@ impl Control {
         None
     }
 
-    /// Gives the routed panes of a window their sizes in `layout`, or in
+    /// Gives the routed panes of `window` their sizes in `layout`, or in
     /// `visible`, of its zoomed pane, where it holds them, after what they
-    /// printed before.
-    fn resize(&self, layout: &Layout, visible: Option<&Layout>) {
+    /// printed before: tmux's own of each, as far as tmux told them, its
+    /// cell less what its options take; and asks tmux for them, through
+    /// `queue`, which [`Control::take_sizes`] takes.
+    fn resize(&self, window: WindowId, layout: &Layout, visible: Option<&Layout>, queue: &Queue) {
         let mut sizes: HashMap<PaneId, (u32, u32)> = layout
             .sizes()
             .into_iter()
@@ -362,29 +521,90 @@ impl Control {
             sizes.insert(pane, (width, height));
         }
         let routed: Vec<_> = {
-            let routes = lock(&self.routes);
+            let mut routes = lock(&self.routes);
+            let routes = &mut *routes;
             sizes
                 .into_iter()
-                .filter_map(|(pane, size)| Some((routes.sources.get(&pane)?.clone(), size)))
+                .filter_map(|(pane, cell)| {
+                    let source = routes.sources.get(&pane)?.clone();
+                    let sized = routes.sized.get_mut(&pane)?;
+                    sized.cell = cell;
+                    sized.given = sized.of_tmux();
+                    Some((source, sized.given))
+                })
                 .collect()
         };
-        let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+        if routed.is_empty() {
+            return;
+        }
         // Each push may wait while its terminal is behind, which no other
         // thread waits for under the routes' lock.
         for (source, (width, height)) in routed {
+            lock(&source).resize(cells(width), cells(height));
+        }
+        self.ask_sizes(window, queue);
+    }
+
+    /// Asks tmux for the size of each pane of `window`, whose reply
+    /// [`Control::take_sizes`] takes; none of a tmux that answers not.
+    fn ask_sizes(&self, window: WindowId, queue: &Queue) {
+        self.ask_sizes_of(&Command::pane_sizes(window), queue);
+    }
+
+    /// Asks tmux for sizes of `command`, of [`Command::pane_sizes`] or
+    /// [`Command::pane_size`], as [`Control::ask_sizes`] does.
+    fn ask_sizes_of(&self, command: &Command, queue: &Queue) {
+        let mut client = lock(&self.client);
+        let Some(client) = client.as_mut() else {
+            return;
+        };
+        if !self.has_room(command.line().len() + 1, queue) {
+            return;
+        }
+        let mut routes = lock(&self.routes);
+        if routes.sizing.len() >= MOST_SIZING {
+            return;
+        }
+        let tag = self.tags.fetch_add(1, Ordering::Relaxed);
+        routes.sizing.insert(tag);
+        drop(routes);
+        self.push_command(client.send(command, tag), queue);
+    }
+
+    /// Takes tmux's sizes of a window's panes, `reply`: each routed pane's
+    /// terminal takes its own, after what it printed before, of what its
+    /// cell has more learned for its next layout.
+    fn take_sizes(&self, reply: &Reply) {
+        let told = lokyr_tmux::pane_sizes_of(&reply.lines);
+        let resized: Vec<_> = {
+            let mut routes = lock(&self.routes);
+            let routes = &mut *routes;
+            told.into_iter()
+                .filter_map(|(pane, width, height)| {
+                    let source = routes.sources.get(&pane)?;
+                    let sized = routes.sized.get_mut(&pane)?;
+                    sized
+                        .told((width, height))
+                        .then(|| (source.clone(), (width, height)))
+                })
+                .collect()
+        };
+        for (source, (width, height)) in resized {
             lock(&source).resize(cells(width), cells(height));
         }
     }
 
     /// Routes `pane`'s output to `source`, from what was held for it, in
     /// order, its capture first: none outside a control mode, which drops
-    /// `source`.
-    pub(crate) fn route(&self, pane: PaneId, source: Source) {
+    /// `source`. Its terminal takes tmux's size of the pane, as its capture
+    /// tells it, or as tmux is asked through `queue` of a pane that none
+    /// captures, as one that tmux made after the attach.
+    pub(crate) fn route(&self, pane: PaneId, source: Source, queue: &Queue) {
         let route = Arc::new(Mutex::new(source));
         // The output that comes meanwhile waits for what was held.
         let held_route = Arc::clone(&route);
         let held_source = lock(&held_route);
-        let held = {
+        let (held, resized, ask) = {
             let mut routes = lock(&self.routes);
             // Under the routes' lock, which the end takes after it marks
             // the control mode closed, so that no route outlives it.
@@ -393,16 +613,40 @@ impl Control {
             }
             routes.gone.remove(&pane);
             routes.sources.insert(pane, route);
-            let mut held = routes.captured.remove(&pane).unwrap_or_default();
+            // Its terminal's size its cell's, as its owner made it, until
+            // tmux tells its own, as its capture does.
+            let cell = (u32::from(held_source.size.0), u32::from(held_source.size.1));
+            let mut sized = Sized {
+                cell,
+                less: (0, 0),
+                given: cell,
+            };
+            let Captured {
+                drawing: mut held,
+                size,
+            } = routes.captured.remove(&pane).unwrap_or_default();
+            let ask = size.is_none() && !routes.capturing.contains_key(&pane);
+            let resized = size.filter(|&size| sized.told(size));
+            routes.sized.insert(pane, sized);
             let output = routes.held.remove(&pane).unwrap_or_default();
             routes.held_bytes -= output.len();
             held.extend(output);
-            held
+            (held, resized, ask)
         };
+        // Each push may wait while its terminal is behind, which no other
+        // thread waits for under the routes' lock.
+        if let Some((width, height)) = resized {
+            held_source.resize(cells(width), cells(height));
+        }
         if !held.is_empty() && !held_source.push(&held) {
             let mut routes = lock(&self.routes);
             routes.sources.remove(&pane);
             routes.gone.insert(pane);
+            return;
+        }
+        drop(held_source);
+        if ask {
+            self.ask_sizes_of(&Command::pane_size(pane), queue);
         }
     }
 
@@ -416,6 +660,7 @@ impl Control {
         }
         // A capture under way takes its replies still, which go nowhere.
         routes.captured.remove(&pane);
+        routes.sized.remove(&pane);
         routes.gone.insert(pane);
         drop(routes);
         drop(source);
@@ -498,16 +743,33 @@ impl Control {
             return None;
         }
         let client = client.as_mut()?;
+        if lock(&self.answer).detached {
+            return None;
+        }
+        // A tmux that reads not its commands gets no more past the bound.
+        if !self.has_room(command.line().len() + 1, queue) {
+            return None;
+        }
         let tag = self.tags.fetch_add(1, Ordering::Relaxed);
         // Under the client's lock, so that the commands reach tmux in the
         // order of their tags, which their replies come in.
-        queue.push_command(client.send(command, tag));
+        self.push_command(client.send(command, tag), queue);
+        if *command == Command::detach_client() {
+            lock(&self.answer).detached = true;
+        }
         Some(tag)
     }
 
-    /// The events since the last call, in order.
+    /// The events since the last call, in order, [`ControlEvent::Lost`]
+    /// after them of notifications dropped meanwhile.
     pub(crate) fn take_events(&self) -> Vec<ControlEvent> {
-        std::mem::take(&mut *lock(&self.events))
+        let mut events = lock(&self.events);
+        let (mut taken, lost) = std::mem::take(&mut *events);
+        drop(events);
+        if lost {
+            taken.push(ControlEvent::Lost);
+        }
+        taken
     }
 
     /// How many of the panes' outputs were dropped, as the output held for
@@ -521,6 +783,8 @@ impl Control {
     fn finish(&self, queue: &Queue) {
         self.open.store(false, Ordering::SeqCst);
         self.end_asked.store(false, Ordering::Release);
+        // What waited for a first block that never came goes nowhere.
+        *lock(&self.answer) = Answer::default();
         queue.hold(false);
         let routes = std::mem::take(&mut *lock(&self.routes));
         drop(routes);
@@ -529,8 +793,26 @@ impl Control {
 
     /// Keeps `event` for the owner.
     fn push(&self, event: ControlEvent) {
-        lock(&self.events).push(event);
+        lock(&self.events).0.push(event);
     }
+
+    /// Keeps `notification` for the owner, unless [`MOST_EVENTS`] wait
+    /// already: the owner is told that it lost some.
+    fn push_notification(&self, notification: Notification) {
+        let mut events = lock(&self.events);
+        if events.0.len() < MOST_EVENTS {
+            events
+                .0
+                .push(ControlEvent::Told(Event::Notification(notification)));
+        } else {
+            events.1 = true;
+        }
+    }
+}
+
+/// A terminal's columns or rows of tmux's `n`.
+fn cells(n: u32) -> u16 {
+    u16::try_from(n).unwrap_or(u16::MAX)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -617,14 +899,153 @@ mod tests {
         );
     }
 
+    #[test]
+    fn nothing_goes_to_tmux_after_its_detach() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        assert!(control.send(&Command::list_panes(), &queue).is_some());
+        assert!(control.send(&Command::detach_client(), &queue).is_some());
+        // As a size told after it, which the shell would read once tmux's
+        // client left: none, of a command, a pane's size or keys.
+        assert_eq!(
+            control.send(&Command::refresh_client_size(80, 24), &queue),
+            None
+        );
+        control.ask_sizes(WindowId(1), &queue);
+        let lines: Vec<Vec<u8>> =
+            std::iter::from_fn(|| (!queue.is_empty()).then(|| queue.next().unwrap().0)).collect();
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|line| String::from_utf8_lossy(line).trim_end().to_owned())
+            .collect();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].starts_with("list-panes"), "{lines:?}");
+        assert_eq!(lines[1], "detach-client");
+        // A control mode after it takes commands again.
+        control.feed(b"%exit\r\n", &queue);
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        assert!(control.send(&Command::list_panes(), &queue).is_some());
+    }
+
     /// A source, and the read-ahead that its terminal would parse.
     fn source(size: usize) -> (Source, lokyr_pty::ReadAhead) {
         let (output, pusher) = lokyr_pty::ReadAhead::pushed(size).unwrap();
         let source = Source {
             pusher,
             exit: Arc::default(),
+            size: (40, 24),
         };
         (source, output)
+    }
+
+    /// A batch read, of the size that its terminal takes before it, if one.
+    type SizedBatch = (Option<(u16, u16)>, Vec<u8>);
+
+    /// What `output` holds now, of no wait, each batch of the size that
+    /// its terminal takes before it, if one.
+    fn read_sized(output: &mut lokyr_pty::ReadAhead) -> Vec<SizedBatch> {
+        let mut batches = Vec::new();
+        while let lokyr_pty::Next::Output(batch) = output.next(Some(std::time::Instant::now())) {
+            let size = batch.size().map(|size| (size.cols, size.rows));
+            batches.push((size, batch.to_vec()));
+        }
+        batches
+    }
+
+    /// Routes `pane` to `source`, tmux answering the size that its route
+    /// asks, if it asks one: its cell's, 40 columns and 24 rows.
+    fn routed(control: &Control, pane: PaneId, source: Source, queue: &Queue) {
+        control.route(pane, source, queue);
+        if lock(&control.routes).sizing.is_empty() {
+            return;
+        }
+        if !queue.is_empty() {
+            assert!(queue.next().unwrap().0.starts_with(b"display -p -t %"));
+        }
+        let reply = format!("%begin 1 0 1\r\n{pane} 40 24\r\n%end 1 0 1\r\n");
+        control.feed(reply.as_bytes(), queue);
+    }
+
+    /// A layout of `cell`, a pane's of the window whole, as tmux prints it.
+    fn layout_of(cell: &str) -> String {
+        let body = format!("{cell},0,0,1");
+        format!("{:04x},{body}", lokyr_tmux::checksum(body.as_bytes()))
+    }
+
+    #[test]
+    fn a_pane_takes_tmux_s_size_less_than_its_cell_s_at_once_from_then() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        let (one, mut output) = source(256);
+        routed(&control, PaneId(1), one, &queue);
+        // A layout of its cell as it was: tmux is asked its size.
+        let change = |cell: &str, after: &str| {
+            let layout = layout_of(cell);
+            format!("%layout-change @0 {layout} {layout} *\r\n%output %1 {after}\r\n")
+        };
+        control.feed(change("40x24", "a").as_bytes(), &queue);
+        assert_eq!(read_sized(&mut output), [(Some((40, 24)), b"a".to_vec())]);
+        assert_eq!(
+            queue.next().unwrap().0,
+            b"list-panes -t @0 -F '#{pane_id} #{pane_width} #{pane_height}'\n"
+        );
+        // tmux's pane a row less, of a border's status line: its terminal
+        // takes it, after what it printed before.
+        control.feed(
+            b"%output %1 b\r\n%begin 1 1 1\r\n%1 40 23\r\n%end 1 1 1\r\n%output %1 c\r\n",
+            &queue,
+        );
+        assert_eq!(
+            read_sized(&mut output),
+            [(None, b"b".to_vec()), (Some((40, 23)), b"c".to_vec())]
+        );
+        // The next layout's cell less that row at once.
+        control.feed(change("50x30", "d").as_bytes(), &queue);
+        assert_eq!(read_sized(&mut output), [(Some((50, 29)), b"d".to_vec())]);
+        assert!(queue.next().is_some());
+        // As tmux tells it, nothing more; nor does the owner hear the reply.
+        control.feed(
+            b"%begin 1 2 1\r\n%1 50 29\r\n%end 1 2 1\r\n%output %1 e\r\n",
+            &queue,
+        );
+        assert_eq!(read_sized(&mut output), [(None, b"e".to_vec())]);
+        assert!(
+            !control
+                .take_events()
+                .iter()
+                .any(|event| matches!(event, ControlEvent::Told(Event::Reply { .. })))
+        );
+    }
+
+    #[test]
+    fn a_pane_s_capture_takes_tmux_s_size_routed_or_not_yet() {
+        for first in [true, false] {
+            let (control, queue) = (Control::default(), Queue::default());
+            control.start(&queue);
+            control.feed(FIRST, &queue);
+            let (one, mut output) = source(256);
+            if first {
+                routed(&control, PaneId(1), one, &queue);
+                assert!(control.capture(PaneId(1), 10, &queue));
+                control.feed(&capture_replies(0), &queue);
+            } else {
+                assert!(control.capture(PaneId(1), 10, &queue));
+                control.feed(&capture_replies(0), &queue);
+                routed(&control, PaneId(1), one, &queue);
+            }
+            // Of the state's 4 columns and 2 rows, before what it draws.
+            let read = read_sized(&mut output);
+            assert_eq!(
+                read.first().map(|batch| batch.0),
+                Some(Some((4, 2))),
+                "{first}"
+            );
+            let bytes: Vec<u8> = read.into_iter().flat_map(|batch| batch.1).collect();
+            assert_eq!(bytes, CAPTURED, "{first}");
+        }
     }
 
     /// What `output` holds now, of no wait.
@@ -637,6 +1058,47 @@ mod tests {
     }
 
     #[test]
+    fn commands_past_the_queue_s_bound_are_refused_until_it_has_room() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        queue.push_command(vec![b'x'; crate::queue::COMMAND_BYTES]);
+        assert_eq!(control.send(&Command::list_windows(), &queue), None);
+        assert!(!control.capture(PaneId(1), 10, &queue));
+        // The writer takes it.
+        assert!(queue.next().is_some());
+        assert_eq!(control.send(&Command::list_windows(), &queue), Some(0));
+        assert!(control.capture(PaneId(1), 10, &queue));
+    }
+
+    #[test]
+    fn notifications_past_their_bound_are_lost_and_stray_lines_kept_not() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.take_events();
+        // Lines that tell the owner nothing are kept not.
+        let (_, told) = control.feed(
+            b"stray\r\n%begin 1 1 0\r\n%end 1 1 0\r\n%window-add x\r\n",
+            &queue,
+        );
+        assert!(!told);
+        assert!(control.take_events().is_empty());
+        let flood = "%window-add @1\r\n".repeat(MOST_EVENTS + 100);
+        control.feed(flood.as_bytes(), &queue);
+        assert_eq!(control.send(&Command::list_windows(), &queue), Some(0));
+        control.feed(b"%begin 1 2 1\r\n%end 1 2 1\r\n", &queue);
+        let events = control.take_events();
+        assert_eq!(events.len(), MOST_EVENTS + 2, "the reply and the loss");
+        assert!(matches!(
+            &events[MOST_EVENTS],
+            ControlEvent::Told(Event::Reply { tag: 0, .. })
+        ));
+        assert_eq!(events.last(), Some(&ControlEvent::Lost));
+        // The owner took them: the next are kept, of no loss.
+        control.feed(b"%window-add @2\r\n", &queue);
+        assert_eq!(control.take_events().len(), 1);
+    }
+
+    #[test]
     fn output_is_held_until_its_pane_is_routed_then_comes_in_order() {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
@@ -645,13 +1107,13 @@ mod tests {
         let (_, told) = control.feed(b"%output %1 ab\r\n%output %2 zz\r\n", &queue);
         assert!(!told);
         let (one, mut one_output) = source(64);
-        control.route(PaneId(1), one);
+        routed(&control, PaneId(1), one, &queue);
         assert_eq!(read(&mut one_output), b"ab");
         control.feed(b"%output %1 c\\015\\012d\r\n", &queue);
         assert_eq!(read(&mut one_output), b"c\r\nd");
         // The other pane's waits still.
         let (two, mut two_output) = source(64);
-        control.route(PaneId(2), two);
+        routed(&control, PaneId(2), two, &queue);
         assert_eq!(read(&mut two_output), b"zz");
         assert_eq!(read(&mut one_output), b"");
         assert!(control.take_events().is_empty());
@@ -682,7 +1144,7 @@ mod tests {
             }
             bytes
         });
-        control.route(PaneId(1), one);
+        routed(&control, PaneId(1), one, &queue);
         control.unroute(PaneId(1));
         assert_eq!(reading.join().unwrap(), MOST_HELD_OUTPUT / 1000 * 1000);
     }
@@ -715,10 +1177,57 @@ mod tests {
     /// What the capture of [`capture_replies`] draws.
     const CAPTURED: &[u8] = b"\x1b[1mab\x1b[0m\r\ncd\x1b[2;2H";
 
+    /// tmux's first block, of the command that started its client.
+    const FIRST: &[u8] = b"%begin 1 0 0\r\n%end 1 0 0\r\n";
+
+    #[test]
+    fn commands_wait_for_tmux_s_first_block_and_go_nowhere_of_a_failed_one() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        // A program that only printed tmux's start is written nothing.
+        assert_eq!(control.send(&Command::version(), &queue), Some(0));
+        assert!(control.capture(PaneId(1), 10, &queue));
+        assert!(queue.is_empty());
+        control.feed(b"%output %1 a\r\n", &queue);
+        assert!(queue.is_empty());
+        // tmux's first block lets them go, in their order, and those after.
+        control.feed(FIRST, &queue);
+        assert!(
+            queue
+                .next()
+                .unwrap()
+                .0
+                .starts_with(b"display -p '#{version}'")
+        );
+        assert!(queue.next().unwrap().0.starts_with(b"display -p -t %1 "));
+        assert_eq!(control.send(&Command::detach_client(), &queue), Some(5));
+        assert_eq!(queue.next().unwrap().0, b"detach-client\n");
+        control.feed(b"%exit\r\n", &queue);
+        // Of a failed first block, none goes; the next start waits anew.
+        control.start(&queue);
+        assert!(control.send(&Command::version(), &queue).is_some());
+        control.feed(b"%begin 1 0 0\r\nno server\r\n%error 1 0 0\r\n", &queue);
+        assert!(control.send(&Command::detach_client(), &queue).is_some());
+        assert!(queue.is_empty());
+        control.feed(b"%exit\r\n", &queue);
+        control.start(&queue);
+        assert!(control.send(&Command::version(), &queue).is_some());
+        assert!(queue.is_empty());
+        control.feed(FIRST, &queue);
+        assert!(
+            queue
+                .next()
+                .unwrap()
+                .0
+                .starts_with(b"display -p '#{version}'")
+        );
+    }
+
     #[test]
     fn a_capture_draws_before_the_output_after_it_and_takes_the_output_before() {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
+        control.feed(FIRST, &queue);
         // A command before, whose reply is the owner's.
         assert_eq!(control.send(&Command::list_panes(), &queue), Some(0));
         control.feed(b"%output %1 before\r\n", &queue);
@@ -736,7 +1245,7 @@ mod tests {
         control.feed(&capture_replies(2), &queue);
         control.feed(b"%output %1 after\r\n", &queue);
         let (one, mut output) = source(64);
-        control.route(PaneId(1), one);
+        routed(&control, PaneId(1), one, &queue);
         let mut drawn = CAPTURED.to_vec();
         drawn.extend_from_slice(b"after");
         assert_eq!(read(&mut output), drawn);
@@ -755,7 +1264,7 @@ mod tests {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
         let (one, mut output) = source(64);
-        control.route(PaneId(1), one);
+        routed(&control, PaneId(1), one, &queue);
         assert!(control.capture(PaneId(1), 100, &queue));
         control.feed(b"%output %1 during\r\n", &queue);
         assert_eq!(read(&mut output), b"");
@@ -781,10 +1290,11 @@ mod tests {
     fn a_paused_pane_goes_on_and_draws_its_screens_alone_or_whole() {
         let (control, queue) = (Control::default(), Queue::default());
         control.start(&queue);
+        control.feed(FIRST, &queue);
         // A routed pane: its terminal keeps what it printed before, and its
         // capture draws its screens alone, of no history.
         let (one, mut output) = source(256);
-        control.route(PaneId(1), one);
+        routed(&control, PaneId(1), one, &queue);
         control.feed(b"%output %1 before\r\n%pause %1\r\n", &queue);
         assert_eq!(read(&mut output), b"before");
         assert!(control.continue_pane(PaneId(1), 100, &queue));
@@ -853,8 +1363,8 @@ mod tests {
         control.start(&queue);
         let (one, mut one_output) = source(64);
         let (two, two_output) = source(64);
-        control.route(PaneId(1), one);
-        control.route(PaneId(2), two);
+        routed(&control, PaneId(1), one, &queue);
+        routed(&control, PaneId(2), two, &queue);
         // Its terminal went: its source ends, and its output is held no
         // more.
         control.unroute(PaneId(1));
@@ -867,11 +1377,11 @@ mod tests {
         assert!(lock(&control.routes).gone.contains(&PaneId(2)));
         // The end drops the sources; a route after it is dropped too.
         let (three, mut three_output) = source(64);
-        control.route(PaneId(3), three);
+        routed(&control, PaneId(3), three, &queue);
         control.feed(b"%exit\r\n", &queue);
         assert!(matches!(three_output.next(None), lokyr_pty::Next::End));
         let (four, mut four_output) = source(64);
-        control.route(PaneId(4), four);
+        routed(&control, PaneId(4), four, &queue);
         assert!(matches!(four_output.next(None), lokyr_pty::Next::End));
         assert!(lock(&control.routes).sources.is_empty());
     }

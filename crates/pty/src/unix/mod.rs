@@ -2061,14 +2061,21 @@ impl Foreground {
 /// a shell's, but `login`, which starts one, and tmux and screen, whose
 /// panes' shells are on terminals of their own.
 fn at_prompt(program: &str) -> bool {
-    is_shell(program) && !matches!(program, "login" | "tmux" | "screen")
+    is_shell(program) && !matches!(program, "login" | "tmux" | "screen") && !is_tmux_title(program)
 }
 
 /// Whether `program`, by its name, is a shell at its prompt, or tmux or
 /// screen, whose sessions go on without the pane, as a login shell's `-`
 /// leaves it.
 pub fn is_shell(program: &str) -> bool {
-    SHELLS.contains(&program.trim_start_matches('-'))
+    let program = program.trim_start_matches('-');
+    SHELLS.contains(&program) || is_tmux_title(program)
+}
+
+/// Whether `program` is tmux by the title that it gives its processes,
+/// which Linux tells as their names: `tmux: client`, `tmux: server`.
+fn is_tmux_title(program: &str) -> bool {
+    program.starts_with("tmux: ")
 }
 
 /// The shells, `login`, which starts the user's, and tmux and screen.
@@ -2118,9 +2125,24 @@ mod tests {
         for name in ["zsh", "-zsh", "bash", "sh", "fish", "nu"] {
             assert!(at_prompt(name), "{name}");
         }
-        for name in ["login", "tmux", "screen", "ssh", "perl", "mosh-client", ""] {
+        for name in [
+            "login",
+            "tmux",
+            "tmux: client",
+            "screen",
+            "ssh",
+            "perl",
+            "mosh-client",
+            "",
+        ] {
             assert!(!at_prompt(name), "{name}");
         }
+        // tmux by its processes' title, as Linux names them, is no program
+        // that a close asks about.
+        for name in ["tmux: client", "tmux: server", "-zsh", "screen"] {
+            assert!(is_shell(name), "{name}");
+        }
+        assert!(!is_shell("tmuxinator") && !is_shell("tmux:"));
     }
 
     #[test]

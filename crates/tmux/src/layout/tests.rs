@@ -239,6 +239,24 @@ fn too_many_cells_are_refused() {
     assert_eq!(Layout::parse(&signed(&body)), Err(LayoutError::TooMany));
 }
 
+#[test]
+fn a_cell_past_tmux_s_sizes_is_refused() {
+    let most = crate::MOST_SIZE;
+    assert!(Layout::parse(&signed(&format!("{most}x{most},0,0,1"))).is_ok());
+    for body in [
+        format!("{}x30,0,0,1", most + 1),
+        "65535x65535,0,0,1".to_owned(),
+        format!("10x10,{},0,1", most + 1),
+        format!("10x{},0,0{{10x{},0,0,1}}", most + 1, most + 1),
+    ] {
+        assert_eq!(
+            Layout::parse(&signed(&body)),
+            Err(LayoutError::TooLarge),
+            "{body}"
+        );
+    }
+}
+
 mod properties {
     use proptest::prelude::*;
 

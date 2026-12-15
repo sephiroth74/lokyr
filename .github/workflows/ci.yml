@@ -173,6 +173,7 @@ jobs:
       - run: just check-config-guide
       - run: just check-theme-guide
       - run: just check-dist
+      - run: just check-fuzz
       - run: just deny
       # The tests of tmux's control mode against a real tmux, which fail
       # rather than skip where it lacks.

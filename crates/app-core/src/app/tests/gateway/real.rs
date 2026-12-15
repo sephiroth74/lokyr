@@ -188,23 +188,307 @@ fn a_real_tmux_attaches_takes_lokyr_s_tabs_and_splits_detaches_and_attaches_agai
     assert_eq!(panes.len(), 3, "{panes:?}");
     // The detach: tmux's tabs close, its session runs on.
     fake.send_app(&mut app, AppEvent::Command(DETACH_TMUX.to_owned()));
-    run_until(&mut fake, &mut app, |fake, app| {
-        tmux_window(fake, window).is_none()
-            && app.workspace.pane(gateway).unwrap().gateway().is_none()
-            && pane_shows(app, gateway, "once-detached")
-    });
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, app| {
+            tmux_window(fake, window).is_none()
+                && app.workspace.pane(gateway).unwrap().gateway().is_none()
+                && pane_shows(app, gateway, "once-detached")
+        },
+        |app| {
+            let pane = app.workspace.pane(gateway).unwrap();
+            format!(
+                "tmux's tabs {:?}, detaching {:?}, the gateway's {:?}, tmux's clients {:?}",
+                app.workspace
+                    .windows()
+                    .map(|shown| shown.tabs().len())
+                    .collect::<Vec<_>>(),
+                pane.gateway()
+                    .map(lokyr_kernel::workspace::Gateway::detaching),
+                super::super::screen_of(pane),
+                server.ask(&["list-clients"]),
+            )
+        },
+    );
     assert!(pane_shows(&app, gateway, "[tmux: real detached;"));
     let windows = server.ask(&["list-windows", "-t", "=real"]);
     assert_eq!(windows.len(), 2, "{windows:?}");
     // The attach again: tmux's two windows as tabs, the first pane's screen
     // as tmux kept it.
     app.workspace.pane(gateway).unwrap().send_text("\n");
-    run_until(&mut fake, &mut app, |fake, app| {
+    let attached_again = |fake: &Fake, app: &App| {
         tmux_window(fake, window).is_some_and(|shown| {
             tabs(app, shown).0.len() == 2
                 && holds(app, layout(app, shown, 0).first_pane(), "real-out")
         })
+    };
+    let seen = std::cell::RefCell::new(None);
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, app| {
+            // What the window of tmux's tabs shows, as the failure tells it.
+            *seen.borrow_mut() = tmux_window(fake, window).map(|shown| {
+                let first = layout(app, shown, 0).first_pane();
+                let screen = app.workspace.pane(first).map(super::super::screen_of);
+                (tabs(app, shown).0.len(), screen)
+            });
+            attached_again(fake, app)
+        },
+        |app| {
+            format!(
+                "{:?}; the gateway's {:?}",
+                seen.borrow(),
+                app.workspace.pane(gateway).map(super::super::screen_of)
+            )
+        },
+    );
+}
+
+/// The columns and rows of `pane`'s terminal.
+fn grid_of(app: &App, pane: PaneId) -> Option<(u16, u16)> {
+    app.workspace
+        .pane(pane)
+        .and_then(lokyr_kernel::workspace::Pane::terminal)
+        .map(|terminal| (terminal.cols(), terminal.rows()))
+}
+
+#[test]
+fn a_real_tmux_pane_s_terminal_is_of_tmux_s_size_less_than_its_cell() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-border");
+    // A status line on each pane's top border, which takes a row of the
+    // panes at the window's top.
+    let mut config = std::fs::read_to_string(server.config()).unwrap();
+    config.push_str("set -g pane-border-status top\n");
+    std::fs::write(server.config(), config).unwrap();
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s border\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
     });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    // Each pane, the first and one split after the attach, of tmux's
+    // size, which its program is told.
+    let right = Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, shown, 0).panes().len() == 2
+    });
+    // tmux's panes' sizes, which its own client gives no room to, are
+    // Lokyr's terminals' sizes, each told to its program.
+    let tmux_sizes = |server: &Server| {
+        let mut sizes: Vec<(u16, u16)> = server
+            .ask(&["list-panes", "-a", "-F", "#{pane_width} #{pane_height}"])
+            .iter()
+            .map(|line| {
+                let (columns, rows) = line.split_once(' ').unwrap();
+                (columns.parse().unwrap(), rows.parse().unwrap())
+            })
+            .collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    let lokyr_sizes = |app: &App| {
+        let mut sizes: Vec<(u16, u16)> = layout(app, shown, 0)
+            .panes()
+            .into_iter()
+            .filter_map(|pane| grid_of(app, pane))
+            .collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            let tmux = tmux_sizes(&server);
+            tmux.len() == 2 && lokyr_sizes(app) == tmux
+        },
+        |app| format!("{:?} of tmux's {:?}", lokyr_sizes(app), tmux_sizes(&server)),
+    );
+    // tmux gives a pane's terminal its size after its layout, a while
+    // later on Linux: the program sees it once tmux did. The line's echo
+    // holds no `sized-N`, which its arithmetic makes.
+    for (n, pane) in layout(&app, shown, 0).panes().into_iter().enumerate() {
+        let (columns, rows) = grid_of(&app, pane).unwrap();
+        app.workspace.pane(pane).unwrap().send_text(&format!(
+            "until [ \"$(stty size)\" = '{rows} {columns}' ]; do sleep 0.1; done; echo sized-$((40 + {n}))\r"
+        ));
+        let told = format!("sized-{}", 40 + n);
+        run_until_or(
+            &mut fake,
+            &mut app,
+            |_, app| pane_shows(app, pane, &told),
+            |app| {
+                format!(
+                    "{told}: {:?}",
+                    app.workspace.pane(pane).map(super::super::screen_of)
+                )
+            },
+        );
+    }
+}
+
+#[test]
+fn a_real_tmux_program_of_a_newline_in_its_name_leaves_the_control_mode_on() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-name");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s name\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    // A program that names itself of a newline and tmux's end: its
+    // `argv[0]`, which tmux tells on Linux, of its executable's name, such
+    // as `perl5.34`, on macOS.
+    let pane = layout(&app, shown, 0).first_pane();
+    app.workspace
+        .pane(pane)
+        .unwrap()
+        .send_text("perl -e '$0 = \"named\\n%exit\"; sleep 60'\r");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            app.workspace
+                .running(pane)
+                .is_some_and(|name| name == "named%exit" || name.starts_with("perl"))
+        },
+        |app| format!("{:?}", app.workspace.running(pane)),
+    );
+    // The control mode on: a split goes to tmux, and shows.
+    let right = Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, shown, 0).panes().len() == 2
+    });
+    let gateway = app.focused(window).unwrap();
+    assert_eq!(
+        app.workspace
+            .pane(gateway)
+            .unwrap()
+            .gateway()
+            .unwrap()
+            .session(),
+        Some("name")
+    );
+}
+
+#[test]
+fn a_real_tmux_pane_s_query_has_tmux_s_answer_alone() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-query");
+    // A script that asks the terminal's attributes, then reads the line
+    // that the answers and the keys typed after them make, and counts the
+    // answers, each ending in `c`.
+    let script = server.folder.join("ask.sh");
+    std::fs::write(
+        &script,
+        "stty -echo\n\
+         printf '\\033[c'\n\
+         echo asked\n\
+         IFS= read -r line\n\
+         stty echo\n\
+         n=$(printf '%s' \"$line\" | tr -cd c | wc -c | tr -d ' ')\n\
+         echo \"answers:$n\"\n",
+    )
+    .unwrap();
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s query\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    let pane = layout(&app, shown, 0).first_pane();
+    app.workspace
+        .pane(pane)
+        .unwrap()
+        .send_text(&format!("sh {}\r", quoted(&script)));
+    run_until(&mut fake, &mut app, |_, app| pane_shows(app, pane, "asked"));
+    app.workspace.pane(pane).unwrap().send_text("Z\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_shows(app, pane, "answers:")
+    });
+    assert!(pane_shows(&app, pane, "answers:1"));
+}
+
+#[test]
+fn a_real_tmux_s_gateway_closed_closes_its_tabs_and_its_session_runs_on() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-closed");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s closed\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    // The gateway's window closed: tmux's tabs close with it, and tmux's
+    // client goes of its PTY's end, its session running on.
+    let gateway = app.focused(window);
+    fake.send(&mut app, window, WindowEvent::CloseRequested);
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |fake, _| fake.windows().next().is_none(),
+        |app| {
+            format!(
+                "{:?}, the gateway's program {:?}",
+                app.workspace
+                    .windows()
+                    .map(|shown| shown.tabs().len())
+                    .collect::<Vec<_>>(),
+                gateway.and_then(|pane| app.workspace.running(pane)),
+            )
+        },
+    );
+    let start = Instant::now();
+    while !server.ask(&["list-clients"]).is_empty() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "tmux's client stays"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let sessions = server.ask(&["list-sessions", "-F", "#{session_name}"]);
+    assert_eq!(sessions, ["closed"]);
 }
 
 /// What woke the app in a turn of its loop: a thread's wake, the timers

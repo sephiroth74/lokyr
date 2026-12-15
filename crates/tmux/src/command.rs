@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use crate::MOST_SIZE;
 use crate::escape::unescape;
 use crate::id::{PaneId, WindowId, number};
 use crate::layout::{Direction, Layout};
@@ -78,6 +79,9 @@ const NEW_PANE_FORMAT: &str = "#{pane_id}";
 const WINDOWS_FORMAT: &str = "#{window_id} #{window_index} #{window_active} #{window_width} #{window_height} #{window_layout} #{window_name}";
 /// The format of `list-panes`' lines.
 const PANES_FORMAT: &str = "#{window_id} #{pane_id} #{pane_active} #{window_zoomed_flag}";
+/// Each pane's line of [`Command::pane_sizes`]: its number, its columns and
+/// its rows.
+const SIZES_FORMAT: &str = "#{pane_id} #{pane_width} #{pane_height}";
 
 impl Command {
     /// The most bytes that one `send-keys` carries, so that its line stays
@@ -295,12 +299,19 @@ impl Command {
     /// `refresh-client -B`: a subscription of the client, of
     /// [`PROGRAMS`], to the program in the foreground of each pane of the
     /// session, which `%subscription-changed` tells as it changes, at most
-    /// once a second.
+    /// once a second. The name of printable ASCII alone, as tmux writes a
+    /// subscription's value as it is, which a program chooses, such as its
+    /// `argv[0]` that tmux reads on Linux: a newline in it would end the
+    /// line, and what follows would read as tmux's own. A range rather
+    /// than a class, `[:cntrl:]`, whose colons end a modifier in every
+    /// tmux, and whose escape, `#:`, tmux 3.4 has not.
     pub fn subscribe_programs() -> Self {
         Self {
             line: format!(
                 "refresh-client -B {}",
-                quoted(&format!("{PROGRAMS}:%*:#{{pane_current_command}}"))
+                quoted(&format!(
+                    "{PROGRAMS}:%*:#{{s/[^ -~]//:pane_current_command}}"
+                ))
             ),
         }
     }
@@ -377,6 +388,24 @@ impl Command {
     pub fn list_panes() -> Self {
         Self {
             line: format!("list-panes -s -F {}", quoted(PANES_FORMAT)),
+        }
+    }
+
+    /// `list-panes -t`: the size of each pane of `window`, its reply read
+    /// by [`pane_sizes_of`]: tmux's own, which its pane options can make
+    /// smaller than its layout's cell, such as a border's status line or
+    /// a scroll bar.
+    pub fn pane_sizes(window: WindowId) -> Self {
+        Self {
+            line: format!("list-panes -t {window} -F {}", quoted(SIZES_FORMAT)),
+        }
+    }
+
+    /// `display -p -t`: the size of `pane`, its reply read by
+    /// [`pane_sizes_of`], as [`Command::pane_sizes`] tells each pane's.
+    pub fn pane_size(pane: PaneId) -> Self {
+        Self {
+            line: format!("display -p -t {pane} {}", quoted(SIZES_FORMAT)),
         }
     }
 
@@ -462,17 +491,24 @@ pub const MOST_SESSION_NAME: usize = 256;
 /// server that `tmux -L` or `-S` started; each word quoted where a shell
 /// would read it otherwise. None of an empty name, one longer than
 /// [`MOST_SESSION_NAME`] or of a control character, nor of a socket's path
-/// that [`socket_path_of`] would not take.
+/// that [`socket_path_of`] would not take; none of a name or a path of a
+/// backslash or a single quote, which shells quote each their own way,
+/// fish reading a backslash in single quotes.
 pub fn attach_line(session: &str, socket: Option<&str>) -> Option<String> {
+    let quotes_alike = |text: &str| !text.contains(['\\', '\'']);
     let name_fits = !session.is_empty()
         && session.len() <= MOST_SESSION_NAME
-        && !session.chars().any(char::is_control);
+        && !session.chars().any(char::is_control)
+        && quotes_alike(session);
     if !name_fits {
         return None;
     }
     let mut line = "tmux".to_owned();
     if let Some(socket) = socket {
         socket_path_of(&[socket.as_bytes().to_vec()])?;
+        if !quotes_alike(socket) {
+            return None;
+        }
         if socket.rsplit('/').next() != Some("default") {
             line.push_str(" -S ");
             line.push_str(&shell_word(socket));
@@ -582,8 +618,8 @@ pub fn windows_of(lines: &[Vec<u8>]) -> Option<Vec<WindowInfo>> {
                 b"0" => false,
                 _ => return None,
             };
-            let width = number(words.next()?)?;
-            let height = number(words.next()?)?;
+            let width = number(words.next()?).filter(|&width| width <= crate::MOST_SIZE)?;
+            let height = number(words.next()?).filter(|&height| height <= crate::MOST_SIZE)?;
             let layout = Layout::parse(std::str::from_utf8(words.next()?).ok()?).ok()?;
             let name = String::from_utf8_lossy(words.next()?).into_owned();
             Some(WindowInfo {
@@ -641,9 +677,56 @@ pub fn panes_of(lines: &[Vec<u8>]) -> Option<Vec<PaneInfo>> {
         .collect()
 }
 
+/// The panes' sizes of [`Command::pane_sizes`]' reply, each pane's
+/// columns and rows, those of tmux's sizes alone; a line that is not one
+/// left out.
+pub fn pane_sizes_of(lines: &[Vec<u8>]) -> Vec<(PaneId, u32, u32)> {
+    lines
+        .iter()
+        .filter_map(|line| {
+            let mut words = line.split(|&byte| byte == b' ');
+            let pane = PaneId::parse(words.next()?)?;
+            let width = number(words.next()?)?;
+            let height = number(words.next()?)?;
+            let sizes = 1..=MOST_SIZE;
+            (words.next().is_none() && sizes.contains(&width) && sizes.contains(&height))
+                .then_some((pane, width, height))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_s_pane_sizes_are_asked_and_read_within_tmux_s_bounds() {
+        assert_eq!(
+            Command::pane_sizes(WindowId(2)).line(),
+            "list-panes -t @2 -F '#{pane_id} #{pane_width} #{pane_height}'"
+        );
+        assert_eq!(
+            Command::pane_size(PaneId(4)).line(),
+            "display -p -t %4 '#{pane_id} #{pane_width} #{pane_height}'"
+        );
+        let lines: Vec<Vec<u8>> = [
+            "%0 40 23",
+            "%1 39 11",
+            "%2 0 5",
+            "%3 10001 5",
+            "%4 3",
+            "%5 3 4 5",
+            "x 3 4",
+            "%6 4294967296 4",
+        ]
+        .iter()
+        .map(|line| line.as_bytes().to_vec())
+        .collect();
+        assert_eq!(
+            pane_sizes_of(&lines),
+            [(PaneId(0), 40, 23), (PaneId(1), 39, 11)]
+        );
+    }
 
     #[test]
     fn keys_go_as_hexadecimal_bytes_in_short_lines() {
@@ -767,13 +850,19 @@ mod tests {
             Some("tmux -S /private/tmp/tmux-501/lokyr-f5b62 -CC attach -t '=work'")
         );
         assert_eq!(
-            attach_line("it's mine", Some("/tmp/a socket/x")).as_deref(),
-            Some(r"tmux -S '/tmp/a socket/x' -CC attach -t '=it'\''s mine'")
+            attach_line("mine", Some("/tmp/a socket/x")).as_deref(),
+            Some("tmux -S '/tmp/a socket/x' -CC attach -t '=mine'")
         );
         assert_eq!(
             attach_line("$(rm)", Some("/tmp/x;y")).as_deref(),
             Some("tmux -S '/tmp/x;y' -CC attach -t '=$(rm)'")
         );
+        // A backslash or a single quote, which shells quote each their own
+        // way: fish reads `\'` in single quotes as a quote.
+        assert_eq!(attach_line(r"x\';cmd #", None), None);
+        assert_eq!(attach_line("it's mine", None), None);
+        assert_eq!(attach_line("work", Some(r"/tmp/a\b")), None);
+        assert_eq!(attach_line("work", Some("/tmp/it's")), None);
         assert_eq!(attach_line("", None), None);
         assert_eq!(attach_line("a\nb", None), None);
         assert_eq!(attach_line(&"s".repeat(MOST_SESSION_NAME + 1), None), None);
@@ -861,7 +950,7 @@ mod tests {
         );
         assert_eq!(
             Command::subscribe_programs().line(),
-            "refresh-client -B 'lokyr-programs:%*:#{pane_current_command}'"
+            "refresh-client -B 'lokyr-programs:%*:#{s/[^ -~]//:pane_current_command}'"
         );
     }
 
@@ -961,6 +1050,11 @@ mod tests {
         );
         assert_eq!(
             windows_of(&[b"@0 0 0 100 30 a87e,100x30,0,0,0 bash".to_vec()]),
+            None
+        );
+        // A window past tmux's sizes is none.
+        assert_eq!(
+            windows_of(&[b"@0 0 0 65535 30 a87d,100x30,0,0,0 bash".to_vec()]),
             None
         );
         assert_eq!(windows_of(&[]), Some(Vec::new()));
