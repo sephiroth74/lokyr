@@ -871,25 +871,29 @@ impl Fields {
     }
 
     /// The pointer moved to `at` with the primary button down since it went
-    /// down over a field: its selection to the place nearest it.
+    /// down over a field: its selection to the place nearest it; whether it
+    /// changed, which a frame shows.
     pub fn drag(
         &mut self,
         (tree, layout): (&Tree, &Layout),
         at: (f32, f32),
         carets: &mut dyn Carets,
-    ) {
+    ) -> bool {
         let Some(key) = &self.pressed else {
-            return;
+            return false;
         };
         let Some(node) = tree.by_key(key) else {
-            return;
+            return false;
         };
         let Some(state) = self.states.get_mut(key) else {
-            return;
+            return false;
         };
-        if let Some(to) = caret_at(state, layout, tree, node, at.0, carets) {
-            state.go(to, true);
-        }
+        let Some(to) = caret_at(state, layout, tree, node, at.0, carets) else {
+            return false;
+        };
+        let before = (state.caret(), state.selection());
+        state.go(to, true);
+        before != (state.caret(), state.selection())
     }
 
     /// The primary button went up: its moves select no more.
@@ -1893,12 +1897,14 @@ mod tests {
         assert_eq!(shown(&fields), (2, 2..2));
         fields.press((&tree, &layout), node, (at(1.6), 1, false), &mut Fixed);
         assert_eq!(shown(&fields), (2, 2..2));
-        // Moves with the button down select, until it goes up.
+        // Moves with the button down select, until it goes up; a move that
+        // changes the selection tells it, for a frame to show it.
         assert!(fields.selecting());
-        fields.drag((&tree, &layout), at(5.2), &mut Fixed);
+        assert!(fields.drag((&tree, &layout), at(5.2), &mut Fixed));
         assert_eq!(shown(&fields), (5, 2..5));
+        assert!(!fields.drag((&tree, &layout), at(5.3), &mut Fixed));
         fields.release();
-        fields.drag((&tree, &layout), at(7.0), &mut Fixed);
+        assert!(!fields.drag((&tree, &layout), at(7.0), &mut Fixed));
         assert_eq!(shown(&fields).1, 2..5);
         // Shift extends; a double click selects a word; a triple, all.
         fields.press((&tree, &layout), node, (at(7.0), 1, true), &mut Fixed);
