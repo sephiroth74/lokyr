@@ -977,6 +977,22 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
     assert_eq!(page_button(&app, own, "choose:style"), "unified");
 }
 
+/// The text of the table's row `key` of the page's view in `window`, as it
+/// shows it, not edited.
+fn page_row(app: &App, window: WindowId, key: &str) -> String {
+    let tree = &page_view(app, window)
+        .expect("its page's view")
+        .surface
+        .tree;
+    let row = tree
+        .by_key(&key.into())
+        .unwrap_or_else(|| panic!("no row {key}"));
+    match tree.children(row).first().and_then(|&text| tree.kind(text)) {
+        Some(lokyr_kernel::plugins::view::Kind::Text(text)) => text.clone(),
+        _ => String::new(),
+    }
+}
+
 /// The text that the field `key` of the page's view in `window` holds.
 fn page_field(app: &App, window: WindowId, key: &str) -> String {
     let view = page_view(app, window).expect("its page's view");
@@ -1464,7 +1480,49 @@ fn a_number_s_field_steps_of_the_arrow_keys_and_a_field_left_is_written() {
 }
 
 #[test]
-fn a_list_s_value_is_added_and_taken_away_in_the_file_and_its_default_given_back() {
+fn a_folder_of_the_sessions_list_is_chosen_in_the_open_panel_on_the_settings_window() {
+    use lokyr_kernel::plugins::view::UiEventKind;
+    let directory = super::installed::shelf("settings-folders");
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "[sessions]\nfolders = [\"~/src/*\"]\n").unwrap();
+    let chosen = directory.join("work");
+    std::fs::create_dir_all(&chosen).unwrap();
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(
+        Some(drawing),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(idle());
+    fake.start(&mut app);
+    let first = fake.windows().next().unwrap();
+    app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
+    let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    show_section(&mut fake, &mut app, own, "Sessions");
+    assert_eq!(page_row(&app, own, "table-item:folders\u{1f}0"), "~/src/*");
+    // The row chosen, then its folder's button: the open panel on the
+    // settings' window, of Lokyr's own message.
+    for key in ["table-item:folders\u{1f}0", "table-folder:folders\u{1f}0"] {
+        settings_event(&mut fake, &mut app, own, None, key, UiEventKind::Click);
+    }
+    let panels = fake.folder_panels().to_vec();
+    assert_eq!(panels.len(), 1, "{panels:?}");
+    let (panel, shown, start, message) = panels[0].clone();
+    assert_eq!((shown, message.as_str()), (own, "Choose a folder."));
+    assert!(start.is_some());
+    // The folder chosen, in the row's place in the file.
+    assert!(fake.close_save_panel(&mut app, panel, Some(chosen.clone())));
+    let written = lokyr_kernel::plugins::host::home_abbreviated(&chosen.to_string_lossy());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        format!("[sessions]\nfolders = [\"{written}\"]\n")
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_list_s_row_is_added_and_taken_away_in_the_file_and_its_default_given_back() {
     use lokyr_kernel::plugins::view::UiEventKind;
     let directory = super::installed::shelf("settings-list");
     let path = directory.join("config.toml");
@@ -1486,14 +1544,22 @@ fn a_list_s_value_is_added_and_taken_away_in_the_file_and_its_default_given_back
     app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
     let own = open(&mut fake, &mut app, SETTINGS_TAB);
     show_section(&mut fake, &mut app, own, "Agents");
-    assert_eq!(page_text(&app, own, "item:programs:1"), "codex");
+    assert_eq!(page_row(&app, own, "table-item:programs\u{1f}1"), "codex");
     let read = || std::fs::read_to_string(&path).unwrap();
     let submit = UiEventKind::Submit {
         text: "aider".to_owned(),
         shift: false,
         alt: false,
     };
-    settings_event(&mut fake, &mut app, own, None, "add:programs", submit);
+    settings_event(
+        &mut fake,
+        &mut app,
+        own,
+        None,
+        "table-add:programs",
+        UiEventKind::Click,
+    );
+    settings_event(&mut fake, &mut app, own, None, "table-new:programs", submit);
     assert_eq!(
         read(),
         "# mine\n[agents]\nprograms = [\"claude\", \"codex\", \"aider\"]   # mine too\n"
@@ -1503,14 +1569,22 @@ fn a_list_s_value_is_added_and_taken_away_in_the_file_and_its_default_given_back
         &mut app,
         own,
         None,
-        "remove:programs:0",
+        "table-item:programs\u{1f}0",
+        UiEventKind::Click,
+    );
+    settings_event(
+        &mut fake,
+        &mut app,
+        own,
+        None,
+        "table-remove:programs",
         UiEventKind::Click,
     );
     assert_eq!(
         read(),
         "# mine\n[agents]\nprograms = [\"codex\", \"aider\"]   # mine too\n"
     );
-    assert_eq!(page_text(&app, own, "item:programs:0"), "codex");
+    assert_eq!(page_row(&app, own, "table-item:programs\u{1f}0"), "codex");
     // Back to its default list, the key gone.
     settings_event(
         &mut fake,
@@ -1521,7 +1595,7 @@ fn a_list_s_value_is_added_and_taken_away_in_the_file_and_its_default_given_back
         UiEventKind::Click,
     );
     assert!(!read().contains("programs"), "{}", read());
-    assert_eq!(page_text(&app, own, "item:programs:0"), "claude");
+    assert_eq!(page_row(&app, own, "table-item:programs\u{1f}0"), "claude");
     let _ = std::fs::remove_dir_all(&directory);
 }
 

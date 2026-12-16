@@ -331,9 +331,9 @@ fn kind_of(node: &Ordered) -> SettingKind {
 }
 
 /// The kind of an object of `additionalProperties`, each an object of
-/// fields that take a boolean, a number, a text or a choice, as the
-/// patterns of `[plugins.links] hints`: a map of its entries' fields, in
-/// their order; none of another object.
+/// fields that take a boolean, a number, a text, a choice or a list of
+/// texts, as the patterns of `[plugins.links] hints`: a map of its
+/// entries' fields, in their order; none of another object.
 fn map_of(node: &Ordered) -> Option<SettingKind> {
     if node.properties().is_some_and(|own| !own.is_empty()) {
         return None;
@@ -353,6 +353,7 @@ fn map_of(node: &Ordered) -> Option<SettingKind> {
                     | SettingKind::Number { .. }
                     | SettingKind::Text { .. }
                     | SettingKind::Choice { .. }
+                    | SettingKind::List { .. }
             )
             .then(|| SettingField {
                 name: name.clone(),

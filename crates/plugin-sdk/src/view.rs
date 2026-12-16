@@ -52,7 +52,7 @@ pub fn dismantle(node: Node) {
 /// sets, as `rust`, `python`, `git`, `docker`, `vim` or `claude`, and two that the host draws as
 /// macOS 27's search field draws them, `magnifying-glass` and
 /// `clear-circle`, its button's cross knocked out of a disc.
-pub const ICONS: [&str; 125] = [
+pub const ICONS: [&str; 126] = [
     "add",
     "android",
     "apple",
@@ -149,6 +149,7 @@ pub const ICONS: [&str; 125] = [
     "redis",
     "regex",
     "remote",
+    "remove",
     "replace",
     "rocket",
     "ruby",

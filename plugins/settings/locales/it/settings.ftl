@@ -178,7 +178,13 @@ settings-file-error = Il tuo file di configurazione non si legge: { $message }. 
 setting-more-info = Più informazioni
 setting-docs = Documentazione
 setting-list-remove = Rimuovi
-setting-list-add = Aggiungi un valore
+setting-table-item-label = { $key }, riga { $row }
+setting-table-new = Nuovo valore
+setting-table-new-label = Un nuovo valore di { $key }
+setting-table-add = Aggiungi un valore a { $key }
+setting-table-remove = Rimuovi il valore selezionato di { $key }
+setting-table-folder = Scegli una cartella per { $key }
+setting-table-taken = { $text } è già nell'elenco.
 # L'editor di una mappa, come i pattern degli hint: il nome di ogni voce,
 # i suoi campi, Rimuovi, e i campi della nuova voce e Aggiungi; i nomi che
 # VoiceOver legge; e perché una voce è rifiutata.

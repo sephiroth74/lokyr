@@ -182,7 +182,16 @@ settings-file-error = Your config file does not read: { $message }. The settings
 setting-more-info = More info
 setting-docs = Documentation
 setting-list-remove = Remove
-setting-list-add = Add a value
+# A table of a list's texts, such as the folders of the sessions'
+# switcher: a row each, the add and the remove buttons under them; the
+# names that VoiceOver reads; and why a text is refused.
+setting-table-item-label = { $key }, row { $row }
+setting-table-new = New value
+setting-table-new-label = A new value of { $key }
+setting-table-add = Add a value to { $key }
+setting-table-remove = Remove the selected value of { $key }
+setting-table-folder = Choose a folder for { $key }
+setting-table-taken = { $text } is in the list already.
 # A map's editor, such as the hints' patterns: each entry's name, its
 # fields, Remove, and the new entry's fields and Add; the names that
 # VoiceOver reads; and why an entry is refused.

@@ -2801,8 +2801,8 @@ pub struct SettingField {
     /// What it does, as the schema tells it.
     #[serde(default)]
     pub description: String,
-    /// The values that it takes: `true` or `false`, a number, a text or one
-    /// of its choices.
+    /// The values that it takes: `true` or `false`, a number, a text, one
+    /// of its choices or a list of texts.
     pub kind: SettingKind,
     /// Whether every entry has it.
     #[serde(default)]
