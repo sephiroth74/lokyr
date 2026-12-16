@@ -350,7 +350,8 @@ type Layout =
 -- full screen.
 type Length = "auto" | number | { fraction: number } | "titlebar" | "buttons"
 
--- A node's place and size among its siblings, and its children's, of flexbox's properties.
+-- A node's place and size among its siblings, and its children's, of flexbox's properties, and of even columns
+-- where a row wraps.
 type NodeLayout = {
     direction: ("row" | "column")?,
     gap: number?,
@@ -366,6 +367,10 @@ type NodeLayout = {
     -- too long; a text of a key and of lines hears "cut" as its layout first cuts it, and each time that changes; a
     -- list's rows keep one line
     lines: number?,
+    -- of a row, the least width of its children, in points, a point at least, which go onto as many lines as its
+    -- width takes: as many to a line as fit, each as wide as the others, on a short last line too, of the room between
+    -- them and between the lines of its gap, their own grow of no effect; none for one line · not released yet
+    wrap: number?,
 }
 
 type Style = {

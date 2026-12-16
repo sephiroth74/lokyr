@@ -20,8 +20,9 @@ use lokyr_plugin_sdk::view::{
 };
 use taffy::Overflow;
 use taffy::prelude::{
-    AlignItems, AvailableSpace, Dimension, FlexDirection, JustifyContent, LengthPercentage,
-    LengthPercentageAuto, Position, Rect, Size, Style, TaffyTree,
+    AlignItems, AvailableSpace, Dimension, Display, FlexDirection, JustifyContent,
+    LengthPercentage, LengthPercentageAuto, MinTrackSizingFunction, Position, Rect,
+    RepetitionCount, Size, Style, TaffyTree, fr, minmax, repeat,
 };
 
 use crate::tree::{Changes, NodeId, Tree, Typeset};
@@ -1143,7 +1144,8 @@ pub(crate) fn across(tree: &Tree, id: NodeId) -> bool {
 /// `taffy`'s style of `layout`, of a node of `kind`, in pixels at `scale`,
 /// the lengths of the titlebar and of its buttons of `room`: a text shrinks
 /// below its content's width, as a title too long for its room, which its
-/// box clips; a separator stretches across its parent.
+/// box clips; a separator stretches across its parent; a row that wraps a
+/// grid of as many even columns of its least width as its width takes.
 fn style(kind: &Kind, layout: &view::Layout, scale: f32, room: Room) -> Style {
     let pixels = |points: f32| LengthPercentage::length(points * scale);
     let length = |length: Length| match length {
@@ -1163,7 +1165,27 @@ fn style(kind: &Kind, layout: &view::Layout, scale: f32, room: Room) -> Style {
         kind,
         Kind::Progress(progress) if progress.shape == view::ProgressShape::Outline
     );
+    // A row that wraps: its children in even columns, as many as fit of
+    // their least width, the room left shared among them alike, onto as
+    // many rows as they need, a short last row's of the others' widths.
+    let wrap = layout
+        .wrap
+        .filter(|_| !tabbed && layout.direction == Direction::Row);
     Style {
+        display: if wrap.is_some() {
+            Display::Grid
+        } else {
+            Display::Flex
+        },
+        grid_template_columns: wrap.map_or_else(Vec::new, |least| {
+            vec![repeat(
+                RepetitionCount::AutoFill,
+                vec![minmax(
+                    MinTrackSizingFunction::length(least * scale),
+                    fr(1.0),
+                )],
+            )]
+        }),
         flex_direction: match layout.direction {
             _ if tabbed => FlexDirection::Column,
             Direction::Row => FlexDirection::Row,
@@ -1715,6 +1737,95 @@ mod tests {
         assert_eq!(
             (icon.x, icon.width, title.x, title.width),
             (4.0, 32.0, 44.0, 72.0)
+        );
+    }
+
+    #[test]
+    fn a_row_that_wraps_lays_its_children_in_even_columns_onto_as_many_rows_as_they_need() {
+        // Five boxes of 20 points high, 10 apart, of 80 at least, which
+        // their own grow leaves alike.
+        let wrapping = |direction: Direction| {
+            Node::container(
+                (0..5)
+                    .map(|_| {
+                        Node::container(Vec::new()).layout(view::Layout {
+                            height: Length::Points(20.0),
+                            grow: 1.0,
+                            ..view::Layout::default()
+                        })
+                    })
+                    .collect(),
+            )
+            .layout(view::Layout {
+                direction,
+                gap: 10.0,
+                wrap: Some(80.0),
+                ..view::Layout::default()
+            })
+        };
+        let places = |root: &Node, scale: f32, width: f32| {
+            let (tree, layout, _) = laid(root, scale, width);
+            frames(&tree, &layout)
+                .iter()
+                .map(|frame| (frame.x, frame.y, frame.width))
+                .collect::<Vec<_>>()
+        };
+        let row = wrapping(Direction::Row);
+        // 290 points: three columns of 90, the short last row's two as wide
+        // as the others, under the first two.
+        assert_eq!(
+            places(&row, 1.0, 290.0),
+            [
+                (0.0, 0.0, 90.0),
+                (100.0, 0.0, 90.0),
+                (200.0, 0.0, 90.0),
+                (0.0, 30.0, 90.0),
+                (100.0, 30.0, 90.0),
+            ]
+        );
+        // 250: two columns of 120, onto three rows, the last of one.
+        assert_eq!(
+            places(&row, 1.0, 250.0),
+            [
+                (0.0, 0.0, 120.0),
+                (130.0, 0.0, 120.0),
+                (0.0, 30.0, 120.0),
+                (130.0, 30.0, 120.0),
+                (0.0, 60.0, 120.0),
+            ]
+        );
+        // 85: one column of the whole width.
+        assert_eq!(
+            places(&row, 1.0, 85.0),
+            [
+                (0.0, 0.0, 85.0),
+                (0.0, 30.0, 85.0),
+                (0.0, 60.0, 85.0),
+                (0.0, 90.0, 85.0),
+                (0.0, 120.0, 85.0),
+            ]
+        );
+        // At 2 pixels a point, the same columns, twice.
+        assert_eq!(
+            places(&row, 2.0, 580.0),
+            [
+                (0.0, 0.0, 180.0),
+                (200.0, 0.0, 180.0),
+                (400.0, 0.0, 180.0),
+                (0.0, 60.0, 180.0),
+                (200.0, 60.0, 180.0),
+            ]
+        );
+        // A column wraps not: its children stack, of its whole width.
+        assert_eq!(
+            places(&wrapping(Direction::Column), 1.0, 290.0),
+            [
+                (0.0, 0.0, 290.0),
+                (0.0, 30.0, 290.0),
+                (0.0, 60.0, 290.0),
+                (0.0, 90.0, 290.0),
+                (0.0, 120.0, 290.0),
+            ]
         );
     }
 

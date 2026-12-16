@@ -2648,6 +2648,111 @@ fn page_spill(fake: &Fake, app: &App, window: WindowId) -> (f32, f32, String) {
 }
 
 #[test]
+fn the_themes_page_s_cards_flow_to_the_window_s_width_each_as_wide_on_every_row() {
+    let directory = super::installed::shelf("settings-cards");
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "# mine\n").unwrap();
+    // Ten light themes, of the built-in one, to fill some rows.
+    std::fs::create_dir_all(directory.join("themes")).unwrap();
+    for at in 1..10 {
+        std::fs::write(
+            directory.join(format!("themes/Paper {at}.toml")),
+            format!(
+                "[terminal]\nbackground = \"#f{at}f{at}f0\"\nforeground = \"#202020\"\npalette = [{}]\n",
+                ["\"#000000\""; 16].join(", ")
+            ),
+        )
+        .unwrap();
+    }
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(
+        Some(drawing),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(idle());
+    fake.start(&mut app);
+    let first = fake.windows().next().unwrap();
+    app.windows.get_mut(&first).unwrap().surface = Some(fakes::Surface::default());
+    let own = open(&mut fake, &mut app, SETTINGS_TAB);
+    let at = app
+        .settings
+        .pages
+        .iter()
+        .position(|page| page.id == "themes")
+        .expect("the themes' page");
+    click_tab(&mut fake, &mut app, own, at);
+    let has = |app: &App, key: &str| {
+        page_view(app, own).is_some_and(|view| view.surface.tree.by_key(&key.into()).is_some())
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !has(&app, "theme:light:Lokyr Light") && Instant::now() < deadline {
+        fake.send_app(&mut app, AppEvent::Wake);
+        frames(&mut fake, &mut app, own);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        has(&app, "theme:light:Lokyr Light"),
+        "the light themes' cards"
+    );
+    // The cards' rows at a width: each card's left edge and width, by its
+    // row's top, in points, and the room that they share.
+    let rows = |fake: &mut Fake, app: &mut App, width: f64| {
+        fake.send(
+            app,
+            own,
+            WindowEvent::Resized(points(width, super::super::settings_tab::WINDOW.height)),
+        );
+        frames(fake, app, own);
+        let scale = fake.window(own).unwrap().size.scale as f32;
+        let view = page_view(app, own).expect("the page's view");
+        let (tree, layout) = (&view.surface.tree, &view.surface.layout);
+        let cards = tree
+            .by_key(&"themes-cards:light".into())
+            .expect("the cards");
+        let room = layout.frame(tree, cards).unwrap().width / scale;
+        let mut rows: Vec<(f32, Vec<(f32, f32)>)> = Vec::new();
+        for &card in tree.children(cards) {
+            let frame = layout.frame(tree, card).unwrap();
+            let place = ((frame.x / scale).round(), frame.width / scale);
+            match rows.last_mut() {
+                Some((top, row)) if (*top - frame.y / scale).abs() < 0.5 => row.push(place),
+                _ => rows.push((frame.y / scale, vec![place])),
+            }
+        }
+        (room, rows)
+    };
+    // Two to a row at the window's least width, three at the width that
+    // it opens at, more in a wide one: as many of 220 points at least, 12
+    // apart, as the room takes, each as wide, on a short last row too.
+    let mut across = Vec::new();
+    for width in [
+        super::super::settings_tab::LEAST.width,
+        super::super::settings_tab::WINDOW.width,
+        1600.0,
+    ] {
+        let (room, rows) = rows(&mut fake, &mut app, width);
+        let count = ((room + 12.0) / (220.0 + 12.0)).floor();
+        let each = (room - 12.0 * (count - 1.0)) / count;
+        assert!(rows.len() > 1, "{width}: {rows:?}");
+        for (top, row) in &rows {
+            assert!(row.len() <= count as usize, "{width}: {top} {row:?}");
+            for (column, &(x, card)) in row.iter().enumerate() {
+                assert!((card - each).abs() < 0.5, "{width}: {card} of {each}");
+                let left = rows[0].1[column].0;
+                assert!((x - left).abs() < 0.5, "{width}: {x} under {left}");
+            }
+        }
+        assert_eq!(rows[0].1.len(), count as usize, "{width}: {room}");
+        across.push(count as usize);
+    }
+    assert_eq!(across[..2], [2, 3], "{across:?}");
+    assert!(across[2] >= 5, "{across:?}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
 fn the_settings_window_keeps_a_least_size_that_every_page_fits() {
     let directory = super::installed::shelf("settings-least");
     let path = directory.join("config.toml");

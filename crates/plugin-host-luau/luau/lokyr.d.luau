@@ -935,6 +935,7 @@ export type NodeLayout = {
     min_width: Length?,
     grow: number?,
     lines: number?,
+    wrap: number?,
 }
 
 export type NodeRole =

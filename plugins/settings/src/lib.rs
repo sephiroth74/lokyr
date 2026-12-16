@@ -55,6 +55,10 @@ const KEYS_PAGE: &str = "keys";
 /// appearance and its name, as `theme:dark:Lokyr Dark`.
 const THEME_CARD: &str = "theme:";
 
+/// The key of the themes page's cards of an appearance, of its word after
+/// it.
+const THEME_CARDS: &str = "themes-cards:";
+
 /// The panel of a theme's card's context menu, of its items' keys: the
 /// theme used, shown in the Editor, or a new theme made of it.
 const THEME_MENU: &str = "theme-menu";
@@ -76,8 +80,10 @@ const THEMES_NEW: &str = "themes-new";
 const THEMES_FOLDER: &str = "themes-folder";
 const OPEN_THEMES: &str = "app.open-themes-folder";
 
-/// How many themes' cards a row of the themes' page holds.
-const CARDS_ACROSS: usize = 3;
+/// The least width of a theme's card, in points: the cards share the
+/// page's width, as many to a row as fit, three at the Settings window's
+/// first width, two at its least.
+const CARD_LEAST: f32 = 220.0;
 
 /// The key of the themes' page's sidebar's list of the appearances.
 /// A row of the themes page's sidebar, of an appearance's word or of the
@@ -4743,7 +4749,7 @@ fn variants_of(in_force: ThemeVariant) -> [ThemeVariant; 2] {
 /// The page of the themes: a sidebar of the appearances, of the one in
 /// force first, and the themes of `chosen`, or of the one in force, each a
 /// card of a preview of its colors and its name, the one that `[theme]`
-/// names marked, in rows of [`CARDS_ACROSS`], which a click names in
+/// names marked, as many to a row as the page's width takes, which a click names in
 /// `[theme]`; a progress while the app reads their list. The filter's
 /// field holds `given`, where there is one, or what was typed in it.
 fn themes_tree(
@@ -4904,30 +4910,8 @@ fn themes_tree(
                 message(cx, "themes-filter-none-line", &[]),
             ));
         }
-        for (row, chunk) in names.chunks(CARDS_ACROSS).enumerate() {
-            let mut cards: Vec<Node> = chunk
-                .iter()
-                .map(|&name| theme_card(word, name, named.as_deref() == Some(name)))
-                .collect();
-            // The last row's room of the cards that it lacks, so that its
-            // cards keep the others' width.
-            cards.extend((chunk.len()..CARDS_ACROSS).map(|_| {
-                Node::container(Vec::new()).layout(Layout {
-                    grow: 1.0,
-                    width: Length::Points(0.0),
-                    ..Layout::default()
-                })
-            }));
-            children.push(
-                Node::container(cards)
-                    .key(format!("themes-row:{word}:{row}").as_str())
-                    .layout(Layout {
-                        direction: Direction::Row,
-                        gap: 12.0,
-                        width: Length::Fraction(1.0),
-                        ..Layout::default()
-                    }),
-            );
+        if !names.is_empty() {
+            children.push(theme_cards(word, &names, named.as_deref()));
         }
     }
     let column = Node::container(children).layout(Layout {
@@ -5015,6 +4999,27 @@ fn side_row(cx: &mut Cx<'_>, (word, title, icon): (&str, &str, &str), selected: 
 /// The card of the theme `name` of the appearance `variant`, `light` or
 /// `dark`: its preview and its name, of the accent's border where it is
 /// `chosen`, as `[theme]` names it.
+/// The cards of the themes `names` of the appearance `variant`, the one
+/// that `[theme]` names, `chosen`, marked: as many to a row as the page's
+/// width takes, of [`CARD_LEAST`] at least, each as wide as the others, a
+/// short last row's too.
+pub fn theme_cards(variant: &str, names: &[&str], chosen: Option<&str>) -> Node {
+    Node::container(
+        names
+            .iter()
+            .map(|&name| theme_card(variant, name, chosen == Some(name)))
+            .collect(),
+    )
+    .key(format!("{THEME_CARDS}{variant}").as_str())
+    .layout(Layout {
+        direction: Direction::Row,
+        gap: 12.0,
+        width: Length::Fraction(1.0),
+        wrap: Some(CARD_LEAST),
+        ..Layout::default()
+    })
+}
+
 fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
     let border = if chosen {
         Border {
@@ -5043,9 +5048,6 @@ fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
     .layout(Layout {
         direction: Direction::Column,
         gap: 6.0,
-        grow: 1.0,
-        width: Length::Points(0.0),
-        min_width: Length::Points(0.0),
         padding: Edges::all(6.0),
         ..Layout::default()
     })

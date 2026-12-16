@@ -81,7 +81,7 @@ raw-window-handle = "0.6.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
-taffy = { version = "0.16.1", default-features = false, features = ["std", "flexbox", "taffy_tree"] }
+taffy = { version = "0.16.1", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree"] }
 toml = "1.1.8"
 # The config's watcher, on FSEvents on macOS and inotify on Linux. Of 8.x:
 # 9.0.0's FSEvents watcher runs its run loop half a second at a time, so
