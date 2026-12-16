@@ -1,6 +1,6 @@
 # tmux control mode
 
-<sub>macOS · tmux 3.2 or later · not released yet</sub>
+<sub>macOS · tmux 3.2 or later · Since 1.9</sub>
 
 Run tmux with `-CC` and Lokyr shows its session the way it shows its own windows: each of tmux's windows becomes a tab, and each of its panes a split, in a window of their own. You keep tmux's sessions, which go on running when you detach, and use Lokyr's tabs, scrolling, selection and search to work in them.
 
