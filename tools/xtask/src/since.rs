@@ -122,7 +122,8 @@ pub(crate) fn since(version: &str) -> Result<String> {
 }
 
 /// The files that may hold marks, relative to `root`: the public pages
-/// that git tracks, the config's schemas, the kernel's and the plugins',
+/// that git tracks, the config guide's template, whose marks the guide
+/// made of it shows, the config's schemas, the kernel's and the plugins',
 /// and the themes' rules.
 fn files(root: &Path) -> Result<Vec<PathBuf>> {
     let listed = Command::new("git")
@@ -130,6 +131,7 @@ fn files(root: &Path) -> Result<Vec<PathBuf>> {
             "ls-files",
             "--",
             "docs/*.md",
+            crate::config_guide::TEMPLATE,
             "crates/kernel/config.schema.json",
             "plugins/*/*.schema.json",
             RULES,
@@ -618,9 +620,17 @@ mod tests {
             .join("../..")
             .canonicalize()
             .unwrap();
+        // The config guide's template among them, whose marks the guide
+        // made of it shows.
+        let files = files(&root).unwrap();
+        assert!(
+            files
+                .iter()
+                .any(|file| file == Path::new(crate::config_guide::TEMPLATE))
+        );
         // Each mark left becomes the release's: none of another form, a
         // schema reading still, and a page's code as it was.
-        for file in files(&root).unwrap() {
+        for file in files {
             let text = fs::read_to_string(root.join(&file)).unwrap();
             let kind = Kind::of(&file);
             let (made, _) = released(&text, "9.9", kind);
