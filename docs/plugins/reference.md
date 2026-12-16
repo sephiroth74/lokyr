@@ -44,7 +44,7 @@ A capability lets a plugin reach what belongs to the person who runs Lokyr. The 
 | `appearance-write` | Previewing a theme, a monospaced font family and a face's style, and naming the ones chosen in the config's `[theme]` and `[font] family` | Medium: the config changes, visibly and reversibly |
 | `replaces:<plugin>` | Turning the plugin of that name off while this one runs, as both show in the same place, of the manifest's `[plugin] replaces` rather than of `[capabilities]`; never `lokyr/plugin-manager` · Since 1.4 | High: what the other plugin did goes while this one runs |
 
-A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and Lokyr writes it.
+A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and Lokyr writes it. Nor does a folder chosen in the open panel, whose path alone the plugin learns · not released yet.
 
 ## Slots
 
@@ -86,6 +86,7 @@ A plugin subscribes to the events that it hears; those that a capability guards 
 | `searched` | A search, `search`, finds its matches | `terminal-read` |
 | `answered` | A question, `ask_text`, `copy_theme`, `new_theme` or `convert_theme`, is answered or cancelled | — |
 | `saved` | A file given to the save panel, `save_file`, is written, or not | — |
+| `folder-chosen` | A folder is chosen in the open panel, `choose_folder`, or the panel is cancelled · not released yet | — |
 | `popup-closed` | A popup that the plugin opened, `open_popup`, closes, of its command's status · Since 1.5 | — |
 | `chosen` | A question of buttons, `ask_choice`, is answered, or its window closes | — |
 | `color-picked` | A color is chosen in the color panel that the plugin showed, `show_color_panel`, as it moves | — |
