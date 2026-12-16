@@ -66,7 +66,7 @@ A change of the dependencies, which each minor starts with, measures the idle of
 
    The quick check runs first, then each step named; every step goes into one folder, `/tmp/lokyr/ttybench/sessions/<tier>-<date>`, each of its `report.md`, its charts and its `index.html`, and `release.md` tells each step's area, its cycles, its minutes and its budgets, against the tier's aim. `--go-on` runs the steps past the check's findings, once they are understood. The tools' temporary files go to `/tmp/lokyr/ttybench-tmp`, where the Mac's antivirus does not scan them, as it scans each trace of Instruments that they write. A step cut off goes on of `ttybench run --resume <folder>`; `just bench-session ab/<step>` runs one alone.
 
-5. Measure the candidate's startup at rest, of its notarized DMG against the release before's, from a terminal, VS Code closed, about 15 minutes, every release whatever its tier: [`candidate/run.sh`](candidate/run.sh).
+5. Measure the candidate's startup at rest, of its notarized DMG against the release before's, from a terminal, VS Code closed, about 10 minutes once the Mac is quiet, every release whatever its tier: [`candidate/run.sh`](candidate/run.sh). It first waits for the Mac to be quiet, as [`quiet.py`](quiet.py) tells: the load below 3, WindowServer at 5 % of a core at most, as nothing on screen moves, no app above 3 % and none of the system's processes above 10 %. Every minute it tells the apps to close and the system's work that it waits for, and past 15 minutes it measures nothing.
 
    ```sh
    sh tools/bench/sessions/candidate/run.sh prepare ~/Downloads/Lokyr-1.7.0.dmg ~/Downloads/Lokyr-1.7.1-rc.1.dmg

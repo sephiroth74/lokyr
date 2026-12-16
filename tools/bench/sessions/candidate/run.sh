@@ -19,9 +19,12 @@
 #   releases' assets; it measures nothing.
 # - `sh run.sh dry` runs it of two rounds and a season of two, about a
 #   minute, to check it end to end.
-# - `sh run.sh` measures, about 15 minutes once the load settles, from a
+# - `sh run.sh` measures, about 10 minutes once the Mac is quiet, from a
 #   terminal, VS Code and every app that can be closed closed, the Mac
-#   left alone until it ends.
+#   left alone until it ends. It first waits for the Mac to be quiet, as
+#   `quiet.py` tells, twice in a row, saying every minute what to close or
+#   wait for, and measures nothing if the Mac is still busy after 15
+#   minutes.
 # - ttybench's report is in its session's folder, `ttybench-<date>`, which
 #   the release's report in docs/bench keeps, of no `runs/` folder.
 set -u
@@ -123,18 +126,29 @@ at-most = 70
 EOF
 }
 
-# Until the one-minute load is below 3, 15 minutes at most.
+# Until `quiet.py` finds the Mac quiet twice in a row, 15 minutes at
+# most, telling what keeps it busy every minute; fails past that.
 settle() {
-  for i in $(seq 1 90); do
-    one=$(sysctl -n vm.loadavg | awk '{print $2}')
-    if awk -v l="$one" 'BEGIN {exit !(l < 3)}'; then
-      log "load $one"
-      return
+  quiet=0
+  for i in $(seq 1 60); do
+    if look=$(python3 $REPO/tools/bench/sessions/quiet.py 5); then
+      quiet=$((quiet + 1))
+      if [ $quiet -eq 2 ]; then
+        log "$look"
+        return 0
+      fi
+    else
+      quiet=0
+      if [ $(( i % 4 )) -eq 1 ]; then
+        log "waiting for the Mac to be quiet, $(( (60 - i) / 4 )) minutes at most"
+        echo "$look" | tee -a $OUT/session.log
+      fi
     fi
-    [ $(( i % 6 )) -eq 1 ] && log "waiting for the load to settle: $one"
     sleep 10
   done
-  log "the load did not settle: $(sysctl -n vm.loadavg)"
+  log "the Mac was not quiet in 15 minutes: nothing measured"
+  echo "$look" | tee -a $OUT/session.log
+  return 1
 }
 
 # The release's defaults, the installed Lokyr's, which both copies write
@@ -167,13 +181,16 @@ measure() {
     echo "VS Code is open: close it, then run this again" >&2
     return 1
   fi
-  echo "about 15 minutes once the load settles: leave the Mac alone until it ends; starting in 10 s"
+  if ! python3 $REPO/tools/bench/sessions/quiet.py 5; then
+    echo "the session waits for these, 15 minutes at most"
+  fi
+  echo "about 10 minutes once the Mac is quiet: leave the Mac alone until it ends; starting in 10 s"
   sleep 10
   apart || return 1
   caffeinate -d -i -w $$ &
   log "session: $(version b) against $(version a)"
   conditions "start"
-  settle
+  settle || return 1
   session 4 8 30
   "$TTYBENCH" run $OUT/session.toml --all-cycles
   load
