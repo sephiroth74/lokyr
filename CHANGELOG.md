@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-16
+
 ### Added
 
 - `tmux -CC` in a pane starts tmux's control mode there: rather than tmux's protocol scrolling by as text, the pane shows a band of the session attached, such as `tmux: work attached`. Press Escape to detach from the session, or X to end the control mode on Lokyr's side if tmux no longer answers; other keys do nothing there, as tmux would read them as its commands. The pane becomes your shell again once tmux leaves.
@@ -21,7 +23,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Quitting Lokyr while tmux's tabs show detaches tmux, whose session runs on, and asks nothing about its programs. As Lokyr opens your windows again, the pane where you ran tmux on your Mac attaches the session again, and tmux's tabs open where they were.
 - Shell › tmux, in a window of tmux's tabs: Detach detaches tmux, and Show Gateway brings forward the pane where you ran it. That window's title names tmux's session, then the tab's, such as `work — logs`.
 - `[terminal] tmux-integration` turns tmux's control mode off: with `false`, `tmux -CC` opens no tab, tmux's session runs on, and the pane tells how to turn it on.
-- Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`; a folder that you choose in the open panel, `cx.choose_folder`, which needs no permission as you choose the folder, and its event `folder-chosen`; a row of a view that wraps its children onto as many lines as its width takes, each as wide as the others, `wrap` of its layout; and the icon `remove`.
+- Plugins: the plugin API 0.1.11 tells whether a tab shows a window of tmux's, `tmux` of its info; asks for a folder that you choose in the open panel, `cx.choose_folder`, which needs no permission as you choose the folder, and its event `folder-chosen`; wraps a row of a view onto as many lines as its width takes, each of its children as wide as the others, `wrap` of its layout; and adds the icon `remove`. A plugin that needs it asks for `api = "^0.1.11"`.
 - The command header's pill, and Blocks' pill, can show without the thin line across the pane: set `pill-line = false` in `[plugins.command-header]` or `[plugins.blocks]`.
 
 ### Changed
@@ -630,7 +632,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...v1.7.1

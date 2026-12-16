@@ -23,7 +23,7 @@ Under each key's name, a small line tells the platforms where the key applies: m
   lokyr: error 109 (usage): /Users/you/.config/lokyr/config.toml:3:1: unknown key `sise` in `[font]`; did you mean `size`?; none of the config applies, and the one in force stays
   ```
 
-  The error shows in a card at the top right of every window's panes, its title and its text in two lines, the rest of it shown by the card's Show More · not released yet, and copied whole by its Copy button, until you save a file that reads, or click its ×; it goes to the log too: the terminal that started Lokyr, when you start it from one, or else, as from the Finder or the Dock, the file `~/Library/Logs/Lokyr/lokyr.log`, which the Console app shows. A font family that is not installed shows in the card the same way, until the file names one that is. A failure of a command or of a plugin shows in the card too, which goes by itself after eight seconds, unless the pointer rests on it.
+  The error shows in a card at the top right of every window's panes, its title and its text in two lines, the rest of it shown by the card's Show More · Since 1.9, and copied whole by its Copy button, until you save a file that reads, or click its ×; it goes to the log too: the terminal that started Lokyr, when you start it from one, or else, as from the Finder or the Dock, the file `~/Library/Logs/Lokyr/lokyr.log`, which the Console app shows. A font family that is not installed shows in the card the same way, until the file names one that is. A failure of a command or of a plugin shows in the card too, which goes by itself after eight seconds, unless the pointer rests on it.
 - **Every key at once**: `lokyr +show-config` prints the config with every key: the file's values, and the defaults of the keys that it leaves out.
   - `--default` prints the defaults alone, as an empty file gives them, and `--docs` puts the text of this guide over each key: what it does, its values and its default.
   - What it prints is a config file, which reads back as the same settings. A key whose default no value can write, as `family`'s, which is the system's font, shows as a comment.
@@ -1177,7 +1177,7 @@ The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) 
 
 ### `tmux-integration`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.9</sub>
 
 Whether `tmux -CC` shows tmux's session as tabs and splits.
 
@@ -2500,7 +2500,7 @@ The theme's tokens of the header's colors, by their names: the pill's background
 
 ### `pill-line`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.9</sub>
 
 Whether a thin line across the pane runs through the header's pill.
 
@@ -2678,7 +2678,7 @@ The theme's tokens of the header's colors, by their names: the pill's background
 
 ### `pill-line`
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.9</sub>
 
 <sub>Applies when `header` is `"pill"`</sub>
 

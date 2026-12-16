@@ -124,7 +124,7 @@
       "type": "boolean",
       "default": true,
       "x-platforms": ["macos"],
-      "x-since": "next",
+      "x-since": "1.9",
       "x-applies-when": { "header": "pill" },
       "x-guide": "Whether a thin line across the pane runs through the header's pill.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- With `false`, the pill shows alone, in its place along the pane's top, and `line` colors nothing.\n- It applies at once, as you save the file, to a header that shows too.",
       "x-example": "true",

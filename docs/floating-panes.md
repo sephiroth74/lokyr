@@ -117,7 +117,7 @@ Float Pane and Move Pane into Splits are in a pane's context menu alone. [The co
 - **Your programs end when you quit Lokyr**: a floating pane comes back with a new shell.
 - **A saved [layout](layouts.md) leaves out a session's floating panes**: it opens with the splits alone.
 - **Floating panes don't snap** to the tab's edges or to each other.
-- **A tab of [tmux's](tmux.md) windows takes no floating panes or popups**, and tmux's panes don't float, as tmux has no floating panes · not released yet.
+- **A tab of [tmux's](tmux.md) windows takes no floating panes or popups**, and tmux's panes don't float, as tmux has no floating panes · Since 1.9.
 - **What shows over a pane waits for it**: a find bar, a command's header or a plugin's label over a floating pane shows once the pane is in its place, and goes at once when the pane closes or hides · Since 1.8.
 - **A pane's text keeps its size on its way between the splits and a box**: the box grows or shrinks around it, its header and its close button with it, and the text shows from the box's top left corner, cut where the box ends, until the pane is in its place · Since 1.8.
 

@@ -185,7 +185,7 @@ You can also turn on the **Enabled** switch at the top of the Blocks section of 
 - [`failed-tint`](CONFIGURATION.md#failed-tint): a failed block's rows tinted · Since 1.4.
 - [`spacing`](CONFIGURATION.md#spacing): a blank row before each prompt that follows a command · Since 1.4.
 - [`background`, `text`, `border`, `line` and `hover`](CONFIGURATION.md#background-text-border-line-hover-1): the theme's tokens of the pill's background, its text, its border, the line across the pane, and the color under the pointer.
-- [`pill-line`](CONFIGURATION.md#pill-line-1): whether the line across the pane runs through the pill, or the pill shows alone · not released yet.
+- [`pill-line`](CONFIGURATION.md#pill-line-1): whether the line across the pane runs through the pill, or the pill shows alone · Since 1.9.
 - [`font-size`](CONFIGURATION.md#font-size-2) and [`font-weight`](CONFIGURATION.md#font-weight-1): the text's size and weight, in the terminal's font.
 - [`padding-x` and `padding-y`](CONFIGURATION.md#padding-x-padding-y-2): the room around the text in the pill.
 - [`align`](CONFIGURATION.md#align-1): where the pill sits along the line.

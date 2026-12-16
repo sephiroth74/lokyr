@@ -85,7 +85,7 @@ restore-windows = "always"     # open your sessions and their windows again at e
 restore-scrollback = true      # their panes show what they showed when you quit
 ```
 
-- [`[sessions] folders`](CONFIGURATION.md#folders): the folders that the switcher lists. On the settings window's Sessions page, the folder button at the right of a row chooses its folder in the open panel · not released yet.
+- [`[sessions] folders`](CONFIGURATION.md#folders): the folders that the switcher lists. On the settings window's Sessions page, the folder button at the right of a row chooses its folder in the open panel · Since 1.9.
 - [`[app] restore-windows`](CONFIGURATION.md#restore-windows): whether your windows, and with them your sessions, open again as Lokyr starts.
 - [`[app] restore-scrollback`](CONFIGURATION.md#restore-scrollback): whether the panes that open again show what they showed when you quit.
 
