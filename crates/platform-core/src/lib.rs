@@ -844,8 +844,22 @@ pub trait Platform {
     /// replaces a file; the app writes it.
     fn show_save_panel(&mut self, window: WindowId, name: &str, message: &str) -> SavePanelId;
 
-    /// Withdraws the open save panel `panel`, as who saves is gone: no
-    /// [`AppEvent::SavePanelClosed`] comes of it, and nothing is written.
+    /// Opens the open panel of a folder, a sheet on `window`, which shows
+    /// the folder `start` first, of `message` over it, which names who
+    /// asks, and returns at once: [`AppEvent::SavePanelClosed`] tells the
+    /// folder chosen, or none as the user cancelled or the window closed.
+    /// A window shows one save or open panel at a time, which the app
+    /// keeps to.
+    fn show_folder_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        message: &str,
+    ) -> SavePanelId;
+
+    /// Withdraws the open save panel `panel`, or the open panel of a
+    /// folder, as who asked is gone: no [`AppEvent::SavePanelClosed`] comes
+    /// of it, and nothing is written.
     fn dismiss_save_panel(&mut self, panel: SavePanelId);
 
     /// Opens the open panel, a sheet on `window`, of the files of the

@@ -1,6 +1,7 @@
 //! The cells of a pane, as an image draws them, of `terminal-read`; an
 //! image on the clipboard, of `clipboard-write`; and a file saved through
-//! the save panel, of no capability.
+//! the save panel, and a folder chosen through the open panel, of no
+//! capability.
 
 use lokyr_plugin_sdk::host::{Bytes, TextStyle};
 use lokyr_plugin_sdk::image::Image;
@@ -339,5 +340,125 @@ fn a_save_asks_the_app_for_the_focused_window_s_panel_one_at_a_time_and_its_end_
     assert_eq!(
         refused.borrow()[0],
         Response::Failed(Error::new(Code::Unavailable, NO_WINDOW))
+    );
+}
+
+#[test]
+fn a_folder_s_choice_shows_on_a_window_of_the_terminals_or_on_the_settings_one_of_config_alone() {
+    use lokyr_plugin_sdk::message::Request as Asked;
+    let mut app = App::default();
+    let shown = window(&mut app, "sleep 10");
+    let own = app.workspace.open_settings_window("Settings");
+    let got = Got::default();
+    let heard: Rc<RefCell<Vec<Event>>> = Rc::default();
+    let mut plugins = Plugins::new();
+    for (name, kind) in [("acme/picker", "luau"), ("lokyr/chooser", "builtin")] {
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"{kind}\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\nconfig = true\n"
+        ))
+        .unwrap();
+        let go = format!("{}.go", name.split_once('/').unwrap().1);
+        let (got, heard) = (Rc::clone(&got), Rc::clone(&heard));
+        plugins
+            .add_declared(
+                manifest,
+                Box::new(Scripted {
+                    activate: Box::new(move |cx| cx.register_command(command(&go))),
+                    on_command: Box::new(move |cx, _, _| {
+                        for window in [Some(own.into()), None] {
+                            let asked = cx.request(Asked::ChooseFolder {
+                                window,
+                                start: Some("~/src".to_owned()),
+                            });
+                            got.borrow_mut().push(asked);
+                        }
+                        // A save on a window that a folder's panel takes,
+                        // refused.
+                        let save = cx.request(Asked::SaveFile {
+                            window: None,
+                            name: "x.png".to_owned(),
+                            bytes: png(),
+                        });
+                        got.borrow_mut().push(save);
+                        Ok(())
+                    }),
+                    on_event: Some(Box::new(move |_, events| {
+                        heard.borrow_mut().extend(events.iter().cloned());
+                        Ok(())
+                    })),
+                }),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let chosen = |requests: Vec<Request>| -> Vec<(String, WindowId, Option<String>)> {
+        requests
+            .into_iter()
+            .filter_map(|request| match request {
+                Request::ChooseFolder {
+                    plugin,
+                    window,
+                    start,
+                    ..
+                } => Some((plugin, window, start)),
+                _ => None,
+            })
+            .collect()
+    };
+    // Another's plugin, of no `config`: on the terminals' window alone,
+    // the settings' refused, a save after it refused.
+    let _ = plugins.take_requests();
+    app.workspace.commanded();
+    plugins
+        .run("picker.go", Args::new(), &mut app.context())
+        .unwrap();
+    let answers: Vec<Response> = got.borrow_mut().drain(..).collect();
+    assert_eq!(
+        answers[0],
+        Response::Failed(Error::new(
+            Code::Failed,
+            lokyr_plugin_sdk::message::SETTINGS_OWN
+        ))
+    );
+    assert!(matches!(answers[1], Response::Asking(_)), "{answers:?}");
+    assert_eq!(
+        answers[2],
+        Response::Failed(Error::new(Code::Failed, SAVING))
+    );
+    assert_eq!(
+        chosen(plugins.take_requests()),
+        [("acme/picker".to_owned(), shown, Some("~/src".to_owned()))]
+    );
+    // Lokyr's own, of `config`: on the settings' window, given or as it
+    // has the focus, whose window the plugins see none of.
+    app.focused = None;
+    app.workspace.set_window_focused(own, true);
+    app.workspace.commanded();
+    plugins
+        .run("chooser.go", Args::new(), &mut app.context())
+        .unwrap();
+    let answers: Vec<Response> = got.borrow_mut().drain(..).collect();
+    let Response::Asking(id) = answers[0] else {
+        panic!("{answers:?}");
+    };
+    // The second on the same window, refused as the first's panel shows.
+    assert_eq!(
+        answers[1],
+        Response::Failed(Error::new(Code::Failed, SAVING))
+    );
+    assert_eq!(
+        chosen(plugins.take_requests()),
+        [("lokyr/chooser".to_owned(), own, Some("~/src".to_owned()))]
+    );
+    // The folder chosen, to the plugin alone.
+    plugins.folder_chosen("lokyr/chooser", id, Some("/tmp".to_owned()), None);
+    assert!(plugins.deliver(&mut app.context()).is_empty());
+    assert_eq!(
+        *heard.borrow(),
+        [Event::FolderChosen {
+            id,
+            path: Some("/tmp".to_owned()),
+            error: None,
+        }]
     );
 }

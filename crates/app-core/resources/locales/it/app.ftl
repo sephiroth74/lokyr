@@ -147,6 +147,8 @@ menu-appearance-light = Chiaro
 menu-appearance-dark = Scuro
 title-buttons-more = Altro
 save-panel-message = { $name } salva questo file.
+folder-panel-message = { $name } chiede una cartella.
+folder-panel-message-settings = Scegli una cartella.
 save-failed = Impossibile salvare { $path }: { $error }
 menu-look-up = Cerca info su “{ $word }”
 # Il menu contestuale di un campo di testo.

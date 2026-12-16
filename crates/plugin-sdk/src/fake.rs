@@ -766,6 +766,9 @@ pub struct FakeHost {
     /// The saves that the plugin asked, whose panels show, by their ids:
     /// each its window, its file's name and its bytes.
     saves: BTreeMap<u64, (WindowId, String, Vec<u8>)>,
+    /// The folders' choices that the plugin asked, whose panels show, by
+    /// their ids: each its window and the folder that it shows first.
+    folders: BTreeMap<u64, (WindowId, Option<String>)>,
     /// The jobs of the packages' service that the plugin started, which
     /// run, by their ids.
     jobs: BTreeMap<u64, host::Packages>,
@@ -953,6 +956,7 @@ impl FakeHost {
             clipboard: None,
             clipboard_image: None,
             saves: BTreeMap::new(),
+            folders: BTreeMap::new(),
             jobs: BTreeMap::new(),
             automations: BTreeSet::new(),
             automation_answers: Vec::new(),
@@ -1727,6 +1731,30 @@ impl FakeHost {
         });
     }
 
+    /// The folders' choices that the plugin asked whose panels show, in the
+    /// order of their ids: each its id, its window and the folder that it
+    /// shows first.
+    pub fn folder_choices(&self) -> Vec<(u64, WindowId, Option<String>)> {
+        self.folders
+            .iter()
+            .map(|(&id, (window, start))| (id, *window, start.clone()))
+            .collect()
+    }
+
+    /// Closes the panel of the folder's choice `id`, as the user chose
+    /// `path`, or cancelled, of none: the plugin hears of it at the next
+    /// delivery. A choice that shows no panel takes nothing.
+    pub fn answer_folder(&mut self, id: u64, path: Option<&str>) {
+        if self.folders.remove(&id).is_none() {
+            return;
+        }
+        self.owed.push(Event::FolderChosen {
+            id,
+            path: path.map(str::to_owned),
+            error: None,
+        });
+    }
+
     /// The jobs of the packages' service that the plugin started, which
     /// run, by their ids.
     pub fn packages_jobs(&self) -> &BTreeMap<u64, host::Packages> {
@@ -2140,6 +2168,7 @@ impl FakeHost {
                     | Event::ColorPicked { .. }
                     | Event::ColorPanelClosed
                     | Event::Saved { .. }
+                    | Event::FolderChosen { .. }
                     | Event::PopupClosed { .. }
                     | Event::Package { .. }
                     | Event::PackagesEnded { .. }
@@ -2259,6 +2288,7 @@ impl FakeHost {
             imaged: 0,
             opened: 0,
             saving: Vec::new(),
+            choosing: Vec::new(),
             jobs: Vec::new(),
             cancelled: Vec::new(),
             answered: Vec::new(),
@@ -2266,6 +2296,7 @@ impl FakeHost {
         let result = call(&mut Cx::new(&mut calling, &caller));
         let (writes, asked, closed) = (calling.writes, calling.asked, calling.closed);
         let (saving, jobs, cancelled) = (calling.saving, calling.jobs, calling.cancelled);
+        let choosing = calling.choosing;
         let answered = calling.answered;
         // A look, or a call that failed, leaves things as they were, as the
         // app's host leaves them: its writes and what it asked of the app
@@ -2411,6 +2442,9 @@ impl FakeHost {
         // returns.
         for (id, window, name, bytes) in saving {
             self.saves.insert(id, (window, name, bytes));
+        }
+        for (id, window, start) in choosing {
+            self.folders.insert(id, (window, start));
         }
         // The jobs of the packages' service start, and those cancelled end
         // of no success, as the app's do once the call returns.
@@ -4662,6 +4696,9 @@ struct Calling<'h> {
     /// The saves that the call asked, which show their panels as it
     /// returns: each its id, its window, its file's name and its bytes.
     saving: Vec<(u64, WindowId, String, Vec<u8>)>,
+    /// The folders' choices that the call asked, which show their panels as
+    /// it returns: each its id, its window and the folder shown first.
+    choosing: Vec<(u64, WindowId, Option<String>)>,
     /// The jobs of the packages' service that the call started, which
     /// start as it returns, and those that it cancelled.
     jobs: Vec<(u64, host::Packages)>,
@@ -4673,6 +4710,37 @@ struct Calling<'h> {
 impl Calling<'_> {
     /// A question asked, its id the answer, unless the plugin's last one
     /// waits for its answer.
+    /// The user's act of which a save or open panel shows on `window`: one
+    /// soon before, of which none showed, on a window that shows none;
+    /// why not otherwise.
+    fn panel_shows(&self, window: WindowId) -> Result<u64, Error> {
+        let within = u64::try_from(host::SAVE_WITHIN.as_millis()).unwrap_or(u64::MAX);
+        let act = self
+            .host
+            .act
+            .filter(|&(_, at)| self.host.clock.saturating_sub(at) <= within);
+        let Some((act, _)) = act else {
+            return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
+        };
+        let showing = self
+            .host
+            .saves
+            .values()
+            .map(|(shown, _, _)| *shown)
+            .chain(self.host.folders.values().map(|(shown, _)| *shown))
+            .chain(self.saving.iter().map(|(_, shown, _, _)| *shown))
+            .chain(self.choosing.iter().map(|(_, shown, _)| *shown))
+            .any(|shown| shown == window);
+        if showing {
+            return Err(Error::new(Code::Failed, crate::message::SAVING));
+        }
+        // And once of each act.
+        if self.host.saved_of == Some(act) {
+            return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
+        }
+        Ok(act)
+    }
+
     fn ask(&mut self) -> Result<Response, Error> {
         if self.host.question.is_some() {
             return Err(Error::new(Code::Unavailable, host::QUESTION_OPEN));
@@ -5649,33 +5717,27 @@ impl Calling<'_> {
                 let Some(window) = window.or_else(|| self.host.focused_window()) else {
                     return Err(Error::new(Code::Unavailable, crate::message::NO_WINDOW));
                 };
-                // Of the user's act alone, soon after it.
-                let within = u64::try_from(host::SAVE_WITHIN.as_millis()).unwrap_or(u64::MAX);
-                let act = self
-                    .host
-                    .act
-                    .filter(|&(_, at)| self.host.clock.saturating_sub(at) <= within);
-                let Some((act, _)) = act else {
-                    return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
-                };
-                let showing = self
-                    .host
-                    .saves
-                    .values()
-                    .map(|(shown, _, _)| *shown)
-                    .chain(self.saving.iter().map(|(_, shown, _, _)| *shown))
-                    .any(|shown| shown == window);
-                if showing {
-                    return Err(Error::new(Code::Failed, crate::message::SAVING));
-                }
-                // And once of each act.
-                if self.host.saved_of == Some(act) {
-                    return Err(Error::new(Code::Unavailable, crate::message::SAVE_UNASKED));
-                }
+                let act = self.panel_shows(window)?;
                 self.host.saved_of = Some(act);
                 let id = self.host.next_id();
                 self.saving
                     .push((id, window, name.clone(), bytes.0.clone()));
+                Response::Asking(id)
+            }
+            Request::ChooseFolder { window, start } => {
+                if let Some(start) = start {
+                    host::check_start_folder(start)?;
+                }
+                if let Some(window) = window {
+                    self.known_window(*window)?;
+                }
+                let Some(window) = window.or_else(|| self.host.focused_window()) else {
+                    return Err(Error::new(Code::Unavailable, crate::message::NO_WINDOW));
+                };
+                let act = self.panel_shows(window)?;
+                self.host.saved_of = Some(act);
+                let id = self.host.next_id();
+                self.choosing.push((id, window, start.clone()));
                 Response::Asking(id)
             }
             // A notice of its bounds, a second at least after the last.

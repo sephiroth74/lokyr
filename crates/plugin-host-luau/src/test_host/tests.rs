@@ -431,6 +431,66 @@ fn a_test_gives_the_pane_s_cells_and_reads_the_clipboard_s_image_the_saves_and_t
 }
 
 #[test]
+fn a_test_reads_the_folders_choices_and_answers_them() {
+    // A plugin whose command asks for a folder, and that keeps the one
+    // chosen.
+    const ENTRY: &str = r#"
+    local chosen = nil
+    return {
+        activate = function(cx)
+            assert(cx.register_command({ name = "picker.go", title = "Go", category = "view" }))
+            assert(cx.register_command({ name = "picker.tell", title = "Tell", category = "view" }))
+        end,
+        on_command = function(cx, name, args)
+            if name == "picker.tell" then
+                assert(chosen == "/tmp/work", tostring(chosen))
+                return
+            end
+            assert(cx.choose_folder(nil, "~/src"))
+        end,
+        on_event = function(cx, events)
+            for _, event in events do
+                if event.kind == "folder-chosen" then
+                    chosen = event.path
+                end
+            end
+        end,
+    }
+    "#;
+    const TEST: &str = r#"
+    return {
+        chooses_a_folder = function(host)
+            host.activate()
+            host.command("picker.go")
+            local choices = host.folder_choices()
+            assert(#choices == 1 and choices[1].start == "~/src")
+            host.answer_folder(choices[1].id, "/tmp/work")
+            assert(#host.folder_choices() == 0)
+            host.command("picker.tell")
+        end,
+    }
+    "#;
+    let package = Package::new([
+        ("src/init.luau".to_owned(), ENTRY.to_owned()),
+        ("tests/picker.luau".to_owned(), TEST.to_owned()),
+    ]);
+    let ran = run_within(
+        &Plugin {
+            name: "acme/picker",
+            capabilities: &[],
+            uses: &[],
+            slots: &[],
+            package: &package,
+            messages: &[],
+            execution: Execution::Native,
+        },
+        DEADLINE,
+    );
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0].failure, None, "{ran:?}");
+}
+
+#[test]
 fn a_test_reads_the_plugin_s_notices_of_their_levels_and_titles() {
     // A plugin that tells what its command did, then that it failed, of a
     // title of its own, a second later; a second notice within it refused.

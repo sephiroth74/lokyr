@@ -66,6 +66,16 @@ impl Default for Resolutions {
     }
 }
 
+/// The folder `start`, a path from `/` or `~`, or the nearest of its
+/// parents that is there, which an open panel shows first.
+fn first_folder(start: &str) -> Option<std::path::PathBuf> {
+    let start = std::path::PathBuf::from(lokyr_kernel::plugins::host::home_expanded(start));
+    start
+        .ancestors()
+        .find(|folder| folder.is_dir())
+        .map(std::path::Path::to_path_buf)
+}
+
 /// Whether `target` reaches a file system as it resolves: a path, or a
 /// `file` URL, whatever its case; any other URL resolves of its text.
 fn reaches_files(target: &str) -> bool {
@@ -75,14 +85,14 @@ fn reaches_files(target: &str) -> bool {
             .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
 }
 
-/// A save that a plugin asked, whose panel shows: the window of the
-/// workspace that shows it, the plugin, the question's id and the file's
-/// bytes.
+/// A save that a plugin asked, or a folder's choice, whose panel shows:
+/// the window of the workspace that shows it, the plugin, the question's
+/// id and the file's bytes, none of a folder's choice.
 pub(super) struct Save {
     pub(super) window: workspace::WindowId,
     pub(super) plugin: String,
     id: u64,
-    bytes: Vec<u8>,
+    bytes: Option<Vec<u8>>,
 }
 
 /// A save's file that its thread wrote where the user chose, or failed to:
@@ -103,7 +113,7 @@ impl std::fmt::Debug for Save {
             .field("window", &self.window)
             .field("plugin", &self.plugin)
             .field("id", &self.id)
-            .field("bytes", &self.bytes.len())
+            .field("bytes", &self.bytes.as_ref().map(Vec::len))
             .finish()
     }
 }
@@ -1066,7 +1076,55 @@ impl<B: Backend> App<B> {
                 window,
                 plugin,
                 id,
-                bytes,
+                bytes: Some(bytes),
+            },
+        );
+    }
+
+    /// Shows the open panel of a folder of `plugin`'s choice `id` on the
+    /// platform's window that shows `window`, the settings' one too, as the
+    /// host let it, of the folder `start` shown first, or the nearest of
+    /// its parents that is there: without one, the choice ends of none, as
+    /// a panel that the user cancelled.
+    pub(super) fn ask_folder(
+        &mut self,
+        platform: &mut dyn Platform,
+        (plugin, id): (String, u64),
+        window: workspace::WindowId,
+        start: Option<&str>,
+    ) {
+        let shown = self
+            .windows
+            .iter()
+            .find(|(_, state)| state.window == window)
+            .map(|(&shown, _)| shown);
+        let Some(shown) = shown else {
+            self.plugins.folder_chosen(&plugin, id, None, None);
+            return;
+        };
+        // A window shows one panel at a time, though two plugins' threads
+        // asked for one each in a turn.
+        if self.saves.values().any(|save| save.window == window) {
+            let error = lokyr_kernel::plugins::SAVING.to_owned();
+            self.plugins.folder_chosen(&plugin, id, None, Some(error));
+            return;
+        }
+        // The settings' window is Lokyr's own, whose panel needs no name.
+        let message = if self.shows_settings(shown) {
+            self.texts.text("folder-panel-message-settings")
+        } else {
+            self.texts
+                .text_with("folder-panel-message", &[("name", Arg::Text(&plugin))])
+        };
+        let start = start.and_then(first_folder);
+        let panel = platform.show_folder_panel(shown, start.as_deref(), &message);
+        self.saves.insert(
+            panel,
+            Save {
+                window,
+                plugin,
+                id,
+                bytes: None,
             },
         );
     }
@@ -1086,6 +1144,13 @@ impl<B: Backend> App<B> {
         let Some(save) = self.saves.remove(&panel) else {
             return;
         };
+        // A folder's choice tells the folder alone.
+        let Some(bytes) = save.bytes else {
+            let path = path.map(|path| path.to_string_lossy().into_owned());
+            self.plugins
+                .folder_chosen(&save.plugin, save.id, path, None);
+            return;
+        };
         let Some(path) = path else {
             self.plugins.saved(&save.plugin, save.id, None, None);
             return;
@@ -1096,7 +1161,7 @@ impl<B: Backend> App<B> {
             platform.quarantine(),
         );
         std::thread::spawn(move || {
-            let error = lokyr_pkg_model::write_whole_marked(&path, &save.bytes, quarantine)
+            let error = lokyr_pkg_model::write_whole_marked(&path, &bytes, quarantine)
                 .err()
                 .map(|error| error.to_string());
             written

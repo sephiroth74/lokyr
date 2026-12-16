@@ -1088,7 +1088,8 @@ pub struct App<B: Backend> {
     /// The plugins' questions of buttons, each of its window, its plugin
     /// and its id, whose button chosen goes to the plugin.
     choice_asks: BTreeMap<AlertId, (WindowId, String, u64)>,
-    /// The saves that plugins asked, whose panels show, by their panels.
+    /// The saves that plugins asked, and their folders' choices, whose
+    /// panels show, by their panels.
     saves: BTreeMap<SavePanelId, asks::Save>,
     /// The saves whose files their threads wrote, or failed to, for their
     /// plugins.
@@ -4573,6 +4574,12 @@ impl<B: Backend> App<B> {
                     name,
                     bytes,
                 } => self.ask_save(platform, (plugin, id), window, &name, bytes),
+                Request::ChooseFolder {
+                    plugin,
+                    id,
+                    window,
+                    start,
+                } => self.ask_folder(platform, (plugin, id), window, start.as_deref()),
                 Request::Notify { plugin, notice } => {
                     self.diagnostics.tell(&plugin, notice);
                     self.request_frames(platform);

@@ -21,7 +21,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Quitting Lokyr while tmux's tabs show detaches tmux, whose session runs on, and asks nothing about its programs. As Lokyr opens your windows again, the pane where you ran tmux on your Mac attaches the session again, and tmux's tabs open where they were.
 - Shell › tmux, in a window of tmux's tabs: Detach detaches tmux, and Show Gateway brings forward the pane where you ran it. That window's title names tmux's session, then the tab's, such as `work — logs`.
 - `[terminal] tmux-integration` turns tmux's control mode off: with `false`, `tmux -CC` opens no tab, tmux's session runs on, and the pane tells how to turn it on.
-- Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`.
+- Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`; and a folder that you choose in the open panel, `cx.choose_folder`, which needs no permission as you choose the folder, and its event `folder-chosen`.
 - The command header's pill, and Blocks' pill, can show without the thin line across the pane: set `pill-line = false` in `[plugins.command-header]` or `[plugins.blocks]`.
 
 ### Changed

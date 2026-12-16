@@ -351,6 +351,19 @@ pub fn home_expanded(path: &str) -> String {
     }
 }
 
+/// `path`, an absolute path, from `~` where it is in the home directory,
+/// as people write it in the config; as it is otherwise, or without a home
+/// directory.
+pub fn home_abbreviated(path: &str) -> String {
+    let home = std::env::home_dir()
+        .map(|home| home.to_string_lossy().trim_end_matches('/').to_owned())
+        .filter(|home| !home.is_empty());
+    match home.and_then(|home| path.strip_prefix(home.as_str()).map(str::to_owned)) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_owned(),
+    }
+}
+
 /// Where a window's typed input goes beside the pane that has its
 /// keyboard: the keys, the input method's text and the user's pastes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3057,6 +3070,34 @@ pub fn check_file_name(name: &str) -> Result<(), crate::command::Error> {
     ))
 }
 
+/// The most bytes of the folder that an open panel shows first.
+pub const MOST_PATH: usize = 1024;
+
+/// Checks `start`, the folder that an open panel shows first, as a host
+/// takes it: a path absolute or from `~`, of [`MOST_PATH`] bytes at most
+/// and no control character; `failed` otherwise.
+pub fn check_start_folder(start: &str) -> Result<(), crate::command::Error> {
+    let failed = |message: String| {
+        Err(crate::command::Error::new(
+            crate::command::Code::Failed,
+            message,
+        ))
+    };
+    if let Err(message) = check_directory(start) {
+        return failed(message);
+    }
+    if start.len() > MOST_PATH {
+        return failed(format!(
+            "an open panel's first folder is {MOST_PATH} bytes at most, not {}",
+            start.len()
+        ));
+    }
+    if start.chars().any(char::is_control) {
+        return failed("an open panel's first folder holds no control character".to_owned());
+    }
+    Ok(())
+}
+
 /// Where a plugin's view goes along the status bar, as the interface reads,
 /// from left to right in every language that Lokyr has: from the bar's
 /// start edge, the plugins' first nearest it; together in its middle; or
@@ -3284,6 +3325,37 @@ pub trait Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_panel_s_first_folder_is_a_path_of_its_bound() {
+        for start in ["/", "~", "~/src", "/Volumes/Work Disk"] {
+            assert_eq!(check_start_folder(start), Ok(()), "{start}");
+        }
+        for start in ["", "src", "~user", "/a\nb", "/a\0b"] {
+            assert!(check_start_folder(start).is_err(), "{start:?}");
+        }
+        let long = format!("/{}", "x".repeat(MOST_PATH));
+        assert!(check_start_folder(&long).is_err());
+    }
+
+    #[test]
+    fn a_path_in_the_home_folder_is_written_from_its_tilde() {
+        let Some(home) = std::env::home_dir() else {
+            return;
+        };
+        let home = home.to_string_lossy().trim_end_matches('/').to_owned();
+        assert_eq!(home_abbreviated(&home), "~");
+        assert_eq!(home_abbreviated(&format!("{home}/src")), "~/src");
+        assert_eq!(
+            home_abbreviated(&format!("{home}x/src")),
+            format!("{home}x/src")
+        );
+        assert_eq!(home_abbreviated("/opt/src"), "/opt/src");
+        assert_eq!(
+            home_expanded(&home_abbreviated(&format!("{home}/a"))),
+            format!("{home}/a")
+        );
+    }
 
     #[test]
     fn a_new_pane_s_variables_are_bounded_named_and_of_no_nul() {

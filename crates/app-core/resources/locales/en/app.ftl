@@ -153,6 +153,10 @@ menu-appearance-dark = Dark
 title-buttons-more = More
 # The message over the save panel that a plugin shows, which names the plugin that saves the file.
 save-panel-message = { $name } saves this file.
+# The message over the open panel of a folder that a plugin shows, which names the plugin that asks.
+folder-panel-message = { $name } asks for a folder.
+# The message over the open panel of a folder that the settings window shows.
+folder-panel-message-settings = Choose a folder.
 # A notice: a file that a plugin saved could not be written where the user chose.
 save-failed = { $path } could not be saved: { $error }
 # The context menu's Look Up, which names the selection, shortened.
