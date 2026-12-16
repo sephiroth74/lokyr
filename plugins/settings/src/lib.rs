@@ -186,12 +186,30 @@ const DOCS: &str = "docs:";
 /// applies of, which tells why its row is dimmed.
 const APPLIES: &str = "applies:";
 
-/// The prefix of the key of a list's value's button that takes it away,
-/// `remove:<key>:<index>`.
-const REMOVE: &str = "remove:";
+/// The prefixes of the keys of a table of a list's texts, of the table's
+/// id, as [`TableAt::id`] writes it: an item's row,
+/// `table-item:<id><PART><index>`, its field as it is edited, the new
+/// item's field, the buttons under the items, + that adds one and − that
+/// takes the selected one away, and of a list of folders the button that
+/// chooses an item's folder, of its index too, or the new item's.
+const TABLE_ITEM: &str = "table-item:";
+const TABLE_FIELD: &str = "table-field:";
+const TABLE_NEW: &str = "table-new:";
+const TABLE_ADD: &str = "table-add:";
+const TABLE_REMOVE: &str = "table-remove:";
+const TABLE_FOLDER: &str = "table-folder:";
+const TABLE_FOLDER_NEW: &str = "table-folder-new:";
 
-/// The prefix of the key of a list's field that adds a value.
-const ADD: &str = "add:";
+/// The prefixes of every key of a table, whose events the table takes.
+const TABLE_KEYS: [&str; 7] = [
+    TABLE_ITEM,
+    TABLE_FIELD,
+    TABLE_NEW,
+    TABLE_ADD,
+    TABLE_REMOVE,
+    TABLE_FOLDER,
+    TABLE_FOLDER_NEW,
+];
 
 /// The prefixes of the keys of a map's editor, of the key's name, its
 /// entry's and its field's, parted by [`PART`]: an entry's name, a field of
@@ -316,6 +334,76 @@ pub struct SettingsPage {
     /// nodes' keys, whose texts go as the map is written or the settings
     /// change, the reason under the map gone with them.
     refused_texts: BTreeSet<String>,
+    /// The tables of lists' texts.
+    tables: Tables,
+}
+
+/// The tables of lists' texts: the selected row of each, by the table's
+/// id, the row whose text is edited, of its table's id, the table whose
+/// new row shows, the texts typed into their fields and not written yet,
+/// by the fields' keys, and the folder that the open panel chooses.
+#[derive(Debug, Default)]
+struct Tables {
+    selected: BTreeMap<String, usize>,
+    editing: Option<(String, usize)>,
+    adding: Option<String>,
+    typed: BTreeMap<String, String>,
+    choosing: Option<Choosing>,
+}
+
+/// A row's folder that the open panel chooses: the question's id, the
+/// table's, the row's, none of the new row, and the texts that the row
+/// held as the panel opened, its value's and the one typed into its field,
+/// which find it again as the rows move.
+#[derive(Debug)]
+struct Choosing {
+    asked: u64,
+    table: String,
+    row: Option<usize>,
+    texts: Vec<String>,
+}
+
+/// The height of a table's row, in points.
+const TABLE_ROW: f32 = 24.0;
+
+/// The rows that a table shows, past which its rows scroll.
+const TABLE_ROWS: usize = 5;
+
+/// The room above and below a table's rows, in points.
+const TABLE_INSET: f32 = 4.0;
+
+/// The list that a table edits: a key's, or a field's of a map's entry,
+/// of the new entry's where the entry's name is empty.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TableAt {
+    key: String,
+    entry: Option<(String, String)>,
+}
+
+impl TableAt {
+    /// Its id: the key's name, and the entry's and the field's after it,
+    /// parted by [`PART`].
+    fn id(&self) -> String {
+        match &self.entry {
+            None => self.key.clone(),
+            Some((entry, field)) => format!("{}{PART}{entry}{PART}{field}", self.key),
+        }
+    }
+
+    /// The table of `id`, as [`TableAt::id`] writes it; none of another
+    /// text.
+    fn of(id: &str) -> Option<Self> {
+        let mut parts = id.split(PART);
+        let key = parts.next()?.to_owned();
+        match (parts.next(), parts.next(), parts.next()) {
+            (None, _, _) => Some(Self { key, entry: None }),
+            (Some(entry), Some(field), None) => Some(Self {
+                key,
+                entry: Some((entry.to_owned(), field.to_owned())),
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// The texts typed into the fields of each map's new entry, by the map's
@@ -324,11 +412,12 @@ type NewEntries = BTreeMap<String, BTreeMap<String, String>>;
 
 /// The texts that the page's tree shows beside the settings: why each
 /// key's last write was refused, by its name, the texts typed and not
-/// written yet, and the new entries' texts.
+/// written yet, the new entries' texts, and the tables of lists.
 type Texts<'a> = (
     &'a BTreeMap<String, String>,
     &'a BTreeMap<String, Typed>,
     &'a NewEntries,
+    &'a Tables,
 );
 
 /// A text typed into a key's field and not written yet: the key's section
@@ -663,6 +752,7 @@ impl Plugin for SettingsPage {
                     self.typed.clear();
                     self.refused.clear();
                     self.new_entries.clear();
+                    self.tables = Tables::default();
                     self.refused_texts.clear();
                     again = true;
                 }
@@ -706,6 +796,20 @@ impl Plugin for SettingsPage {
                     // The parts' order, of their titles' language and of
                     // the plugins' sections, may change.
                     reordered = true;
+                }
+                // A row's folder chosen in the open panel, written; none,
+                // as the user cancelled, changes nothing.
+                Event::FolderChosen { id, path, .. }
+                    if self
+                        .tables
+                        .choosing
+                        .as_ref()
+                        .is_some_and(|choosing| choosing.asked == *id) =>
+                {
+                    let choosing = self.tables.choosing.take();
+                    if let (Some(choosing), Some(path), true) = (choosing, path, self.shown) {
+                        self.folder_chosen(cx, &choosing, path)?;
+                    }
                 }
                 // Typing paused: what it typed is written, of a value whole.
                 Event::Timer { id } if self.pause == Some(*id) => {
@@ -919,47 +1023,9 @@ impl Plugin for SettingsPage {
         {
             return self.entry_event(cx, &part, event);
         }
-        // A list's value taken away, or one added.
-        if let (UiEventKind::Click, Some(rest)) = (&event.kind, key.strip_prefix(REMOVE)) {
-            let Some((name, at)) = rest.rsplit_once(':') else {
-                return Ok(());
-            };
-            let (Some((section, setting)), Ok(at)) = (part.find(name), at.parse::<usize>()) else {
-                return Ok(());
-            };
-            let mut texts = list_texts(setting.value.as_ref());
-            if at >= texts.len() {
-                return Ok(());
-            }
-            texts.remove(at);
-            let value = Data::List(texts.into_iter().map(Data::Text).collect());
-            return self.write(cx, section, setting, Some(value));
-        }
-        if let (UiEventKind::Submit { text, .. }, Some(name)) = (&event.kind, key.strip_prefix(ADD))
-        {
-            let Some((section, setting)) = part.find(name) else {
-                return Ok(());
-            };
-            let added = text.trim();
-            let mut texts = list_texts(setting.value.as_ref());
-            if added.is_empty() || texts.iter().any(|text| text == added) {
-                return Ok(());
-            }
-            texts.push(added.to_owned());
-            let value = Data::List(texts.into_iter().map(Data::Text).collect());
-            let written = cx.set_setting(
-                &section.name,
-                section.plugin.as_deref(),
-                &setting.name,
-                Some(value),
-            );
-            let fine = written.is_ok();
-            self.told(cx, &setting.name, written)?;
-            // Added, its field empty again, for the next.
-            if fine {
-                cx.set_text(page(), key, "", u64::MAX)?;
-            }
-            return Ok(());
+        // A table's row chosen, edited, added or taken away.
+        if TABLE_KEYS.iter().any(|prefix| key.starts_with(prefix)) {
+            return self.table_event(cx, &part, event);
         }
         let Some((prefix, name)) = key.split_once(':') else {
             return Ok(());
@@ -1122,7 +1188,7 @@ impl Plugin for SettingsPage {
             &settings,
             self.chosen.as_ref(),
             &words(&self.query),
-            (&self.refused, &self.typed, &self.new_entries),
+            (&self.refused, &self.typed, &self.new_entries, &self.tables),
         ))
     }
 }
@@ -1831,6 +1897,374 @@ impl SettingsPage {
         }
     }
 
+    /// A table of a list's texts: a click on a row selects it, a second
+    /// click or a double click edits it, in a field of its text, written as
+    /// Return is pressed or as the field is left, an empty one taking the
+    /// row away; the add button shows a new row, its field focused, whose
+    /// text is added; the remove button takes the selected row away. A
+    /// click elsewhere in a table ends the edit under way first.
+    fn table_event(
+        &mut self,
+        cx: &mut Cx<'_>,
+        part: &Part<'_>,
+        event: &UiEvent,
+    ) -> Result<(), Error> {
+        let key = event.key.0.as_str();
+        let Some((prefix, rest)) = TABLE_KEYS
+            .into_iter()
+            .find_map(|prefix| key.strip_prefix(prefix).map(|rest| (prefix, rest)))
+        else {
+            return Ok(());
+        };
+        let (id, row) = if matches!(prefix, TABLE_ITEM | TABLE_FIELD | TABLE_FOLDER) {
+            let Some((id, row)) = rest.rsplit_once(PART) else {
+                return Ok(());
+            };
+            let Ok(row) = row.parse::<usize>() else {
+                return Ok(());
+            };
+            (id, Some(row))
+        } else {
+            (rest, None)
+        };
+        let Some(at) = TableAt::of(id) else {
+            return Ok(());
+        };
+        let Some((section, setting)) = part.find(&at.key) else {
+            return Ok(());
+        };
+        match (prefix, &event.kind, row) {
+            (TABLE_ITEM, UiEventKind::Click | UiEventKind::DoubleClick, Some(row)) => {
+                // The edit under way of another row or of a new one, of any
+                // table, ended, and the row clicked selected, unless the
+                // edit took a row away, which moves the rows.
+                if self.tables.editing.is_some() || self.tables.adding.is_some() {
+                    let empties = self.tables.editing.as_ref().is_some_and(|(table, edited)| {
+                        self.tables
+                            .typed
+                            .get(&format!("{TABLE_FIELD}{table}{PART}{edited}"))
+                            .is_some_and(|text| text.trim().is_empty())
+                    });
+                    self.end_edit(cx, part, Some(id))?;
+                    if !empties {
+                        self.tables.selected.insert(id.to_owned(), row);
+                    }
+                    return self.render_page(cx);
+                }
+                if matches!(event.kind, UiEventKind::DoubleClick)
+                    || self.tables.selected.get(id) == Some(&row)
+                {
+                    return self.edit_row(cx, id, row);
+                }
+                self.tables.selected.insert(id.to_owned(), row);
+                self.render_page(cx)
+            }
+            (TABLE_FIELD | TABLE_NEW, UiEventKind::InputChanged { text, .. }, _) => {
+                self.tables.typed.insert(key.to_owned(), text.clone());
+                Ok(())
+            }
+            (TABLE_FIELD | TABLE_NEW, UiEventKind::Submit { text, .. }, _) => {
+                self.tables.typed.insert(key.to_owned(), text.clone());
+                self.end_edit(cx, part, None)
+            }
+            (TABLE_FIELD | TABLE_NEW, UiEventKind::Blur, _) => self.end_edit(cx, part, None),
+            (TABLE_ADD, UiEventKind::Click, _) => {
+                self.end_edit(cx, part, Some(id))?;
+                self.tables.adding = Some(id.to_owned());
+                self.tables.selected.remove(id);
+                self.render_page(cx)?;
+                let new = format!("{TABLE_NEW}{id}");
+                cx.reveal(page(), new.as_str())?;
+                cx.focus_node(page(), new.as_str())
+            }
+            (TABLE_FOLDER | TABLE_FOLDER_NEW, UiEventKind::Click, row) => {
+                self.choose_folder(cx, (setting, &at), row)
+            }
+            (TABLE_REMOVE, UiEventKind::Click, _) => {
+                // The row edited is the one selected: its edit goes with it.
+                self.drop_edit(id);
+                let mut items = self.table_items(setting, &at);
+                let Some(row) = self
+                    .tables
+                    .selected
+                    .get(id)
+                    .copied()
+                    .filter(|row| *row < items.len())
+                else {
+                    return self.render_page(cx);
+                };
+                items.remove(row);
+                self.after_removed(id, row, items.len());
+                self.write_table(cx, section, setting, &at, &items)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Asks the open panel for the folder of the row `row` of the table
+    /// `at` of `setting`, or of its new row of none, which shows the
+    /// row's folder first: of what its field holds as it is edited, past
+    /// a last part `*`.
+    fn choose_folder(
+        &mut self,
+        cx: &mut Cx<'_>,
+        (setting, at): (&SettingKey, &TableAt),
+        row: Option<usize>,
+    ) -> Result<(), Error> {
+        let id = at.id();
+        let field = match row {
+            Some(row) => format!("{TABLE_FIELD}{id}{PART}{row}"),
+            None => format!("{TABLE_NEW}{id}"),
+        };
+        let value = row.and_then(|row| self.table_items(setting, at).get(row).cloned());
+        let typed = self.tables.typed.get(&field).cloned();
+        let shown = typed.clone().or_else(|| value.clone()).unwrap_or_default();
+        let asked = cx.choose_folder(None, start_folder(&shown).as_deref())?;
+        self.tables.choosing = Some(Choosing {
+            asked,
+            table: id,
+            row,
+            texts: value.into_iter().chain(typed).collect(),
+        });
+        Ok(())
+    }
+
+    /// Writes `path`, the folder that the open panel chose for `choosing`,
+    /// from `~` where it is in the home folder: in its row's place, found
+    /// again of the texts that it held, or after the others of the new
+    /// row's, or of a row gone; the edit of its table dropped.
+    fn folder_chosen(
+        &mut self,
+        cx: &mut Cx<'_>,
+        choosing: &Choosing,
+        path: &str,
+    ) -> Result<(), Error> {
+        let settings = page_settings(cx)?;
+        let parts = parts(cx, &settings);
+        let place = chosen_place(&parts, self.chosen.as_ref());
+        let Some(part) = parts.into_iter().nth(place) else {
+            return Ok(());
+        };
+        let Some(at) = TableAt::of(&choosing.table) else {
+            return Ok(());
+        };
+        let Some((_, setting)) = part.find(&at.key) else {
+            return Ok(());
+        };
+        self.drop_edit(&choosing.table);
+        let items = self.table_items(setting, &at);
+        let holds = |row: usize| {
+            items
+                .get(row)
+                .is_some_and(|item| choosing.texts.contains(item))
+        };
+        let row = choosing.row.and_then(|row| {
+            if holds(row) {
+                Some(row)
+            } else {
+                (0..items.len()).find(|&other| holds(other))
+            }
+        });
+        let text = lokyr_plugin_sdk::host::home_abbreviated(path);
+        if !self.edited(cx, &part, &choosing.table, row, Some(text))? {
+            self.render_page(cx)?;
+        }
+        Ok(())
+    }
+
+    /// Edits the row `row` of the table `id`, selected, in a field of its
+    /// text, focused, its text selected.
+    fn edit_row(&mut self, cx: &mut Cx<'_>, id: &str, row: usize) -> Result<(), Error> {
+        self.tables.selected.insert(id.to_owned(), row);
+        self.tables.editing = Some((id.to_owned(), row));
+        self.render_page(cx)?;
+        let field = format!("{TABLE_FIELD}{id}{PART}{row}");
+        cx.reveal(page(), field.as_str())?;
+        cx.focus_node(page(), field.as_str())
+    }
+
+    /// Drops the edit under way, and the new row, of the table `id`, with
+    /// what was typed into them.
+    fn drop_edit(&mut self, id: &str) {
+        if let Some((table, row)) = self.tables.editing.take_if(|(table, _)| table == id) {
+            self.tables
+                .typed
+                .remove(&format!("{TABLE_FIELD}{table}{PART}{row}"));
+        }
+        if self.tables.adding.as_deref() == Some(id) {
+            self.tables.adding = None;
+            self.tables.typed.remove(&format!("{TABLE_NEW}{id}"));
+        }
+    }
+
+    /// Ends the edit under way of a row and the new row, of any table:
+    /// the row's text typed written, an empty one taking it away, the new
+    /// row's added; the page rendered of no field, unless the table `then`
+    /// renders it next, as its new row shows.
+    fn end_edit(
+        &mut self,
+        cx: &mut Cx<'_>,
+        part: &Part<'_>,
+        then: Option<&str>,
+    ) -> Result<(), Error> {
+        let edited = self.tables.editing.take();
+        let added = self.tables.adding.take();
+        if edited.is_none() && added.is_none() {
+            return Ok(());
+        }
+        let mut wrote = false;
+        if let Some((id, row)) = edited {
+            let typed = self
+                .tables
+                .typed
+                .remove(&format!("{TABLE_FIELD}{id}{PART}{row}"));
+            wrote |= self.edited(cx, part, &id, Some(row), typed)?;
+        }
+        if let Some(id) = added {
+            let typed = self.tables.typed.remove(&format!("{TABLE_NEW}{id}"));
+            wrote |= self.edited(cx, part, &id, None, typed)?;
+        }
+        if wrote || then.is_some() {
+            return Ok(());
+        }
+        self.render_page(cx)
+    }
+
+    /// Writes `typed`, the text of the row `row` of the table `id`, or of
+    /// its new row of none: a row's in its place, of none of an empty
+    /// one, the new row's after the others, of nothing where it is
+    /// empty; or why not, as the list holds it already; whether it
+    /// wrote.
+    fn edited(
+        &mut self,
+        cx: &mut Cx<'_>,
+        part: &Part<'_>,
+        id: &str,
+        row: Option<usize>,
+        typed: Option<String>,
+    ) -> Result<bool, Error> {
+        let (Some(typed), Some(at)) = (typed, TableAt::of(id)) else {
+            return Ok(false);
+        };
+        let Some((section, setting)) = part.find(&at.key) else {
+            return Ok(false);
+        };
+        let text = typed.trim();
+        let mut items = self.table_items(setting, &at);
+        match row {
+            Some(row) => {
+                let Some(now) = items.get(row) else {
+                    return Ok(false);
+                };
+                if text == now {
+                    return Ok(false);
+                }
+                if text.is_empty() {
+                    items.remove(row);
+                    self.after_removed(id, row, items.len());
+                } else if items.iter().any(|item| item == text) {
+                    self.refuse_taken(cx, setting, text)?;
+                    return Ok(true);
+                } else {
+                    items[row] = text.to_owned();
+                }
+            }
+            None => {
+                if text.is_empty() {
+                    return Ok(false);
+                }
+                if items.iter().any(|item| item == text) {
+                    self.refuse_taken(cx, setting, text)?;
+                    return Ok(true);
+                }
+                items.push(text.to_owned());
+                self.tables.selected.insert(id.to_owned(), items.len() - 1);
+            }
+        }
+        self.write_table(cx, section, setting, &at, &items)?;
+        Ok(true)
+    }
+
+    /// The texts of the list that the table `at` of `setting` edits: the
+    /// key's value, an entry's field's, or the new entry's lines.
+    fn table_items(&self, setting: &SettingKey, at: &TableAt) -> Vec<String> {
+        match &at.entry {
+            None => list_texts(setting.value.as_ref()),
+            Some((entry, field)) if entry.is_empty() => self
+                .new_entries
+                .get(&setting.name)
+                .and_then(|texts| texts.get(field))
+                .map_or_default(|text| lines_of(text)),
+            Some((entry, field)) => entries_of(setting.value.as_ref())
+                .get(entry)
+                .map_or_default(|fields| list_texts(fields.get(field))),
+        }
+    }
+
+    /// The row `row` of the table `id` taken away, of `left` rows: the
+    /// selection on the row that comes up into its place, or the last; the
+    /// rows' typed texts dropped, as they move.
+    fn after_removed(&mut self, id: &str, row: usize, left: usize) {
+        if left == 0 {
+            self.tables.selected.remove(id);
+        } else {
+            self.tables
+                .selected
+                .insert(id.to_owned(), row.min(left - 1));
+        }
+        let rows = format!("{TABLE_FIELD}{id}{PART}");
+        self.tables.typed.retain(|key, _| !key.starts_with(&rows));
+    }
+
+    /// Tells, under `setting`, that its list holds `text` already.
+    fn refuse_taken(
+        &mut self,
+        cx: &mut Cx<'_>,
+        setting: &SettingKey,
+        text: &str,
+    ) -> Result<(), Error> {
+        let why = message(cx, "setting-table-taken", &[("text", text.to_owned())]);
+        self.refused.insert(setting.name.clone(), why);
+        self.render_page(cx)
+    }
+
+    /// Writes the list `items` that the table `at` of `setting` edits: the
+    /// key's value, an entry's field, of none where the list is empty, or
+    /// the new entry's lines, kept until Add.
+    fn write_table(
+        &mut self,
+        cx: &mut Cx<'_>,
+        section: &SettingsSection,
+        setting: &SettingKey,
+        at: &TableAt,
+        items: &[String],
+    ) -> Result<(), Error> {
+        self.refused.remove(&setting.name);
+        let list = || Data::List(items.iter().cloned().map(Data::Text).collect());
+        match &at.entry {
+            None => self.write(cx, section, setting, Some(list())),
+            Some((entry, field)) if entry.is_empty() => {
+                self.new_entries
+                    .entry(setting.name.clone())
+                    .or_default()
+                    .insert(field.clone(), items.join("\n"));
+                self.render_page(cx)
+            }
+            Some((entry, field)) => {
+                let mut entries = entries_of(setting.value.as_ref());
+                let Some(fields) = entries.get_mut(entry) else {
+                    return Ok(());
+                };
+                if items.is_empty() {
+                    fields.remove(field);
+                } else {
+                    fields.insert(field.clone(), list());
+                }
+                self.write(cx, section, setting, map_value(entries))
+            }
+        }
+    }
+
     /// Adds the new entry of the map `setting` of `section`, of the texts
     /// typed into its fields: of a name that no other entry has, and of its
     /// required fields, each of a value that its kind takes; or why not,
@@ -1906,7 +2340,9 @@ impl SettingsPage {
                 .filter(|field| {
                     !matches!(
                         field.kind,
-                        SettingKind::Choice { .. } | SettingKind::Boolean
+                        SettingKind::Choice { .. }
+                            | SettingKind::Boolean
+                            | SettingKind::List { .. }
                     )
                 })
                 .map(|field| field.name.as_str());
@@ -2237,14 +2673,14 @@ fn tree(
     settings: &Settings,
     chosen: Option<&PartKey>,
     words: &[String],
-    (refused, typed, new_entries): Texts<'_>,
+    (refused, typed, new_entries, tables): Texts<'_>,
 ) -> Node {
     let shown = shown_parts(cx, settings, words);
     let parts = parts(cx, settings);
     let chosen = chosen_place(&parts, chosen);
     let chosen_part = parts.get(chosen).filter(|_| shown.contains(&chosen));
     let mut part = match chosen_part {
-        Some(part) => section_part(cx, part, words, (refused, typed, new_entries)),
+        Some(part) => section_part(cx, part, words, (refused, typed, new_entries, tables)),
         None if !words.is_empty() => vec![empty(
             "search",
             (message(cx, "settings-no-match", &[]), "no-match"),
@@ -2500,7 +2936,7 @@ fn section_part(
     cx: &mut Cx<'_>,
     shown: &Part<'_>,
     words: &[String],
-    (refused, typed, new_entries): Texts<'_>,
+    (refused, typed, new_entries, tables): Texts<'_>,
 ) -> Vec<Node> {
     let section = shown.section;
     let mut part = vec![
@@ -2554,7 +2990,7 @@ fn section_part(
             let row = key_row(
                 cx,
                 (section, key),
-                (refused.get(&key.name), typed, new_entries),
+                (refused.get(&key.name), typed, new_entries, tables),
             );
             if off || !applies(section, key) {
                 dimmed(row)
@@ -2629,7 +3065,7 @@ fn section_part(
                 let row = key_row(
                     cx,
                     (joined, key),
-                    (refused.get(&key.name), typed, new_entries),
+                    (refused.get(&key.name), typed, new_entries, tables),
                 );
                 if off || !applies(joined, key) {
                     dimmed(row)
@@ -2652,7 +3088,12 @@ fn section_part(
 fn key_row(
     cx: &mut Cx<'_>,
     (section, key): (&SettingsSection, &SettingKey),
-    (refused, typed, new_entries): (Option<&String>, &BTreeMap<String, Typed>, &NewEntries),
+    (refused, typed, new_entries, tables): (
+        Option<&String>,
+        &BTreeMap<String, Typed>,
+        &NewEntries,
+        &Tables,
+    ),
 ) -> Node {
     let name = &key.name;
     let all_typed = typed;
@@ -2721,14 +3162,20 @@ fn key_row(
     if !links.is_empty() {
         about.push(row_of(links, 12.0));
     }
-    // A list's values, or a map's entries, under what it does.
+    // A list's values, of a table, or a map's entries, under what it does.
     if matches!(key.kind, SettingKind::List { .. }) {
-        about.push(list_editor(cx, key));
+        let at = TableAt {
+            key: name.clone(),
+            entry: None,
+        };
+        let items = list_texts(key.value.as_ref());
+        let folders = key.control.as_deref() == Some("folders");
+        about.push(list_table(cx, &at, &items, tables, (name, folders)));
     }
     if let SettingKind::Map { fields } = &key.kind {
         let empty = BTreeMap::new();
         let new_texts = new_entries.get(&key.name).unwrap_or(&empty);
-        about.push(map_editor(cx, key, fields, (all_typed, new_texts)));
+        about.push(map_editor(cx, key, fields, (all_typed, new_texts, tables)));
     }
     if let Some(why) = refused {
         about.push(refusal(why, &format!("refused:{name}")));
@@ -2904,6 +3351,20 @@ fn writable(kind: &SettingKind) -> bool {
     !matches!(kind, SettingKind::Other)
 }
 
+/// The folder that the open panel shows first of a row's text, `text`: its
+/// path, past a last part `*`, where it is one from `/` or `~`.
+fn start_folder(text: &str) -> Option<String> {
+    let text = text.trim();
+    let folder = match text.strip_suffix("/*") {
+        Some("") => "/",
+        Some(folder) => folder,
+        None => text,
+    };
+    lokyr_plugin_sdk::host::check_start_folder(folder)
+        .is_ok()
+        .then(|| folder.to_owned())
+}
+
 /// The texts of a list's value, `value`; none of another.
 fn list_texts(value: Option<&Data>) -> Vec<String> {
     match value {
@@ -2912,66 +3373,267 @@ fn list_texts(value: Option<&Data>) -> Vec<String> {
     }
 }
 
-/// A list's values: each of its text and a link that takes it away, and a
-/// field that adds one as Return is pressed.
-fn list_editor(cx: &mut Cx<'_>, key: &SettingKey) -> Node {
-    let name = &key.name;
-    let mut rows: Vec<Node> = list_texts(key.value.as_ref())
-        .into_iter()
-        .enumerate()
-        .map(|(at, text)| {
-            row_of(
-                vec![
-                    Node::text(text)
-                        .key(format!("item:{name}:{at}").as_str())
-                        .style(code())
-                        .layout(Layout {
-                            grow: 1.0,
-                            min_width: Length::Points(0.0),
-                            ..Layout::default()
-                        }),
-                    Node::button(message(cx, "setting-list-remove", &[]))
-                        .key(format!("{REMOVE}{name}:{at}").as_str())
-                        .as_link()
-                        .style(Style {
-                            text_size: Some(TextSize::Callout),
-                            ..Style::default()
-                        }),
-                ],
-                8.0,
-            )
+/// A table of a list's texts, `items`, of `at`: each a row of its text,
+/// the selected one's of the list's selection, the row edited a field of
+/// its text, then the new row's field where the add button added it; of
+/// [`TABLE_ROWS`] rows' height, past which its rows scroll; under them the
+/// add and the remove buttons, which add a row and take the selected one
+/// away, dimmed of no row selected; a list of `folders` a button at the
+/// right of the row selected or edited, and of the new row, which chooses
+/// its folder in the open panel; `label` names it to accessibility.
+fn list_table(
+    cx: &mut Cx<'_>,
+    at: &TableAt,
+    items: &[String],
+    tables: &Tables,
+    (label, folders): (&str, bool),
+) -> Node {
+    let id = at.id();
+    let selected = tables
+        .selected
+        .get(&id)
+        .copied()
+        .filter(|row| *row < items.len());
+    let editing = tables
+        .editing
+        .as_ref()
+        .filter(|(table, _)| *table == id)
+        .map(|(_, row)| *row);
+    let row_layout = |left: f32, right: f32| Layout {
+        width: Length::Fraction(1.0),
+        height: Length::Points(TABLE_ROW),
+        align: Align::Center,
+        gap: 4.0,
+        padding: Edges {
+            top: 0.0,
+            right,
+            bottom: 0.0,
+            left,
+        },
+        ..Layout::default()
+    };
+    let fill = |chosen: bool| Style {
+        background: Some(Token::from(if chosen {
+            "list.selection.inactive.bg"
+        } else {
+            "transparent"
+        })),
+        ..Style::default()
+    };
+    // A button of an icon alone, of no box at rest, as the find bar's.
+    let button = |icon: &str, key: String, tip: String, (width, height): (f32, f32)| {
+        Node::icon_button(icon)
+            .key(key.as_str())
+            .label(tip.clone())
+            .tooltip(tip)
             .layout(Layout {
-                direction: Direction::Row,
-                gap: 8.0,
+                width: Length::Points(width),
+                min_width: Length::Points(width),
+                height: Length::Points(height),
+                justify: Justify::Center,
                 align: Align::Center,
-                width: Length::Fraction(1.0),
                 ..Layout::default()
             })
+            .style(Style {
+                background: Some(Token::from("transparent")),
+                radius: 4.0,
+                hover: Some(Hover {
+                    background: Some(Token::from("button.hover.bg")),
+                    ..Hover::default()
+                }),
+                pressed: Some(Hover {
+                    background: Some(Token::from("button.pressed.bg")),
+                    ..Hover::default()
+                }),
+                ..Style::default()
+            })
+    };
+    // The folder's button of a row, `row`, or of the new row of none.
+    let folder_tip = message(cx, "setting-table-folder", &[("key", label.to_owned())]);
+    let folder = |row: Option<usize>| {
+        let key = match row {
+            Some(row) => format!("{TABLE_FOLDER}{id}{PART}{row}"),
+            None => format!("{TABLE_FOLDER_NEW}{id}"),
+        };
+        button("folder", key, folder_tip.clone(), (20.0, 18.0))
+    };
+    // A row's field, within the row: a box of its own, of no ring, which
+    // would go past the table's edges.
+    let editor = |key: &str, text: String, placeholder: String, name: String| {
+        let text = tables.typed.get(key).cloned().unwrap_or(text);
+        Node::field(placeholder)
+            .key(key)
+            .label(name)
+            .holding(text)
+            .style(Style {
+                background: Some(Token::from("field.bg")),
+                border: Some(Border {
+                    color: Token::from("focus.ring"),
+                    width: 1.0,
+                }),
+                radius: 4.0,
+                hides_ring: true,
+                pointer: Some(PointerShape::Text),
+                ..code()
+            })
+            .layout(Layout {
+                grow: 1.0,
+                min_width: Length::Points(0.0),
+                padding: Edges {
+                    top: 1.0,
+                    right: 3.0,
+                    bottom: 1.0,
+                    left: 3.0,
+                },
+                ..Layout::default()
+            })
+    };
+    let mut rows: Vec<Node> = items
+        .iter()
+        .enumerate()
+        .map(|(row, text)| {
+            let name = message(
+                cx,
+                "setting-table-item-label",
+                &[("key", label.to_owned()), ("row", (row + 1).to_string())],
+            );
+            if editing == Some(row) {
+                let key = format!("{TABLE_FIELD}{id}{PART}{row}");
+                let mut cells = vec![editor(&key, text.clone(), String::new(), name)];
+                if folders {
+                    cells.push(folder(Some(row)));
+                }
+                return Node::container(cells)
+                    .layout(row_layout(4.0, 4.0))
+                    .style(fill(true));
+            }
+            let mut cells = vec![Node::text(text.clone()).style(code()).layout(Layout {
+                grow: 1.0,
+                min_width: Length::Points(0.0),
+                ..Layout::default()
+            })];
+            if folders && selected == Some(row) {
+                cells.push(folder(Some(row)));
+            }
+            Node::container(cells)
+                .key(format!("{TABLE_ITEM}{id}{PART}{row}").as_str())
+                .label(name)
+                .layout(row_layout(
+                    8.0,
+                    if folders && selected == Some(row) {
+                        4.0
+                    } else {
+                        8.0
+                    },
+                ))
+                .style(fill(selected == Some(row)))
         })
         .collect();
-    rows.push(
-        Node::field(message(cx, "setting-list-add", &[]))
-            .key(format!("{ADD}{name}").as_str())
-            .label(name.clone())
-            .style(field_text())
+    if tables.adding.as_deref() == Some(id.as_str()) {
+        let key = format!("{TABLE_NEW}{id}");
+        let placeholder = message(cx, "setting-table-new", &[]);
+        let name = message(cx, "setting-table-new-label", &[("key", label.to_owned())]);
+        let mut cells = vec![editor(&key, String::new(), placeholder, name)];
+        if folders {
+            cells.push(folder(None));
+        }
+        rows.push(
+            Node::container(cells)
+                .layout(row_layout(4.0, 4.0))
+                .style(fill(true)),
+        );
+    }
+    // Of a fixed height, whatever its rows; a scroll area past it alone, so
+    // that a table of fewer rows leaves the wheel to the page.
+    let scrolls = rows.len() > TABLE_ROWS;
+    let column = Node::container(rows).layout(Layout {
+        direction: Direction::Column,
+        width: Length::Fraction(1.0),
+        ..Layout::default()
+    });
+    let body = if scrolls {
+        Node::scroll(vec![column])
+            .key(format!("table-rows:{id}").as_str())
             .layout(Layout {
-                width: Length::Points(180.0),
+                direction: Direction::Column,
+                grow: 1.0,
+                width: Length::Fraction(1.0),
+                height: Length::Points(0.0),
                 ..Layout::default()
-            }),
+            })
+    } else {
+        column
+    };
+    // A little room above and below the rows, as the table's corners
+    // round.
+    let body = Node::container(vec![body]).layout(Layout {
+        direction: Direction::Column,
+        width: Length::Fraction(1.0),
+        height: Length::Points(TABLE_ROW * TABLE_ROWS as f32 + 2.0 * TABLE_INSET),
+        padding: Edges {
+            top: TABLE_INSET,
+            right: 0.0,
+            bottom: TABLE_INSET,
+            left: 0.0,
+        },
+        ..Layout::default()
+    });
+    let add = message(cx, "setting-table-add", &[("key", label.to_owned())]);
+    let remove = message(cx, "setting-table-remove", &[("key", label.to_owned())]);
+    let mut remove = button(
+        "remove",
+        format!("{TABLE_REMOVE}{id}"),
+        remove,
+        (24.0, 20.0),
     );
-    Node::container(rows)
-        .key(format!("list:{name}").as_str())
+    if let Kind::Button(own) = &mut remove.kind {
+        own.disabled = selected.is_none();
+    }
+    let footer = Node::container(vec![
+        button("add", format!("{TABLE_ADD}{id}"), add, (24.0, 20.0)),
+        remove,
+    ])
+    .layout(Layout {
+        direction: Direction::Row,
+        gap: 2.0,
+        align: Align::Center,
+        width: Length::Fraction(1.0),
+        padding: Edges {
+            top: 2.0,
+            right: 4.0,
+            bottom: 2.0,
+            left: 4.0,
+        },
+        ..Layout::default()
+    });
+    // The hairline between the rows and the buttons.
+    let line = Node::container(Vec::new())
+        .layout(Layout {
+            width: Length::Fraction(1.0),
+            height: Length::Points(1.0),
+            ..Layout::default()
+        })
+        .style(Style {
+            background: Some(Token::from("separator")),
+            ..Style::default()
+        });
+    Node::container(vec![body, line, footer])
+        .key(format!("table:{id}").as_str())
+        .role(Role::Group)
+        .label(label.to_owned())
         .layout(Layout {
             direction: Direction::Column,
-            gap: 4.0,
             width: Length::Fraction(1.0),
-            padding: Edges {
-                top: 4.0,
-                right: 0.0,
-                bottom: 0.0,
-                left: 0.0,
-            },
             ..Layout::default()
+        })
+        .style(Style {
+            background: Some(Token::from("field.bg")),
+            border: Some(Border {
+                color: Token::from("field.border"),
+                width: 1.0,
+            }),
+            radius: 6.0,
+            ..Style::default()
         })
 }
 
@@ -3049,6 +3711,12 @@ fn chosen(setting: &SettingKey, field: &str, kind: &UiEventKind, item: usize) ->
 /// none of an empty one, `true` or `false` of a boolean, a number of a
 /// number, a text of another kind; or why not.
 fn field_value(cx: &mut Cx<'_>, kind: &SettingKind, text: &str) -> Result<Option<Data>, String> {
+    if matches!(kind, SettingKind::List { .. }) {
+        let lines = lines_of(text);
+        return Ok(
+            (!lines.is_empty()).then(|| Data::List(lines.into_iter().map(Data::Text).collect()))
+        );
+    }
     match (kind, text.trim()) {
         (SettingKind::Boolean, "") => Ok(None),
         (SettingKind::Boolean, "true") => Ok(Some(Data::Boolean(true))),
@@ -3056,6 +3724,16 @@ fn field_value(cx: &mut Cx<'_>, kind: &SettingKind, text: &str) -> Result<Option
         (SettingKind::Boolean, _) => Err(message(cx, "setting-not-a-boolean", &[])),
         _ => value_of(cx, kind, text),
     }
+}
+
+/// The texts of `text`, a new entry's list as its table keeps it, a line
+/// each: each trimmed, of no empty one.
+fn lines_of(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether `text`, typed into the field of `at` of the map `setting`, is a
@@ -3149,13 +3827,13 @@ fn entry_written(
 
 /// A map's entries, each of its name's field, its Remove, and a field of
 /// each of its fields, of the text typed into it and not written yet, of
-/// `typed`, or its value; then the fields of a new entry, its name's and
-/// each field's, and Add.
+/// `typed`, or its value, a list's a table of `tables`; then the fields of
+/// a new entry, its name's and each field's, and Add.
 fn map_editor(
     cx: &mut Cx<'_>,
     key: &SettingKey,
     fields: &[SettingField],
-    (typed, new_texts): (&BTreeMap<String, Typed>, &BTreeMap<String, String>),
+    (typed, new_texts, tables): (&BTreeMap<String, Typed>, &BTreeMap<String, String>, &Tables),
 ) -> Node {
     let name = &key.name;
     let shown = |node: &str| typed.get(node).map(|typed| typed.text.clone());
@@ -3248,6 +3926,19 @@ fn map_editor(
         for (field, placeholder) in fields.iter().zip(&placeholders) {
             let node = format!("{ENTRY_FIELD}{name}{PART}{entry}{PART}{}", field.name);
             let label = format!("{entry} {}", field.name);
+            // A list's texts, of a table.
+            if matches!(field.kind, SettingKind::List { .. }) {
+                let at = TableAt {
+                    key: name.clone(),
+                    entry: Some((entry.clone(), field.name.clone())),
+                };
+                let items = list_texts(values.get(&field.name));
+                block.push(field_row(
+                    field,
+                    list_table(cx, &at, &items, tables, (&label, false)),
+                ));
+                continue;
+            }
             let control = match entry_control(field, values.get(&field.name), placeholder) {
                 Some(control) => control.key(node.as_str()).label(label),
                 None => {
@@ -3315,6 +4006,21 @@ fn map_editor(
             "setting-entry-new-field-label",
             &[("field", field.name.clone())],
         );
+        // A list's texts, of a table, as its lines.
+        if matches!(field.kind, SettingKind::List { .. }) {
+            let at = TableAt {
+                key: name.clone(),
+                entry: Some((String::new(), field.name.clone())),
+            };
+            let items = new_texts
+                .get(&field.name)
+                .map_or_default(|text| lines_of(text));
+            block.push(field_row(
+                field,
+                list_table(cx, &at, &items, tables, (&label, false)),
+            ));
+            continue;
+        }
         // A choice or a switch of the text that it took, or of none yet.
         let typed = new_texts
             .get(&field.name)

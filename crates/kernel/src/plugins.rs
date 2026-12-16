@@ -365,6 +365,20 @@ pub enum Request {
         /// Its bytes.
         bytes: Vec<u8>,
     },
+    /// Ask the user to choose a folder, in the open panel, whose end
+    /// [`Plugins::folder_chosen`] tells the plugin.
+    ChooseFolder {
+        /// The plugin.
+        plugin: String,
+        /// The question's id.
+        id: u64,
+        /// The window that the panel shows on: the one given, or the focused
+        /// one as the plugin asked, the settings' window of a plugin of
+        /// `config`.
+        window: WindowId,
+        /// The folder that the panel shows first, from `/` or `~`.
+        start: Option<String>,
+    },
     /// Run a call of the packages' service, Sleip's command, whose lines
     /// and end [`Plugins::package_line`] and [`Plugins::packages_ended`]
     /// tell the plugin.
@@ -676,7 +690,7 @@ pub struct Context<'a> {
     pub local_time: &'a dyn Fn() -> host::LocalTime,
     /// Whether a notice of the app's shows.
     pub notice: bool,
-    /// Whether a window shows a save panel.
+    /// Whether a window shows a save or open panel.
     pub saving: &'a dyn Fn(WindowId) -> bool,
     /// The language that the app shows, of its own catalogs, which the
     /// plugins' messages take.
@@ -794,8 +808,8 @@ struct State {
     slow: Vec<(&'static str, Duration)>,
     /// What disabled it, if something did: its error's message.
     fault: Option<String>,
-    /// The user's act, by its instant, of its last save panel: an act shows
-    /// one panel of the plugin's.
+    /// The user's act, by its instant, of its last save or open panel: an
+    /// act shows one panel of the plugin's.
     saved_of: Option<Instant>,
     /// The schema of its section of the config, if it has keys.
     schema: Option<Schema>,
@@ -3279,6 +3293,22 @@ impl Plugins {
         self.out
             .events
             .push((Some(plugin.to_owned()), Event::Saved { id, path, error }));
+    }
+
+    /// Tells `plugin` the end of its folder's choice `id`: the folder that
+    /// the user chose, none as the user cancelled, or what kept its panel
+    /// from showing; for the next delivery, to it alone.
+    pub fn folder_chosen(
+        &mut self,
+        plugin: &str,
+        id: u64,
+        path: Option<String>,
+        error: Option<String>,
+    ) {
+        self.out.events.push((
+            Some(plugin.to_owned()),
+            Event::FolderChosen { id, path, error },
+        ));
     }
 
     /// Tells `plugin` a line of its job `id` of the packages' service,
@@ -6645,6 +6675,43 @@ impl Host<'_, '_> {
 
     /// Whether the window `window` is not the settings' window of their
     /// own, which no plugin closes nor asks a question on.
+    /// The user's act of which a save or open panel shows on `window`: one
+    /// soon before, so that none comes of a timer or an event, nor long
+    /// after a click; once of each act, so that none comes again as the
+    /// user cancels it; and on a window that shows none, of any plugin's,
+    /// the panels that this turn's calls asked for among them. Why not
+    /// otherwise.
+    fn panel_act(&self, window: WindowId) -> Result<Instant, Error> {
+        let act = self
+            .context
+            .workspace
+            .asked_at()
+            .filter(|act| act.elapsed() <= host::SAVE_WITHIN);
+        let Some(act) = act else {
+            return Err(Error::new(
+                Code::Unavailable,
+                lokyr_plugin_sdk::message::SAVE_UNASKED,
+            ));
+        };
+        let queued = self.out.requests.iter().any(|request| {
+            matches!(
+                request,
+                Request::SaveFile { window: asked, .. } | Request::ChooseFolder { window: asked, .. }
+                    if *asked == window
+            )
+        });
+        if queued || (self.context.saving)(window) {
+            return Err(Error::new(Code::Failed, lokyr_plugin_sdk::message::SAVING));
+        }
+        if self.state.saved_of == Some(act) {
+            return Err(Error::new(
+                Code::Unavailable,
+                lokyr_plugin_sdk::message::SAVE_UNASKED,
+            ));
+        }
+        Ok(act)
+    }
+
     fn not_settings_window(&self, window: WindowId) -> Result<(), Error> {
         if self.context.workspace.settings_window() == Some(window) {
             return Err(Error::new(
@@ -8182,36 +8249,7 @@ impl Host<'_, '_> {
                         Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
                     })?,
                 };
-                // A panel of the user's act alone, soon after it, so that
-                // none comes of a timer or an event, nor long after a click.
-                let act = self
-                    .context
-                    .workspace
-                    .asked_at()
-                    .filter(|act| act.elapsed() <= host::SAVE_WITHIN);
-                let Some(act) = act else {
-                    return Err(Error::new(
-                        Code::Unavailable,
-                        lokyr_plugin_sdk::message::SAVE_UNASKED,
-                    ));
-                };
-                // A window shows one panel at a time, of any plugin's, the
-                // panels that this turn's calls asked for among them.
-                let queued = self.out.requests.iter().any(|request| {
-                    matches!(request, Request::SaveFile { window: asked, .. } if *asked == window)
-                });
-                if queued || (self.context.saving)(window) {
-                    return Err(Error::new(Code::Failed, lokyr_plugin_sdk::message::SAVING));
-                }
-                // And once of each act, so that none comes again as the
-                // user cancels it.
-                if self.state.saved_of == Some(act) {
-                    return Err(Error::new(
-                        Code::Unavailable,
-                        lokyr_plugin_sdk::message::SAVE_UNASKED,
-                    ));
-                }
-                self.state.saved_of = Some(act);
+                self.state.saved_of = Some(self.panel_act(window)?);
                 let id = new_id();
                 self.out.requests.push(Request::SaveFile {
                     plugin: self.state.name.clone(),
@@ -8219,6 +8257,53 @@ impl Host<'_, '_> {
                     window,
                     name,
                     bytes: bytes.0,
+                });
+                return Ok(Response::Asking(id));
+            }
+            // A folder that the user chooses, on a window of the
+            // terminals', or the settings' of a plugin of `config`.
+            Asked::ChooseFolder { window, start } => {
+                if let Some(start) = &start {
+                    host::check_start_folder(start)?;
+                }
+                let settings = self.holds_config();
+                let window = match window {
+                    Some(window) => {
+                        let window = WindowId::of(window.0);
+                        if self.context.workspace.window(window).is_none() {
+                            return Err(Error::new(
+                                Code::NotFound,
+                                format!("there is no window {}", window.get()),
+                            ));
+                        }
+                        if !settings {
+                            self.not_settings_window(window)?;
+                        }
+                        window
+                    }
+                    None => self
+                        .context
+                        .focused
+                        .or_else(|| {
+                            let workspace = &self.context.workspace;
+                            workspace.settings_window().filter(|&window| {
+                                settings
+                                    && workspace
+                                        .window(window)
+                                        .is_some_and(crate::workspace::Window::is_focused)
+                            })
+                        })
+                        .ok_or_else(|| {
+                            Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
+                        })?,
+                };
+                self.state.saved_of = Some(self.panel_act(window)?);
+                let id = new_id();
+                self.out.requests.push(Request::ChooseFolder {
+                    plugin: self.state.name.clone(),
+                    id,
+                    window,
+                    start,
                 });
                 return Ok(Response::Asking(id));
             }

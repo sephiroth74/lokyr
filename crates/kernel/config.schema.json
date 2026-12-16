@@ -1084,6 +1084,7 @@
           },
           "default": [],
           "description": "The folders that the sessions' switcher lists, each a path from `/` or `~`, or of a last part `*`, the folders in it.",
+          "x-control": "folders",
           "x-platforms": [
             "macos"
           ],

@@ -72,8 +72,9 @@ pub(crate) struct Backend {
     waker: Waker,
     windows: BTreeMap<WindowId, Window>,
     alerts: HashMap<AlertId, OpenAlert>,
-    /// The save panels that are open, each of its window: none of a
-    /// window not there, whose end is queued already.
+    /// The save panels that are open, and the open panels of a folder,
+    /// each of its window: none of a window not there, whose end is queued
+    /// already.
     save_panels: HashMap<SavePanelId, Option<(Retained<NSSavePanel>, WindowId)>>,
     /// The timers that have not fired, or whose firing waits its turn.
     timers: HashMap<TimerId, Retained<NSTimer>>,
@@ -1022,6 +1023,38 @@ impl Platform for Backend {
                     self.mtm,
                     shown.ns_window(),
                     (name, message),
+                    self.shared.clone(),
+                    id,
+                );
+                self.save_panels.insert(id, Some((panel, window)));
+            }
+            // Of a window not there, a panel that the user never saw.
+            None => {
+                self.save_panels.insert(id, None);
+                if let Some(shared) = self.shared.upgrade() {
+                    shared.enqueue(Pending::App(AppEvent::SavePanelClosed {
+                        panel: id,
+                        path: None,
+                    }));
+                }
+            }
+        }
+        id
+    }
+
+    fn show_folder_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        message: &str,
+    ) -> SavePanelId {
+        let id = SavePanelId::new(self.next_id());
+        match self.windows.get(&window) {
+            Some(shown) => {
+                let panel = crate::open_panel::begin_folder(
+                    self.mtm,
+                    shown.ns_window(),
+                    (start, message),
                     self.shared.clone(),
                     id,
                 );

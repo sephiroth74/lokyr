@@ -209,6 +209,11 @@ impl Window {
         self.id
     }
 
+    /// Whether it has the focus, as the platform told.
+    pub fn is_focused(&self) -> bool {
+        self.focused
+    }
+
     /// Its tabs, in their order.
     pub fn tabs(&self) -> &[TabId] {
         &self.tabs

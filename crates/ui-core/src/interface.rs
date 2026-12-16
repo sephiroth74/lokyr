@@ -268,6 +268,7 @@ const ICONS: &[(&str, char)] = &[
     ("redis", '\u{e76d}'),
     ("regex", '\u{eb38}'),
     ("remote", '\u{eb3a}'),
+    ("remove", '\u{eb3b}'),
     ("replace", '\u{eb3d}'),
     ("rocket", '\u{eb44}'),
     ("ruby", '\u{e739}'),
