@@ -21,13 +21,14 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Quitting Lokyr while tmux's tabs show detaches tmux, whose session runs on, and asks nothing about its programs. As Lokyr opens your windows again, the pane where you ran tmux on your Mac attaches the session again, and tmux's tabs open where they were.
 - Shell › tmux, in a window of tmux's tabs: Detach detaches tmux, and Show Gateway brings forward the pane where you ran it. That window's title names tmux's session, then the tab's, such as `work — logs`.
 - `[terminal] tmux-integration` turns tmux's control mode off: with `false`, `tmux -CC` opens no tab, tmux's session runs on, and the pane tells how to turn it on.
-- Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`; a folder that you choose in the open panel, `cx.choose_folder`, which needs no permission as you choose the folder, and its event `folder-chosen`; and the icon `remove`.
+- Plugins: a tab's info tells whether it shows a window of tmux's, `tmux`; a folder that you choose in the open panel, `cx.choose_folder`, which needs no permission as you choose the folder, and its event `folder-chosen`; a row of a view that wraps its children onto as many lines as its width takes, each as wide as the others, `wrap` of its layout; and the icon `remove`.
 - The command header's pill, and Blocks' pill, can show without the thin line across the pane: set `pill-line = false` in `[plugins.command-header]` or `[plugins.blocks]`.
 
 ### Changed
 
 - `sleip` encrypts its connections to the plugin registry with a post-quantum key exchange where the server offers one, as the registry's site and its downloads do.
 - The settings window's lists, such as the folders that the sessions' switcher shows or the programs that run AI agents, are tables of a row each: click a row to select it, click it again or double-click it to edit it, the add button below adds a row, and the remove button takes the selected one away. In the list of the sessions' folders, the folder button at the right of the row selected, edited or added chooses its folder in the open panel, so that you don't have to type its path.
+- The settings window's Themes page fills its width with the themes' cards, as many to a row as fit, more as the window grows, rather than three to a row whatever its width.
 - A notice whose text is longer than its card's two lines ends them with a Show More link, rather than an ellipsis: a click shows the whole text, the card growing down. A screen reader reads the whole text from the start.
 
 ### Fixed

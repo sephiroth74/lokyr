@@ -971,7 +971,8 @@ impl Kind {
 }
 
 /// How a node lays out its children, and takes its room among its
-/// siblings, of flexbox's properties.
+/// siblings, of flexbox's properties, and of even columns where a row
+/// wraps.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Layout {
@@ -1002,6 +1003,12 @@ pub struct Layout {
     /// lines hears `cut` as its layout first cuts it, and each time that
     /// changes. A list's rows keep one line.
     pub lines: Option<u16>,
+    /// Of a row, the least width of its children, in points, which go
+    /// onto as many lines as its width takes: as many to a line as fit,
+    /// each as wide as the others, on a short last line too, of the room
+    /// between them and between the lines of its `gap`, their own `grow`
+    /// of no effect; `None` for one line, as by default.
+    pub wrap: Option<f32>,
 }
 
 impl Default for Layout {
@@ -1017,6 +1024,7 @@ impl Default for Layout {
             min_width: Length::Auto,
             grow: 0.0,
             lines: None,
+            wrap: None,
         }
     }
 }

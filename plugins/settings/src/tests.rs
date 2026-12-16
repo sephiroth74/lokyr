@@ -2965,13 +2965,27 @@ fn the_themes_page_shows_the_themes_of_an_appearance_of_its_sidebar_the_one_in_f
         find_node(tree, key).unwrap().style.background == Some(Token::from("list.selection.bg"))
     };
     assert!(selected(&tree, "themes-side:dark") && !selected(&tree, "themes-side:light"));
-    // The dark themes alone, in rows of three, the last of the room of the
-    // cards that it lacks.
+    // The dark themes alone, each a card, in a row that wraps of the
+    // cards' least width: as many to a row as the page's width takes.
     assert_eq!(text_of(&tree, "title").as_deref(), Some("themes-dark"));
-    let dark = find_node(&tree, "themes-row:dark:0").unwrap();
-    assert_eq!(dark.children.len(), CARDS_ACROSS);
-    let last = find_node(&tree, "themes-row:dark:1").unwrap();
-    assert_eq!(last.children.len(), CARDS_ACROSS);
+    let dark = find_node(&tree, "themes-cards:dark").unwrap();
+    assert_eq!(dark.layout.direction, Direction::Row);
+    assert_eq!(dark.layout.wrap, Some(CARD_LEAST));
+    let keys: Vec<String> = dark
+        .children
+        .iter()
+        .filter_map(|card| card.key.as_ref())
+        .filter_map(|key| key.0.strip_prefix("theme:dark:"))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(keys, cards_of(&tree, "dark"));
+    assert!(keys.len() > 3, "{keys:?}");
+    // Each card of the cell's whole width, which its own layout leaves.
+    assert!(
+        dark.children
+            .iter()
+            .all(|card| { card.layout.width == Length::Auto && card.layout.grow == 0.0 })
+    );
     assert!(find_node(&tree, "theme:light:Paper").is_none());
     // Each card of a preview of its theme and of its name; the one that
     // `[theme]` names of the accent's border.
@@ -3024,7 +3038,7 @@ fn the_themes_page_shows_a_progress_while_their_list_is_read() {
         "{}",
         snapshot(&tree)
     );
-    assert!(find_node(&tree, "themes-row:dark:0").is_none());
+    assert!(find_node(&tree, "themes-cards:dark").is_none());
     // The list read: the plugin hears it and shows the cards.
     let _ = host.take_done();
     host.set_themes(many_themes());
@@ -4325,7 +4339,7 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
         ["Lokyr Dark", "Dracula", "Nord", "Night"]
     );
     // A word, of any case, a part of a name, two words: the cards of the
-    // names that hold them all, in rows of three still.
+    // names that hold them all, in their row that wraps still.
     for (words, shown) in [
         ("nord", &["Nord"][..]),
         ("N", &["Nord", "Night"][..]),
@@ -4336,8 +4350,8 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
         let tree = host.render(&mut plugin, &themes_page()).unwrap();
         assert_eq!(cards_of(&tree, "dark"), shown, "{words:?}");
         assert!(find_node(&tree, "themes-no-match").is_none(), "{words:?}");
-        let row = find_node(&tree, "themes-row:dark:0").unwrap();
-        assert_eq!(row.children.len(), CARDS_ACROSS, "{words:?}");
+        let row = find_node(&tree, "themes-cards:dark").unwrap();
+        assert_eq!(row.children.len(), shown.len(), "{words:?}");
     }
     // Words of no theme: said so, of no row.
     host.ui_event(&mut plugin, &themes_filter("solarized"))
@@ -4345,7 +4359,7 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
     let tree = host.render(&mut plugin, &themes_page()).unwrap();
     assert!(cards_of(&tree, "dark").is_empty());
     assert!(text_of(&tree, "themes-no-match").is_some());
-    assert!(find_node(&tree, "themes-row:dark:0").is_none());
+    assert!(find_node(&tree, "themes-cards:dark").is_none());
     // The other appearance, the words kept: its own cards that hold them.
     host.ui_event(&mut plugin, &themes_filter("p")).unwrap();
     host.ui_event(

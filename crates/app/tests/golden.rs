@@ -2358,6 +2358,63 @@ fn the_theme_editor_s_previews_draw_in_the_theme_shown_as_their_golden_images() 
 }
 
 #[test]
+fn the_themes_page_s_cards_flow_narrow_and_wide_as_their_golden_images() {
+    use lokyr_plugin_sdk::theme::ThemeColor;
+    use lokyr_ui_core::paint::{PreviewColors, Previews};
+    // Five themes of their own backgrounds, the third the one in force;
+    // two to a row in a narrow page, four in a wide one, the last row of
+    // one card as wide as the others.
+    let themes = [
+        ("Lokyr Light", false, None),
+        ("Lokyr Dark", true, None),
+        ("Paper", false, Some((0xf4, 0xec, 0xd8))),
+        ("Ink", true, Some((0x10, 0x18, 0x30))),
+        ("Moss", true, Some((0x1c, 0x2a, 0x1e))),
+    ];
+    let previews = Previews {
+        themes: themes
+            .iter()
+            .map(|&(name, dark, background)| {
+                let mut spec = if dark {
+                    lokyr_ui_core::theme::dark_spec()
+                } else {
+                    lokyr_ui_core::theme::light_spec()
+                };
+                if let Some((red, green, blue)) = background {
+                    spec.terminal.background = ThemeColor::rgb(red, green, blue);
+                }
+                (name.to_owned(), Some(PreviewColors::of(&spec.terminal)))
+            })
+            .collect(),
+        ..Previews::new()
+    };
+    let names: Vec<&str> = themes.iter().map(|&(name, ..)| name).collect();
+    let root = Node::container(vec![lokyr_settings::theme_cards(
+        "dark",
+        &names,
+        Some("Paper"),
+    )])
+    .layout(Box {
+        direction: Direction::Column,
+        padding: Edges::all(10.0),
+        ..Box::default()
+    });
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            for (name, across) in [("theme-cards-narrow", 500.0), ("theme-cards-wide", 980.0)] {
+                check_tree_of(
+                    name,
+                    &root,
+                    (dark, scale, across),
+                    |tree| (None, Some(find(tree, "theme:dark:Ink")), None, None),
+                    &previews,
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
     use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
     // A title as long as a plugin gives one, which ends cut under its
