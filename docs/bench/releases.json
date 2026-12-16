@@ -112,6 +112,13 @@
       "title": "1.8.1",
       "report": "ab-F5b-274.md",
       "against": "1.8.0"
+    },
+    {
+      "id": "1.9.0",
+      "label": "1.9.0",
+      "title": "1.9.0",
+      "report": "ab-F5b-305.md",
+      "against": "1.8.1"
     }
   ],
   "measures": [
@@ -185,7 +192,8 @@
         "1.7.0": 94.665,
         "1.7.1": 54.128,
         "1.8.0": 53.174,
-        "1.8.1": 52.96
+        "1.8.1": 52.96,
+        "1.9.0": 66.784
       },
       "sessions": {
         "1.5.0": {
@@ -223,7 +231,8 @@
         "1.7.0": 87.948,
         "1.7.1": 50.87,
         "1.8.0": 50.375,
-        "1.8.1": 52.679
+        "1.8.1": 52.679,
+        "1.9.0": 63.485
       },
       "reference": {
         "name": "Terminal.app",
@@ -282,7 +291,8 @@
         "1.7.0": 12.301,
         "1.7.1": 11.793,
         "1.8.0": 13.029,
-        "1.8.1": 12.823
+        "1.8.1": 12.823,
+        "1.9.0": 11.648
       },
       "baseline": {
         "0.7.0": 19.59,
@@ -299,7 +309,8 @@
         "1.7.0": 12.311,
         "1.7.1": 11.71,
         "1.8.0": 12.966,
-        "1.8.1": 12.632
+        "1.8.1": 12.632,
+        "1.9.0": 11.699
       },
       "budget": 33.3,
       "budget_label": "2 refreshes, 33.3",
@@ -340,7 +351,8 @@
         "1.6.2": 32.595,
         "1.7.0": 29.855,
         "1.7.1": 30.008,
-        "1.8.0": 30.577
+        "1.8.0": 30.577,
+        "1.9.0": 28.376
       },
       "baseline": {
         "0.7.0": 38.45,
@@ -356,7 +368,8 @@
         "1.6.2": 30.603,
         "1.7.0": 29.915,
         "1.7.1": 29.781,
-        "1.8.0": 30.648
+        "1.8.0": 30.648,
+        "1.9.0": 27.324
       },
       "budget": 75,
       "budget_label": "4.5 refreshes, 75",
@@ -428,13 +441,15 @@
         "1.7.0": 31.119,
         "1.7.1": 31.338,
         "1.8.0": 31.236,
-        "1.8.1": 31.525
+        "1.8.1": 31.525,
+        "1.9.0": 30.767
       },
       "baseline": {
         "1.7.0": 30.682,
         "1.7.1": 31.072,
         "1.8.0": 30.666,
-        "1.8.1": 31.666
+        "1.8.1": 31.666,
+        "1.9.0": 30.822
       },
       "reference": {
         "name": "Ghostty",
@@ -472,7 +487,8 @@
         "1.7.0": 0.3302,
         "1.7.1": 0.3314,
         "1.8.0": 0.3316,
-        "1.8.1": 0.3315
+        "1.8.1": 0.3315,
+        "1.9.0": 0.3301
       },
       "baseline": {
         "0.7.0": 0.35,
@@ -489,7 +505,8 @@
         "1.7.0": 0.3299,
         "1.7.1": 0.3648,
         "1.8.0": 0.3645,
-        "1.8.1": 0.3481
+        "1.8.1": 0.3481,
+        "1.9.0": 0.3304
       },
       "reference": {
         "name": "Terminal.app",
@@ -526,7 +543,8 @@
         "1.7.0": 0.0,
         "1.7.1": 0.0,
         "1.8.0": 0.0,
-        "1.8.1": 0.0
+        "1.8.1": 0.0,
+        "1.9.0": 0.0
       },
       "baseline": {
         "0.7.0": 0,
@@ -543,7 +561,8 @@
         "1.7.0": 0.0,
         "1.7.1": 0.0,
         "1.8.0": 0.0,
-        "1.8.1": 0.0
+        "1.8.1": 0.0,
+        "1.9.0": 0.0
       },
       "ttybench": {
         "tool": "idle",
@@ -573,7 +592,8 @@
         "1.7.0": 304.337,
         "1.7.1": 292.178,
         "1.8.0": 304.281,
-        "1.8.1": 304.58
+        "1.8.1": 304.58,
+        "1.9.0": 325.662
       },
       "baseline": {
         "0.7.0": 309.6,
@@ -590,7 +610,8 @@
         "1.7.0": 310.008,
         "1.7.1": 286.836,
         "1.8.0": 308.225,
-        "1.8.1": 296.556
+        "1.8.1": 296.556,
+        "1.9.0": 326.509
       },
       "budget": 284.8,
       "budget_label": "the fastest of the others less 10 %, 284.8",
@@ -636,7 +657,8 @@
         "1.7.0": 215.843,
         "1.7.1": 207.432,
         "1.8.0": 209.529,
-        "1.8.1": 221.638
+        "1.8.1": 221.638,
+        "1.9.0": 218.134
       },
       "baseline": {
         "0.7.0": 211.0,
@@ -652,7 +674,8 @@
         "1.7.0": 219.149,
         "1.7.1": 207.269,
         "1.8.0": 212.977,
-        "1.8.1": 220.626
+        "1.8.1": 220.626,
+        "1.9.0": 219.695
       },
       "sessions": {
         "1.4.0": {
@@ -697,7 +720,8 @@
         "1.7.0": 276.779,
         "1.7.1": 258.838,
         "1.8.0": 272.051,
-        "1.8.1": 277.2
+        "1.8.1": 277.2,
+        "1.9.0": 282.139
       },
       "baseline": {
         "0.7.0": 285.3,
@@ -714,7 +738,8 @@
         "1.7.0": 282.476,
         "1.7.1": 257.407,
         "1.8.0": 270.432,
-        "1.8.1": 269.963
+        "1.8.1": 269.963,
+        "1.9.0": 286.04
       },
       "sessions": {
         "1.4.0": {
@@ -759,7 +784,8 @@
         "1.7.0": 322.623,
         "1.7.1": 297.56,
         "1.8.0": 314.468,
-        "1.8.1": 322.419
+        "1.8.1": 322.419,
+        "1.9.0": 323.042
       },
       "baseline": {
         "0.7.0": 214.5,
@@ -776,7 +802,8 @@
         "1.7.0": 324.619,
         "1.7.1": 297.577,
         "1.8.0": 317.596,
-        "1.8.1": 317.383
+        "1.8.1": 317.383,
+        "1.9.0": 329.244
       },
       "sessions": {
         "1.4.0": {
@@ -1567,6 +1594,10 @@
               "1.8.1": [
                 "53.0",
                 "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.8.0's 52.7 in the same session, within the noise, within the budget for both, [startup-F5b-274](startup-F5b-274.md#results); the A/B of bundles left it out, as 1.8.1 changes no code of the launch's work"
+              ],
+              "1.9.0": [
+                "66.8",
+                "of bundles not notarized in the A/B, the median of 32 rounds, each beside ttybench's floor app launched alike, 1.8.1's tag 63.5 in the same session, within the noise, within the budget for both, [ab-F5b-305](ab-F5b-305.md#results); the candidate's notarized DMG to measure"
               ]
             }
           },
@@ -1613,6 +1644,10 @@
               "1.8.1": [
                 "297.0",
                 "the median of 32 rounds of the notarized DMGs, 1.8.0's 300.5 in the same session, within the noise, [startup-F5b-274](startup-F5b-274.md#results)"
+              ],
+              "1.9.0": [
+                "292.6",
+                "of bundles not notarized in the A/B, the median of 32 rounds, 1.8.1's tag 291.0 in the same session, within the noise; the candidate's notarized DMG to measure"
               ]
             }
           }
@@ -1675,6 +1710,10 @@
               "1.8.1": [
                 "12.8",
                 "of ttybench, the quick check's two runs of 50 keys, on a display at 60 Hz looking like 2560 × 1440 at a scale of 2; 1.8.0's 12.6 in the same session, within the noise, [ab-F5b-274](ab-F5b-274.md#results); the latency's step left out, as 1.8.1 changes no key's path to its frame"
+              ],
+              "1.9.0": [
+                "11.6",
+                "of ttybench, four runs of 100 keys, the step stopped once its budgets were decided, on a display at 60 Hz looking like 3008 × 1692 at a scale of 2; 1.8.1's 11.7 in the same session, within the noise, [ab-F5b-305](ab-F5b-305.md#results)"
               ]
             }
           },
@@ -1728,6 +1767,10 @@
               "1.8.0": [
                 "30.6",
                 "of ttybench; 1.7.1's 30.6 in the same session"
+              ],
+              "1.9.0": [
+                "28.4",
+                "of ttybench; 1.8.1's 27.3 in the same session"
               ]
             }
           },
@@ -1803,6 +1846,10 @@
               "1.8.1": [
                 "0",
                 "of ttybench, 30 s of each of two runs; 1.8.0's 0 in the same session"
+              ],
+              "1.9.0": [
+                "0",
+                "of ttybench, 30 s of each of two runs; 1.8.1's 0 in the same session"
               ]
             }
           },
@@ -1854,6 +1901,10 @@
               "1.8.1": [
                 "0.33",
                 "of ttybench, the mean of 30 s of each of two runs; 1.8.0's 0.35 in the same session, within the noise"
+              ],
+              "1.9.0": [
+                "0.33",
+                "of ttybench, the mean of 30 s of each of two runs; 1.8.1's 0.33 in the same session, within the noise"
               ]
             }
           },
@@ -1922,6 +1973,10 @@
               "1.8.1": [
                 "31.5",
                 "of the quick check's two runs, the app, its shell and ttybench's payload, 17 s after the launch; 1.8.0's 31.7 in the same session, within the noise"
+              ],
+              "1.9.0": [
+                "30.8",
+                "of the startup's step, four runs, the app, its shell and ttybench's payload, 17 s after the launch; 1.8.1's 30.8 in the same session, within the noise"
               ]
             }
           },
@@ -2022,6 +2077,10 @@
               "1.8.1": [
                 "304.6",
                 "of ttybench, to the quiet, a window of 120 × 40 cells, two runs, the step stopped once its budget was decided; 1.8.0's 296.6 in the same session, within the noise, [ab-F5b-274](ab-F5b-274.md#results)"
+              ],
+              "1.9.0": [
+                "325.7",
+                "of ttybench, to the quiet, a window of 120 × 40 cells, two runs, the step stopped once its budget was decided; 1.8.1's 326.5 in the same session, within the noise, [ab-F5b-305](ab-F5b-305.md#results)"
               ]
             }
           },
@@ -2074,6 +2133,10 @@
               "1.8.1": [
                 "221.6",
                 "of ttybench's lines of numbers, 1.8.0's 220.6 in the same session, within the noise"
+              ],
+              "1.9.0": [
+                "218.1",
+                "of ttybench's lines of numbers, 1.8.1's 219.7 in the same session, within the noise"
               ]
             }
           },
@@ -2126,6 +2189,10 @@
               "1.8.1": [
                 "277.2",
                 "of ttybench's colored text, 1.8.0's 270.0 in the same session, 2.7 % more"
+              ],
+              "1.9.0": [
+                "282.1",
+                "of ttybench's colored text, 1.8.1's 286.0 in the same session, within the noise"
               ]
             }
           },
@@ -2178,6 +2245,10 @@
               "1.8.1": [
                 "322.4",
                 "of ttybench's wide characters, two cells each, 1.8.0's 317.4 in the same session, within the noise"
+              ],
+              "1.9.0": [
+                "323.0",
+                "of ttybench's wide characters, two cells each, 1.8.1's 329.2 in the same session, within the noise"
               ]
             }
           }
