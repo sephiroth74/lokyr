@@ -66,6 +66,16 @@ impl Default for Resolutions {
     }
 }
 
+/// The folder `start`, a path from `/` or `~`, or the nearest of its
+/// parents that is there, which an open panel shows first.
+fn first_folder(start: &str) -> Option<std::path::PathBuf> {
+    let start = std::path::PathBuf::from(lokyr_kernel::plugins::host::home_expanded(start));
+    start
+        .ancestors()
+        .find(|folder| folder.is_dir())
+        .map(std::path::Path::to_path_buf)
+}
+
 /// Whether `target` reaches a file system as it resolves: a path, or a
 /// `file` URL, whatever its case; any other URL resolves of its text.
 fn reaches_files(target: &str) -> bool {
@@ -75,14 +85,14 @@ fn reaches_files(target: &str) -> bool {
             .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
 }
 
-/// A save that a plugin asked, whose panel shows: the window of the
-/// workspace that shows it, the plugin, the question's id and the file's
-/// bytes.
+/// A save that a plugin asked, or a folder's choice, whose panel shows:
+/// the window of the workspace that shows it, the plugin, the question's
+/// id and the file's bytes, none of a folder's choice.
 pub(super) struct Save {
     pub(super) window: workspace::WindowId,
     pub(super) plugin: String,
     id: u64,
-    bytes: Vec<u8>,
+    bytes: Option<Vec<u8>>,
 }
 
 /// A save's file that its thread wrote where the user chose, or failed to:
@@ -103,7 +113,7 @@ impl std::fmt::Debug for Save {
             .field("window", &self.window)
             .field("plugin", &self.plugin)
             .field("id", &self.id)
-            .field("bytes", &self.bytes.len())
+            .field("bytes", &self.bytes.as_ref().map(Vec::len))
             .finish()
     }
 }
@@ -839,11 +849,12 @@ impl<B: Backend> App<B> {
     }
 
     /// The program other than a shell that runs in one of `closing`'s
-    /// panes, which closing it ends; none of a shell alone.
+    /// panes, which closing it ends; none of a shell alone. Of tmux's
+    /// panes, as tmux tells it.
     fn part_program(&self, closing: Closing) -> Option<String> {
         self.part_panes(closing)
             .into_iter()
-            .find_map(|pane| self.workspace.pane(pane).and_then(Pane::running))
+            .find_map(|pane| self.workspace.running(pane))
     }
 
     /// Whether `closing`, a tab or a pane, is still open in `window`, as
@@ -899,6 +910,11 @@ impl<B: Backend> App<B> {
                     .is_none_or(|shown| shown.tabs().len() <= 1)
                 {
                     self.close(platform, window);
+                    return;
+                }
+                // Of tmux's, tmux kills its window, which goes as tmux
+                // tells it, kept for none.
+                if self.workspace.tmux_close_tab(tab) == workspace::Routed::Tmux {
                     return;
                 }
                 // Kept for its seconds, its panes' wakes kept, to give back.
@@ -1060,7 +1076,55 @@ impl<B: Backend> App<B> {
                 window,
                 plugin,
                 id,
-                bytes,
+                bytes: Some(bytes),
+            },
+        );
+    }
+
+    /// Shows the open panel of a folder of `plugin`'s choice `id` on the
+    /// platform's window that shows `window`, the settings' one too, as the
+    /// host let it, of the folder `start` shown first, or the nearest of
+    /// its parents that is there: without one, the choice ends of none, as
+    /// a panel that the user cancelled.
+    pub(super) fn ask_folder(
+        &mut self,
+        platform: &mut dyn Platform,
+        (plugin, id): (String, u64),
+        window: workspace::WindowId,
+        start: Option<&str>,
+    ) {
+        let shown = self
+            .windows
+            .iter()
+            .find(|(_, state)| state.window == window)
+            .map(|(&shown, _)| shown);
+        let Some(shown) = shown else {
+            self.plugins.folder_chosen(&plugin, id, None, None);
+            return;
+        };
+        // A window shows one panel at a time, though two plugins' threads
+        // asked for one each in a turn.
+        if self.saves.values().any(|save| save.window == window) {
+            let error = lokyr_kernel::plugins::SAVING.to_owned();
+            self.plugins.folder_chosen(&plugin, id, None, Some(error));
+            return;
+        }
+        // The settings' window is Lokyr's own, whose panel needs no name.
+        let message = if self.shows_settings(shown) {
+            self.texts.text("folder-panel-message-settings")
+        } else {
+            self.texts
+                .text_with("folder-panel-message", &[("name", Arg::Text(&plugin))])
+        };
+        let start = start.and_then(first_folder);
+        let panel = platform.show_folder_panel(shown, start.as_deref(), &message);
+        self.saves.insert(
+            panel,
+            Save {
+                window,
+                plugin,
+                id,
+                bytes: None,
             },
         );
     }
@@ -1080,6 +1144,13 @@ impl<B: Backend> App<B> {
         let Some(save) = self.saves.remove(&panel) else {
             return;
         };
+        // A folder's choice tells the folder alone.
+        let Some(bytes) = save.bytes else {
+            let path = path.map(|path| path.to_string_lossy().into_owned());
+            self.plugins
+                .folder_chosen(&save.plugin, save.id, path, None);
+            return;
+        };
         let Some(path) = path else {
             self.plugins.saved(&save.plugin, save.id, None, None);
             return;
@@ -1090,7 +1161,7 @@ impl<B: Backend> App<B> {
             platform.quarantine(),
         );
         std::thread::spawn(move || {
-            let error = lokyr_pkg_model::write_whole_marked(&path, &save.bytes, quarantine)
+            let error = lokyr_pkg_model::write_whole_marked(&path, &bytes, quarantine)
                 .err()
                 .map(|error| error.to_string());
             written
@@ -1141,7 +1212,8 @@ impl<B: Backend> App<B> {
     /// Quits, once the user confirms it while programs other than shells
     /// run, which quitting ends: the system's request, when `system`, waits
     /// for the answer, and gives up when the user cancels. A question that
-    /// waits for its answer takes the request too.
+    /// waits for its answer takes the request too. A gateway's tmux is no
+    /// such program, as the quit detaches it and its session runs on.
     pub(super) fn ask_quit(&mut self, platform: &mut dyn Platform, system: bool) {
         self.system_quit |= system;
         if self.quit_ask.is_some() {
@@ -1152,7 +1224,12 @@ impl<B: Backend> App<B> {
         for state in self.windows.values() {
             let mut running = false;
             for pane in self.workspace.panes_of(state.window) {
-                if let Some(program) = self.workspace.pane(pane).and_then(Pane::running) {
+                let ends = self
+                    .workspace
+                    .pane(pane)
+                    .filter(|pane| pane.gateway().is_none())
+                    .and_then(Pane::running);
+                if let Some(program) = ends {
                     running = true;
                     let program = self.program_name(program);
                     if !programs.contains(&program) {

@@ -61,8 +61,8 @@ use crate::keymap::{self, Binding, Invocation, When};
 use crate::l10n::{Arg, Texts};
 use crate::paste::{self, Paste};
 use crate::workspace::{
-    Direction, Edge, GroupId, Layout, Pane, PaneId, Ratio, SessionId, Side, TabId, WindowId,
-    Workspace,
+    Direction, Edge, GroupId, Layout, Pane, PaneId, Ratio, Routed, SessionId, Side, TabId,
+    WindowId, Workspace,
 };
 
 mod mouse;
@@ -338,6 +338,10 @@ pub enum Request {
         /// The capabilities, in their order.
         capabilities: Vec<Capability>,
     },
+    /// Tell the user that a tab or a pane of tmux's stays in tmux's
+    /// window, and one of Lokyr's goes not into it, as a plugin asked to
+    /// move one.
+    TmuxKeeps,
     /// Show a plugin's notice in the notice card, in place of its last.
     Notify {
         /// The plugin.
@@ -360,6 +364,20 @@ pub enum Request {
         name: String,
         /// Its bytes.
         bytes: Vec<u8>,
+    },
+    /// Ask the user to choose a folder, in the open panel, whose end
+    /// [`Plugins::folder_chosen`] tells the plugin.
+    ChooseFolder {
+        /// The plugin.
+        plugin: String,
+        /// The question's id.
+        id: u64,
+        /// The window that the panel shows on: the one given, or the focused
+        /// one as the plugin asked, the settings' window of a plugin of
+        /// `config`.
+        window: WindowId,
+        /// The folder that the panel shows first, from `/` or `~`.
+        start: Option<String>,
     },
     /// Run a call of the packages' service, Sleip's command, whose lines
     /// and end [`Plugins::package_line`] and [`Plugins::packages_ended`]
@@ -672,7 +690,7 @@ pub struct Context<'a> {
     pub local_time: &'a dyn Fn() -> host::LocalTime,
     /// Whether a notice of the app's shows.
     pub notice: bool,
-    /// Whether a window shows a save panel.
+    /// Whether a window shows a save or open panel.
     pub saving: &'a dyn Fn(WindowId) -> bool,
     /// The language that the app shows, of its own catalogs, which the
     /// plugins' messages take.
@@ -790,8 +808,8 @@ struct State {
     slow: Vec<(&'static str, Duration)>,
     /// What disabled it, if something did: its error's message.
     fault: Option<String>,
-    /// The user's act, by its instant, of its last save panel: an act shows
-    /// one panel of the plugin's.
+    /// The user's act, by its instant, of its last save or open panel: an
+    /// act shows one panel of the plugin's.
     saved_of: Option<Instant>,
     /// The schema of its section of the config, if it has keys.
     schema: Option<Schema>,
@@ -1838,7 +1856,14 @@ impl Plugins {
                 self.out.renders.push(render);
             }
         }
-        for (command, args, chain) in deferred.commands {
+        // A grant is the user's act: the commands that their acts ran, held
+        // for it, are of it now, so that a save that one asks comes soon
+        // enough after it; a refusal leaves them of the acts that ran them.
+        let granted_at = allowed.then(Instant::now);
+        for (command, args, mut chain) in deferred.commands {
+            if chain.asked.is_some() && granted_at.is_some() {
+                chain.asked = granted_at;
+            }
             if let Err(error) = self.run_woken(at, &command, args, chain, context) {
                 errors.push(error);
             }
@@ -3268,6 +3293,22 @@ impl Plugins {
         self.out
             .events
             .push((Some(plugin.to_owned()), Event::Saved { id, path, error }));
+    }
+
+    /// Tells `plugin` the end of its folder's choice `id`: the folder that
+    /// the user chose, none as the user cancelled, or what kept its panel
+    /// from showing; for the next delivery, to it alone.
+    pub fn folder_chosen(
+        &mut self,
+        plugin: &str,
+        id: u64,
+        path: Option<String>,
+        error: Option<String>,
+    ) {
+        self.out.events.push((
+            Some(plugin.to_owned()),
+            Event::FolderChosen { id, path, error },
+        ));
     }
 
     /// Tells `plugin` a line of its job `id` of the packages' service,
@@ -5283,7 +5324,8 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 continue;
             }
             // A tab or a split of a window or a pane that an earlier write
-            // of the call closed starts no program.
+            // of the call closed starts no program; one of tmux's, tmux
+            // makes, of the ids that the call gave.
             Write::NewTab {
                 window,
                 index,
@@ -5292,7 +5334,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 directory,
                 environment,
             } => {
-                if context.workspace.window(window).is_some() {
+                let start = tmux_start(directory.as_deref(), &environment);
+                let routed = context.workspace.tmux_new_tab(
+                    window,
+                    index.unwrap_or(usize::MAX),
+                    (tab, pane),
+                    &start,
+                );
+                if routed == Routed::Lokyr && context.workspace.window(window).is_some() {
                     let near = context.workspace.active_pane(window);
                     let near = near.and_then(|near| context.workspace.pane(near));
                     let new =
@@ -5313,7 +5362,13 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 directory,
                 environment,
             } => {
-                if let Some(near) = context.workspace.pane(split) {
+                let start = tmux_start(directory.as_deref(), &environment);
+                let routed = context
+                    .workspace
+                    .tmux_split(split, direction, side, new, &start);
+                if routed == Routed::Lokyr
+                    && let Some(near) = context.workspace.pane(split)
+                {
                     let new = context.panes.spawn_with(
                         new,
                         Some(near),
@@ -5335,13 +5390,15 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 width,
                 height,
             } => {
-                // The tab that takes it, the settings' none, before the
-                // command starts.
+                // The tab that takes it, the settings' none nor one of
+                // tmux's, before the command starts.
                 let tab = window
                     .or(context.focused)
                     .and_then(|window| context.workspace.window(window))
                     .map(crate::workspace::Window::active_tab)
-                    .filter(|&tab| context.workspace.tab(tab).is_some());
+                    .filter(|&tab| {
+                        context.workspace.tab(tab).is_some() && !context.workspace.is_tmux_tab(tab)
+                    });
                 if let Some(tab) = tab {
                     let near = context
                         .workspace
@@ -5619,6 +5676,10 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::ClosePane { pane, ask: true } => {
                 requests.push(Request::CloseAsked(Closing::Pane(PaneId::of(pane.0)), 0));
             }
+            // A tab of tmux's closes as tmux closes its window, kept not.
+            Asked::CloseTab {
+                tab, ask: false, ..
+            } if context.workspace.tmux_close_tab(TabId::of(tab.0)) != Routed::Lokyr => {}
             Asked::CloseTab {
                 tab,
                 ask: false,
@@ -5638,10 +5699,16 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 context.workspace.reopen_tab(WindowId::of(window.0));
             }
             Asked::ClosePane { pane, ask: false } => {
-                context.workspace.close_pane(PaneId::of(pane.0));
+                let pane = PaneId::of(pane.0);
+                if context.workspace.tmux_close_pane(pane) == Routed::Lokyr {
+                    context.workspace.close_pane(pane);
+                }
             }
             Asked::SetTabTitle { tab, title } => {
-                context.workspace.set_tab_title(TabId::of(tab.0), title);
+                let tab = TabId::of(tab.0);
+                if context.workspace.tmux_rename(tab, title.as_deref()) == Routed::Lokyr {
+                    context.workspace.set_tab_title(tab, title);
+                }
             }
             Asked::SetTabBarPlace(place) => state.bar_place = place,
             Asked::SetStatusBarSide(side) => state.status_bar_side = Some(side),
@@ -5720,8 +5787,11 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                         });
                 }
             }
+            // tmux's current window and active pane follow Lokyr's.
             Asked::ActivateTab(tab) => {
-                context.workspace.activate_tab(TabId::of(tab.0));
+                let tab = TabId::of(tab.0);
+                context.workspace.activate_tab(tab);
+                context.workspace.tell_tmux_tab(tab);
             }
             // A plugin's popup that waits for the keyboard takes it as the
             // user pauses or clicks it, not as a plugin asks.
@@ -5729,12 +5799,26 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 let pane = PaneId::of(pane.0);
                 if !context.workspace.waits_for_keyboard(pane) {
                     context.workspace.focus_pane(pane);
+                    context.workspace.tell_tmux_focus(pane);
                 }
             }
+            // tmux's tabs and panes move within tmux's window alone, as
+            // tmux moves them, and Lokyr's into it not, which a notice
+            // tells.
             Asked::MoveTab { tab, window, index } => {
-                context
-                    .workspace
-                    .move_tab(TabId::of(tab.0), WindowId::of(window.0), index);
+                let (tab, window) = (TabId::of(tab.0), WindowId::of(window.0));
+                match context.workspace.tmux_move_tab(tab, window, index) {
+                    Routed::Lokyr => {
+                        context.workspace.move_tab(tab, window, index);
+                    }
+                    Routed::Tmux => {}
+                    Routed::Refused => requests.push(Request::TmuxKeeps),
+                }
+            }
+            Asked::TabToNewWindow { tab, .. }
+                if context.workspace.tmux_keeps_tab(TabId::of(tab.0), None) =>
+            {
+                requests.push(Request::TmuxKeeps);
             }
             Asked::TabToNewWindow { tab, at } => {
                 let window = context.workspace.tab_to_new_window(TabId::of(tab.0));
@@ -5747,11 +5831,19 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 window,
                 index,
             } => {
-                context.workspace.pane_to_new_tab(
-                    PaneId::of(pane.0),
-                    WindowId::of(window.0),
-                    index,
-                );
+                let (pane, window) = (PaneId::of(pane.0), WindowId::of(window.0));
+                match context.workspace.tmux_pane_to_new_tab(pane, window) {
+                    Routed::Lokyr => {
+                        context.workspace.pane_to_new_tab(pane, window, index);
+                    }
+                    Routed::Tmux => {}
+                    Routed::Refused => requests.push(Request::TmuxKeeps),
+                }
+            }
+            Asked::PaneToNewWindow(pane)
+                if context.workspace.tmux_keeps_pane(PaneId::of(pane.0), None) =>
+            {
+                requests.push(Request::TmuxKeeps);
             }
             Asked::PaneToNewWindow(pane) => {
                 context.workspace.pane_to_new_window(PaneId::of(pane.0));
@@ -5764,6 +5856,13 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 context
                     .workspace
                     .resize_pane(PaneId::of(pane.0), edge(moved), by);
+            }
+            Asked::TabIntoPane { tab, pane, .. }
+                if context
+                    .workspace
+                    .tmux_keeps_tab_from_pane(TabId::of(tab.0), PaneId::of(pane.0)) =>
+            {
+                requests.push(Request::TmuxKeeps);
             }
             Asked::TabIntoPane {
                 tab,
@@ -5789,9 +5888,10 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                     .swap_panes(PaneId::of(pane.0), PaneId::of(with.0));
             }
             Asked::Zoom { tab, pane } => {
-                context
-                    .workspace
-                    .zoom(TabId::of(tab.0), pane.map(|pane| PaneId::of(pane.0)));
+                let (tab, pane) = (TabId::of(tab.0), pane.map(|pane| PaneId::of(pane.0)));
+                if context.workspace.tmux_zoom(tab, pane) == Routed::Lokyr {
+                    context.workspace.zoom(tab, pane);
+                }
             }
             Asked::SetState(value) => {
                 let Some(file) = &state.stored.file else {
@@ -6575,6 +6675,43 @@ impl Host<'_, '_> {
 
     /// Whether the window `window` is not the settings' window of their
     /// own, which no plugin closes nor asks a question on.
+    /// The user's act of which a save or open panel shows on `window`: one
+    /// soon before, so that none comes of a timer or an event, nor long
+    /// after a click; once of each act, so that none comes again as the
+    /// user cancels it; and on a window that shows none, of any plugin's,
+    /// the panels that this turn's calls asked for among them. Why not
+    /// otherwise.
+    fn panel_act(&self, window: WindowId) -> Result<Instant, Error> {
+        let act = self
+            .context
+            .workspace
+            .asked_at()
+            .filter(|act| act.elapsed() <= host::SAVE_WITHIN);
+        let Some(act) = act else {
+            return Err(Error::new(
+                Code::Unavailable,
+                lokyr_plugin_sdk::message::SAVE_UNASKED,
+            ));
+        };
+        let queued = self.out.requests.iter().any(|request| {
+            matches!(
+                request,
+                Request::SaveFile { window: asked, .. } | Request::ChooseFolder { window: asked, .. }
+                    if *asked == window
+            )
+        });
+        if queued || (self.context.saving)(window) {
+            return Err(Error::new(Code::Failed, lokyr_plugin_sdk::message::SAVING));
+        }
+        if self.state.saved_of == Some(act) {
+            return Err(Error::new(
+                Code::Unavailable,
+                lokyr_plugin_sdk::message::SAVE_UNASKED,
+            ));
+        }
+        Ok(act)
+    }
+
     fn not_settings_window(&self, window: WindowId) -> Result<(), Error> {
         if self.context.workspace.settings_window() == Some(window) {
             return Err(Error::new(
@@ -7556,6 +7693,18 @@ impl Host<'_, '_> {
                     }
                     None => None,
                 };
+                // A tab of tmux's keeps tmux's panes alone.
+                let workspace = &self.context.workspace;
+                let over_tmux = window
+                    .or(self.context.focused)
+                    .and_then(|window| workspace.window(window))
+                    .is_some_and(|held| workspace.is_tmux_tab(held.active_tab()));
+                if over_tmux {
+                    return Err(Error::new(
+                        Code::Failed,
+                        lokyr_plugin_sdk::message::TMUX_FLOATS_NOT,
+                    ));
+                }
                 self.count_pane()?;
                 let pane = PaneId::new();
                 self.writes.push(Write::OpenPopup {
@@ -8100,36 +8249,7 @@ impl Host<'_, '_> {
                         Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
                     })?,
                 };
-                // A panel of the user's act alone, soon after it, so that
-                // none comes of a timer or an event, nor long after a click.
-                let act = self
-                    .context
-                    .workspace
-                    .asked_at()
-                    .filter(|act| act.elapsed() <= host::SAVE_WITHIN);
-                let Some(act) = act else {
-                    return Err(Error::new(
-                        Code::Unavailable,
-                        lokyr_plugin_sdk::message::SAVE_UNASKED,
-                    ));
-                };
-                // A window shows one panel at a time, of any plugin's, the
-                // panels that this turn's calls asked for among them.
-                let queued = self.out.requests.iter().any(|request| {
-                    matches!(request, Request::SaveFile { window: asked, .. } if *asked == window)
-                });
-                if queued || (self.context.saving)(window) {
-                    return Err(Error::new(Code::Failed, lokyr_plugin_sdk::message::SAVING));
-                }
-                // And once of each act, so that none comes again as the
-                // user cancels it.
-                if self.state.saved_of == Some(act) {
-                    return Err(Error::new(
-                        Code::Unavailable,
-                        lokyr_plugin_sdk::message::SAVE_UNASKED,
-                    ));
-                }
-                self.state.saved_of = Some(act);
+                self.state.saved_of = Some(self.panel_act(window)?);
                 let id = new_id();
                 self.out.requests.push(Request::SaveFile {
                     plugin: self.state.name.clone(),
@@ -8137,6 +8257,53 @@ impl Host<'_, '_> {
                     window,
                     name,
                     bytes: bytes.0,
+                });
+                return Ok(Response::Asking(id));
+            }
+            // A folder that the user chooses, on a window of the
+            // terminals', or the settings' of a plugin of `config`.
+            Asked::ChooseFolder { window, start } => {
+                if let Some(start) = &start {
+                    host::check_start_folder(start)?;
+                }
+                let settings = self.holds_config();
+                let window = match window {
+                    Some(window) => {
+                        let window = WindowId::of(window.0);
+                        if self.context.workspace.window(window).is_none() {
+                            return Err(Error::new(
+                                Code::NotFound,
+                                format!("there is no window {}", window.get()),
+                            ));
+                        }
+                        if !settings {
+                            self.not_settings_window(window)?;
+                        }
+                        window
+                    }
+                    None => self
+                        .context
+                        .focused
+                        .or_else(|| {
+                            let workspace = &self.context.workspace;
+                            workspace.settings_window().filter(|&window| {
+                                settings
+                                    && workspace
+                                        .window(window)
+                                        .is_some_and(crate::workspace::Window::is_focused)
+                            })
+                        })
+                        .ok_or_else(|| {
+                            Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
+                        })?,
+                };
+                self.state.saved_of = Some(self.panel_act(window)?);
+                let id = new_id();
+                self.out.requests.push(Request::ChooseFolder {
+                    plugin: self.state.name.clone(),
+                    id,
+                    window,
+                    start,
                 });
                 return Ok(Response::Asking(id));
             }
@@ -8936,6 +9103,7 @@ fn tab_info(workspace: &Workspace, tab: &crate::workspace::Tab, reads: bool) -> 
         pinned: marks.pinned,
         group: tab.group().map(Into::into),
         broadcast: workspace.broadcasts_tab(tab.id()),
+        tmux: workspace.is_tmux_tab(tab.id()),
         read_only: tab
             .panes()
             .into_iter()
@@ -9011,6 +9179,7 @@ fn any_tab_info(workspace: &Workspace, tab: TabId, reads: bool) -> Option<host::
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     })
 }
 
@@ -9028,6 +9197,20 @@ fn group_info(workspace: &Workspace, group: &crate::workspace::Group) -> host::G
             .group_tabs(group.id())
             .into_iter()
             .map(Into::into)
+            .collect(),
+    }
+}
+
+/// How the program of a tab or a split that tmux makes starts: in the
+/// folder asked, or of none the folder of the pane beside, as Lokyr's
+/// start there, of `environment`.
+fn tmux_start(directory: Option<&str>, environment: &host::Variables) -> lokyr_tmux::Start {
+    lokyr_tmux::Start {
+        folder: directory.map(str::to_owned),
+        beside: true,
+        environment: environment
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
             .collect(),
     }
 }

@@ -383,6 +383,26 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Asks the user to choose a folder, in the open panel, a sheet on
+    /// `window` or on the focused one, of the folder `start` shown first,
+    /// which shows once this call returns: returns the question's id, whose
+    /// end comes as
+    /// [`Event::FolderChosen`](crate::message::Event::FolderChosen). Of a
+    /// call that the user's act began alone, as [`Cx::save_file`] has it.
+    pub fn choose_folder(
+        &mut self,
+        window: Option<WindowId>,
+        start: Option<&str>,
+    ) -> Result<u64, Error> {
+        match self.request(Request::ChooseFolder {
+            window,
+            start: start.map(str::to_owned),
+        }) {
+            Response::Asking(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
     /// Runs `call` of the packages' service, Sleip's command, which starts
     /// once this call returns: returns the job's id, whose lines come as
     /// [`Event::Package`](crate::message::Event::Package) and whose end as

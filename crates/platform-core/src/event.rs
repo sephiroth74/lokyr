@@ -102,12 +102,12 @@ pub enum AppEvent {
     /// An open panel closed: the files that the user chose, absolute, none
     /// as the user cancelled or its window closed.
     FilesChosen(Vec<std::path::PathBuf>),
-    /// A save panel closed: the path that the user chose, or none as the
-    /// user cancelled or its window closed.
+    /// A save panel, or an open panel of a folder, closed: the path that
+    /// the user chose, or none as the user cancelled or its window closed.
     SavePanelClosed {
         /// The panel.
         panel: crate::SavePanelId,
-        /// The file's path, absolute.
+        /// The file's or the folder's path, absolute.
         path: Option<std::path::PathBuf>,
     },
     /// An alert closed, with the index of the button that closed it.

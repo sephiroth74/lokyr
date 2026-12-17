@@ -13,9 +13,9 @@ dependencies = [
 
 [[package]]
 name = "accesskit_consumer"
-version = "0.39.2"
+version = "0.39.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3da8f27636015191b2264ee1df681503170a632cafd832fdc1edfdd4e3a2fd3"
+checksum = "d3c24cf7f7bebc256ccf27aa3a1e41a3bac8c3ceb8f6a6a61ec987f9f0fca43d"
 dependencies = [
  "accesskit",
  "hashbrown",
@@ -23,9 +23,9 @@ dependencies = [
 
 [[package]]
 name = "accesskit_macos"
-version = "0.27.2"
+version = "0.27.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "123828ceeec755b05255e3976cb0852993202de98a0626c97dd8d34246991f84"
+checksum = "1b39619ee890fc2143aea1eb3463c27a7bbf345c8d26d3e95ccb7493f1fa70e8"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -151,9 +151,9 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "block-buffer"
-version = "0.12.1"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
+checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
 dependencies = [
  "hybrid-array",
 ]
@@ -233,9 +233,9 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 
 [[package]]
 name = "cc"
-version = "1.13.0"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -320,9 +320,9 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "combine"
-version = "4.6.9"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92"
+checksum = "4975c25ba6a0c525b83d1595ce81a38c8fdfe494c9d54a16d4b5509c57f8dc22"
 dependencies = [
  "bytes",
  "memchr",
@@ -367,9 +367,9 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "cpufeatures"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
@@ -617,9 +617,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
@@ -692,14 +692,24 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
+checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
  "rand_core",
+]
+
+[[package]]
+name = "graviola"
+version = "0.4.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6544c0fd153728df3d9b4e9ff0137db211bd2922dc42fa818b86b19960ef12f"
+dependencies = [
+ "cfg-if",
+ "getrandom 0.4.4",
 ]
 
 [[package]]
@@ -801,18 +811,18 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hybrid-array"
-version = "0.4.15"
+version = "0.4.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
  "typenum",
 ]
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
@@ -938,7 +948,7 @@ version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "libc",
 ]
 
@@ -991,7 +1001,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lokyr-app"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-app-core",
  "lokyr-font-coretext",
@@ -1016,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-app-core"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "accesskit",
  "libc",
@@ -1052,14 +1062,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-automation"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-blocks"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "unicode-width",
@@ -1067,28 +1077,28 @@ dependencies = [
 
 [[package]]
 name = "lokyr-command-header"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-command-palette"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-copy-mode"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-core-actions"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "unicode-width",
@@ -1096,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-differential"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -1107,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-e2e"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -1117,9 +1127,10 @@ dependencies = [
 
 [[package]]
 name = "lokyr-font-coretext"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-text-core",
+ "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -1128,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-kernel"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1141,6 +1152,7 @@ dependencies = [
  "lokyr-session",
  "lokyr-text-core",
  "lokyr-themes",
+ "lokyr-tmux",
  "lokyr-ui-core",
  "lokyr-vt-core",
  "proptest",
@@ -1152,14 +1164,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-keymap-macos"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-links"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "regex-automata",
@@ -1167,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-pkg-model"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "ruzstd",
@@ -1181,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-core"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "accesskit",
  "raw-window-handle",
@@ -1190,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-macos"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -1210,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-macos-docktile"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "libc",
  "objc2 0.6.5",
@@ -1220,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-plugin-host-luau"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "mlua",
@@ -1230,14 +1242,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-plugin-manager"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-plugin-sdk"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "serde",
  "serde_json",
@@ -1245,14 +1257,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-progress"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-pty"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "libc",
  "thiserror",
@@ -1260,25 +1272,25 @@ dependencies = [
 
 [[package]]
 name = "lokyr-quick-terminal"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-quick-tips"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-render-core"
-version = "1.8.1"
+version = "1.9.0"
 
 [[package]]
 name = "lokyr-render-metal"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -1295,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-replay"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "anyhow",
  "insta",
@@ -1308,7 +1320,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-search"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "criterion",
  "lokyr-vt-core",
@@ -1320,45 +1332,46 @@ dependencies = [
 
 [[package]]
 name = "lokyr-search-plugin"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-session"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-pty",
  "lokyr-search",
+ "lokyr-tmux",
  "lokyr-vt-core",
  "thiserror",
 ]
 
 [[package]]
 name = "lokyr-settings"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-splits"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-tabs"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-text-core"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -1367,7 +1380,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-themes"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "libc",
  "lokyr-plugin-sdk",
@@ -1376,8 +1389,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lokyr-tmux"
+version = "1.9.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "lokyr-ui-core"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "accesskit",
  "criterion",
@@ -1393,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-ui-gallery"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "accesskit",
  "lokyr-font-coretext",
@@ -1410,7 +1430,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-vt-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "miniz_oxide 0.9.1",
@@ -1457,9 +1477,9 @@ checksum = "59dbb09ed53f8e4f314e353dc6c1853ae5b4c480a668a422657804a544ea9f65"
 
 [[package]]
 name = "memchr"
-version = "2.8.3"
+version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "miniz_oxide"
@@ -1483,9 +1503,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.5"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20521a903f02b0a573cd6840e9d0a5a0cc043d361fe924092cd70f8556cc9c4a"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "log",
@@ -2093,17 +2113,17 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
-version = "6.0.0"
+version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "rand_core",
 ]
 
@@ -2236,17 +2256,26 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.48"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "rustls-graviola"
+version = "0.4.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79daba81c4eb8e5ff0cd7288a6b04ea571a5a8ecbc04e2f5d3361955b0293893"
+dependencies = [
+ "graviola",
+ "rustls",
 ]
 
 [[package]]
@@ -2334,12 +2363,9 @@ dependencies = [
 
 [[package]]
 name = "schannel"
-version = "0.1.30"
+version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
-dependencies = [
- "windows-sys 0.61.2",
-]
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "scopeguard"
@@ -2467,9 +2493,9 @@ dependencies = [
 
 [[package]]
 name = "signal-hook-registry"
-version = "1.4.8"
+version = "1.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
+checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
  "errno",
  "libc",
@@ -2489,11 +2515,10 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "simd_cesu8"
-version = "1.2.0"
+version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11031e251abf8611c80f460e19dbdeb54a66db918e49c65a7065b46ac7aec520"
+checksum = "51d61a816cde498a2e06c57cadc42c3f2f149eadcaf9e18ab388d4190d683873"
 dependencies = [
- "rustc_version",
  "simdutf8",
 ]
 
@@ -2511,7 +2536,7 @@ checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
 name = "sleip-analyzer"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "cc",
  "lokyr-plugin-host-luau",
@@ -2520,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-cli"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "base64 0.23.1",
  "fluent-syntax",
@@ -2541,13 +2566,14 @@ dependencies = [
 
 [[package]]
 name = "sleip-index"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "lokyr-pkg-model",
  "rustls",
+ "rustls-graviola",
  "semver",
  "serde",
  "serde_json",
@@ -2557,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-resolver"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "pubgrub",
  "semver",
@@ -2615,6 +2641,7 @@ dependencies = [
  "rustc-hash",
  "serde",
  "slotmap",
+ "smallvec",
 ]
 
 [[package]]
@@ -2634,7 +2661,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -2867,9 +2894,9 @@ checksum = "16062d030850f35054e37746427b9febb74a2f24c9c6dd6fa2d0c13c5f53221e"
 
 [[package]]
 name = "ureq"
-version = "3.5.2"
+version = "3.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
+checksum = "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
 dependencies = [
  "base64 0.23.1",
  "log",
@@ -2883,9 +2910,9 @@ dependencies = [
 
 [[package]]
 name = "ureq-proto"
-version = "0.7.1"
+version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "622dce33c252115466d83f63e9744a18f12b4406aae51a01c15ad8fcf1185eb3"
+checksum = "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
 dependencies = [
  "base64 0.23.1",
  "http",
@@ -3121,12 +3148,13 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "anyhow",
  "cargo_metadata",
  "libc",
  "lokyr-kernel",
+ "lokyr-pkg-model",
  "lokyr-plugin-host-luau",
  "lokyr-plugin-sdk",
  "plist",

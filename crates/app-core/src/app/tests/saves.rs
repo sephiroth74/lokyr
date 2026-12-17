@@ -1,5 +1,6 @@
 //! A plugin's file saved through the save panel, on its window, written
-//! where the user chose, and its image on the clipboard.
+//! where the user chose, a folder chosen through the open panel, and its
+//! image on the clipboard.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -19,11 +20,14 @@ struct Heard {
     codes: Vec<Code>,
     focus: Vec<bool>,
     save_on_focus: bool,
+    /// The folder that `saver.folder`'s panel shows first.
+    start: Option<String>,
 }
 
 /// A plugin whose `saver.save` saves a PNG through the panel, whose
-/// `saver.copy` puts it on the clipboard, and whose `saver.script` saves a
-/// script of a name that ends as an image's.
+/// `saver.copy` puts it on the clipboard, whose `saver.script` saves a
+/// script of a name that ends as an image's, and whose `saver.folder` asks
+/// for a folder.
 struct Saver {
     heard: Rc<RefCell<Heard>>,
 }
@@ -32,7 +36,13 @@ const MANIFEST: &str = "[plugin]\nname = \"lokyr/saver\"\nkind = \"builtin\"\nli
 
 impl Plugin for Saver {
     fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
-        for name in ["saver.save", "saver.copy", "saver.script", "saver.fault"] {
+        for name in [
+            "saver.save",
+            "saver.copy",
+            "saver.script",
+            "saver.fault",
+            "saver.folder",
+        ] {
             cx.register_command(Command {
                 name: name.to_owned(),
                 title: name.to_owned(),
@@ -55,6 +65,10 @@ impl Plugin for Saver {
             "saver.script" => cx
                 .save_file(None, "shot.png.command", b"#!/bin/sh\necho hi\n".to_vec())
                 .map(drop),
+            "saver.folder" => {
+                let start = self.heard.borrow().start.clone();
+                cx.choose_folder(None, start.as_deref()).map(drop)
+            }
             _ => cx.set_clipboard_image(png),
         };
         if let Err(error) = done {
@@ -67,7 +81,9 @@ impl Plugin for Saver {
         let mut heard = self.heard.borrow_mut();
         for event in events {
             match event {
-                Event::Saved { .. } => heard.saved.push(event.clone()),
+                Event::Saved { .. } | Event::FolderChosen { .. } => {
+                    heard.saved.push(event.clone());
+                }
                 Event::WindowFocus { focused, .. } => {
                     heard.focus.push(*focused);
                     if *focused
@@ -98,6 +114,53 @@ fn saver() -> (Fake, App, WindowId, Rc<RefCell<Heard>>) {
     let window = fake.windows().next().unwrap();
     fake.send(&mut app, window, WindowEvent::Focused(true));
     (fake, app, window, heard)
+}
+
+#[test]
+fn a_folder_s_choice_shows_its_panel_on_the_window_of_its_nearest_folder_and_tells_the_one_chosen()
+{
+    let (mut fake, mut app, window, heard) = saver();
+    let folder = std::env::temp_dir().join(format!("lokyr-app-folders-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    // A first folder not there: its nearest parent that is.
+    heard.borrow_mut().start = Some(
+        folder
+            .join("gone")
+            .join("deeper")
+            .to_string_lossy()
+            .into_owned(),
+    );
+    fake.send_app(&mut app, AppEvent::Command("saver.folder".to_owned()));
+    let panels = fake.folder_panels().to_vec();
+    assert_eq!(panels.len(), 1);
+    let (panel, shown, start, message) = panels[0].clone();
+    assert_eq!(
+        (shown, start.as_deref(), message.as_str()),
+        (
+            window,
+            Some(folder.as_path()),
+            "lokyr/saver asks for a folder."
+        )
+    );
+    // A save on the window while it shows, refused.
+    fake.send_app(&mut app, AppEvent::Command("saver.save".to_owned()));
+    assert_eq!(heard.borrow().codes, [Code::Failed]);
+    assert!(fake.save_panels().is_empty());
+    // The folder chosen, to the plugin; its panel's window free again.
+    assert!(fake.close_save_panel(&mut app, panel, Some(folder.clone())));
+    let chosen = folder.to_string_lossy().into_owned();
+    assert!(
+        matches!(
+            heard.borrow().saved.as_slice(),
+            [Event::FolderChosen { path: Some(path), error: None, .. }] if *path == chosen
+        ),
+        "{:?}",
+        heard.borrow().saved
+    );
+    fake.send_app(&mut app, AppEvent::Command("saver.save".to_owned()));
+    assert_eq!(fake.save_panels().len(), 1);
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

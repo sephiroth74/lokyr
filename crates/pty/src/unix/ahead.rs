@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use super::io::{PtyReader, Ready, poll, pollfd, wait};
 use super::wake::Wake;
-use crate::ReadOutcome;
+use crate::{ReadOutcome, Size};
 
 /// How many buffers the reader and the parser pass between them: the
 /// reader reads that many batches ahead at most, past which the program
@@ -63,7 +63,7 @@ pub struct ReadAhead {
 pub enum Next<'a> {
     /// Bytes of output.
     Output(Batch<'a>),
-    /// Nothing, by the deadline.
+    /// Nothing, by the deadline, or of a [`Waker`]'s wake.
     TimedOut,
     /// The end, as [`ReadOutcome::End`] has it, or a read that failed: the
     /// batches before it have all been taken.
@@ -75,6 +75,7 @@ pub struct Batch<'a> {
     shared: &'a Shared,
     buffer: Vec<u8>,
     len: usize,
+    size: Option<Size>,
 }
 
 /// What the reader and the parser share.
@@ -93,8 +94,9 @@ struct Shared {
 
 #[derive(Debug, Default)]
 struct State {
-    /// The batches read, in order, each with its length.
-    full: VecDeque<(Vec<u8>, usize)>,
+    /// The batches read, in order, each with its length, and the size that
+    /// the terminal takes before it, as a [`Pusher`] gives one.
+    full: VecDeque<(Vec<u8>, usize, Option<Size>)>,
     /// The buffers that the reader can read into.
     empty: Vec<Vec<u8>>,
     /// Whether the parser has a batch.
@@ -105,6 +107,26 @@ struct State {
     ended: bool,
     /// Whether the parser has gone.
     gone: bool,
+    /// Whether a [`Waker`] woke the parser's wait, which its next wait
+    /// tells, once.
+    woken: bool,
+}
+
+/// Wakes the parser's wait for output, as [`ReadAhead::waker`] gives it,
+/// from any thread: its next [`ReadAhead::next`], or the one that waits,
+/// times out at once, as a thread that asks the parser for something
+/// other than output, which none may come of, does.
+#[derive(Clone, Debug)]
+pub struct Waker {
+    shared: Arc<Shared>,
+}
+
+impl Waker {
+    /// Times the parser's wait out, now or at its next.
+    pub fn wake(&self) {
+        lock(&self.shared.state).woken = true;
+        self.shared.ready.notify_all();
+    }
 }
 
 impl PtyReader {
@@ -142,12 +164,16 @@ impl ReadAhead {
         let shared = &*self.shared;
         let mut state = lock(&shared.state);
         loop {
-            if let Some((buffer, len)) = state.full.pop_front() {
+            if std::mem::take(&mut state.woken) {
+                return Next::TimedOut;
+            }
+            if let Some((buffer, len, size)) = state.full.pop_front() {
                 state.parsing = true;
                 return Next::Output(Batch {
                     shared,
                     buffer,
                     len,
+                    size,
                 });
             }
             if state.ended {
@@ -167,6 +193,124 @@ impl ReadAhead {
     }
 }
 
+impl ReadAhead {
+    /// What wakes this parser's wait for output from another thread.
+    pub fn waker(&self) -> Waker {
+        Waker {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+
+    /// Output that the [`Pusher`] gives, rather than a PTY's reads, as a
+    /// terminal whose program runs elsewhere has it: into a few buffers of
+    /// `size` bytes, which the parser takes in turn through
+    /// [`ReadAhead::next`], as it takes a PTY's, the pusher's own thread
+    /// filling them.
+    pub fn pushed(size: usize) -> io::Result<(ReadAhead, Pusher)> {
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State {
+                empty: (0..BUFFERS).map(|_| vec![0; size.max(1)]).collect(),
+                ..State::default()
+            }),
+            ready: Condvar::new(),
+            room: Condvar::new(),
+            hurry: Wake::new()?,
+        });
+        let pusher = Pusher {
+            shared: Arc::clone(&shared),
+        };
+        Ok((ReadAhead { shared }, pusher))
+    }
+}
+
+/// What gives the output of a [`ReadAhead::pushed`], from any thread, in
+/// place of a PTY's reads. Dropping it ends the output, after the batches
+/// that it gave.
+#[derive(Debug)]
+pub struct Pusher {
+    shared: Arc<Shared>,
+}
+
+impl Pusher {
+    /// Gives the parser `bytes`, after those given before: onto the last
+    /// batch that waits for it while that has room, else into a buffer of
+    /// its own, waiting for one while every buffer waits for the parser,
+    /// as a program waits while a terminal's queue is full. Whether the
+    /// parser takes them: none once it has gone, or once the output ended.
+    pub fn push(&self, mut bytes: &[u8]) -> bool {
+        let shared = &*self.shared;
+        while !bytes.is_empty() {
+            let mut state = lock(&shared.state);
+            loop {
+                if state.gone || state.ended {
+                    return false;
+                }
+                if let Some((buffer, len, _)) = state.full.back_mut()
+                    && *len < buffer.len()
+                {
+                    let n = (buffer.len() - *len).min(bytes.len());
+                    buffer[*len..*len + n].copy_from_slice(&bytes[..n]);
+                    *len += n;
+                    bytes = &bytes[n..];
+                    break;
+                }
+                if let Some(mut buffer) = state.empty.pop() {
+                    let n = buffer.len().min(bytes.len());
+                    buffer[..n].copy_from_slice(&bytes[..n]);
+                    state.full.push_back((buffer, n, None));
+                    bytes = &bytes[n..];
+                    break;
+                }
+                state = recover(shared.room.wait(state));
+            }
+            drop(state);
+            shared.ready.notify_one();
+        }
+        true
+    }
+
+    /// Gives the terminal `size`, after the bytes given before, which it
+    /// takes before the bytes given after, as a program's own terminal is
+    /// resized between its writes: the batch that the next bytes go onto
+    /// tells it, a size that no bytes followed yet giving way to the next,
+    /// waiting for a buffer as [`Pusher::push`] does. Whether the parser
+    /// takes it.
+    pub fn push_size(&self, size: Size) -> bool {
+        let shared = &*self.shared;
+        let mut state = lock(&shared.state);
+        loop {
+            if state.gone || state.ended {
+                return false;
+            }
+            if let Some((_, 0, told @ Some(_))) = state.full.back_mut() {
+                *told = Some(size);
+                return true;
+            }
+            if let Some(buffer) = state.empty.pop() {
+                state.full.push_back((buffer, 0, Some(size)));
+                break;
+            }
+            state = recover(shared.room.wait(state));
+        }
+        drop(state);
+        shared.ready.notify_one();
+        true
+    }
+
+    /// Ends the output: the parser's [`ReadAhead::next`] tells the end once
+    /// it has taken the batches before it.
+    pub fn end(&self) {
+        lock(&self.shared.state).ended = true;
+        self.shared.ready.notify_all();
+    }
+}
+
+impl Drop for Pusher {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
 impl Drop for ReadAhead {
     fn drop(&mut self) {
         lock(&self.shared.state).gone = true;
@@ -178,6 +322,14 @@ impl Drop for ReadAhead {
 impl std::fmt::Debug for Batch<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_tuple("Batch").field(&&**self).finish()
+    }
+}
+
+impl Batch<'_> {
+    /// The size that the terminal takes before the batch's bytes, as
+    /// [`Pusher::push_size`] gave it.
+    pub fn size(&self) -> Option<Size> {
+        self.size
     }
 }
 
@@ -218,7 +370,7 @@ fn read(mut reader: PtyReader, shared: &Shared) {
         {
             let mut state = lock(&shared.state);
             if len > 0 {
-                state.full.push_back((buffer, len));
+                state.full.push_back((buffer, len, None));
             } else {
                 state.empty.push(buffer);
             }

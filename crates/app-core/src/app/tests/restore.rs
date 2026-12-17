@@ -168,6 +168,7 @@ fn two_windows_of_tabs_and_splits_open_again_as_they_were() {
             scrollback: None,
             command: None,
             read_only: false,
+            tmux: None,
         }
     );
     assert_eq!(
@@ -177,6 +178,7 @@ fn two_windows_of_tabs_and_splits_open_again_as_they_were() {
             scrollback: None,
             command: None,
             read_only: false,
+            tmux: None,
         }
     );
     assert_eq!(one.tabs[1].title.as_deref(), Some("logs"));
@@ -188,6 +190,7 @@ fn two_windows_of_tabs_and_splits_open_again_as_they_were() {
             scrollback: None,
             command: None,
             read_only: false,
+            tmux: None,
         }
     );
     assert_eq!(two.tabs[0].zoomed, Some(0));
@@ -231,6 +234,7 @@ fn keep_frames(state: &std::path::Path, frames: &[Option<windows::Frame>]) {
                         scrollback: None,
                         command: None,
                         read_only: false,
+                        tmux: None,
                     },
                     active: 0,
                     zoomed: None,
@@ -854,6 +858,7 @@ fn a_split_s_panes_show_their_restored_lines_on_one_row() {
         scrollback: Some(scrollback::name(name)),
         command: None,
         read_only: false,
+        tmux: None,
     };
     let kept = Kept::new(
         vec![windows::Window {

@@ -317,6 +317,7 @@ mod tests {
         ("lokyr-search", "crates/search"),
         ("lokyr-session", "crates/session"),
         ("lokyr-text-core", "crates/text-core"),
+        ("lokyr-tmux", "crates/tmux"),
         ("lokyr-ui-core", "crates/ui-core"),
         ("lokyr-vt-core", "crates/vt-core"),
         ("xtask", "tools/xtask"),
@@ -439,6 +440,7 @@ mod tests {
     fn each_rule_catches_its_own_violation() {
         let cases = [
             ("pure-terminal-core", ("lokyr-vt-core", "lokyr-ui-core")),
+            ("pure-terminal-core", ("lokyr-tmux", "lokyr-ui-core")),
             ("sdk-stands-alone", ("lokyr-plugin-sdk", "lokyr-pkg-model")),
             (
                 "plugins-use-the-sdk",

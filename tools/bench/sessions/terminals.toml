@@ -11,13 +11,20 @@
 # launches of none of its saved windows. Warp launches in a home of its
 # own, `home/warp`, of `configs/base/warp/settings.toml`. Each copy of Lokyr
 # keeps its state and its installed plugins in a folder of its own,
-# `LOKYR_DATA_HOME`, of an empty store, which `just bench-prepare` makes anew;
-# a copy before 1.6.1 reads that variable not, and keeps the home's.
+# `LOKYR_DATA_HOME`, of an empty store, which `just bench-prepare` makes anew,
+# and its log in a home of its own, `HOME` of `home/<copy>`, where a copy
+# before 1.6.1, which reads that variable not, keeps its state too; the
+# shell of a pane takes the account's own home of `login`, so that the
+# payloads run as in any session. `lokyr` is a copy of the Lokyr installed,
+# which `just bench-configs` makes, never the installed app itself. A copy
+# that is not notarized has an identifier of its own; a notarized one
+# writes into the installed Lokyr's defaults, which each session gives back
+# as it ends: `apart.py`.
 
 [terminals.lokyr-a]
 app = "/tmp/lokyr/ttybench/a/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", HOME = "/tmp/lokyr/ttybench/home/a", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
 beside = { open = ["cmd+d"], back = ["cmd+["] }
 features.smooth-scroll = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/smooth-scroll" } }
 features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" } }
@@ -25,15 +32,15 @@ features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" }
 [terminals.lokyr-b]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 beside = { open = ["cmd+d"], back = ["cmd+["] }
 features.smooth-scroll = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/smooth-scroll" } }
 features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" } }
 
 [terminals.lokyr]
-app = "/Applications/Lokyr.app"
+app = "/tmp/lokyr/ttybench/lokyr/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/lokyr" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/base", HOME = "/tmp/lokyr/ttybench/home/lokyr", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/lokyr" }
 beside = { open = ["cmd+d"], back = ["cmd+["] }
 features.smooth-scroll = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/smooth-scroll" } }
 features.blur = { env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/blur" } }
@@ -78,79 +85,79 @@ env = { HOME = "/tmp/lokyr/ttybench/home/warp" }
 [terminals.lokyr-b-broadcast]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/broadcast", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/broadcast", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-a-large]
 app = "/tmp/lokyr/ttybench/a/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/large", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/large", HOME = "/tmp/lokyr/ttybench/home/a", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
 
 [terminals.lokyr-b-large]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/large", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/large", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-a-hidden-session]
 app = "/tmp/lokyr/ttybench/a/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/hidden-session", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/hidden-session", HOME = "/tmp/lokyr/ttybench/home/a", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/a" }
 
 [terminals.lokyr-b-hidden-session]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/hidden-session", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/hidden-session", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-floating]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/floating", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/floating", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-triggers-1]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/triggers-1", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/triggers-1", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-triggers-10]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/triggers-10", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/triggers-10", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-cards]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/four-panes-cards", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/four-panes-cards", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-plain]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/four-panes-plain", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/four-panes-plain", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-animations-off]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-off", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-off", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-animations-on]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-on", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-on", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-animations-once-off]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-once-off", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-once-off", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-animations-once-on]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-once-on", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-once-on", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-animations-beside-off]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-off", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-off", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
 
 [terminals.lokyr-b-animations-beside-on]
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
-env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-on", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-on", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }

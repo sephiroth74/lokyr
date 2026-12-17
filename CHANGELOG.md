@@ -8,6 +8,36 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-16
+
+### Added
+
+- `tmux -CC` in a pane starts tmux's control mode there: rather than tmux's protocol scrolling by as text, the pane shows a band of the session attached, such as `tmux: work attached`. Press Escape to detach from the session, or X to end the control mode on Lokyr's side if tmux no longer answers; other keys do nothing there, as tmux would read them as its commands. The pane becomes your shell again once tmux leaves.
+- tmux's windows open as tabs of a window of their own, named as tmux names them, and each window's panes as its splits, in tmux's places and sizes. What you type in a pane goes to tmux's pane, and what its programs print shows there. As tmux adds, closes, renames, splits or zooms a window, or moves to another pane or window, the tabs and the splits follow. As tmux has no floating panes, a tab of tmux's takes none, nor popups, and tmux's panes don't float.
+- As you attach, each of tmux's panes shows its screen and its history as tmux kept them, with their colors and links, up to the rows that your scrollback holds: a program such as vim on its alternate screen, the cursor where it was, and the modes that the program set, such as the mouse and bracketed paste.
+- tmux learns the room of the tab that shows each of its windows: as you resize Lokyr's window, tmux lays that window out anew, and programs such as vim draw at the new size. A window that another client keeps smaller shows at tmux's size within the tab. The window of tmux's tabs opens at the size of tmux's window and keeps it until you resize it, so a session that you attach again opens as large as you left it. Each pane's programs draw at the size that tmux gives that pane, a row or a column smaller where tmux keeps one for a border's status line or a scroll bar.
+- In tmux's tabs, what you do asks tmux, whether from the keys, the menus, the command palette or a pane's header: a new tab is a new tmux window and a split splits tmux's pane, both in the folder of the pane you're in; closing a pane or a tab kills tmux's pane or window, asking first while a program other than a shell runs there; renaming a tab renames tmux's window, and zooming, swapping panes, dragging a divider, reordering tabs and Move Pane to New Tab do the same in tmux. Clicking a pane or a tab makes it tmux's active pane or current window. Each change shows as tmux makes it, for every client attached alike. A tab or a pane of tmux's stays in tmux's window, and no other moves into it: a notice tells it, and Move Tab to New Window and Move Pane to New Window are dimmed there.
+- Detaching from tmux, with Escape or by closing the window of tmux's tabs, closes the tabs while tmux's programs run on, and the pane where you ran tmux tells how its control mode ended above your shell's prompt, such as `[tmux: work detached; its programs run on in tmux]`. tmux's tabs close too as its session or its server ends, or as X ends the control mode.
+- A pane of tmux's whose program prints faster than Lokyr reads it no longer holds up the others: tmux pauses it, and Lokyr has it go on at once and shows its screen as tmux has it.
+- A tmux older than 3.2 is detached as it starts, and the pane tells its version.
+- Quitting Lokyr while tmux's tabs show detaches tmux, whose session runs on, and asks nothing about its programs. As Lokyr opens your windows again, the pane where you ran tmux on your Mac attaches the session again, and tmux's tabs open where they were.
+- Shell › tmux, in a window of tmux's tabs: Detach detaches tmux, and Show Gateway brings forward the pane where you ran it. That window's title names tmux's session, then the tab's, such as `work — logs`.
+- `[terminal] tmux-integration` turns tmux's control mode off: with `false`, `tmux -CC` opens no tab, tmux's session runs on, and the pane tells how to turn it on.
+- Plugins: the plugin API 0.1.11 tells whether a tab shows a window of tmux's, `tmux` of its info; asks for a folder that you choose in the open panel, `cx.choose_folder`, which needs no permission as you choose the folder, and its event `folder-chosen`; wraps a row of a view onto as many lines as its width takes, each of its children as wide as the others, `wrap` of its layout; and adds the icon `remove`. A plugin that needs it asks for `api = "^0.1.11"`.
+- The command header's pill, and Blocks' pill, can show without the thin line across the pane: set `pill-line = false` in `[plugins.command-header]` or `[plugins.blocks]`.
+
+### Changed
+
+- `sleip` encrypts its connections to the plugin registry with a post-quantum key exchange where the server offers one, as the registry's site and its downloads do.
+- The settings window's lists, such as the folders that the sessions' switcher shows or the programs that run AI agents, are tables of a row each: click a row to select it, click it again or double-click it to edit it, the add button below adds a row, and the remove button takes the selected one away. In the list of the sessions' folders, the folder button at the right of the row selected, edited or added chooses its folder in the open panel, so that you don't have to type its path.
+- The settings window's Themes page fills its width with the themes' cards, as many to a row as fit, more as the window grows, rather than three to a row whatever its width.
+- A notice whose text is longer than its card's two lines ends them with a Show More link, rather than an ellipsis: a click shows the whole text, the card growing down. A screen reader reads the whole text from the start.
+
+### Fixed
+
+- Dragging over a field's text, such as the find bar's, the command palette's or a field of the settings window's, selects it character by character as the pointer moves, rather than showing the selection only once the button is released.
+- The first time that you run a plugin's command that saves a file, such as a screenshot plugin's, and the plugin asks for its permissions, the save panel shows once you allow them, however long you take to answer, rather than the command saving nothing. If you don't allow them, the command shows no save panel.
+
 ## [1.8.1] - 2026-12-12
 
 ### Added
@@ -602,7 +632,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/sephiroth74/lokyr/compare/v1.7.0...v1.7.1

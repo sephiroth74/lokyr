@@ -2358,6 +2358,63 @@ fn the_theme_editor_s_previews_draw_in_the_theme_shown_as_their_golden_images() 
 }
 
 #[test]
+fn the_themes_page_s_cards_flow_narrow_and_wide_as_their_golden_images() {
+    use lokyr_plugin_sdk::theme::ThemeColor;
+    use lokyr_ui_core::paint::{PreviewColors, Previews};
+    // Five themes of their own backgrounds, the third the one in force;
+    // two to a row in a narrow page, four in a wide one, the last row of
+    // one card as wide as the others.
+    let themes = [
+        ("Lokyr Light", false, None),
+        ("Lokyr Dark", true, None),
+        ("Paper", false, Some((0xf4, 0xec, 0xd8))),
+        ("Ink", true, Some((0x10, 0x18, 0x30))),
+        ("Moss", true, Some((0x1c, 0x2a, 0x1e))),
+    ];
+    let previews = Previews {
+        themes: themes
+            .iter()
+            .map(|&(name, dark, background)| {
+                let mut spec = if dark {
+                    lokyr_ui_core::theme::dark_spec()
+                } else {
+                    lokyr_ui_core::theme::light_spec()
+                };
+                if let Some((red, green, blue)) = background {
+                    spec.terminal.background = ThemeColor::rgb(red, green, blue);
+                }
+                (name.to_owned(), Some(PreviewColors::of(&spec.terminal)))
+            })
+            .collect(),
+        ..Previews::new()
+    };
+    let names: Vec<&str> = themes.iter().map(|&(name, ..)| name).collect();
+    let root = Node::container(vec![lokyr_settings::theme_cards(
+        "dark",
+        &names,
+        Some("Paper"),
+    )])
+    .layout(Box {
+        direction: Direction::Column,
+        padding: Edges::all(10.0),
+        ..Box::default()
+    });
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            for (name, across) in [("theme-cards-narrow", 500.0), ("theme-cards-wide", 980.0)] {
+                check_tree_of(
+                    name,
+                    &root,
+                    (dark, scale, across),
+                    |tree| (None, Some(find(tree, "theme:dark:Ink")), None, None),
+                    &previews,
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
     use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines};
     // A title as long as a plugin gives one, which ends cut under its
@@ -2381,6 +2438,8 @@ fn a_plugin_s_notice_draws_its_name_first_and_whole_as_its_golden_images() {
                         heading: &heading,
                         title: Some(title),
                         lines: &lines,
+                        text: &lines.join(" "),
+                        more: None,
                         look,
                         named: plugin,
                         buttons: ("Copy the details", "Close"),
@@ -2425,6 +2484,8 @@ fn lokyr_s_own_notice_draws_its_action_s_button_under_its_text_as_its_golden_ima
                     heading: &heading,
                     title: None,
                     lines: &lines,
+                    text: &lines.join(" "),
+                    more: None,
                     look: ("check", "text.success"),
                     named: "Taildrop",
                     buttons: ("Copy the details", "Close"),
@@ -2461,6 +2522,8 @@ fn lokyr_s_own_notice_draws_its_actions_buttons_in_a_row_as_its_golden_images() 
                     heading: &heading,
                     title: None,
                     lines: &lines,
+                    text: &lines.join(" "),
+                    more: None,
                     look: ("info", "accent"),
                     named: "build",
                     buttons: ("Copy the details", "Close"),
@@ -2478,6 +2541,47 @@ fn lokyr_s_own_notice_draws_its_actions_buttons_in_a_row_as_its_golden_images() 
             check_tree("notice-actions", &room, (dark, scale), |_| {
                 (None, None, None, None)
             });
+        }
+    }
+}
+
+#[test]
+fn a_long_notice_ends_its_second_line_of_show_more_and_shows_whole_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines, notice_text_lines};
+    let text = "unknown key `fonts` at line 12, column 1 of config.toml, which the config \
+                does not know, as no section of it holds such a key at all: the keys of \
+                the font are in the section [font], as family, size and weight, and the \
+                file's other keys apply as they are";
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "The config file does not apply");
+            for (name, more) in [("notice-more", Some("Show More")), ("notice-whole", None)] {
+                let (lines, cut) = notice_text_lines(&mut drawing.font, text, more);
+                assert_eq!(cut.is_some(), more.is_some(), "{lines:?}");
+                assert!(lines.iter().all(|line| !line.ends_with('…')), "{lines:?}");
+                let card = notice_card(
+                    &NoticeLook {
+                        heading: &heading,
+                        title: None,
+                        lines: &lines,
+                        text,
+                        more: more.zip(cut),
+                        look: ("warning", "progress.paused"),
+                        named: "The config file does not apply",
+                        buttons: ("Copy the details", "Close"),
+                        actions: &[],
+                    },
+                    false,
+                );
+                let room = Node::container(vec![card]).layout(Box {
+                    padding: Edges::all(8.0),
+                    ..Box::default()
+                });
+                check_tree(name, &room, (dark, scale), |_| (None, None, None, None));
+            }
         }
     }
 }
@@ -2558,6 +2662,7 @@ fn bar_tabs() -> Vec<TabInfo> {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let mut colored = tab(1, "lokyr — vim", false);
     colored.color = Some(Color::Rgb(0x3a, 0x7b, 0xe6));
@@ -2698,6 +2803,7 @@ impl BarTabs {
                             group: None,
                             broadcast: false,
                             read_only: Vec::new(),
+                            tmux: false,
                         }
                     })
                     .collect();

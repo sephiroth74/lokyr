@@ -2109,6 +2109,43 @@ fn a_save_shows_its_panel_one_at_a_time_of_a_window_and_its_end_is_heard() {
 }
 
 #[test]
+fn a_folder_s_choice_shows_its_panel_one_of_a_window_with_a_save_s_and_its_end_is_heard() {
+    let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
+    host.focus(Some(PaneId(1)));
+    let window = host.pane(PaneId(1)).window;
+    let ids = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&ids);
+    let mut probe = Probe::new(move |cx, _| {
+        let id = cx.choose_folder(None, Some("~/src"));
+        let save = cx.save_file(Some(window), "again.png", b"x".to_vec());
+        kept.borrow_mut()
+            .push((id, save.map_err(|error| error.message)));
+        Ok(())
+    });
+    host.activate(&mut probe).unwrap();
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let (id, save) = ids.borrow_mut().remove(0);
+    let id = id.unwrap();
+    // A window shows one panel, a save's or a folder's.
+    assert_eq!(save, Err(crate::message::SAVING.to_owned()));
+    assert_eq!(
+        host.folder_choices(),
+        [(id, window, Some("~/src".to_owned()))]
+    );
+    assert!(host.saves().is_empty());
+    // The user chooses a folder, which the plugin hears.
+    host.answer_folder(id, Some("/Users/me/src"));
+    assert!(host.folder_choices().is_empty());
+    host.deliver(&mut probe).unwrap();
+    assert_eq!(probe.heard.last().unwrap(), &["folder-chosen".to_owned()]);
+    // A first folder that is no path from `/` or `~`, refused, of no
+    // panel.
+    let mut wrong = Probe::new(|cx, _| cx.choose_folder(None, Some("src")).map(drop));
+    assert!(host.command(&mut wrong, "probe.go", Args::new()).is_err());
+    assert!(host.folder_choices().is_empty());
+}
+
+#[test]
 fn a_save_shows_of_the_user_s_act_alone_a_command_a_click_or_an_answer_never_a_timer_nor_a_hover() {
     struct Saver(Rc<RefCell<Vec<Result<u64, String>>>>);
     impl Saver {

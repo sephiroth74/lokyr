@@ -4,7 +4,9 @@
 //! zoomed, and each pane's directory and the file of its scrollback, which
 //! [`super::scrollback`] keeps; the groups of their tabs; and the sessions
 //! that they are of, in the order of their use, the active one first.
-//! Their programs start anew, of the app's program.
+//! Their programs start anew, of the app's program. tmux's windows are not
+//! kept, as tmux keeps them: the pane of a gateway to this machine's tmux
+//! keeps its session, which the start attaches again.
 //!
 //! A file of its own in the state's directory, of JSON, of a format's
 //! version, which a file of a newer version, as a later Lokyr writes, or
@@ -255,6 +257,10 @@ pub enum Layout {
             skip_serializing_if = "std::ops::Not::not"
         )]
         read_only: bool,
+        /// The tmux session that its control mode attached, which the next
+        /// start attaches again in it, as an earlier Lokyr reads past.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tmux: Option<Tmux>,
     },
     /// Two parts that share the room.
     Split {
@@ -271,9 +277,34 @@ pub enum Layout {
     },
 }
 
+/// A tmux session that a pane's control mode attached, of this machine's
+/// tmux, which the next start attaches again in that pane: its name, the
+/// path of its server's socket, and the frame of the window of its tabs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tmux {
+    /// The session's name.
+    pub session: String,
+    /// The path of its server's socket, as tmux told it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socket: Option<String>,
+    /// The frame of the window of its tabs, as [`Window::frame`] counts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<Frame>,
+}
+
+impl Tmux {
+    /// The command line, as a shell reads it, that attaches the session
+    /// again in control mode, as [`lokyr_tmux::attach_line`] makes it;
+    /// none of a name or a socket's path that the file holds as tmux could
+    /// not tell it.
+    pub fn attach_line(&self) -> Option<String> {
+        lokyr_tmux::attach_line(&self.session, self.socket.as_deref())
+    }
+}
+
 /// A pane of a kept layout, as its spawn takes it: the directory that its
 /// program worked in, and the name of its scrollback's file.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct KeptPane<'a> {
     /// The directory that its program worked in; none for the home
     /// directory.
@@ -286,6 +317,8 @@ pub struct KeptPane<'a> {
     pub command: Option<&'a str>,
     /// Whether it is read-only, its program taking no input.
     pub read_only: bool,
+    /// The tmux session that its control mode attached, to attach again.
+    pub tmux: Option<&'a Tmux>,
 }
 
 /// The pane that `spawn` makes of `kept`, read-only as it was kept.
@@ -386,6 +419,13 @@ pub fn forget(state: &Path) -> io::Result<()> {
     }
 }
 
+/// `tab` of `workspace`, if a file keeps it: not the settings tab, which
+/// the workspace holds as no tab, nor one of tmux's windows, which tmux
+/// keeps, and which its gateway's pane attaches again.
+fn kept_tab(workspace: &Workspace, tab: workspace::TabId) -> Option<&workspace::Tab> {
+    workspace.tab(tab).filter(|_| !workspace.is_tmux_tab(tab))
+}
+
 /// Of `shown`, the windows that a file keeps within [`MOST_WINDOWS`] and
 /// [`MOST_PANES`], in their order, and what is left out: the active
 /// session's first, then the others' in the order of their use, each
@@ -413,7 +453,7 @@ fn within_bounds(
             let panes = window
                 .tabs()
                 .iter()
-                .filter_map(|&tab| workspace.tab(tab))
+                .filter_map(|&tab| kept_tab(workspace, tab))
                 .map(|tab| tab.panes().len())
                 .sum();
             Some((rank, at, panes))
@@ -459,6 +499,23 @@ impl Kept {
         let mut windows = Vec::new();
         let mut of_sessions: Vec<Option<workspace::SessionId>> = Vec::new();
         let mut front_index = None;
+        // Each gateway's tmux session, of the frame of the window of its
+        // tabs, as its pane keeps it.
+        let tmux_frames: Vec<(workspace::PaneId, Option<Frame>)> = shown
+            .iter()
+            .filter_map(|&(id, frame)| Some((workspace.tmux_gateway_of(id)?, frame)))
+            .collect();
+        let tmux = |pane: &Pane| {
+            let (session, socket) = pane.tmux_to_attach()?;
+            Some(Tmux {
+                session: session.to_owned(),
+                socket: socket.map(str::to_owned),
+                frame: tmux_frames
+                    .iter()
+                    .find(|(gateway, _)| *gateway == pane.id())
+                    .and_then(|&(_, frame)| frame),
+            })
+        };
         let (shown, left) = within_bounds(workspace, shown);
         for (id, frame) in shown {
             let Some(window) = workspace.window(id) else {
@@ -468,12 +525,12 @@ impl Kept {
             let tabs: Vec<Tab> = window
                 .tabs()
                 .iter()
-                .filter_map(|&tab| workspace.tab(tab))
+                .filter_map(|&tab| kept_tab(workspace, tab))
                 .map(|tab| Tab {
                     group: tab
                         .group()
                         .and_then(|group| groups.iter().position(|kept| kept.id() == group)),
-                    ..Tab::of(workspace, tab, &directory, &mut scrollback)
+                    ..Tab::of(workspace, tab, &directory, &tmux, &mut scrollback)
                 })
                 .collect();
             if tabs.is_empty() {
@@ -482,16 +539,16 @@ impl Kept {
             if front == Some(id) {
                 front_index = Some(windows.len());
             }
-            // Of the tabs kept, the settings tab not among them: the one
-            // that the window shows, or, as it shows the settings tab, the
-            // one before it.
+            // Of the tabs kept, the settings tab and tmux's not among them:
+            // the one that the window shows, or, as it shows one not kept,
+            // the one before it.
             let kept = window
                 .tabs()
                 .iter()
                 .take_while(|&&tab| tab != window.active_tab())
-                .filter(|&&tab| workspace.tab(tab).is_some())
+                .filter(|&&tab| kept_tab(workspace, tab).is_some())
                 .count();
-            let active = if workspace.tab(window.active_tab()).is_some() {
+            let active = if kept_tab(workspace, window.active_tab()).is_some() {
                 kept
             } else {
                 kept.saturating_sub(1)
@@ -703,6 +760,7 @@ impl Tab {
         workspace: &Workspace,
         tab: &workspace::Tab,
         directory: &impl Fn(&Pane) -> Option<PathBuf>,
+        tmux: &impl Fn(&Pane) -> Option<Tmux>,
         scrollback: &mut impl FnMut(&Pane) -> Option<String>,
     ) -> Self {
         // Its layout's panes, then its floating ones but its popups, which
@@ -715,7 +773,7 @@ impl Tab {
             .filter(|&pane| !tab.is_popup(pane))
             .collect();
         let index = |pane| panes.iter().position(|&id| id == pane);
-        let layout = Layout::of(workspace, tab.layout(), directory, scrollback);
+        let layout = Layout::of(workspace, tab.layout(), directory, tmux, scrollback);
         let floating = tab
             .floating()
             .iter()
@@ -725,6 +783,7 @@ impl Tab {
                     workspace,
                     &workspace::Layout::Leaf(floating.pane),
                     directory,
+                    tmux,
                     scrollback,
                 ),
                 x: floating.frame.x(),
@@ -799,12 +858,14 @@ impl Tab {
 
 impl Layout {
     /// The layout `layout` of `workspace`, of each pane's directory as
-    /// `directory` finds it and its scrollback's file as `scrollback`
-    /// keeps it.
+    /// `directory` finds it, the tmux session that its control mode
+    /// attached as `tmux` keeps it, and its scrollback's file as
+    /// `scrollback` keeps it.
     fn of(
         workspace: &Workspace,
         layout: &workspace::Layout,
         directory: &impl Fn(&Pane) -> Option<PathBuf>,
+        tmux: &impl Fn(&Pane) -> Option<Tmux>,
         scrollback: &mut impl FnMut(&Pane) -> Option<String>,
     ) -> Self {
         match layout {
@@ -819,6 +880,7 @@ impl Layout {
                 scrollback: workspace.pane(*pane).and_then(&mut *scrollback),
                 command: None,
                 read_only: workspace.pane(*pane).is_some_and(Pane::read_only),
+                tmux: workspace.pane(*pane).and_then(tmux),
             },
             workspace::Layout::Split {
                 direction,
@@ -831,8 +893,8 @@ impl Layout {
                     workspace::Direction::Vertical => Direction::Vertical,
                 },
                 ratio: ratio.map(Ratio::get),
-                first: Box::new(Self::of(workspace, first, directory, scrollback)),
-                second: Box::new(Self::of(workspace, second, directory, scrollback)),
+                first: Box::new(Self::of(workspace, first, directory, tmux, scrollback)),
+                second: Box::new(Self::of(workspace, second, directory, tmux, scrollback)),
             },
         }
     }
@@ -865,11 +927,13 @@ impl Layout {
                 scrollback,
                 command,
                 read_only,
+                tmux,
             } => KeptPane {
                 directory: directory.as_deref().map(Path::new),
                 scrollback: scrollback.as_deref(),
                 command: command.as_deref(),
                 read_only: *read_only,
+                tmux: tmux.as_ref(),
             },
             Self::Split { first, .. } => first.first_pane(),
         }

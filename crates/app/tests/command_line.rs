@@ -8,6 +8,14 @@ use std::process::{Command, Output, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use lokyr_pkg_model::identity::Identity;
+
+/// The config's folder in `XDG_CONFIG_HOME`, of the build's identity, which
+/// the app under test shares.
+fn folder() -> &'static str {
+    Identity::of_build().folder()
+}
+
 /// How long a run of the app may take, past which the test ends it and
 /// fails, rather than hold CI's runner until its job's limit.
 const DEADLINE: Duration = Duration::from_secs(120);
@@ -215,8 +223,8 @@ fn the_written_defaults_check_as_valid() {
 #[test]
 fn the_config_shows_with_the_file_s_values() {
     let home = directory("file");
-    fs::create_dir_all(home.join("lokyr")).unwrap();
-    let file = home.join("lokyr/config.toml");
+    fs::create_dir_all(home.join(folder())).unwrap();
+    let file = home.join(folder()).join("config.toml");
     fs::write(
         &file,
         "[font]\nsize = 22\n\n[window]\nbackground-opacity = 0.85\n",
@@ -302,8 +310,8 @@ fn a_missing_file_fails_only_when_named() {
 #[test]
 fn an_ssh_session_s_term_is_told_of_the_config_and_of_the_hosts_that_hold_the_entry() {
     let home = directory("ssh-term");
-    fs::create_dir_all(home.join("lokyr")).unwrap();
-    let file = home.join("lokyr/config.toml");
+    fs::create_dir_all(home.join(folder())).unwrap();
+    let file = home.join(folder()).join("config.toml");
     let data = home.join("data");
     // The TERM that the command tells of a session, of no terminal: it
     // tells nothing on its error output, whatever the host.
@@ -1172,9 +1180,9 @@ fn the_asked_install_asks_of_what_its_terminal_shows_whole_and_tells_what_it_doe
     // take two cells there, sixty from a row's start fill two rows and
     // leave the quote that ends the word a third, where a cell each would
     // leave it the second.
-    fs::create_dir_all(home.join("lokyr")).unwrap();
+    fs::create_dir_all(home.join(folder())).unwrap();
     fs::write(
-        home.join("lokyr/config.toml"),
+        home.join(folder()).join("config.toml"),
         "[terminal]\nambiguous-width = 2\n",
     )
     .unwrap();
@@ -1192,7 +1200,7 @@ fn the_asked_install_asks_of_what_its_terminal_shows_whole_and_tells_what_it_doe
         &install(&home, &ambiguous, b"\r", (COLUMNS, rows - 1)),
         &no_room(COLUMNS, rows - 1),
     );
-    fs::remove_file(home.join("lokyr/config.toml")).unwrap();
+    fs::remove_file(home.join(folder()).join("config.toml")).unwrap();
     // A character that prints and shows blank, as an escape, which the
     // rows count as it shows.
     let blank = install(&home, "a\u{2800}b\u{3164}c", b"\x1b", ROOMY);
@@ -1321,7 +1329,7 @@ fn the_asked_install_tells_what_comes_next_and_waits_for_a_key_once_more() {
     let variables = [("LOKYR_DATA_HOME", data.to_str().unwrap())];
     // A config of the terminal's own TERM, which the sessions to a host of
     // the entry get.
-    let config = home.join("lokyr/config.toml");
+    let config = home.join(folder()).join("config.toml");
     fs::create_dir_all(config.parent().unwrap()).unwrap();
     fs::write(&config, "[terminal]\nterm = \"xterm-lokyr\"\n").unwrap();
     // An ssh of the test's that prints the session's config as the system's
@@ -1663,9 +1671,9 @@ fn the_asked_install_takes_its_keys_as_they_are_typed_in_a_terminal() {
     );
     // A config of the terminal's own TERM, which the sessions to a host of
     // the entry get.
-    fs::create_dir_all(home.join("lokyr")).unwrap();
+    fs::create_dir_all(home.join(folder())).unwrap();
     fs::write(
-        home.join("lokyr/config.toml"),
+        home.join(folder()).join("config.toml"),
         "[terminal]\nterm = \"xterm-lokyr\"\n",
     )
     .unwrap();
@@ -2123,9 +2131,9 @@ fn the_startup_s_measure_tells_the_first_frame_and_quits() {
 #[test]
 fn a_config_whose_font_fails_starts_with_the_defaults() {
     let home = directory("failing-font");
-    fs::create_dir_all(home.join("lokyr")).unwrap();
+    fs::create_dir_all(home.join(folder())).unwrap();
     fs::write(
-        home.join("lokyr/config.toml"),
+        home.join(folder()).join("config.toml"),
         "[font]\nstyle = \"No Such Style\"\n",
     )
     .unwrap();

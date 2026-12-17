@@ -237,7 +237,7 @@ pub enum AlertStyle {
     Critical,
 }
 
-/// A save panel that is open, which
+/// A save panel that is open, or an open panel of a folder, which
 /// [`AppEvent::SavePanelClosed`](crate::AppEvent::SavePanelClosed) names when
 /// it closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

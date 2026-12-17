@@ -4142,6 +4142,7 @@ fn a_plugin_opens_a_tab_and_a_split_of_the_ids_that_its_call_gets() {
                 group: None,
                 broadcast: false,
                 read_only: Vec::new(),
+                tmux: false,
             },
             host::TabInfo {
                 id: tab,
@@ -4167,6 +4168,7 @@ fn a_plugin_opens_a_tab_and_a_split_of_the_ids_that_its_call_gets() {
                 group: None,
                 broadcast: false,
                 read_only: Vec::new(),
+                tmux: false,
             },
         ]
     );
@@ -7167,6 +7169,50 @@ fn a_third_party_s_panel_its_node_s_focus_and_its_quick_window_shown_are_held_as
             ("hidden", false)
         ]
     );
+}
+
+#[test]
+fn a_popup_over_a_tab_of_tmux_s_opens_not() {
+    let (workspace, window) = crate::workspace::tmux_tabs();
+    let mut app = App {
+        workspace,
+        ..App::default()
+    };
+    app.focused = Some(window);
+    let errors: Rc<RefCell<Vec<Error>>> = Rc::default();
+    let seen = Rc::clone(&errors);
+    let window_id = host::WindowId(window.get());
+    let mut plugins = Plugins::new();
+    plugins
+        .add(
+            "acme/popper",
+            scripted(
+                |cx| cx.register_command(command("popper.go")),
+                move |cx, _, _| {
+                    let mut seen = seen.borrow_mut();
+                    seen.extend(cx.open_popup(None, "ls", None, None, None).err());
+                    seen.extend(cx.open_popup(Some(window_id), "ls", None, None, None).err());
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let panes = app.workspace.panes_of(window).len();
+    plugins
+        .run("popper.go", Args::new(), &mut app.context())
+        .unwrap();
+    let messages: Vec<String> = errors
+        .borrow()
+        .iter()
+        .map(|error| error.message.clone())
+        .collect();
+    assert_eq!(
+        messages,
+        [lokyr_plugin_sdk::message::TMUX_FLOATS_NOT; 2].map(str::to_owned)
+    );
+    // No pane started of them.
+    assert_eq!(app.workspace.panes_of(window).len(), panes);
 }
 
 #[test]

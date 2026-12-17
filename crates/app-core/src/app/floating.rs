@@ -9,6 +9,8 @@
 use std::time::Instant;
 
 use lokyr_kernel::commands::{Args, Code, Error, Value};
+use lokyr_kernel::diagnostics::OwnNotice;
+use lokyr_kernel::plugins::host::{Notice, NoticeLevel};
 use lokyr_kernel::workspace::{FloatingFrame, Pane, PaneId};
 use lokyr_platform_core::{
     FrameEdge, MouseButton, Platform, Point, PointerArea, PointerShape, Size, WindowId,
@@ -28,6 +30,12 @@ const EDGE: f64 = 5.0;
 /// and how far each one more moves from the one before, down and right.
 const NEW_SHARE: f64 = 0.6;
 const CASCADE: f64 = 0.04;
+
+/// The key of the notice that a tab of tmux's takes no floating pane.
+const TMUX_FLOATS_NOT: &str = "tmux-floats-not";
+
+/// The key of the notice of a move out of tmux's window or into it.
+const TMUX_KEEPS: &str = "tmux-keeps";
 
 /// The shares of the tab's room that a popup takes across and down, of a
 /// command that asks for none, as of a plugin's.
@@ -300,6 +308,10 @@ impl<B: Backend> App<B> {
             .workspace
             .window(shown)
             .map(lokyr_kernel::workspace::Window::active_tab)?;
+        if self.workspace.is_tmux_tab(tab) {
+            self.tell_tmux_floats_not(platform, false);
+            return None;
+        }
         let count = self.workspace.tab(tab).map(|held| held.floating().len())?;
         let near = self.workspace.focused(shown).map(Pane::id);
         let dark = platform.appearance() == lokyr_platform_core::Appearance::Dark;
@@ -389,6 +401,14 @@ impl<B: Backend> App<B> {
         else {
             return;
         };
+        let tmux = self
+            .workspace
+            .tab_of(pane)
+            .is_some_and(|tab| self.workspace.is_tmux_tab(tab));
+        if float && tmux {
+            self.tell_tmux_floats_not(platform, true);
+            return;
+        }
         let done = if float {
             let frame = FloatingFrame::centered(NEW_SHARE, NEW_SHARE);
             self.workspace.float_split_pane(pane, frame)
@@ -399,6 +419,45 @@ impl<B: Backend> App<B> {
             self.keyboard_moved_in(platform, window);
             platform.request_frame(window);
         }
+    }
+
+    /// Tells that a tab of tmux's windows takes no floating pane nor popup,
+    /// or, of `split`, that tmux's panes stay splits: tmux has no floating
+    /// panes.
+    fn tell_tmux_floats_not(&mut self, platform: &mut dyn Platform, split: bool) {
+        let text = if split {
+            "tmux-floats-not-split"
+        } else {
+            "tmux-floats-not"
+        };
+        self.diagnostics.tell_own(OwnNotice {
+            key: TMUX_FLOATS_NOT.to_owned(),
+            notice: Notice {
+                level: NoticeLevel::Info,
+                title: "tmux".to_owned(),
+                text: self.texts.text(text),
+            },
+            actions: Vec::new(),
+            stays: false,
+        });
+        self.request_frames(platform);
+    }
+
+    /// Tells that a tab or a pane of tmux's moves within tmux's window
+    /// alone, and that no other moves into it, as tmux knows of none but
+    /// its own.
+    pub(super) fn tell_tmux_keeps(&mut self, platform: &mut dyn Platform) {
+        self.diagnostics.tell_own(OwnNotice {
+            key: TMUX_KEEPS.to_owned(),
+            notice: Notice {
+                level: NoticeLevel::Info,
+                title: "tmux".to_owned(),
+                text: self.texts.text("tmux-keeps"),
+            },
+            actions: Vec::new(),
+            stays: false,
+        });
+        self.request_frames(platform);
     }
 
     /// The left button's press over a floating pane's header, which starts

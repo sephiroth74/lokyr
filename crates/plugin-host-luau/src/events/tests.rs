@@ -176,6 +176,11 @@ fn every() -> Vec<Event> {
             ),
         },
         Event::PackagesEnded { id: 12, ok: true },
+        Event::FolderChosen {
+            id: 14,
+            path: Some("/Users/me/src".to_owned()),
+            error: None,
+        },
         Event::Automation {
             front: Default::default(),
             id: 13,
@@ -276,6 +281,8 @@ fn every_event_is_a_flat_table_of_its_kind_and_its_fields_both_ways() {
         local ended, cut = events[39], events[40]
         assert(ended.kind == "popup-closed" and ended.pane == 7 and ended.status == 130)
         assert(cut.kind == "popup-closed" and cut.pane == 8 and cut.status == nil)
+        local folder = events[43]
+        assert(folder.kind == "folder-chosen" and folder.id == 14 and folder.path == "/Users/me/src")
         "#,
     )
     .exec()

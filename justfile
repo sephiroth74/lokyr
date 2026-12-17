@@ -17,7 +17,7 @@ vt_core_msrv := "1.99.0"
 
 # The nightly toolchain that cargo-fuzz needs, pinned like the main one:
 # bump it in a dedicated commit.
-fuzz_toolchain := "nightly-2026-11-30"
+fuzz_toolchain := "nightly-2026-12-12"
 
 # The nightly that builds the VT core's docs as docs.rs does, which builds
 # them with a nightly of its own: the fuzzing's stands for it.
@@ -47,9 +47,9 @@ vtebench_commit := "ead80032e57dee2e75f0b51f2ea67528647d9944"
 # Platform-independent crates, the tools of the terminal's tests and
 # tasks, and Sleip, whose checks the registry's CI runs on Linux, which must
 # keep building, and passing their tests, on Linux.
-portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver"
+portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 # The platform-independent crates whose tests `check-linux` checks for Linux from any host.
-portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver"
+portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 
 # List available commands.
 _default:
@@ -161,10 +161,18 @@ linux +recipes:
         || container volume create -s 8G lokyr-linux-registry >/dev/null
     container volume inspect lokyr-linux-target >/dev/null 2>&1 \
         || container volume create -s 64G lokyr-linux-target >/dev/null
-    container run --rm --cpus {{ num_cpus() }} --memory 8G $({{ linux_dns }}) \
+    # Linked by gold: GNU ld for arm64 runs out of memory linking some test
+    # binaries (ui-core's past 14 GB), which gold links within a few. Of the
+    # arm64 target alone, so that the cross check for x86_64 keeps its own.
+    # Four builds at once: three take nearly 8 GB at their peak, as the
+    # tests' builds are of their whole debug information; the tests run on
+    # every core still.
+    container run --rm --cpus {{ num_cpus() }} --memory 16G $({{ linux_dns }}) \
         --volume "$PWD:/lokyr" --workdir /lokyr \
         --volume lokyr-linux-registry:/usr/local/cargo/registry \
         --volume lokyr-linux-target:/target --env CARGO_TARGET_DIR=/target \
+        --env "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=gold" \
+        --env CARGO_BUILD_JOBS=4 \
         {{ linux_image }} just {{ recipes }}
 
 # CI's Linux job, in the container of Linux's checks, of no minute of CI's.
@@ -186,8 +194,8 @@ vt-core-msrv:
     cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets
     cargo +{{ vt_core_msrv }} check --locked -p lokyr-vt-core --all-targets --features unstable
 
-# Run every check of a release of the VT core's crate, before it is published on crates.io: a clean tree, as the checks are of the commit that is published and tagged; its README and front docs naming no other crate; `vt-core-stable` and `vt-core-msrv`; the package, as `_vt-core-package` tells; then the three fuzz targets at once for `fuzz` seconds each, an hour by default, last as they take the longest. `docs/releasing.md` tells the publishing after it.
-vt-core-release fuzz="3600": _vt-core-clean _vt-core-names vt-core-stable vt-core-msrv _vt-core-package (fuzz-all fuzz "1")
+# Run every check of a release of the VT core's crate, before it is published on crates.io: a clean tree, as the checks are of the commit that is published and tagged; its README and front docs naming no other crate; `vt-core-stable` and `vt-core-msrv`; the package, as `_vt-core-package` tells; then its three fuzz targets at once for `fuzz` seconds each, an hour by default, last as they take the longest. `docs/releasing.md` tells the publishing after it.
+vt-core-release fuzz="3600": _vt-core-clean _vt-core-names vt-core-stable vt-core-msrv _vt-core-package (fuzz-all fuzz "1" vt_fuzz_targets)
 
 # Stop a release's checks when the tree has changes that no commit holds.
 _vt-core-clean:
@@ -268,6 +276,10 @@ check-language code:
 luau-types:
     cargo xtask luau-types
 
+# Check that the fuzz targets build, of the main toolchain, within target/ so that CI's cache keeps it: cargo-fuzz's own build, of its nightly, comes only as a target is fuzzed, so that a change of the crates that they call would break them unseen.
+check-fuzz:
+    cargo check --manifest-path fuzz/Cargo.toml --bins --locked --target-dir target/fuzz
+
 # Check that lokyr.d.luau is the SDK's.
 check-luau-types:
     cargo xtask luau-types --check
@@ -321,7 +333,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-fuzz check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:
@@ -374,7 +386,7 @@ site-serve: site
 cask version *args:
     cargo xtask cask {{version}} {{args}}
 
-# Have Lokyr on this Mac read the feed of tests in private/feed, which `cargo xtask feed add <dmg>` writes, and serve it on 127.0.0.1:8123 until Control-C.
+# Have Lokyr of a release's identifier on this Mac, the installed one too, read the feed of tests in private/feed, which `cargo xtask feed add <dmg>` writes, and serve it on 127.0.0.1:8123 until Control-C, then give its defaults their feed of before back.
 feed-serve:
     cargo xtask feed serve
 
@@ -440,7 +452,7 @@ bench: vtebench
 release-charts:
     python3 tools/bench/releases.py
 
-# Put a release's A/B's two copies, the sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, as tools/bench/sessions/terminals.toml names them: `a`, the release before, and `b`, the one measured, each a DMG or an app, copied of their signatures as they are.
+# Put a release's A/B's two copies, the sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, as tools/bench/sessions/terminals.toml names them: `a`, the release before, and `b`, the one measured, each a DMG or an app, copied of their signatures as they are; a copy that is not notarized given an identifier of its own and signed again, so that it shares nothing with the Lokyr installed, as tools/bench/sessions/apart.py tells.
 bench-prepare a b: bench-configs
     #!/usr/bin/env bash
     set -euo pipefail
@@ -463,27 +475,39 @@ bench-prepare a b: bench-configs
     }
     copy "{{a}}" a
     copy "{{b}}" b
+    python3 tools/bench/sessions/apart.py copy "$place/a/Lokyr.app" a
+    python3 tools/bench/sessions/apart.py copy "$place/b/Lokyr.app" b
 
-# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them.
+# Put tools/bench/sessions' configs and the scenarios' plugins in /tmp/lokyr/ttybench, and Warp's home of its own of its base config, as the comparison's terminals read them; each Lokyr config as `lokyr` and `lokyr-dev`, the folders of a release's and a development's build; and a copy of the Lokyr installed in /Applications, of its signature, which the comparison measures in place of the installed app.
 bench-configs:
     #!/usr/bin/env bash
     set -euo pipefail
     place=/tmp/lokyr/ttybench
     mkdir -p "$place"
     rm -rf "$place/configs" && cp -R tools/bench/sessions/configs "$place/configs"
+    for config in "$place"/configs/*/lokyr; do cp -R "$config" "$(dirname "$config")/lokyr-dev"; done
     rm -rf "$place/plugins" && cp -R tools/bench/sessions/scenarios/plugins "$place/plugins"
     rm -rf "$place/home" && mkdir -p "$place/home/warp/.warp"
     cp tools/bench/sessions/configs/base/warp/settings.toml "$place/home/warp/.warp/settings.toml"
+    if [ -d /Applications/Lokyr.app ]; then
+        rm -rf "$place/lokyr" && mkdir -p "$place/lokyr"
+        ditto /Applications/Lokyr.app "$place/lokyr/Lokyr.app"
+        python3 tools/bench/sessions/apart.py copy "$place/lokyr/Lokyr.app" lokyr
+    fi
 
 # Run one of tools/bench/sessions' sessions of ttybench, as `ab/3-latency` or `scenarios/broadcast`, or `ab/dry` first: `ttybench` on the PATH, or as TTYBENCH names it.
 bench-session name *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    # The release's defaults, which a notarized copy of Lokyr writes into
+    # as the installed app's, given back as the session ends, however.
+    python3 tools/bench/sessions/apart.py save
+    trap 'python3 tools/bench/sessions/apart.py restore' EXIT
     # A comparison gives Terminal.app and iTerm2 the sessions' profile for
     # its time alone, and their preferences back as it ends, however.
     if [[ "{{name}}" == compare/* ]]; then
         python3 tools/bench/sessions/profiles.py apply
-        trap 'python3 tools/bench/sessions/profiles.py restore' EXIT
+        trap 'python3 tools/bench/sessions/profiles.py restore; python3 tools/bench/sessions/apart.py restore' EXIT
     fi
     ${TTYBENCH:-ttybench} run tools/bench/sessions/{{name}}.toml {{args}}
 
@@ -599,7 +623,11 @@ _valgrind:
 # its jobs' waitpid status.
 fuzz_flags := "-ignore_timeouts=0 -ignore_ooms=0"
 
-# Fuzz a target for `seconds`, seeded from the parser's tests, with `workers` processes that share its corpus, until a crash stops it; it lists the inputs saved, which go into a directory of its own in fuzz/artifacts/TARGET, named for its log, and fails on a crash, a timeout or a run out of memory, of a job too. More than one worker runs libFuzzer's fork mode, whose jobs restart, so that a worker runs fewer inputs than a process alone. The log goes to fuzz/logs too (needs `cargo install cargo-fuzz --locked`).
+# The VT core's fuzz targets, seeded from its parser's tests, and every target: tmux's control mode's too, seeded from its recorded sessions.
+vt_fuzz_targets := "parser terminal differential"
+fuzz_targets := vt_fuzz_targets + " tmux-lines tmux-layout"
+
+# Fuzz a target for `seconds`, seeded from the parser's tests or, of tmux's, from its recorded sessions, with `workers` processes that share its corpus, until a crash stops it; it lists the inputs saved, which go into a directory of its own in fuzz/artifacts/TARGET, named for its log, and fails on a crash, a timeout or a run out of memory, of a job too. More than one worker runs libFuzzer's fork mode, whose jobs restart, so that a worker runs fewer inputs than a process alone. The log goes to fuzz/logs too (needs `cargo install cargo-fuzz --locked`).
 fuzz target="parser" seconds="600" workers="1": (_counts "fuzz" seconds workers "1") fuzz-seeds
     #!/usr/bin/env bash
     set -u
@@ -613,14 +641,14 @@ fuzz-collect target="differential" seconds="3600" workers="6": (_counts "fuzz-co
     rustup toolchain install {{ fuzz_toolchain }} --profile minimal || exit
     just --justfile "{{ justfile() }}" _fuzz-run {{ target }} {{ seconds }} {{ workers }} "logs/{{ target }}-collect-$(date +%Y%m%d-%H%M%S).log" "{{ fuzz_flags }} -ignore_crashes=1"
 
-# Fuzz every target at once for `seconds`, a day by default, each with `workers` processes that share its corpus, on 3 × `workers` cores; each run's logs go to fuzz/logs, one a target, named for the run's start.
-fuzz-all seconds="86400" workers="1": (_counts "fuzz-all" seconds workers "1") fuzz-seeds
+# Fuzz every target at once, or those of `targets`, for `seconds`, a day by default, each with `workers` processes that share its corpus, on `workers` cores a target; each run's logs go to fuzz/logs, one a target, named for the run's start.
+fuzz-all seconds="86400" workers="1" targets=fuzz_targets: (_counts "fuzz-all" seconds workers "1") fuzz-seeds
     #!/usr/bin/env bash
     set -u
     rustup toolchain install {{ fuzz_toolchain }} --profile minimal || exit
     started=$(date +%Y%m%d-%H%M%S)
     pids=()
-    for target in parser terminal differential; do
+    for target in {{ targets }}; do
         (
             log=logs/$target-$started.log
             just --justfile "{{ justfile() }}" _fuzz-run $target {{ seconds }} {{ workers }} "$log" "{{ fuzz_flags }}" >/dev/null
@@ -706,7 +734,11 @@ _fuzz-run target seconds workers log flags:
     fi
     start=$SECONDS
     # libFuzzer takes the last `-artifact_prefix`, after cargo-fuzz's.
-    cargo +{{ fuzz_toolchain }} fuzz run --jobs {{ workers }} {{ target }} "corpus/{{ target }}" seeds/parser -- -max_total_time={{ seconds }} "-artifact_prefix=$PWD/$saves/" {{ flags }} 2>&1 | keep -a "$log"
+    case "{{ target }}" in
+        tmux-*) seeds="seeds/{{ target }}" ;;
+        *) seeds=seeds/parser ;;
+    esac
+    cargo +{{ fuzz_toolchain }} fuzz run --jobs {{ workers }} {{ target }} "corpus/{{ target }}" "$seeds" -- -max_total_time={{ seconds }} "-artifact_prefix=$PWD/$saves/" {{ flags }} 2>&1 | keep -a "$log"
     code=${PIPESTATUS[0]}
     echo "{{ target }}: ran for $((SECONDS - start)) s" | tee -a "$log"
     if [ -n "$interrupted" ]; then
@@ -754,6 +786,18 @@ _fuzz-run target seconds workers log flags:
     rmdir "$saves" 2>/dev/null
     exit $code
 
-# Export the inputs of the parser's tests as fuzzing seeds.
+# Export the inputs of the parser's tests as fuzzing seeds, and tmux's recorded sessions and their layouts, of no checksum, as its targets take them.
 fuzz-seeds:
+    #!/usr/bin/env bash
+    set -euo pipefail
     LOKYR_FUZZ_SEEDS="{{ justfile_directory() }}/fuzz/seeds/parser" cargo test --locked -p lokyr-vt-core --lib parser::seeds::export_fuzz_seeds -- --ignored --exact
+    seeds="{{ justfile_directory() }}/fuzz/seeds"
+    recorded="{{ justfile_directory() }}/crates/tmux/tests/data"
+    mkdir -p "$seeds/tmux-lines" "$seeds/tmux-layout"
+    for file in "$recorded"/control-mode-*.bin; do
+        # The first byte, the target's length of a read.
+        { printf '\x40'; cat "$file"; } > "$seeds/tmux-lines/$(basename "$file")"
+    done
+    grep -ahoE '[0-9a-f]{4},[0-9]+x[][0-9x,{}]+' "$recorded"/control-mode-*.bin | sort -u | while read -r layout; do
+        printf '%s' "${layout#*,}" > "$seeds/tmux-layout/$(printf '%s' "$layout" | cut -c1-4)"
+    done

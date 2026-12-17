@@ -161,8 +161,56 @@ fn ascii_dcs(actions: Vec<Action>) -> Vec<Action> {
         .collect()
 }
 
+/// `reads` parsed by [`Parser::advance_until_dcs`] of tmux's control mode,
+/// each read's rest given back to it after each stop, as a caller that
+/// reads nothing of the stream after the hook does.
+fn record_stopping(limits: &Limits, reads: &[&[u8]]) -> (Vec<Action>, usize) {
+    let mut parser = Parser::with_limits(limits.clone());
+    let mut recorder = Recorder::new();
+    let mut stops = 0;
+    for read in reads {
+        let mut rest = *read;
+        // A stop takes the hook's last byte at least, so that a read
+        // that ends with it stops too, of nothing left.
+        while let Some(taken) = parser.advance_until_dcs(&mut recorder, rest, 1000, b'p') {
+            stops += 1;
+            rest = &rest[taken..];
+        }
+    }
+    (recorder.into_actions(), stops)
+}
+
+/// A piece of input, or the start of tmux's control mode.
+fn piece_or_hook() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        9 => piece_or_byte(),
+        1 => Just(b"\x1bP1000p".to_vec()),
+    ]
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES))]
+
+    #[test]
+    fn stopping_at_a_dcs_changes_nothing_of_what_the_rest_parses_to(
+        input in input(piece_or_hook()),
+        lens in prop::collection::vec(1_usize..16, 1..8),
+        tight in any::<bool>(),
+    ) {
+        let limits = if tight { tight_limits() } else { Limits::default() };
+        let whole = record(&limits, &[&input]);
+        let (stopping, stops) = record_stopping(&limits, &split(&input, &lens));
+        prop_assert_eq!(&stopping, &whole);
+        // The reads' ends stop no fewer nor more than the whole input,
+        // a read that ends with the hook too.
+        let (_, whole_stops) = record_stopping(&limits, &[&input]);
+        prop_assert_eq!(stops, whole_stops);
+        let (_, byte_stops) = record_stopping(&limits, &split(&input, &[1]));
+        prop_assert_eq!(byte_stops, whole_stops);
+        // Each stop is of a hook, which the input holds at least as many of.
+        let hooks = input.windows(7).filter(|window| window == b"\x1bP1000p").count();
+        prop_assert!(stops <= hooks, "{stops} stops of {hooks} hooks");
+    }
 
     #[test]
     fn splitting_the_input_into_reads_changes_nothing(

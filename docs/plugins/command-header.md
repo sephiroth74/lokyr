@@ -26,6 +26,7 @@ Its keys go in [`[plugins.command-header]`](../CONFIGURATION.md#pluginscommand-h
 | Key | Values | Default | What it does |
 |---|---|---|---|
 | `background`, `text`, `border`, `line`, `hover` | a theme's token, by its name | `"panel.bg"`, `"text"`, `"panel.border"`, `"panel.border"`, `"button.hover.bg"` | The pill's background, its text, its border, the line across the pane, and the color over the pill's background under the pointer |
+| `pill-line` | `true`, `false` | `true` | Whether the line across the pane runs through the pill; with `false`, the pill shows alone, in its place along the pane's top · Since 1.9 |
 | `font-size` | points, `0` to `200` | `0` | The text's size, in the terminal's font; `0` for the terminal's own size |
 | `font-weight` | `"light"`, `"regular"`, `"medium"`, `"semibold"`, `"bold"`, `"heavy"` | `"regular"` | The text's weight, the terminal's font's face nearest to it; `regular` the terminal's own face |
 | `padding-x`, `padding-y` | points, `0` to `40` and `0` to `20` | `8`, `1` | The room in the pill left and right of the text, and above and below it |

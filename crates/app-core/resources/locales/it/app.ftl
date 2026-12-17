@@ -15,6 +15,8 @@ command-window-broadcast-to-tab = Trasmetti l'input ai pannelli del tab
 command-window-broadcast-to-window = Trasmetti l'input ai pannelli della finestra
 command-pane-leave-broadcast = Esci dalla trasmissione
 command-pane-join-broadcast = Unisciti alla trasmissione
+command-window-detach-tmux = Scollega tmux
+command-window-show-tmux-gateway = Mostra il gateway di tmux
 command-pane-toggle-read-only = Sola lettura
 command-pane-annotate = Annota…
 command-pane-edit-annotation = Modifica annotazione…
@@ -137,11 +139,16 @@ menu-broadcast = Trasmetti input
 menu-broadcast-off = Disattivato
 menu-broadcast-tab = Ai pannelli del tab
 menu-broadcast-window = Ai pannelli della finestra
+menu-tmux = tmux
+menu-tmux-detach = Scollega
+menu-tmux-gateway = Mostra il gateway
 menu-appearance-system = Automatico
 menu-appearance-light = Chiaro
 menu-appearance-dark = Scuro
 title-buttons-more = Altro
 save-panel-message = { $name } salva questo file.
+folder-panel-message = { $name } chiede una cartella.
+folder-panel-message-settings = Scegli una cartella.
 save-failed = Impossibile salvare { $path }: { $error }
 menu-look-up = Cerca info su “{ $word }”
 # Il menu contestuale di un campo di testo.
@@ -254,12 +261,31 @@ notice-repeated = { $title } · { $times } volte
 notice-copy = Copia i dettagli
 notice-plugin-titled = { $plugin } — { $title }
 notice-close = Chiudi
+notice-more = Mostra tutto
 
 # What an accessibility client, as VoiceOver, calls a pane, and one that
 # takes its window's broadcast of the typed input.
 access-pane = Terminale
 access-pane-broadcast = Terminale, input trasmesso
 access-pane-read-only = Terminale, sola lettura
+access-pane-tmux = Terminale, { $title }
+
+tmux-attaching = tmux: collegamento…
+tmux-attached = tmux: sessione { $session } collegata
+tmux-detaching = tmux: scollegamento…
+tmux-detach = Scollega
+tmux-end = Termina la modalità di controllo
+tmux-line-refused = tmux { $version } è precedente alla 3.2, che serve a Lokyr; la sua sessione continua in tmux
+tmux-line-refused-unknown = questo tmux è precedente alla 3.2, che serve a Lokyr; la sua sessione continua in tmux
+tmux-line-detached = tmux: sessione { $session } scollegata; i suoi programmi continuano in tmux
+tmux-line-detached-none = tmux: scollegato; i programmi continuano in tmux
+tmux-line-ended-here = tmux: modalità di controllo terminata da Lokyr; il client di tmux è ancora in esecuzione
+tmux-line-ended = tmux: sessione { $session } scollegata o terminata
+tmux-line-ended-none = tmux: modalità di controllo terminata
+tmux-line-off = tmux: integrazione spenta, la sua sessione continua in tmux; per accenderla imposta [terminal] tmux-integration = true
+tmux-floats-not = Una scheda delle finestre di tmux mostra solo i pannelli di tmux: non accoglie pannelli flottanti né popup.
+tmux-floats-not-split = I pannelli di tmux restano split: tmux non ha pannelli flottanti.
+tmux-keeps = Le schede e i pannelli di tmux si spostano solo nella finestra di tmux, e altre schede e pannelli non possono entrarvi.
 
 theme-install-message = Installare il tema «{ $name }»?
 theme-install-detail = Lokyr lo copia nella sua cartella dei temi, { $folder }, dove la sezione [theme] della configurazione può nominarlo.

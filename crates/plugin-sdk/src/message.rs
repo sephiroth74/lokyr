@@ -52,6 +52,11 @@ pub const FLOATING_SPLITS_NOT: &str = "a floating pane splits not";
 /// tab, as a popup stays over the tab that it opened in.
 pub const POPUP_STAYS: &str = "a popup stays over its tab";
 
+/// The message of the error of a request that opens a popup over a tab of
+/// tmux's windows, which keeps tmux's panes alone, as tmux has no floating
+/// panes.
+pub const TMUX_FLOATS_NOT: &str = "a tab of tmux's takes no popup";
+
 /// The error of a request of a tab's panes, title or color, of the settings
 /// tab, which has none of them.
 pub const SETTINGS_TAB: &str =
@@ -91,23 +96,25 @@ pub const TIMERS_BOUND: &str = "a plugin has 64 timers at most, until one fires 
 
 pub use crate::image::IMAGES_BOUND;
 
-/// The message of the error of [`Request::SaveFile`] on a window that shows
-/// a save panel, or that the call asked one of already, which every host
-/// gives alike.
-pub const SAVING: &str = "a window shows one save panel at a time";
+/// The message of the error of [`Request::SaveFile`] and
+/// [`Request::ChooseFolder`] on a window that shows a save or open panel, or
+/// that the call asked one of already, which every host gives alike.
+pub const SAVING: &str = "a window shows one save or open panel at a time";
 
 /// The message of the error of [`Request::Notify`] within a second of the
 /// plugin's last notice.
 pub const NOTICE_PAUSED: &str = "a plugin shows a notice a second at most";
 
-/// The message of the error of [`Request::SaveFile`] of no window given
-/// and none focused, which every host gives alike.
-pub const NO_WINDOW: &str = "a save panel shows on a window, and none has the focus";
+/// The message of the error of [`Request::SaveFile`] and
+/// [`Request::ChooseFolder`] of no window given and none focused, which
+/// every host gives alike.
+pub const NO_WINDOW: &str = "a save or open panel shows on a window, and none has the focus";
 
-/// The message of the error of [`Request::SaveFile`] of a call that no act
-/// of the user's began, or that began long before, or of an act that
-/// showed its panel, which every host gives alike.
-pub const SAVE_UNASKED: &str = "a save panel shows once of each act of the user's, a command run by hand, a click in a view or an answer to a question, soon after it";
+/// The message of the error of [`Request::SaveFile`] and
+/// [`Request::ChooseFolder`] of a call that no act of the user's began, or
+/// that began long before, or of an act that showed its panel, which every
+/// host gives alike.
+pub const SAVE_UNASKED: &str = "a save or open panel shows once of each act of the user's, a command run by hand, a click in a view or an answer to a question, soon after it";
 
 /// What a plugin asks of the host.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -391,6 +398,23 @@ pub enum Request {
         name: String,
         /// Its bytes, [`MOST_BYTES`](crate::host::MOST_BYTES) at most.
         bytes: Bytes,
+    },
+    /// Asks the user to choose a folder, in the platform's open panel, a
+    /// sheet on `window` or on the focused one, of the folder `start` shown
+    /// first, or the nearest of its parents that is there: the host
+    /// answers with the question's id and tells the folder's path, or none
+    /// as the user cancelled, as an [`Event::FolderChosen`] of that id, to
+    /// the plugin alone. As [`Request::SaveFile`] has it, a window shows
+    /// one panel at a time, a save panel's or this one's, and a call that
+    /// the user's act began alone asks it; no capability, as the user
+    /// chooses the folder, whose path alone the plugin learns. A plugin of
+    /// `config` shows it on the settings window too.
+    ChooseFolder {
+        /// The window, or the focused one.
+        window: Option<WindowId>,
+        /// The folder shown first, from `/` or `~`,
+        /// [`MOST_PATH`](crate::host::MOST_PATH) bytes at most.
+        start: Option<String>,
     },
     /// Shows `text` in the host's notice card, at the panes' top right, of
     /// the icon and the color of its level and of its title, the plugin's
@@ -1749,6 +1773,7 @@ impl Request {
             | Self::ShowColorPanel { .. }
             | Self::CloseColorPanel
             | Self::SaveFile { .. }
+            | Self::ChooseFolder { .. }
             | Self::Notify { .. }
             | Self::AddMenuItem(_)
             | Self::StartTimer { .. }
@@ -1921,6 +1946,7 @@ impl Request {
             | Self::ShowColorPanel { .. }
             | Self::CloseColorPanel
             | Self::SaveFile { .. }
+            | Self::ChooseFolder { .. }
             | Self::Notify { .. }
             | Self::PressKey { .. }
             | Self::AnswerAutomation { .. }
@@ -2319,6 +2345,17 @@ pub enum Event {
         /// What failed, if the write did.
         error: Option<String>,
     },
+    /// The end of a folder's choice that the plugin asked, to it alone: the
+    /// path of the folder that the user chose; none as the user cancelled,
+    /// or the panel's window closed; or what kept the panel from showing.
+    FolderChosen {
+        /// The question's id.
+        id: u64,
+        /// The folder's path, absolute.
+        path: Option<String>,
+        /// What failed, if the panel could not show.
+        error: Option<String>,
+    },
     /// A popup that the plugin opened closed, to it alone: as its command
     /// ended, a key after it failed, or the user or a plugin closed it, its
     /// tab or its window. The status of its command, of 128 and a signal's
@@ -2462,6 +2499,7 @@ impl Event {
             Self::ColorPicked { .. } => "color-picked",
             Self::ColorPanelClosed => "color-panel-closed",
             Self::Saved { .. } => "saved",
+            Self::FolderChosen { .. } => "folder-chosen",
             Self::PopupClosed { .. } => "popup-closed",
             Self::Package { .. } => "package",
             Self::PackagesEnded { .. } => "packages-ended",
@@ -2716,6 +2754,7 @@ impl Request {
             | Self::NewTheme { .. }
             | Self::ConvertTheme { .. }
             | Self::SaveFile { .. }
+            | Self::ChooseFolder { .. }
             | Self::Packages { .. } => "asking",
             Self::StartTimer { .. } => "timer",
             Self::PaneGrid { .. } => "grid",
@@ -3286,6 +3325,21 @@ mod tests {
             }
             .name(),
             "saved"
+        );
+        let choose = Request::ChooseFolder {
+            window: None,
+            start: Some("~/src".to_owned()),
+        };
+        assert!(choose.capabilities().is_empty());
+        assert_eq!((choose.effect(), choose.answer()), (Effect::App, "asking"));
+        assert_eq!(
+            Event::FolderChosen {
+                id: 1,
+                path: None,
+                error: None
+            }
+            .name(),
+            "folder-chosen"
         );
         // A temporary file of the plugin's own, a read of none, its path
         // the answer; a folder's branch, of `process-read`.

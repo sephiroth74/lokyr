@@ -61,6 +61,33 @@ fn sf_mono_is_the_system_s_monospaced_family() {
 }
 
 #[test]
+fn the_system_s_monospaced_family_is_found_by_many_threads_at_once() {
+    // AppKit, asked for its monospaced font by several threads at once,
+    // gives some of them none.
+    let threads = 64;
+    let start = std::sync::Arc::new(std::sync::Barrier::new(threads));
+    let looks: Vec<_> = (0..threads)
+        .map(|_| {
+            let start = std::sync::Arc::clone(&start);
+            std::thread::spawn(move || {
+                start.wait();
+                system_monospaced_family()
+            })
+        })
+        .collect();
+    let families: Vec<String> = looks
+        .into_iter()
+        .map(|look| look.join().expect("a look of no fault"))
+        .collect();
+    assert!(
+        families
+            .iter()
+            .all(|family| *family == families[0] && family != "Menlo"),
+        "{families:?}"
+    );
+}
+
+#[test]
 fn obliques_are_italic() {
     let faces = CoreText::new().family("Courier").unwrap();
     assert_eq!(

@@ -3033,6 +3033,37 @@ fn a_told_program_that_left_the_foreground_keeps_what_it_did_until_seen() {
 }
 
 #[test]
+fn a_tab_of_a_source_s_pane_is_marked_while_its_output_comes_of_its_own() {
+    let mut workspace = Workspace::new();
+    let (pane, source) = Pane::of_source(
+        PaneId::new(),
+        &Environment::default(),
+        &Settings::default(),
+        grid(),
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        std::io::sink(),
+        |_| {},
+        || {},
+    );
+    let source = source.expect("the source");
+    let id = pane.id();
+    let window = workspace.open_window(pane);
+    let tab = workspace.window(window).unwrap().active_tab();
+    // No program that the app could find runs here.
+    assert!(workspace.pane(id).unwrap().runs_elsewhere());
+    assert!(!workspace.pane(id).unwrap().runs_program());
+    assert!(!workspace.tab(tab).unwrap().marks().printing);
+    // Output that nothing asked for marks it, of the output alone.
+    assert!(source.push(b"tail of a log\r\n"));
+    collect_marks(&mut workspace, tab, |marks| marks.printing);
+    // Quiet once its time is up.
+    let later = Instant::now() + PRINTING;
+    assert_eq!(workspace.collect(&[], later), None);
+    assert!(!workspace.tab(tab).unwrap().marks().printing);
+}
+
+#[test]
 fn a_tab_is_marked_of_the_printing_of_its_active_pane_alone() {
     let mut workspace = Workspace::new();
     let quiet = pane("read line");
@@ -4772,4 +4803,35 @@ fn floating_panes_float_take_the_keyboard_hide_together_and_close() {
     let out = workspace.pane_to_new_window(e).unwrap();
     assert_ne!(out, window);
     assert_eq!(workspace.tab(tab).unwrap().panes(), [c]);
+}
+
+#[test]
+fn a_pane_s_gateway_lasts_while_its_program_runs_tmux_s_control_mode() {
+    let mut workspace = Workspace::new();
+    // A control mode that names its session, then whose client was
+    // killed, as no `%exit` comes.
+    let window = workspace.open_window(pane(
+        "printf '\\033P1000p%%begin 1 1 0\\r\\n%%end 1 1 0\\r\\n%%session-changed $3 work\\r\\n'; exec sleep 60",
+    ));
+    let id = workspace.active_pane(window).unwrap();
+    workspace.take_events();
+    collect_while_not(&mut workspace, |workspace| {
+        workspace
+            .pane(id)
+            .and_then(Pane::gateway)
+            .and_then(Gateway::session)
+            == Some("work")
+    });
+    // The pane's keys detach the client, which tmux would end.
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(pane.detach_tmux());
+    assert!(pane.gateway().is_some_and(Gateway::detaching));
+    // Its end of Lokyr's side.
+    assert!(pane.end_control_mode());
+    let events = collect_while_not(&mut workspace, |workspace| {
+        workspace.pane(id).and_then(Pane::gateway).is_none()
+    });
+    assert!(events.contains(&Event::Gateway(id)), "{events:?}");
+    assert!(!workspace.pane_mut(id).unwrap().detach_tmux());
+    assert!(!workspace.pane_mut(id).unwrap().end_control_mode());
 }

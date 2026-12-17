@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
+use lokyr_pkg_model::identity::Identity;
 
 /// The release of Sparkle that the bundle holds.
 pub(crate) const VERSION: &str = "2.10.1";
@@ -47,24 +48,35 @@ const PARTS: [&str; 4] = [
     "bin/sign_update",
 ];
 
+/// The feed of a development's bundle, of a domain that never resolves
+/// (RFC 2606's `.invalid`), so that its updater, which it loads as a
+/// release's does, can never find a release to replace it with.
+const DEVELOPMENT_FEED: &str = "https://updates.invalid/lokyr-dev/appcast.xml";
+
 /// The entries of the bundle's `Info.plist` for Sparkle: the feed, its key,
 /// a feed signed with it and each update checked against it before it
 /// unpacks, the checks now and then on, as `[updates] check` turns them off
 /// at runtime, without Sparkle's prompt to turn them on, a day apart, and
-/// no profile of the Mac sent with them.
-pub(crate) fn plist_entries() -> String {
+/// no profile of the Mac sent with them; of a development's, `build`, a
+/// feed that never resolves and the checks off.
+pub(crate) fn plist_entries(build: Identity) -> String {
+    let (feed, checks) = match build {
+        Identity::Release => (FEED, "true"),
+        Identity::Development => (DEVELOPMENT_FEED, "false"),
+    };
     format!(
         concat!(
             "\t<key>SUFeedURL</key>\n\t<string>{FEED}</string>\n",
             "\t<key>SUPublicEDKey</key>\n\t<string>{PUBLIC_KEY}</string>\n",
             "\t<key>SURequireSignedFeed</key>\n\t<true/>\n",
             "\t<key>SUVerifyUpdateBeforeExtraction</key>\n\t<true/>\n",
-            "\t<key>SUEnableAutomaticChecks</key>\n\t<true/>\n",
+            "\t<key>SUEnableAutomaticChecks</key>\n\t<{CHECKS}/>\n",
             "\t<key>SUScheduledCheckInterval</key>\n\t<integer>{CHECK_INTERVAL}</integer>\n",
             "\t<key>SUEnableSystemProfiling</key>\n\t<false/>\n",
         ),
-        FEED = FEED,
+        FEED = feed,
         PUBLIC_KEY = PUBLIC_KEY,
+        CHECKS = checks,
         CHECK_INTERVAL = CHECK_INTERVAL,
     )
 }
@@ -224,7 +236,7 @@ mod tests {
 
     #[test]
     fn the_plist_s_entries_set_the_feed_its_key_and_a_check_a_day() {
-        let entries = plist_entries();
+        let entries = plist_entries(Identity::Release);
         assert!(
             entries
                 .contains("<key>SUFeedURL</key>\n\t<string>https://lokyr.dev/appcast.xml</string>")
@@ -244,6 +256,20 @@ mod tests {
         // An Ed25519 key of 32 bytes, in base64.
         assert_eq!(PUBLIC_KEY.len(), 44);
         assert!(PUBLIC_KEY.ends_with('='));
+    }
+
+    #[test]
+    fn a_development_s_entries_name_a_feed_that_never_resolves_and_no_checks() {
+        let entries = plist_entries(Identity::Development);
+        assert!(entries.contains(
+            "<key>SUFeedURL</key>\n\t<string>https://updates.invalid/lokyr-dev/appcast.xml</string>"
+        ));
+        assert!(!entries.contains(FEED));
+        assert!(entries.contains("<key>SUEnableAutomaticChecks</key>\n\t<false/>"));
+        // The same key, which the updater checks as it starts.
+        assert!(entries.contains(&format!(
+            "<key>SUPublicEDKey</key>\n\t<string>{PUBLIC_KEY}</string>"
+        )));
     }
 
     #[test]

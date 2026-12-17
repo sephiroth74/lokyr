@@ -79,8 +79,9 @@ enum Place {
 }
 
 /// The headers' settings, of the plugin's config's section: the theme's
-/// tokens of their colors, by their names, their text's size and weight,
-/// their pill's padding, and where their pill sits.
+/// tokens of their colors, by their names, whether their hairline shows,
+/// their text's size and weight, their pill's padding, and where their pill
+/// sits.
 #[derive(Clone, Debug, PartialEq)]
 struct Settings {
     /// The pill's background.
@@ -93,6 +94,8 @@ struct Settings {
     line: String,
     /// The pill's background under the pointer, over its own.
     hover: String,
+    /// Whether the hairline shows, or the pill alone.
+    pill_line: bool,
     /// The text's size in points; `None` for the terminal's.
     font_size: Option<f32>,
     /// The text's weight.
@@ -112,6 +115,7 @@ impl Default for Settings {
             border: "panel.border".to_owned(),
             line: "panel.border".to_owned(),
             hover: "button.hover.bg".to_owned(),
+            pill_line: true,
             font_size: None,
             font_weight: FontWeight::Regular,
             padding: (8.0, 1.0),
@@ -149,6 +153,9 @@ impl Settings {
             if let Some(token) = text(key) {
                 *place = token;
             }
+        }
+        if let Some(Data::Boolean(on)) = config.get("pill-line") {
+            settings.pill_line = *on;
         }
         // 0, or none, for the terminal's size.
         settings.font_size = number("font-size").filter(|&size| size > 0.0);
@@ -517,7 +524,8 @@ fn cut(line: &str, most: usize) -> String {
 /// A header of `line`, of `label` to accessibility and of `tooltip`: a pill
 /// of the line, in the terminal's font, on a hairline across the pane, of
 /// the theme's tokens that `settings` name, its text of their size and
-/// weight, its padding theirs, and its place along the line theirs; the
+/// weight, its padding theirs, and its place along the line theirs, or of
+/// the pill alone in that place where they turn the line off; the
 /// pill within the pane, its line cut of an ellipsis where the pane is
 /// narrower, as the layout shrinks it. A button to the block's end, of
 /// `end` to accessibility and in its tooltip, follows the pill, if given.
@@ -527,6 +535,7 @@ fn header(
     end: Option<&str>,
     settings: &Settings,
 ) -> Node {
+    // A stretch of the line, or of its room alone where it is off.
     let hairline = |width: Length, grow: f32| {
         Node::container(Vec::new())
             .layout(Layout {
@@ -536,7 +545,9 @@ fn header(
                 ..Layout::default()
             })
             .style(Style {
-                background: Some(Token::from(settings.line.as_str())),
+                background: settings
+                    .pill_line
+                    .then(|| Token::from(settings.line.as_str())),
                 ..Style::default()
             })
     };

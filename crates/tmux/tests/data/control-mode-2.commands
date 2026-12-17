@@ -1,0 +1,8 @@
+send-keys -t %0 "printf '\\303\\251 \\342\\234\\224\\n'" Enter
+new-session -d -s other
+kill-window -t other:0
+new-session -d -s third
+switch-client -t third
+switch-client -t rec
+list-sessions -F '#{session_id} #{session_name}'
+kill-server

@@ -23,7 +23,7 @@ Under each key's name, a small line tells the platforms where the key applies: m
   lokyr: error 109 (usage): /Users/you/.config/lokyr/config.toml:3:1: unknown key `sise` in `[font]`; did you mean `size`?; none of the config applies, and the one in force stays
   ```
 
-  The error shows in a card at the top right of every window's panes, its title and its text in two lines, the rest of it copied whole by the card's Copy button, until you save a file that reads, or click its ×; it goes to the log too: the terminal that started Lokyr, when you start it from one, or else, as from the Finder or the Dock, the file `~/Library/Logs/Lokyr/lokyr.log`, which the Console app shows. A font family that is not installed shows in the card the same way, until the file names one that is. A failure of a command or of a plugin shows in the card too, which goes by itself after eight seconds, unless the pointer rests on it.
+  The error shows in a card at the top right of every window's panes, its title and its text in two lines, the rest of it shown by the card's Show More · Since 1.9, and copied whole by its Copy button, until you save a file that reads, or click its ×; it goes to the log too: the terminal that started Lokyr, when you start it from one, or else, as from the Finder or the Dock, the file `~/Library/Logs/Lokyr/lokyr.log`, which the Console app shows. A font family that is not installed shows in the card the same way, until the file names one that is. A failure of a command or of a plugin shows in the card too, which goes by itself after eight seconds, unless the pointer rests on it.
 - **Every key at once**: `lokyr +show-config` prints the config with every key: the file's values, and the defaults of the keys that it leaves out.
   - `--default` prints the defaults alone, as an empty file gives them, and `--docs` puts the text of this guide over each key: what it does, its values and its default.
   - What it prints is a config file, which reads back as the same settings. A key whose default no value can write, as `family`'s, which is the system's font, shows as a comment.
@@ -123,6 +123,7 @@ normalization = "nfc"                # none | nfc | nfd | hfs+
 shell-integration = false            # true | false: the shell tells its prompts and its folder
 ssh-integration = false              # true | false: ssh picks each session's TERM
 ssh-hosts-ignored = ["*.example.com"]   # hosts whose sessions keep xterm-256color
+tmux-integration = false             # true | false: tmux -CC shows tmux's windows as tabs
 image-memory = 128                   # MiB of a pane's inline images, 0 showing none
 
 [scrollback]
@@ -261,8 +262,9 @@ wrap-around = true                   # true | false: a step past the last match 
 background = "panel.bg"              # the theme's token of the pill's background, by its name
 text = "text"                        # the theme's token of its text
 border = "panel.border"              # the theme's token of its border, as "accent"
-line = "panel.border"                # the theme's token of the line across the pane
+line = "panel.border"                # the theme's token of the line across the pane, while pill-line is on
 hover = "button.hover.bg"            # the theme's token over its background under the pointer
+pill-line = true                     # true | false: the line through the pill
 font-size = 0                        # points, 0 to 200, of the terminal's font; 0 for its own size
 font-weight = "regular"              # light | regular | medium | semibold | bold | heavy
 padding-x = 8                        # points, 0 to 40, left and right of the text
@@ -279,8 +281,9 @@ spacing = true                       # true | false
 background = "panel.bg"              # the theme's token of the pill's background, by its name
 text = "text"                        # the theme's token of its text
 border = "panel.border"              # the theme's token of its border, as "accent"
-line = "panel.border"                # the theme's token of the line across the pane
+line = "panel.border"                # the theme's token of the line across the pane, while pill-line is on
 hover = "button.hover.bg"            # the theme's token over its background under the pointer
+pill-line = true                     # true | false: the line through the pill
 font-size = 0                        # points, 0 to 200, of the terminal's font; 0 for its own size
 font-weight = "regular"              # light | regular | medium | semibold | bold | heavy
 padding-x = 8                        # points, 0 to 40, left and right of the text
@@ -1172,6 +1175,21 @@ The hosts whose sessions always get `TERM=xterm-256color` while [`term`](#term) 
 - An install on a host that it names puts the entry there all the same, and says that the host's sessions keep `xterm-256color`.
 - A change applies to the next `ssh`.
 
+### `tmux-integration`
+
+<sub>Platforms: macOS · Since 1.9</sub>
+
+Whether `tmux -CC` shows tmux's session as tabs and splits.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- `true`: each of tmux's windows opens as a tab, and each of its panes as a split, as [tmux control mode](tmux.md) tells.
+- `false`: `tmux -CC` opens no tab. Lokyr detaches tmux as it starts, tmux's session keeps running, and the pane where you ran it tells that the integration is off and how to turn it on. Use it when a tmux misbehaves in control mode, or when you'd rather not have it.
+- Plain `tmux`, without `-CC`, never uses it, and works the same either way.
+- A change applies to the next `tmux -CC`: a session already attached stays until you detach it.
+
 ### `image-memory`
 
 <sub>Platforms: macOS</sub>
@@ -1701,7 +1719,7 @@ Whether the windows that were open as you quit Lokyr open again as it starts: ea
 - `"system"` does as macOS's setting says, "Close windows when quitting an application" in System Settings › Desktop & Dock: with it on, as it is by default, the windows do not open again.
 - `"always"` opens them again, whatever macOS says; `"never"` never does.
 - What opens again: each window where it was, on a display that is still there, or on the nearest one, within it; a window in full screen opens out of it, where it was before; its tabs in their order, the one that showed, each tab's own title and color, its splits and their sizes, the pane that had the keyboard and the one zoomed. Each pane starts your shell anew, in the folder that its shell told last, or where its program worked: what the panes showed, and the programs that ran in them, do not come back.
-- The quick terminal and the man pages' windows are not kept.
+- The quick terminal and the man pages' windows are not kept, nor the tabs of tmux's control mode: the pane where tmux ran on your Mac attaches its session again, and tmux's tabs open as tmux tells them.
 - Lokyr keeps the windows as it quits, in `~/Library/Application Support/lokyr/state/` on macOS, not in the config file: after a crash or a force quit, the windows of the quit before open again. Quitting with no window open, or while this key keeps none, forgets them.
 - A file that a newer Lokyr wrote, or that cannot be read, is left aside, as a notice tells, and Lokyr opens a new window, as without it.
 - It applies as you quit, and at the next start.
@@ -2257,7 +2275,7 @@ just = "zap"
 - A card's header, and a floating pane's, shows the icon of the program in its pane's foreground: yours, of this table, or Lokyr's own, as `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker` of `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, and `book` of `less` and `man`; an AI agent of [`[agents] programs`](#agents), whatever program runs it, its mark, `claude` of `claude`, `openai` of `codex`, `copilot` of `copilot`, `google` of `gemini` and `cursor` of `cursor-agent`, or else `sparkle`; and `terminal` of a shell and of any other program.
 - A program's name is in any case, and a version after it is left out: `python3.12` takes `python`'s icon.
 - An AI agent takes the icon of its own name, as `claude = "hubot"`, before the one of the program that runs it.
-- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
+- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `remove`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
 - An entry of an icon that isn't Lokyr's, or of a name longer than 64 characters, is left out, its program keeping its own icon, and a notice reports it; the others hold.
 - It applies at once, as you save the file.
 
@@ -2480,6 +2498,19 @@ The theme's tokens of the header's colors, by their names: the pill's background
 - `border = "accent"` draws the pill's border in the theme's accent.
 - They apply at once, as you save the file, to a header that shows too.
 
+### `pill-line`
+
+<sub>Platforms: macOS · Since 1.9</sub>
+
+Whether a thin line across the pane runs through the header's pill.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- With `false`, the pill shows alone, in its place along the pane's top, and `line` colors nothing.
+- It applies at once, as you save the file, to a header that shows too.
+
 ### `font-size`
 
 <sub>Platforms: macOS</sub>
@@ -2644,6 +2675,21 @@ The theme's tokens of the header's colors, by their names: the pill's background
 - The tokens are those of the theme in force, as a theme's `[interface]` names them, and each follows the light and the dark appearance; a name that the theme lacks takes the color of its name without its last part, as `panel` for `panel.foo`, then none.
 - `border = "accent"` draws the pill's border in the theme's accent.
 - They apply at once, as you save the file, to a header that shows too.
+
+### `pill-line`
+
+<sub>Platforms: macOS · Since 1.9</sub>
+
+<sub>Applies when `header` is `"pill"`</sub>
+
+Whether a thin line across the pane runs through the header's pill.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- With `false`, the pill shows alone, in its place along the pane's top, and `line` colors nothing.
+- It applies at once, as you save the file, to a header that shows too.
 
 ### `font-size`
 

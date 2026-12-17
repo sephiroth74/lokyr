@@ -1714,6 +1714,15 @@
     "when": null
   },
   {
+    "capabilities": [],
+    "category": "windows",
+    "name": "window.detach-tmux",
+    "params": [],
+    "plugin": null,
+    "title": "Detach tmux",
+    "when": null
+  },
+  {
     "capabilities": [
       "workspace-write"
     ],
@@ -1856,6 +1865,15 @@
     "params": [],
     "plugin": "lokyr/quick-terminal",
     "title": "Show Quick Terminal",
+    "when": null
+  },
+  {
+    "capabilities": [],
+    "category": "windows",
+    "name": "window.show-tmux-gateway",
+    "params": [],
+    "plugin": null,
+    "title": "Show tmux Gateway",
     "when": null
   },
   {

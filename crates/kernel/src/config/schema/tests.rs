@@ -640,18 +640,29 @@ fn a_table_of_entries_of_fields_is_a_map_whose_entries_are_checked() {
     ));
     assert!(!fields[1].description.is_empty());
     assert_eq!(hints.default, Some(Data::Map(Default::default())));
-    // An object of keys of its own, or of entries of no scalar fields, is
-    // another value.
+    // An object of keys of its own, or of entries of a field of a table, is
+    // another value; a field of a list of texts is a list.
     let other: super::Ordered = serde_json::from_str(
         r#"{ "type": "object", "properties": { "a": { "type": "string" } }, "additionalProperties": { "type": "object", "properties": { "b": { "type": "string" } } } }"#,
     )
     .unwrap();
     assert_eq!(super::kind_of(&other), SettingKind::Other);
     let nested: super::Ordered = serde_json::from_str(
-        r#"{ "type": "object", "additionalProperties": { "type": "object", "properties": { "b": { "type": "array" } } } }"#,
+        r#"{ "type": "object", "additionalProperties": { "type": "object", "properties": { "b": { "type": "object" } } } }"#,
     )
     .unwrap();
     assert_eq!(super::kind_of(&nested), SettingKind::Other);
+    let listed: super::Ordered = serde_json::from_str(
+        r#"{ "type": "object", "additionalProperties": { "type": "object", "properties": { "b": { "type": "array", "items": { "type": "string", "maxLength": 64 } } } } }"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        super::kind_of(&listed),
+        SettingKind::Map { fields } if matches!(
+            fields.as_slice(),
+            [lokyr_plugin_sdk::host::SettingField { kind: SettingKind::List { max_length: Some(64) }, .. }]
+        )
+    ));
     // Each entry of a name, of its required fields, of fields that it has,
     // each of its kind.
     let entry = |fields: &[(&str, Data)]| {

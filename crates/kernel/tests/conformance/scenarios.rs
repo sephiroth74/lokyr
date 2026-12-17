@@ -31,7 +31,7 @@ use lokyr_plugin_sdk::host::{
     MouseButton, MouseDoes, MouseInput, Packages, PaneId, PluginInfo, PluginState, QuickLength,
     QuickPlace, ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionFolders,
     SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, Underline,
-    Viewport, WindowId, WindowInfo, check_file_name,
+    Viewport, WindowId, WindowInfo, check_file_name, check_start_folder,
 };
 use lokyr_plugin_sdk::image::{
     CellRow, IMAGES_BOUND, Image, ImageBackground, ImageSpec, MOST_IMAGES,
@@ -711,8 +711,9 @@ fn automation(allowed: bool) -> Scenario {
 /// selection's cells, of none, and the view's, of `terminal-read`; a PNG on
 /// the clipboard in place of its text, of `clipboard-write`, and what is no
 /// PNG refused; a save of no capability, on the focused window, a second on
-/// it while the first's panel shows refused, a name that is none and a
-/// window not there refused, and the save's end, to the plugin alone.
+/// it while the first's panel shows refused, a folder's choice too, a name
+/// that is none, a first folder of no path and a window not there refused,
+/// and the save's end, to the plugin alone.
 fn cells_and_saves(world: &World) -> Scenario {
     let png = || Bytes(Image::blank(1.0).png.0);
     let save = |window: Option<WindowId>, name: &str| Request::SaveFile {
@@ -765,6 +766,25 @@ fn cells_and_saves(world: &World) -> Scenario {
                 (
                     save(Some(world.window), "again.png"),
                     failed(Code::Failed, SAVING),
+                ),
+                // A folder's choice on the window that shows the save's
+                // panel, refused alike; a first folder of no path refused.
+                (
+                    Request::ChooseFolder {
+                        window: Some(world.window),
+                        start: Some("~/src".to_owned()),
+                    },
+                    failed(Code::Failed, SAVING),
+                ),
+                (
+                    Request::ChooseFolder {
+                        window: None,
+                        start: Some("src".to_owned()),
+                    },
+                    failed(
+                        Code::Failed,
+                        &check_start_folder("src").unwrap_err().message,
+                    ),
                 ),
                 (
                     save(None, "a/b.png"),
@@ -1115,6 +1135,7 @@ fn tabs(world: &World) -> Scenario {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let other = |id, active, pane| TabInfo {
         id,
@@ -2025,6 +2046,7 @@ fn groups(world: &World) -> Scenario {
         group,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let shown = |name: &str, color, folded, tabs| GroupInfo {
         id: group(0),
@@ -4521,6 +4543,7 @@ fn workspace(world: &World) -> Scenario {
         group: None,
         broadcast: false,
         read_only: Vec::new(),
+        tmux: false,
     };
     let split = |ratio| Layout::Split {
         direction: Direction::Vertical,

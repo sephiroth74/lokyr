@@ -97,7 +97,7 @@ const GENERATED: [(&str, &str, &str); 2] = [
 /// preview, where their heading alone says too little: the words that people
 /// search, of `TITLE_MOST` characters at most with the site's name. Their
 /// heading, the sidebar and the breadcrumbs keep the document's own.
-const TITLES: [(&str, &str); 16] = [
+const TITLES: [(&str, &str); 17] = [
     (
         "CHANGELOG.md",
         "Changelog: every change, release by release",
@@ -155,6 +155,10 @@ const TITLES: [(&str, &str); 16] = [
     (
         "docs/themes/authoring.md",
         "Making a terminal color theme in TOML",
+    ),
+    (
+        "docs/tmux.md",
+        "tmux -CC: tmux windows as native tabs and splits",
     ),
 ];
 

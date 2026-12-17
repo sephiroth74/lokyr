@@ -49,7 +49,9 @@ deny = [
     # Only Sleip may use the network: the app never opens network
     # connections. Sleip's client is ureq, blocking, of rustls and the
     # system's verifier, in sleip-index alone.
-    { crate = "rustls", wrappers = ["sleip-index", "ureq", "rustls-platform-verifier"], reason = "only Sleip may use the network, of its client ureq and the system's verifier" },
+    { crate = "rustls", wrappers = ["sleip-index", "ureq", "rustls-platform-verifier", "rustls-graviola"], reason = "only Sleip may use the network, of its client ureq, the system's verifier and graviola's cryptography" },
+    { crate = "rustls-graviola", wrappers = ["sleip-index"], reason = "only Sleip may use the network" },
+    { crate = "ring", reason = "rustls's cryptography is graviola's, of a post-quantum key exchange" },
     { crate = "ureq", wrappers = ["sleip-index"], reason = "only Sleip may use the network" },
     # Not used anywhere: no other HTTP stack, no async runtime, and TLS is
     # rustls.

@@ -176,6 +176,17 @@ impl<B: Backend> App<B> {
                     }
                     return;
                 }
+                // A gateway to tmux takes its own keys, and gives none to
+                // its program, as tmux would read them as its commands.
+                if let Some(taker) = self
+                    .windows
+                    .get(&window)
+                    .and_then(|state| self.workspace.focused(state.window))
+                    .map(Pane::id)
+                    && self.gateway_keys(platform, window, taker, &keys)
+                {
+                    return;
+                }
                 if pressed {
                     self.close_typing_panels(platform, window);
                     self.typed_into(window);

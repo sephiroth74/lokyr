@@ -224,8 +224,9 @@ impl Surface {
         carets: &mut dyn Carets,
         now: Instant,
     ) -> (Vec<NodeEvent>, Option<Instant>) {
+        // A field's selection that a drag changes, which a frame shows.
         if self.fields.selecting() {
-            self.fields.drag((&self.tree, &self.layout), at, carets);
+            self.repaint |= self.fields.drag((&self.tree, &self.layout), at, carets);
         }
         let events = self.pointer.moved(&self.tree, &self.layout, at);
         // The row of a menu's list under the pointer, hovered.
@@ -910,6 +911,39 @@ mod tests {
         // A choice past its items is refused.
         let past = Node::container(vec![Node::pop_up(fonts, Some(2)).key("family")]);
         assert!(surface.update(&past).is_err());
+    }
+
+    #[test]
+    fn a_drag_over_a_field_s_text_asks_for_a_frame_of_its_selection() {
+        let mut surface = Surface::new(1.0);
+        surface
+            .update(&Node::container(vec![Node::field("Name").key("name")]))
+            .unwrap();
+        surface.lay_out((Some(300.0), None), &mut Fixed);
+        surface.fields.set_text(&"name".into(), "one two three");
+        let (x, y) = middle(&surface, "name");
+        let frame = surface
+            .layout
+            .frame(&surface.tree, surface.tree.by_key(&"name".into()).unwrap())
+            .unwrap();
+        let start = (frame.x + 2.0, y);
+        surface.pressed(start, (Button::Primary, 1, false), &mut Fixed);
+        let _ = surface.take_repaint();
+        // A move that selects more of the text asks for a frame; one that
+        // selects the same asks for none.
+        let (_, _) = surface.moved((x, y), &mut Fixed, Instant::now());
+        assert!(surface.take_repaint());
+        assert!(
+            !surface
+                .fields
+                .state(&"name".into())
+                .unwrap()
+                .selection()
+                .is_empty()
+        );
+        let (_, _) = surface.moved((x, y), &mut Fixed, Instant::now());
+        assert!(!surface.take_repaint());
+        surface.released((x, y), (Button::Primary, 1), Instant::now());
     }
 
     #[test]

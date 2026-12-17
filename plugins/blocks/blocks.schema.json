@@ -94,7 +94,7 @@
       "x-example-comment": "the theme's token of its border, as \"accent\""
     },
     "line": {
-      "description": "The theme's token of the hairline across the pane, by its name.",
+      "description": "The theme's token of the hairline across the pane, by its name, which `pill-line` turns off.",
       "type": "string",
       "maxLength": 256,
       "minLength": 1,
@@ -104,7 +104,7 @@
       "x-control": "token",
       "x-group": ["background", "text", "border", "line", "hover"],
       "x-example": "\"panel.border\"",
-      "x-example-comment": "the theme's token of the line across the pane"
+      "x-example-comment": "the theme's token of the line across the pane, while pill-line is on"
     },
     "hover": {
       "description": "The theme's token of the pill's background under the pointer, over its own, by its name.",
@@ -118,6 +118,17 @@
       "x-group": ["background", "text", "border", "line", "hover"],
       "x-example": "\"button.hover.bg\"",
       "x-example-comment": "the theme's token over its background under the pointer"
+    },
+    "pill-line": {
+      "description": "Whether the hairline across the pane runs through the header's pill, or the pill shows alone.",
+      "type": "boolean",
+      "default": true,
+      "x-platforms": ["macos"],
+      "x-since": "1.9",
+      "x-applies-when": { "header": "pill" },
+      "x-guide": "Whether a thin line across the pane runs through the header's pill.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- With `false`, the pill shows alone, in its place along the pane's top, and `line` colors nothing.\n- It applies at once, as you save the file, to a header that shows too.",
+      "x-example": "true",
+      "x-example-comment": "true | false: the line through the pill"
     },
     "font-size": {
       "description": "The size of the header's text, in the terminal's font, in points; 0, or none, for the terminal's own size.",

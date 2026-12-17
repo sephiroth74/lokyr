@@ -21,12 +21,16 @@
 pub mod agent;
 mod broadcast;
 mod floating;
+mod gateway;
 mod groups;
 mod layout;
 mod pane;
 mod sessions;
 #[cfg(test)]
 mod tests;
+mod tmux;
+#[cfg(test)]
+pub(crate) use tmux::tests::tmux_tabs;
 mod waiting;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,14 +46,16 @@ use lokyr_vt_core::terminal::{self, ClipboardTarget, StatusState, Terminal};
 pub use agent::{Agent, AgentSettings, Hooked};
 use agent::{HOOKED, Told};
 pub use floating::{Floating, FloatingFrame, LEAST_SHARE as LEAST_FLOATING_SHARE};
+pub use gateway::{Gateway, TmuxWindow};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
-pub use lokyr_session::TriggerMatch;
+pub use lokyr_session::{Source, TriggerMatch};
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
 };
 pub use sessions::Session;
+pub use tmux::{MakePane, Routed, TmuxTab};
 pub use waiting::{POPUP_PAUSE, WaitingSession};
 
 /// The last id that the process gave, to a window, a tab or a pane.
@@ -201,6 +207,11 @@ impl Window {
     /// The window's id.
     pub fn id(&self) -> WindowId {
         self.id
+    }
+
+    /// Whether it has the focus, as the platform told.
+    pub fn is_focused(&self) -> bool {
+        self.focused
     }
 
     /// Its tabs, in their order.
@@ -507,6 +518,9 @@ pub enum Event {
     /// A pane's program's output ended: the program has, with the
     /// processes that it left.
     Ended(PaneId),
+    /// A pane's gateway to tmux changed, as its program's control mode
+    /// started or ended, or tmux named the session attached.
+    Gateway(PaneId),
     /// The state of the AI agent of a pane changed, as its program's work
     /// and requests tell it: of the agent's program's name, and its state
     /// before and now.
@@ -741,7 +755,7 @@ impl Workspace {
         for pane in dropped.panes() {
             self.tab_of.remove(&pane);
             let gone = self.panes.remove(&pane);
-            self.agent_gone(pane, gone);
+            self.pane_gone(pane, gone);
             self.waiting.remove(&pane);
             self.changed(WorkspaceEvent::PaneClosed {
                 pane: pane.into(),
@@ -1044,12 +1058,16 @@ impl Workspace {
     /// [`TOLD_PACE`] waits for its turn, as its session wakes the main
     /// thread for nothing it tells meanwhile. A tab's split pane's program
     /// other than a shell that prints of its own marks it while it prints,
-    /// until [`PRINTING`] after its last output of its own. This returns
-    /// when the first pane that waits has its turn, or the first that
-    /// prints may be quiet, for the app to collect again.
+    /// until [`PRINTING`] after its last output of its own. A gateway's
+    /// control mode that ended closes the window of tmux's tabs that it
+    /// showed. This returns when the first pane that waits has its turn, or
+    /// the first that prints may be quiet, for the app to collect again.
     pub fn collect(&mut self, panes: &[PaneId], now: Instant) -> Option<Instant> {
         let mut asked: BTreeSet<PaneId> = std::mem::take(&mut self.waiting);
         asked.extend(panes);
+        // The windows of tmux's tabs whose control modes ended, tmux's
+        // programs running on in tmux.
+        let mut ended_tmux = Vec::new();
         for id in asked {
             let Some(pane) = self.panes.get_mut(&id) else {
                 continue;
@@ -1062,6 +1080,12 @@ impl Workspace {
                 continue;
             };
             pane.look_at_printing(now);
+            if pane.take_control(&happened.control) {
+                self.events.push(Event::Gateway(id));
+            }
+            if let Some(window) = pane.take_ended_tmux_window() {
+                ended_tmux.push(window);
+            }
             // A program that tells its status is an agent, whether the
             // config lists it or not, of the foreground's group as it
             // tells it.
@@ -1342,6 +1366,9 @@ impl Workspace {
             if happened.ended {
                 self.events.push(Event::Ended(id));
             }
+        }
+        for window in ended_tmux {
+            self.close_window(window);
         }
         // The programs that printed, quiet once their time is up but if
         // they printed since.
@@ -1861,15 +1888,27 @@ impl Workspace {
 
     /// Closes `tab` as [`Workspace::close_tab`] does, as its plugins and its
     /// window learn, but keeps it until `until`, its panes' programs running
-    /// and their output read, to give back: the settings tab, and a
-    /// window's last tab, which closes the window, close as before. Past
+    /// and their output read, to give back: the settings tab, a tab of a
+    /// gateway to tmux, and a window's last tab, which closes the window,
+    /// close as before. Past
     /// [`sdk::MOST_CLOSED_TABS`] kept, the oldest are due at once, which the next
     /// [`Workspace::drop_closed_tabs`] closes for good. Whether the tab was
     /// open.
     pub fn close_tab_kept(&mut self, tab: TabId, until: Instant) -> bool {
-        let Some(window) = self.tabs.get(&tab).map(|shown| shown.window) else {
+        let Some(shown) = self.tabs.get(&tab) else {
             return self.close_tab(tab);
         };
+        // A gateway's tab closes for good, so that its tmux client is hung
+        // up, tmux's tabs closing with it.
+        let gateway = shown.panes().iter().any(|pane| {
+            self.panes
+                .get(pane)
+                .is_some_and(|pane| pane.gateway().is_some())
+        });
+        let window = shown.window;
+        if gateway {
+            return self.close_tab(tab);
+        }
         let Some(index) = self
             .windows
             .get(&window)
@@ -2117,8 +2156,8 @@ impl Workspace {
     }
 
     /// Whether the program of `tab`'s split pane prints of its own, while
-    /// it is marked of one that runs, other than a shell: a shell's prompt
-    /// tells nothing.
+    /// it is marked of one that runs, other than a shell, or runs
+    /// elsewhere: a shell's prompt tells nothing.
     fn tab_printing(&self, tab: TabId) -> bool {
         self.programs_of(tab).2
     }
@@ -2137,6 +2176,9 @@ impl Workspace {
             .any(|pane| self.panes.get(&pane).is_some_and(Pane::runs_program));
         let split = self.panes.get(&tab.split_active);
         let (runs, alternate) = split.map_or((false, false), |pane| pane.program);
+        // A program elsewhere, whose foreground no one here sees, is taken
+        // of its output alone.
+        let runs = runs || split.is_some_and(Pane::runs_elsewhere);
         let printing = runs && split.is_some_and(Pane::printing);
         (running, runs && alternate, printing)
     }
@@ -2269,10 +2311,17 @@ impl Workspace {
         }
     }
 
-    /// Tells that the agent of `pane`, which `gone` held as it closed, is
-    /// gone, if it showed a state, as the Dock's badge counts it.
-    fn agent_gone(&mut self, pane: PaneId, gone: Option<Pane>) {
-        let Some(agent) = gone.and_then(|gone| gone.agent) else {
+    /// Lets `pane` go, which `gone` held as it closed: the window of tmux's
+    /// tabs that it showed as their gateway closes, its tmux client hung up
+    /// with its PTY, tmux's session running on; and its agent is gone, if
+    /// it showed a state, as the Dock's badge counts it.
+    fn pane_gone(&mut self, pane: PaneId, gone: Option<Pane>) {
+        let tmux = gone.as_ref().and_then(Pane::tmux_window);
+        let agent = gone.and_then(|gone| gone.agent);
+        if let Some(window) = tmux {
+            self.close_window(window);
+        }
+        let Some(agent) = agent else {
             return;
         };
         if let Some(before) = agent.state() {
@@ -2624,7 +2673,7 @@ impl Workspace {
             for popup in popups {
                 self.tab_of.remove(&popup);
                 let gone = self.panes.remove(&popup);
-                self.agent_gone(popup, gone);
+                self.pane_gone(popup, gone);
                 self.waiting.remove(&popup);
                 self.changed(WorkspaceEvent::PaneClosed {
                     pane: popup.into(),
@@ -2664,7 +2713,7 @@ impl Workspace {
             return false;
         };
         let gone = self.panes.remove(&pane);
-        self.agent_gone(pane, gone);
+        self.pane_gone(pane, gone);
         self.waiting.remove(&pane);
         self.changed(WorkspaceEvent::PaneClosed {
             pane: pane.into(),
@@ -2758,12 +2807,19 @@ impl Workspace {
 
     /// Swaps `pane` and `with`, of one tab, each taking the other's room,
     /// the tab's keyboard staying with its pane; whether both are of one
-    /// tab.
+    /// tab. Of tmux's, tmux swaps them, as [`Workspace::tmux_swap`] asks.
     pub fn swap_panes(&mut self, pane: PaneId, with: PaneId) -> bool {
         let (Some(tab), Some(other)) = (self.tab_of(pane), self.tab_of(with)) else {
             return false;
         };
-        tab == other && self.relayout(tab, |layout| layout.swap(pane, with))
+        if tab != other {
+            return false;
+        }
+        match self.tmux_swap(pane, with) {
+            Routed::Lokyr => self.relayout(tab, |layout| layout.swap(pane, with)),
+            Routed::Tmux => true,
+            Routed::Refused => false,
+        }
     }
 
     /// Shares the room of every split of `tab` by its parts' weights;
@@ -2776,8 +2832,17 @@ impl Workspace {
     }
 
     /// Changes `tab`'s layout with `change`, and tells it if the layout is
-    /// another; what `change` returns, or false without the tab.
+    /// another; what `change` returns, or false without the tab. A tab of
+    /// tmux's keeps its layout, which tmux lays out as the change would,
+    /// as [`Workspace::tmux_relayout`] asks, its layout then tmux's.
     fn relayout(&mut self, tab: TabId, change: impl FnOnce(&mut Layout) -> bool) -> bool {
+        if self.is_tmux_tab(tab) {
+            let Some(mut after) = self.tabs.get(&tab).map(|shown| shown.layout.clone()) else {
+                return false;
+            };
+            let done = change(&mut after);
+            return done && self.tmux_relayout(tab, &after) == Routed::Tmux;
+        }
         let Some(shown) = self.tabs.get_mut(&tab) else {
             return false;
         };

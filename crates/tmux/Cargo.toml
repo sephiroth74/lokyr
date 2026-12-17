@@ -1,0 +1,16 @@
+[package]
+name = "lokyr-tmux"
+description = "tmux's control mode, of no I/O: its lines, replies, notifications, layouts and commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

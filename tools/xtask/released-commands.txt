@@ -240,6 +240,7 @@ window.broadcast-to-window	cmd+alt+shift+i
 window.close
 window.close	cmd+shift+w		
 window.close-session
+window.detach-tmux
 window.goto
 window.goto	cmd+alt+1	index=1	
 window.goto	cmd+alt+2	index=2	
@@ -266,6 +267,7 @@ window.save-layout
 window.set-title
 window.set-title	cmd+shift+i		
 window.show-quick-terminal
+window.show-tmux-gateway
 window.switch-session
 window.switch-to-last-session
 window.switch-to-last-session	cmd+ctrl+l		

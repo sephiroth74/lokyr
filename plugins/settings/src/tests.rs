@@ -2000,53 +2000,342 @@ fn programs(texts: &[&str]) -> Data {
     )
 }
 
+/// Whether the button of `key` in `tree` is dimmed; none of another node.
+fn dimmed(tree: &Node, key: &str) -> Option<bool> {
+    match &find_node(tree, key)?.kind {
+        Kind::Button(button) => Some(button.disabled),
+        _ => None,
+    }
+}
+
+/// Whether the requests `done` focus the node of `key`.
+fn focuses(done: &[Request], key: &str) -> bool {
+    done.iter()
+        .any(|request| matches!(request, Request::FocusNode { key: own, .. } if own.0 == key))
+}
+
+/// The text of the table's row of `key` in `tree`, as it shows it, not
+/// edited; none of another node.
+fn row_text(tree: &Node, key: &str) -> Option<String> {
+    let row = find_node(tree, key)?;
+    match &row.children.first()?.kind {
+        Kind::Text(text) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+/// Whether the requests `done` show the node of `key` in its scroll area.
+fn reveals(done: &[Request], key: &str) -> bool {
+    done.iter()
+        .any(|request| matches!(request, Request::Reveal { key: own, .. } if own.0 == key))
+}
+
 #[test]
-fn a_list_s_values_are_taken_away_and_added_and_its_default_given_back() {
+fn a_list_s_table_edits_adds_and_takes_away_its_rows_and_gives_its_default_back() {
     let (mut host, mut plugin) = host();
     choose(&mut host, &mut plugin, "window");
+    let row = |at: usize| format!("{TABLE_ITEM}programs\u{1f}{at}");
+    let field = |at: usize| format!("{TABLE_FIELD}programs\u{1f}{at}");
+    let click = |key: &str| on(key, UiEventKind::Click);
     let tree = rendered(&mut host, &mut plugin);
-    // Each value, of a link that takes it away, and a field that adds one;
-    // at its default, of no Reset.
-    assert_eq!(text_of(&tree, "item:programs:0").as_deref(), Some("claude"));
-    assert_eq!(text_of(&tree, "item:programs:1").as_deref(), Some("codex"));
-    assert!(matches!(
-        &find_node(&tree, "remove:programs:1").unwrap().kind,
-        Kind::Button(button) if button.link
-    ));
-    assert!(held(&tree, "add:programs").is_some());
+    // Each value a row of its text, of no field; the remove button dimmed
+    // of no row chosen; at its default, of no Reset.
+    assert_eq!(row_text(&tree, &row(0)).as_deref(), Some("claude"));
+    assert_eq!(row_text(&tree, &row(1)).as_deref(), Some("codex"));
+    assert_eq!(held(&tree, &field(0)), None);
+    assert_eq!(held(&tree, "table-new:programs"), None);
+    assert_eq!(dimmed(&tree, "table-add:programs"), Some(false));
+    assert_eq!(dimmed(&tree, "table-remove:programs"), Some(true));
     assert_eq!(reset_of(&tree, "programs"), None);
     let _ = written(&mut host);
-    host.ui_event(&mut plugin, &on("remove:programs:1", UiEventKind::Click))
+    // A click selects a row, of no field; a second click edits it, of a
+    // field of its text, focused.
+    host.ui_event(&mut plugin, &click(&row(1))).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(dimmed(&tree, "table-remove:programs"), Some(false));
+    assert_eq!(held(&tree, &field(1)), None);
+    host.ui_event(&mut plugin, &click(&row(1))).unwrap();
+    assert!(focuses(&host.take_done(), &field(1)));
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        held(&tree, &field(1)).and_then(|held| held.0).as_deref(),
+        Some("codex")
+    );
+    assert_eq!(find_node(&tree, &row(1)).map(|_| ()), None);
+    // Its text written as Return is pressed, the row shown again.
+    host.ui_event(&mut plugin, &submit(&field(1), "codex-cli"))
+        .unwrap();
+    assert_eq!(
+        written(&mut host),
+        [app_key(
+            "window",
+            "programs",
+            Some(programs(&["claude", "codex-cli"]))
+        )]
+    );
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(held(&tree, &field(1)), None);
+    assert_eq!(row_text(&tree, &row(1)).as_deref(), Some("codex-cli"));
+    // The remove button takes the selected row away.
+    host.ui_event(&mut plugin, &click("table-remove:programs"))
         .unwrap();
     assert_eq!(
         written(&mut host),
         [app_key("window", "programs", Some(programs(&["claude"])))]
     );
     host.deliver(&mut plugin).unwrap();
-    // Added, of its field, which empties; one there already, nothing.
-    host.ui_event(&mut plugin, &submit("add:programs", " aider "))
+    // The add button shows the new row, focused and shown; its text added,
+    // trimmed; the row gone once it is.
+    host.ui_event(&mut plugin, &click("table-add:programs"))
         .unwrap();
     let done = host.take_done();
-    assert!(done.contains(&Request::SetSetting {
-        section: "window".to_owned(),
-        plugin: None,
-        key: "programs".to_owned(),
-        value: Some(programs(&["claude", "aider"])),
-    }));
-    assert!(done.iter().any(|request| matches!(
-        request,
-        Request::SetText { key, text, .. } if key.0 == "add:programs" && text.is_empty()
-    )));
+    assert!(focuses(&done, "table-new:programs"));
+    assert!(reveals(&done, "table-new:programs"));
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(held(&tree, "table-new:programs").is_some());
+    host.ui_event(&mut plugin, &submit("table-new:programs", " aider "))
+        .unwrap();
+    assert_eq!(
+        written(&mut host),
+        [app_key(
+            "window",
+            "programs",
+            Some(programs(&["claude", "aider"]))
+        )]
+    );
     host.deliver(&mut plugin).unwrap();
-    host.ui_event(&mut plugin, &submit("add:programs", "claude"))
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(held(&tree, "table-new:programs"), None);
+    // A double click edits a row at once; emptied and left, the row goes.
+    host.ui_event(&mut plugin, &click(&row(0))).unwrap();
+    host.ui_event(&mut plugin, &on(&row(0), UiEventKind::DoubleClick))
+        .unwrap();
+    let _ = host.take_done();
+    host.ui_event(&mut plugin, &click(&row(1))).unwrap();
+    host.ui_event(&mut plugin, &on(&row(1), UiEventKind::DoubleClick))
+        .unwrap();
+    assert!(focuses(&host.take_done(), &field(1)));
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &field(1),
+            UiEventKind::InputChanged {
+                text: String::new(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    assert!(written(&mut host).is_empty());
+    host.ui_event(&mut plugin, &on(&field(1), UiEventKind::Blur))
+        .unwrap();
+    assert_eq!(
+        written(&mut host),
+        [app_key("window", "programs", Some(programs(&["claude"])))]
+    );
+    host.deliver(&mut plugin).unwrap();
+    // A click on another row, of the field still focused, ends the edit.
+    host.ui_event(&mut plugin, &click("table-add:programs"))
+        .unwrap();
+    host.ui_event(
+        &mut plugin,
+        &on(
+            "table-new:programs",
+            UiEventKind::InputChanged {
+                text: "gemini".to_owned(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    host.ui_event(&mut plugin, &click(&row(0))).unwrap();
+    assert_eq!(
+        written(&mut host),
+        [app_key(
+            "window",
+            "programs",
+            Some(programs(&["claude", "gemini"]))
+        )]
+    );
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(held(&tree, "table-new:programs"), None);
+    // One there already: refused, told under the key.
+    host.ui_event(&mut plugin, &click("table-add:programs"))
+        .unwrap();
+    host.ui_event(&mut plugin, &submit("table-new:programs", "claude"))
         .unwrap();
     assert!(written(&mut host).is_empty());
-    // Off its default, Reset gives it back.
     let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        text_of(&tree, "refused:programs").as_deref(),
+        Some("setting-table-taken")
+    );
+    // Off its default, Reset gives it back.
     assert_eq!(reset_of(&tree, "programs"), Some(false));
-    host.ui_event(&mut plugin, &on("reset:programs", UiEventKind::Click))
+    host.ui_event(&mut plugin, &click("reset:programs"))
         .unwrap();
     assert_eq!(written(&mut host), [app_key("window", "programs", None)]);
+}
+
+#[test]
+fn a_list_of_folders_chooses_a_row_s_folder_in_the_open_panel() {
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.focus(Some(PaneId(1)));
+    let window = host.pane(PaneId(1)).window;
+    let mut all = settings();
+    let mut folders = key(
+        "folders",
+        Some(programs(&["~/src/*", "/opt"])),
+        Some(Data::List(Vec::new())),
+        SettingKind::List {
+            max_length: Some(1024),
+        },
+    );
+    folders.control = Some("folders".to_owned());
+    all.sections
+        .iter_mut()
+        .find(|section| section.name == "window")
+        .unwrap()
+        .keys
+        .push(folders);
+    host.set_settings(all);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    choose(&mut host, &mut plugin, "window");
+    let _ = written(&mut host);
+    let row = |at: usize| format!("{TABLE_ITEM}folders\u{1f}{at}");
+    let button = |at: usize| format!("{TABLE_FOLDER}folders\u{1f}{at}");
+    let click = |key: &str| on(key, UiEventKind::Click);
+    let home = std::env::home_dir().map_or_else(
+        || "/Users/me".to_owned(),
+        |home| home.to_string_lossy().trim_end_matches('/').to_owned(),
+    );
+    // No button of a row not chosen, nor of a list of no folders.
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, &button(0)).is_none());
+    assert!(find_node(&tree, &format!("{TABLE_FOLDER}programs\u{1f}0")).is_none());
+    // The row chosen shows its button, which shows the open panel at its
+    // folder, past its last part `*`.
+    host.ui_event(&mut plugin, &click(&row(0))).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, &button(0)).is_some());
+    host.ui_event(&mut plugin, &click(&button(0))).unwrap();
+    let choices = host.folder_choices();
+    assert_eq!(choices.len(), 1);
+    let (id, shown, start) = choices[0].clone();
+    assert_eq!((shown, start.as_deref()), (window, Some("~/src")));
+    // The folder chosen in the row's place, from `~` in the home folder.
+    host.answer_folder(id, Some(&format!("{home}/work")));
+    host.deliver(&mut plugin).unwrap();
+    let work = lokyr_plugin_sdk::host::home_abbreviated(&format!("{home}/work"));
+    assert_eq!(
+        written(&mut host),
+        [app_key(
+            "window",
+            "folders",
+            Some(programs(&[work.as_str(), "/opt"]))
+        )]
+    );
+    // A row edited: its button shows the folder typed, and a cancel
+    // changes nothing.
+    host.ui_event(&mut plugin, &click(&row(1))).unwrap();
+    host.ui_event(&mut plugin, &click(&row(1))).unwrap();
+    let field = format!("{TABLE_FIELD}folders\u{1f}1");
+    let typed = UiEventKind::InputChanged {
+        text: "/usr/local".to_owned(),
+        revision: 1,
+    };
+    host.ui_event(&mut plugin, &on(&field, typed)).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, &button(1)).is_some());
+    host.ui_event(&mut plugin, &click(&button(1))).unwrap();
+    let (id, _, start) = host.folder_choices()[0].clone();
+    assert_eq!(start.as_deref(), Some("/usr/local"));
+    host.answer_folder(id, None);
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    // Chosen of the same row: in its place, of its edit dropped.
+    host.ui_event(&mut plugin, &click(&button(1))).unwrap();
+    let (id, _, _) = host.folder_choices()[0].clone();
+    host.answer_folder(id, Some("/var/db"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(
+        written(&mut host),
+        [app_key(
+            "window",
+            "folders",
+            Some(programs(&[work.as_str(), "/var/db"]))
+        )]
+    );
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(held(&tree, &field), None);
+    // The new row's button adds the folder chosen after the others,
+    // selected; one that the list holds refused.
+    host.ui_event(&mut plugin, &click("table-add:folders"))
+        .unwrap();
+    let new = format!("{TABLE_FOLDER_NEW}folders");
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, &new).is_some());
+    host.ui_event(&mut plugin, &click(&new)).unwrap();
+    let (id, _, start) = host.folder_choices()[0].clone();
+    assert_eq!(start, None);
+    host.answer_folder(id, Some("/srv"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(
+        written(&mut host),
+        [app_key(
+            "window",
+            "folders",
+            Some(programs(&[work.as_str(), "/var/db", "/srv"]))
+        )]
+    );
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, &button(2)).is_some());
+    host.ui_event(&mut plugin, &click(&button(2))).unwrap();
+    let (id, _, _) = host.folder_choices()[0].clone();
+    host.answer_folder(id, Some("/var/db"));
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        text_of(&tree, "refused:folders").as_deref(),
+        Some("setting-table-taken")
+    );
+}
+
+#[test]
+fn a_table_keeps_its_height_and_scrolls_its_rows_past_five() {
+    let (mut host, mut plugin) = host();
+    choose(&mut host, &mut plugin, "window");
+    let scrolls = |tree: &Node| find_node(tree, "table-rows:programs").is_some();
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(!scrolls(&tree));
+    assert!(find_node(&tree, "table:programs").is_some());
+    // Five rows of their own, then a sixth of the new row: they scroll.
+    for (at, text) in ["aider", "gemini", "goose"].iter().enumerate() {
+        host.ui_event(&mut plugin, &on("table-add:programs", UiEventKind::Click))
+            .unwrap();
+        host.ui_event(&mut plugin, &submit("table-new:programs", text))
+            .unwrap();
+        let mut texts = vec!["claude", "codex"];
+        texts.extend(["aider", "gemini", "goose"].iter().take(at + 1));
+        assert_eq!(
+            written(&mut host),
+            [app_key("window", "programs", Some(programs(&texts)))]
+        );
+        host.deliver(&mut plugin).unwrap();
+    }
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(!scrolls(&tree));
+    host.ui_event(&mut plugin, &on("table-add:programs", UiEventKind::Click))
+        .unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(scrolls(&tree));
 }
 
 /// The texts of the sidebar's items in `tree`, each of its icon and title.
@@ -2676,13 +2965,27 @@ fn the_themes_page_shows_the_themes_of_an_appearance_of_its_sidebar_the_one_in_f
         find_node(tree, key).unwrap().style.background == Some(Token::from("list.selection.bg"))
     };
     assert!(selected(&tree, "themes-side:dark") && !selected(&tree, "themes-side:light"));
-    // The dark themes alone, in rows of three, the last of the room of the
-    // cards that it lacks.
+    // The dark themes alone, each a card, in a row that wraps of the
+    // cards' least width: as many to a row as the page's width takes.
     assert_eq!(text_of(&tree, "title").as_deref(), Some("themes-dark"));
-    let dark = find_node(&tree, "themes-row:dark:0").unwrap();
-    assert_eq!(dark.children.len(), CARDS_ACROSS);
-    let last = find_node(&tree, "themes-row:dark:1").unwrap();
-    assert_eq!(last.children.len(), CARDS_ACROSS);
+    let dark = find_node(&tree, "themes-cards:dark").unwrap();
+    assert_eq!(dark.layout.direction, Direction::Row);
+    assert_eq!(dark.layout.wrap, Some(CARD_LEAST));
+    let keys: Vec<String> = dark
+        .children
+        .iter()
+        .filter_map(|card| card.key.as_ref())
+        .filter_map(|key| key.0.strip_prefix("theme:dark:"))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(keys, cards_of(&tree, "dark"));
+    assert!(keys.len() > 3, "{keys:?}");
+    // Each card of the cell's whole width, which its own layout leaves.
+    assert!(
+        dark.children
+            .iter()
+            .all(|card| { card.layout.width == Length::Auto && card.layout.grow == 0.0 })
+    );
     assert!(find_node(&tree, "theme:light:Paper").is_none());
     // Each card of a preview of its theme and of its name; the one that
     // `[theme]` names of the accent's border.
@@ -2735,7 +3038,7 @@ fn the_themes_page_shows_a_progress_while_their_list_is_read() {
         "{}",
         snapshot(&tree)
     );
-    assert!(find_node(&tree, "themes-row:dark:0").is_none());
+    assert!(find_node(&tree, "themes-cards:dark").is_none());
     // The list read: the plugin hears it and shows the cards.
     let _ = host.take_done();
     host.set_themes(many_themes());
@@ -4036,7 +4339,7 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
         ["Lokyr Dark", "Dracula", "Nord", "Night"]
     );
     // A word, of any case, a part of a name, two words: the cards of the
-    // names that hold them all, in rows of three still.
+    // names that hold them all, in their row that wraps still.
     for (words, shown) in [
         ("nord", &["Nord"][..]),
         ("N", &["Nord", "Night"][..]),
@@ -4047,8 +4350,8 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
         let tree = host.render(&mut plugin, &themes_page()).unwrap();
         assert_eq!(cards_of(&tree, "dark"), shown, "{words:?}");
         assert!(find_node(&tree, "themes-no-match").is_none(), "{words:?}");
-        let row = find_node(&tree, "themes-row:dark:0").unwrap();
-        assert_eq!(row.children.len(), CARDS_ACROSS, "{words:?}");
+        let row = find_node(&tree, "themes-cards:dark").unwrap();
+        assert_eq!(row.children.len(), shown.len(), "{words:?}");
     }
     // Words of no theme: said so, of no row.
     host.ui_event(&mut plugin, &themes_filter("solarized"))
@@ -4056,7 +4359,7 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
     let tree = host.render(&mut plugin, &themes_page()).unwrap();
     assert!(cards_of(&tree, "dark").is_empty());
     assert!(text_of(&tree, "themes-no-match").is_some());
-    assert!(find_node(&tree, "themes-row:dark:0").is_none());
+    assert!(find_node(&tree, "themes-cards:dark").is_none());
     // The other appearance, the words kept: its own cards that hold them.
     host.ui_event(&mut plugin, &themes_filter("p")).unwrap();
     host.ui_event(
@@ -4128,4 +4431,155 @@ fn the_themes_page_s_search_field_holds_its_words_back_from_the_theme_editor() {
     host.deliver(&mut plugin).unwrap();
     let tree = host.render(&mut plugin, &themes_page()).unwrap();
     assert_eq!(held(&tree, THEMES_FILTER).unwrap().0.as_deref(), Some(""));
+}
+
+/// The places of `entries`, as a map's value: each of its name and its
+/// folders, of none where it has none.
+fn places(entries: &[(&str, &[&str])]) -> Data {
+    Data::Map(
+        entries
+            .iter()
+            .map(|(name, folders)| {
+                let mut fields = BTreeMap::new();
+                if !folders.is_empty() {
+                    fields.insert("folders".to_owned(), programs(folders));
+                }
+                ((*name).to_owned(), Data::Map(fields))
+            })
+            .collect(),
+    )
+}
+
+/// A host of the settings of [`settings`] and of a section of places,
+/// `places`, each of its folders and its theme, the plugin activated,
+/// the section shown.
+fn host_of_places(places: Option<Data>) -> (FakeHost, SettingsPage) {
+    let mut settings = settings();
+    settings.sections.push(SettingsSection {
+        name: "places".to_owned(),
+        plugin: None,
+        replaced_by: None,
+        enabled: None,
+        description: "The places".to_owned(),
+        keys: vec![key(
+            "places",
+            places,
+            None,
+            SettingKind::Map {
+                fields: vec![
+                    SettingField {
+                        name: "folders".to_owned(),
+                        description: "The folders that it matches".to_owned(),
+                        kind: SettingKind::List {
+                            max_length: Some(1024),
+                        },
+                        required: false,
+                        default: None,
+                    },
+                    SettingField {
+                        name: "theme".to_owned(),
+                        description: "Its theme".to_owned(),
+                        kind: SettingKind::Text {
+                            min_length: Some(1),
+                            max_length: Some(256),
+                            examples: Vec::new(),
+                        },
+                        required: false,
+                        default: None,
+                    },
+                ],
+            },
+        )],
+    });
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.set_settings(settings);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    choose(&mut host, &mut plugin, "places");
+    let _ = written(&mut host);
+    (host, plugin)
+}
+
+#[test]
+fn an_entry_s_list_is_a_table_and_the_new_entry_s_rows_are_added_with_it() {
+    let (mut host, mut plugin) = host_of_places(Some(places(&[("work", &["~/work/**"])])));
+    let at = |parts: &[&str]| parts.join("\u{1f}");
+    let wrote = |value: Data| app_key("places", "places", Some(value));
+    let table = at(&["places", "work", "folders"]);
+    let row = |table: &str, at: usize| format!("{TABLE_ITEM}{table}\u{1f}{at}");
+    let tree = rendered(&mut host, &mut plugin);
+    // The entry's folders a table of a row each, of no text field of its own.
+    assert_eq!(
+        row_text(&tree, &row(&table, 0)).as_deref(),
+        Some("~/work/**")
+    );
+    assert_eq!(held(&tree, &format!("entry-field:{table}")), None);
+    // A row added: the entry's field written of it.
+    host.ui_event(
+        &mut plugin,
+        &on(&format!("{TABLE_ADD}{table}"), UiEventKind::Click),
+    )
+    .unwrap();
+    assert!(focuses(&host.take_done(), &format!("{TABLE_NEW}{table}")));
+    host.ui_event(
+        &mut plugin,
+        &submit(&format!("{TABLE_NEW}{table}"), "~/clients/**"),
+    )
+    .unwrap();
+    assert_eq!(
+        written(&mut host),
+        [wrote(places(&[("work", &["~/work/**", "~/clients/**"])]))]
+    );
+    host.deliver(&mut plugin).unwrap();
+    // Each row taken away; the last takes the field away.
+    for left in [&["~/clients/**"][..], &[]] {
+        host.ui_event(&mut plugin, &on(&row(&table, 0), UiEventKind::Click))
+            .unwrap();
+        host.ui_event(
+            &mut plugin,
+            &on(&format!("{TABLE_REMOVE}{table}"), UiEventKind::Click),
+        )
+        .unwrap();
+        assert_eq!(written(&mut host), [wrote(places(&[("work", left)]))]);
+        host.deliver(&mut plugin).unwrap();
+    }
+    // The new entry's rows kept until Add, then written with it, its table
+    // empty again.
+    let new = at(&["places", "", "folders"]);
+    host.ui_event(
+        &mut plugin,
+        &on(&format!("{TABLE_ADD}{new}"), UiEventKind::Click),
+    )
+    .unwrap();
+    host.ui_event(
+        &mut plugin,
+        &submit(&format!("{TABLE_NEW}{new}"), "~/home/**"),
+    )
+    .unwrap();
+    assert!(written(&mut host).is_empty());
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(row_text(&tree, &row(&new, 0)).as_deref(), Some("~/home/**"));
+    host.ui_event(
+        &mut plugin,
+        &on(
+            &format!("new-entry:{}", at(&["places", ""])),
+            UiEventKind::InputChanged {
+                text: "home".to_owned(),
+                revision: 1,
+            },
+        ),
+    )
+    .unwrap();
+    host.ui_event(&mut plugin, &on("add-entry:places", UiEventKind::Click))
+        .unwrap();
+    assert_eq!(
+        written(&mut host),
+        [wrote(places(&[("home", &["~/home/**"]), ("work", &[])]))]
+    );
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(row_text(&tree, &row(&new, 0)), None);
 }

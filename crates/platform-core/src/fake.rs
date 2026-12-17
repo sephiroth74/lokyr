@@ -260,6 +260,9 @@ pub struct Fake {
     /// The save panels that are open: each its id, its window and its
     /// file's name.
     save_panels: Vec<(SavePanelId, WindowId, String, String)>,
+    /// The open panels of a folder that are open: each its id, its window,
+    /// the folder that it showed first and its message.
+    folder_panels: Vec<(SavePanelId, WindowId, Option<PathBuf>, String)>,
     /// Whether the resolutions of targets off the main thread wait, as of
     /// a file system that does not answer, and what lets them go.
     held_targets: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
@@ -397,6 +400,7 @@ impl Fake {
             clipboard: None,
             clipboard_image: None,
             save_panels: Vec::new(),
+            folder_panels: Vec::new(),
             held_targets: Arc::default(),
             ended_saves: Vec::new(),
             open_panels: Vec::new(),
@@ -658,6 +662,13 @@ impl Fake {
         &self.save_panels
     }
 
+    /// The open panels of a folder that are open, in the order that they
+    /// opened: each its id, its window, the folder that it showed first
+    /// and its message.
+    pub fn folder_panels(&self) -> &[(SavePanelId, WindowId, Option<PathBuf>, String)] {
+        &self.folder_panels
+    }
+
     /// Holds the resolutions of targets off the main thread, as a file
     /// system that does not answer would, of `true`, or lets them go.
     pub fn hold_targets(&self, held: bool) {
@@ -680,18 +691,21 @@ impl Fake {
         self.send_app(handler, AppEvent::FilesChosen(paths))
     }
 
-    /// Closes the save panel `panel` as the user chose `path`, or
-    /// cancelled, of none, and tells `handler`; false if it is not open.
+    /// Closes the save panel `panel`, or the open panel of a folder, as
+    /// the user chose `path`, or cancelled, of none, and tells `handler`;
+    /// false if it is not open.
     pub fn close_save_panel(
         &mut self,
         handler: &mut dyn Handler,
         panel: SavePanelId,
         path: Option<PathBuf>,
     ) -> bool {
-        let Some(index) = self.save_panels.iter().position(|open| open.0 == panel) else {
+        let (saves, folders) = (self.save_panels.len(), self.folder_panels.len());
+        self.save_panels.retain(|open| open.0 != panel);
+        self.folder_panels.retain(|open| open.0 != panel);
+        if (saves, folders) == (self.save_panels.len(), self.folder_panels.len()) {
             return false;
-        };
-        self.save_panels.remove(index);
+        }
         self.send_app(handler, AppEvent::SavePanelClosed { panel, path })
     }
 
@@ -1396,6 +1410,12 @@ impl Platform for Fake {
         self.save_panels = kept;
         self.ended_saves
             .extend(ended.into_iter().map(|open| open.0));
+        let (ended, kept) = std::mem::take(&mut self.folder_panels)
+            .into_iter()
+            .partition::<Vec<_>, _>(|open| open.1 == window);
+        self.folder_panels = kept;
+        self.ended_saves
+            .extend(ended.into_iter().map(|open| open.0));
     }
 
     fn set_title(&mut self, window: WindowId, title: &str) {
@@ -1559,6 +1579,21 @@ impl Platform for Fake {
         }
     }
 
+    fn resize_window_by(&mut self, window: WindowId, width: f64, height: f64) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            let size = state.size;
+            let points = Size {
+                width: (size.points.width + width).max(1.0),
+                height: (size.points.height + height).max(1.0),
+            };
+            state.size = WindowSize {
+                bar: size.bar,
+                buttons: size.buttons,
+                ..WindowSize::new(points, size.scale)
+            };
+        }
+    }
+
     fn window_at(&self, at: ScreenPoint) -> Option<WindowId> {
         self.order.iter().copied().find(|window| {
             self.windows
@@ -1655,8 +1690,25 @@ impl Platform for Fake {
         id
     }
 
+    fn show_folder_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        message: &str,
+    ) -> SavePanelId {
+        let id = SavePanelId::new(self.next_id());
+        self.folder_panels.push((
+            id,
+            window,
+            start.map(std::path::Path::to_path_buf),
+            message.to_owned(),
+        ));
+        id
+    }
+
     fn dismiss_save_panel(&mut self, panel: SavePanelId) {
         self.save_panels.retain(|open| open.0 != panel);
+        self.folder_panels.retain(|open| open.0 != panel);
         self.ended_saves.retain(|&ended| ended != panel);
     }
 

@@ -655,7 +655,8 @@ fn template(row: &Node, depth: usize) -> Result<(), Invalid> {
 
 /// Whether `node`'s numbers are finite and in their ranges: its lengths,
 /// paddings, gap, grow, radius, border and blur not negative, its fractions
-/// from 0 to 1, its shadow's offsets of any sign.
+/// from 0 to 1, a wrap's least width a point at least, its shadow's offsets
+/// of any sign.
 fn numbers(node: &Node) -> Result<(), Invalid> {
     let layout = &node.layout;
     let style = &node.style;
@@ -679,6 +680,10 @@ fn numbers(node: &Node) -> Result<(), Invalid> {
         ("min-width", length(layout.min_width)),
         ("height", length(layout.height)),
         ("grow", size(layout.grow)),
+        (
+            "wrap",
+            layout.wrap.is_none_or(|least| size(least) && least >= 1.0),
+        ),
         ("radius", size(style.radius)),
         (
             "opacity",
@@ -1266,6 +1271,20 @@ mod tests {
                     ..Layout::default()
                 }),
                 "grow",
+            ),
+            (
+                laid(Layout {
+                    wrap: Some(0.5),
+                    ..Layout::default()
+                }),
+                "wrap",
+            ),
+            (
+                laid(Layout {
+                    wrap: Some(f32::INFINITY),
+                    ..Layout::default()
+                }),
+                "wrap",
             ),
             (
                 styled(Style {

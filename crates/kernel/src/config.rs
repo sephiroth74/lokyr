@@ -94,6 +94,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use lokyr_pkg_model::identity::Identity;
 use lokyr_pkg_model::{link_target, write_whole};
 use lokyr_text_core::FontConfig;
 use lokyr_text_core::as_written;
@@ -115,9 +116,6 @@ pub use triggers::{HIGHLIGHT, Trigger, TriggerAction, TriggerCase, TriggersConfi
 
 /// The version of the file's format that the app reads.
 pub const VERSION: i64 = 1;
-
-/// The app's directory in the user's config directory.
-const DIRECTORY: &str = "lokyr";
 
 /// The config file's name.
 const FILE: &str = "config.toml";
@@ -388,6 +386,9 @@ pub struct TerminalConfig {
     /// The hosts whose sessions of `xterm-lokyr` always go of
     /// `xterm-256color`, whatever they hold, by patterns of `*` and `?`.
     pub ssh_hosts_ignored: Vec<String>,
+    /// Whether `tmux -CC` shows tmux's windows as tabs; off, the next
+    /// control mode that starts is detached, its pane telling it.
+    pub tmux_integration: bool,
     /// The memory that a pane's inline images take at most, none showing
     /// of 0.
     pub image_memory: ImageMemory,
@@ -447,6 +448,7 @@ impl Default for TerminalConfig {
             shell_integration: true,
             ssh_integration: true,
             ssh_hosts_ignored: Vec::new(),
+            tmux_integration: true,
             image_memory: ImageMemory::default(),
         }
     }
@@ -1879,12 +1881,22 @@ impl Config {
 }
 
 /// The config file's path: in `$XDG_CONFIG_HOME` when it is set, or else in
-/// `~/.config`, on macOS too; `None` without a home directory.
+/// `~/.config`, on macOS too, in the build's identity's folder, `lokyr` of a
+/// release and `lokyr-dev` of a development; `None` without a home
+/// directory.
 pub fn path() -> Option<PathBuf> {
-    path_in(std::env::var_os("XDG_CONFIG_HOME"), std::env::home_dir())
+    path_in(
+        Identity::of_build(),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::home_dir(),
+    )
 }
 
-fn path_in(config_home: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+fn path_in(
+    identity: Identity,
+    config_home: Option<OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
     // The XDG Base Directory Specification ignores a path that is not
     // absolute: https://specifications.freedesktop.org/basedir-spec/latest/
     let absolute = |path: &PathBuf| path.is_absolute();
@@ -1892,7 +1904,7 @@ fn path_in(config_home: Option<OsString>, home: Option<PathBuf>) -> Option<PathB
         .map(PathBuf::from)
         .filter(absolute)
         .or_else(|| home.filter(absolute).map(|home| home.join(".config")))?;
-    Some(base.join(DIRECTORY).join(FILE))
+    Some(base.join(identity.folder()).join(FILE))
 }
 
 /// Sets the key `key` of the section `[section]` of the config file at
@@ -3927,6 +3939,19 @@ long-command = 0
     }
 
     #[test]
+    fn tmux_s_integration_is_on_by_default_and_turns_off() {
+        assert!(Config::default().terminal.tmux_integration);
+        let config = parse("[terminal]\ntmux-integration = false\n").unwrap();
+        assert!(!config.terminal.tmux_integration);
+        assert_eq!(
+            error("[terminal]\ntmux-integration = \"off\"\n")
+                .0
+                .map(|(line, _)| line),
+            Some(2)
+        );
+    }
+
+    #[test]
     fn the_padding_is_in_points_within_its_range() {
         assert_eq!(Config::default().window.padding_x.points(), 4.0);
         let config = parse("[window]\npadding-x = 0\npadding-y = 100\n").unwrap();
@@ -4007,22 +4032,34 @@ long-command = 0
     #[test]
     fn the_file_is_in_the_xdg_config_home_or_in_dot_config() {
         let home = Some(PathBuf::from("/Users/me"));
-        assert_eq!(
-            path_in(None, home.clone()),
-            Some(PathBuf::from("/Users/me/.config/lokyr/config.toml"))
-        );
-        assert_eq!(
-            path_in(Some("/tmp/xdg".into()), home.clone()),
-            Some(PathBuf::from("/tmp/xdg/lokyr/config.toml"))
-        );
-        // A relative or empty one is ignored.
-        assert_eq!(
-            path_in(Some("xdg".into()), home.clone()),
-            path_in(None, home.clone())
-        );
-        assert_eq!(path_in(Some("".into()), home.clone()), path_in(None, home));
-        assert_eq!(path_in(None, None), None);
-        assert_eq!(path_in(None, Some(PathBuf::new())), None);
+        for (identity, folder) in [
+            (Identity::Release, "lokyr"),
+            (Identity::Development, "lokyr-dev"),
+        ] {
+            let path_in =
+                |config_home: Option<OsString>, home| path_in(identity, config_home, home);
+            assert_eq!(
+                path_in(None, home.clone()),
+                Some(PathBuf::from(format!(
+                    "/Users/me/.config/{folder}/config.toml"
+                )))
+            );
+            assert_eq!(
+                path_in(Some("/tmp/xdg".into()), home.clone()),
+                Some(PathBuf::from(format!("/tmp/xdg/{folder}/config.toml")))
+            );
+            // A relative or empty one is ignored.
+            assert_eq!(
+                path_in(Some("xdg".into()), home.clone()),
+                path_in(None, home.clone())
+            );
+            assert_eq!(
+                path_in(Some("".into()), home.clone()),
+                path_in(None, home.clone())
+            );
+            assert_eq!(path_in(None, None), None);
+            assert_eq!(path_in(None, Some(PathBuf::new())), None);
+        }
     }
 
     #[test]
@@ -4210,6 +4247,7 @@ long-command = 0
                 "shell-integration",
                 "ssh-integration",
                 "ssh-hosts-ignored",
+                "tmux-integration",
                 "image-memory"
             ]
         );

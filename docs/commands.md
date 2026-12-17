@@ -49,6 +49,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | `pane.man-search` | Search man Page Index |  |  |
 | `window.close` | Close Window |  | ⇧⌘W (`cmd+shift+w`) |
 | `window.close-session` | Close Session |  |  |
+| `window.detach-tmux` | Detach tmux |  |  |
 | `window.goto` | Go to Window | `index`, whole number | ⌥⌘1 to ⌥⌘9 (`cmd+alt+1` to `cmd+alt+9`), `index` 1 to 9 |
 | [`window.hide-quick-terminal`](plugins/quick-terminal.md) | Hide Quick Terminal |  |  |
 | `window.new` | New Window |  | ⌘N (`cmd+n`) |
@@ -61,6 +62,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | `window.save-layout` | Save Session as Layout… |  |  |
 | `window.set-title` | Set Title… |  | ⇧⌘I (`cmd+shift+i`) |
 | [`window.show-quick-terminal`](plugins/quick-terminal.md) | Show Quick Terminal |  |  |
+| `window.show-tmux-gateway` | Show tmux Gateway |  |  |
 | `window.switch-session` | Switch to Session | `name`, text |  |
 | `window.switch-to-last-session` | Switch to Last Session |  | ⌃⌘L (`cmd+ctrl+l`) |
 | `window.toggle-float-on-top` | Float on Top |  |  |

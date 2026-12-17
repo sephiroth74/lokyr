@@ -265,11 +265,13 @@ fn a_notice_shows_as_a_card_at_the_panes_top_right_which_its_buttons_copy_and_cl
         "{frame:?}"
     );
     assert!(frame.y as u32 >= size.bar_pixels(), "{frame:?}");
-    // Its title and its text, in two lines at most, the second cut.
+    // Its title and its text, in two lines at most, the second cut short
+    // of its Show More, of no ellipsis.
     let texts = card_texts(&app, window);
     assert_eq!(texts[0], "The config file does not apply", "{texts:?}");
-    assert!(texts.len() <= 3, "{texts:?}");
-    assert!(texts[2].ends_with('…'), "{texts:?}");
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(!texts[2].ends_with('…'), "{texts:?}");
+    assert!(card(&app, window, "more").is_some());
     // Its copy puts the whole notice on the clipboard, of its title.
     let (_, copy) = card(&app, window, "copy").unwrap();
     click_rect(&mut fake, &mut app, window, copy);
@@ -290,6 +292,48 @@ fn a_notice_shows_as_a_card_at_the_panes_top_right_which_its_buttons_copy_and_cl
         app.windows[&window].selecting.is_none(),
         "no selection under it"
     );
+}
+
+#[test]
+fn a_long_notice_shows_whole_of_its_show_more_and_a_new_one_shows_cut_again() {
+    let (mut fake, mut app, window) = drawn();
+    let long = "unknown key `fonts` at line 12, column 1 of config.toml, which the config does not know, as no section of it holds such a key at all: the font's keys are in the section [font], as family, size and weight";
+    let told = Diagnostic::new(Code::InvalidConfig, long, About::Config);
+    app.report(&mut fake, told.clone());
+    for _ in 0..3 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    // Cut, of its Show More; a screen reader tells it whole.
+    assert_eq!(card_texts(&app, window).len(), 3);
+    let label = card_label(&app, window).expect("a label");
+    assert!(label.ends_with(long), "{label}");
+    // Its Show More shows it whole, the card growing down, and goes.
+    let (_, before) = card(&app, window, "card").unwrap();
+    let (_, more) = card(&app, window, "more").expect("its Show More");
+    click_rect(&mut fake, &mut app, window, more);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let texts = card_texts(&app, window);
+    assert!(texts.len() > 3, "{texts:?}");
+    assert_eq!(texts[1..].join(" "), long, "{texts:?}");
+    let (_, after) = card(&app, window, "card").unwrap();
+    assert_eq!(after.y, before.y);
+    assert!(after.height > before.height, "{before:?} {after:?}");
+    assert!(card(&app, window, "more").is_none());
+    // The same notice again stays whole.
+    app.report(&mut fake, told);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(card_texts(&app, window).len() > 3);
+    // A new notice shows cut again.
+    let other = format!("{long}, and the rest of the file applies as it is");
+    app.report(
+        &mut fake,
+        Diagnostic::new(Code::Failed, &other, About::Other),
+    );
+    for _ in 0..3 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    assert_eq!(card_texts(&app, window).len(), 3);
+    assert!(card(&app, window, "more").is_some());
 }
 
 #[test]

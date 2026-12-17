@@ -1,0 +1,2 @@
+send-keys -t %0 "printf '\\303\\251 \\342\\234\\224\\n'" Enter
+kill-server

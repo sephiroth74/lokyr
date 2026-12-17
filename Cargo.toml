@@ -9,7 +9,7 @@ members = ["crates/*", "sleip/*", "plugins/*", "tools/*"]
 exclude = ["fuzz", "spikes", "tools/linux", "tools/bench"]
 
 [workspace.package]
-version = "1.8.1"
+version = "1.9.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -81,7 +81,7 @@ raw-window-handle = "0.6.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
-taffy = { version = "0.16.1", default-features = false, features = ["std", "flexbox", "taffy_tree"] }
+taffy = { version = "0.16.1", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree"] }
 toml = "1.1.8"
 # The config's watcher, on FSEvents on macOS and inotify on Linux. Of 8.x:
 # 9.0.0's FSEvents watcher runs its run loop half a second at a time, so
@@ -113,10 +113,13 @@ tar = { version = "0.4.46", default-features = false }
 ed25519-dalek = "3.0.0"
 base64 = "0.23.1"
 getrandom = "0.4.3"
-# Sleip's requests of the registry, over HTTPS: rustls of ring, the system's
-# trust store through the platform's verifier, no list of roots of its own.
-ureq = { version = "3.5.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# Sleip's requests of the registry, over HTTPS: rustls of graviola's
+# cryptography, of Rust alone and of a post-quantum key exchange, the
+# system's trust store through the platform's verifier, no list of roots of
+# its own.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "logging"] }
+rustls-graviola = "0.4.6"
 # The plugins' READMEs on the registry's site, its raw HTML shown as text.
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 unicode-normalization = "0.1.25"
@@ -150,6 +153,7 @@ lokyr-render-metal = { path = "crates/render-metal" }
 lokyr-replay = { path = "tools/replay" }
 lokyr-search = { path = "crates/search" }
 lokyr-session = { path = "crates/session" }
+lokyr-tmux = { path = "crates/tmux" }
 lokyr-progress = { path = "plugins/progress" }
 lokyr-automation = { path = "plugins/automation" }
 lokyr-quick-terminal = { path = "plugins/quick-terminal" }
@@ -163,7 +167,7 @@ lokyr-text-core = { path = "crates/text-core" }
 lokyr-themes = { path = "crates/themes" }
 lokyr-ui-core = { path = "crates/ui-core" }
 # Published on crates.io, of a version of its own.
-lokyr-vt-core = { path = "crates/vt-core", version = "0.1.0", features = ["unstable"] }
+lokyr-vt-core = { path = "crates/vt-core", version = "0.1.1", features = ["unstable"] }
 
 # Members opt in with `[lints] workspace = true`.
 [workspace.lints.rust]

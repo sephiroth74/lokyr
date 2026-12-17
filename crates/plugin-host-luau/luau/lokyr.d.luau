@@ -63,6 +63,7 @@ export type Cx = {
     set_clipboard_image: (png: string | buffer) -> (true?, string?, number?),
     keep_awake: (awake: Awake) -> (true?, string?, number?),
     save_file: (window: WindowId?, name: string, bytes: string | buffer) -> (number?, string?, number?),
+    choose_folder: (window: WindowId?, start: string?) -> (number?, string?, number?),
     notify: (text: string, level: NoticeLevel?, title: string?) -> (true?, string?, number?),
     packages: (call: Packages) -> (number?, string?, number?),
     show_page: (page: string) -> (true?, string?, number?),
@@ -234,6 +235,7 @@ export type Event =
     | { kind: "color-picked", color: string }
     | { kind: "color-panel-closed" }
     | { kind: "saved", id: number, path: string?, error: string? }
+    | { kind: "folder-chosen", id: number, path: string?, error: string? }
     | { kind: "popup-closed", pane: PaneId, status: number? }
     | { kind: "package", id: number, line: Data }
     | { kind: "automation", id: number, client: AutomationClient, request: AutomationRequest, front: WindowId? }
@@ -395,6 +397,12 @@ export type TestHost = {
     -- file then holds its bytes, or cancelled, of none; the plugin hears of
     -- it.
     answer_save: (id: number, path: string?) -> (),
+    -- The folders' choices whose panels show, in the order of their ids,
+    -- each of the folder that it shows first.
+    folder_choices: () -> { { id: number, start: string? } },
+    -- Closes the panel of the folder's choice `id` as the user chose the
+    -- folder `path`, or cancelled, of none; the plugin hears of it.
+    answer_folder: (id: number, path: string?) -> (),
     -- The bytes of the file that a save wrote at `path`, if one did.
     saved_file: (path: string) -> string?,
     -- The bytes of the plugin's temporary file `name`, as it wrote them
@@ -927,6 +935,7 @@ export type NodeLayout = {
     min_width: Length?,
     grow: number?,
     lines: number?,
+    wrap: number?,
 }
 
 export type NodeRole =
@@ -1273,6 +1282,7 @@ export type TabInfo = {
     group: GroupId?,
     broadcast: boolean?,
     read_only: { PaneId }?,
+    tmux: boolean?,
 }
 
 export type TabKind =
