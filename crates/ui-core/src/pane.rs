@@ -10,7 +10,7 @@ use lokyr_render_core::{
 use lokyr_text_core::CellMetrics;
 use lokyr_vt_core::page::{self, Content, Rgb, Style, Width};
 use lokyr_vt_core::terminal::{Colors, Snapshot};
-use lokyr_vt_core::unicode::Widths;
+use lokyr_vt_core::unicode::{Segmenter, Widths};
 
 use crate::paint;
 use crate::text::TextConfig;
@@ -1397,16 +1397,22 @@ fn composed_span(
     Some((row, start..end))
 }
 
-/// The grapheme clusters of `text`, a composition, as the grid splits text
-/// into cells: each one's bytes and the cells that it takes, as wide as
-/// the grid would make it, so that a mark goes with its base, and a flag,
-/// an emoji of a selector or a sequence and an Indic conjunct take the
-/// cells that they will once sent. A cluster of no cell, as a mark that
-/// nothing in the composition comes before, would join the cell before
-/// the composition.
+/// The clusters of `text`, a composition, as the grid splits text into
+/// cells: each one's bytes and the cells that it takes, as wide as the grid
+/// would make it, so that a mark goes with its base, each consonant of an
+/// Indic conjunct takes a cell of its own, and a flag and an emoji of a
+/// selector or a sequence take the cells that they will once sent. A
+/// cluster of no cell, as a mark that nothing in the composition comes
+/// before, would join the cell before the composition.
 fn composed_clusters(text: &str) -> Vec<(std::ops::Range<usize>, u16)> {
     let widths = Widths::default();
-    let starts = crate::field::boundaries(text);
+    let mut segmenter = Segmenter::cells();
+    let mut starts: Vec<usize> = text
+        .char_indices()
+        .filter(|&(_, c)| segmenter.starts_cluster(c))
+        .map(|(at, _)| at)
+        .collect();
+    starts.push(text.len());
     let mut rest = Vec::new();
     starts
         .windows(2)
@@ -3414,9 +3420,9 @@ mod tests {
 
     #[test]
     fn a_composition_draws_its_marks_with_their_base_as_the_grid_draws_them() {
-        // `e` and its acute accent, the conjunct `क्ष` of two cells, of a
-        // virama between its consonants, and `x`, after `ab`: composed, and
-        // as the grid shows them once sent.
+        // `e` and its acute accent, the conjunct `क्ष`, a cell for each of
+        // its consonants, a virama between them, and `x`, after `ab`:
+        // composed, and as the grid shows them once sent.
         let text = "e\u{301}\u{915}\u{94D}\u{937}x";
         let snapshot = snapshot(8, 1, "ab");
         let mut batch = cells(&snapshot, &cell(), 0, 0, None, None, &mut Marks);
@@ -3449,7 +3455,7 @@ mod tests {
                 (2, 0x301),
                 (3, 0x915),
                 (3, 0x94D),
-                (3, 0x937),
+                (4, 0x937),
                 (5, u32::from('x')),
             ]
         );
@@ -3457,13 +3463,13 @@ mod tests {
         let line = batch.lines.last().unwrap();
         assert_eq!((line.column, line.columns), (2, 4));
         // The cursor after the composition; between `e` and its accent,
-        // after them, on the conjunct, which it covers whole.
+        // after them, on the conjunct's first consonant.
         assert_eq!(composed_cursor(&snapshot, &composed, 8), Some((6, 1)));
         let within = Preedit {
             cursor: 1,
             ..composed
         };
-        assert_eq!(composed_cursor(&snapshot, &within, 8), Some((3, 2)));
+        assert_eq!(composed_cursor(&snapshot, &within, 8), Some((3, 1)));
     }
 
     #[test]

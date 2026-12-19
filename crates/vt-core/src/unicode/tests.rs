@@ -219,6 +219,36 @@ fn a_segmenter_can_start_over() {
 }
 
 #[test]
+fn a_segmenter_of_cells_keeps_a_conjunct_s_consonants_apart() {
+    let starts = |mut segmenter: Segmenter, text: &str| -> Vec<bool> {
+        text.chars().map(|c| segmenter.starts_cluster(c)).collect()
+    };
+    // क्ष, then स्त्र of three consonants, its second linker after a mark.
+    let conjuncts = "\u{915}\u{94D}\u{937}\u{938}\u{94D}\u{924}\u{94D}\u{930}";
+    assert_eq!(
+        starts(Segmenter::new(), conjuncts),
+        [true, false, false, true, false, false, false, false]
+    );
+    assert_eq!(
+        starts(Segmenter::cells(), conjuncts),
+        [true, false, true, true, false, true, false, true]
+    );
+    // The rest as UAX #29 has it: a vowel sign joins its consonant.
+    assert_eq!(
+        starts(Segmenter::cells(), "\u{915}\u{93F}e\u{301}"),
+        [true, false, true, false]
+    );
+    // Starting over, or past ASCII, it keeps them apart still.
+    let mut segmenter = Segmenter::cells();
+    segmenter.starts_cluster('\u{915}');
+    segmenter.reset();
+    assert!(starts(segmenter, conjuncts)[2], "after a reset");
+    let mut segmenter = Segmenter::cells();
+    segmenter.ascii_starts_cluster();
+    assert!(starts(segmenter, conjuncts)[2], "after ASCII");
+}
+
+#[test]
 fn ascii_starts_a_cluster_as_its_characters_do() {
     // Text that leaves the segmenter in each of its states.
     let before = [
@@ -243,8 +273,10 @@ fn ascii_starts_a_cluster_as_its_characters_do() {
         "\u{1F600}",
         "\u{1F600}\u{200D}",
     ];
-    for text in before {
-        let mut segmenter = Segmenter::new();
+    for (text, mut segmenter) in before
+        .iter()
+        .flat_map(|text| [(text, Segmenter::new()), (text, Segmenter::cells())])
+    {
         for c in text.chars() {
             segmenter.starts_cluster(c);
         }
@@ -346,8 +378,13 @@ fn characters_of_no_width() {
         '\u{301}', '\u{20DD}', '\u{200B}', '\u{200D}', '\u{FE0F}', '\u{1160}', '\u{11A8}', '\0',
         // Format characters that are not default ignorable.
         '\u{FFF9}', '\u{FFFA}',
+        // Marks that space, as macOS's C library counts them: Devanagari's
+        // visarga and vowel signs, Bengali's, and a Hangul tone mark of an
+        // East Asian width that is wide.
+        '\u{903}', '\u{93E}', '\u{93F}', '\u{9BE}', '\u{302E}',
     ] {
         assert_eq!(CURRENT.char_width(c), 0, "{:X}", u32::from(c));
+        assert_eq!(LEGACY.char_width(c), 0, "{:X}", u32::from(c));
     }
     // A prepended concatenation mark, a format character that shows,
     // takes a cell in the unicode mode with the current tables alone.
@@ -355,11 +392,8 @@ fn characters_of_no_width() {
     assert_eq!(LEGACY.char_width('\u{600}'), 0);
     assert_eq!(UNICODE_8.char_width('\u{600}'), 0);
     assert_eq!(CURRENT.char_width('\u{AD}'), 1, "the soft hyphen shows");
-    assert_eq!(
-        CURRENT.char_width('\u{903}'),
-        1,
-        "a spacing mark takes a cell"
-    );
+    // A letter that spaces in its cluster, which is no mark, takes a cell.
+    assert_eq!(CURRENT.char_width('\u{E33}'), 1, "Thai's SARA AM");
 }
 
 #[test]
@@ -412,15 +446,30 @@ fn clusters_take_the_width_of_their_first_codepoint() {
 }
 
 #[test]
+fn a_vowel_sign_that_spaces_takes_no_cell_as_the_shells_count_it() {
+    // Marks that space, one of them a mark that extends, Bengali's া, as
+    // macOS's C library and the shells that read it count them: the
+    // syllable takes the cell of its consonant.
+    for text in [
+        "\u{915}\u{93E}",
+        "\u{915}\u{93F}",
+        "\u{995}\u{9BE}",
+        "\u{B95}\u{BBE}",
+        "\u{D15}\u{D4A}",
+    ] {
+        assert_eq!(unicode_widths(text, CURRENT), [1], "{text}");
+        assert_eq!(legacy_widths(text, LEGACY), [1, 0], "{text}");
+    }
+    // A wide cluster stays two cells.
+    assert_eq!(unicode_widths("中\u{93E}", CURRENT), [2]);
+}
+
+#[test]
 fn codepoints_that_space_make_a_cluster_two_cells() {
-    // Vowel signs that space, as `wcwidth` 0.9 and Ghostty count them, one
-    // of them a mark that extends, Bengali's া.
-    assert_eq!(unicode_widths("\u{915}\u{93E}", CURRENT), [2], "का");
-    assert_eq!(unicode_widths("\u{915}\u{93F}", CURRENT), [2], "कि");
-    assert_eq!(unicode_widths("\u{995}\u{9BE}", CURRENT), [2], "কা");
-    assert_eq!(unicode_widths("\u{B95}\u{BBE}", CURRENT), [2], "கா");
-    assert_eq!(unicode_widths("\u{D15}\u{D4A}", CURRENT), [2], "കൊ");
-    // Conjuncts that a virama joins into one cluster, of two consonants or
+    // Thai's SARA AM, a letter that spaces after its consonant.
+    assert_eq!(unicode_widths("\u{E01}\u{E33}", CURRENT), [2], "กำ");
+    // Conjuncts that a virama joins into one cluster, of UAX #29's whole
+    // rules, which a terminal's cells keep apart, of two consonants or
     // three, and with a vowel sign; Tamil's virama ends its cluster.
     assert_eq!(unicode_widths("\u{915}\u{94D}\u{937}", CURRENT), [2], "क्ष");
     assert_eq!(
@@ -445,15 +494,13 @@ fn codepoints_that_space_make_a_cluster_two_cells() {
     assert_eq!(CURRENT.cluster_width('a', &['\u{1F3FD}']), 1);
     assert_eq!(CURRENT.cluster_width('\u{D4E}', &['\u{D4E}']), 1);
     assert_eq!(CURRENT.cluster_width('\u{D4E}', &['\u{D4E}', 'a']), 2);
-    // A wide cluster stays two cells.
-    assert_eq!(unicode_widths("中\u{93E}", CURRENT), [2]);
-    // The tables of Unicode 8, and the legacy mode, are as they were.
+    // The tables of Unicode 8 are as they were.
     assert_eq!(unicode_widths("\u{915}\u{94D}\u{937}", UNICODE_8), [1]);
-    assert_eq!(legacy_widths("\u{915}\u{93E}", LEGACY), [1, 1]);
     // What spaces in a cluster, and what leaves a narrow one so: VS16 has
     // no width, but widens an emoji.
     for (c, spaces, keeps) in [
-        ('\u{93E}', true, false),
+        ('\u{E33}', true, false),
+        ('\u{93E}', false, true),
         ('\u{301}', false, true),
         ('\u{200D}', false, true),
         ('\u{FE0F}', false, false),
