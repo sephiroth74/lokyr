@@ -17,6 +17,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The find bar's search of a full-screen program's screen counts the rows that show alone, rather than also those that the program scrolled off its screen before, which no step could show.
 - ⌘G, ⇧⌘G and the find bar's arrows search what was printed since the search, such as a page that less scrolls to, so that the step finds its matches and the count grows with them.
 - The header of a command, and Blocks' header, that comes as the pane scrolls stays under the find bar open over the pane, rather than covering it.
+- The text that an input method composes at the prompt shows its accents and other combining marks on their letters, as it will once typed, rather than leaving them out; a flag or an emoji composed there takes the cells that it will take, rather than more.
 
 ## [1.9.0] - 2026-12-16
 
