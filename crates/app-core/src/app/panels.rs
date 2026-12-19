@@ -93,7 +93,8 @@ impl<B: Backend> App<B> {
     }
 
     /// Opens `plugin`'s panel `id` over the platform's window that shows
-    /// `shown`, of `options`, over the panels open before it, its anchor
+    /// `shown`, of `options`, over the panels open before it, an overlay
+    /// under the dialogs, menus and tooltips among them, its anchor
     /// taken anew at each layout, the pointer's place as it opens kept;
     /// the plugins' host renders it. A window that shows none closes it at
     /// once, as its plugin hears. Of `held`, while the window's pane has
@@ -126,17 +127,21 @@ impl<B: Backend> App<B> {
         state.next_view += 1;
         let view = state.next_view;
         let access = super::chrome::free_access(state.chrome.iter());
-        state.panels.open(
-            view,
-            Options {
-                anchor: Anchor::At(pointer),
-                role: role_of(options.role),
-                dismiss: Dismiss {
-                    outside: options.close_outside,
-                    escape: options.close_escape,
-                },
+        let placed = Options {
+            anchor: Anchor::At(pointer),
+            role: role_of(options.role),
+            dismiss: Dismiss {
+                outside: options.close_outside,
+                escape: options.close_escape,
             },
-        );
+        };
+        // An overlay, as a pane's header, under the dialogs, menus and
+        // tooltips open, whenever it comes, as the find bar.
+        if options.role == PanelRole::Overlay {
+            state.panels.open_overlay(view, placed);
+        } else {
+            state.panels.open(view, placed);
+        }
         let waits = if !held || !state.pane_has_focus() {
             None
         } else if options.role.takes_focus() {

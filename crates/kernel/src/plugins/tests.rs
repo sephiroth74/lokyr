@@ -5746,6 +5746,182 @@ fn the_current_match_is_read_where_a_resize_moved_it_and_its_text_still_is() {
     assert_eq!(refused.unwrap_err().code, Code::NotFound);
 }
 
+/// Waits until a row of `pane`'s screen reads `text`, for ten seconds at
+/// most.
+fn screen_once(app: &App, pane: PaneId, text: &str) {
+    let reader = app.workspace.pane(pane).unwrap().reader().unwrap();
+    let start = Instant::now();
+    loop {
+        {
+            let terminal = reader.lock();
+            if (0..terminal.rows()).any(|y| terminal.row_text(y).trim_end() == text) {
+                return;
+            }
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "no `{text}`");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The texts of the rows of `found`'s matches in `pane`, in their order.
+fn matched_rows(app: &App, pane: PaneId, found: &[host::SearchMatch]) -> Vec<String> {
+    found
+        .iter()
+        .map(|found| held_row_text(app, pane, found.first.1).unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn a_search_of_the_alternate_screen_reads_its_rows_alone_and_a_step_reads_them_again_as_they_scroll()
+ {
+    let mut app = App::default();
+    // The alternate screen, of 24 rows, scrolled by 31: the rows that
+    // left its top, of `7 needle`, stay in its list; then, once the
+    // search ended, 30 rows more.
+    let flag = flag("search-alternate");
+    let window = window(
+        &mut app,
+        &format!(
+            "printf '\\033[?1049h'; seq 1 30 | sed 's/7$/7 needle/'; echo half; \
+             while [ ! -e '{flag}' ]; do sleep 0.01; done; \
+             seq 31 60 | sed 's/7$/7 needle/'; echo ready; sleep 30",
+            flag = flag.display()
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    screen_once(&app, pane, "half");
+    let reader = app.workspace.pane(pane).unwrap().reader().unwrap();
+    {
+        let terminal = reader.lock();
+        assert!(terminal.is_alternate_screen());
+        assert!(terminal.row_number(0) < terminal.first_kept_row());
+    }
+    let mut plugins = Plugins::new();
+    let searched = Rc::new(RefCell::new(Searched::default()));
+    plugins.add("finder", finder(&searched)).unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    run(&mut app, &mut plugins, "finder.needle");
+    let id = searched.borrow().last.unwrap();
+    let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+    // The screen's two, not the 7's that scrolled off it.
+    assert_eq!(count, 2);
+    run(&mut app, &mut plugins, "finder.read");
+    let read = searched.borrow_mut().read.take().unwrap();
+    assert_eq!(
+        matched_rows(&app, pane, &read.matches),
+        ["17 needle", "27 needle"]
+    );
+    // The current one, `27 needle`.
+    searched.borrow_mut().show = (true, Some(read.matches[1]));
+    run(&mut app, &mut plugins, "finder.show");
+    // The program scrolls on: a step reads the screen again, its rows
+    // alone, those that scrolled off it gone, the current one too, and
+    // tells the count.
+    std::fs::write(&flag, "").unwrap();
+    screen_once(&app, pane, "ready");
+    let _ = std::fs::remove_file(&flag);
+    searched.borrow_mut().events.clear();
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(
+        searched.borrow().current.unwrap(),
+        host::Current {
+            current: None,
+            kept: 2
+        }
+    );
+    run(&mut app, &mut plugins, "finder.read");
+    let read = searched.borrow_mut().read.take().unwrap();
+    assert_eq!(
+        matched_rows(&app, pane, &read.matches),
+        ["47 needle", "57 needle"]
+    );
+    assert!(plugins.deliver(&mut app.context()).is_empty());
+    let counts: Vec<usize> = searched
+        .borrow()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Searched {
+                id: of,
+                count,
+                done: true,
+                matches,
+                ..
+            } if *of == id && matches.is_empty() => Some(*count),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(counts, [2]);
+}
+
+#[test]
+fn a_step_reads_again_the_rows_that_output_brought_since_the_search_ended_and_nothing_else() {
+    let mut app = App::default();
+    // 30 rows of 3 matches, then, once the search ended, 30 more of 3.
+    let flag = flag("search-step");
+    let window = window(&mut app, &printing_in_two(30, 60, &flag));
+    let pane = app.workspace.active_pane(window).unwrap();
+    row_once(&app, pane, 30, "half");
+    let mut plugins = Plugins::new();
+    let searched = Rc::new(RefCell::new(Searched::default()));
+    plugins.add("finder", finder(&searched)).unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    run(&mut app, &mut plugins, "finder.needle");
+    let id = searched.borrow().last.unwrap();
+    let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(count, 3);
+    // Of no output since its last look, a step reads nothing again: the
+    // first takes what came after the rows that it waited for, if any.
+    run(&mut app, &mut plugins, "finder.current");
+    assert!(plugins.deliver(&mut app.context()).is_empty());
+    searched.borrow_mut().events.clear();
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(searched.borrow().current.unwrap().kept, 3);
+    assert!(plugins.deliver(&mut app.context()).is_empty());
+    assert!(searched.borrow().events.is_empty());
+    // Output since: the step finds its matches, the count told after.
+    std::fs::write(&flag, "").unwrap();
+    row_once(&app, pane, 61, "ready");
+    let _ = std::fs::remove_file(&flag);
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(searched.borrow().current.unwrap().kept, 6);
+    assert!(plugins.deliver(&mut app.context()).is_empty());
+    let told: Vec<(usize, bool)> = searched
+        .borrow()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Searched {
+                id: of,
+                count,
+                done,
+                ..
+            } if *of == id => Some((*count, *done)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [(6, true)]);
+    run(&mut app, &mut plugins, "finder.read");
+    let read = searched.borrow_mut().read.take().unwrap();
+    assert_eq!(
+        matched_rows(&app, pane, &read.matches),
+        [
+            "7 needle",
+            "17 needle",
+            "27 needle",
+            "37 needle",
+            "47 needle",
+            "57 needle"
+        ]
+    );
+}
+
 #[test]
 fn a_shown_search_s_matches_stay_until_the_next_one_of_the_pane_shows_its_own() {
     let mut app = App::default();

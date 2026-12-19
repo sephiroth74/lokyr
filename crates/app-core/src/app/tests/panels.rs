@@ -1443,6 +1443,56 @@ fn the_find_bar_searches_the_screen_that_shows_as_a_program_starts_and_ends() {
 }
 
 #[test]
+fn a_step_of_the_find_bar_finds_what_a_full_screen_program_drew_since_its_search() {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    fake.set_bar(28.0);
+    // A program's own screen of a match, then, at a line, drawn anew of
+    // two others.
+    let program = shell(
+        "printf '\\033[?1049h'; echo 'old needle'; echo ready; read line; printf '\\033[H\\033[2J'; printf 'new needle a\\nnew needle b\\n'; echo drawn; read line",
+    );
+    let mut app = App::new(Some(drawing), unpadded(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    command(&mut fake, &mut app, window, "search.open");
+    fake.send(
+        &mut app,
+        window,
+        WindowEvent::Ime(Ime::Commit("needle".to_owned())),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("1 of 1")
+    });
+    // The program draws its screen anew: the bar's count stays until a
+    // step, which finds the new matches, the nearest to the bottom first.
+    app.pane(window).send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "drawn"));
+    frames(&mut fake, &mut app, window);
+    assert_eq!(find_count(&app, window).as_deref(), Some("1 of 1"));
+    command(&mut fake, &mut app, window, "search.next");
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("2 of 2")
+    });
+    // The current one, of the screen's rows, which the view shows whole.
+    let top = app.pane(window).reader().unwrap().lock().origin().top;
+    let rows: Vec<String> = highlights(&app, window)
+        .into_iter()
+        .filter(|&(.., current)| current)
+        .map(|(at, ..)| row(&app, window, u16::try_from(at - top).unwrap()))
+        .collect();
+    assert_eq!(rows, ["new needle b"]);
+    command(&mut fake, &mut app, window, "search.next");
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("1 of 2")
+    });
+}
+
+#[test]
 fn a_search_that_a_resize_cuts_short_starts_again_to_its_whole_count() {
     let drawing = Drawing::new(FontConfig::default()).unwrap();
     let mut fake = Fake::default();

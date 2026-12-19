@@ -132,6 +132,9 @@ pub(super) struct Search {
     /// Whether it starts again once the screen that it searched shows
     /// again, as the other screen cut it short.
     pending: bool,
+    /// The count of the rows read again as its plugin stepped through its
+    /// matches, as output came since, for its plugin at the next turn.
+    caught: Option<Part>,
 }
 
 /// What a search follows new output of: the pane's reader and the query;
@@ -189,10 +192,12 @@ impl Follow {
 
     /// The number of the row from which it reads again in `terminal`,
     /// locked, as its pin is now; of a pin lost, as its row left the
-    /// scrollback, or of none, the list's first row, or its number of the
-    /// same epoch.
+    /// scrollback, or of none, the first row that the screen keeps, or its
+    /// number of the same epoch; never above that first row, as the
+    /// alternate screen's rows that scrolled off its top are none that it
+    /// keeps.
     fn first_row(&self, terminal: &Terminal) -> i64 {
-        let first = terminal.row_number(0);
+        let first = terminal.first_kept_row();
         let row = match &self.from {
             Some(pin) => terminal.pinned_cell(pin).map_or(first, |(_, row)| row),
             None if terminal.origin().epoch == self.epoch => self.from_row,
@@ -248,6 +253,7 @@ impl Search {
             again: false,
             lost: false,
             pending: false,
+            caught: None,
         }
     }
 
@@ -301,17 +307,49 @@ impl Search {
     /// none of no new row, or while the other screen shows. A reset, which
     /// let its matches go, starts it again.
     pub(super) fn follow(&mut self) -> Option<Part> {
-        if !self.filtering || self.parts.is_some() || self.pending {
+        if !self.filtering {
+            return None;
+        }
+        self.read_new()
+    }
+
+    /// Reads again, as its plugin steps through its matches, of no filter
+    /// that follows output each turn, the rows that output brought or
+    /// changed since its last look, as [`Search::follow`] does, so that the
+    /// step finds what a program such as a pager drew since: nothing of no
+    /// output since, nor while its thread runs. Its count goes to its
+    /// plugin at the next turn.
+    pub(super) fn catch_up(&mut self) {
+        if self.filtering {
+            return;
+        }
+        if let Some(part) = self.read_new() {
+            self.caught = Some(part);
+        }
+    }
+
+    /// The count read again as its plugin stepped, since the last look.
+    pub(super) fn take_caught(&mut self) -> Option<Part> {
+        self.caught.take()
+    }
+
+    /// The rows that output brought or changed since its last look, read
+    /// again, a part at most, as [`Search::follow`] tells; of the alternate
+    /// screen, its screen's rows alone, its matches above them gone too, as
+    /// they scrolled off its top.
+    fn read_new(&mut self) -> Option<Part> {
+        if self.parts.is_some() || self.pending {
             return None;
         }
         let reader = self.follow.reader.clone();
         let mut terminal = reader.lock();
-        if terminal.filter() != Some(self.id) {
-            // A reset let its matches and its filter go; another search's
-            // filter takes the view else.
-            if !terminal.keeps_matches(self.id) {
-                self.start_again(&mut terminal);
-            }
+        // A reset let its matches, and its filter, go.
+        if !terminal.keeps_matches(self.id) {
+            self.start_again(&mut terminal);
+            return None;
+        }
+        // Another search's filter takes the view.
+        if self.filtering && terminal.filter() != Some(self.id) {
             return None;
         }
         let follow = &mut self.follow;
@@ -333,7 +371,9 @@ impl Search {
             ..start
                 .saturating_add(usize::try_from(to - from).unwrap_or(0))
                 .min(total);
-        terminal.drop_matches_from(self.id, from);
+        // The alternate screen's rows above it are none that it keeps.
+        let gone = if follow.alternate { i64::MIN } else { from };
+        terminal.drop_matches_from(self.id, gone);
         let cancel = AtomicBool::new(false);
         let all = lokyr_search::find_all(
             terminal.screen_rows_mut(),
@@ -385,9 +425,9 @@ impl Search {
     }
 
     /// Whether more of its parts may come, as its thread runs, or will
-    /// start again.
+    /// start again, or a count read again as its plugin stepped waits.
     pub(super) fn is_busy(&self) -> bool {
-        self.parts.is_some() || self.pending
+        self.parts.is_some() || self.pending || self.caught.is_some()
     }
 
     /// Whether it follows new output, as its filter shows, which each turn
@@ -505,10 +545,16 @@ impl Search {
     }
 
     /// Its current match, as its cells are now in `terminal`, its pane's,
-    /// locked, and its place among its matches now; and how many of them
-    /// keep their text.
+    /// locked, and its place among its matches now, none of one that
+    /// scrolled off the alternate screen's top; and how many of them keep
+    /// their text.
     pub(super) fn current(&self, terminal: &Terminal) -> host::Current {
         let (current, kept) = terminal.current_match(self.id);
+        // Of the alternate screen, one that scrolled off its top is none
+        // that it keeps.
+        let alternate = self.follow.alternate && terminal.is_alternate_screen();
+        let current =
+            current.filter(|(_, (first, _))| !alternate || first.1 >= terminal.first_kept_row());
         host::Current {
             current: current
                 .map(|(place, (first, last))| (place, host::SearchMatch { first, last })),
@@ -559,11 +605,13 @@ fn told(terminal: &Terminal, start: &CellPin, end: &CellPin) -> Option<host::Sea
 }
 
 /// The search `id`'s thread: each of its parts of `reader`'s terminal,
-/// under the lock, of the rows that the list holds as it starts, from the
-/// view's outward, its matches given to the terminal, counted in `found`
-/// and told through `parts`, waking the main thread, until its last part,
-/// or a resize, a reset or a change of the screen, which renumbers the
-/// rows, cuts it short; `cancel` stops it at once.
+/// under the lock, of the rows that the screen keeps as it starts, the
+/// alternate screen's own alone, not those that its list still holds of
+/// what scrolled off its top, from the view's outward, its matches given
+/// to the terminal, counted in `found` and told through `parts`, waking
+/// the main thread, until its last part, or a resize, a reset or a change
+/// of the screen, which renumbers the rows, cuts it short; `cancel` stops
+/// it at once.
 fn search(
     id: u64,
     reader: &Reader,
@@ -575,7 +623,7 @@ fn search(
         let terminal = reader.lock();
         let origin = terminal.origin();
         let total = terminal.screen_rows().total_rows();
-        let first = terminal.row_number(0);
+        let first = terminal.first_kept_row();
         let end = terminal.row_number(total);
         let view = (origin.top, usize::from(terminal.rows()));
         (origin.epoch, self::parts(first, end, view, PART))
@@ -604,10 +652,10 @@ fn search(
                 reader.wake();
                 return;
             }
-            // The part's rows that the list still holds, as the
+            // The part's rows that the screen still keeps, as the
             // scrollback's limit takes the oldest.
             let total = terminal.screen_rows().total_rows();
-            let from = from.max(terminal.row_number(0));
+            let from = from.max(terminal.first_kept_row());
             let rows = match terminal.row_index(from) {
                 Some(start) => {
                     let wanted = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
