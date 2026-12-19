@@ -7,8 +7,10 @@
 //! current one and brings it into the view, over the kernel's search
 //! service. The search goes from the bottom up, as the newest output is at
 //! the bottom: its next match is the one above, its previous the one below.
-//! Escape closes the bar, its highlights going and the current match
-//! selected, ready for a copy; the bar opens again of the last search and
+//! As its pane switches between its screens, as a program such as `less`
+//! starts or ends, the bar searches the screen that shows. Escape closes
+//! the bar, its highlights going and the current match selected, ready
+//! for a copy; the bar opens again of the last search and
 //! its options. Find in All Tabs, Command-Shift-F, searches every pane of
 //! the session's windows of the bar's options as the user types, each match
 //! a row of its line and its tab's title; Return brings its pane forward,
@@ -29,7 +31,7 @@ use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind as ParamKind, Param, Value,
 };
 use lokyr_plugin_sdk::host::{PaneId, SearchCase, SearchMatch, SearchQuery};
-use lokyr_plugin_sdk::message::{Data, Event};
+use lokyr_plugin_sdk::message::{Data, Event, VIEWPORT_CHANGED};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::{Anchor, Corner, PanelId, PanelOptions, Role, UiEvent, ViewId};
 use lokyr_plugin_sdk::view::{
@@ -315,11 +317,16 @@ struct Find {
     /// The first cell of the match that its search makes the current one,
     /// as the command that opened it asked, until a part tells it.
     wanted: Option<(u16, i64)>,
+    /// Whether its pane showed the alternate screen as it last searched,
+    /// whose rows alone its search finds: a switch to the other screen
+    /// searches anew.
+    alternate: bool,
 }
 
 impl Find {
-    /// The bar of `pane`, of no text yet, of `options`.
-    fn new(pane: PaneId, options: Options) -> Self {
+    /// The bar of `pane`, of no text yet, of `options`, its pane showing
+    /// the alternate screen or not.
+    fn new(pane: PaneId, options: Options, alternate: bool) -> Self {
         Self {
             pane,
             text: String::new(),
@@ -336,6 +343,7 @@ impl Find {
             filling: false,
             shown: String::new(),
             wanted: None,
+            alternate,
         }
     }
 
@@ -680,6 +688,9 @@ pub struct Search {
     /// The closings of Find in All Tabs that it asked for, as it went to a
     /// match, whose events it leaves, as the command may open it anew.
     all_closing: usize,
+    /// Whether it hears the panes' views change, which it asks for as its
+    /// bar first opens, so that a run of no search hears none of them.
+    hears_views: bool,
 }
 
 impl Plugin for Search {
@@ -957,7 +968,8 @@ impl Plugin for Search {
     /// to the view, is the current one if none is, or of one of Find in All
     /// Tabs' searches; the bar's closing ends the search, and Find in All
     /// Tabs' its own; a change of the config takes its options, the matches
-    /// shown as they say.
+    /// shown as they say; the bar's pane switching screens searches the one
+    /// that shows.
     fn on_event(&mut self, cx: &mut Cx<'_>, events: &[Event]) -> Result<(), Error> {
         let mut all_parts = false;
         for event in events {
@@ -985,6 +997,9 @@ impl Plugin for Search {
                     } else {
                         self.closed(cx)?;
                     }
+                }
+                Event::ViewportChanged { pane, viewport } => {
+                    self.screen_shown(cx, *pane, viewport.alternate)?;
                 }
                 Event::ConfigChanged => {
                     self.settings = Settings::of(&cx.config()?);
@@ -1125,9 +1140,16 @@ impl Search {
                 close_typing: false,
             },
         )?;
+        // A switch of the pane's screens searches anew, of the screen that
+        // shows.
+        if !self.hears_views {
+            cx.subscribe(&[VIEWPORT_CHANGED])?;
+            self.hears_views = true;
+        }
+        let alternate = cx.viewport(pane).is_ok_and(|viewport| viewport.alternate);
         // Its field, of no revision yet, takes its text as it takes the
         // keys, once the bar's view is there.
-        let mut find = Find::new(pane, self.options);
+        let mut find = Find::new(pane, self.options, alternate);
         find.text = text.unwrap_or_else(|| self.recent.first().cloned().unwrap_or_default());
         find.wanted = wanted;
         find.filling = true;
@@ -1166,6 +1188,27 @@ impl Search {
             }
         }
         cx.request_render(bar())
+    }
+
+    /// The view of `pane` shows the alternate screen or not: of the bar's
+    /// pane switching to the other screen, as a program such as `less`
+    /// starts or ends, its search anew, of the screen that shows, its count
+    /// and its matches of that screen's rows, and its filter's toggle shown
+    /// or hidden.
+    fn screen_shown(
+        &mut self,
+        cx: &mut Cx<'_>,
+        pane: PaneId,
+        alternate: bool,
+    ) -> Result<(), Error> {
+        let Some(find) = &mut self.find else {
+            return Ok(());
+        };
+        if find.pane != pane || find.alternate == alternate {
+            return Ok(());
+        }
+        find.alternate = alternate;
+        self.search(cx)
     }
 
     /// Takes a part of the search `id`, if it is the bar's: its matches,

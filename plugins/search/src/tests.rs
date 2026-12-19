@@ -755,4 +755,80 @@ fn the_count_of_before_stays_until_a_new_search_tells_something_sure() {
     }
 }
 
+/// The rows of a pager on the alternate screen, of one match of `needle`.
+const PAGER: [&str; 2] = ["a pager's needle", "(END)"];
+
+/// The pane shows `rows` from the row numbered 0, on the alternate screen
+/// or the main one, as its view tells the plugin: what it asks of it.
+fn shows_screen(
+    host: &mut FakeHost,
+    plugin: &mut Search,
+    (pane, rows): (PaneId, &[&str]),
+    alternate: bool,
+) -> Vec<Request> {
+    let held = host.pane(pane);
+    held.rows = (0..)
+        .zip(rows)
+        .map(|(row, text)| (row, ((*text).to_owned(), false)))
+        .collect();
+    let viewport = lokyr_plugin_sdk::host::Viewport {
+        rows: 24,
+        alternate,
+        ..lokyr_plugin_sdk::host::Viewport::default()
+    };
+    held.viewport = Some(viewport.clone());
+    host.take_done();
+    host.post(Event::ViewportChanged { pane, viewport });
+    // The event, then the parts of the search that it starts.
+    host.deliver(plugin).unwrap();
+    host.deliver(plugin).unwrap();
+    host.take_done()
+}
+
+#[test]
+fn the_bar_searches_the_screen_that_shows_as_its_pane_switches_screens() {
+    let (mut host, mut plugin) = host(&ROWS, Data::Nil);
+    // It hears the panes' views from the bar's first opening on.
+    assert!(host.subscriptions().is_empty());
+    run(&mut host, &mut plugin, OPEN);
+    assert_eq!(host.subscriptions(), [VIEWPORT_CHANGED]);
+    typed(&mut host, &mut plugin, "needle");
+    assert_eq!(count(&mut host, &mut plugin), "3 of 3");
+    assert!(holds(&mut host, &mut plugin, FILTER));
+    // A pager starts: its screen's one match, the current one, and the
+    // filter's toggle hidden, as the filter shows the main screen's rows.
+    let asked = shows_screen(&mut host, &mut plugin, (PANE, &PAGER), true);
+    assert_eq!(shown(&asked), [(((10, 0), (15, 0)), true)]);
+    assert_eq!(count(&mut host, &mut plugin), "1 of 1");
+    assert!(!holds(&mut host, &mut plugin, FILTER));
+    // Its view scrolls, or another pane switches: no search anew, the
+    // host keeping the one of the pane that it keeps.
+    let searching = host.searches();
+    assert_eq!(searching.len(), 1);
+    shows_screen(&mut host, &mut plugin, (PANE, &PAGER), true);
+    assert_eq!(host.searches(), searching);
+    shows_screen(&mut host, &mut plugin, (PaneId(2), &ROWS), false);
+    assert_eq!(host.searches(), searching);
+    // The pager ends: the main screen's three again, the toggle back.
+    let asked = shows_screen(&mut host, &mut plugin, (PANE, &ROWS), false);
+    assert_eq!(shown(&asked), [(((4, 3), (9, 3)), true)]);
+    assert_eq!(count(&mut host, &mut plugin), "3 of 3");
+    assert!(holds(&mut host, &mut plugin, FILTER));
+    // The bar closed: a switch searches nothing.
+    host.close_panel(&PanelId::from(BAR));
+    host.deliver(&mut plugin).unwrap();
+    assert!(plugin.find.is_none());
+    shows_screen(&mut host, &mut plugin, (PANE, &PAGER), true);
+    assert!(host.searches().is_empty());
+    // Opened on the alternate screen, its search is of that screen's
+    // rows, and the pane's switch back searches the main one.
+    run(&mut host, &mut plugin, OPEN);
+    assert_eq!(host.subscriptions(), [VIEWPORT_CHANGED]);
+    assert_eq!(count(&mut host, &mut plugin), "1 of 1");
+    let searching = host.searches();
+    shows_screen(&mut host, &mut plugin, (PANE, &ROWS), false);
+    assert_ne!(host.searches(), searching);
+    assert_eq!(count(&mut host, &mut plugin), "3 of 3");
+}
+
 mod all;
