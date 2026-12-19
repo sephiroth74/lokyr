@@ -1008,7 +1008,10 @@ pub struct Binding {
     #[serde(default)]
     pub args: Args,
     /// The context in which it holds, as `pane.focused && !selection`;
-    /// every context without one.
+    /// every context without one. Keys that start with neither `cmd` nor
+    /// `ctrl`, which a pane would take, of a plugin that is not one of
+    /// Lokyr's own, need one that holds only while one of the plugin's own
+    /// panels shows or has the keyboard, as `namespace.focused`.
     pub when: Option<String>,
 }
 

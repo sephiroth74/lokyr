@@ -731,6 +731,63 @@ fn a_declared_plugin_s_keys_run_what_it_may_run_as_its_menu_items_do() {
     );
 }
 
+#[test]
+fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
+    let mut app = App::default();
+    let codes = Rc::new(RefCell::new(Vec::new()));
+    let mut plugins = Plugins::new();
+    for kind in ["luau", "builtin"] {
+        let seen = Rc::clone(&codes);
+        let name = format!("{kind}keys");
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"acme/{name}\"\nversion = \"1.0.0\"\nkind = \"{kind}\"\napi = \"^0.1\"\nlicense = \"MIT\"\n"
+        ))
+        .unwrap();
+        plugins
+            .add_declared(
+                manifest,
+                scripted(
+                    move |cx| {
+                        let own = format!("{name}.move");
+                        cx.register_command(command(&own))?;
+                        let code = |done: Result<(), Error>| done.err().map(|error| error.code);
+                        let focused = format!("{name}.focused");
+                        let list = format!("{name}.list.open && !selection");
+                        let other = "other.focused".to_owned();
+                        let mut seen = seen.borrow_mut();
+                        for (keys, when) in [
+                            // What the user types into a pane.
+                            ("a", None),
+                            ("up", Some("pane.focused")),
+                            ("alt+f", Some(other.as_str())),
+                            ("click", None),
+                            // Within its own panel, or of Command or Control.
+                            ("up", Some(focused.as_str())),
+                            ("enter", Some(list.as_str())),
+                            ("cmd+k", None),
+                            ("ctrl+r", Some("pane.focused")),
+                        ] {
+                            seen.push(code(cx.bind(binding(keys, &own, when))));
+                        }
+                        Ok(())
+                    },
+                    |_, _, _| Ok(()),
+                ),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let refused = Some(Code::InvalidBinding);
+    let mut third_party = vec![refused; 4];
+    third_party.extend([None; 4]);
+    // Lokyr's own plugins bind what they need.
+    let lokyrs_own = [None; 8];
+    assert_eq!(
+        *codes.borrow(),
+        [third_party.as_slice(), &lokyrs_own].concat()
+    );
+}
+
 /// A plugin whose command reads three messages of its catalogs, of
 /// English and Italian, into what it said.
 struct Speaker(std::rc::Rc<std::cell::RefCell<Vec<String>>>);

@@ -6559,15 +6559,22 @@ impl Calling<'_> {
             }
             Request::Bind(binding) => {
                 let invalid = |message: String| Error::new(Code::InvalidBinding, message);
-                parse_keys(&binding.keys).map_err(invalid)?;
+                let keys = parse_keys(&binding.keys).map_err(invalid)?;
                 if !is_name(&binding.command) {
                     return Err(invalid(format!(
                         "`{}` is not a command's name, `namespace.action`",
                         binding.command
                     )));
                 }
-                if let Some(when) = &binding.when {
-                    When::parse(when).map_err(invalid)?;
+                let when = binding
+                    .when
+                    .as_deref()
+                    .map(When::parse)
+                    .transpose()
+                    .map_err(invalid)?;
+                if self.host.third_party {
+                    crate::keys::check_typed_keys(self.host.namespace(), &keys, when.as_ref())
+                        .map_err(invalid)?;
                 }
                 self.host.check_binding(&binding)?;
                 if !self.host.bindings.contains(&binding) {

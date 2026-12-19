@@ -8928,6 +8928,10 @@ impl Host<'_, '_> {
                     .map(When::parse)
                     .transpose()
                     .map_err(invalid)?;
+                if !is_lokyrs_own(self.state) {
+                    keymap::check_typed_keys(&self.state.namespace, &keys, when.as_ref())
+                        .map_err(invalid)?;
+                }
                 self.check_binding(&binding)?;
                 let binding = Binding {
                     keys,
