@@ -48,7 +48,7 @@ impl Workspace {
                 .layout
                 .sizes()
                 .into_iter()
-                .map(|(pane, width, height)| (pane, (cells(width), cells(height))))
+                .map(|(pane, width, height)| (pane, tmux::terminal_size(width, height)))
                 .collect();
             let root = &known.layout.root;
             let sizes = state
@@ -58,7 +58,7 @@ impl Workspace {
                 .filter(|(_, (of, _))| *of == window)
                 .filter_map(|(tmux_pane, &(_, id))| {
                     let size = if known.zoomed && known.active == Some(*tmux_pane) {
-                        (cells(root.width), cells(root.height))
+                        tmux::terminal_size(root.width, root.height)
                     } else {
                         *laid.get(tmux_pane)?
                     };
@@ -309,9 +309,10 @@ impl Workspace {
                 else {
                     continue;
                 };
+                let (columns, rows) = tmux::terminal_size(width, height);
                 let grid = Grid {
-                    columns: u16::try_from(width).unwrap_or(u16::MAX),
-                    rows: u16::try_from(height).unwrap_or(u16::MAX),
+                    columns,
+                    rows,
                     ..cell
                 };
                 let id = reserved

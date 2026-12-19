@@ -386,6 +386,41 @@ fn a_tab_of_tmux_s_tells_its_panes_sizes_the_zoomed_one_the_window_s() {
 }
 
 #[test]
+fn a_tmux_pane_s_terminal_is_made_within_the_area_bound() {
+    let (mut workspace, mut tmux) = gateway();
+    let gateway = tmux.gateway;
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::SessionChanged {
+            session: SessionId(0),
+            name: "work".to_owned(),
+        })],
+    );
+    tmux.acts(&mut workspace);
+    // A peer's window of tmux's whole bound, of one pane.
+    tmux.list(
+        &mut workspace,
+        &[format!(
+            "@0 0 1 10000 10000 {} huge",
+            layout("10000x10000,0,0,0")
+        )],
+        &["@0 %0 1 0"],
+    );
+    show(&mut workspace, gateway);
+    let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();
+    let pane = workspace.tab(tabs[0]).unwrap().layout().first_pane();
+    let grid = workspace.pane(pane).unwrap().grid();
+    assert_eq!(
+        (grid.columns, grid.rows),
+        lokyr_tmux::terminal_size(10_000, 10_000)
+    );
+    assert!(u32::from(grid.columns) * u32::from(grid.rows) <= lokyr_tmux::MOST_AREA);
+    // And the sizes that the tab gives its panes.
+    let tab = workspace.tmux_tab(tabs[0]).unwrap();
+    assert_eq!(tab.sizes[&pane], lokyr_tmux::terminal_size(10_000, 10_000));
+}
+
+#[test]
 fn a_tmux_pane_s_grid_places_it_alone_its_size_tmux_s() {
     let (mut workspace, gateway, _) = attached();
     let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();

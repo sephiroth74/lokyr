@@ -176,6 +176,41 @@ impl std::fmt::Display for Malformed {
 impl std::error::Error for Malformed {}
 
 impl Notification {
+    /// About how many bytes the notification holds, of its texts, its
+    /// bytes and its layouts' cells, so that a queue of them is bounded in
+    /// memory and not in count alone.
+    pub fn weight(&self) -> usize {
+        let layout = |layout: &Layout| layout.cell_count() * size_of::<crate::Cell>();
+        size_of::<Self>()
+            + match self {
+                Self::Output { data, .. } | Self::ExtendedOutput { data, .. } => data.len(),
+                Self::WindowRenamed { name, .. }
+                | Self::UnlinkedWindowRenamed { name, .. }
+                | Self::SessionChanged { name, .. }
+                | Self::SessionRenamed { name, .. } => name.len(),
+                Self::ClientSessionChanged { client, name, .. } => client.len() + name.len(),
+                Self::LayoutChange {
+                    layout: laid,
+                    visible,
+                    flags,
+                    ..
+                } => layout(laid) + visible.as_ref().map_or(0, layout) + flags.len(),
+                Self::SubscriptionChanged { name, value, .. } => name.len() + value.len(),
+                Self::Exit { reason } => reason.as_ref().map_or(0, String::len),
+                Self::Other { name, rest } => name.len() + rest.len(),
+                Self::WindowAdd { .. }
+                | Self::WindowClose { .. }
+                | Self::UnlinkedWindowAdd { .. }
+                | Self::UnlinkedWindowClose { .. }
+                | Self::WindowPaneChanged { .. }
+                | Self::SessionsChanged
+                | Self::SessionWindowChanged { .. }
+                | Self::PaneModeChanged { .. }
+                | Self::Pause { .. }
+                | Self::Continue { .. } => 0,
+            }
+    }
+
     /// The notification of `line`, which starts with `%`, of its end taken
     /// away.
     pub fn parse(line: &[u8]) -> Result<Self, Malformed> {

@@ -25,6 +25,23 @@
 /// would take gigabytes.
 pub const MOST_SIZE: u32 = 10_000;
 
+/// The most cells of a terminal that shows a tmux pane, some 17 MiB of
+/// them, past which its rows are cut: [`MOST_SIZE`] bounds each side alone,
+/// and a peer's pane of 10 000 by 10 000 would take some 1.6 GiB, where no
+/// display shows more than a few hundred thousand cells.
+pub const MOST_AREA: u32 = 1 << 20;
+
+/// The size of the terminal that shows a tmux pane of `width` columns and
+/// `height` rows: its columns as tmux's, so that its lines wrap where
+/// tmux's do, and its rows as many as [`MOST_AREA`] leaves them, one at
+/// least.
+pub fn terminal_size(width: u32, height: u32) -> (u16, u16) {
+    let columns = width.clamp(1, MOST_SIZE);
+    let rows = height.clamp(1, MOST_SIZE).min(MOST_AREA / columns).max(1);
+    let cells = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+    (cells(columns), cells(rows))
+}
+
 mod capture;
 mod client;
 mod command;
@@ -50,3 +67,23 @@ pub use layout::{Cell, Direction, Kind, Layout, LayoutError, Split, checksum};
 pub use lines::{Line, Lines};
 pub use notification::{Malformed, Notification};
 pub use parser::{Guard, Parser, Reply};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_terminal_of_a_pane_keeps_its_columns_and_cuts_its_rows_past_the_area() {
+        assert_eq!(terminal_size(80, 24), (80, 24));
+        assert_eq!(terminal_size(1024, 1024), (1024, 1024));
+        // A peer's pane of tmux's whole bound: its columns kept, so that
+        // its lines wrap as tmux's, its rows cut to the area.
+        let (columns, rows) = terminal_size(MOST_SIZE, MOST_SIZE);
+        assert_eq!(u32::from(columns), MOST_SIZE);
+        assert!(u32::from(columns) * u32::from(rows) <= MOST_AREA);
+        assert_eq!(rows, 104);
+        // Of no size, a cell; past the bound, the bound.
+        assert_eq!(terminal_size(0, 0), (1, 1));
+        assert_eq!(terminal_size(u32::MAX, 1), (10_000, 1));
+    }
+}
