@@ -4808,8 +4808,6 @@ struct Calling<'h> {
 }
 
 impl Calling<'_> {
-    /// A question asked, its id the answer, unless the plugin's last one
-    /// waits for its answer.
     /// The user's act of which a save or open panel shows on `window`: one
     /// soon before, of which none showed, on a window that shows none;
     /// why not otherwise.
@@ -4841,6 +4839,8 @@ impl Calling<'_> {
         Ok(act)
     }
 
+    /// A question asked, its id the answer, unless the plugin's last one
+    /// waits for its answer.
     fn ask(&mut self) -> Result<Response, Error> {
         if self.host.question.is_some() {
             return Err(Error::new(Code::Unavailable, host::QUESTION_OPEN));

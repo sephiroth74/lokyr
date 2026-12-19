@@ -659,9 +659,10 @@ fn capability(key: &str, value: &toml::Spanned<toml::Value>) -> Result<Vec<Capab
 
 /// The contributions of `raw`, of a plugin of `kind` and `namespace`,
 /// checked: its commands of names, of its namespace but a built-in
-/// plugin's, and of titles; its keys of the config's grammar, of `cmd` or
-/// `ctrl` but a built-in plugin's, of commands' names; its slots of the UI's; its schema a file of the package, within
-/// it; or why not, as `fail` tells, at its place.
+/// plugin's, and of titles; its keys of the config's grammar, of `cmd`
+/// but a built-in plugin's, of commands' names; its slots of the UI's;
+/// its schema a file of the package, within it; or why not, as `fail`
+/// tells, at its place.
 fn contributed(
     raw: RawContributes,
     kind: Kind,
