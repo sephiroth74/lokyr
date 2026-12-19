@@ -96,7 +96,7 @@ impl Terminal {
         let properties = properties(c);
         let width = self.widths.char_width_with(c, properties);
         let joins = match self.widths.mode {
-            Mode::Unicode => !self.segmenter.starts_cluster_with(properties),
+            Mode::Unicode => !self.segmenter.starts_cell_cluster_with(properties),
             Mode::Legacy => width == 0,
         };
         let prepended = properties.grapheme_break == GraphemeBreak::Prepend;
@@ -268,7 +268,7 @@ impl Terminal {
             let width = self.widths.char_width_with(c, properties);
             let mut segmenter = self.segmenter;
             let starts = match self.widths.mode {
-                Mode::Unicode => segmenter.starts_cluster_with(properties),
+                Mode::Unicode => segmenter.starts_cell_cluster_with(properties),
                 Mode::Legacy => width > 0,
             };
             if stretch.is_empty() {

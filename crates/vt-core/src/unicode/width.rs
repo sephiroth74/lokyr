@@ -81,10 +81,17 @@ impl Widths {
         // The Hangul fillers are default ignorable, but `wcwidth` gives them
         // the cells that fonts draw them in.
         let filler = matches!(c, '\u{115F}' | '\u{3164}' | '\u{FFA0}');
+        // Taken once, for the marks and the width alike: a second look,
+        // which the compiler keeps apart, costs the text of no mark more.
+        let east_asian = self.east_asian_width(properties);
         let zero = matches!(c, '\0'..='\u{1F}' | '\u{7F}'..='\u{9F}' | '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
-            || properties
-                .mark
-                .is_some_and(|mark| mark != Mark::Spacing || !self.wide(properties))
+            // A mark that spaces of a wide width, as Hangul's tone marks,
+            // takes its two cells.
+            || match properties.mark {
+                None => false,
+                Some(Mark::Spacing) => east_asian != EastAsianWidth::Wide,
+                Some(_) => true,
+            }
             || properties.format
             || (properties.default_ignorable && !filler);
         if c == '\u{AD}' {
@@ -97,7 +104,7 @@ impl Widths {
                 0
             };
         }
-        match self.east_asian_width(properties) {
+        match east_asian {
             EastAsianWidth::Wide => 2,
             EastAsianWidth::Ambiguous if self.ambiguous_wide => 2,
             // A regional indicator's East Asian width is neutral.
@@ -118,12 +125,6 @@ impl Widths {
             Tables::Current => properties.east_asian_width,
             Tables::Unicode8 => properties.legacy_east_asian_width,
         }
-    }
-
-    /// Whether a character of `properties` is of a wide East Asian width,
-    /// of the tables.
-    fn wide(self, properties: Properties) -> bool {
-        self.east_asian_width(properties) == EastAsianWidth::Wide
     }
 
     /// Whether the unicode mode counts with the current tables, which give

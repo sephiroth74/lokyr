@@ -18,9 +18,6 @@ pub struct Segmenter {
     /// Whether an Indic linker came last, or only extenders after it, so
     /// that a consonant joins (rule GB9c).
     after_linker: bool,
-    /// Whether a consonant after a linker starts a cluster of its own,
-    /// rule GB9c left out, as [`Segmenter::cells`] has it.
-    conjuncts_apart: bool,
 }
 
 /// How far an emoji ZWJ sequence has come (rule GB11).
@@ -40,24 +37,9 @@ impl Segmenter {
         Self::default()
     }
 
-    /// A segmenter at the start of the text of a terminal's cells: UAX
-    /// #29's but for rule GB9c, so that each consonant of an Indic
-    /// conjunct, as क्ष's `ष` after `क्`, starts a cell of its own, as the
-    /// programs that count text codepoint by codepoint, shells among them,
-    /// place it. A font still draws the conjunct as one, across its cells.
-    pub fn cells() -> Self {
-        Self {
-            conjuncts_apart: true,
-            ..Self::default()
-        }
-    }
-
     /// Forgets the codepoints before, as at the start of the text.
     pub fn reset(&mut self) {
-        *self = Self {
-            conjuncts_apart: self.conjuncts_apart,
-            ..Self::default()
-        };
+        *self = Self::default();
     }
 
     /// Whether `c` starts a new grapheme cluster, rather than joining the
@@ -71,6 +53,35 @@ impl Segmenter {
     /// has looked them up already.
     #[inline]
     pub fn starts_cluster_with(&mut self, properties: Properties) -> bool {
+        self.starts_with(properties, true)
+    }
+
+    /// Whether `c` starts a new cluster of a terminal's cells: as
+    /// [`Segmenter::starts_cluster`] says, but for rule GB9c, so that each
+    /// consonant of an Indic conjunct, as क्ष's `ष` after `क्`, starts a
+    /// cluster of its own, as the programs that count text codepoint by
+    /// codepoint, shells among them, place it. A font still draws the
+    /// conjunct as one, across its cells. Both find their boundaries of
+    /// the same state, so that one segmenter may take either.
+    pub fn starts_cell_cluster(&mut self, c: char) -> bool {
+        self.starts_cell_cluster_with(properties(c))
+    }
+
+    /// Whether the codepoint with `properties` starts a new cluster of a
+    /// terminal's cells, as [`Segmenter::starts_cell_cluster`] says, for a
+    /// caller that has looked them up already.
+    #[inline]
+    pub fn starts_cell_cluster_with(&mut self, properties: Properties) -> bool {
+        self.starts_with(properties, false)
+    }
+
+    /// Whether the codepoint with `properties` starts a new cluster, a
+    /// consonant after a linker joining it as rule GB9c says where
+    /// `conjuncts` is true. Inlined into each of its callers, whose
+    /// `conjuncts` is a constant, so that the rule costs nothing where it
+    /// is left out, and the segmenter's state stays as small.
+    #[inline(always)]
+    fn starts_with(&mut self, properties: Properties, conjuncts: bool) -> bool {
         use GraphemeBreak::*;
 
         let class = properties.grapheme_break;
@@ -94,9 +105,9 @@ impl Segmenter {
                 // GB9, GB9a, GB9b.
                 (_, Extend | ZWJ | SpacingMark) | (Prepend, _) => false,
                 // GB9c: a consonant after a linker and extenders.
-                _ if conjunct == IndicConjunctBreak::Consonant
-                    && self.after_linker
-                    && !self.conjuncts_apart =>
+                _ if conjuncts
+                    && conjunct == IndicConjunctBreak::Consonant
+                    && self.after_linker =>
                 {
                     false
                 }
@@ -132,7 +143,6 @@ impl Segmenter {
         let starts = self.previous != Some(GraphemeBreak::Prepend);
         *self = Self {
             previous: Some(GraphemeBreak::Other),
-            conjuncts_apart: self.conjuncts_apart,
             ..Self::default()
         };
         starts

@@ -854,7 +854,7 @@ impl Terminal {
             prompt_clicks: None,
             right_prompt: None,
             held_notifications: Vec::new(),
-            segmenter: Segmenter::cells(),
+            segmenter: Segmenter::new(),
             cluster: None,
             last_printed: None,
             bells: 0,

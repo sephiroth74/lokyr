@@ -1409,14 +1409,14 @@ fn composed_span(
 /// before the composition.
 fn composed_clusters(text: &str, widths: Widths) -> Vec<(std::ops::Range<usize>, u16)> {
     let legacy = widths.mode == Mode::Legacy;
-    let mut segmenter = Segmenter::cells();
+    let mut segmenter = Segmenter::new();
     let mut starts: Vec<usize> = text
         .char_indices()
         .filter(|&(at, c)| {
             if legacy {
                 at == 0 || widths.char_width(c) > 0
             } else {
-                segmenter.starts_cluster(c)
+                segmenter.starts_cell_cluster(c)
             }
         })
         .map(|(at, _)| at)

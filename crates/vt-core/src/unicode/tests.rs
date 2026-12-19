@@ -219,33 +219,50 @@ fn a_segmenter_can_start_over() {
 }
 
 #[test]
-fn a_segmenter_of_cells_keeps_a_conjunct_s_consonants_apart() {
-    let starts = |mut segmenter: Segmenter, text: &str| -> Vec<bool> {
-        text.chars().map(|c| segmenter.starts_cluster(c)).collect()
+fn a_terminal_s_cells_keep_a_conjunct_s_consonants_apart() {
+    let starts = |cells: bool, text: &str| -> Vec<bool> {
+        let mut segmenter = Segmenter::new();
+        text.chars()
+            .map(|c| {
+                if cells {
+                    segmenter.starts_cell_cluster(c)
+                } else {
+                    segmenter.starts_cluster(c)
+                }
+            })
+            .collect()
     };
     // क्ष, then स्त्र of three consonants, its second linker after a mark.
     let conjuncts = "\u{915}\u{94D}\u{937}\u{938}\u{94D}\u{924}\u{94D}\u{930}";
     assert_eq!(
-        starts(Segmenter::new(), conjuncts),
+        starts(false, conjuncts),
         [true, false, false, true, false, false, false, false]
     );
     assert_eq!(
-        starts(Segmenter::cells(), conjuncts),
+        starts(true, conjuncts),
         [true, false, true, true, false, true, false, true]
     );
     // The rest as UAX #29 has it: a vowel sign joins its consonant.
     assert_eq!(
-        starts(Segmenter::cells(), "\u{915}\u{93F}e\u{301}"),
+        starts(true, "\u{915}\u{93F}e\u{301}"),
         [true, false, true, false]
     );
-    // Starting over, or past ASCII, it keeps them apart still.
-    let mut segmenter = Segmenter::cells();
+    // Both rules read one state: each finds its own boundary after the
+    // other's codepoints.
+    let mut segmenter = Segmenter::new();
     segmenter.starts_cluster('\u{915}');
-    segmenter.reset();
-    assert!(starts(segmenter, conjuncts)[2], "after a reset");
-    let mut segmenter = Segmenter::cells();
-    segmenter.ascii_starts_cluster();
-    assert!(starts(segmenter, conjuncts)[2], "after ASCII");
+    segmenter.starts_cluster('\u{94D}');
+    assert!(
+        segmenter.starts_cell_cluster('\u{937}'),
+        "the cells' after the whole rules'"
+    );
+    let mut segmenter = Segmenter::new();
+    segmenter.starts_cell_cluster('\u{915}');
+    segmenter.starts_cell_cluster('\u{94D}');
+    assert!(
+        !segmenter.starts_cluster('\u{937}'),
+        "the whole rules' after the cells'"
+    );
 }
 
 #[test]
@@ -273,18 +290,23 @@ fn ascii_starts_a_cluster_as_its_characters_do() {
         "\u{1F600}",
         "\u{1F600}\u{200D}",
     ];
-    for (text, mut segmenter) in before
-        .iter()
-        .flat_map(|text| [(text, Segmenter::new()), (text, Segmenter::cells())])
-    {
+    for (text, cells) in before.iter().flat_map(|text| [(text, false), (text, true)]) {
+        let mut segmenter = Segmenter::new();
+        let starts = |segmenter: &mut Segmenter, c: char| {
+            if cells {
+                segmenter.starts_cell_cluster(c)
+            } else {
+                segmenter.starts_cluster(c)
+            }
+        };
         for c in text.chars() {
-            segmenter.starts_cluster(c);
+            starts(&mut segmenter, c);
         }
         for byte in 0x20_u8..=0x7E {
             let (mut fast, mut slow) = (segmenter, segmenter);
             assert_eq!(
                 fast.ascii_starts_cluster(),
-                slow.starts_cluster(char::from(byte)),
+                starts(&mut slow, char::from(byte)),
                 "{byte:#x} after {text:?}"
             );
             assert_eq!(fast, slow, "{byte:#x} after {text:?}");
