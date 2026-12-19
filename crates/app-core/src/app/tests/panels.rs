@@ -1313,7 +1313,7 @@ fn the_find_bar_s_filter_follows_more_new_matches_than_the_view_holds() {
 }
 
 #[test]
-fn a_search_of_the_alternate_screen_shows_no_filter_and_leaves_the_shell_s_view_whole() {
+fn a_search_of_the_alternate_screen_shows_no_filter_and_the_shell_s_comes_back_as_it_ends() {
     let none = Modifiers::NONE;
     let drawing = Drawing::new(FontConfig::default()).unwrap();
     let mut fake = Fake::default();
@@ -1381,18 +1381,115 @@ fn a_search_of_the_alternate_screen_shows_no_filter_and_leaves_the_shell_s_view_
         !has_toggle(&app),
         "the filter's toggle on the alternate screen"
     );
-    // The program ends, the bar open: the shell's lines all show, none
-    // hidden by a filter of the other screen's matches.
+    // The program ends, the bar open: the bar searches the shell's lines
+    // again, its filter showing their match as its toggle, back, says, of
+    // no filter of the other screen's matches, which would hide them all.
     app.pane(window).send_text("\n");
-    run_until(&mut fake, &mut app, |_, app| shows(app, window, "done"));
+    run_until(&mut fake, &mut app, |_, app| lines(app) == ["a needle"]);
     frames(&mut fake, &mut app, window);
-    let shown = lines(&app);
-    assert!(
+    assert_eq!(find_count(&app, window).as_deref(), Some("1 of 1"));
+    assert!(has_toggle(&app), "the filter's toggle on the main screen");
+    // The bar closed: the shell's lines all show.
+    fake.send(
+        &mut app,
+        window,
+        key_event(KeyCode::Escape, "\u{1b}", none, true),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        let shown = lines(app);
         ["a needle", "other line", "ready", "done"]
             .iter()
-            .all(|line| shown.iter().any(|shown| shown == line)),
-        "{shown:?}"
+            .all(|line| shown.iter().any(|shown| shown == line))
+    });
+}
+
+#[test]
+fn the_find_bar_searches_the_screen_that_shows_as_a_program_starts_and_ends() {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    fake.set_bar(28.0);
+    let program = shell(
+        "printf 'a needle\\nneedle two\\n'; echo ready; read line; printf '\\033[?1049h'; echo 'alt needle'; read line; printf '\\033[?1049l'; echo done; read line",
     );
+    let mut app = App::new(Some(drawing), unpadded(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    // The shell's two matches.
+    command(&mut fake, &mut app, window, "search.open");
+    fake.send(
+        &mut app,
+        window,
+        WindowEvent::Ime(Ime::Commit("needle".to_owned())),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("2 of 2")
+    });
+    // A program's own screen, the bar open: its one match.
+    app.pane(window).send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("1 of 1")
+    });
+    assert!(shows(&app, window, "alt needle"));
+    // It ends: the shell's two again.
+    app.pane(window).send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("2 of 2")
+    });
+    assert!(shows(&app, window, "done"));
+}
+
+#[test]
+fn a_step_of_the_find_bar_finds_what_a_full_screen_program_drew_since_its_search() {
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    fake.set_bar(28.0);
+    // A program's own screen of a match, then, at a line, drawn anew of
+    // two others.
+    let program = shell(
+        "printf '\\033[?1049h'; echo 'old needle'; echo ready; read line; printf '\\033[H\\033[2J'; printf 'new needle a\\nnew needle b\\n'; echo drawn; read line",
+    );
+    let mut app = App::new(Some(drawing), unpadded(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    command(&mut fake, &mut app, window, "search.open");
+    fake.send(
+        &mut app,
+        window,
+        WindowEvent::Ime(Ime::Commit("needle".to_owned())),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("1 of 1")
+    });
+    // The program draws its screen anew: the bar's count stays until a
+    // step, which finds the new matches, the nearest to the bottom first.
+    app.pane(window).send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "drawn"));
+    frames(&mut fake, &mut app, window);
+    assert_eq!(find_count(&app, window).as_deref(), Some("1 of 1"));
+    command(&mut fake, &mut app, window, "search.next");
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("2 of 2")
+    });
+    // The current one, of the screen's rows, which the view shows whole.
+    let top = app.pane(window).reader().unwrap().lock().origin().top;
+    let rows: Vec<String> = highlights(&app, window)
+        .into_iter()
+        .filter(|&(.., current)| current)
+        .map(|(at, ..)| row(&app, window, u16::try_from(at - top).unwrap()))
+        .collect();
+    assert_eq!(rows, ["new needle b"]);
+    command(&mut fake, &mut app, window, "search.next");
+    run_until(&mut fake, &mut app, |_, app| {
+        find_count(app, window).as_deref() == Some("1 of 2")
+    });
 }
 
 #[test]

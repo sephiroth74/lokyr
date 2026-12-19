@@ -3880,9 +3880,14 @@ impl Plugins {
         for entry in &mut self.entries {
             let name = &entry.state.name;
             for search in &mut entry.state.searches {
-                // Its parts, then, while its filter shows, the rows that new
-                // output brought, as its count.
-                let parts = search.take().into_iter().chain(search.follow());
+                // Its parts, the count read again as its plugin stepped,
+                // then, while its filter shows, the rows that new output
+                // brought, as its count.
+                let parts = search
+                    .take()
+                    .into_iter()
+                    .chain(search.take_caught())
+                    .chain(search.follow());
                 for part in parts.collect::<Vec<_>>() {
                     let event = Event::Searched {
                         id: search.id,
@@ -7064,9 +7069,13 @@ impl Host<'_, '_> {
                 let kept = self
                     .state
                     .searches
-                    .iter()
+                    .iter_mut()
                     .find(|kept| kept.id == search)
                     .ok_or_else(not_found)?;
+                // The rows that output brought or changed since its last
+                // look read again first, as a step through its matches
+                // asks where its current one is now.
+                kept.catch_up();
                 let terminal = self
                     .context
                     .workspace

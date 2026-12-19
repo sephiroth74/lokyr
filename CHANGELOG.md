@@ -13,6 +13,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - As Lokyr starts and attaches again a tmux session that ended while Lokyr was closed, the pane where you ran tmux tells why in tmux's words, such as `[tmux: can't find session: work]`, rather than showing your shell's prompt again with no word.
 - In tmux's tabs, a small pane, such as one of a row or two in a tall window, keeps its size as you drag another divider or resize another pane from the keyboard, rather than growing; dragging its own divider starts from where it is, and takes it down to a row, as tmux does.
 - A swipe on a trackpad or a Magic Mouse keeps scrolling the pane or the panel where it began, its glide after you lift your fingers too, rather than scrolling another pane that the pointer moves over, or a list of a page that scrolls under it.
+- With the find bar open, a full-screen program such as less or vim that starts or ends has the bar search again the screen that shows, its count and its matches of that screen's rows, rather than keep the other screen's, to which ⌘G stepped to nothing.
+- The find bar's search of a full-screen program's screen counts the rows that show alone, rather than also those that the program scrolled off its screen before, which no step could show.
+- ⌘G, ⇧⌘G and the find bar's arrows search what was printed since the search, such as a page that less scrolls to, so that the step finds its matches and the count grows with them.
+- The header of a command, and Blocks' header, that comes as the pane scrolls stays under the find bar open over the pane, rather than covering it.
 
 ## [1.9.0] - 2026-12-16
 

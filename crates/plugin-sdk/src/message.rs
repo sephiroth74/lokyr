@@ -595,7 +595,11 @@ pub enum Request {
     /// The current match of one of the plugin's searches, as its cells
     /// are now, which a resize's reflow moves, and its place among the
     /// search's matches now, which the matches that leave the scrollback
-    /// lower; and how many of them the host keeps.
+    /// lower; and how many of them the host keeps. A search that went to
+    /// its end reads again first the rows that output brought or changed
+    /// since, as a program such as a pager redraws its screen, so that a
+    /// step through its matches finds them; its new count comes as an
+    /// [`Event::Searched`] of no match.
     CurrentMatch(u64),
     /// The commands that the shell marked in a pane, as its integration
     /// tells them, [`MOST_COMMANDS`](crate::host::MOST_COMMANDS) at most,

@@ -99,6 +99,23 @@ impl Terminal {
     }
     }
 
+    unstable! {
+    /// The number of the active screen's first row that it keeps: its
+    /// scrollback's first; of the alternate screen, which keeps no
+    /// scrollback, its screen's first, though its list may still hold rows
+    /// that scrolled off its top, of a page that they share with the
+    /// screen's, until that page goes.
+    pub fn first_kept_row(&self) -> i64 {
+        let rows = &self.screen().rows;
+        let first = if self.alternate_active {
+            rows.scrollback_rows()
+        } else {
+            0
+        };
+        self.row_number(first)
+    }
+    }
+
     /// The index in the active screen's list of the row numbered `row`, or
     /// of the list's end nearest to it.
     pub(super) fn nearest_index(&self, row: i64) -> usize {
@@ -107,8 +124,10 @@ impl Terminal {
         usize::try_from(index).map_or(last, |index| index.min(last))
     }
 
-    /// How many rows the active screen's scrollback holds, above the
-    /// screen: none on the alternate screen.
+    /// How many rows the active screen's list holds above the screen: its
+    /// scrollback; of the alternate screen, which keeps none, the rows that
+    /// scrolled off its top while the screen shares their page, which no
+    /// view shows.
     pub fn scrollback_rows(&self) -> usize {
         self.screen().rows.scrollback_rows()
     }

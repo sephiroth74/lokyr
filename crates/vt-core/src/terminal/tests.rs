@@ -428,6 +428,26 @@ fn the_screens_keep_their_rows_and_cursors() {
 }
 
 #[test]
+fn the_alternate_screen_keeps_its_screen_s_rows_alone_whatever_its_list_still_holds() {
+    let mut term = Term::new(10, 3);
+    term.feed("main 1\r\nmain 2\r\nmain 3\r\nmain 4");
+    // The primary screen keeps its scrollback.
+    assert!(term.terminal.scrollback_rows() > 0);
+    assert_eq!(term.terminal.first_kept_row(), term.terminal.row_number(0));
+    term.terminal.set_alternate_screen(true);
+    for line in 0..20 {
+        term.feed(format!("alt {line}\r\n"));
+    }
+    // The rows that scrolled off the alternate screen's top stay in its
+    // list while the screen shares their page; the screen keeps its own.
+    let terminal = &term.terminal;
+    assert!(terminal.scrollback_rows() > 0);
+    assert!(terminal.row_number(0) < terminal.first_kept_row());
+    assert_eq!(terminal.first_kept_row(), terminal.origin().top);
+    assert_eq!(term.screen(), ["alt 18", "alt 19", ""]);
+}
+
+#[test]
 fn the_inactive_screens_rows_are_the_other_screens() {
     let mut term = Term::new(4, 2);
     term.feed("main");
