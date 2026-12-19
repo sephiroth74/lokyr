@@ -11,6 +11,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Fixed
 
 - As Lokyr starts and attaches again a tmux session that ended while Lokyr was closed, the pane where you ran tmux tells why in tmux's words, such as `[tmux: can't find session: work]`, rather than showing your shell's prompt again with no word.
+- In tmux's tabs, a small pane, such as one of a row or two in a tall window, keeps its size as you drag another divider or resize another pane from the keyboard, rather than growing; dragging its own divider starts from where it is, and takes it down to a row, as tmux does.
 
 ## [1.9.0] - 2026-12-16
 

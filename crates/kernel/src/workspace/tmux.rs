@@ -605,7 +605,7 @@ fn tree_of(split: &Split, panes: &BTreeMap<tmux::PaneId, PaneId>) -> Option<Layo
                     tmux::Direction::Horizontal => Direction::Horizontal,
                     tmux::Direction::Vertical => Direction::Vertical,
                 },
-                ratio: Some(Ratio::new(*share)),
+                ratio: Some(Ratio::of_cells(*share)),
                 first: Box::new(first),
                 second: Box::new(second),
             }),

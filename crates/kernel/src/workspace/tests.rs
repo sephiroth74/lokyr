@@ -552,6 +552,12 @@ fn panes_split_zoom_close_and_move_with_their_tabs() {
         changes(&mut workspace),
         [laid_out.clone(), laid_out.clone()]
     );
+    // A ratio of cells, as tmux's, within its bounds in a tab of Lokyr's.
+    assert!(workspace.set_ratio(tab, &[], Some(Ratio::of_cells(0.01))));
+    assert_eq!(layout(&workspace, tab).share(), Some(Ratio::MIN.get()));
+    assert!(workspace.resize_pane(a_id, Edge::Right, -0.2));
+    assert_eq!(layout(&workspace, tab).share(), Some(Ratio::MIN.get()));
+    changes(&mut workspace);
     // Out to a tab of its own, then a pane alone to a window of its own,
     // with its tab.
     let other = workspace.pane_to_new_tab(b, window, 99).unwrap();
@@ -1480,7 +1486,7 @@ mod told {
                     .into_iter()
                     .map(|first| if first { Side::First } else { Side::Second })
                     .collect();
-                workspace.set_ratio(tab, &path, share.map(Ratio::new));
+                workspace.set_ratio(tab, &path, share.map(Ratio::of_cells));
             }
             Operation::ResizePane(at, edge, by) => {
                 let Some(target) = pane_at(at) else {

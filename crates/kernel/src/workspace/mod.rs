@@ -2798,18 +2798,29 @@ impl Workspace {
 
     /// Sets the ratio of the split at `path` of `tab`'s layout, or, with
     /// `None`, shares its room by its parts' weights; whether a split is
-    /// there.
+    /// there. A tab of Lokyr's takes it within [`Ratio::MIN`] and
+    /// [`Ratio::MAX`]; a tab of tmux's as it is, tmux keeping a cell at
+    /// least of each pane.
     pub fn set_ratio(&mut self, tab: TabId, path: &[Side], ratio: Option<Ratio>) -> bool {
+        let ratio = if self.is_tmux_tab(tab) {
+            ratio
+        } else {
+            ratio.map(Ratio::bounded)
+        };
         self.relayout(tab, |layout| layout.set_ratio(path, ratio))
     }
 
     /// Moves the `edge` of `pane` by `by`, a share of the room of the split
     /// whose divider it is: right and down for a positive one; whether
-    /// `pane` has such an edge.
+    /// `pane` has such an edge. A tab of tmux's takes the share as it is,
+    /// as [`Layout::resize_of_cells`] does.
     pub fn resize_pane(&mut self, pane: PaneId, edge: Edge, by: f64) -> bool {
         let Some(&tab) = self.tab_of.get(&pane) else {
             return false;
         };
+        if self.is_tmux_tab(tab) {
+            return self.relayout(tab, |layout| layout.resize_of_cells(pane, edge, by));
+        }
         self.relayout(tab, |layout| layout.resize(pane, edge, by))
     }
 
