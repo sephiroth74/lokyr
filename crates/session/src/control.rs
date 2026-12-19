@@ -56,6 +56,12 @@ const MOST_SIZING: usize = 1024;
 /// owner that falls behind a stream of them would let them fill memory.
 pub const MOST_EVENTS: usize = 4096;
 
+/// The most bytes of tmux's notifications that wait for the owner, of
+/// their [`Notification::weight`], past which the next are dropped as past
+/// [`MOST_EVENTS`]: a notification's line may be of 4 MiB, a name's or a
+/// subscription's value, and [`MOST_EVENTS`] of them would hold gigabytes.
+pub const MOST_EVENT_BYTES: usize = 32 * 1024 * 1024;
+
 /// What tmux's control mode tells the session's owner, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlEvent {
@@ -66,8 +72,8 @@ pub enum ControlEvent {
     /// notification, `%exit` the last.
     Told(Event<u64>),
     /// Notifications were dropped before this, past [`MOST_EVENTS`] of
-    /// them waiting: what the owner knows of tmux's windows is to be
-    /// listed anew.
+    /// them waiting, or [`MOST_EVENT_BYTES`]: what the owner knows of
+    /// tmux's windows is to be listed anew.
     Lost,
     /// The control mode ended, of `%exit`, of
     /// [`Session::end_control_mode`](crate::Session::end_control_mode), or
@@ -94,9 +100,10 @@ pub(crate) struct Control {
     /// How many control modes started, which tells one from the next, set
     /// under the client's lock.
     starts: AtomicU64,
-    /// The events that wait for the owner, and whether notifications were
-    /// dropped since the owner last took them.
-    events: Mutex<(Vec<ControlEvent>, bool)>,
+    /// The events that wait for the owner, whether notifications were
+    /// dropped since the owner last took them, and the bytes of the
+    /// notifications that wait.
+    events: Mutex<(Vec<ControlEvent>, bool, usize)>,
     /// Where the panes' outputs go.
     routes: Mutex<Routes>,
     /// How many of the panes' outputs were dropped, as the output held
@@ -526,7 +533,7 @@ impl Control {
         drop(routes);
         let source = lock(&source);
         if let Some((width, height)) = resized {
-            source.resize(cells(width), cells(height));
+            resize_terminal(&source, width, height);
         }
         if !source.push(&bytes) {
             drop(source);
@@ -571,7 +578,7 @@ impl Control {
         // Each push may wait while its terminal is behind, which no other
         // thread waits for under the routes' lock.
         for (source, (width, height)) in routed {
-            lock(&source).resize(cells(width), cells(height));
+            resize_terminal(&lock(&source), width, height);
         }
         self.ask_sizes(window, queue);
     }
@@ -621,7 +628,7 @@ impl Control {
                 .collect()
         };
         for (source, (width, height)) in resized {
-            lock(&source).resize(cells(width), cells(height));
+            resize_terminal(&lock(&source), width, height);
         }
     }
 
@@ -667,7 +674,7 @@ impl Control {
         // Each push may wait while its terminal is behind, which no other
         // thread waits for under the routes' lock.
         if let Some((width, height)) = resized {
-            held_source.resize(cells(width), cells(height));
+            resize_terminal(&held_source, width, height);
         }
         if !held.is_empty() && !held_source.push(&held) {
             let mut routes = lock(&self.routes);
@@ -804,7 +811,7 @@ impl Control {
     /// after them of notifications dropped meanwhile.
     pub(crate) fn take_events(&self) -> Vec<ControlEvent> {
         let mut events = lock(&self.events);
-        let (mut taken, lost) = std::mem::take(&mut *events);
+        let (mut taken, lost, _) = std::mem::take(&mut *events);
         drop(events);
         if lost {
             taken.push(ControlEvent::Lost);
@@ -837,10 +844,13 @@ impl Control {
     }
 
     /// Keeps `notification` for the owner, unless [`MOST_EVENTS`] wait
-    /// already: the owner is told that it lost some.
+    /// already, or it would take those that wait past [`MOST_EVENT_BYTES`]:
+    /// the owner is told that it lost some.
     fn push_notification(&self, notification: Notification) {
+        let weight = notification.weight();
         let mut events = lock(&self.events);
-        if events.0.len() < MOST_EVENTS {
+        if events.0.len() < MOST_EVENTS && events.2 + weight <= MOST_EVENT_BYTES {
+            events.2 += weight;
             events
                 .0
                 .push(ControlEvent::Told(Event::Notification(notification)));
@@ -850,9 +860,11 @@ impl Control {
     }
 }
 
-/// A terminal's columns or rows of tmux's `n`.
-fn cells(n: u32) -> u16 {
-    u16::try_from(n).unwrap_or(u16::MAX)
+/// Resizes `source`'s terminal to tmux's pane of `width` columns and
+/// `height` rows, within [`lokyr_tmux::MOST_AREA`].
+fn resize_terminal(source: &Source, width: u32, height: u32) {
+    let (columns, rows) = lokyr_tmux::terminal_size(width, height);
+    source.resize(columns, rows);
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1061,6 +1073,32 @@ mod tests {
     }
 
     #[test]
+    fn a_pane_s_terminal_takes_tmux_s_size_within_the_area_bound() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        let (one, mut output) = source(256);
+        routed(&control, PaneId(1), one, &queue);
+        let bounded = lokyr_tmux::terminal_size(10_000, 10_000);
+        assert!(u32::from(bounded.0) * u32::from(bounded.1) <= lokyr_tmux::MOST_AREA);
+        // A layout of tmux's whole bound: its columns, its rows cut.
+        let layout = layout_of("10000x10000");
+        control.feed(
+            format!("%layout-change @0 {layout} {layout} *\r\n%output %1 a\r\n").as_bytes(),
+            &queue,
+        );
+        assert_eq!(read_sized(&mut output), [(Some(bounded), b"a".to_vec())]);
+        assert!(queue.next().is_some());
+        // tmux's size of the pane, past the bound too: the terminal of the
+        // same bound.
+        control.feed(
+            b"%begin 1 1 1\r\n%1 10000 9999\r\n%end 1 1 1\r\n%output %1 b\r\n",
+            &queue,
+        );
+        assert_eq!(read_sized(&mut output), [(Some(bounded), b"b".to_vec())]);
+    }
+
+    #[test]
     fn a_pane_s_capture_takes_tmux_s_size_routed_or_not_yet() {
         for first in [true, false] {
             let (control, queue) = (Control::default(), Queue::default());
@@ -1135,6 +1173,34 @@ mod tests {
         assert_eq!(events.last(), Some(&ControlEvent::Lost));
         // The owner took them: the next are kept, of no loss.
         control.feed(b"%window-add @2\r\n", &queue);
+        assert_eq!(control.take_events().len(), 1);
+    }
+
+    #[test]
+    fn notifications_past_their_bytes_are_lost_however_few() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.take_events();
+        // Forty names of a MiB each, far fewer than the count's bound.
+        let line = format!("%window-renamed @1 {}\r\n", "a".repeat(1024 * 1024));
+        let flood = line.repeat(40);
+        control.feed(flood.as_bytes(), &queue);
+        let events = control.take_events();
+        assert_eq!(events.last(), Some(&ControlEvent::Lost));
+        let kept: usize = events
+            .iter()
+            .filter_map(|event| match event {
+                ControlEvent::Told(Event::Notification(notification)) => {
+                    Some(notification.weight())
+                }
+                _ => None,
+            })
+            .sum();
+        assert!(events.len() < 40, "{}", events.len());
+        assert!(kept <= MOST_EVENT_BYTES, "{kept}");
+        assert!(kept > MOST_EVENT_BYTES - 2 * line.len(), "{kept}");
+        // The owner took them: their bytes are free again.
+        control.feed(line.as_bytes(), &queue);
         assert_eq!(control.take_events().len(), 1);
     }
 

@@ -5650,8 +5650,25 @@ impl<B: Backend> App<B> {
     /// a password's prompt, which its terminal tells as output comes and
     /// before each key, never by a timer; off otherwise, and without a
     /// window that has the focus, as while another app is active. The
-    /// focused window's title shows a lock while it is on.
+    /// focused window's title shows a lock while it is on. A fresh look at
+    /// the settings of a terminal elsewhere, as of a pane of tmux's, which
+    /// a key may have changed of no output.
     fn settle_secure_input(&mut self, platform: &mut dyn Platform) {
+        if let Some(pane) = self
+            .windows
+            .values()
+            .find(|state| state.focused)
+            .and_then(|state| self.workspace.focused(state.window))
+        {
+            pane.look_at_input_again();
+        }
+        self.settle_secure_input_as_looked(platform);
+    }
+
+    /// Settles Secure Keyboard Entry as [`App::settle_secure_input`] does,
+    /// of the last look at a terminal elsewhere, as a frame's that its
+    /// output brought.
+    fn settle_secure_input_as_looked(&mut self, platform: &mut dyn Platform) {
         let focused = self
             .windows
             .iter()

@@ -6678,8 +6678,6 @@ impl Host<'_, '_> {
             .is_none_or(|granted| granted.contains(&Capability::Config))
     }
 
-    /// Whether the window `window` is not the settings' window of their
-    /// own, which no plugin closes nor asks a question on.
     /// The user's act of which a save or open panel shows on `window`: one
     /// soon before, so that none comes of a timer or an event, nor long
     /// after a click; once of each act, so that none comes again as the
@@ -6717,6 +6715,8 @@ impl Host<'_, '_> {
         Ok(act)
     }
 
+    /// Whether the window `window` is not the settings' window of their
+    /// own, which no plugin closes nor asks a question on.
     fn not_settings_window(&self, window: WindowId) -> Result<(), Error> {
         if self.context.workspace.settings_window() == Some(window) {
             return Err(Error::new(

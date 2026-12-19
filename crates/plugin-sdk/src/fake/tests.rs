@@ -1048,11 +1048,19 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel_as_on_the_app_s_hos
             false,
         ),
         (bind("wheel-up", None), false),
-        // Within its own panel, or of Command or Control.
+        // A panel of its own that shows, whichever pane has the keyboard.
+        (bind("enter", Some("probe.list.open && !selection")), false),
+        // Control's keys, which a pane takes.
+        (bind("ctrl+r", Some("pane.focused")), false),
+        // Within its own panel that has the keyboard, or of Command.
         (bind("up", Some("probe.focused")), true),
-        (bind("enter", Some("probe.list.open && !selection")), true),
+        (
+            bind("enter", Some("probe.list.focused && !selection")),
+            true,
+        ),
+        (bind("ctrl+c", Some("probe.focused")), true),
         (bind("cmd+k", None), true),
-        (bind("ctrl+r", Some("pane.focused")), true),
+        (bind("ctrl+cmd+r", Some("pane.focused")), true),
     ];
     for third_party in [true, false] {
         let codes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

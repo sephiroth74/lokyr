@@ -27,6 +27,17 @@ pub const MOST_WINDOWS: usize = 256;
 /// The most of a session's panes that show, of the windows that hold them.
 pub const MOST_PANES: usize = 512;
 
+/// The most characters of a name that tmux tells, a session's, a window's
+/// or a pane's program's, past which it is cut: tmux bounds none, and a
+/// line of 4 MiB a name, of [`MOST_WINDOWS`] and [`MOST_PANES`], would hold
+/// gigabytes.
+pub const MOST_NAME: usize = 256;
+
+/// `name`, of [`MOST_NAME`] characters at most.
+fn bounded(name: &str) -> String {
+    name.chars().take(MOST_NAME).collect()
+}
+
 /// What a pane in tmux's control mode knows of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gateway {
@@ -400,7 +411,7 @@ impl Gateway {
                     self.unshown = true;
                     self.capture_listed = true;
                 }
-                self.session = Some((*session, name.clone()));
+                self.session = Some((*session, bounded(name)));
                 self.list(send);
                 // The client's subscriptions, once of each session.
                 if another {
@@ -410,7 +421,7 @@ impl Gateway {
                 true
             }
             Notification::SessionRenamed { session, name } if self.is_attached(*session) => {
-                self.session = Some((*session, name.clone()));
+                self.session = Some((*session, bounded(name)));
                 true
             }
             Notification::SessionWindowChanged { session, window }
@@ -435,7 +446,7 @@ impl Gateway {
             }
             Notification::WindowRenamed { window, name } => match self.windows.get_mut(window) {
                 Some(known) => {
-                    known.name.clone_from(name);
+                    known.name = bounded(name);
                     self.changed()
                 }
                 None => false,
@@ -484,7 +495,11 @@ impl Gateway {
             } if name == tmux::PROGRAMS => {
                 // Of no control character, as the subscription asks.
                 if self.holds(*pane) {
-                    let program = value.chars().filter(|c| !c.is_control()).collect();
+                    let program = value
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(MOST_NAME)
+                        .collect();
                     self.programs.insert(*pane, program);
                 }
                 false
@@ -608,7 +623,7 @@ impl Gateway {
                     window.window,
                     TmuxWindow {
                         index: window.index,
-                        name: window.name,
+                        name: bounded(&window.name),
                         active: before
                             .and_then(|before| before.active)
                             .filter(|pane| panes.contains(pane)),
@@ -1539,6 +1554,25 @@ mod tests {
         assert_eq!(known.layout, split);
         assert_eq!(known.active, Some(tmux::PaneId(3)));
         assert_eq!(known.name, "logs");
+        // A name past the bound, cut to it.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::WindowRenamed {
+                window,
+                name: "x".repeat(MOST_NAME * 64),
+            })],
+        );
+        let known = &gateway.as_ref().unwrap().windows()[&window];
+        assert_eq!(known.name, "x".repeat(MOST_NAME));
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::WindowRenamed {
+                window,
+                name: "logs".to_owned(),
+            })],
+        );
         assert_eq!(gateway.as_ref().unwrap().current(), Some(tmux::WindowId(0)));
         // Another session's current window is not this one's.
         assert!(!take(
@@ -1660,6 +1694,11 @@ mod tests {
             &[changed(2, "v\u{1b}i\tm\u{7f}")],
         );
         assert_eq!(program(&gateway, 2).as_deref(), Some("vim"));
+        // A name past the bound, cut to it.
+        let long = "é".repeat(MOST_NAME * 64);
+        take(&mut gateway, &mut sent.send(), &[changed(2, &long)]);
+        let cut = program(&gateway, 2).unwrap();
+        assert_eq!(cut.chars().count(), MOST_NAME);
         take(&mut gateway, &mut sent.send(), &[changed(2, "vim")]);
         assert_eq!(program(&gateway, 2).as_deref(), Some("vim"));
         // Another subscription's value is not a program.

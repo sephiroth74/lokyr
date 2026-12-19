@@ -321,6 +321,10 @@ struct Find {
     /// whose rows alone its search finds: a switch to the other screen
     /// searches anew.
     alternate: bool,
+    /// The steps that wait, in their order, for the host's read again of
+    /// what was printed since the search, which a step started, past a
+    /// part of its rows, so that they step through the matches of all.
+    waiting: Vec<Step>,
 }
 
 impl Find {
@@ -344,6 +348,7 @@ impl Find {
             shown: String::new(),
             wanted: None,
             alternate,
+            waiting: Vec::new(),
         }
     }
 
@@ -986,6 +991,9 @@ impl Plugin for Search {
                         all_parts = true;
                     } else {
                         self.searched(cx, *id, matches, (*count, *done))?;
+                        if *done {
+                            self.step_waiting(cx, *id)?;
+                        }
                     }
                 }
                 Event::PanelClosed(id) if *id == PanelId::from(all::PANEL) => {
@@ -1171,6 +1179,7 @@ impl Search {
         find.current = None;
         find.place = None;
         find.invalid = false;
+        find.waiting.clear();
         if find.text.is_empty() {
             if let Some(before) = find.search.take() {
                 cx.end_search(before)?;
@@ -1265,8 +1274,34 @@ impl Search {
     /// resize moves and the scrollback's limit takes, and highlights it as
     /// the current one, the view scrolling to it; past the last, as the
     /// config's `wrap-around` has it; from the last of all, of none. A
-    /// closed bar opens instead.
+    /// closed bar opens instead. The host reads again what was printed
+    /// since the search as it asks where the current match is: past a part
+    /// of its rows, which it reads a turn each, the step waits for the
+    /// last, the count going on meanwhile, and so do the steps after it.
     fn step(&mut self, cx: &mut Cx<'_>, toward: Step) -> Result<(), Error> {
+        self.step_as(cx, toward, true)
+    }
+
+    /// Takes the steps that waited for the host's read again of what was
+    /// printed since the search `id`, as it ended: each of the matches as
+    /// they are now, in their order.
+    fn step_waiting(&mut self, cx: &mut Cx<'_>, id: u64) -> Result<(), Error> {
+        let Some(find) = &mut self.find else {
+            return Ok(());
+        };
+        if find.search != Some(id) {
+            return Ok(());
+        }
+        for toward in std::mem::take(&mut find.waiting) {
+            self.step_as(cx, toward, false)?;
+        }
+        Ok(())
+    }
+
+    /// Steps as [`Search::step`] does, waiting for the host's read again
+    /// of what was printed since as `wait` says, or of the matches as they
+    /// are.
+    fn step_as(&mut self, cx: &mut Cx<'_>, toward: Step, wait: bool) -> Result<(), Error> {
         let (wrap, all) = (self.settings.wrap_around, self.settings.highlight_all);
         let Some(find) = &mut self.find else {
             return self.open(cx, None, None);
@@ -1274,7 +1309,18 @@ impl Search {
         let Some(search) = find.search else {
             return Ok(());
         };
+        if wait && !find.waiting.is_empty() {
+            find.waiting.push(toward);
+            return Ok(());
+        }
         let now = cx.current_match(search)?;
+        // A search that went to its end, whose read again goes on past a
+        // part, as much was printed since.
+        if wait && find.done && !cx.search_matches(search, 0, 0)?.done {
+            find.waiting.push(toward);
+            find.done = false;
+            return cx.request_render(bar());
+        }
         let Some(last) = now.kept.checked_sub(1) else {
             return Ok(());
         };

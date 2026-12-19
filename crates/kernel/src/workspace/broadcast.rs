@@ -134,15 +134,20 @@ impl Workspace {
             }),
         };
         // A look at each terminal's settings, of a pane that hides its
-        // input alone.
-        let hidden = self.panes.get(&pane).is_some_and(Pane::hides_input);
+        // input alone, fresh as the input comes, a terminal elsewhere's
+        // too, which may have changed them of no output.
+        let hides = |shown: &Pane| {
+            shown.look_at_input_again();
+            shown.hides_input()
+        };
+        let hidden = self.panes.get(&pane).is_some_and(hides);
         panes.extend(others.into_iter().filter(|&other| {
             other != pane
                 && self.panes.get(&other).is_some_and(|shown| {
                     !shown.broadcast_left
                         && !shown.read_only
                         && !shown.is_kept()
-                        && (!hidden || shown.hides_input())
+                        && (!hidden || hides(shown))
                 })
         }));
         panes

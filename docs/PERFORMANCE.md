@@ -29,7 +29,7 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 ## Where Lokyr stands
 
-Lokyr 1.9.0, of 16 December 2026, against its budgets, of [its A/B against 1.8.1](bench/ab-F5b-305.md), of the areas that 1.9 touches, and [its notarized DMG's startup](bench/startup-F5b-305.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases.
+Lokyr 1.9.0, of 16 December 2026, against its budgets, of [its A/B against 1.8.1](bench/ab-F5b-305.md), of the areas that 1.9 touches, and [its notarized DMG's startup](bench/startup-F5b-305.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases. Times, memory, wakeups and the GPU's time: lower is better; MiB/s, frames a second and the share of refreshes of a new frame: higher is better.
 
 | Measure | 1.9.0 | Budget | Against the other terminals |
 |---|---|---|---|

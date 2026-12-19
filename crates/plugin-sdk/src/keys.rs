@@ -539,36 +539,36 @@ pub fn is_panel_context(name: &str) -> bool {
             .any(|host| host.split('.').next() == Some(namespace))
 }
 
-/// Whether `name` is a context of the panels of the plugin of `namespace`:
-/// `namespace.open` or `namespace.focused`, or `namespace.panel.open` or
-/// `namespace.panel.focused` of one of them.
+/// Whether `name` is the context of the keyboard's focus in a panel of
+/// the plugin of `namespace`: `namespace.focused`, or
+/// `namespace.panel.focused` of one of them. Not `namespace.open`, which
+/// holds while a panel of the plugin shows, whichever pane has the
+/// keyboard.
 pub fn is_own_panel_context(namespace: &str, name: &str) -> bool {
     is_panel_context(name)
         && name
             .strip_prefix(namespace)
             .is_some_and(|rest| rest.starts_with('.'))
-        && (name.ends_with(".open") || name.ends_with(".focused"))
+        && name.ends_with(".focused")
 }
 
 /// Checks the binding of `keys` in the context `when` of the plugin of
 /// `namespace`, one that is not Lokyr's own: keys whose first combination
-/// holds neither `cmd` nor `ctrl`, as a letter, an arrow or a click, which
-/// a pane would take, hold only while one of the plugin's own panels shows
-/// or has the keyboard, so that no plugin takes what is typed into a pane.
+/// holds no `cmd`, as a letter, an arrow, a click or `ctrl+c`, which a pane
+/// would take, hold only while one of the plugin's own panels has the
+/// keyboard, so that no plugin takes what is typed into a pane.
 pub fn check_typed_keys(
     namespace: &str,
     keys: &[Combo],
     when: Option<&When>,
 ) -> Result<(), String> {
-    let typed = keys
-        .first()
-        .is_some_and(|combo| !combo.mods.cmd && !combo.mods.ctrl);
+    let typed = keys.first().is_some_and(|combo| !combo.mods.cmd);
     let own = |name: &str| is_own_panel_context(namespace, name);
     if !typed || when.is_some_and(|when| when.needs(&own)) {
         return Ok(());
     }
     Err(format!(
-        "`{}`, of neither `cmd` nor `ctrl`, holds only while the plugin's own panel shows or has the keyboard: its `when` needs `{namespace}.open` or `{namespace}.focused`",
+        "`{}`, of no `cmd`, holds only while the plugin's own panel has the keyboard: its `when` needs `{namespace}.focused` or `{namespace}.<panel>.focused`",
         keys_text(keys)
     ))
 }
@@ -817,43 +817,56 @@ mod macos_tests {
             let when = when.map(|when| When::parse(when).unwrap());
             check_typed_keys("picker", &keys, when.as_ref())
         };
-        // Of `cmd` or `ctrl`, anywhere.
-        for keys in ["cmd+k", "ctrl+r", "ctrl+a>c", "shift+cmd+up", "cmd+click"] {
+        // Of `cmd`, anywhere.
+        for keys in [
+            "cmd+k",
+            "ctrl+cmd+r",
+            "cmd+a>c",
+            "shift+cmd+up",
+            "cmd+click",
+        ] {
             assert_eq!(check(keys, None), Ok(()), "{keys}");
             assert_eq!(check(keys, Some("pane.focused")), Ok(()), "{keys}");
         }
-        // Of neither, only where a panel of its own shows or has the keys.
+        // Of none, `ctrl` too, only where a panel of its own has the keys.
         for when in [
             "picker.focused",
-            "picker.open",
             "picker.list.focused",
-            "picker.list.open",
             "picker.focused && !selection",
-            "pane.focused && picker.open",
-            "picker.open || picker.focused",
-            "(picker.open || picker.list.open) && !alternate-screen",
-            "!(!picker.open || selection)",
+            "pane.focused && picker.focused",
+            "picker.focused || picker.list.focused",
+            "(picker.focused || picker.list.focused) && !alternate-screen",
+            "!(!picker.focused || selection)",
             "!!picker.focused",
+            "picker.open && picker.focused",
         ] {
             for keys in [
-                "a", "up", "enter", "shift+x", "alt+f", "f5", "a>b", "click", "wheel-up",
+                "a", "up", "enter", "shift+x", "alt+f", "f5", "a>b", "click", "wheel-up", "ctrl+c",
+                "ctrl+r", "ctrl+a>c",
             ] {
                 assert_eq!(check(keys, Some(when)), Ok(()), "{keys} when {when}");
             }
         }
+        // A panel of its own that shows is not enough: it shows whichever
+        // pane has the keyboard, an empty one in a corner too.
         for when in [
             None,
             Some("pane.focused"),
+            Some("picker.open"),
+            Some("picker.list.open"),
+            Some("pane.focused && picker.open"),
+            Some("picker.open || picker.focused"),
             Some("!picker.open"),
             Some("picker.selected"),
             Some("other.focused"),
             Some("pickers.focused"),
-            Some("picker.open || pane.focused"),
+            Some("picker.focused || pane.focused"),
             Some("!(picker.open && picker.focused)"),
-            Some("!picker.open || picker.focused"),
+            Some("!picker.focused || picker.list.focused"),
         ] {
             for keys in [
-                "a", "up", "shift+x", "alt+f", "f5", "a>cmd+b", "click", "wheel-up",
+                "a", "up", "shift+x", "alt+f", "f5", "a>cmd+b", "click", "wheel-up", "ctrl+c",
+                "ctrl+d", "ctrl+r", "ctrl+a>c",
             ] {
                 let refused = check(keys, when).unwrap_err();
                 assert!(

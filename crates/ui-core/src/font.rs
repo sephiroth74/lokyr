@@ -1396,13 +1396,29 @@ impl<B: FontBackend> Font<B> {
     /// line. Found once for the last texts broken, which each frame of the
     /// chrome breaks again.
     pub fn interface_lines(&mut self, text: &str, room: f32, most: usize) -> Rc<[String]> {
+        self.known_lines(text, room, most, false)
+    }
+
+    /// `text` in lines as [`Font::interface_lines`] breaks it, but that a
+    /// word longer than a line goes on across lines rather than shortened:
+    /// broken after its last `/` or `-` that the line holds, between two
+    /// grapheme clusters otherwise, so that a path or an address shows
+    /// whole where it has the lines; the last of the rest still shortened.
+    pub fn interface_wrapped_lines(&mut self, text: &str, room: f32, most: usize) -> Rc<[String]> {
+        self.known_lines(text, room, most, true)
+    }
+
+    /// `text` broken into lines, of its words across lines where `across`,
+    /// found once for the last texts broken.
+    fn known_lines(&mut self, text: &str, room: f32, most: usize, across: bool) -> Rc<[String]> {
         let (size, face) = {
             let interface = self.interface();
             (interface.size(), interface.face())
         };
-        let key = (face, size.to_bits(), room.to_bits(), most);
+        let key = (face, size.to_bits(), room.to_bits(), most, across);
         let known = self.broken.iter().position(|known| {
-            (known.face, known.size, known.room, known.most) == key && known.text == text
+            (known.face, known.size, known.room, known.most, known.across) == key
+                && known.text == text
         });
         if let Some(at) = known {
             let known = self.broken.remove(at);
@@ -1410,7 +1426,7 @@ impl<B: FontBackend> Font<B> {
             self.broken.insert(0, known);
             return lines;
         }
-        let lines: Rc<[String]> = self.break_lines(text, room, most).into();
+        let lines: Rc<[String]> = self.break_lines(text, room, most, across).into();
         self.broken.truncate(BROKEN_TEXTS - 1);
         self.broken.insert(
             0,
@@ -1419,6 +1435,7 @@ impl<B: FontBackend> Font<B> {
                 size: size.to_bits(),
                 room: room.to_bits(),
                 most,
+                across,
                 text: text.to_owned(),
                 lines: Rc::clone(&lines),
             },
@@ -1426,14 +1443,15 @@ impl<B: FontBackend> Font<B> {
         lines
     }
 
-    /// `text` broken into lines, as [`Font::interface_lines`] tells.
-    fn break_lines(&mut self, text: &str, room: f32, most: usize) -> Vec<String> {
+    /// `text` broken into lines, as [`Font::interface_lines`] tells, and
+    /// [`Font::interface_wrapped_lines`] where `across`.
+    fn break_lines(&mut self, text: &str, room: f32, most: usize, across: bool) -> Vec<String> {
         let features = Features { ligatures: true };
         let (size, face) = {
             let interface = self.interface();
             (interface.size(), interface.face())
         };
-        let words: Vec<&str> = text.split_whitespace().collect();
+        let mut words: Vec<&str> = text.split_whitespace().collect();
         let mut lines: Vec<String> = Vec::new();
         let mut at = 0;
         while at < words.len() && lines.len() < most.max(1) {
@@ -1448,7 +1466,18 @@ impl<B: FontBackend> Font<B> {
                 });
                 return lines;
             }
-            let mut line = words[at].to_owned();
+            let word = words[at];
+            if across && self.backend.width(face, size, word, features) > room {
+                // A word longer than a line: what the line holds of it, the
+                // rest of it the next line's first word.
+                let head = self.word_head(word, room);
+                if head < word.len() {
+                    lines.push(word[..head].to_owned());
+                    words[at] = &word[head..];
+                    continue;
+                }
+            }
+            let mut line = word.to_owned();
             at += 1;
             while at < words.len() {
                 let longer = format!("{line} {}", words[at]);
@@ -1467,6 +1496,46 @@ impl<B: FontBackend> Font<B> {
             lines.push(String::new());
         }
         lines
+    }
+
+    /// The bytes of `word`, wider than `room`, that a line of `room` holds:
+    /// its most grapheme clusters that fit, one at least, up to the last
+    /// `/` or `-` among them, past the first, where it has one.
+    fn word_head(&mut self, word: &str, room: f32) -> usize {
+        let features = Features { ligatures: true };
+        let (size, face) = {
+            let interface = self.interface();
+            (interface.size(), interface.face())
+        };
+        let mut ends: Vec<usize> = self
+            .interface_carets(word)
+            .iter()
+            .map(|&(byte, _)| byte)
+            .filter(|&byte| byte > 0)
+            .collect();
+        ends.sort_unstable();
+        ends.dedup();
+        if ends.is_empty() {
+            return word.len();
+        }
+        let (mut fit, mut over) = (1, ends.len());
+        while fit < over {
+            let middle = (fit + over).div_ceil(2);
+            if self
+                .backend
+                .width(face, size, &word[..ends[middle - 1]], features)
+                <= room
+            {
+                fit = middle;
+            } else {
+                over = middle - 1;
+            }
+        }
+        let most = ends[fit - 1];
+        word[..most]
+            .rfind(['/', '-'])
+            .filter(|&mark| mark > 0)
+            .map_or(most, |mark| mark + 1)
     }
 
     /// The places between the grapheme clusters of `text` in the
@@ -1899,14 +1968,16 @@ impl<B: FontBackend> Carets for Font<B> {
 }
 
 /// A text of the interface broken into lines within a room, which the next
-/// frames break again: of its face, its size's bits, the room's and its
-/// most lines.
+/// frames break again: of its face, its size's bits, the room's, its most
+/// lines and whether its words go on across lines.
 #[derive(Debug)]
 struct KnownLines {
     face: FaceId,
     size: u32,
     room: u32,
     most: usize,
+    /// Whether a word longer than a line goes on across lines.
+    across: bool,
     text: String,
     lines: Rc<[String]>,
 }
@@ -3457,6 +3528,42 @@ mod tests {
         // A word longer than a line, shortened on its own.
         let long = font.interface_lines("averyveryveryverylongword short", room, 3);
         assert!(long[0].ends_with('…') && long[1] == "short", "{long:?}");
+    }
+
+    #[test]
+    fn a_wrapped_text_goes_on_across_lines_of_a_word_longer_than_a_line() {
+        let mut font = Font::new(Squares::default(), FontConfig::default(), 1.0).unwrap();
+        let width = |font: &mut Font<Squares>, text: &str| Measure::text(font, text).0;
+        let room = width(&mut font, "unknown key at") + 0.5;
+        for word in [
+            "/one/two/three/four/five-six-seven/eight",
+            "averyveryveryveryveryveryverylongword",
+        ] {
+            let text = format!("at {word} short");
+            let lines = font.interface_wrapped_lines(&text, room, 10);
+            assert_eq!(lines.first().map(String::as_str), Some("at"), "{lines:?}");
+            assert_eq!(lines.last().map(String::as_str), Some("short"), "{lines:?}");
+            let across = &lines[1..lines.len() - 1];
+            assert!(across.len() > 1, "{lines:?}");
+            assert_eq!(across.concat(), word, "{lines:?}");
+            for line in lines.iter() {
+                assert!(width(&mut font, line) <= room, "{line:?}");
+                assert!(!line.ends_with('…'), "{lines:?}");
+            }
+            // Broken after a `/` or a `-` where the line holds one.
+            if word.contains('/') {
+                assert!(
+                    across[..across.len() - 1]
+                        .iter()
+                        .all(|line| line.ends_with(['/', '-'])),
+                    "{lines:?}"
+                );
+            }
+            // The last line of the most still shortened.
+            let two = font.interface_wrapped_lines(&text, room, 2);
+            assert_eq!(two.len(), 2, "{two:?}");
+            assert!(two[1].ends_with('…'), "{two:?}");
+        }
     }
 
     #[test]

@@ -69,7 +69,7 @@ When Lokyr opens your windows again as it starts, as [`restore-windows`](CONFIGU
 
 This holds for a tmux that runs on your Mac, in the foreground of the pane where you ran it. When tmux runs under another program, such as `ssh server tmux -CC`, the pane comes back as your shell alone: run the attach again there. With [`tmux-integration`](CONFIGURATION.md#tmux-integration) set to `false`, the start types nothing. Nor does it for a session whose name, or whose server's socket, holds a backslash or a single quote, which shells read each their own way: run its attach yourself.
 
-When the session ended while Lokyr was closed, the pane tells why in tmux's words, such as `[tmux: can't find session: work]`, above your shell's prompt: run `tmux ls` to see the sessions there are.
+When the session ended while Lokyr was closed, the pane tells why in tmux's words, such as `[tmux: can't find session: work]`, above your shell's prompt: run `tmux ls` to see the sessions there are · not released yet.
 
 ## Turn it off
 

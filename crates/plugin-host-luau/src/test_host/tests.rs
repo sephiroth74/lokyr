@@ -200,9 +200,14 @@ function Plugin.on_command(cx: Cx, name: string, args: Args)
     elseif name == "probe.bind" then
         assert(cx.bind({ keys = "cmd+shift+k", command = "pane.clear" }))
     elseif name == "probe.keys" then
-        -- A key typed into a pane, of its own panel alone.
+        -- A key typed into a pane, of its own panel that has the keyboard
+        -- alone, not one that shows.
         local bound, why = cx.bind({ keys = "a", command = "probe.say" })
         assert(not bound and string.find(why :: string, "probe.focused", 1, true), why)
+        local shows = cx.bind({ keys = "b", command = "probe.say", when = "probe.open" })
+        assert(not shows)
+        local interrupt = cx.bind({ keys = "ctrl+c", command = "probe.say", when = "pane.focused" })
+        assert(not interrupt)
         assert(cx.bind({ keys = "up", command = "probe.say", when = "probe.focused" }))
     elseif name == "probe.render" then
         assert(cx.request_render({ status_bar = 1 }))

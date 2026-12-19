@@ -659,9 +659,10 @@ fn capability(key: &str, value: &toml::Spanned<toml::Value>) -> Result<Vec<Capab
 
 /// The contributions of `raw`, of a plugin of `kind` and `namespace`,
 /// checked: its commands of names, of its namespace but a built-in
-/// plugin's, and of titles; its keys of the config's grammar, of `cmd` or
-/// `ctrl` but a built-in plugin's, of commands' names; its slots of the UI's; its schema a file of the package, within
-/// it; or why not, as `fail` tells, at its place.
+/// plugin's, and of titles; its keys of the config's grammar, of `cmd`
+/// but a built-in plugin's, of commands' names; its slots of the UI's;
+/// its schema a file of the package, within it; or why not, as `fail`
+/// tells, at its place.
 fn contributed(
     raw: RawContributes,
     kind: Kind,
@@ -707,7 +708,7 @@ fn contributed(
             return Err(fail(
                 binding.key.span(),
                 format!(
-                    "`{}`, of neither `cmd` nor `ctrl`, would hold everywhere, as a manifest's key has no `when`: bind it with `cx.bind`, of a `when` of `{namespace}.open` or `{namespace}.focused`",
+                    "`{}`, of no `cmd`, would hold everywhere, as a manifest's key has no `when`: bind it with `cx.bind`, of a `when` of `{namespace}.focused`",
                     binding.key.get_ref()
                 ),
             ));
@@ -1330,12 +1331,12 @@ config-schema = "schema.json"
         );
         // A key that a pane takes, which a manifest's would hold everywhere,
         // but a built-in plugin's.
-        for key in ["a", "up", "alt+f", "f5", "click"] {
+        for key in ["a", "up", "alt+f", "f5", "click", "ctrl+c", "ctrl+a>c"] {
             assert!(
                 wrong(&format!(
                     "{luau}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"
                 ))
-                .starts_with(&format!("8:24: `{key}`, of neither `cmd` nor `ctrl`, would hold everywhere")),
+                .starts_with(&format!("8:24: `{key}`, of no `cmd`, would hold everywhere")),
                 "{key}"
             );
         }
@@ -1349,7 +1350,7 @@ config-schema = "schema.json"
                 "{key}"
             );
         }
-        for key in ["cmd+k", "ctrl+a>c"] {
+        for key in ["cmd+k", "ctrl+cmd+a>c"] {
             assert!(
                 Manifest::parse(&format!(
                     "{luau}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"

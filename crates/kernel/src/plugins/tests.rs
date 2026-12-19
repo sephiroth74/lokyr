@@ -697,17 +697,17 @@ fn a_declared_plugin_s_keys_run_what_it_may_run_as_its_menu_items_do() {
                     })));
                     // A key of the same, in the app.
                     seen.push(code(cx.bind(host::Binding {
-                        keys: "ctrl+t".to_owned(),
+                        keys: "cmd+ctrl+t".to_owned(),
                         command: "pane.send-text".to_owned(),
                         args: text,
                         when: None,
                     })));
                     // Its own command, and one that its manifest declares.
-                    seen.push(code(cx.bind(binding("ctrl+o", "keys.own", None))));
-                    seen.push(code(cx.bind(binding("ctrl+n", "tabs.new", None))));
+                    seen.push(code(cx.bind(binding("cmd+ctrl+o", "keys.own", None))));
+                    seen.push(code(cx.bind(binding("cmd+ctrl+n", "tabs.new", None))));
                     // A declared one of arguments that it does not take.
                     seen.push(code(cx.bind(host::Binding {
-                        keys: "ctrl+m".to_owned(),
+                        keys: "cmd+ctrl+m".to_owned(),
                         command: "tabs.new".to_owned(),
                         args: Args::from([("index".to_owned(), Value::Integer(1))]),
                         when: None,
@@ -752,7 +752,8 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
                         cx.register_command(command(&own))?;
                         let code = |done: Result<(), Error>| done.err().map(|error| error.code);
                         let focused = format!("{name}.focused");
-                        let list = format!("{name}.list.open && !selection");
+                        let shows = format!("{name}.open");
+                        let list = format!("{name}.list.focused && !selection");
                         let other = "other.focused".to_owned();
                         let mut seen = seen.borrow_mut();
                         for (keys, when) in [
@@ -761,11 +762,15 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
                             ("up", Some("pane.focused")),
                             ("alt+f", Some(other.as_str())),
                             ("click", None),
-                            // Within its own panel, or of Command or Control.
+                            // While a panel of its own shows, whichever pane
+                            // has the keyboard; Control's keys, a pane's.
+                            ("b", Some(shows.as_str())),
+                            ("ctrl+c", Some("pane.focused")),
+                            // Within its own panel, or of Command.
                             ("up", Some(focused.as_str())),
                             ("enter", Some(list.as_str())),
+                            ("ctrl+r", Some(focused.as_str())),
                             ("cmd+k", None),
-                            ("ctrl+r", Some("pane.focused")),
                         ] {
                             seen.push(code(cx.bind(binding(keys, &own, when))));
                         }
@@ -778,10 +783,10 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
     }
     assert!(plugins.activate(&mut app.context()).is_empty());
     let refused = Some(Code::InvalidBinding);
-    let mut third_party = vec![refused; 4];
+    let mut third_party = vec![refused; 6];
     third_party.extend([None; 4]);
     // Lokyr's own plugins bind what they need.
-    let lokyrs_own = [None; 8];
+    let lokyrs_own = [None; 10];
     assert_eq!(
         *codes.borrow(),
         [third_party.as_slice(), &lokyrs_own].concat()
@@ -5920,6 +5925,196 @@ fn a_step_reads_again_the_rows_that_output_brought_since_the_search_ended_and_no
             "57 needle"
         ]
     );
+}
+
+#[test]
+fn a_step_after_a_scroll_back_reads_the_rows_that_came_in_at_the_top() {
+    for alternate in [false, true] {
+        let mut app = App::default();
+        // Rows of `7 needle`, then, once the search ended, two rows in at
+        // the screen's top, of a reverse index and of a line inserted, as
+        // a pager scrolls back a line and vim at Control-Y, each of a
+        // needle, the bottom row's `ready` written last.
+        let flag = flag(&format!("search-scroll-back-{alternate}"));
+        let (start, last) = if alternate {
+            ("\\033[?1049h", 20)
+        } else {
+            ("", 30)
+        };
+        let window = window(
+            &mut app,
+            &format!(
+                "printf '{start}'; seq 1 {last} | sed 's/7$/7 needle/'; echo half; \
+                 while [ ! -e '{flag}' ]; do sleep 0.01; done; \
+                 printf '\\033[H\\033M\\033Mneedle a\\033[H\\033[Lneedle b\\033[24;1H\\033[2Kready'; \
+                 sleep 30",
+                flag = flag.display()
+            ),
+        );
+        let pane = app.workspace.active_pane(window).unwrap();
+        screen_once(&app, pane, "half");
+        let mut plugins = Plugins::new();
+        let searched = Rc::new(RefCell::new(Searched::default()));
+        plugins.add("finder", finder(&searched)).unwrap();
+        assert!(plugins.activate(&mut app.context()).is_empty());
+        let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+            plugins.run(name, Args::new(), &mut app.context()).unwrap();
+        };
+        run(&mut app, &mut plugins, "finder.needle");
+        let id = searched.borrow().last.unwrap();
+        let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+        assert_eq!(count, if alternate { 2 } else { 3 });
+        std::fs::write(&flag, "").unwrap();
+        screen_once(&app, pane, "ready");
+        let _ = std::fs::remove_file(&flag);
+        // A step reads the screen whole again, the rows that came in at
+        // its top too, which pushed its own down.
+        run(&mut app, &mut plugins, "finder.current");
+        run(&mut app, &mut plugins, "finder.read");
+        let read = searched.borrow_mut().read.take().unwrap();
+        let expected: &[&str] = if alternate {
+            &["needle b", "needle a", "7 needle", "17 needle"]
+        } else {
+            &["7 needle", "needle b", "needle a", "17 needle", "27 needle"]
+        };
+        assert_eq!(
+            matched_rows(&app, pane, &read.matches),
+            expected,
+            "alternate {alternate}"
+        );
+        assert_eq!(
+            searched.borrow().current.unwrap().kept,
+            expected.len(),
+            "alternate {alternate}"
+        );
+    }
+}
+
+/// The counts and ends that the search `id` told of no match, as the rows
+/// read again as its plugin stepped.
+fn counts_told(searched: &Rc<RefCell<Searched>>, id: u64) -> Vec<(usize, bool)> {
+    searched
+        .borrow()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Searched {
+                id: of,
+                count,
+                done,
+                matches,
+                ..
+            } if *of == id && matches.is_empty() => Some((*count, *done)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Delivers until the search `id` told the end of the rows read again as
+/// its plugin stepped, for ten seconds at most, and returns what it told.
+fn caught_until_done(
+    app: &mut App,
+    plugins: &mut Plugins,
+    searched: &Rc<RefCell<Searched>>,
+    id: u64,
+) -> Vec<(usize, bool)> {
+    let start = Instant::now();
+    loop {
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        let told = counts_told(searched, id);
+        if told.last().is_some_and(|&(_, done)| done) {
+            return told;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{told:?}");
+    }
+}
+
+#[test]
+fn a_step_reads_the_whole_of_what_was_printed_since_a_part_each_turn() {
+    let mut app = App::default();
+    // 30 rows of 3 matches, then, once the search ended, 3000 more of 300.
+    let flag = flag("search-step-parts");
+    let window = window(&mut app, &printing_in_two(30, 3030, &flag));
+    let pane = app.workspace.active_pane(window).unwrap();
+    row_once(&app, pane, 30, "half");
+    let mut plugins = Plugins::new();
+    let searched = Rc::new(RefCell::new(Searched::default()));
+    plugins.add("finder", finder(&searched)).unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    run(&mut app, &mut plugins, "finder.needle");
+    let id = searched.borrow().last.unwrap();
+    let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(count, 3);
+    std::fs::write(&flag, "").unwrap();
+    row_once(&app, pane, 3031, "ready");
+    let _ = std::fs::remove_file(&flag);
+    searched.borrow_mut().events.clear();
+    // The step reads a part at once, the others a part each turn, the
+    // search not done until the last.
+    run(&mut app, &mut plugins, "finder.current");
+    assert!(searched.borrow().current.unwrap().kept < 300);
+    run(&mut app, &mut plugins, "finder.read");
+    assert!(!searched.borrow().read.as_ref().unwrap().done);
+    let told = caught_until_done(&mut app, &mut plugins, &searched, id);
+    let ends: Vec<bool> = told.iter().map(|&(_, done)| done).collect();
+    assert_eq!(ends, [false, false, false, true]);
+    assert_eq!(told.last().unwrap().0, 303);
+    // Every match counted and reached.
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(searched.borrow().current.unwrap().kept, 303);
+    run(&mut app, &mut plugins, "finder.read");
+    let read = searched.borrow_mut().read.take().unwrap();
+    assert!(read.done);
+    let rows = matched_rows(&app, pane, &read.matches);
+    assert_eq!(rows.len(), 303);
+    let wanted: Vec<String> = (0..303)
+        .map(|at| format!("{} needle", at * 10 + 7))
+        .collect();
+    assert_eq!(rows, wanted);
+}
+
+#[test]
+fn a_step_keeps_the_count_past_the_kept_matches_as_it_was() {
+    let mut app = App::default();
+    // 1300 rows of 78 matches, more than the host keeps, then, once the
+    // search ended, 10 rows more.
+    let flag = flag("search-step-bound");
+    let row = "x".repeat(78);
+    let window = window(
+        &mut app,
+        &format!(
+            "yes {row} | head -n 1300; echo half; \
+             while [ ! -e '{flag}' ]; do sleep 0.01; done; \
+             yes {row} | head -n 10; echo ready; sleep 30",
+            flag = flag.display()
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    row_once(&app, pane, 1300, "half");
+    let mut plugins = Plugins::new();
+    let searched = Rc::new(RefCell::new(Searched::default()));
+    plugins.add("finder", finder(&searched)).unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    run(&mut app, &mut plugins, "finder.x");
+    let id = searched.borrow().last.unwrap();
+    let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(count, 1300 * 78);
+    std::fs::write(&flag, "").unwrap();
+    row_once(&app, pane, 1311, "ready");
+    let _ = std::fs::remove_file(&flag);
+    searched.borrow_mut().events.clear();
+    // The step's count is the search's, of the 10 rows' matches more, not
+    // the kept ones'.
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(searched.borrow().current.unwrap().kept, host::MOST_MATCHES);
+    let told = caught_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(told, [(1310 * 78, true)]);
 }
 
 #[test]

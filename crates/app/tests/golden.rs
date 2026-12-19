@@ -2587,6 +2587,55 @@ fn a_long_notice_ends_its_second_line_of_show_more_and_shows_whole_as_its_golden
 }
 
 #[test]
+fn a_notice_of_a_long_path_shows_more_and_the_path_whole_as_its_golden_images() {
+    use lokyr_app_core::{NoticeLook, notice_card, notice_heading_lines, notice_text_lines};
+    let path = "/Users/someone/Library/Application Support/Lokyr/themes/\
+                a-theme-of-a-rather-long-name-for-its-folder/variants/dark.toml";
+    let path = path.replace(' ', "-");
+    let text = format!("This theme cannot be read: {path}");
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            let Some(mut drawing) = Drawing::new(scale as f32) else {
+                return;
+            };
+            let heading = notice_heading_lines(&mut drawing.font, "The theme does not apply");
+            for (name, more) in [
+                ("notice-path-more", Some("Show More")),
+                ("notice-path-whole", None),
+            ] {
+                let (lines, cut) = notice_text_lines(&mut drawing.font, &text, more);
+                assert_eq!(cut.is_some(), more.is_some(), "{lines:?}");
+                assert!(lines.iter().all(|line| !line.ends_with('…')), "{lines:?}");
+                if more.is_none() {
+                    // The path whole, across lines of its own.
+                    assert!(lines.len() > 2, "{lines:?}");
+                    assert_eq!(lines[1..].concat(), path, "{lines:?}");
+                }
+                let card = notice_card(
+                    &NoticeLook {
+                        heading: &heading,
+                        title: None,
+                        lines: &lines,
+                        text: &text,
+                        more: more.zip(cut),
+                        look: ("warning", "progress.paused"),
+                        named: "The theme does not apply",
+                        buttons: ("Copy the details", "Close"),
+                        actions: &[],
+                    },
+                    false,
+                );
+                let room = Node::container(vec![card]).layout(Box {
+                    padding: Edges::all(8.0),
+                    ..Box::default()
+                });
+                check_tree(name, &room, (dark, scale), |_| (None, None, None, None));
+            }
+        }
+    }
+}
+
+#[test]
 fn a_notice_s_heading_breaks_by_the_width_of_its_own_face_and_leaves_the_font_as_it_was() {
     use lokyr_plugin_sdk::view::FontWeight;
     use lokyr_ui_core::tree::Typeset;

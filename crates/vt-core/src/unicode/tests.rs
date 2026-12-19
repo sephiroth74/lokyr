@@ -379,9 +379,9 @@ fn characters_of_no_width() {
         // Format characters that are not default ignorable.
         '\u{FFF9}', '\u{FFFA}',
         // Marks that space, as macOS's C library counts them: Devanagari's
-        // visarga and vowel signs, Bengali's, and a Hangul tone mark of an
-        // East Asian width that is wide.
-        '\u{903}', '\u{93E}', '\u{93F}', '\u{9BE}', '\u{302E}',
+        // visarga and vowel signs, and Bengali's; and an ideographic tone
+        // mark that spaces not, of a wide East Asian width.
+        '\u{903}', '\u{93E}', '\u{93F}', '\u{9BE}', '\u{302A}',
     ] {
         assert_eq!(CURRENT.char_width(c), 0, "{:X}", u32::from(c));
         assert_eq!(LEGACY.char_width(c), 0, "{:X}", u32::from(c));
@@ -394,6 +394,13 @@ fn characters_of_no_width() {
     assert_eq!(CURRENT.char_width('\u{AD}'), 1, "the soft hyphen shows");
     // A letter that spaces in its cluster, which is no mark, takes a cell.
     assert_eq!(CURRENT.char_width('\u{E33}'), 1, "Thai's SARA AM");
+    // A mark that spaces of a wide East Asian width takes two, as macOS's
+    // C library counts it: Hangul's tone marks and Vietnamese's reading
+    // marks of its ideographs.
+    for c in ['\u{302E}', '\u{302F}', '\u{16FF0}', '\u{16FF1}'] {
+        assert_eq!(CURRENT.char_width(c), 2, "{:X}", u32::from(c));
+        assert_eq!(LEGACY.char_width(c), 2, "{:X}", u32::from(c));
+    }
 }
 
 #[test]
