@@ -2107,15 +2107,18 @@ fn a_list_s_table_edits_adds_and_takes_away_its_rows_and_gives_its_default_back(
     host.deliver(&mut plugin).unwrap();
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(held(&tree, "table-new:programs"), None);
-    // A double click edits a row at once; emptied and left, the row goes.
-    host.ui_event(&mut plugin, &click(&row(0))).unwrap();
-    host.ui_event(&mut plugin, &on(&row(0), UiEventKind::DoubleClick))
-        .unwrap();
-    let _ = host.take_done();
-    host.ui_event(&mut plugin, &click(&row(1))).unwrap();
-    host.ui_event(&mut plugin, &on(&row(1), UiEventKind::DoubleClick))
-        .unwrap();
-    assert!(focuses(&host.take_done(), &field(1)));
+    // A double click edits a row at once, of a row not selected too, as
+    // its presses come: a click, a click and the double click; emptied
+    // and left, the row goes.
+    for at in [0, 1] {
+        host.ui_event(&mut plugin, &click(&row(at))).unwrap();
+        host.ui_event(&mut plugin, &click(&row(at))).unwrap();
+        host.ui_event(&mut plugin, &on(&row(at), UiEventKind::DoubleClick))
+            .unwrap();
+        assert!(focuses(&host.take_done(), &field(at)), "{at}");
+        let tree = rendered(&mut host, &mut plugin);
+        assert!(held(&tree, &field(at)).is_some(), "{at}");
+    }
     host.ui_event(
         &mut plugin,
         &on(
