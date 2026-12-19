@@ -502,12 +502,22 @@ enum Axis {
     Up,
 }
 
+/// What a trackpad's gesture scrolls, which its first scroll found under
+/// the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scrolled {
+    /// A slot's view, of its id.
+    View(u32),
+    /// A pane.
+    Pane(PaneId),
+}
+
 /// A window's mouse: the buttons pressed that a pane's program learned of,
 /// and that pane, which takes the moves and the releases until the last
 /// goes up; where each pane's program last learned the pointer was; the
-/// axis of the trackpad's gesture; the scroll that adds up to the wheel's
-/// next steps; and the wheel's glide and the trackpad's ease of a view,
-/// scrolling by pixels.
+/// axis of the trackpad's gesture and what it scrolls; the scroll that
+/// adds up to the wheel's next steps; and the wheel's glide and the
+/// trackpad's ease of a view, scrolling by pixels.
 #[derive(Debug, Default)]
 pub(crate) struct Mouse {
     held: Vec<MouseButton>,
@@ -522,6 +532,9 @@ pub(crate) struct Mouse {
     /// Whether the last gesture's fingers lifted, of no momentum's start
     /// after them yet, which goes on along its axis.
     lifted: bool,
+    /// What the trackpad's gesture under way scrolls, and its momentum,
+    /// once its first scroll went somewhere.
+    scrolled: Option<Scrolled>,
     /// The scroll that makes no whole step yet, across and up, in rows.
     rest: (f64, f64),
     /// The wheel's glide of a pane's view under way.
@@ -578,6 +591,9 @@ impl Mouse {
         if self.ease.is_some_and(|ease| ease.pane == pane) {
             self.ease = None;
         }
+        if self.scrolled == Some(Scrolled::Pane(pane)) {
+            self.scrolled = None;
+        }
         if self.holder == Some(pane) {
             self.holder = None;
             self.held.clear();
@@ -612,7 +628,8 @@ impl Mouse {
     /// lifts into keeps its axis, so that fingers that drift scroll no
     /// program's view the other way; a momentum that starts of no gesture
     /// lifted before it, as a device of momentum alone sends, tells its
-    /// own. A wheel's step, of no phase, scrolls as it comes.
+    /// own. A wheel's step, of no phase, scrolls as it comes. A gesture
+    /// that starts forgets what the last scrolled.
     pub(crate) fn along_axis(
         &mut self,
         delta: ScrollDelta,
@@ -633,6 +650,7 @@ impl Mouse {
         if starts {
             self.axis = None;
             self.told = (0.0, 0.0);
+            self.scrolled = None;
         }
         let (told, x, y) = match delta {
             ScrollDelta::Lines { x, y } => (AXIS_TOLD_LINES, x, y),
@@ -655,6 +673,35 @@ impl Mouse {
             ScrollDelta::Lines { .. } => ScrollDelta::Lines { x, y },
             ScrollDelta::Points { .. } => ScrollDelta::Points { x, y },
         }
+    }
+
+    /// What the scroll of `phase`, past [`Mouse::along_axis`], goes to:
+    /// what the trackpad's gesture under way scrolled first, which its
+    /// later scrolls and its momentum keep to wherever the pointer goes, as
+    /// macOS keeps a gesture to the view where it began; none of a wheel's
+    /// step or a gesture's first scroll, which go to what is under the
+    /// pointer.
+    pub(crate) fn scrolling(&self, phase: Option<ScrollPhase>) -> Option<Scrolled> {
+        phase.and(self.scrolled)
+    }
+
+    /// Notes that the scroll of `phase`, of the momentum or not, went to
+    /// `to`, which the gesture's later scrolls go to, until its momentum
+    /// ends; a wheel's step changes nothing.
+    pub(crate) fn scrolled_to(
+        &mut self,
+        phase: Option<ScrollPhase>,
+        momentum: bool,
+        to: Option<Scrolled>,
+    ) {
+        let Some(phase) = phase else {
+            return;
+        };
+        self.scrolled = if momentum && phase == ScrollPhase::Ended {
+            None
+        } else {
+            to
+        };
     }
 
     /// The whole steps, across and up, that `delta` makes with the scroll
@@ -1040,6 +1087,46 @@ mod tests {
         assert_eq!(along(0.0, -10.0, Some(Started), true), points(0.0, -10.0));
         assert_eq!(along(2.0, -4.0, Some(Moved), true), points(0.0, -4.0));
         assert_eq!(along(-12.0, 1.0, Some(Started), true), points(-12.0, 0.0));
+    }
+
+    #[test]
+    fn a_gesture_s_later_scrolls_and_its_momentum_go_where_its_first_went() {
+        use ScrollPhase::{Ended, Moved, Started};
+        let mut mouse = Mouse::default();
+        let (a, b) = (PaneId::of(1), PaneId::of(2));
+        let none = ScrollDelta::Points { x: 0.0, y: 0.0 };
+        // Each scroll as the app takes it: its axis, then where it goes,
+        // the gesture's or the pane under the pointer's, `under`.
+        let mut scroll = |phase: Option<ScrollPhase>, momentum, under: Scrolled| {
+            mouse.along_axis(none, phase, momentum);
+            let to = mouse.scrolling(phase).unwrap_or(under);
+            mouse.scrolled_to(phase, momentum, Some(to));
+            to
+        };
+        let (on_a, on_b) = (Scrolled::Pane(a), Scrolled::Pane(b));
+        // A swipe over the first pane, its fingers and its momentum over
+        // the second: the first's all.
+        assert_eq!(scroll(Some(Started), false, on_a), on_a);
+        assert_eq!(scroll(Some(Moved), false, on_b), on_a);
+        assert_eq!(scroll(Some(Ended), false, on_b), on_a);
+        // A wheel's step goes where it is, and leaves the swipe as it is.
+        assert_eq!(scroll(None, false, on_b), on_b);
+        assert_eq!(scroll(Some(Started), true, on_b), on_a);
+        assert_eq!(scroll(Some(Moved), true, on_b), on_a);
+        assert_eq!(scroll(Some(Ended), true, on_b), on_a);
+        // The momentum ended: a device of momentum alone starts its own.
+        assert_eq!(scroll(Some(Started), true, on_b), on_b);
+        assert_eq!(scroll(Some(Moved), true, on_a), on_b);
+        // The fingers touch down again, over the first.
+        assert_eq!(scroll(Some(Started), false, on_a), on_a);
+        // A slot's view keeps it as a pane does.
+        let view = Scrolled::View(7);
+        assert_eq!(scroll(Some(Started), false, view), view);
+        assert_eq!(scroll(Some(Moved), false, on_a), view);
+        // A pane that closes is forgotten.
+        assert_eq!(scroll(Some(Started), false, on_b), on_b);
+        mouse.forget(b);
+        assert_eq!(mouse.scrolling(Some(Moved)), None);
     }
 
     #[test]

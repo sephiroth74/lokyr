@@ -23,7 +23,7 @@ use lokyr_vt_core::terminal::{
 
 use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context};
 use crate::drawing::Backend;
-use crate::mouse::{Ease, Glide, Pointer, Spot};
+use crate::mouse::{Ease, Glide, Pointer, Scrolled, Spot};
 use crate::window::{ColumnDrag, Selecting};
 use crate::{keys, mouse};
 
@@ -1588,7 +1588,9 @@ impl<B: Backend> App<B> {
     /// as the cursor keys on the alternate screen; otherwise, and with
     /// Shift, it moves the view through the scrollback, by pixels with
     /// `smooth-scroll`: a trackpad's points as they come, its momentum's
-    /// too, and a wheel's lines in a glide.
+    /// too, and a wheel's lines in a glide. A trackpad's gesture goes on
+    /// scrolling the pane or the view where it began, its momentum too,
+    /// wherever the pointer goes, as long as that shows.
     pub(super) fn scroll(
         &mut self,
         platform: &mut dyn Platform,
@@ -1601,16 +1603,40 @@ impl<B: Backend> App<B> {
             return;
         };
         let delta = state.mouse.along_axis(delta, phase, momentum);
+        let gesture = state.mouse.scrolling(phase);
         // A scroll hides an annotation's note, whose text moves.
         self.dismiss_note_tip(platform, window);
-        // A slot's view under the pointer takes it.
-        if self.surface_scrolled(platform, window, delta, position) {
-            return;
+        // The pane that the gesture scrolls, while it shows.
+        let kept = match gesture {
+            Some(Scrolled::Pane(pane)) => self
+                .windows
+                .get(&window)
+                .filter(|state| state.views.iter().any(|view| view.pane == pane))
+                .map(|_| pane),
+            _ => None,
+        };
+        // A slot's view under the pointer takes it, or the gesture's.
+        let view = match gesture {
+            Some(Scrolled::View(view)) => Some(view),
+            _ => None,
+        };
+        let surface = kept
+            .is_none()
+            .then(|| self.surface_scrolled(platform, window, (delta, position), view))
+            .flatten();
+        let target = match surface {
+            Some(view) => Some(Scrolled::View(view)),
+            None => kept
+                .or_else(|| self.pane_under(platform, window, position))
+                .map(Scrolled::Pane),
+        };
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.mouse.scrolled_to(phase, momentum, target);
         }
-        let Some(scale) = platform.window_scale(window) else {
+        let Some(Scrolled::Pane(target)) = target else {
             return;
         };
-        let Some(target) = self.pane_under(platform, window, position) else {
+        let Some(scale) = platform.window_scale(window) else {
             return;
         };
         let Some(pointer) = self.pointer_in(platform, window, target, position) else {
