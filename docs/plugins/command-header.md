@@ -14,7 +14,7 @@ The command whose output you are looking at, at the top of its pane, once its li
 - **The command as you typed it**: zsh, and fish 4 or later, tell Lokyr the line itself, so that a right prompt on its row, as zsh's `RPROMPT`, stays out of the pill; bash's, and an older fish's, is the text of its row.
 - **A long line** is cut at its end of an ellipsis, `…`, past `max-length`'s characters, 80 by default, and wherever the pane is narrower than the pill, which stays within it; its tooltip, and what VoiceOver reads, keep it whole · Since 1.4.
 - **A click on it** scrolls the view to the command's prompt, at the top.
-- **It lies over the pane's first row**, taking none of the grid's rows, so that the program's grid keeps its size as the header comes and goes. A scroll over it scrolls the pane, and it takes no keys. The find bar and the menus open over the pane stay over it, whenever it comes · not released yet.
+- **It lies over the pane's first row**, taking none of the grid's rows, so that the program's grid keeps its size as the header comes and goes. A scroll over it scrolls the pane, and it takes no keys. The find bar and the menus open over the pane stay over it, whenever it comes · Since 1.9.1.
 - **It shows nothing** on a program's own screen, as vim's or less's, and hides with its pane, behind another tab or a zoomed pane.
 
 It needs your shell to mark its commands, as Lokyr's [shell integration](../CONFIGURATION.md#shell-integration) has zsh, bash and fish do.
