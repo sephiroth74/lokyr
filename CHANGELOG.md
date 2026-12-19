@@ -19,6 +19,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The header of a command, and Blocks' header, that comes as the pane scrolls stays under the find bar open over the pane, rather than covering it.
 - The text that an input method composes at the prompt shows its accents and other combining marks on their letters, as it will once typed, rather than leaving them out; a flag or an emoji composed there takes the cells that it will take, rather than more, and so does a symbol of ambiguous width, as a circle or a Greek letter, two cells where `[terminal] ambiguous-width` makes it wide.
 - Devanagari and the other Indic scripts take the cells that zsh, bash and fish count for them, so that the cursor stays on the text as you type and delete at the prompt: a vowel sign such as ा takes no cell of its own, and each consonant of a conjunct such as क्ष takes one, the syllable still drawn whole. vim counts such a vowel sign as a cell, and its cursor stands a cell past a syllable such as का.
+- A notice of a path or another word longer than a line, such as a theme's file that cannot be read, shows Show More and, once clicked, the whole path across lines, rather than cutting it short of an ellipsis.
 
 ## [1.9.0] - 2026-12-16
 

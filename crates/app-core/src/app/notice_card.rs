@@ -259,12 +259,13 @@ pub fn notice_heading_lines<F: FontBackend>(font: &mut Font<F>, heading: &str) -
 }
 
 /// `text`, a notice's, in the lines that the card's room holds of the
-/// interface's small text, and, where they end cut short of `more`, the
-/// height of a line of that text: of [`WHOLE_LINES`] at most where `more`
-/// is none, as it shows whole, the last cut of an ellipsis past them; else
-/// of [`LINES`], where it is longer the last of the words that leave room
-/// for `more`, the label of the link that shows it whole, and of no
-/// ellipsis. The font left at the regular size.
+/// interface's small text, a word longer than a line, as a path, going on
+/// across lines, and, where they end cut short of `more`, the height of a
+/// line of that text: of [`WHOLE_LINES`] at most where `more` is none, as
+/// it shows whole, the last cut of an ellipsis past them; else of
+/// [`LINES`], where it is longer the last of what leaves room for `more`,
+/// the label of the link that shows it whole, and of no ellipsis. The font
+/// left at the regular size.
 pub fn notice_text_lines<F: FontBackend>(
     font: &mut Font<F>,
     text: &str,
@@ -272,27 +273,39 @@ pub fn notice_text_lines<F: FontBackend>(
 ) -> (Vec<String>, Option<f32>) {
     font.set_text_size(TextSize::Small);
     let lines = match more {
-        None => (font.interface_lines(text, TEXT, WHOLE_LINES).to_vec(), None),
+        None => (
+            font.interface_wrapped_lines(text, TEXT, WHOLE_LINES)
+                .to_vec(),
+            None,
+        ),
         Some(more) => {
-            let first = font.interface_lines(text, TEXT, LINES + 1);
+            let first = font.interface_wrapped_lines(text, TEXT, LINES + 1);
             if first.len() <= LINES {
                 (first.to_vec(), None)
             } else {
-                // The words of the lines before the last, each word whole
-                // on its line, or one alone that a line cuts.
+                // What the lines before the last hold, of the text's words
+                // a space apart, as the lines break them; the rest after.
                 let before = &first[..LINES - 1];
-                let words = before
-                    .iter()
-                    .map(|line| line.split_whitespace().count())
-                    .sum();
-                let rest = text.split_whitespace().skip(words).collect::<Vec<_>>();
+                let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let mut rest = words.as_str();
+                for line in before {
+                    // A line cut short, of a cluster wider than the line,
+                    // takes its words whole.
+                    rest = match rest.strip_prefix(line.as_str()) {
+                        Some(after) => after.trim_start(),
+                        None => {
+                            let taken = line.split_whitespace().count();
+                            rest.splitn(taken + 1, ' ').nth(taken).unwrap_or("")
+                        }
+                    };
+                }
                 let room = font
                     .interface_carets(more)
                     .last()
                     .map_or(0.0, |&(_, end)| end);
                 let room = (TEXT - room - MORE_GAP).max(0.0);
                 let last = font
-                    .interface_lines(&rest.join(" "), room, 2)
+                    .interface_wrapped_lines(rest, room, 2)
                     .first()
                     .cloned()
                     .unwrap_or_default();
