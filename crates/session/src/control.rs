@@ -125,11 +125,38 @@ struct Answer {
 }
 
 /// What the control mode's end shows: the owner's line, and tmux's reason
-/// after it.
+/// after it; or tmux's words of a first block that failed, as an attach
+/// to a session that is gone, which the owner may never have seen start.
 #[derive(Debug, Default)]
 struct End {
     line: Option<String>,
     reason: Option<String>,
+    failed: Option<String>,
+}
+
+/// The most characters of tmux's words of a first block that failed that
+/// the control mode's end shows.
+const MOST_FAILED_WORDS: usize = 256;
+
+/// tmux's words of a block of `lines`, as the control mode's end shows
+/// them: each line of its control characters taken out, trimmed, the
+/// lines of words joined by `; `, of [`MOST_FAILED_WORDS`] characters at
+/// most; none of no word.
+fn failed_words(lines: &[Vec<u8>]) -> Option<String> {
+    let words: Vec<String> = lines
+        .iter()
+        .map(|line| {
+            String::from_utf8_lossy(line)
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .filter(|line| !line.is_empty())
+        .collect();
+    let words: String = words.join("; ").chars().take(MOST_FAILED_WORDS).collect();
+    (!words.is_empty()).then_some(words)
 }
 
 /// Where the panes' outputs go: each routed pane's source, which a lock
@@ -252,13 +279,17 @@ impl Control {
         // tmux's first block lets the commands that waited for it go, under
         // the client's lock, before the next.
         let first = told.iter().find_map(|event| match event {
-            Event::Reply { reply, .. } | Event::Unasked(reply) => Some(reply.failed),
+            Event::Reply { reply, .. } | Event::Unasked(reply) => Some(reply),
             _ => None,
         });
-        if let Some(failed) = first {
+        if let Some(reply) = first {
+            let failed = reply.failed;
             let mut answer = lock(&self.answer);
             if answer.came.is_none() {
                 answer.came = Some(!failed);
+                if failed {
+                    lock(&self.end).failed = failed_words(&reply.lines);
+                }
                 let waiting = std::mem::take(&mut answer.waiting);
                 if !failed {
                     for bytes in waiting {
@@ -684,10 +715,19 @@ impl Control {
     }
 
     /// The line that the control mode's end shows, once, as the owner
-    /// gave it, tmux's reason after it.
+    /// gave it, tmux's reason after it; of a first block that failed,
+    /// tmux's words, as nothing attached, such as `tmux: can't find
+    /// session: work`.
     pub(crate) fn take_end_line(&self) -> Option<String> {
-        let End { line, reason } = std::mem::take(&mut *lock(&self.end));
-        let line = line?;
+        let End {
+            line,
+            reason,
+            failed,
+        } = std::mem::take(&mut *lock(&self.end));
+        let line = match failed {
+            Some(words) => format!("tmux: {words}"),
+            None => line?,
+        };
         // tmux's words alone, none of a control of the terminal's.
         let reason = reason.map(|reason| {
             reason
@@ -1355,6 +1395,45 @@ mod tests {
         control.start(&queue);
         control.feed(b"%exit\r\n", &queue);
         assert_eq!(control.take_end_line(), None);
+    }
+
+    #[test]
+    fn a_start_that_failed_tells_tmux_s_words_at_its_end() {
+        // An attach to a session that is gone, which ends before the owner
+        // gave a line: tmux's words alone, of no control character.
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.feed(
+            b"%begin 1 0 0\r\ncan't find session: gone\x1b[2J\r\n%error 1 0 0\r\n%exit\r\n",
+            &queue,
+        );
+        assert_eq!(
+            control.take_end_line().as_deref(),
+            Some("tmux: can't find session: gone[2J")
+        );
+        assert_eq!(control.take_end_line(), None, "once");
+        // The owner's line gives way to them, tmux's reason after them.
+        control.start(&queue);
+        control.set_end_line(Some("ended".to_owned()));
+        control.feed(
+            b"%begin 1 0 0\r\nno sessions\r\n\r\n%error 1 0 0\r\n%exit gone\r\n",
+            &queue,
+        );
+        assert_eq!(
+            control.take_end_line().as_deref(),
+            Some("tmux: no sessions (gone)")
+        );
+        // A failed block of no words leaves the owner's line.
+        control.start(&queue);
+        control.set_end_line(Some("ended".to_owned()));
+        control.feed(b"%begin 1 0 0\r\n%error 1 0 0\r\n%exit\r\n", &queue);
+        assert_eq!(control.take_end_line().as_deref(), Some("ended"));
+        // A later block's failure is not the start's.
+        control.start(&queue);
+        control.set_end_line(Some("ended".to_owned()));
+        control.feed(FIRST, &queue);
+        control.feed(b"%begin 2 1 1\r\nbad\r\n%error 2 1 1\r\n%exit\r\n", &queue);
+        assert_eq!(control.take_end_line().as_deref(), Some("ended"));
     }
 
     #[test]

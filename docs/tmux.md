@@ -69,6 +69,8 @@ When Lokyr opens your windows again as it starts, as [`restore-windows`](CONFIGU
 
 This holds for a tmux that runs on your Mac, in the foreground of the pane where you ran it. When tmux runs under another program, such as `ssh server tmux -CC`, the pane comes back as your shell alone: run the attach again there. With [`tmux-integration`](CONFIGURATION.md#tmux-integration) set to `false`, the start types nothing. Nor does it for a session whose name, or whose server's socket, holds a backslash or a single quote, which shells read each their own way: run its attach yourself.
 
+When the session ended while Lokyr was closed, the pane tells why in tmux's words, such as `[tmux: can't find session: work]`, above your shell's prompt: run `tmux ls` to see the sessions there are.
+
 ## Turn it off
 
 To have `tmux -CC` open no tabs, such as while a tmux misbehaves in control mode, set [`tmux-integration`](CONFIGURATION.md#tmux-integration) to `false`:
@@ -102,7 +104,6 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 
 - **The history from before the attach holds text, colors and links alone**: tmux keeps no marks of the shell integration, so the commands from before have no blocks, gutter marks or jumps between prompts, and no images.
 - **What a paused pane printed beyond its screen stays in tmux's history alone**: as a pane goes on after a pause, Lokyr shows its screens as tmux has them, not the lines that scrolled away meanwhile.
-- **A session that is gone at the start tells nothing**: when tmux's session ended while Lokyr was closed, the attach that the pane types finds no session, and the pane shows your shell's prompt again without a line of why. Run `tmux ls` to see the sessions there are.
 - **A connection that drops leaves the band**: as ssh's connection to a server goes away, tmux can't write its last line, and the band stays until you press X.
 - **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A session shows its first 256 windows and 512 panes**: the windows past them, in tmux's order, don't show as tabs, and a window that grows past them closes its tab. They run on in tmux.
