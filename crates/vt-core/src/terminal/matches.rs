@@ -173,6 +173,17 @@ impl Terminal {
     }
 
     unstable! {
+    /// How many matches of the search `id` it holds, those whose text left
+    /// too, which [`Terminal::trim_matches`] lets go of.
+    pub fn held_matches(&self, id: u64) -> usize {
+        self.matches
+            .iter()
+            .find(|kept| kept.id == id)
+            .map_or(0, |kept| kept.parts.values().map(Vec::len).sum())
+    }
+    }
+
+    unstable! {
     /// Lets go of the first matches of the search `id`: those whose text
     /// left, as the scrollback's limit takes the oldest rows, then the
     /// oldest past `most`, their pins going, so that a search that follows
@@ -1221,10 +1232,14 @@ mod tests {
         terminal.set_scrollback_limit(0);
         let kept = terminal.matches_of(1, 0, usize::MAX).len();
         assert!((4..2000).contains(&kept), "{kept} kept");
+        // Held, those whose text left too, until they go.
+        assert_eq!(terminal.held_matches(1), 2000);
+        assert_eq!(terminal.held_matches(9), 0);
         // Those whose text left go, their pins too, and count no more, so
         // that a search that follows output finds room for new ones.
         let end = terminal.row_number(terminal.screen_rows().total_rows());
         assert_eq!(terminal.drop_matches_from(1, end), kept);
+        assert_eq!(terminal.held_matches(1), kept);
         assert_eq!(terminal.screen_rows().pins(), pins - 2 * 2000 + 2 * kept);
         assert_eq!(terminal.current_match(1).1, kept);
         // Past a bound, the oldest go, the newest kept.

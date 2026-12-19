@@ -325,6 +325,44 @@ fn a_current_match_that_left_the_scrollback_is_skipped_and_selects_nothing() {
 }
 
 #[test]
+fn a_step_after_much_output_waits_for_its_read_then_reaches_every_new_match() {
+    let (mut host, mut plugin) = host(&ROWS, Data::Nil);
+    run(&mut host, &mut plugin, OPEN);
+    typed(&mut host, &mut plugin, "needle");
+    assert_eq!(count(&mut host, &mut plugin), "3 of 3");
+    // 3000 rows printed since, of two needles past the first part that
+    // the host reads again.
+    let pane = host.pane(PANE);
+    for row in 24..3024 {
+        let text = if matches!(row, 2500 | 3010) {
+            "new needle"
+        } else {
+            "output"
+        };
+        pane.rows.insert(row, (text.to_owned(), false));
+    }
+    pane.held = 0..3024;
+    // Two steps down, to the newer: they wait as the host reads a part a
+    // delivery, the count going on.
+    assert!(current(&run(&mut host, &mut plugin, PREVIOUS)).is_empty());
+    assert!(current(&run(&mut host, &mut plugin, PREVIOUS)).is_empty());
+    assert!(count(&mut host, &mut plugin).ends_with('…'));
+    // The last part read: the two steps, to the new needles.
+    host.take_done();
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(
+        current(&host.take_done()),
+        [((4, 2500), (9, 2500)), ((4, 3010), (9, 3010))]
+    );
+    assert_eq!(count(&mut host, &mut plugin), "5 of 5");
+    // Of nothing printed since, a step at once.
+    assert_eq!(
+        current(&run(&mut host, &mut plugin, NEXT)),
+        [((4, 2500), (9, 2500))]
+    );
+}
+
+#[test]
 fn without_wrapping_around_a_step_past_an_end_stays_there() {
     let wrap = config(&[("wrap-around", Data::Boolean(false))]);
     let (mut host, mut plugin) = host(&ROWS, wrap);

@@ -135,6 +135,9 @@ pub(super) struct Search {
     /// The count of the rows read again as its plugin stepped through its
     /// matches, as output came since, for its plugin at the next turn.
     caught: Option<Part>,
+    /// Whether the rows that output brought since, read again as its plugin
+    /// stepped, go on past the first part, a part each turn of the host's.
+    catching: bool,
 }
 
 /// What a search follows new output of: the pane's reader and the query;
@@ -269,6 +272,7 @@ impl Search {
             lost: false,
             pending: false,
             caught: None,
+            catching: false,
         }
     }
 
@@ -317,29 +321,46 @@ impl Search {
     /// and the screen's again, a part at most, under the pane's lock, from
     /// its pinned row, which a resize renumbers: the matches there before
     /// go, as a program may have written over them, and those found now
-    /// come. The part found, of the count of the matches that the terminal
-    /// keeps and of no match, as its plugin knows the rest of the host's;
-    /// none of no new row, or while the other screen shows. A reset, which
-    /// let its matches go, starts it again.
+    /// come; and so the parts after the first of a step's read, as
+    /// [`Search::catch_up`] tells. The part found, of the count of the
+    /// matches and of no match, as its plugin knows the rest of the host's,
+    /// done once it reached the last row; none of no new row, or while the
+    /// other screen shows. A reset, which let its matches go, starts it
+    /// again.
     pub(super) fn follow(&mut self) -> Option<Part> {
-        if !self.filtering {
+        if !self.filtering && !self.catching {
             return None;
         }
-        self.read_new()
+        let part = self.read_new();
+        self.catching = !self.filtering && part.as_ref().is_some_and(|part| !part.done);
+        self.wake_for_more();
+        part
     }
 
     /// Reads again, as its plugin steps through its matches, of no filter
     /// that follows output each turn, the rows that output brought or
     /// changed since its last look, as [`Search::follow`] does, so that the
     /// step finds what a program such as a pager drew since: nothing of no
-    /// output since, nor while its thread runs. Its count goes to its
-    /// plugin at the next turn.
+    /// output since, nor while its thread runs. Its first part at once, its
+    /// count to its plugin at the next turn, and the others a part each
+    /// turn, through [`Search::follow`], the search not done until the
+    /// last, so that its plugin steps once they are read.
     pub(super) fn catch_up(&mut self) {
-        if self.filtering {
+        if self.filtering || self.catching {
             return;
         }
         if let Some(part) = self.read_new() {
+            self.catching = !part.done;
             self.caught = Some(part);
+            self.wake_for_more();
+        }
+    }
+
+    /// Wakes the main thread for the next turn while a step's read goes on,
+    /// as no output may come to wake it.
+    fn wake_for_more(&self) {
+        if self.catching {
+            self.follow.reader.wake();
         }
     }
 
@@ -386,9 +407,12 @@ impl Search {
             ..start
                 .saturating_add(usize::try_from(to - from).unwrap_or(0))
                 .min(total);
-        // The alternate screen's rows above it are none that it keeps.
+        // The alternate screen's rows above it are none that it keeps. The
+        // matches let go, of the rows read again and of those whose text
+        // left.
         let gone = if follow.alternate { i64::MIN } else { from };
-        terminal.drop_matches_from(self.id, gone);
+        let held = terminal.held_matches(self.id);
+        let dropped = held.saturating_sub(terminal.drop_matches_from(self.id, gone));
         let cancel = AtomicBool::new(false);
         let all = lokyr_search::find_all(
             terminal.screen_rows_mut(),
@@ -405,25 +429,35 @@ impl Search {
             .collect();
         terminal.add_matches(self.id, from, pins);
         // The newest kept past the bound, the oldest let go, so that new
-        // output's matches show however many came before.
-        let count = terminal.trim_matches(self.id, MOST_MATCHES);
+        // output's matches show however many came before; the count past
+        // it the search's, less those let go and of those found now, not
+        // the kept ones'.
+        let kept = terminal.trim_matches(self.id, MOST_MATCHES);
+        let mut found = lock(&self.found);
+        let total = found
+            .count
+            .saturating_sub(dropped)
+            .saturating_add(all.count);
+        let count = if total > MOST_MATCHES { total } else { kept };
         // A part's rows past the screen's stay as they are; the screen's
         // are read again at the next look.
-        let (next, screen) = if to < end {
-            (to, false)
-        } else {
+        let done = to >= end;
+        let (next, screen) = if done {
             follow.end = end;
             follow.slices = slices;
             let rows = terminal.screen_rows();
             (terminal.row_number(rows.scrollback_rows()).min(to), true)
+        } else {
+            (to, false)
         };
         follow.read_from(&mut terminal, next, screen);
         follow.epoch = epoch;
-        lock(&self.found).count = count;
+        found.count = count;
+        found.done = done;
         Some(Part {
             matches: Vec::new(),
             count,
-            done: true,
+            done,
         })
     }
 
@@ -440,9 +474,10 @@ impl Search {
     }
 
     /// Whether more of its parts may come, as its thread runs, or will
-    /// start again, or a count read again as its plugin stepped waits.
+    /// start again, or a count read again as its plugin stepped waits, or
+    /// the rest of that read.
     pub(super) fn is_busy(&self) -> bool {
-        self.parts.is_some() || self.pending || self.caught.is_some()
+        self.parts.is_some() || self.pending || self.caught.is_some() || self.catching
     }
 
     /// Whether it follows new output, as its filter shows, which each turn

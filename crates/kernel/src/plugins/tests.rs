@@ -5990,6 +5990,133 @@ fn a_step_after_a_scroll_back_reads_the_rows_that_came_in_at_the_top() {
     }
 }
 
+/// The counts and ends that the search `id` told of no match, as the rows
+/// read again as its plugin stepped.
+fn counts_told(searched: &Rc<RefCell<Searched>>, id: u64) -> Vec<(usize, bool)> {
+    searched
+        .borrow()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Searched {
+                id: of,
+                count,
+                done,
+                matches,
+                ..
+            } if *of == id && matches.is_empty() => Some((*count, *done)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Delivers until the search `id` told the end of the rows read again as
+/// its plugin stepped, for ten seconds at most, and returns what it told.
+fn caught_until_done(
+    app: &mut App,
+    plugins: &mut Plugins,
+    searched: &Rc<RefCell<Searched>>,
+    id: u64,
+) -> Vec<(usize, bool)> {
+    let start = Instant::now();
+    loop {
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        let told = counts_told(searched, id);
+        if told.last().is_some_and(|&(_, done)| done) {
+            return told;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{told:?}");
+    }
+}
+
+#[test]
+fn a_step_reads_the_whole_of_what_was_printed_since_a_part_each_turn() {
+    let mut app = App::default();
+    // 30 rows of 3 matches, then, once the search ended, 3000 more of 300.
+    let flag = flag("search-step-parts");
+    let window = window(&mut app, &printing_in_two(30, 3030, &flag));
+    let pane = app.workspace.active_pane(window).unwrap();
+    row_once(&app, pane, 30, "half");
+    let mut plugins = Plugins::new();
+    let searched = Rc::new(RefCell::new(Searched::default()));
+    plugins.add("finder", finder(&searched)).unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    run(&mut app, &mut plugins, "finder.needle");
+    let id = searched.borrow().last.unwrap();
+    let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(count, 3);
+    std::fs::write(&flag, "").unwrap();
+    row_once(&app, pane, 3031, "ready");
+    let _ = std::fs::remove_file(&flag);
+    searched.borrow_mut().events.clear();
+    // The step reads a part at once, the others a part each turn, the
+    // search not done until the last.
+    run(&mut app, &mut plugins, "finder.current");
+    assert!(searched.borrow().current.unwrap().kept < 300);
+    run(&mut app, &mut plugins, "finder.read");
+    assert!(!searched.borrow().read.as_ref().unwrap().done);
+    let told = caught_until_done(&mut app, &mut plugins, &searched, id);
+    let ends: Vec<bool> = told.iter().map(|&(_, done)| done).collect();
+    assert_eq!(ends, [false, false, false, true]);
+    assert_eq!(told.last().unwrap().0, 303);
+    // Every match counted and reached.
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(searched.borrow().current.unwrap().kept, 303);
+    run(&mut app, &mut plugins, "finder.read");
+    let read = searched.borrow_mut().read.take().unwrap();
+    assert!(read.done);
+    let rows = matched_rows(&app, pane, &read.matches);
+    assert_eq!(rows.len(), 303);
+    let wanted: Vec<String> = (0..303)
+        .map(|at| format!("{} needle", at * 10 + 7))
+        .collect();
+    assert_eq!(rows, wanted);
+}
+
+#[test]
+fn a_step_keeps_the_count_past_the_kept_matches_as_it_was() {
+    let mut app = App::default();
+    // 1300 rows of 78 matches, more than the host keeps, then, once the
+    // search ended, 10 rows more.
+    let flag = flag("search-step-bound");
+    let row = "x".repeat(78);
+    let window = window(
+        &mut app,
+        &format!(
+            "yes {row} | head -n 1300; echo half; \
+             while [ ! -e '{flag}' ]; do sleep 0.01; done; \
+             yes {row} | head -n 10; echo ready; sleep 30",
+            flag = flag.display()
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    row_once(&app, pane, 1300, "half");
+    let mut plugins = Plugins::new();
+    let searched = Rc::new(RefCell::new(Searched::default()));
+    plugins.add("finder", finder(&searched)).unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    run(&mut app, &mut plugins, "finder.x");
+    let id = searched.borrow().last.unwrap();
+    let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(count, 1300 * 78);
+    std::fs::write(&flag, "").unwrap();
+    row_once(&app, pane, 1311, "ready");
+    let _ = std::fs::remove_file(&flag);
+    searched.borrow_mut().events.clear();
+    // The step's count is the search's, of the 10 rows' matches more, not
+    // the kept ones'.
+    run(&mut app, &mut plugins, "finder.current");
+    assert_eq!(searched.borrow().current.unwrap().kept, host::MOST_MATCHES);
+    let told = caught_until_done(&mut app, &mut plugins, &searched, id);
+    assert_eq!(told, [(1310 * 78, true)]);
+}
+
 #[test]
 fn a_shown_search_s_matches_stay_until_the_next_one_of_the_pane_shows_its_own() {
     let mut app = App::default();

@@ -1144,7 +1144,8 @@ pub struct Found {
     pub matches: Vec<SearchMatch>,
     /// How many matches the search found, those past [`MOST_MATCHES`] too.
     pub count: usize,
-    /// Whether the search went to its end.
+    /// Whether the search went to its end, and the read again of what was
+    /// printed since that a step started too.
     pub done: bool,
 }
 
