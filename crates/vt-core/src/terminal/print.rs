@@ -286,8 +286,9 @@ impl Terminal {
                 // A codepoint that joins the stretch's last cluster and
                 // leaves it as wide, as clusters keep their widths in the
                 // legacy mode, joins it as the stretch is written; one that
-                // widens a narrow one, as a vowel sign that spaces, makes it
-                // wide in the stretch, as the path of each character would:
+                // widens a narrow one, as Thai's or Lao's AM after a
+                // consonant, makes it wide in the stretch, as the path of
+                // each character would:
                 // its line has room for the second cell, as a stretch that
                 // reaches the line's end is written at once.
                 if !starts

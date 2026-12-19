@@ -1,6 +1,6 @@
 //! How many cells a character, or a grapheme cluster, takes.
 
-use super::{EastAsianWidth, GraphemeBreak, Properties, properties};
+use super::{EastAsianWidth, GraphemeBreak, Mark, Properties, properties};
 
 /// How text splits into cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,9 +59,10 @@ impl Widths {
     /// the C library of macOS and the shells that read it count them, format
     /// characters, default ignorable characters, and the Hangul vowels and
     /// final consonants that combine into syllables take none, except SOFT
-    /// HYPHEN, which takes
-    /// one, and the Hangul fillers, which take the cells of their East Asian
-    /// width. Wide and fullwidth characters take two, and so do the
+    /// HYPHEN, which takes one, the Hangul fillers, which take the cells of
+    /// their East Asian width, and a mark that spaces of a wide East Asian
+    /// width, as Hangul's tone marks, which takes two, as that C library
+    /// counts it. Wide and fullwidth characters take two, and so do the
     /// ambiguous ones when they count as wide. In the unicode mode with the
     /// current tables, as `wcwidth` 0.9 counts them where Markus Kuhn's
     /// does not, a regional indicator takes two, alone as in a flag, and a
@@ -81,7 +82,9 @@ impl Widths {
         // the cells that fonts draw them in.
         let filler = matches!(c, '\u{115F}' | '\u{3164}' | '\u{FFA0}');
         let zero = matches!(c, '\0'..='\u{1F}' | '\u{7F}'..='\u{9F}' | '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
-            || properties.mark.is_some()
+            || properties
+                .mark
+                .is_some_and(|mark| mark != Mark::Spacing || !self.wide(properties))
             || properties.format
             || (properties.default_ignorable && !filler);
         if c == '\u{AD}' {
@@ -94,11 +97,7 @@ impl Widths {
                 0
             };
         }
-        let east_asian = match self.tables {
-            Tables::Current => properties.east_asian_width,
-            Tables::Unicode8 => properties.legacy_east_asian_width,
-        };
-        match east_asian {
+        match self.east_asian_width(properties) {
             EastAsianWidth::Wide => 2,
             EastAsianWidth::Ambiguous if self.ambiguous_wide => 2,
             // A regional indicator's East Asian width is neutral.
@@ -110,6 +109,21 @@ impl Widths {
             EastAsianWidth::Ambiguous | EastAsianWidth::Narrow => 1,
         }
     }
+    }
+
+    /// The East Asian width of a character of `properties`, of the tables.
+    #[inline]
+    fn east_asian_width(self, properties: Properties) -> EastAsianWidth {
+        match self.tables {
+            Tables::Current => properties.east_asian_width,
+            Tables::Unicode8 => properties.legacy_east_asian_width,
+        }
+    }
+
+    /// Whether a character of `properties` is of a wide East Asian width,
+    /// of the tables.
+    fn wide(self, properties: Properties) -> bool {
+        self.east_asian_width(properties) == EastAsianWidth::Wide
     }
 
     /// Whether the unicode mode counts with the current tables, which give
