@@ -1,10 +1,11 @@
 //! The throughput of the parser alone, of the terminal that it drives, on
 //! generated text, plain ASCII, colored output, Japanese text with emoji,
 //! clusters of emoji with joiners, skin tones, variation selectors and
-//! flags, and the cursor moved for every character, and of the grid's own
-//! operations: scrolling at the scrollback's limit, and writing rows; and
-//! of the terminal that notes the lines' ends, as a pane's triggers ask, of
-//! slices of 64 KiB, as a session parses them, its ends taken after each.
+//! flags, Devanagari words of conjuncts and vowel signs, and the cursor
+//! moved for every character, and of the grid's own operations: scrolling
+//! at the scrollback's limit, and writing rows; and of the terminal that
+//! notes the lines' ends, as a pane's triggers ask, of slices of 64 KiB, as
+//! a session parses them, its ends taken after each.
 
 use std::hint::black_box;
 
@@ -59,6 +60,14 @@ fn clusters() -> Vec<u8> {
     )
 }
 
+/// Devanagari words, of conjuncts and vowel signs that space.
+fn devanagari() -> Vec<u8> {
+    repeated(
+        "क्षत्रिय नमस्ते हिन्दी भारत का संस्कृत विद्यालय क्षत्रिय नमस्ते हिन्दी भारत का संस्कृत विद्यालय\r\n"
+            .as_bytes(),
+    )
+}
+
 /// A letter at every cell of a screen of 120 by 40, the cursor moved to
 /// each, as editors redraw.
 fn moves() -> Vec<u8> {
@@ -71,12 +80,13 @@ fn moves() -> Vec<u8> {
     repeated(&screen)
 }
 
-fn inputs() -> [(&'static str, Vec<u8>); 5] {
+fn inputs() -> [(&'static str, Vec<u8>); 6] {
     [
         ("plain", plain()),
         ("colored", colored()),
         ("unicode", unicode()),
         ("clusters", clusters()),
+        ("devanagari", devanagari()),
         ("moves", moves()),
     ]
 }
