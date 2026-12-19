@@ -668,3 +668,40 @@ fn a_real_tmux_pane_s_password_prompt_hides_its_input_from_the_broadcast() {
             && !fake.secure_input().0
     });
 }
+
+#[test]
+fn a_real_tmux_attach_of_a_session_that_is_gone_tells_tmux_s_words() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-gone");
+    // A server of another session, as one that outlived the attached one.
+    let config = server.config();
+    let config = config.to_str().unwrap();
+    server.ask(&["-f", config, "new-session", "-d", "-s", "other"]);
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -CC attach -t '=gone'\n\
+         echo after\n\
+         exec sleep 60",
+    )));
+    let gateway = app.focused(window).unwrap();
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| pane_shows(app, gateway, "after"),
+        |app| {
+            format!(
+                "{:?}",
+                app.workspace.pane(gateway).map(super::super::screen_of)
+            )
+        },
+    );
+    assert!(
+        pane_shows(&app, gateway, "[tmux: can't find session: gone]"),
+        "{:?}",
+        app.workspace.pane(gateway).map(super::super::screen_of)
+    );
+}

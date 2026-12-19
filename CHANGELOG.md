@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- As Lokyr starts and attaches again a tmux session that ended while Lokyr was closed, the pane where you ran tmux tells why in tmux's words, such as `[tmux: can't find session: work]`, rather than showing your shell's prompt again with no word.
+
 ## [1.9.0] - 2026-12-16
 
 ### Added
