@@ -752,7 +752,8 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
                         cx.register_command(command(&own))?;
                         let code = |done: Result<(), Error>| done.err().map(|error| error.code);
                         let focused = format!("{name}.focused");
-                        let list = format!("{name}.list.open && !selection");
+                        let shows = format!("{name}.open");
+                        let list = format!("{name}.list.focused && !selection");
                         let other = "other.focused".to_owned();
                         let mut seen = seen.borrow_mut();
                         for (keys, when) in [
@@ -761,11 +762,15 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
                             ("up", Some("pane.focused")),
                             ("alt+f", Some(other.as_str())),
                             ("click", None),
-                            // Within its own panel, or of Command or Control.
+                            // While a panel of its own shows, whichever pane
+                            // has the keyboard; Control's keys, a pane's.
+                            ("b", Some(shows.as_str())),
+                            ("ctrl+c", Some("pane.focused")),
+                            // Within its own panel, or of Command.
                             ("up", Some(focused.as_str())),
                             ("enter", Some(list.as_str())),
+                            ("ctrl+r", Some(focused.as_str())),
                             ("cmd+k", None),
-                            ("ctrl+r", Some("pane.focused")),
                         ] {
                             seen.push(code(cx.bind(binding(keys, &own, when))));
                         }
@@ -778,10 +783,10 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel() {
     }
     assert!(plugins.activate(&mut app.context()).is_empty());
     let refused = Some(Code::InvalidBinding);
-    let mut third_party = vec![refused; 4];
+    let mut third_party = vec![refused; 6];
     third_party.extend([None; 4]);
     // Lokyr's own plugins bind what they need.
-    let lokyrs_own = [None; 8];
+    let lokyrs_own = [None; 10];
     assert_eq!(
         *codes.borrow(),
         [third_party.as_slice(), &lokyrs_own].concat()

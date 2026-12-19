@@ -707,7 +707,7 @@ fn contributed(
             return Err(fail(
                 binding.key.span(),
                 format!(
-                    "`{}`, of neither `cmd` nor `ctrl`, would hold everywhere, as a manifest's key has no `when`: bind it with `cx.bind`, of a `when` of `{namespace}.open` or `{namespace}.focused`",
+                    "`{}`, of no `cmd`, would hold everywhere, as a manifest's key has no `when`: bind it with `cx.bind`, of a `when` of `{namespace}.focused`",
                     binding.key.get_ref()
                 ),
             ));
@@ -1330,12 +1330,12 @@ config-schema = "schema.json"
         );
         // A key that a pane takes, which a manifest's would hold everywhere,
         // but a built-in plugin's.
-        for key in ["a", "up", "alt+f", "f5", "click"] {
+        for key in ["a", "up", "alt+f", "f5", "click", "ctrl+c", "ctrl+a>c"] {
             assert!(
                 wrong(&format!(
                     "{luau}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"
                 ))
-                .starts_with(&format!("8:24: `{key}`, of neither `cmd` nor `ctrl`, would hold everywhere")),
+                .starts_with(&format!("8:24: `{key}`, of no `cmd`, would hold everywhere")),
                 "{key}"
             );
         }
@@ -1349,7 +1349,7 @@ config-schema = "schema.json"
                 "{key}"
             );
         }
-        for key in ["cmd+k", "ctrl+a>c"] {
+        for key in ["cmd+k", "ctrl+cmd+a>c"] {
             assert!(
                 Manifest::parse(&format!(
                     "{luau}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"

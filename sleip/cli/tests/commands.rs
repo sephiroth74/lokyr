@@ -636,9 +636,7 @@ fn check_tells_each_problem_of_its_file_and_line() {
                     )
                 });
             },
-            &[
-                "plugin.toml:15:24: Manifest: `j`, of neither `cmd` nor `ctrl`, would hold everywhere",
-            ],
+            &["plugin.toml:15:24: Manifest: `j`, of no `cmd`, would hold everywhere"],
         ),
         (
             "api",
