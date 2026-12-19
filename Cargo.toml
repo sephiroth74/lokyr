@@ -167,7 +167,7 @@ lokyr-text-core = { path = "crates/text-core" }
 lokyr-themes = { path = "crates/themes" }
 lokyr-ui-core = { path = "crates/ui-core" }
 # Published on crates.io, of a version of its own.
-lokyr-vt-core = { path = "crates/vt-core", version = "0.1.1", features = ["unstable"] }
+lokyr-vt-core = { path = "crates/vt-core", version = "0.1.2", features = ["unstable"] }
 
 # Members opt in with `[lints] workspace = true`.
 [workspace.lints.rust]
