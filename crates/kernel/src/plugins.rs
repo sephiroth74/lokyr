@@ -5877,7 +5877,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 let path: Vec<Side> = path.into_iter().map(side).collect();
                 context
                     .workspace
-                    .set_ratio(TabId::of(tab.0), &path, ratio.map(Ratio::new));
+                    .set_ratio(TabId::of(tab.0), &path, ratio.map(Ratio::of_cells));
             }
             Asked::Equalize(tab) => {
                 context.workspace.equalize(TabId::of(tab.0));

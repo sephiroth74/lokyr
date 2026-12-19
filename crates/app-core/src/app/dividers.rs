@@ -176,7 +176,7 @@ impl<B: Backend> App<B> {
         let share = drag.share + (along - drag.from) / drag.room.max(1.0);
         if self
             .workspace
-            .set_ratio(drag.tab, &drag.path, Some(Ratio::new(share)))
+            .set_ratio(drag.tab, &drag.path, Some(Ratio::of_cells(share)))
         {
             platform.request_frame(window);
         }

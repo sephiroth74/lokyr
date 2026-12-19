@@ -5,7 +5,7 @@ use lokyr_tmux::{Notification, SessionId};
 
 use super::super::tests::{Tmux, attached, layout, show, titles, tmux_window, told};
 use super::*;
-use crate::workspace::Ratio;
+use crate::workspace::{Edge, Ratio};
 
 /// The session of [`attached`], its tmux window, its tabs `editor`, of
 /// `%0` and `%1` side by side, zoomed on `%1`, and `logs`, of `%2`, the
@@ -452,6 +452,88 @@ fn a_divider_moved_resizes_tmux_s_pane_of_its_cells() {
         session.acts(),
         lines(&[Command::resize_pane_height(tmux::PaneId(3), 6)])
     );
+}
+
+#[test]
+fn a_small_pane_keeps_its_rows_as_another_divider_moves_and_its_own_from_its_place() {
+    let mut session = Session::new();
+    // The logs' window of a column at the right: a pane of a row over one
+    // of 46, a share of the column's room below a twentieth.
+    let small = tmux::Layout::parse(&layout(
+        "80x48,0,0{40x48,0,0,2,39x48,41,0[39x1,41,0,3,39x46,41,2,4]}",
+    ))
+    .unwrap();
+    session.tell(&[told(Notification::LayoutChange {
+        window: tmux::WindowId(1),
+        layout: small.clone(),
+        visible: Some(small),
+        flags: "*".to_owned(),
+    })]);
+    session.show();
+    session.acts();
+    let logs = session.logs;
+    let share = |session: &Session, path: &[Side]| {
+        session
+            .workspace
+            .tab(logs)
+            .unwrap()
+            .layout()
+            .at(path)
+            .and_then(Layout::share)
+            .unwrap()
+    };
+    // The column's divider where tmux has it, not a twentieth down.
+    assert!((share(&session, &[Side::Second]) - 1.0 / 47.0).abs() < 1e-4);
+    // Another divider's drag: the column wider, its pane of a row still
+    // of a row.
+    assert!(
+        session
+            .workspace
+            .set_ratio(logs, &[], Some(Ratio::of_cells(0.25)))
+    );
+    assert_eq!(
+        session.acts(),
+        lines(&[
+            Command::resize_pane_width(tmux::PaneId(2), 20),
+            Command::resize_pane_height(tmux::PaneId(3), 1),
+        ])
+    );
+    // The keys' resize of the pane at the left, alike.
+    let left = session.pane(logs, 0);
+    assert!(session.workspace.resize_pane(left, Edge::Right, 0.1));
+    assert_eq!(
+        session.acts(),
+        lines(&[
+            Command::resize_pane_width(tmux::PaneId(2), 48),
+            Command::resize_pane_height(tmux::PaneId(3), 1),
+        ])
+    );
+    // Its own divider's drag from its place: a row down, a row more; up
+    // past its least, a row still, as tmux keeps it.
+    let from = share(&session, &[Side::Second]);
+    assert!(session.workspace.set_ratio(
+        logs,
+        &[Side::Second],
+        Some(Ratio::of_cells(from + 1.0 / 47.0))
+    ));
+    assert_eq!(
+        session.acts(),
+        lines(&[Command::resize_pane_height(tmux::PaneId(3), 2)])
+    );
+    assert!(session.workspace.set_ratio(
+        logs,
+        &[Side::Second],
+        Some(Ratio::of_cells(from - 1.0 / 47.0))
+    ));
+    assert_eq!(session.acts(), Vec::<String>::new());
+    // The keys' resize of the small pane, a row up: a row still.
+    let small = session.pane(logs, 1);
+    assert!(
+        session
+            .workspace
+            .resize_pane(small, Edge::Bottom, -1.0 / 47.0)
+    );
+    assert_eq!(session.acts(), Vec::<String>::new());
 }
 
 #[test]

@@ -58,7 +58,8 @@ pub enum Side {
 }
 
 /// The share of a split's room that its first part takes, in
-/// ten-thousandths, from [`Ratio::MIN`] to [`Ratio::MAX`].
+/// ten-thousandths: from [`Ratio::MIN`] to [`Ratio::MAX`], or, of a split of
+/// cells, as tmux's, as [`Ratio::of_cells`] tells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ratio(u16);
 
@@ -73,9 +74,22 @@ impl Ratio {
     /// The ratio of `share`, from 0 to 1, within [`Ratio::MIN`] and
     /// [`Ratio::MAX`].
     pub fn new(share: f64) -> Self {
+        Self::of_cells(share).bounded()
+    }
+
+    /// The ratio of `share`, from 0 to 1, of a split whose parts keep a
+    /// cell at least of their own, as tmux's: within a ten-thousandth and
+    /// the whole less one, so that a part of a row in a tall window keeps
+    /// its share.
+    pub fn of_cells(share: f64) -> Self {
         let parts = (share * 10_000.0).round();
         let parts = if parts.is_nan() { 5_000.0 } else { parts };
-        Self(parts.clamp(f64::from(Self::MIN.0), f64::from(Self::MAX.0)) as u16)
+        Self(parts.clamp(1.0, 9_999.0) as u16)
+    }
+
+    /// This ratio within [`Ratio::MIN`] and [`Ratio::MAX`].
+    pub fn bounded(self) -> Self {
+        self.clamp(Self::MIN, Self::MAX)
     }
 
     /// The share, from 0 to 1.
@@ -328,6 +342,19 @@ impl Layout {
     /// and down for a positive one. The split takes that ratio, within its
     /// bounds; whether `pane` has such an edge.
     pub fn resize(&mut self, pane: PaneId, edge: Edge, by: f64) -> bool {
+        self.resize_as(pane, edge, by, Ratio::new)
+    }
+
+    /// Moves the `edge` of `pane` by `by` as [`Layout::resize`] does, of a
+    /// layout of cells, as tmux's: the split takes the ratio of
+    /// [`Ratio::of_cells`], whose parts keep a cell at least of their own.
+    pub fn resize_of_cells(&mut self, pane: PaneId, edge: Edge, by: f64) -> bool {
+        self.resize_as(pane, edge, by, Ratio::of_cells)
+    }
+
+    /// Moves the `edge` of `pane` by `by`, the split taking the ratio that
+    /// `ratio` makes of its new share.
+    fn resize_as(&mut self, pane: PaneId, edge: Edge, by: f64, ratio: fn(f64) -> Ratio) -> bool {
         let Some(path) = self.path_of(pane) else {
             return false;
         };
@@ -345,7 +372,7 @@ impl Layout {
                 continue;
             }
             let share = split.share().unwrap_or(Ratio::HALF.get());
-            return self.set_ratio(&path[..depth], Some(Ratio::new(share + by)));
+            return self.set_ratio(&path[..depth], Some(ratio(share + by)));
         }
         false
     }
@@ -447,6 +474,20 @@ mod tests {
         layout.equalize();
         assert_eq!(layout.share(), Some(0.5));
         assert_eq!(layout.at(&[Side::First]).unwrap().share(), Some(0.5));
+    }
+
+    #[test]
+    fn a_ratio_of_cells_keeps_a_small_share_and_bounded_takes_it_within() {
+        // A row of 47, as tmux has it, not a twentieth.
+        let small = Ratio::of_cells(1.0 / 47.0);
+        assert_eq!(small.get(), 0.0213);
+        assert_eq!(small.bounded(), Ratio::MIN);
+        assert_eq!(Ratio::new(1.0 / 47.0), Ratio::MIN);
+        // Never none nor the whole; half of no number.
+        assert_eq!(Ratio::of_cells(-1.0).get(), 0.0001);
+        assert_eq!(Ratio::of_cells(2.0).get(), 0.9999);
+        assert_eq!(Ratio::of_cells(f64::NAN), Ratio::HALF);
+        assert_eq!(Ratio::of_cells(0.3).bounded(), Ratio::new(0.3));
     }
 
     #[test]
