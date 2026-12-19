@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="506" viewBox="0 0 680 506" role="img" aria-labelledby="ab-title ab-desc">
+<title id="ab-title">A/B: lokyr-b against lokyr-a</title>
+<desc id="ab-desc">Each metric's change of its median from lokyr-a to lokyr-b, in percent of lokyr-a's: throughput Its rate to the last write, mib 1024, text plain, +0.9 %, its interval from -1.3 to +3.0 %, within the noise; throughput Its rate to the last write, mib 1024, text colors, +0.7 %, its interval from -0.8 to +2.2 %, within the noise; throughput Its rate to the last write, mib 1024, text wide, +1.3 %, its interval from +0.2 to +2.4 %, better; throughput Its rate to the last write, count 10000000, text numbers, +0.8 %, its interval from -2.8 to +4.5 %, within the noise; throughput Its rate to the quiet, mib 1024, text plain, +0.9 %, its interval from -1.3 to +3.0 %, within the noise; throughput Its rate to the quiet, mib 1024, text colors, +0.7 %, its interval from -0.8 to +2.2 %, within the noise; throughput Its rate to the quiet, mib 1024, text wide, +1.3 %, its interval from +0.2 to +2.4 %, better; throughput Its rate to the quiet, count 10000000, text numbers, +0.7 %, its interval from -3.0 to +4.4 %, within the noise.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="506" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">A/B: lokyr-b against lokyr-a</text>
+<text class="secondary" x="16" y="45" font-size="12">Each metric's change of its median, lokyr-b's less lokyr-a's, in percent of lokyr-a's, a dot, and its 95 %</text>
+<text class="secondary" x="16" y="61" font-size="12">interval, a line: a change whose interval holds 0 is within the noise</text>
+<circle class="better ring" cx="22.0" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">better</text>
+<circle class="worse ring" cx="88.0" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="100.0" y="84.0" font-size="12">worse</text>
+<circle class="context ring" cx="155.3" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="167.3" y="84.0" font-size="12">within the noise</text>
+<line class="grid" x1="24.0" y1="98.0" x2="24.0" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="24.0" y="481.0" font-size="11" text-anchor="middle">-6 %</text>
+<line class="grid" x1="101.7" y1="98.0" x2="101.7" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="101.7" y="481.0" font-size="11" text-anchor="middle">-4 %</text>
+<line class="grid" x1="179.3" y1="98.0" x2="179.3" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="179.3" y="481.0" font-size="11" text-anchor="middle">-2 %</text>
+<line class="grid" x1="257.0" y1="98.0" x2="257.0" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="257.0" y="481.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="334.7" y1="98.0" x2="334.7" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="334.7" y="481.0" font-size="11" text-anchor="middle">+2 %</text>
+<line class="grid" x1="412.3" y1="98.0" x2="412.3" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="412.3" y="481.0" font-size="11" text-anchor="middle">+4 %</text>
+<line class="grid" x1="490.0" y1="98.0" x2="490.0" y2="466.0" stroke-width="1"/>
+<text class="muted tick" x="490.0" y="481.0" font-size="11" text-anchor="middle">+6 %</text>
+<line class="base" x1="257.0" y1="98.0" x2="257.0" y2="466.0" stroke-width="1"/>
+<text class="secondary halo" x="24.0" y="114.0" font-size="12">throughput · Its rate to the last write, mib 1024, text plain (MiB/s)</text>
+<line class="context-line" x1="207.8" y1="132.0" x2="375.3" y2="132.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="291.6" cy="132.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="136.0" font-size="12">+0.9 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="104.0" width="680" height="46"><title>throughput · Its rate to the last write, mib 1024, text plain (MiB/s): 331.20558839641706 to 334.1528072060937, +0.9 %, its interval -1.3 to +3.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="160.0" font-size="12">throughput · Its rate to the last write, mib 1024, text colors (MiB/s)</text>
+<line class="context-line" x1="225.9" y1="178.0" x2="344.2" y2="178.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="285.1" cy="178.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="182.0" font-size="12">+0.7 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="150.0" width="680" height="46"><title>throughput · Its rate to the last write, mib 1024, text colors (MiB/s): 289.90416062987674 to 291.9988574397513, +0.7 %, its interval -0.8 to +2.2 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="206.0" font-size="12">throughput · Its rate to the last write, mib 1024, text wide (MiB/s)</text>
+<line class="better-line" x1="263.3" y1="224.0" x2="350.3" y2="224.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="better ring" cx="306.8" cy="224.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="228.0" font-size="12">+1.3 %<tspan class="secondary" font-weight="400"> · better</tspan></text>
+<rect class="hit" x="0" y="196.0" width="680" height="46"><title>throughput · Its rate to the last write, mib 1024, text wide (MiB/s): 338.4531965164915 to 342.79436330157637, +1.3 %, its interval +0.2 to +2.4 %, better</title></rect>
+<text class="secondary halo" x="24.0" y="252.0" font-size="12">throughput · Its rate to the last write, count 10000000, text numbers (MiB/s)</text>
+<line class="context-line" x1="149.3" y1="270.0" x2="430.3" y2="270.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="289.8" cy="270.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="274.0" font-size="12">+0.8 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="242.0" width="680" height="46"><title>throughput · Its rate to the last write, count 10000000, text numbers (MiB/s): 226.11589998885145 to 228.02401983891025, +0.8 %, its interval -2.8 to +4.5 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="298.0" font-size="12">throughput · Its rate to the quiet, mib 1024, text plain (MiB/s)</text>
+<line class="context-line" x1="208.0" y1="316.0" x2="375.3" y2="316.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="291.6" cy="316.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="320.0" font-size="12">+0.9 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="288.0" width="680" height="46"><title>throughput · Its rate to the quiet, mib 1024, text plain (MiB/s): 330.9855033725291 to 333.9371547355556, +0.9 %, its interval -1.3 to +3.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="344.0" font-size="12">throughput · Its rate to the quiet, mib 1024, text colors (MiB/s)</text>
+<line class="context-line" x1="225.6" y1="362.0" x2="343.9" y2="362.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="284.8" cy="362.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="366.0" font-size="12">+0.7 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="334.0" width="680" height="46"><title>throughput · Its rate to the quiet, mib 1024, text colors (MiB/s): 289.7541365194777 to 291.8253039576501, +0.7 %, its interval -0.8 to +2.2 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="390.0" font-size="12">throughput · Its rate to the quiet, mib 1024, text wide (MiB/s)</text>
+<line class="better-line" x1="263.4" y1="408.0" x2="350.3" y2="408.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="better ring" cx="306.9" cy="408.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="412.0" font-size="12">+1.3 %<tspan class="secondary" font-weight="400"> · better</tspan></text>
+<rect class="hit" x="0" y="380.0" width="680" height="46"><title>throughput · Its rate to the quiet, mib 1024, text wide (MiB/s): 338.22243072744254 to 342.566054037574, +1.3 %, its interval +0.2 to +2.4 %, better</title></rect>
+<text class="secondary halo" x="24.0" y="436.0" font-size="12">throughput · Its rate to the quiet, count 10000000, text numbers (MiB/s)</text>
+<line class="context-line" x1="141.7" y1="454.0" x2="429.0" y2="454.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="285.3" cy="454.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="458.0" font-size="12">+0.7 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="426.0" width="680" height="46"><title>throughput · Its rate to the quiet, count 10000000, text numbers (MiB/s): 225.00680785159068 to 226.64751970119613, +0.7 %, its interval -3.0 to +4.4 %, within the noise</title></rect>
+</svg>

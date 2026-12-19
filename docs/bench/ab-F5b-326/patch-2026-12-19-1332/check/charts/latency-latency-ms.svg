@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="500" viewBox="0 0 680 500" role="img" aria-labelledby="latency-latency-ms-title latency-latency-ms-desc">
+<title id="latency-latency-ms-title">A key to its echo</title>
+<desc id="latency-latency-ms-desc">The distribution of a key to its echo, in ms, of each terminal: lokyr-a, median 11.82, 95th percentile 21.60, 99th 29.18, the slowest 29.80; lokyr-b, median 12.19, 95th percentile 16.80, 99th 25.00, the slowest 28.85.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="500" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">A key to its echo</text>
+<text class="secondary" x="16" y="45" font-size="12">latency · the share of the samples at or under each time, in ms, then the slowest tenth</text>
+<line class="t0-line" x1="16.0" y1="64.0" x2="32.0" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="38.0" y="68.0" font-size="12">lokyr-a</text>
+<line class="t1-line" x1="99.6" y1="64.0" x2="115.6" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="121.6" y="68.0" font-size="12">lokyr-b</text>
+<text class="secondary" x="56.0" y="94.0" font-size="12" font-weight="600">Every sample</text>
+<line class="grid" x1="56.0" y1="276.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="280.0" font-size="11" text-anchor="end">0 %</text>
+<line class="grid" x1="56.0" y1="233.5" x2="652.0" y2="233.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="237.5" font-size="11" text-anchor="end">25 %</text>
+<line class="grid" x1="56.0" y1="191.0" x2="652.0" y2="191.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="195.0" font-size="11" text-anchor="end">50 %</text>
+<line class="grid" x1="56.0" y1="148.5" x2="652.0" y2="148.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="152.5" font-size="11" text-anchor="end">75 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="652.0" y2="106.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="110.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="56.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="155.3" y1="106.0" x2="155.3" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="254.7" y1="106.0" x2="254.7" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="106.0" x2="354.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="453.3" y1="106.0" x2="453.3" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="552.7" y1="106.0" x2="552.7" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="106.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<path class="t0-line" d="M211.3,276.0 H211.3 V274.3 H235.7 V272.6 H245.9 V270.9 H246.1 V269.2 H246.3 V267.5 H249.0 V265.8 H249.3 V264.1 H250.2 V262.4 H251.7 V260.7 H254.1 V259.0 H254.2 V257.3 H254.3 V255.6 H256.5 V253.9 H256.8 V252.2 H257.1 V250.5 H261.9 V248.8 H263.3 V247.1 H263.8 V245.4 H264.3 V243.7 H264.8 V242.0 H268.3 V240.3 H268.7 V238.6 H269.8 V236.9 H271.0 V235.2 H273.5 V233.5 H275.0 V231.8 H275.1 V230.1 H276.0 V228.4 H277.6 V226.7 H278.0 V225.0 H278.3 V223.3 H278.4 V221.6 H280.0 V219.9 H280.4 V218.2 H280.6 V216.5 H280.9 V214.8 H284.0 V213.1 H284.1 V211.4 H284.8 V209.7 H285.3 V208.0 H285.4 V206.3 H285.6 V204.6 H285.7 V202.9 H285.9 V201.2 H286.4 V199.5 H288.1 V197.8 H288.6 V196.1 H289.2 V194.4 H290.1 V192.7 H290.8 V191.0 H290.9 V189.3 H291.0 V187.6 H292.1 V185.9 H293.1 V184.2 H293.2 V182.5 H293.3 V180.8 H293.3 V179.1 H293.5 V177.4 H295.6 V175.7 H295.9 V174.0 H296.2 V172.3 H296.4 V170.6 H297.3 V168.9 H299.6 V167.2 H300.3 V165.5 H301.2 V163.8 H301.7 V162.1 H302.6 V160.4 H302.7 V158.7 H302.8 V157.0 H304.0 V155.3 H304.6 V153.6 H304.8 V151.9 H305.5 V150.2 H307.3 V148.5 H307.5 V146.8 H308.2 V145.1 H308.7 V143.4 H310.1 V141.7 H310.5 V140.0 H313.1 V138.3 H315.4 V136.6 H315.7 V134.9 H316.0 V133.2 H316.6 V131.5 H318.3 V129.8 H319.5 V128.1 H320.1 V126.4 H320.6 V124.7 H327.7 V123.0 H328.5 V121.3 H342.2 V119.6 H379.5 V117.9 H451.1 V116.2 H484.0 V114.5 H504.9 V112.8 H554.3 V111.1 H596.6 V109.4 H635.5 V107.7 H648.0 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-a, 100 samples</title></path>
+<path class="t1-line" d="M218.7,276.0 H218.7 V274.3 H259.6 V272.6 H262.0 V270.9 H269.6 V269.2 H270.4 V267.5 H272.4 V265.8 H273.0 V264.1 H273.5 V262.4 H274.0 V260.7 H274.0 V259.0 H274.6 V257.3 H275.7 V255.6 H275.9 V253.9 H276.1 V252.2 H278.4 V250.5 H281.1 V248.8 H281.5 V247.1 H281.9 V245.4 H281.9 V243.7 H282.0 V242.0 H282.5 V240.3 H283.3 V238.6 H283.6 V236.9 H283.6 V235.2 H284.1 V233.5 H284.1 V231.8 H284.6 V230.1 H284.7 V228.4 H285.0 V226.7 H285.0 V225.0 H285.3 V223.3 H287.3 V221.6 H287.9 V219.9 H288.0 V218.2 H289.0 V216.5 H289.0 V214.8 H289.4 V213.1 H289.5 V211.4 H290.4 V209.7 H291.3 V208.0 H291.5 V206.3 H291.9 V204.6 H292.8 V202.9 H293.4 V201.2 H293.6 V199.5 H293.8 V197.8 H294.1 V196.1 H294.9 V194.4 H296.6 V192.7 H298.0 V191.0 H298.3 V189.3 H298.5 V187.6 H299.0 V185.9 H299.9 V184.2 H299.9 V182.5 H300.1 V180.8 H300.1 V179.1 H301.2 V177.4 H301.5 V175.7 H301.9 V174.0 H302.0 V172.3 H302.0 V170.6 H302.3 V168.9 H303.1 V167.2 H303.6 V165.5 H305.2 V163.8 H306.6 V162.1 H306.6 V160.4 H307.2 V158.7 H308.1 V157.0 H308.6 V155.3 H309.7 V153.6 H311.5 V151.9 H312.2 V150.2 H312.5 V148.5 H312.6 V146.8 H313.3 V145.1 H313.7 V143.4 H314.2 V141.7 H314.6 V140.0 H315.2 V138.3 H316.0 V136.6 H316.1 V134.9 H316.2 V133.2 H316.5 V131.5 H317.1 V129.8 H318.6 V128.1 H321.1 V126.4 H322.7 V124.7 H324.8 V123.0 H334.6 V121.3 H339.6 V119.6 H349.2 V117.9 H355.1 V116.2 H389.2 V114.5 H398.8 V112.8 H494.7 V111.1 H528.8 V109.4 H552.0 V107.7 H629.1 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-b, 100 samples</title></path>
+<text class="secondary" x="56.0" y="308.0" font-size="12" font-weight="600">The slowest tenth</text>
+<line class="grid" x1="56.0" y1="460.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="464.0" font-size="11" text-anchor="end">90 %</text>
+<line class="grid" x1="56.0" y1="390.0" x2="652.0" y2="390.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="394.0" font-size="11" text-anchor="end">95 %</text>
+<line class="grid" x1="56.0" y1="334.0" x2="652.0" y2="334.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="338.0" font-size="11" text-anchor="end">99 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="652.0" y2="320.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="324.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="56.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="155.3" y1="320.0" x2="155.3" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="254.7" y1="320.0" x2="254.7" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="320.0" x2="354.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="453.3" y1="320.0" x2="453.3" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="552.7" y1="320.0" x2="552.7" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="320.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<path class="t0-line" d="M327.7,460.0 H327.7 V460.0 H328.5 V446.0 H342.2 V432.0 H379.5 V418.0 H451.1 V404.0 H484.0 V390.0 H504.9 V376.0 H554.3 V362.0 H596.6 V348.0 H635.5 V334.0 H648.0 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-a, 100 samples</title></path>
+<path class="t1-line" d="M324.8,460.0 H324.8 V460.0 H334.6 V446.0 H339.6 V432.0 H349.2 V418.0 H355.1 V404.0 H389.2 V390.0 H398.8 V376.0 H494.7 V362.0 H528.8 V348.0 H552.0 V334.0 H629.1 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-b, 100 samples</title></path>
+<text class="muted tick" x="56.0" y="475.0" font-size="11" text-anchor="middle">0</text>
+<text class="muted tick" x="155.3" y="475.0" font-size="11" text-anchor="middle">5</text>
+<text class="muted tick" x="254.7" y="475.0" font-size="11" text-anchor="middle">10</text>
+<text class="muted tick" x="354.0" y="475.0" font-size="11" text-anchor="middle">15</text>
+<text class="muted tick" x="453.3" y="475.0" font-size="11" text-anchor="middle">20</text>
+<text class="muted tick" x="552.7" y="475.0" font-size="11" text-anchor="middle">25</text>
+<text class="muted tick" x="652.0" y="475.0" font-size="11" text-anchor="middle">30</text>
+<text class="muted" x="652.0" y="490.0" font-size="11" text-anchor="end">ms</text>
+</svg>
