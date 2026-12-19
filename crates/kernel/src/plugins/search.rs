@@ -141,15 +141,18 @@ pub(super) struct Search {
 /// the row from which it reads again, the screen's first as it looked
 /// last, whose rows a program may have written over since, of a pin of its
 /// first cell, which keeps its row through a resize, and of its number, of
-/// a list of no pin left; the screen that it follows, the one that showed
-/// as it started; the number past the list's last row then, and the slices
-/// of output parsed, as output that the screen's empty rows take adds no
-/// row; and the rows' epoch, past which their numbers mean nothing.
+/// a list of no pin left, and whether it is the screen's first, which a
+/// scroll back moves down, or the end of a part read; the screen that it
+/// follows, the one that showed as it started; the number past the list's
+/// last row then, and the slices of output parsed, as output that the
+/// screen's empty rows take adds no row; and the rows' epoch, past which
+/// their numbers mean nothing.
 struct Follow {
     reader: Reader,
     query: Query,
     from: Option<CellPin>,
     from_row: i64,
+    from_screen: bool,
     alternate: bool,
     end: i64,
     slices: u64,
@@ -166,6 +169,7 @@ impl Follow {
         Self {
             from: terminal.pin_cell((0, from_row)),
             from_row,
+            from_screen: true,
             alternate: terminal.is_alternate_screen(),
             end: terminal.row_number(total),
             slices: reader.slices(),
@@ -183,25 +187,36 @@ impl Follow {
     }
 
     /// Pins the row numbered `row` of `terminal`, locked, as the one from
-    /// which it reads again, its former pin let go.
-    fn read_from(&mut self, terminal: &mut Terminal, row: i64) {
+    /// which it reads again, its former pin let go: the screen's first, or
+    /// the end of a part read, as `screen` says.
+    fn read_from(&mut self, terminal: &mut Terminal, row: i64, screen: bool) {
         self.release(terminal);
         self.from = terminal.pin_cell((0, row));
         self.from_row = row;
+        self.from_screen = screen;
     }
 
     /// The number of the row from which it reads again in `terminal`,
     /// locked, as its pin is now; of a pin lost, as its row left the
     /// scrollback, or of none, the first row that the screen keeps, or its
-    /// number of the same epoch; never above that first row, as the
-    /// alternate screen's rows that scrolled off its top are none that it
-    /// keeps.
+    /// number of the same epoch; of the screen's first as it looked last,
+    /// the screen's first now if that is above it, as a scroll back, of a
+    /// reverse index at its top or lines inserted there, moves the pinned
+    /// row down past those that came in above it; never above the first
+    /// row that the screen keeps, as the alternate screen's rows that
+    /// scrolled off its top are none that it keeps.
     fn first_row(&self, terminal: &Terminal) -> i64 {
         let first = terminal.first_kept_row();
         let row = match &self.from {
             Some(pin) => terminal.pinned_cell(pin).map_or(first, |(_, row)| row),
             None if terminal.origin().epoch == self.epoch => self.from_row,
             None => first,
+        };
+        let row = if self.from_screen {
+            let top = terminal.screen_rows().scrollback_rows();
+            row.min(terminal.row_number(top))
+        } else {
+            row
         };
         row.max(first)
     }
@@ -394,15 +409,15 @@ impl Search {
         let count = terminal.trim_matches(self.id, MOST_MATCHES);
         // A part's rows past the screen's stay as they are; the screen's
         // are read again at the next look.
-        let next = if to < end {
-            to
+        let (next, screen) = if to < end {
+            (to, false)
         } else {
             follow.end = end;
             follow.slices = slices;
             let rows = terminal.screen_rows();
-            terminal.row_number(rows.scrollback_rows()).min(to)
+            (terminal.row_number(rows.scrollback_rows()).min(to), true)
         };
-        follow.read_from(&mut terminal, next);
+        follow.read_from(&mut terminal, next, screen);
         follow.epoch = epoch;
         lock(&self.found).count = count;
         Some(Part {

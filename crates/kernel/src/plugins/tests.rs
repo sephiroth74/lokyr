@@ -5928,6 +5928,69 @@ fn a_step_reads_again_the_rows_that_output_brought_since_the_search_ended_and_no
 }
 
 #[test]
+fn a_step_after_a_scroll_back_reads_the_rows_that_came_in_at_the_top() {
+    for alternate in [false, true] {
+        let mut app = App::default();
+        // Rows of `7 needle`, then, once the search ended, two rows in at
+        // the screen's top, of a reverse index and of a line inserted, as
+        // a pager scrolls back a line and vim at Control-Y, each of a
+        // needle, the bottom row's `ready` written last.
+        let flag = flag(&format!("search-scroll-back-{alternate}"));
+        let (start, last) = if alternate {
+            ("\\033[?1049h", 20)
+        } else {
+            ("", 30)
+        };
+        let window = window(
+            &mut app,
+            &format!(
+                "printf '{start}'; seq 1 {last} | sed 's/7$/7 needle/'; echo half; \
+                 while [ ! -e '{flag}' ]; do sleep 0.01; done; \
+                 printf '\\033[H\\033M\\033Mneedle a\\033[H\\033[Lneedle b\\033[24;1H\\033[2Kready'; \
+                 sleep 30",
+                flag = flag.display()
+            ),
+        );
+        let pane = app.workspace.active_pane(window).unwrap();
+        screen_once(&app, pane, "half");
+        let mut plugins = Plugins::new();
+        let searched = Rc::new(RefCell::new(Searched::default()));
+        plugins.add("finder", finder(&searched)).unwrap();
+        assert!(plugins.activate(&mut app.context()).is_empty());
+        let run = |app: &mut App, plugins: &mut Plugins, name: &str| {
+            plugins.run(name, Args::new(), &mut app.context()).unwrap();
+        };
+        run(&mut app, &mut plugins, "finder.needle");
+        let id = searched.borrow().last.unwrap();
+        let (_, count) = searched_until_done(&mut app, &mut plugins, &searched, id);
+        assert_eq!(count, if alternate { 2 } else { 3 });
+        std::fs::write(&flag, "").unwrap();
+        screen_once(&app, pane, "ready");
+        let _ = std::fs::remove_file(&flag);
+        // A step reads the screen whole again, the rows that came in at
+        // its top too, which pushed its own down.
+        run(&mut app, &mut plugins, "finder.current");
+        run(&mut app, &mut plugins, "finder.read");
+        let read = searched.borrow_mut().read.take().unwrap();
+        let expected: &[&str] = if alternate {
+            &["needle b", "needle a", "7 needle", "17 needle"]
+        } else {
+            &["7 needle", "needle b", "needle a", "17 needle", "27 needle"]
+        };
+        assert_eq!(
+            matched_rows(&app, pane, &read.matches),
+            expected,
+            "alternate {alternate}"
+        );
+        assert_eq!(
+            searched.borrow().current.unwrap().kept,
+            expected.len(),
+            "alternate {alternate}"
+        );
+    }
+}
+
+#[test]
 fn a_shown_search_s_matches_stay_until_the_next_one_of_the_pane_shows_its_own() {
     let mut app = App::default();
     let window = window(
