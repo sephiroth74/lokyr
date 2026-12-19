@@ -63,6 +63,10 @@ pub struct Surface {
     pop_up_asked: Option<NodeId>,
     /// The pop-up button whose menu the host shows, which shows pressed.
     pop_up_open: Option<NodeId>,
+    /// The list or the scroll area that the last scroll scrolled, or the
+    /// node of a key that learned of it, which the later scrolls of a
+    /// trackpad's gesture and of its momentum keep to.
+    gesture: Option<NodeId>,
 }
 
 /// What a press of the pointer did to a surface.
@@ -95,6 +99,7 @@ impl Surface {
             cuts: BTreeMap::new(),
             pop_up_asked: None,
             pop_up_open: None,
+            gesture: None,
         }
     }
 
@@ -508,20 +513,63 @@ impl Surface {
     /// A wheel or a trackpad scrolled at `at`, `delta` points across and
     /// towards the content above, at `now`: the innermost list or scroll
     /// area under the pointer scrolls, its indicator showing, and the hover
-    /// follows; another node learns of the scroll. The tooltip hides.
+    /// follows; another node learns of the scroll. The tooltip hides. What
+    /// it scrolled is the gesture's, which [`Surface::scrolled_on`] keeps
+    /// to.
     pub fn scrolled(&mut self, at: (f32, f32), delta: (f32, f32), now: Instant) -> Vec<NodeEvent> {
         self.tooltip.dismiss();
         let path = pointer::hit(&self.tree, &self.layout, at);
         match list::scrollable(&self.tree, &path) {
             Some(node) => {
-                list::scroll((&self.tree, &mut self.layout, &mut self.lists), node, delta);
-                if let Some(key) = self.tree.key(node) {
-                    self.animations.scrolled(key, now);
-                }
-                self.pointer.laid_out(&self.tree, &self.layout)
+                self.gesture = Some(node);
+                self.scroll_list(node, delta, now)
             }
-            None => self.pointer.scrolled(&self.tree, &self.layout, at, delta),
+            None => {
+                let events = self
+                    .pointer
+                    .scrolled(&self.tree, &self.layout, at, delta, None);
+                self.gesture = scrolled_node(&events);
+                events
+            }
         }
+    }
+
+    /// A later scroll of a trackpad's gesture, or of its momentum, at `at`,
+    /// as [`Surface::scrolled`] has it: the list or the scroll area that
+    /// the gesture's first scroll scrolled goes on, or the node that
+    /// learned of it, wherever the pointer is now, as a scroll area that
+    /// comes under it as the content moves takes none of it; what is under
+    /// the pointer, where the tree no longer has it.
+    pub fn scrolled_on(
+        &mut self,
+        at: (f32, f32),
+        delta: (f32, f32),
+        now: Instant,
+    ) -> Vec<NodeEvent> {
+        let Some((node, scrolls)) = self.gesture.and_then(|node| {
+            let kind = self.tree.kind(node)?;
+            Some((node, matches!(kind, Kind::List(_) | Kind::Scroll)))
+        }) else {
+            return self.scrolled(at, delta, now);
+        };
+        self.tooltip.dismiss();
+        if scrolls {
+            self.scroll_list(node, delta, now)
+        } else {
+            self.pointer
+                .scrolled(&self.tree, &self.layout, at, delta, Some(node))
+        }
+    }
+
+    /// Scrolls the list or the scroll area `node` by `delta`, at `now`, its
+    /// indicator showing: the hover's events, of the rows that move under
+    /// the pointer.
+    fn scroll_list(&mut self, node: NodeId, delta: (f32, f32), now: Instant) -> Vec<NodeEvent> {
+        list::scroll((&self.tree, &mut self.layout, &mut self.lists), node, delta);
+        if let Some(key) = self.tree.key(node) {
+            self.animations.scrolled(key, now);
+        }
+        self.pointer.laid_out(&self.tree, &self.layout)
     }
 
     /// What `key` does to `node`, which has the keyboard's focus: a
@@ -678,6 +726,14 @@ impl Surface {
         let frame = self.layout.frame(&self.tree, root)?;
         Some((frame.width, frame.height))
     }
+}
+
+/// The node that learned of a scroll among `events`, if one did.
+fn scrolled_node(events: &[NodeEvent]) -> Option<NodeId> {
+    events
+        .iter()
+        .rfind(|event| matches!(event.kind, UiEventKind::Scroll { .. }))
+        .map(|event| event.node)
 }
 
 #[cfg(test)]
@@ -1092,6 +1148,113 @@ mod tests {
             kinds(&surface.released(at, (Button::Primary, 1), Instant::now())),
             [("go".to_owned(), UiEventKind::Click)]
         );
+    }
+
+    #[test]
+    fn a_gesture_s_later_scrolls_keep_to_what_its_first_scrolled() {
+        // A page of 60 points that scrolls, of a box, a list of rows and a
+        // box, a button under it.
+        let page = |inner: bool| {
+            let tall = |key: &str| {
+                Node::container(vec![]).key(key).layout(view::Layout {
+                    height: Length::Points(60.0),
+                    ..view::Layout::default()
+                })
+            };
+            let mut rows = Node::list(
+                Node::text(""),
+                100,
+                (
+                    0,
+                    (0..100)
+                        .map(|index| ListItem {
+                            texts: vec![format!("{index}")],
+                            ..ListItem::default()
+                        })
+                        .collect(),
+                ),
+            )
+            .key("inner")
+            .layout(view::Layout {
+                height: Length::Points(40.0),
+                ..view::Layout::default()
+            });
+            if let Kind::List(list) = &mut rows.kind {
+                list.row_height = Some(20.0);
+            }
+            let mut children = vec![tall("top")];
+            if inner {
+                children.push(rows);
+            }
+            children.push(tall("bottom"));
+            let column = view::Layout {
+                direction: Direction::Column,
+                ..view::Layout::default()
+            };
+            Node::container(vec![
+                Node::scroll(children).key("page").layout(view::Layout {
+                    height: Length::Points(60.0),
+                    ..column
+                }),
+                Node::button("Go").key("go"),
+                Node::field("Find").key("find"),
+            ])
+            .layout(column)
+        };
+        let mut surface = Surface::new(1.0);
+        surface.update(&page(true)).unwrap();
+        surface.lay_out((Some(200.0), None), &mut Fixed);
+        let node = |surface: &Surface, key: &str| surface.tree.by_key(&key.into()).unwrap();
+        let scrolled = |surface: &Surface| surface.layout.scrolled(node(surface, "page"));
+        let inner = |surface: &Surface| {
+            surface
+                .lists
+                .state(&"inner".into())
+                .map(list::ListState::anchor)
+        };
+        // The gesture starts over the page's first box, 30 points down,
+        // and scrolls it 40 points: the list of rows comes under the
+        // pointer, which the gesture's later scrolls leave.
+        let at = (100.0, 30.0);
+        surface.scrolled(at, (0.0, -40.0), Instant::now());
+        assert_eq!(scrolled(&surface), 40.0);
+        assert_eq!(
+            surface
+                .layout
+                .frame(&surface.tree, node(&surface, "inner"))
+                .map(|frame| frame.y),
+            Some(20.0)
+        );
+        surface.scrolled_on(at, (0.0, -10.0), Instant::now());
+        assert_eq!(scrolled(&surface), 50.0);
+        assert_eq!(inner(&surface).unwrap_or_default(), (0, 0.0));
+        // Wherever the pointer goes, as over the button.
+        surface.scrolled_on(middle(&surface, "go"), (0.0, 20.0), Instant::now());
+        assert_eq!(scrolled(&surface), 30.0);
+        // A new gesture, or a wheel's step, scrolls what is under it.
+        surface.scrolled(at, (0.0, -30.0), Instant::now());
+        assert_eq!(scrolled(&surface), 30.0);
+        assert_eq!(inner(&surface), Some((1, 10.0)));
+        // A gesture's first scroll that a node of a key learns of: the
+        // later ones go to it too, over the field.
+        let events = surface.scrolled(middle(&surface, "go"), (0.0, -5.0), Instant::now());
+        assert_eq!(
+            kinds(&events),
+            [("go".to_owned(), UiEventKind::Scroll { x: 0.0, y: -5.0 })]
+        );
+        let events = surface.scrolled_on(middle(&surface, "find"), (0.0, -5.0), Instant::now());
+        assert_eq!(
+            kinds(&events),
+            [("go".to_owned(), UiEventKind::Scroll { x: 0.0, y: -5.0 })]
+        );
+        // A list that the tree no longer has: what is under the pointer.
+        surface.scrolled(at, (0.0, -10.0), Instant::now());
+        assert_eq!(inner(&surface), Some((2, 0.0)));
+        surface.update(&page(false)).unwrap();
+        surface.lay_out((Some(200.0), None), &mut Fixed);
+        let before = scrolled(&surface);
+        surface.scrolled_on(at, (0.0, -10.0), Instant::now());
+        assert_eq!(scrolled(&surface), before + 10.0);
     }
 
     #[test]

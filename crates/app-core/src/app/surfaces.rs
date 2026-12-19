@@ -456,45 +456,49 @@ impl<B: Backend> App<B> {
 
     /// A wheel or a trackpad scrolled by `delta` at `position` over
     /// `window`: the slot's view under it takes it, its list or its scroll
-    /// area under the pointer scrolling, but an overlay's of none there.
-    /// Whether a view took it, which the panes then do not.
+    /// area under the pointer scrolling, but an overlay's of none there; of
+    /// `gesture`, the view that a trackpad's gesture under way scrolls,
+    /// that view, wherever the pointer is, while it shows. The view that
+    /// took it, which the panes then do not.
     pub(super) fn surface_scrolled(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
-        delta: ScrollDelta,
-        position: Point,
-    ) -> bool {
-        let Some(scale) = platform.window_scale(window) else {
-            return false;
-        };
-        let Some(state) = self.windows.get_mut(&window) else {
-            return false;
-        };
+        (delta, position): (ScrollDelta, Point),
+        gesture: Option<u32>,
+    ) -> Option<u32> {
+        let scale = platform.window_scale(window)?;
+        let state = self.windows.get_mut(&window)?;
         let at = pixels(position, scale);
-        let Some(view) = under(&state.chrome, &state.floating_rooms, at)
-            .and_then(|id| view_mut(&mut state.chrome, id))
-        else {
-            return false;
-        };
+        let gesture = gesture.filter(|&id| {
+            state
+                .chrome
+                .iter()
+                .any(|view| view.id == id && view.frame.is_some())
+        });
+        let id = gesture.or_else(|| under(&state.chrome, &state.floating_rooms, at))?;
+        let view = view_mut(&mut state.chrome, id)?;
         // An overlay over a pane, as a command's header, lets the pane under
         // it scroll, but where a list or a scroll area of its own would.
-        if view.is_overlay() && !view.surface.scrolls_at(local(view, at)) {
-            return false;
+        if gesture.is_none() && view.is_overlay() && !view.surface.scrolls_at(local(view, at)) {
+            return None;
         }
         let (x, y) = match delta {
             ScrollDelta::Lines { x, y } => (x * LINE, y * LINE),
             ScrollDelta::Points { x, y } => (x, y),
         };
-        let scrolled = view
-            .surface
-            .scrolled(local(view, at), (x as f32, y as f32), Instant::now());
+        let (at, delta, now) = (local(view, at), (x as f32, y as f32), Instant::now());
+        let scrolled = if gesture.is_some() {
+            view.surface.scrolled_on(at, delta, now)
+        } else {
+            view.surface.scrolled(at, delta, now)
+        };
         let events: Vec<_> = told(view, scrolled).collect();
         self.ui_events.extend(events);
         self.views_changed(window);
         platform.request_frame(window);
         self.wake_for_tooltips(platform);
-        true
+        Some(id)
     }
 
     /// The keys of `keys`, of `window`, which the keymap left: where a

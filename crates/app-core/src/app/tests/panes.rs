@@ -187,9 +187,10 @@ fn a_trackpad_s_scroll_over_another_pane_ends_the_first_s_ease_where_it_went() {
         // Far fewer rows than an `f64` holds exactly.
         snapshot.offset() as f64 - f64::from(snapshot.fraction())
     };
+    // A gesture of its own each, which goes to the pane under it.
     let swipe = |at: Point| WindowEvent::Scroll {
         delta: ScrollDelta::Points { x: 0.0, y: 16.0 },
-        phase: Some(lokyr_platform_core::ScrollPhase::Moved),
+        phase: Some(lokyr_platform_core::ScrollPhase::Started),
         momentum: false,
         position: at,
         mods: Modifiers::NONE,
@@ -214,6 +215,72 @@ fn a_trackpad_s_scroll_over_another_pane_ends_the_first_s_ease_where_it_went() {
     });
     assert!(close(up(&app, a)), "{}", up(&app, a));
     assert!(close(up(&app, b)), "{}", up(&app, b));
+}
+
+#[test]
+fn a_swipe_and_its_momentum_keep_to_the_pane_where_it_began() {
+    use lokyr_platform_core::ScrollPhase::{Ended, Moved, Started};
+    let (mut fake, mut app, window, a, b) = two_panes(
+        shell("seq 1 200; echo ready-a; exec sleep 10"),
+        &shell("seq 1 200; echo ready-b; exec sleep 10"),
+    );
+    // The rows that a pane's view is up from its screen, as its terminal
+    // has it at once.
+    let offset = |app: &App, pane| {
+        let pane = app.workspace.pane(pane).unwrap();
+        let screen = pane.row_ends().unwrap().1;
+        pane.scrolled_place()
+            .map_or(0, |(origin, _)| screen - origin.top)
+    };
+    let (in_a, in_b) = (
+        middle_of(&fake, &app, window, a),
+        middle_of(&fake, &app, window, b),
+    );
+    let gesture = |y, phase, momentum, at| WindowEvent::Scroll {
+        delta: ScrollDelta::Points { x: 0.0, y },
+        phase: Some(phase),
+        momentum,
+        position: at,
+        mods: Modifiers::NONE,
+    };
+    // A swipe up over the second pane, its fingers drifting over the first
+    // as they lift, its momentum there as a mouse moves on.
+    fake.send(&mut app, window, gesture(0.0, Started, false, in_b));
+    fake.send(&mut app, window, gesture(48.0, Moved, false, in_b));
+    let fingers = offset(&app, b);
+    assert!(fingers > 0);
+    fake.send(&mut app, window, gesture(48.0, Moved, false, in_a));
+    fake.send(&mut app, window, gesture(0.0, Ended, false, in_a));
+    fake.send(&mut app, window, gesture(48.0, Started, true, in_a));
+    fake.send(&mut app, window, gesture(48.0, Moved, true, in_a));
+    fake.send(&mut app, window, gesture(0.0, Ended, true, in_a));
+    assert!(offset(&app, b) > fingers, "{} {fingers}", offset(&app, b));
+    assert_eq!(offset(&app, a), 0);
+    // A new swipe there scrolls the first; a wheel's step goes where it
+    // is, over the second, the first's swipe going on.
+    fake.send(&mut app, window, gesture(0.0, Started, false, in_a));
+    fake.send(&mut app, window, gesture(48.0, Moved, false, in_a));
+    let first = offset(&app, a);
+    assert!(first > 0);
+    let second = offset(&app, b);
+    let wheel = WindowEvent::Scroll {
+        delta: ScrollDelta::Lines { x: 0.0, y: 3.0 },
+        phase: None,
+        momentum: false,
+        position: in_b,
+        mods: Modifiers::NONE,
+    };
+    fake.send(&mut app, window, wheel);
+    assert!(offset(&app, b) > second);
+    fake.send(&mut app, window, gesture(48.0, Moved, false, in_b));
+    assert!(offset(&app, a) > first);
+    // A pane that closes mid-swipe: the rest goes where the pointer is.
+    let up = offset(&app, b);
+    app.close_pane(&mut fake, window, a);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let in_b = middle_of(&fake, &app, window, b);
+    fake.send(&mut app, window, gesture(48.0, Moved, false, in_b));
+    assert!(offset(&app, b) > up);
 }
 
 #[test]
