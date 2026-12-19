@@ -67,9 +67,18 @@ impl Default for Resolutions {
 }
 
 /// The folder `start`, a path from `/` or `~`, or the nearest of its
-/// parents that is there, which an open panel shows first.
-fn first_folder(start: &str) -> Option<std::path::PathBuf> {
+/// parents that is there, which an open panel shows first; on a volume
+/// that may not answer, as `may_wait` tells, as an unplugged share, the
+/// path as it is, which no look at holds the main thread for the mount's
+/// timeout.
+pub(super) fn first_folder(
+    start: &str,
+    may_wait: impl Fn(&std::path::Path) -> bool,
+) -> Option<std::path::PathBuf> {
     let start = std::path::PathBuf::from(lokyr_kernel::plugins::host::home_expanded(start));
+    if start.is_absolute() && may_wait(&start) {
+        return Some(start);
+    }
     start
         .ancestors()
         .find(|folder| folder.is_dir())
@@ -1116,7 +1125,9 @@ impl<B: Backend> App<B> {
             self.texts
                 .text_with("folder-panel-message", &[("name", Arg::Text(&plugin))])
         };
-        let start = start.and_then(first_folder);
+        // The system's mounts as it tells them without asking any.
+        let volumes = lokyr_pty::Volumes::now();
+        let start = start.and_then(|start| first_folder(start, |path| volumes.may_wait(path)));
         let panel = platform.show_folder_panel(shown, start.as_deref(), &message);
         self.saves.insert(
             panel,

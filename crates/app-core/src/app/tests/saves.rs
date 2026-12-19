@@ -164,6 +164,29 @@ fn a_folder_s_choice_shows_its_panel_on_the_window_of_its_nearest_folder_and_tel
 }
 
 #[test]
+fn a_folder_s_choice_on_a_volume_that_may_wait_starts_there_of_no_look() {
+    use crate::app::asks::first_folder;
+    use std::path::Path;
+
+    // A share that does not answer, as one unplugged: its folder as it is,
+    // of no look, which would find it is not there.
+    let share = |path: &Path| path.starts_with("/Volumes/lokyr-unplugged-share");
+    assert_eq!(
+        first_folder("/Volumes/lokyr-unplugged-share/projects/x", share).as_deref(),
+        Some(Path::new("/Volumes/lokyr-unplugged-share/projects/x"))
+    );
+    // Elsewhere, the nearest folder that is there.
+    let folder = std::env::temp_dir().join(format!("lokyr-app-first-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let gone = folder.join("gone").join("deeper");
+    assert_eq!(
+        first_folder(&gone.to_string_lossy(), share).as_deref(),
+        Some(folder.as_path())
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn a_save_shows_its_panel_on_the_window_and_writes_the_file_where_the_user_chose() {
     let (mut fake, mut app, window, heard) = saver();
     let folder = std::env::temp_dir().join(format!("lokyr-app-saves-{}", std::process::id()));
