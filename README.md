@@ -35,7 +35,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.9.0 is out**, of tmux's control mode, tmux's windows and panes as tabs and splits that you detach and attach again, and of the settings' lists as tables: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.9.1 is out**, of 1.9.0's tmux control mode, tmux's windows and panes as tabs and splits that you detach and attach again, of the settings' lists as tables, and of fixes: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">

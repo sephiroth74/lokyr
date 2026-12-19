@@ -106,7 +106,7 @@ A pane keeps 1024 annotations at most, of 500 rows at most each, and a note keep
 
 The wheel and the trackpad scroll through the scrollback, the rows that went up past the screen's top. In a program that takes the whole screen, such as `less` or `man`, they scroll the program's text instead, as its arrow keys do.
 
-A swipe on a trackpad or a Magic Mouse scrolls the pane or the panel where it began, and so does its glide after you lift your fingers, even when the pointer moves over another pane, or a list comes under it as a page scrolls · not released yet.
+A swipe on a trackpad or a Magic Mouse scrolls the pane or the panel where it began, and so does its glide after you lift your fingers, even when the pointer moves over another pane, or a list comes under it as a page scrolls · Since 1.9.1.
 
 **Try it**: run `seq 1 500` and scroll up with the trackpad: the earlier numbers come back. Then run `man ls` and scroll: the manual's page moves. Press `q` to quit it.
 

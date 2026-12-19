@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-19
+
 ### Fixed
 
 - As Lokyr starts and attaches again a tmux session that ended while Lokyr was closed, the pane where you ran tmux tells why in tmux's words, such as `[tmux: can't find session: work]`, rather than showing your shell's prompt again with no word.
@@ -20,6 +22,14 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The text that an input method composes at the prompt shows its accents and other combining marks on their letters, as it will once typed, rather than leaving them out; a flag or an emoji composed there takes the cells that it will take, rather than more, and so does a symbol of ambiguous width, as a circle or a Greek letter, two cells where `[terminal] ambiguous-width` makes it wide.
 - Devanagari and the other Indic scripts take the cells that zsh, bash and fish count for them, so that the cursor stays on the text as you type and delete at the prompt: a vowel sign such as ा takes no cell of its own, and each consonant of a conjunct such as क्ष takes one, the syllable still drawn whole; and the tone marks of old Hangul take the two cells that the shells count. vim, and the shells of a Linux host, such as one that you reach over ssh, count such a vowel sign as a cell, and the cursor stands a cell past a syllable such as का.
 - A notice of a path or another word longer than a line, such as a theme's file that cannot be read, shows Show More and, once clicked, the whole path across lines, rather than cutting it short of an ellipsis.
+- In a table of the settings window, such as the folders of the sessions' switcher, a double click on a row that isn't selected opens its field to edit it and keeps it open, rather than showing the field and closing it at once.
+- The open panel that chooses a folder, such as the one of the folder button in the table of the sessions' folders, opens at once when the folder that it starts from is on a network share whose server doesn't answer, rather than holding Lokyr's windows until macOS gives up on the share.
+
+### Security
+
+- A pane of tmux's tabs, with tmux on your Mac, now tells Lokyr when its program hides what you type, such as at a `sudo` prompt, as your own panes do: Secure Keyboard Entry keeps other apps from reading your keys, the cursor shows its lock, and a broadcast to the tab or the window keeps your password from the other panes. A pane of a tmux on a server that you reached with `ssh` can't tell it: turn the broadcast off before you type a password there.
+- A third-party plugin's keys that you would type into a pane, those that start without ⌘, such as a letter, an arrow, Return or ⌃C, now hold only while that plugin's own panel has the keyboard. A plugin can no longer take what you type in a pane, such as a password, nor a key such as ⌃C from your program: Lokyr refuses such a key anywhere else, with a notice that names it, and `sleip check` tells it too.
+- A tmux server that tells sizes of panes far larger than its windows, or names of programs megabytes long, such as one on a host that you don't trust, can no longer make Lokyr take gigabytes of memory until macOS ends it: a pane of tmux's tabs is at most as large as its place in the window, and what tmux sends is held within a bound.
 
 ## [1.9.0] - 2026-12-16
 
@@ -645,7 +655,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/sephiroth74/lokyr/compare/v1.7.1...v1.8.0

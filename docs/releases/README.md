@@ -2,6 +2,7 @@
 
 What each release of Lokyr brought, the newest first. The [changelog](../../CHANGELOG.md) lists every change of each release.
 
+- [1.9.1](1.9.1.md), 19 December 2026: fixes of 1.9.0, of tmux's tabs (a session that ended told, a small pane kept, a password's prompt hidden), a swipe kept on its pane, the find bar across a full-screen program's screens, and composed text and Indic scripts in the cells that the shells count.
 - [1.9.0](1.9.0.md), 16 December 2026: tmux's windows and panes as tabs and splits through its control mode, the settings' lists as tables, and the Themes page's cards across the window.
 - [1.8.1](1.8.1.md), 12 December 2026: fixes of 1.8.0, of a status line's output kept in the scrollback, a drag ended as another app takes the focus, Connect to Host… at once, and a plugin's save panel and key presses; a search on the Themes page.
 - [1.8.0](1.8.0.md), 9 December 2026: ssh sessions of a terminal type that each host knows, Lokyr's integration installed on a host, your tailnet's hosts and Taildrop, panes that animate, read-only panes and annotations.

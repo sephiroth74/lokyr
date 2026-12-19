@@ -248,6 +248,8 @@ Planned for 1.8, then put off, of no version yet: a `localhost` link that a serv
 - **The commands' headers**: the pill of the command header and of Blocks without the thin line across the pane, `pill-line = false`.
 - **The plugin API 0.1.11**: whether a tab shows a window of tmux's; a folder chosen in the open panel, of no capability; a row of a view that wraps its children onto as many lines as its width takes, each as wide as the others; and the icon `remove`.
 
+**1.9.1**: fixes, of a triage of the known issues; tmux's tabs telling a session that ended, keeping a small pane's size and hiding a password's prompt; a swipe kept on its pane; the find bar across a full-screen program's screens and what was printed since; composed text and Indic scripts in the cells that the shells count; and a third-party plugin's typed keys held within its own panel.
+
 #### Put off: profiles and encodings
 
 Planned for 1.8, then for 1.9, and put off to 1.10, their purpose and their features to be studied first:
