@@ -73,6 +73,15 @@ pub struct Gateway {
     /// The program in the foreground of each of tmux's panes, as tmux's
     /// subscription tells it.
     programs: BTreeMap<tmux::PaneId, String>,
+    /// The path of the terminal device of each of tmux's panes, as tmux's
+    /// subscription tells it.
+    ttys: BTreeMap<tmux::PaneId, String>,
+    /// The process id of tmux's client, the `tmux -CC` in the pane, as
+    /// tmux told it.
+    client: Option<u32>,
+    /// Whether a pane's terminal device or the client's id came since the
+    /// workspace took them.
+    ttys_told: bool,
     /// Whether the next listing of the panes is the first of a session
     /// attached, whose panes tmux kept before: captured, as they show.
     capture_listed: bool,
@@ -105,6 +114,8 @@ pub(super) enum Promise {
     Window(TabId, PaneId),
     /// The path of the socket of tmux's server.
     Socket,
+    /// The process id of tmux's client.
+    Client,
 }
 
 /// The ids that Lokyr gave the tabs and the panes that tmux made of its
@@ -286,6 +297,22 @@ impl Gateway {
         self.programs.get(&pane).map(String::as_str)
     }
 
+    /// The path of the terminal device of tmux's `pane`, as tmux told it.
+    pub(super) fn tty(&self, pane: tmux::PaneId) -> Option<&str> {
+        self.ttys.get(&pane).map(String::as_str)
+    }
+
+    /// The process id of tmux's client, as tmux told it.
+    pub(super) fn client(&self) -> Option<u32> {
+        self.client
+    }
+
+    /// Whether a pane's terminal device or the client's id came since the
+    /// last call.
+    pub(super) fn take_ttys_told(&mut self) -> bool {
+        std::mem::take(&mut self.ttys_told)
+    }
+
     /// Tells tmux, through `send`, that its client has `size`, its columns
     /// and its rows, for `window`, and for the windows that it was told
     /// none for, as new ones: unless it was told that size already, or a
@@ -375,9 +402,10 @@ impl Gateway {
                 }
                 self.session = Some((*session, name.clone()));
                 self.list(send);
-                // The client's subscription, once of each session.
+                // The client's subscriptions, once of each session.
                 if another {
                     send(&Command::subscribe_programs());
+                    send(&Command::subscribe_ttys());
                 }
                 true
             }
@@ -461,6 +489,23 @@ impl Gateway {
                 }
                 false
             }
+            // A pane's terminal, which tmux tells once: of a pane that the
+            // windows hold, or of one that a listing under way may bring,
+            // as many as the panes shown.
+            Notification::SubscriptionChanged {
+                name,
+                pane: Some(pane),
+                value,
+                ..
+            } if name == tmux::TTYS => {
+                if let Some(tty) = tmux::tty_of(value)
+                    && (self.holds(*pane) || self.ttys.len() < MOST_PANES)
+                {
+                    self.ttys.insert(*pane, tty);
+                    self.ttys_told = true;
+                }
+                false
+            }
             // A pane that no window shows waits to be captured and
             // continued until one does, as many as the panes shown.
             Notification::Pause { pane } => {
@@ -498,10 +543,13 @@ impl Gateway {
                 Some(version) if !tmux::takes_version(&version) => Version::Refused(version),
                 _ => Version::Taken,
             };
-            if self.takes()
-                && let Some(tag) = send(&Command::socket_path())
-            {
-                self.promise(tag, Promise::Socket);
+            if self.takes() {
+                if let Some(tag) = send(&Command::socket_path()) {
+                    self.promise(tag, Promise::Socket);
+                }
+                if let Some(tag) = send(&Command::client_pid()) {
+                    self.promise(tag, Promise::Client);
+                }
             }
             return self.changed();
         }
@@ -520,6 +568,10 @@ impl Gateway {
                         }
                     }
                     Promise::Socket => self.socket = tmux::socket_path_of(&reply.lines),
+                    Promise::Client => {
+                        self.client = tmux::client_pid_of(&reply.lines);
+                        self.ttys_told = true;
+                    }
                 }
             }
             return false;
@@ -574,6 +626,7 @@ impl Gateway {
                 .flat_map(|window| window.layout.panes())
                 .collect();
             self.programs.retain(|pane, _| panes.contains(pane));
+            self.ttys.retain(|pane, _| panes.contains(pane));
             return self.changed();
         }
         if tag != panes {
@@ -929,7 +982,8 @@ mod tests {
                 Command::pause_after(PAUSE_AFTER).line(),
                 Command::list_windows().line(),
                 Command::list_panes().line(),
-                Command::subscribe_programs().line()
+                Command::subscribe_programs().line(),
+                Command::subscribe_ttys().line()
             ]
         );
         assert!(take(
@@ -950,18 +1004,25 @@ mod tests {
             &mut sent.send(),
             &[reply(2, &windows), reply(3, &panes)]
         ));
-        // The server's socket, asked once the version came.
-        assert_eq!(sent.0[5], Command::socket_path().line());
+        // The server's socket and the client's id, asked once the version
+        // came.
+        assert_eq!(sent.0[6], Command::socket_path().line());
+        assert_eq!(sent.0[7], Command::client_pid().line());
         assert_eq!(gateway.as_ref().unwrap().socket(), None);
+        assert_eq!(gateway.as_ref().unwrap().client(), None);
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(5, &["/private/tmp/tmux-501/default".to_owned()])],
+            &[
+                reply(6, &["/private/tmp/tmux-501/default".to_owned()]),
+                reply(7, &["4321".to_owned()]),
+            ],
         );
-        assert_eq!(
-            gateway.as_ref().unwrap().socket(),
-            Some("/private/tmp/tmux-501/default")
-        );
+        let known = gateway.as_mut().unwrap();
+        assert_eq!(known.socket(), Some("/private/tmp/tmux-501/default"));
+        assert_eq!(known.client(), Some(4321));
+        assert!(known.take_ttys_told());
+        assert!(!known.take_ttys_told());
         gateway
     }
 
@@ -1240,6 +1301,94 @@ mod tests {
     }
 
     #[test]
+    fn a_pane_s_terminal_is_kept_as_tmux_tells_it_and_goes_with_its_pane() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let tty = |pane: u32, value: &str| {
+            notification(Notification::SubscriptionChanged {
+                name: tmux::TTYS.to_owned(),
+                session: SessionId(0),
+                window: Some(tmux::WindowId(0)),
+                pane: Some(tmux::PaneId(pane)),
+                value: value.to_owned(),
+            })
+        };
+        // A device's path alone; one of a pane that a listing under way
+        // may bring kept until a listing tells it gone.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[
+                tty(0, "/dev/ttys004"),
+                tty(1, "/etc/passwd"),
+                tty(7, "/dev/ttys009"),
+            ],
+        );
+        let known = gateway.as_mut().unwrap();
+        assert!(known.take_ttys_told());
+        assert_eq!(known.tty(tmux::PaneId(0)), Some("/dev/ttys004"));
+        assert_eq!(known.tty(tmux::PaneId(1)), None);
+        assert_eq!(known.tty(tmux::PaneId(7)), Some("/dev/ttys009"));
+        // A value that is no device's tells nothing new.
+        take(&mut gateway, &mut sent.send(), &[tty(2, "")]);
+        assert!(!gateway.as_mut().unwrap().take_ttys_told());
+        // The next listing, of the panes there are: pane 7's goes.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::WindowAdd {
+                window: tmux::WindowId(9),
+            })],
+        );
+        let windows = [
+            format!(
+                "@0 0 0 80 24 {} editor",
+                layout("80x24,0,0{40x24,0,0,0,39x24,41,0,1}")
+            ),
+            format!("@1 1 1 80 24 {} two words", layout("80x24,0,0,2")),
+        ];
+        listed(&mut gateway, &mut sent, &windows);
+        let known = gateway.as_ref().unwrap();
+        assert_eq!(known.tty(tmux::PaneId(0)), Some("/dev/ttys004"));
+        assert_eq!(known.tty(tmux::PaneId(7)), None);
+    }
+
+    #[test]
+    fn a_pane_s_terminals_are_held_as_many_as_the_panes_shown() {
+        let mut sent = Sent::default();
+        let mut gateway = attached(&mut sent);
+        let told: Vec<ControlEvent> = (100..100 + u32::try_from(MOST_PANES).unwrap() + 10)
+            .map(|pane| {
+                notification(Notification::SubscriptionChanged {
+                    name: tmux::TTYS.to_owned(),
+                    session: SessionId(0),
+                    window: None,
+                    pane: Some(tmux::PaneId(pane)),
+                    value: format!("/dev/ttys{pane}"),
+                })
+            })
+            .collect();
+        take(&mut gateway, &mut sent.send(), &told);
+        assert_eq!(gateway.as_ref().unwrap().ttys.len(), MOST_PANES);
+        // A pane that the windows hold is kept past the bound.
+        take(
+            &mut gateway,
+            &mut sent.send(),
+            &[notification(Notification::SubscriptionChanged {
+                name: tmux::TTYS.to_owned(),
+                session: SessionId(0),
+                window: Some(tmux::WindowId(1)),
+                pane: Some(tmux::PaneId(2)),
+                value: "/dev/ttys002".to_owned(),
+            })],
+        );
+        assert_eq!(
+            gateway.as_ref().unwrap().tty(tmux::PaneId(2)),
+            Some("/dev/ttys002")
+        );
+    }
+
+    #[test]
     fn a_listing_tells_the_windows_their_panes_and_the_current_one() {
         let mut sent = Sent::default();
         let gateway = attached(&mut sent).unwrap();
@@ -1283,7 +1432,7 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(6, &windows), reply(7, &panes)],
+            &[reply(8, &windows), reply(9, &panes)],
         );
         assert_eq!(gateway.as_ref().unwrap().windows().len(), 2);
         assert_eq!(captures(&mut gateway), []);
@@ -1299,7 +1448,7 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(8, &windows), reply(9, &panes)],
+            &[reply(10, &windows), reply(11, &panes)],
         );
         assert_eq!(captures(&mut gateway), []);
         // Another session's panes, kept before it attached, are captured
@@ -1313,11 +1462,11 @@ mod tests {
             })],
         );
         let failed = ControlEvent::Told(Event::Reply {
-            tag: 10,
+            tag: 12,
             reply: Reply {
                 guard: tmux::Guard {
                     time: 1,
-                    number: 10,
+                    number: 12,
                     flags: 1,
                 },
                 failed: true,
@@ -1338,16 +1487,17 @@ mod tests {
         take(
             &mut gateway,
             &mut sent.send(),
-            &[reply(13, &windows), reply(14, &["@5 %9 1 0".to_owned()])],
+            &[reply(16, &windows), reply(17, &["@5 %9 1 0".to_owned()])],
         );
         assert_eq!(captures(&mut gateway), [(tmux::PaneId(9), 120)]);
         // The tags of the replies above.
         assert_eq!(
-            &sent.0[10..15],
+            &sent.0[12..18],
             [
                 Command::list_windows().line(),
                 Command::list_panes().line(),
                 Command::subscribe_programs().line(),
+                Command::subscribe_ttys().line(),
                 Command::list_windows().line(),
                 Command::list_panes().line(),
             ]

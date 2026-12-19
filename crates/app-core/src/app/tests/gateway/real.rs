@@ -592,3 +592,79 @@ fn tmux_s_version_line_is_taken_from_3_2() {
     assert!(!takes("tmux master"));
     assert!(!takes(""));
 }
+
+#[test]
+fn a_real_tmux_pane_s_password_prompt_hides_its_input_from_the_broadcast() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-hidden");
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s hidden\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    let right = Args::from([("direction".to_owned(), Value::String("right".to_owned()))]);
+    app.run(&mut fake, "splits.split", right);
+    run_until(&mut fake, &mut app, |_, app| {
+        layout(app, shown, 0).panes().len() == 2
+    });
+    let tab_window = app.windows[&shown].window;
+    let typing = app.workspace.focused(tab_window).unwrap().id();
+    let panes = layout(&app, shown, 0).panes();
+    let other = *panes.iter().find(|&&pane| pane != typing).unwrap();
+    // The tab's broadcast takes both of tmux's panes.
+    assert!(
+        app.workspace
+            .set_broadcast(tab_window, lokyr_kernel::plugins::host::BroadcastTo::Tab)
+    );
+    let mut both = app.workspace.broadcast_panes(typing);
+    both.sort_unstable();
+    let mut expected = panes.clone();
+    expected.sort_unstable();
+    assert_eq!(both, expected);
+    // A password's prompt in tmux's pane, as tmux's terminal tells it once
+    // tmux told the pane's device: hidden, of secure input as a key comes,
+    // and the broadcast holds the keys back from the pane that hides not.
+    // The line's echo holds no `hidden`, which the quotes break.
+    app.workspace
+        .pane(typing)
+        .unwrap()
+        .send_text("stty -echo; echo hid''den; read line; stty echo; echo sh''own\r");
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| {
+            pane_shows(app, typing, "hidden") && app.workspace.pane(typing).unwrap().hides_input()
+        },
+        |app| {
+            format!(
+                "hides {:?}: {:?}",
+                app.workspace
+                    .pane(typing)
+                    .map(lokyr_kernel::workspace::Pane::hides_input),
+                app.workspace.pane(typing).map(super::super::screen_of)
+            )
+        },
+    );
+    assert!(!app.workspace.pane(other).unwrap().hides_input());
+    assert_eq!(app.workspace.broadcast_panes(typing), [typing]);
+    fake.send(&mut app, shown, typed(KeyCode::KeyX, "x", false));
+    assert!(fake.secure_input().0);
+    // The prompt's end: shown again, of no secure input.
+    fake.send(&mut app, shown, typed(KeyCode::Enter, "\r", false));
+    run_until(&mut fake, &mut app, |fake, app| {
+        pane_shows(app, typing, "shown")
+            && !app.workspace.pane(typing).unwrap().hides_input()
+            && !fake.secure_input().0
+    });
+}

@@ -33,6 +33,10 @@ impl std::error::Error for BadText {}
 /// `%subscription-changed` tells.
 pub const PROGRAMS: &str = "lokyr-programs";
 
+/// The name of the client's subscription to its panes' terminals, the
+/// paths of their devices, which `%subscription-changed` tells.
+pub const TTYS: &str = "lokyr-ttys";
+
 /// Where and how the program of a new window or a new pane starts: in a
 /// folder, of environment variables of their own.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -316,6 +320,19 @@ impl Command {
         }
     }
 
+    /// `refresh-client -B`: a subscription of the client, of [`TTYS`], to
+    /// the path of each pane's terminal device, which
+    /// `%subscription-changed` tells as a pane comes, at most once a
+    /// second, read by [`tty_of`].
+    pub fn subscribe_ttys() -> Self {
+        Self {
+            line: format!(
+                "refresh-client -B {}",
+                quoted(&format!("{TTYS}:%*:#{{pane_tty}}"))
+            ),
+        }
+    }
+
     /// `refresh-client -C`: the client's size, `width` columns by `height`
     /// rows, which tmux lays the session's windows out within.
     pub fn refresh_client_size(width: u32, height: u32) -> Self {
@@ -424,6 +441,14 @@ impl Command {
         }
     }
 
+    /// `display -p`: the process id of the client, the `tmux -CC` that
+    /// runs in the pane, its reply read by [`client_pid_of`].
+    pub fn client_pid() -> Self {
+        Self {
+            line: format!("display -p {}", quoted("#{client_pid}")),
+        }
+    }
+
     /// `display -p`: the path of the socket of tmux's server, its reply
     /// read by [`socket_path_of`], which another client attaches through.
     pub fn socket_path() -> Self {
@@ -479,6 +504,32 @@ pub fn socket_path_of(lines: &[Vec<u8>]) -> Option<String> {
         && path.len() <= MOST_SOCKET_PATH
         && !path.chars().any(char::is_control);
     fits.then(|| path.to_owned())
+}
+
+/// The process id of [`Command::client_pid`]'s reply: none of another
+/// reply, nor of 0.
+pub fn client_pid_of(lines: &[Vec<u8>]) -> Option<u32> {
+    let [line] = lines else { return None };
+    std::str::from_utf8(line)
+        .ok()?
+        .trim_end_matches('\r')
+        .parse()
+        .ok()
+        .filter(|&pid| pid > 0)
+}
+
+/// The path of a pane's terminal device of a [`TTYS`] subscription's value:
+/// `/dev/` followed by letters, digits and slashes, as `/dev/ttys004` or
+/// `/dev/pts/3`, of 32 bytes at most; none of another value.
+pub fn tty_of(value: &str) -> Option<String> {
+    let rest = value.strip_prefix("/dev/")?;
+    let fits = !rest.is_empty()
+        && value.len() <= 32
+        && !rest.split('/').any(str::is_empty)
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'/');
+    fits.then(|| value.to_owned())
 }
 
 /// The most bytes of a session's name that [`attach_line`] takes.
@@ -952,6 +1003,38 @@ mod tests {
             Command::subscribe_programs().line(),
             "refresh-client -B 'lokyr-programs:%*:#{s/[^ -~]//:pane_current_command}'"
         );
+        assert_eq!(
+            Command::subscribe_ttys().line(),
+            "refresh-client -B 'lokyr-ttys:%*:#{pane_tty}'"
+        );
+        assert_eq!(Command::client_pid().line(), "display -p '#{client_pid}'");
+    }
+
+    #[test]
+    fn a_client_s_pid_and_a_pane_s_terminal_are_read_of_their_own_shapes() {
+        let lines = |lines: &[&str]| -> Vec<Vec<u8>> {
+            lines.iter().map(|line| line.as_bytes().to_vec()).collect()
+        };
+        assert_eq!(client_pid_of(&lines(&["4321"])), Some(4321));
+        assert_eq!(client_pid_of(&lines(&["4321\r"])), Some(4321));
+        for wrong in [&[][..], &["0"], &["-1"], &["43 21"], &["4321", "1"], &["x"]] {
+            assert_eq!(client_pid_of(&lines(wrong)), None, "{wrong:?}");
+        }
+        assert_eq!(tty_of("/dev/ttys004").as_deref(), Some("/dev/ttys004"));
+        assert_eq!(tty_of("/dev/pts/3").as_deref(), Some("/dev/pts/3"));
+        for wrong in [
+            "",
+            "/dev/",
+            "/dev//ttys004",
+            "/dev/pts/",
+            "/dev/../etc/passwd",
+            "/dev/ttys004 ",
+            "/dev/tty\u{1b}",
+            "/tmp/ttys004",
+            "/dev/ttys00000000000000000000000004",
+        ] {
+            assert_eq!(tty_of(wrong), None, "{wrong:?}");
+        }
     }
 
     #[test]

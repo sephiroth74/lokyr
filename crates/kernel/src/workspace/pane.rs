@@ -318,6 +318,10 @@ pub struct Pane {
     /// the output, as the program's own sizes elsewhere: the pane's grid
     /// then places it, and resizes its terminal no more.
     sized_by_source: bool,
+    /// The device of the terminal that its program runs in elsewhere, of a
+    /// pane of tmux's on this Mac, whose settings tell whether it hides
+    /// what is typed, as its source has no PTY of its own.
+    source_terminal: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Pane {
@@ -589,6 +593,7 @@ impl Pane {
             gateway: None,
             ended_tmux: None,
             sized_by_source: false,
+            source_terminal: None,
         }
     }
 
@@ -1724,12 +1729,32 @@ impl Pane {
     }
 
     /// Whether the terminal hides what is typed, as a password's prompt
-    /// does, while the program runs.
+    /// does, while the program runs: its PTY's, or, of a pane of tmux's on
+    /// this Mac, the terminal of tmux's pane, as its device tells.
     pub fn hides_input(&self) -> bool {
         self.session
             .as_ref()
             .filter(|_| self.ended.is_none())
-            .is_some_and(Session::hides_input)
+            .is_some_and(|session| {
+                session.hides_input()
+                    || self
+                        .source_terminal
+                        .as_deref()
+                        .is_some_and(lokyr_pty::terminal_hides_input)
+            })
+    }
+
+    /// Takes `device` as the terminal that its program runs in elsewhere,
+    /// as [`Pane::hides_input`] reads it, or none.
+    pub(super) fn set_source_terminal(&mut self, device: Option<PathBuf>) {
+        self.source_terminal = device;
+    }
+
+    /// The terminal that its program runs in elsewhere, as
+    /// [`Pane::set_source_terminal`] took it.
+    #[cfg(test)]
+    pub(super) fn source_terminal(&self) -> Option<&std::path::Path> {
+        self.source_terminal.as_deref()
     }
 
     /// How many bytes of output the pane's program has written since it

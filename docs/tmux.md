@@ -106,6 +106,7 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 - **A connection that drops leaves the band**: as ssh's connection to a server goes away, tmux can't write its last line, and the band stays until you press X.
 - **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A session shows its first 256 windows and 512 panes**: the windows past them, in tmux's order, don't show as tabs, and a window that grows past them closes its tab. They run on in tmux.
+- **A password's prompt of a tmux on a server goes unseen**: a pane of a tmux on your Mac tells Lokyr when its program hides what you type, such as at a `sudo` prompt, for Secure Keyboard Entry, the cursor's lock and [the broadcast](windows-and-tabs.md#type-into-several-panes-at-once), as your own panes do. A pane of a tmux that you reached with `ssh` can't, as its terminal is the server's: turn the broadcast off before you type a password there.
 - **A tab of tmux's windows takes no [floating panes](floating-panes.md) or popups**, as tmux has none: a new floating pane or a popup doesn't open there, and tmux's panes don't float. Open them in a tab of your own.
 
 ## Troubleshooting
