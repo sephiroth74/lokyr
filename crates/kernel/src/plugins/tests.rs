@@ -697,17 +697,17 @@ fn a_declared_plugin_s_keys_run_what_it_may_run_as_its_menu_items_do() {
                     })));
                     // A key of the same, in the app.
                     seen.push(code(cx.bind(host::Binding {
-                        keys: "ctrl+t".to_owned(),
+                        keys: "cmd+ctrl+t".to_owned(),
                         command: "pane.send-text".to_owned(),
                         args: text,
                         when: None,
                     })));
                     // Its own command, and one that its manifest declares.
-                    seen.push(code(cx.bind(binding("ctrl+o", "keys.own", None))));
-                    seen.push(code(cx.bind(binding("ctrl+n", "tabs.new", None))));
+                    seen.push(code(cx.bind(binding("cmd+ctrl+o", "keys.own", None))));
+                    seen.push(code(cx.bind(binding("cmd+ctrl+n", "tabs.new", None))));
                     // A declared one of arguments that it does not take.
                     seen.push(code(cx.bind(host::Binding {
-                        keys: "ctrl+m".to_owned(),
+                        keys: "cmd+ctrl+m".to_owned(),
                         command: "tabs.new".to_owned(),
                         args: Args::from([("index".to_owned(), Value::Integer(1))]),
                         when: None,
