@@ -1127,12 +1127,75 @@ fn a_password_s_prompt_hides_the_input_and_raw_mode_does_not() {
     let mut step = |shown: &str, hides: bool| {
         output.until(shown);
         assert_eq!(pty.hides_input(), hides, "{shown}");
+        // The same of its device, as another's terminal is read.
+        assert_eq!(
+            lokyr_pty::terminal_hides_input(pty.tty_name()),
+            hides,
+            "{shown} of its device"
+        );
         std::io::Write::write_all(&mut writer, b"\r").unwrap();
     };
     step("shown", false);
     step("hidden", true);
     step("back", false);
     step("raw", false);
+}
+
+#[test]
+fn a_terminal_read_of_its_device_still_ends_with_its_program() {
+    // The device is closed as soon as it is read, so that the master reads
+    // the end once the program goes, as tmux waits for it to close a pane.
+    let pty = spawn(&Options::new(
+        sh("stty -echo; echo hidden; read line"),
+        "xterm-256color",
+    ))
+    .unwrap();
+    let mut writer = pty.writer().unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    output.until("hidden");
+    assert!(lokyr_pty::terminal_hides_input(pty.tty_name()));
+    std::io::Write::write_all(&mut writer, b"\r").unwrap();
+    loop {
+        match output.chunks.recv_timeout(Duration::from_secs(10)) {
+            Ok(_) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => panic!("the master never read the end"),
+        }
+    }
+}
+
+#[test]
+fn only_a_pseudo_terminal_s_device_is_read() {
+    for path in [
+        "/dev/null",
+        "/dev/tty",
+        "/dev/ttys",
+        "/dev/ttysx",
+        "/dev/ttys0/../null",
+        "/dev/pts/",
+        "/dev/pts/../null",
+        "/dev/cu.Bluetooth-Incoming-Port",
+        "relative/ttys001",
+    ] {
+        assert!(
+            !lokyr_pty::terminal_hides_input(std::path::Path::new(path)),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_process_tells_its_group() {
+    let pty = spawn(&Options::new(sh("echo ready; read line"), "xterm-256color")).unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    output.until("ready");
+    // The program leads its own session's group.
+    assert_eq!(
+        lokyr_pty::process_group(pty.process_id()),
+        Some(pty.process_id())
+    );
+    assert_eq!(lokyr_pty::process_group(0), None);
+    assert_eq!(lokyr_pty::process_group(u32::MAX), None);
 }
 
 #[test]

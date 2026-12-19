@@ -41,7 +41,8 @@ pub(super) fn gateway() -> (Workspace, Tmux) {
         [
             lokyr_tmux::Command::version().line(),
             lokyr_tmux::Command::pause_after(super::super::gateway::PAUSE_AFTER).line(),
-            lokyr_tmux::Command::socket_path().line()
+            lokyr_tmux::Command::socket_path().line(),
+            lokyr_tmux::Command::client_pid().line()
         ]
     );
     (workspace, tmux)
@@ -264,9 +265,10 @@ pub(super) fn attached() -> (Workspace, PaneId, Tmux) {
         [
             lokyr_tmux::Command::list_windows().line(),
             lokyr_tmux::Command::list_panes().line(),
-            lokyr_tmux::Command::subscribe_programs().line()
+            lokyr_tmux::Command::subscribe_programs().line(),
+            lokyr_tmux::Command::subscribe_ttys().line()
         ],
-        "a listing of the windows and their panes, and their programs"
+        "a listing of the windows and their panes, their programs and terminals"
     );
     tmux.list(
         &mut workspace,
@@ -306,6 +308,60 @@ pub(crate) fn tmux_tabs() -> (Workspace, super::super::WindowId) {
     let (workspace, gateway, _) = attached();
     let window = tmux_window(&workspace, gateway).unwrap().id();
     (workspace, window)
+}
+
+/// The terminals of the panes of tmux's `logs` window and of `editor`'s,
+/// of [`attached`], once tmux told the `logs` pane's terminal and its
+/// client's id, `client` of the gateway's foreground group, as the
+/// workspace settles them.
+fn terminals_of_client(client: fn(u32) -> u32) -> Vec<Option<std::path::PathBuf>> {
+    let (mut workspace, gateway, mut tmux) = attached();
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::SubscriptionChanged {
+            name: tmux::TTYS.to_owned(),
+            session: SessionId(0),
+            window: Some(tmux::WindowId(1)),
+            pane: Some(tmux::PaneId(2)),
+            value: "/dev/ttys004".to_owned(),
+        })],
+    );
+    let group = workspace
+        .pane(gateway)
+        .and_then(Pane::foreground_group)
+        .expect("the gateway's foreground");
+    let tag = tmux.tag_of(&mut workspace, lokyr_tmux::Command::client_pid().line());
+    tmux.reply(&mut workspace, tag, &[&client(group).to_string()]);
+    workspace.settle_tmux_terminals(gateway);
+    let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();
+    tabs.iter()
+        .rev()
+        .flat_map(|&tab| workspace.tab(tab).unwrap().layout().panes())
+        .map(|pane| {
+            workspace
+                .pane(pane)
+                .unwrap()
+                .source_terminal()
+                .map(std::path::Path::to_path_buf)
+        })
+        .collect()
+}
+
+#[test]
+fn a_tmux_pane_reads_its_terminal_of_a_client_on_this_mac_alone() {
+    // tmux's client in the gateway's foreground, as this test's tmux, the
+    // `cat` that leads its group: the pane told of its terminal, those of
+    // none told none.
+    assert_eq!(
+        terminals_of_client(|group| group),
+        [Some(std::path::PathBuf::from("/dev/ttys004")), None, None]
+    );
+    // A client elsewhere, as over ssh, of a process that is not in the
+    // gateway's foreground here: none, its devices another machine's.
+    assert_eq!(
+        terminals_of_client(|_| std::process::id()),
+        [None, None, None]
+    );
 }
 
 #[test]
@@ -599,7 +655,8 @@ fn a_tmux_older_than_3_2_shows_no_window_and_captures_nothing() {
         [
             lokyr_tmux::Command::list_windows().line(),
             lokyr_tmux::Command::list_panes().line(),
-            lokyr_tmux::Command::subscribe_programs().line()
+            lokyr_tmux::Command::subscribe_programs().line(),
+            lokyr_tmux::Command::subscribe_ttys().line()
         ]
     );
 }

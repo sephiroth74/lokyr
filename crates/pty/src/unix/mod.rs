@@ -325,15 +325,9 @@ impl Pty {
     /// `getpass` sets it. A program in raw mode, as vim, which echoes
     /// itself, does not.
     pub fn hides_input(&self) -> bool {
-        // SAFETY: the struct is plain data, which zeros make valid.
-        let mut settings: libc::termios = unsafe { std::mem::zeroed() };
-        // SAFETY: the master's descriptor, which lives as long as `self`,
-        // and a struct that `tcgetattr` fills in; the master tells the
-        // terminal's settings, which its two sides share.
-        if unsafe { libc::tcgetattr(self.master.as_raw_fd(), &mut settings) } != 0 {
-            return false;
-        }
-        settings.c_lflag & libc::ECHO == 0 && settings.c_lflag & libc::ICANON != 0
+        // The master tells the terminal's settings, which its two sides
+        // share.
+        settings_hide_input(&self.master)
     }
 
     /// The process group in the terminal's foreground: the program's, or
@@ -821,6 +815,74 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
             })
         })
         .collect()
+}
+
+/// Whether the settings of the terminal of `descriptor` hide what is typed,
+/// as [`Pty::hides_input`] tells: no echo of the line discipline, in
+/// canonical mode.
+fn settings_hide_input(descriptor: &impl AsRawFd) -> bool {
+    // SAFETY: the struct is plain data, which zeros make valid.
+    let mut settings: libc::termios = unsafe { std::mem::zeroed() };
+    // SAFETY: a descriptor that the caller holds open through the call, and
+    // a struct that `tcgetattr` fills in.
+    if unsafe { libc::tcgetattr(descriptor.as_raw_fd(), &mut settings) } != 0 {
+        return false;
+    }
+    settings.c_lflag & libc::ECHO == 0 && settings.c_lflag & libc::ICANON != 0
+}
+
+/// Whether `path` names a pseudo-terminal's device as the system names
+/// them, `/dev/ttys<n>` on macOS, `/dev/pts/<n>` elsewhere, and no other
+/// device, such as a serial line's, which an open may wait on or reset.
+fn is_terminal_path(path: &Path) -> bool {
+    let prefix = if cfg!(target_os = "macos") {
+        "/dev/ttys"
+    } else {
+        "/dev/pts/"
+    };
+    path.to_str()
+        .and_then(|path| path.strip_prefix(prefix))
+        .is_some_and(|number| {
+            (1..=6).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+/// Whether the terminal of the device at `path`, another program's such as
+/// one of tmux's panes, hides what is typed, as [`Pty::hides_input`] tells
+/// of a PTY's: the device opened for its settings alone, never made the
+/// caller's controlling terminal, and closed at once, as a terminal that a
+/// descriptor holds open does not end for its owner when its program does.
+/// False of a path that is not a pseudo-terminal's device, of a device of
+/// another user's, and of one that cannot be opened.
+pub fn terminal_hides_input(path: &Path) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+
+    if !is_terminal_path(path) {
+        return false;
+    }
+    let Ok(file) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(path)
+    else {
+        return false;
+    };
+    // SAFETY: `getuid` reads the process's own user, and cannot fail.
+    let user = unsafe { libc::getuid() };
+    let own_terminal = file
+        .metadata()
+        .is_ok_and(|metadata| metadata.file_type().is_char_device() && metadata.uid() == user);
+    // SAFETY: `isatty` only looks at a descriptor that `file` holds open.
+    own_terminal && unsafe { libc::isatty(file.as_raw_fd()) } == 1 && settings_hide_input(&file)
+}
+
+/// The process group of the process `pid`: none of one that ended, or of
+/// a number that is no process's.
+pub fn process_group(pid: u32) -> Option<u32> {
+    let pid = libc::pid_t::try_from(pid).ok().filter(|&pid| pid > 0)?;
+    // SAFETY: `getpgid` only reads the process table.
+    let group = unsafe { libc::getpgid(pid) };
+    u32::try_from(group).ok().filter(|&group| group > 0)
 }
 
 /// Whether the process `pid` is still in the process group `group`.

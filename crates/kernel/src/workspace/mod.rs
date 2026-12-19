@@ -1068,6 +1068,7 @@ impl Workspace {
         // The windows of tmux's tabs whose control modes ended, tmux's
         // programs running on in tmux.
         let mut ended_tmux = Vec::new();
+        let mut told_terminals = Vec::new();
         for id in asked {
             let Some(pane) = self.panes.get_mut(&id) else {
                 continue;
@@ -1082,6 +1083,9 @@ impl Workspace {
             pane.look_at_printing(now);
             if pane.take_control(&happened.control) {
                 self.events.push(Event::Gateway(id));
+            }
+            if pane.gateway.as_mut().is_some_and(Gateway::take_ttys_told) {
+                told_terminals.push(id);
             }
             if let Some(window) = pane.take_ended_tmux_window() {
                 ended_tmux.push(window);
@@ -1366,6 +1370,10 @@ impl Workspace {
             if happened.ended {
                 self.events.push(Event::Ended(id));
             }
+        }
+        // tmux's panes of the terminals that tmux told.
+        for gateway in told_terminals {
+            self.settle_tmux_terminals(gateway);
         }
         for window in ended_tmux {
             self.close_window(window);
