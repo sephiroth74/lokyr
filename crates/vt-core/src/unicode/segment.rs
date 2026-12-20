@@ -70,7 +70,11 @@ impl Segmenter {
     /// Whether the codepoint with `properties` starts a new cluster of a
     /// terminal's cells, as [`Segmenter::starts_cell_cluster`] says, for a
     /// caller that has looked them up already.
-    #[inline]
+    ///
+    /// Kept out of line: inlined into the terminal's loop over the
+    /// codepoints that it prints, the segmenter's state, copied in and out
+    /// of the loop's registers at each codepoint, costs more than the call.
+    #[inline(never)]
     pub fn starts_cell_cluster_with(&mut self, properties: Properties) -> bool {
         self.starts_with(properties, false)
     }

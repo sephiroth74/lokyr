@@ -473,7 +473,7 @@ impl Terminal {
             let properties = properties(next);
             let mut after = segmenter;
             let joins = match widths.mode {
-                Mode::Unicode => !after.starts_cluster_with(properties),
+                Mode::Unicode => !after.starts_cell_cluster_with(properties),
                 Mode::Legacy => widths.char_width_with(next, properties) == 0,
             };
             if !joins || !keeps(next, properties) {
