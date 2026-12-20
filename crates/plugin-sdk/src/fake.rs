@@ -375,12 +375,16 @@ fn has_capital(pattern: &str, regex: bool) -> bool {
     false
 }
 
-/// The matches of `query` in the rows that `pane` holds, as the fake host
-/// finds them: literal text alone, in each row apart, of a cell a
-/// character, the leftmost of each row first, none overlapping another;
-/// the app's host searches regexes and logical lines too. A query of no
-/// text fails, as the app's host's does.
-fn found_in(pane: &FakePane, query: &host::SearchQuery) -> Result<Vec<host::SearchMatch>, Error> {
+/// The matches of `query` in the rows numbered `rows` that `pane` holds,
+/// as the fake host finds them: literal text alone, in each row apart, of a
+/// cell a character, the leftmost of each row first, none overlapping
+/// another; the app's host searches regexes and logical lines too. A query
+/// of no text fails, as the app's host's does.
+fn found_in(
+    pane: &FakePane,
+    query: &host::SearchQuery,
+    rows: std::ops::Range<i64>,
+) -> Result<Vec<host::SearchMatch>, Error> {
     if query.text.is_empty() {
         return Err(Error::new(
             Code::Failed,
@@ -401,7 +405,7 @@ fn found_in(pane: &FakePane, query: &host::SearchQuery) -> Result<Vec<host::Sear
     };
     let wanted = fold(&query.text);
     let mut matches = Vec::new();
-    for row in pane.held.clone() {
+    for row in rows.start.max(pane.held.start)..rows.end.min(pane.held.end) {
         let text = pane.rows.get(&row).map_or("", |(text, _)| text.as_str());
         let chars = fold(text);
         let mut at = 0;
@@ -614,6 +618,27 @@ struct FakeSearch {
     current: Option<host::SearchMatch>,
     /// Whether its pane's view shows its matches' rows alone.
     filter: bool,
+    /// What it looks for, which a step's read again of the rows that came
+    /// since looks for.
+    query: host::SearchQuery,
+    /// The number past its pane's last row held, as it looked last.
+    end: i64,
+    /// The number of the row from which a step reads again: the screen's
+    /// first as it looked last, or the end of the part read last.
+    from: i64,
+    /// Whether a step's read of the rows that came since goes on, a part
+    /// each delivery, as the app's host reads one each turn.
+    catching: bool,
+}
+
+/// The most rows that a step's read again of the rows that came since reads
+/// in a part, as the app's host reads them.
+const CATCH_UP_PART: i64 = 1000;
+
+/// The number of the first row of `pane`'s screen, the last of the rows
+/// that it holds, as many as its grid's.
+fn screen_top(pane: &FakePane) -> i64 {
+    (pane.held.end - i64::from(pane.grid.1)).max(pane.held.start)
 }
 
 /// The host of a plugin's unit tests.
@@ -2152,6 +2177,7 @@ impl FakeHost {
     /// order, a timer that does not repeat going with its event.
     pub fn deliver(&mut self, plugin: &mut dyn Plugin) -> Result<(), Error> {
         self.settle();
+        self.catch_up_more();
         let owed = std::mem::take(&mut self.owed);
         let mut batch = Vec::new();
         for event in owed {
@@ -2469,6 +2495,80 @@ impl FakeHost {
         self.searches.remove(&id);
         self.owed
             .retain(|event| !matches!(event, Event::Searched { id: owed, .. } if *owed == id));
+    }
+
+    /// Reads again, as the plugin steps through the matches of the search
+    /// `id`, the rows that its pane holds past those that it held at its
+    /// last look, and its screen's, as the app's host does: a part at once,
+    /// its count owed, and the others a part each delivery, the search not
+    /// done until the last; nothing of no row new, nor of a filter shown.
+    fn catch_up(&mut self, id: u64) {
+        let fresh = self.searches.get(&id).is_some_and(|search| {
+            !search.filter
+                && !search.catching
+                && self
+                    .panes
+                    .get(&search.pane)
+                    .is_some_and(|pane| pane.held.end != search.end)
+        });
+        if fresh {
+            self.read_new(id);
+        }
+    }
+
+    /// The next part of the searches' reads again that go on, as
+    /// [`FakeHost::catch_up`] started them.
+    fn catch_up_more(&mut self) {
+        let catching: Vec<u64> = self
+            .searches
+            .iter()
+            .filter(|(_, search)| search.catching)
+            .map(|(&id, _)| id)
+            .collect();
+        for id in catching {
+            self.read_new(id);
+        }
+    }
+
+    /// Reads a part of the rows that came since the last look of the search
+    /// `id`, from its row, its matches there before gone and those found
+    /// now kept, and owes its count, done once it reached the last row.
+    fn read_new(&mut self, id: u64) {
+        let Some(search) = self.searches.get_mut(&id) else {
+            return;
+        };
+        let Some(pane) = self.panes.get(&search.pane) else {
+            search.catching = false;
+            return;
+        };
+        let from = search.from.max(pane.held.start);
+        let end = pane.held.end;
+        let to = end.min(from.saturating_add(CATCH_UP_PART));
+        let Ok(found) = found_in(pane, &search.query, from..to) else {
+            search.catching = false;
+            return;
+        };
+        let first = pane.held.start;
+        search
+            .matches
+            .retain(|kept| (first..from).contains(&kept.first.1));
+        search.matches.extend(found);
+        let done = to >= end;
+        if done {
+            search.end = end;
+            search.from = screen_top(pane).min(to);
+        } else {
+            search.from = to;
+        }
+        search.catching = !done;
+        let (pane, count) = (search.pane, search.matches.len());
+        self.owed.push(Event::Searched {
+            id,
+            pane,
+            matches: Vec::new(),
+            count,
+            done,
+        });
     }
 
     /// A new id of a window, a tab, a pane, a decoration or a read.
@@ -4708,8 +4808,6 @@ struct Calling<'h> {
 }
 
 impl Calling<'_> {
-    /// A question asked, its id the answer, unless the plugin's last one
-    /// waits for its answer.
     /// The user's act of which a save or open panel shows on `window`: one
     /// soon before, of which none showed, on a window that shows none;
     /// why not otherwise.
@@ -4741,6 +4839,8 @@ impl Calling<'_> {
         Ok(act)
     }
 
+    /// A question asked, its id the answer, unless the plugin's last one
+    /// waits for its answer.
     fn ask(&mut self) -> Result<Response, Error> {
         if self.host.question.is_some() {
             return Err(Error::new(Code::Unavailable, host::QUESTION_OPEN));
@@ -4968,6 +5068,11 @@ impl Calling<'_> {
         if let Request::TempFile { name, bytes } = request {
             return self.temp_file(name, &bytes.0);
         }
+        // A step reads again the rows that came since, as the app's host
+        // does.
+        if let Request::CurrentMatch(search) = request {
+            self.host.catch_up(*search);
+        }
         let host = &*self.host;
         Ok(match request {
             Request::ClipboardText => Response::Text(host.clipboard.clone()),
@@ -5064,7 +5169,8 @@ impl Calling<'_> {
                     ));
                 }
                 let held = host.held(*pane)?;
-                let matches = found_in(held, query)?;
+                let matches = found_in(held, query, held.held.clone())?;
+                let (end, from) = (held.held.end, screen_top(held));
                 let (pane, id) = (*pane, self.host.next_id());
                 self.searched += 1;
                 // The plugin's search of the pane before ends, of no event
@@ -5094,6 +5200,10 @@ impl Calling<'_> {
                         matches,
                         current: None,
                         filter: false,
+                        query: query.clone(),
+                        end,
+                        from,
+                        catching: false,
                     },
                 );
                 Response::Searching(id)
@@ -5113,7 +5223,10 @@ impl Calling<'_> {
                 first,
                 count,
             } => {
-                let Some(FakeSearch { matches, .. }) = host.searches.get(search) else {
+                let Some(FakeSearch {
+                    matches, catching, ..
+                }) = host.searches.get(search)
+                else {
                     return Err(Error::new(
                         Code::NotFound,
                         format!("there is no search {search}"),
@@ -5127,7 +5240,7 @@ impl Calling<'_> {
                         .copied()
                         .collect(),
                     count: matches.len(),
-                    done: true,
+                    done: !catching,
                 })
             }
             Request::CurrentMatch(search) => {
@@ -6559,15 +6672,22 @@ impl Calling<'_> {
             }
             Request::Bind(binding) => {
                 let invalid = |message: String| Error::new(Code::InvalidBinding, message);
-                parse_keys(&binding.keys).map_err(invalid)?;
+                let keys = parse_keys(&binding.keys).map_err(invalid)?;
                 if !is_name(&binding.command) {
                     return Err(invalid(format!(
                         "`{}` is not a command's name, `namespace.action`",
                         binding.command
                     )));
                 }
-                if let Some(when) = &binding.when {
-                    When::parse(when).map_err(invalid)?;
+                let when = binding
+                    .when
+                    .as_deref()
+                    .map(When::parse)
+                    .transpose()
+                    .map_err(invalid)?;
+                if self.host.third_party {
+                    crate::keys::check_typed_keys(self.host.namespace(), &keys, when.as_ref())
+                        .map_err(invalid)?;
                 }
                 self.host.check_binding(&binding)?;
                 if !self.host.bindings.contains(&binding) {

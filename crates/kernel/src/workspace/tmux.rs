@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
+use std::path::PathBuf;
 use std::time::Instant;
 
 use lokyr_tmux::{self as tmux, Split};
@@ -47,7 +48,7 @@ impl Workspace {
                 .layout
                 .sizes()
                 .into_iter()
-                .map(|(pane, width, height)| (pane, (cells(width), cells(height))))
+                .map(|(pane, width, height)| (pane, tmux::terminal_size(width, height)))
                 .collect();
             let root = &known.layout.root;
             let sizes = state
@@ -57,7 +58,7 @@ impl Workspace {
                 .filter(|(_, (of, _))| *of == window)
                 .filter_map(|(tmux_pane, &(_, id))| {
                     let size = if known.zoomed && known.active == Some(*tmux_pane) {
-                        (cells(root.width), cells(root.height))
+                        tmux::terminal_size(root.width, root.height)
                     } else {
                         *laid.get(tmux_pane)?
                     };
@@ -138,6 +139,40 @@ impl Workspace {
         {
             state.shown = shown;
             state.reserved = reserved;
+        }
+        self.settle_tmux_terminals(gateway);
+    }
+
+    /// Gives each pane of tmux's that `gateway` shows the terminal device
+    /// of its tmux pane, as tmux told it, whose settings tell whether it
+    /// hides what is typed, as at a password's prompt: of a tmux on this
+    /// Mac alone, whose client, the `tmux -CC` that tmux names, runs in the
+    /// gateway's foreground; none of a tmux elsewhere, such as over ssh,
+    /// whose devices are another machine's.
+    pub(super) fn settle_tmux_terminals(&mut self, gateway: PaneId) {
+        let Some(pane) = self.panes.get(&gateway) else {
+            return;
+        };
+        let Some(state) = pane.gateway.as_ref() else {
+            return;
+        };
+        let local = state
+            .client()
+            .zip(pane.foreground_group())
+            .is_some_and(|(client, group)| lokyr_pty::process_group(client) == Some(group));
+        let devices: Vec<(PaneId, Option<PathBuf>)> = state
+            .shown
+            .panes
+            .iter()
+            .map(|(&tmux_pane, &(_, id))| {
+                let device = local.then(|| state.tty(tmux_pane)).flatten();
+                (id, device.map(PathBuf::from))
+            })
+            .collect();
+        for (id, device) in devices {
+            if let Some(pane) = self.panes.get_mut(&id) {
+                pane.set_source_terminal(device);
+            }
         }
     }
 
@@ -274,9 +309,10 @@ impl Workspace {
                 else {
                     continue;
                 };
+                let (columns, rows) = tmux::terminal_size(width, height);
                 let grid = Grid {
-                    columns: u16::try_from(width).unwrap_or(u16::MAX),
-                    rows: u16::try_from(height).unwrap_or(u16::MAX),
+                    columns,
+                    rows,
                     ..cell
                 };
                 let id = reserved
@@ -570,7 +606,7 @@ fn tree_of(split: &Split, panes: &BTreeMap<tmux::PaneId, PaneId>) -> Option<Layo
                     tmux::Direction::Horizontal => Direction::Horizontal,
                     tmux::Direction::Vertical => Direction::Vertical,
                 },
-                ratio: Some(Ratio::new(*share)),
+                ratio: Some(Ratio::of_cells(*share)),
                 first: Box::new(first),
                 second: Box::new(second),
             }),

@@ -1941,6 +1941,13 @@ impl SettingsPage {
         };
         match (prefix, &event.kind, row) {
             (TABLE_ITEM, UiEventKind::Click | UiEventKind::DoubleClick, Some(row)) => {
+                // A double click comes after its second press's click, which
+                // edits the row that the first selected: the edit stays.
+                if matches!(event.kind, UiEventKind::DoubleClick)
+                    && self.tables.editing.as_ref() == Some(&(id.to_owned(), row))
+                {
+                    return Ok(());
+                }
                 // The edit under way of another row or of a new one, of any
                 // table, ended, and the row clicked selected, unless the
                 // edit took a row away, which moves the rows.

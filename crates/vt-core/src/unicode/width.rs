@@ -55,11 +55,14 @@ impl Widths {
     /// The cells that `c` takes on its own: 0, 1 or 2, as `wcwidth` counts
     /// them.
     ///
-    /// Controls, marks that do not space, format characters, default
-    /// ignorable characters, and the Hangul vowels and final consonants that
-    /// combine into syllables take none, except SOFT HYPHEN, which takes
-    /// one, and the Hangul fillers, which take the cells of their East Asian
-    /// width. Wide and fullwidth characters take two, and so do the
+    /// Controls, marks, those that space too, as a vowel sign such as ा, as
+    /// the C library of macOS and the shells that read it count them, format
+    /// characters, default ignorable characters, and the Hangul vowels and
+    /// final consonants that combine into syllables take none, except SOFT
+    /// HYPHEN, which takes one, the Hangul fillers, which take the cells of
+    /// their East Asian width, and a mark that spaces of a wide East Asian
+    /// width, as Hangul's tone marks, which takes two, as that C library
+    /// counts it. Wide and fullwidth characters take two, and so do the
     /// ambiguous ones when they count as wide. In the unicode mode with the
     /// current tables, as `wcwidth` 0.9 counts them where Markus Kuhn's
     /// does not, a regional indicator takes two, alone as in a flag, and a
@@ -78,8 +81,17 @@ impl Widths {
         // The Hangul fillers are default ignorable, but `wcwidth` gives them
         // the cells that fonts draw them in.
         let filler = matches!(c, '\u{115F}' | '\u{3164}' | '\u{FFA0}');
+        // Taken once, for the marks and the width alike: a second look,
+        // which the compiler keeps apart, costs the text of no mark more.
+        let east_asian = self.east_asian_width(properties);
         let zero = matches!(c, '\0'..='\u{1F}' | '\u{7F}'..='\u{9F}' | '\u{1160}'..='\u{11FF}' | '\u{D7B0}'..='\u{D7FF}')
-            || matches!(properties.mark, Some(Mark::Nonspacing | Mark::Enclosing))
+            // A mark that spaces of a wide width, as Hangul's tone marks,
+            // takes its two cells.
+            || match properties.mark {
+                None => false,
+                Some(Mark::Spacing) => east_asian != EastAsianWidth::Wide,
+                Some(_) => true,
+            }
             || properties.format
             || (properties.default_ignorable && !filler);
         if c == '\u{AD}' {
@@ -92,10 +104,6 @@ impl Widths {
                 0
             };
         }
-        let east_asian = match self.tables {
-            Tables::Current => properties.east_asian_width,
-            Tables::Unicode8 => properties.legacy_east_asian_width,
-        };
         match east_asian {
             EastAsianWidth::Wide => 2,
             EastAsianWidth::Ambiguous if self.ambiguous_wide => 2,
@@ -108,6 +116,15 @@ impl Widths {
             EastAsianWidth::Ambiguous | EastAsianWidth::Narrow => 1,
         }
     }
+    }
+
+    /// The East Asian width of a character of `properties`, of the tables.
+    #[inline]
+    fn east_asian_width(self, properties: Properties) -> EastAsianWidth {
+        match self.tables {
+            Tables::Current => properties.east_asian_width,
+            Tables::Unicode8 => properties.legacy_east_asian_width,
+        }
     }
 
     /// Whether the unicode mode counts with the current tables, which give
@@ -144,9 +161,11 @@ impl Widths {
     /// regional indicators, a flag, makes two; and so does an emoji ZWJ
     /// sequence. Past emoji presentation, a codepoint after the base that
     /// takes cells of its own, `Widths::spaces_in_cluster`, makes two: a
-    /// vowel sign that spaces, as Bengali's া after ক, or a consonant that a
-    /// virama joins, as in Devanagari's क्ष, as `wcwidth` 0.9 and the
-    /// programs that count codepoint by codepoint give them. The tables of
+    /// letter that spaces in its cluster, as Thai's SARA AM after a
+    /// consonant, or, of UAX #29's whole rules, a consonant that a virama
+    /// joins, as in Devanagari's क्ष, which a terminal's cells keep apart.
+    /// A vowel sign that spaces, as Bengali's া after ক, takes no cell, as
+    /// a mark. The tables of
     /// Unicode 8 knew no emoji presentation, so with them a cluster is always
     /// as wide as its first codepoint that has a width.
     pub fn cluster_width(self, first: char, rest: &[char]) -> u8 {
@@ -198,7 +217,7 @@ impl Widths {
     /// Whether `c`, whose properties are `properties`, takes cells of its
     /// own after the base of a cluster, which then takes two: a codepoint
     /// that has a width, but an emoji modifier, which colours the emoji
-    /// before it, and a prepended character. Marks that do not space,
+    /// before it, and a prepended character. Marks, those that space too,
     /// joiners, variation selectors and the Hangul vowels and final
     /// consonants have no width.
     pub fn spaces_in_cluster(self, c: char, properties: Properties) -> bool {

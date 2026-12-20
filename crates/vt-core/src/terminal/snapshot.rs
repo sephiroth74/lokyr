@@ -8,6 +8,7 @@ use super::{
     ViewRow,
 };
 use crate::page::{Cell, Content, ListRow, Page, RowFlag, Style, StyleId};
+use crate::unicode::Widths;
 
 /// The view as a renderer draws it: its rows, the screen's or, when the
 /// view is scrolled up, those of the scrollback above it, the cursor and
@@ -43,6 +44,8 @@ pub struct Snapshot {
     /// What the program asked of the keys and the mouse.
     input_modes: InputModes,
     keyboard_flags: KeyboardFlags,
+    /// How the terminal counts the cells of text.
+    widths: Widths,
     colors: Colors,
     /// The selection, as the view shows it.
     selection: Option<Selected>,
@@ -426,6 +429,12 @@ impl Snapshot {
         self.keyboard_flags
     }
 
+    /// How the terminal counts the cells of text, as text typed but not
+    /// yet sent counts them too.
+    pub fn widths(&self) -> Widths {
+        self.widths
+    }
+
     /// The colors to draw with.
     pub fn colors(&self) -> &Colors {
         &self.colors
@@ -741,6 +750,7 @@ impl Terminal {
         snapshot.alternate = self.alternate_active;
         snapshot.input_modes = self.input_modes();
         snapshot.keyboard_flags = self.keyboard_flags();
+        snapshot.widths = self.widths();
         if snapshot.colors != self.colors {
             snapshot.colors.clone_from(&self.colors);
         }
@@ -1082,6 +1092,7 @@ pub(super) fn copy_of(terminal: &Terminal) -> Snapshot {
         alternate: terminal.is_alternate_screen(),
         input_modes: terminal.input_modes(),
         keyboard_flags: terminal.keyboard_flags(),
+        widths: terminal.widths(),
         colors: terminal.colors().clone(),
         selection: None,
         decorations: Vec::new(),
@@ -1124,6 +1135,7 @@ mod tests {
     use crate::page::{Capacity, Color, Scrollback};
     use crate::parser::Parser;
     use crate::terminal::{Options, Scroll};
+    use crate::unicode::Tables;
 
     fn terminal(cols: u16, rows: u16) -> (Terminal, Parser) {
         (Terminal::new(cols, rows, Options::default()), Parser::new())
@@ -1160,6 +1172,19 @@ mod tests {
         assert_eq!(snapshot.keyboard_flags(), terminal.keyboard_flags());
         assert_ne!(snapshot.keyboard_flags(), KeyboardFlags::NONE);
         assert_eq!(copy_of(&terminal).input_modes(), terminal.input_modes());
+    }
+
+    #[test]
+    fn a_snapshot_tells_how_its_terminal_counts_the_cells_of_text() {
+        let (mut terminal, _) = terminal(10, 3);
+        let mut snapshot = Snapshot::default();
+        terminal.snapshot(&mut snapshot);
+        assert!(!snapshot.widths().ambiguous_wide);
+        terminal.set_width_tables(Tables::default(), true);
+        terminal.snapshot(&mut snapshot);
+        assert_eq!(snapshot.widths(), terminal.widths());
+        assert!(snapshot.widths().ambiguous_wide);
+        assert_eq!(copy_of(&terminal).widths(), terminal.widths());
     }
 
     fn feed(terminal: &mut Terminal, parser: &mut Parser, text: &str) {

@@ -69,6 +69,8 @@ When Lokyr opens your windows again as it starts, as [`restore-windows`](CONFIGU
 
 This holds for a tmux that runs on your Mac, in the foreground of the pane where you ran it. When tmux runs under another program, such as `ssh server tmux -CC`, the pane comes back as your shell alone: run the attach again there. With [`tmux-integration`](CONFIGURATION.md#tmux-integration) set to `false`, the start types nothing. Nor does it for a session whose name, or whose server's socket, holds a backslash or a single quote, which shells read each their own way: run its attach yourself.
 
+When the session ended while Lokyr was closed, the pane tells why in tmux's words, such as `[tmux: can't find session: work]`, above your shell's prompt: run `tmux ls` to see the sessions there are · Since 1.9.1.
+
 ## Turn it off
 
 To have `tmux -CC` open no tabs, such as while a tmux misbehaves in control mode, set [`tmux-integration`](CONFIGURATION.md#tmux-integration) to `false`:
@@ -102,10 +104,10 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 
 - **The history from before the attach holds text, colors and links alone**: tmux keeps no marks of the shell integration, so the commands from before have no blocks, gutter marks or jumps between prompts, and no images.
 - **What a paused pane printed beyond its screen stays in tmux's history alone**: as a pane goes on after a pause, Lokyr shows its screens as tmux has them, not the lines that scrolled away meanwhile.
-- **A session that is gone at the start tells nothing**: when tmux's session ended while Lokyr was closed, the attach that the pane types finds no session, and the pane shows your shell's prompt again without a line of why. Run `tmux ls` to see the sessions there are.
 - **A connection that drops leaves the band**: as ssh's connection to a server goes away, tmux can't write its last line, and the band stays until you press X.
 - **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A session shows its first 256 windows and 512 panes**: the windows past them, in tmux's order, don't show as tabs, and a window that grows past them closes its tab. They run on in tmux.
+- **A password's prompt of a tmux on a server goes unseen**: a pane of a tmux on your Mac tells Lokyr when its program hides what you type, such as at a `sudo` prompt, for Secure Keyboard Entry, the cursor's lock and [the broadcast](windows-and-tabs.md#type-into-several-panes-at-once), as your own panes do. A pane of a tmux that you reached with `ssh` can't, as its terminal is the server's: turn the broadcast off before you type a password there.
 - **A tab of tmux's windows takes no [floating panes](floating-panes.md) or popups**, as tmux has none: a new floating pane or a popup doesn't open there, and tmux's panes don't float. Open them in a tab of your own.
 
 ## Troubleshooting

@@ -1089,8 +1089,8 @@ Which width tables the terminal counts characters by, to place them in their cel
 | `"current"`, `"8"` | `"current"` |
 
 - `"current"` follows the tables of the Unicode version that Lokyr knows, as current programs do: most emoji take two cells.
-  - A cluster of a letter and a vowel sign that spaces, as का or কা, or of consonants that a virama joins, as क्ष, takes two cells, as vim and most programs count it; so do a regional indicator alone, as 🇮, and an Arabic number sign with its digit, as ؁١.
-  - The zsh of macOS counts a vowel sign that spaces as no cell: after a cluster such as का, the cursor of its line editor stands a cell short of the text.
+  - A vowel sign that spaces, as in का or কা, takes no cell of its own, and each consonant of a conjunct, as the two of क्ष, takes a cell, as the shells of macOS count them; a font still draws the syllable whole. A regional indicator alone, as 🇮, and an Arabic number sign with its digit, as ؁١, take two cells · Since 1.9.1.
+  - vim, and the shells of a Linux host, such as one that you reach over ssh, count a vowel sign that spaces as a cell: after a syllable such as का, the cursor stands a cell past the text · Since 1.9.1.
 - `"8"` follows those of Unicode 8, for old programs that count emoji as one cell: a cluster takes the cells of its first character, as का one, and a regional indicator alone one.
 - vim counts a character that the emoji's variation selector makes wide, as ❤️ or ✔️, as one cell: as it writes the next character on the emoji's second cell, the emoji goes, and vim shows nothing in its place. With `"8"` the two count alike, but every emoji takes one cell, everywhere.
 - It applies to the text that comes after the change, in the open windows too.

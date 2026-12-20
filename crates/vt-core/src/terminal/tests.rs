@@ -428,6 +428,75 @@ fn the_screens_keep_their_rows_and_cursors() {
 }
 
 #[test]
+fn the_alternate_screen_keeps_its_screen_s_rows_alone_whatever_its_list_still_holds() {
+    let mut term = Term::new(10, 3);
+    term.feed("main 1\r\nmain 2\r\nmain 3\r\nmain 4");
+    // The primary screen keeps its scrollback.
+    assert!(term.terminal.scrollback_rows() > 0);
+    assert_eq!(term.terminal.first_kept_row(), term.terminal.row_number(0));
+    term.terminal.set_alternate_screen(true);
+    for line in 0..20 {
+        term.feed(format!("alt {line}\r\n"));
+    }
+    // The rows that scrolled off the alternate screen's top stay in its
+    // list while the screen shares their page; the screen keeps its own.
+    let terminal = &term.terminal;
+    assert!(terminal.scrollback_rows() > 0);
+    assert!(terminal.row_number(0) < terminal.first_kept_row());
+    assert_eq!(terminal.first_kept_row(), terminal.origin().top);
+    assert_eq!(term.screen(), ["alt 18", "alt 19", ""]);
+}
+
+#[test]
+fn a_shell_s_echo_of_a_conjunct_and_its_vowel_sign_keeps_each_consonant_in_a_cell() {
+    // zsh's echo of क्षत्रिय, of its combining characters, typed key by key
+    // after its prompt: a mark by a backspace and its base written again
+    // with it. Each consonant takes a cell of its own, and a vowel sign
+    // none, as zsh counts them, so that each rewrite lands on its base.
+    let mut term = Term::new(12, 1);
+    term.feed("> ");
+    term.feed(
+        "\u{915}\x08\u{915}\u{94D}\x08\u{915}\u{94D}\u{937}\u{924}\x08\u{924}\u{94D}\u{930}\
+         \x08\u{930}\u{93F}\u{92F}",
+    );
+    assert_eq!(
+        term.screen(),
+        ["> \u{915}\u{94D}\u{937}\u{924}\u{94D}\u{930}\u{93F}\u{92F}"]
+    );
+    assert_eq!(term.cursor(), (7, 0, false));
+    let (page, row) = term.terminal.screen_rows().screen_row(0);
+    let cells: Vec<(String, Width)> = (2..7)
+        .map(|x| {
+            let cell = term.cell(x, 0);
+            let base = match cell.content() {
+                Content::Char(c) | Content::Grapheme(c) => c,
+                _ => '\0',
+            };
+            let text = std::iter::once(base)
+                .chain(page.grapheme(row, x).iter().copied())
+                .collect();
+            (text, cell.width())
+        })
+        .collect();
+    let narrow = |text: &str| (text.to_owned(), Width::Narrow);
+    assert_eq!(
+        cells,
+        [
+            narrow("\u{915}\u{94D}"),
+            narrow("\u{937}"),
+            narrow("\u{924}\u{94D}"),
+            narrow("\u{930}\u{93F}"),
+            narrow("\u{92F}"),
+        ]
+    );
+    // The word deleted key by key, as zsh erases it: the cursor back right
+    // after the prompt.
+    term.feed("\x08 \x08\x08 \x08\x08 \x08\x08\x08\u{915}\u{94D} \x08\x08 \x08");
+    assert_eq!(term.screen(), [">"]);
+    assert_eq!(term.cursor(), (2, 0, false));
+}
+
+#[test]
 fn the_inactive_screens_rows_are_the_other_screens() {
     let mut term = Term::new(4, 2);
     term.feed("main");
@@ -5065,10 +5134,12 @@ const OTHER_TEXT: &[&str] = &[
     "\u{300}\u{301}\u{302}\u{303}\u{304}\u{305}\u{306}\u{307}\u{308}\u{309}\u{30A}\u{30B}\u{30C}\u{30D}\u{30E}\u{30F}\u{310}\u{311}\u{312}\u{313}\u{314}\u{315}\u{316}\u{317}\u{318}\u{319}\u{31A}\u{31B}\u{31C}\u{31D}\u{31E}\u{31F}\u{320}\u{321}\u{322}\u{323}",
     // Runs that the terminal writes in stretches, past the line's end.
     "中文字符串",
-    // Syllables whose vowel signs that space, and conjuncts, widen the
-    // stretch's last cluster, up to the line's end.
+    // Syllables of vowel signs that space, which take no cell, and of
+    // conjuncts, whose consonants take a cell each; and Thai's SARA AM,
+    // which widens the stretch's last cluster, up to the line's end.
     "\u{915}\u{93E}\u{915}\u{93F}\u{915}\u{94D}\u{937}\u{915}\u{941}\u{995}\u{9BE}",
     "\u{938}\u{94D}\u{924}\u{94D}\u{930}\u{2764}\u{FE0F}\u{915}\u{93E}",
+    "\u{E01}\u{E33}\u{E01}\u{E33}\u{E01}",
     "\u{E4}\u{F6}\u{FC}\u{DF}\u{E9}\u{E8}",
     "\u{E9}\u{301}中\u{E0}",
     "\u{1F600}\u{1F600}\u{2764}\u{FE0F}",

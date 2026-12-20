@@ -10,7 +10,7 @@ use lokyr_render_core::{
 use lokyr_text_core::CellMetrics;
 use lokyr_vt_core::page::{self, Content, Rgb, Style, Width};
 use lokyr_vt_core::terminal::{Colors, Snapshot};
-use lokyr_vt_core::unicode::Widths;
+use lokyr_vt_core::unicode::{Mode, Segmenter, Widths};
 
 use crate::paint;
 use crate::text::TextConfig;
@@ -1261,11 +1261,12 @@ fn contrast(a: Color, b: Color) -> f64 {
 }
 
 /// Draws `preedit` over `batch`, the grid of `snapshot`, from its cursor's
-/// cell: each character in the cells that its width takes, on the default
-/// background and in the default text's color, in place of what they show,
-/// underlined, with the cursor where the input method has its own. What
-/// goes past the right edge is left out, as is a character that takes no
-/// cell.
+/// cell: each of its grapheme clusters in the cells that it takes, its
+/// marks with its base, laid out together as the grid's own text, on the
+/// default background and in the default text's color, in place of what
+/// they show, underlined, with the cursor where the input method has its
+/// own. What goes past the right edge is left out, as is a cluster that
+/// takes no cell, as [`composed_clusters`] tells.
 pub fn preedit(
     batch: &mut CellBatch,
     snapshot: &Snapshot,
@@ -1281,11 +1282,10 @@ pub fn preedit(
     if row >= batch.rows {
         return;
     }
-    let widths = Widths::default();
+    let dark = luma(background) < luma(foreground);
+    let mut run = RunBuilder::default();
     let mut column = start;
-    let mut text = String::new();
-    for character in preedit.text.chars() {
-        let width = u16::from(widths.char_width(character));
+    for (cluster, width) in composed_clusters(&preedit.text, snapshot.widths()) {
         if width == 0 {
             continue;
         }
@@ -1300,27 +1300,17 @@ pub fn preedit(
         for drawn in &mut batch.backgrounds[first..first + usize::from(width)] {
             *drawn = background.with_alpha(0.0);
         }
-        text.clear();
-        text.push(character);
-        let shown = CellText {
-            text: &text,
-            style: &Style::DEFAULT,
-            wide: width == 2,
-            dark: luma(background) < luma(foreground),
-        };
-        if let Some(found) = glyphs.glyph(&shown).filter(|found| found.region.width > 0) {
-            batch.glyphs.push(CellGlyph {
-                column,
-                row,
-                region: found.region,
-                x: found.left,
-                y: i32::try_from(cell.baseline).unwrap_or(i32::MAX) - found.top,
-                color: foreground,
-                smoothed: found.smoothed,
-            });
-        }
+        run.push(
+            column,
+            preedit.text[cluster].chars(),
+            width == 2,
+            &Style::DEFAULT,
+            dark,
+            foreground,
+        );
         column += width;
     }
+    run.flush(batch, row, cell, glyphs);
     cut_lines(batch, row, start..column);
     batch.lines.push(CellLine {
         column: start,
@@ -1367,11 +1357,9 @@ pub fn composition_start(
     {
         start -= 1;
     }
-    let widths = Widths::default();
-    let width: usize = preedit
-        .text
-        .chars()
-        .map(|character| usize::from(widths.char_width(character)))
+    let width: usize = composed_clusters(&preedit.text, snapshot.widths())
+        .into_iter()
+        .map(|(_, width)| usize::from(width))
         .sum();
     let width = u16::try_from(width).unwrap_or(u16::MAX).min(columns);
     let moved = start.min(columns - width);
@@ -1399,16 +1387,56 @@ fn composed_span(
     columns: u16,
 ) -> Option<(u16, std::ops::Range<u16>)> {
     let (row, start) = composition_start(snapshot, preedit, columns)?;
-    let widths = Widths::default();
     let mut end = start;
-    for character in preedit.text.chars() {
-        let width = u16::from(widths.char_width(character));
+    for (_, width) in composed_clusters(&preedit.text, snapshot.widths()) {
         if end + width > columns {
             break;
         }
         end += width;
     }
     Some((row, start..end))
+}
+
+/// The clusters of `text`, a composition, as the grid splits text into
+/// cells of its terminal's `widths`: each one's bytes and the cells that it
+/// takes, as wide as the grid would make it, so that a mark goes with its
+/// base, each consonant of an Indic conjunct takes a cell of its own, an
+/// ambiguous character takes two cells where they count as wide, and a
+/// flag and an emoji of a selector or a sequence take the cells that they
+/// will once sent; of a cell per codepoint, each codepoint that has a
+/// width starts a cell of its own width. A cluster of no cell, as a mark
+/// that nothing in the composition comes before, would join the cell
+/// before the composition.
+fn composed_clusters(text: &str, widths: Widths) -> Vec<(std::ops::Range<usize>, u16)> {
+    let legacy = widths.mode == Mode::Legacy;
+    let mut segmenter = Segmenter::new();
+    let mut starts: Vec<usize> = text
+        .char_indices()
+        .filter(|&(at, c)| {
+            if legacy {
+                at == 0 || widths.char_width(c) > 0
+            } else {
+                segmenter.starts_cell_cluster(c)
+            }
+        })
+        .map(|(at, _)| at)
+        .collect();
+    starts.push(text.len());
+    let mut rest = Vec::new();
+    starts
+        .windows(2)
+        .filter_map(|pair| {
+            let (from, to) = (pair[0], pair[1]);
+            let mut characters = text[from..to].chars();
+            let first = characters.next()?;
+            if legacy {
+                return Some((from..to, u16::from(widths.char_width(first))));
+            }
+            rest.clear();
+            rest.extend(characters);
+            Some((from..to, u16::from(widths.cluster_width(first, &rest))))
+        })
+        .collect()
 }
 
 /// Where the cursor goes in the composition of `preedit` at the cursor of
@@ -1422,15 +1450,15 @@ fn composed_cursor(snapshot: &Snapshot, preedit: &Preedit, columns: u16) -> Opti
             .get(usize::from(column))
             .map(|cell| cell.width())
     };
-    let widths = Widths::default();
     let mut column = start;
     let mut cursor = None;
     let mut placed = Vec::new();
-    for (at, character) in preedit.text.char_indices() {
-        if at == preedit.cursor {
+    for (cluster, width) in composed_clusters(&preedit.text, snapshot.widths()) {
+        // A cursor within a cluster, between its base and its marks, goes
+        // after it, as the cluster draws whole.
+        if cursor.is_none() && cluster.start >= preedit.cursor {
             cursor = Some(column);
         }
-        let width = u16::from(widths.char_width(character));
         if width == 0 {
             continue;
         }
@@ -1907,6 +1935,7 @@ mod tests {
     use lokyr_text_core::{FaceMetrics, FontConfig};
     use lokyr_vt_core::parser::Parser;
     use lokyr_vt_core::terminal::{Options, Terminal};
+    use lokyr_vt_core::unicode::Tables;
 
     use super::*;
 
@@ -3400,6 +3429,173 @@ mod tests {
             &mut atlas(&mut asked),
         );
         assert!(batch.lines.iter().all(|line| line.columns == 4));
+    }
+
+    #[test]
+    fn a_composition_draws_its_marks_with_their_base_as_the_grid_draws_them() {
+        // `e` and its acute accent, the conjunct `क्ष`, a cell for each of
+        // its consonants, a virama between them, and `x`, after `ab`:
+        // composed, and as the grid shows them once sent.
+        let text = "e\u{301}\u{915}\u{94D}\u{937}x";
+        let snapshot = snapshot(8, 1, "ab");
+        let mut batch = cells(&snapshot, &cell(), 0, 0, None, None, &mut Marks);
+        let composed = Preedit {
+            text: text.to_owned(),
+            cursor: text.len(),
+        };
+        preedit(&mut batch, &snapshot, &cell(), &composed, &mut Marks);
+        let sent = cells(
+            &self::snapshot(8, 1, &format!("ab{text}")),
+            &cell(),
+            0,
+            0,
+            None,
+            None,
+            &mut Marks,
+        );
+        let drawn = |batch: &CellBatch| -> Vec<(u16, u32)> {
+            batch
+                .glyphs
+                .iter()
+                .filter(|glyph| glyph.column >= 2)
+                .map(|glyph| (glyph.column, glyph.region.x))
+                .collect()
+        };
+        assert_eq!(
+            drawn(&batch),
+            [
+                (2, u32::from('e')),
+                (2, 0x301),
+                (3, 0x915),
+                (3, 0x94D),
+                (4, 0x937),
+                (5, u32::from('x')),
+            ]
+        );
+        assert_eq!(drawn(&batch), drawn(&sent));
+        let line = batch.lines.last().unwrap();
+        assert_eq!((line.column, line.columns), (2, 4));
+        // The cursor after the composition; between `e` and its accent,
+        // after them, on the conjunct's first consonant.
+        assert_eq!(composed_cursor(&snapshot, &composed, 8), Some((6, 1)));
+        let within = Preedit {
+            cursor: 1,
+            ..composed
+        };
+        assert_eq!(composed_cursor(&snapshot, &within, 8), Some((3, 1)));
+    }
+
+    #[test]
+    fn a_composed_flag_or_emoji_of_a_selector_takes_the_grid_s_cells_as_one_glyph() {
+        // A flag of two regional indicators and a heart of the emoji's
+        // presentation, two cells each, after `ab` on a row of 6.
+        let text = "\u{1F1EE}\u{1F1F9}\u{2764}\u{FE0F}";
+        let snapshot = snapshot(6, 1, "ab");
+        let mut asked = Vec::new();
+        let mut batch = cells(&snapshot, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
+        asked.clear();
+        let composed = Preedit {
+            text: text.to_owned(),
+            cursor: text.len(),
+        };
+        // From the cursor, as its four cells fit there.
+        assert_eq!(composition_start(&snapshot, &composed, 6), Some((0, 2)));
+        preedit(
+            &mut batch,
+            &snapshot,
+            &cell(),
+            &composed,
+            &mut atlas(&mut asked),
+        );
+        assert_eq!(
+            asked,
+            [
+                ("\u{1F1EE}\u{1F1F9}".to_owned(), false, true),
+                ("\u{2764}\u{FE0F}".to_owned(), false, true),
+            ]
+        );
+        let columns: Vec<u16> = batch
+            .glyphs
+            .iter()
+            .map(|glyph| glyph.column)
+            .filter(|&column| column >= 2)
+            .collect();
+        assert_eq!(columns, [2, 4]);
+        let line = batch.lines.last().unwrap();
+        assert_eq!((line.column, line.columns), (2, 4));
+    }
+
+    #[test]
+    fn a_composition_counts_its_cells_as_its_terminal_does() {
+        // A Greek alpha and a white circle, East Asian Ambiguous, which an
+        // input method of Japanese gives, then `x`, after `ab`.
+        let text = "\u{3B1}\u{25CB}x";
+        let composed = Preedit {
+            text: text.to_owned(),
+            cursor: text.len(),
+        };
+        let of = |ambiguous_wide: bool, legacy: bool, text: &str| {
+            let mut terminal = Terminal::new(10, 1, Options::default());
+            terminal.set_width_tables(Tables::default(), ambiguous_wide);
+            if legacy {
+                Parser::new().advance(&mut terminal, b"\x1b[?2027l");
+            }
+            Parser::new().advance(&mut terminal, text.as_bytes());
+            let mut snapshot = Snapshot::default();
+            terminal.snapshot(&mut snapshot);
+            snapshot
+        };
+        let drawn = |snapshot: &Snapshot, composing: Option<&Preedit>| -> Vec<(u16, u32)> {
+            let mut batch = cells(snapshot, &cell(), 0, 0, None, None, &mut Marks);
+            if let Some(composing) = composing {
+                preedit(&mut batch, snapshot, &cell(), composing, &mut Marks);
+            }
+            batch
+                .glyphs
+                .iter()
+                .filter(|glyph| glyph.column >= 2)
+                .map(|glyph| (glyph.column, glyph.region.x))
+                .collect()
+        };
+        for legacy in [false, true] {
+            // Two cells each where they count as wide, as once sent.
+            let snapshot = of(true, legacy, "ab");
+            assert_eq!(
+                drawn(&snapshot, Some(&composed)),
+                [(2, 0x3B1), (4, 0x25CB), (6, u32::from('x'))],
+                "legacy {legacy}"
+            );
+            assert_eq!(
+                drawn(&snapshot, Some(&composed)),
+                drawn(&of(true, legacy, &format!("ab{text}")), None),
+                "legacy {legacy}"
+            );
+            assert_eq!(composed_span(&snapshot, &composed, 10), Some((0, 2..7)));
+            assert_eq!(composed_cursor(&snapshot, &composed, 10), Some((7, 1)));
+            // One cell each where they count as narrow.
+            let snapshot = of(false, legacy, "ab");
+            assert_eq!(
+                drawn(&snapshot, Some(&composed)),
+                [(2, 0x3B1), (3, 0x25CB), (4, u32::from('x'))],
+                "legacy {legacy}"
+            );
+            assert_eq!(composed_span(&snapshot, &composed, 10), Some((0, 2..5)));
+            // A heart of the emoji's presentation: two cells of a cell a
+            // grapheme cluster, one of a cell a codepoint, as once sent.
+            let heart = "\u{2764}\u{FE0F}x";
+            let composed = Preedit {
+                text: heart.to_owned(),
+                cursor: heart.len(),
+            };
+            let snapshot = of(false, legacy, "ab");
+            assert_eq!(
+                drawn(&snapshot, Some(&composed)),
+                drawn(&of(false, legacy, &format!("ab{heart}")), None),
+                "legacy {legacy}"
+            );
+            let end = if legacy { 4 } else { 5 };
+            assert_eq!(composed_span(&snapshot, &composed, 10), Some((0, 2..end)));
+        }
     }
 
     #[test]

@@ -53,6 +53,39 @@ impl Segmenter {
     /// has looked them up already.
     #[inline]
     pub fn starts_cluster_with(&mut self, properties: Properties) -> bool {
+        self.starts_with(properties, true)
+    }
+
+    /// Whether `c` starts a new cluster of a terminal's cells: as
+    /// [`Segmenter::starts_cluster`] says, but for rule GB9c, so that each
+    /// consonant of an Indic conjunct, as क्ष's `ष` after `क्`, starts a
+    /// cluster of its own, as the programs that count text codepoint by
+    /// codepoint, shells among them, place it. A font still draws the
+    /// conjunct as one, across its cells. Both find their boundaries of
+    /// the same state, so that one segmenter may take either.
+    pub fn starts_cell_cluster(&mut self, c: char) -> bool {
+        self.starts_cell_cluster_with(properties(c))
+    }
+
+    /// Whether the codepoint with `properties` starts a new cluster of a
+    /// terminal's cells, as [`Segmenter::starts_cell_cluster`] says, for a
+    /// caller that has looked them up already.
+    ///
+    /// Kept out of line: inlined into the terminal's loop over the
+    /// codepoints that it prints, the segmenter's state, copied in and out
+    /// of the loop's registers at each codepoint, costs more than the call.
+    #[inline(never)]
+    pub fn starts_cell_cluster_with(&mut self, properties: Properties) -> bool {
+        self.starts_with(properties, false)
+    }
+
+    /// Whether the codepoint with `properties` starts a new cluster, a
+    /// consonant after a linker joining it as rule GB9c says where
+    /// `conjuncts` is true. Inlined into each of its callers, whose
+    /// `conjuncts` is a constant, so that the rule costs nothing where it
+    /// is left out, and the segmenter's state stays as small.
+    #[inline(always)]
+    fn starts_with(&mut self, properties: Properties, conjuncts: bool) -> bool {
         use GraphemeBreak::*;
 
         let class = properties.grapheme_break;
@@ -76,7 +109,12 @@ impl Segmenter {
                 // GB9, GB9a, GB9b.
                 (_, Extend | ZWJ | SpacingMark) | (Prepend, _) => false,
                 // GB9c: a consonant after a linker and extenders.
-                _ if conjunct == IndicConjunctBreak::Consonant && self.after_linker => false,
+                _ if conjuncts
+                    && conjunct == IndicConjunctBreak::Consonant
+                    && self.after_linker =>
+                {
+                    false
+                }
                 // GB11: a pictographic after a pictographic, extenders and a ZWJ.
                 _ if pictographic && self.emoji == Emoji::Joiner => false,
                 // GB12 and GB13: regional indicators pair up.

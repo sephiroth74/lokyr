@@ -552,6 +552,12 @@ fn panes_split_zoom_close_and_move_with_their_tabs() {
         changes(&mut workspace),
         [laid_out.clone(), laid_out.clone()]
     );
+    // A ratio of cells, as tmux's, within its bounds in a tab of Lokyr's.
+    assert!(workspace.set_ratio(tab, &[], Some(Ratio::of_cells(0.01))));
+    assert_eq!(layout(&workspace, tab).share(), Some(Ratio::MIN.get()));
+    assert!(workspace.resize_pane(a_id, Edge::Right, -0.2));
+    assert_eq!(layout(&workspace, tab).share(), Some(Ratio::MIN.get()));
+    changes(&mut workspace);
     // Out to a tab of its own, then a pane alone to a window of its own,
     // with its tab.
     let other = workspace.pane_to_new_tab(b, window, 99).unwrap();
@@ -1480,7 +1486,7 @@ mod told {
                     .into_iter()
                     .map(|first| if first { Side::First } else { Side::Second })
                     .collect();
-                workspace.set_ratio(tab, &path, share.map(Ratio::new));
+                workspace.set_ratio(tab, &path, share.map(Ratio::of_cells));
             }
             Operation::ResizePane(at, edge, by) => {
                 let Some(target) = pane_at(at) else {
@@ -4172,6 +4178,115 @@ fn a_plugin_s_popup_takes_the_keyboard_once_the_user_pauses() {
     workspace.typed(a);
     let own = workspace.open_popup(tab, pane("sleep 30"), frame).unwrap();
     assert_eq!(active(&workspace), own);
+}
+
+/// A terminal elsewhere, as tmux's pane's: a PTY of a prompt that hides
+/// its input, then of one that shows it at a line, then of one that hides
+/// it again at the next, as [`next_prompt`] types them.
+fn terminal_elsewhere() -> lokyr_pty::Pty {
+    let script = "stty -echo; read line; stty echo; read line; stty -echo; sleep 30";
+    let program = Program::command("/bin/sh", ["-c", script]);
+    let terminal = lokyr_pty::spawn(&lokyr_pty::Options::new(program, "xterm-256color")).unwrap();
+    hides_until(&terminal, true);
+    terminal
+}
+
+/// Types a line at the prompt of `terminal`, as [`terminal_elsewhere`]
+/// made it, whose next prompt hides the input or shows it as `hides`.
+fn next_prompt(terminal: &lokyr_pty::Pty, hides: bool) {
+    std::io::Write::write_all(&mut terminal.writer().unwrap(), b"\r").unwrap();
+    hides_until(terminal, hides);
+}
+
+/// Waits until `terminal`'s settings hide the input or show it as `hides`.
+fn hides_until(terminal: &lokyr_pty::Pty, hides: bool) {
+    let start = Instant::now();
+    while terminal.hides_input() != hides {
+        assert!(start.elapsed() < Duration::from_secs(10), "the prompt");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_terminal_elsewhere_is_looked_at_once_until_output_a_key_or_another_device() {
+    let terminal = terminal_elsewhere();
+    let device = terminal.tty_name().to_path_buf();
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("read line; echo told; sleep 30"));
+    let id = workspace.focused(window).unwrap().id();
+    let shown = workspace.pane_mut(id).unwrap();
+    shown.set_source_terminal(Some(device.clone()));
+    // A turn's looks, as a frame's, its secure input's and each view's
+    // ring: the device opened once.
+    assert!((0..5).all(|_| shown.hides_input()));
+    assert_eq!(shown.source_looks(), 1);
+    // The input shown again of no output: the last look holds until a
+    // key's.
+    next_prompt(&terminal, false);
+    assert!(shown.hides_input());
+    shown.look_at_input_again();
+    assert!((0..5).all(|_| !shown.hides_input()));
+    assert_eq!(shown.source_looks(), 2);
+    // The same device told again: no new look.
+    shown.set_source_terminal(Some(device.clone()));
+    assert!(!shown.hides_input());
+    assert_eq!(shown.source_looks(), 2);
+    // Output looks again, as a password's prompt follows its echo off.
+    next_prompt(&terminal, true);
+    shown.send_text("x\r");
+    let start = Instant::now();
+    while !shown.update() {
+        assert!(start.elapsed() < Duration::from_secs(10), "the output");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!((0..5).all(|_| shown.hides_input()));
+    assert_eq!(shown.source_looks(), 3);
+    // Of no device, none; another device, a new look.
+    shown.set_source_terminal(None);
+    assert!(!shown.hides_input());
+    shown.set_source_terminal(Some(device));
+    assert!(shown.hides_input());
+    assert_eq!(shown.source_looks(), 4);
+}
+
+#[test]
+fn a_broadcast_looks_again_at_the_terminals_elsewhere_as_input_comes() {
+    let terminal = terminal_elsewhere();
+    let device = terminal.tty_name().to_path_buf();
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane("sleep 30"));
+    let typing = workspace.focused(window).unwrap().id();
+    let other = workspace
+        .split(
+            typing,
+            Direction::Horizontal,
+            pane("sleep 30"),
+            Side::Second,
+        )
+        .unwrap();
+    assert!(workspace.focus_pane(typing));
+    assert!(workspace.set_broadcast(window, BroadcastTo::Tab));
+    for id in [typing, other] {
+        workspace
+            .pane_mut(id)
+            .unwrap()
+            .set_source_terminal(Some(device.clone()));
+    }
+    let looks = |workspace: &Workspace| {
+        [typing, other].map(|id| workspace.pane(id).unwrap().source_looks())
+    };
+    // The input of a pane that hides it goes to those that hide theirs,
+    // of a look at each.
+    assert_eq!(workspace.broadcast_panes(typing), [typing, other]);
+    assert_eq!(looks(&workspace), [1, 1]);
+    // A ring a view, each frame: the last looks.
+    assert!((0..5).all(|_| workspace.hears_broadcast(other)));
+    assert_eq!(looks(&workspace), [1, 1]);
+    // The next input a fresh look, of no output: the input shows again,
+    // and goes to every pane.
+    next_prompt(&terminal, false);
+    assert_eq!(workspace.broadcast_panes(typing), [typing, other]);
+    assert_eq!(looks(&workspace), [2, 1]);
 }
 
 #[test]

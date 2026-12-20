@@ -580,7 +580,7 @@ fn check_tells_each_problem_of_its_file_and_line() {
     // Each case: what breaks the plugin, and the problems told, each its
     // place and its kind.
     type Case = (&'static str, fn(&Path), &'static [&'static str]);
-    let cases: [Case; 15] = [
+    let cases: [Case; 16] = [
         (
             "syntax",
             |folder| {
@@ -624,6 +624,19 @@ fn check_tells_each_problem_of_its_file_and_line() {
                 });
             },
             &["plugin.toml:12:7: Activation: the app refuses `osc:1337`"],
+        ),
+        (
+            "bare-key",
+            |folder| {
+                edit(folder, "plugin.toml", |text| {
+                    text.replacen(
+                        "[contributes]",
+                        "[contributes]\nkeybindings = [{ key = \"j\", command = \"bare-key.say\" }]",
+                        1,
+                    )
+                });
+            },
+            &["plugin.toml:15:24: Manifest: `j`, of no `cmd`, would hold everywhere"],
         ),
         (
             "api",

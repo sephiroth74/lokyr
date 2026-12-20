@@ -337,6 +337,34 @@ fn a_long_notice_shows_whole_of_its_show_more_and_a_new_one_shows_cut_again() {
 }
 
 #[test]
+fn a_notice_of_a_path_longer_than_a_line_shows_more_and_the_path_whole() {
+    let (mut fake, mut app, window) = drawn();
+    let path = "/Users/someone/Library/Application-Support/Lokyr/themes/\
+                a-theme-of-a-rather-long-name-for-its-folder/variants/dark.toml";
+    let text = format!("This theme cannot be read: {path}");
+    app.report(
+        &mut fake,
+        Diagnostic::new(Code::Failed, &text, About::Other),
+    );
+    for _ in 0..3 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    // Two lines of no ellipsis and its Show More, the path cut short.
+    let texts = card_texts(&app, window);
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(texts.iter().all(|line| !line.ends_with('…')), "{texts:?}");
+    let (_, more) = card(&app, window, "more").expect("its Show More");
+    click_rect(&mut fake, &mut app, window, more);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    // Whole: the path across lines of its own, each of what it holds.
+    let texts = card_texts(&app, window);
+    assert!(texts.len() > 3, "{texts:?}");
+    assert_eq!(texts[1], "This theme cannot be read:", "{texts:?}");
+    assert_eq!(texts[2..].concat(), path, "{texts:?}");
+    assert!(card(&app, window, "more").is_none());
+}
+
+#[test]
 fn a_failure_s_card_goes_by_itself_unless_the_pointer_rests_on_it() {
     let (mut fake, mut app, window) = drawn();
     app.report(

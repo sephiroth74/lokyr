@@ -1666,14 +1666,23 @@ mod tests {
         feed(&mut terminal, &"0123456789".repeat(100_000));
         feed(&mut terminal, "\r\nend");
         let middle = 50_000;
-        let start = std::time::Instant::now();
         let (text, _) = terminal.line_text(middle, 2).unwrap();
-        let long = start.elapsed();
         assert_eq!(text, "0123456789".repeat(5));
-        let start = std::time::Instant::now();
         assert_eq!(terminal.line_text(0, 2).unwrap().0.trim_end(), "short");
-        let short = start.elapsed();
-        // The walk of the whole line took 200 times a short one's.
+        // The walk of the whole line took 200 times a short one's. The
+        // fastest of five reads each, so that a pause of the machine's, as
+        // under load, sets neither.
+        let fastest = |row: i64| {
+            (0..5)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    std::hint::black_box(terminal.line_text(row, 2));
+                    start.elapsed()
+                })
+                .min()
+                .unwrap()
+        };
+        let (long, short) = (fastest(middle), fastest(0));
         assert!(
             long < short * 20 + std::time::Duration::from_millis(2),
             "{long:?} against {short:?}"

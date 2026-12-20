@@ -1032,6 +1032,68 @@ fn the_declarations_are_checked_as_the_app_s_host_checks_them() {
 }
 
 #[test]
+fn a_third_party_s_typed_keys_hold_only_within_its_own_panel_as_on_the_app_s_host() {
+    let bind = |keys: &str, when: Option<&str>| Binding {
+        keys: keys.to_owned(),
+        command: "probe.go".to_owned(),
+        args: Args::new(),
+        when: when.map(str::to_owned),
+    };
+    let tries = [
+        // What the user types into a pane.
+        (bind("a", None), false),
+        (bind("up", Some("pane.focused")), false),
+        (
+            bind("shift+x", Some("probe.focused || pane.focused")),
+            false,
+        ),
+        (bind("wheel-up", None), false),
+        // A panel of its own that shows, whichever pane has the keyboard.
+        (bind("enter", Some("probe.list.open && !selection")), false),
+        // Control's keys, which a pane takes.
+        (bind("ctrl+r", Some("pane.focused")), false),
+        // Within its own panel that has the keyboard, or of Command.
+        (bind("up", Some("probe.focused")), true),
+        (
+            bind("enter", Some("probe.list.focused && !selection")),
+            true,
+        ),
+        (bind("ctrl+c", Some("probe.focused")), true),
+        (bind("cmd+k", None), true),
+        (bind("ctrl+cmd+r", Some("pane.focused")), true),
+    ];
+    for third_party in [true, false] {
+        let codes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = std::rc::Rc::clone(&codes);
+        let bindings = tries.clone().map(|(binding, _)| binding);
+        let mut probe = Probe::new(move |cx, _| {
+            for binding in bindings.clone() {
+                let done = cx.bind(binding);
+                seen.borrow_mut().push(done.err().map(|error| error.code));
+            }
+            Ok(())
+        });
+        let host = FakeHost::new("acme/probe");
+        let mut host = if third_party {
+            host.third_party()
+        } else {
+            host
+        };
+        host.command(&mut probe, "probe.go", Args::new()).unwrap();
+        let expected: Vec<_> = tries
+            .iter()
+            .map(|(_, holds)| (third_party && !holds).then_some(Code::InvalidBinding))
+            .collect();
+        assert_eq!(*codes.borrow(), expected, "third party: {third_party}");
+        let kept = tries
+            .iter()
+            .filter(|(_, holds)| *holds || !third_party)
+            .count();
+        assert_eq!(host.bindings().len(), kept);
+    }
+}
+
+#[test]
 fn a_panel_s_opening_asks_its_render_its_close_drops_its_tree_and_a_decoration_outlives_its_pane() {
     let mut host = FakeHost::new("acme/probe");
     host.focus(Some(PaneId(1)));

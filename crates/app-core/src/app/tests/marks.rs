@@ -409,6 +409,47 @@ fn the_command_s_header_opens_anew_in_the_window_that_its_tab_moves_to() {
     );
 }
 
+#[test]
+fn the_command_s_header_that_comes_while_the_find_bar_shows_stays_under_it() {
+    // A prompt, then, at a line, three commands of 40 lines each, whose
+    // header comes as the view shows the third's output.
+    let program = shell(concat!(
+        "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",
+        "echo ready; read line; ",
+        "for c in one two three; do m A; printf '$ '; m B; echo \"$c\"; m C; ",
+        "seq 1 40; m 'D;0'; done; m A; printf '$ '; sleep 30\n",
+    ));
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    let mut app = App::new(Some(drawing), pill_config(), None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    assert!(header(&app, window).is_none());
+    // The find bar first.
+    app.run(&mut fake, "search.open", Args::new());
+    let bar = ViewId::Panel(PanelId::from("find"));
+    let shown = |app: &App, view: &ViewId| {
+        app.windows[&window]
+            .chrome
+            .iter()
+            .find(|shown| &shown.view == view && shown.frame.is_some())
+            .map(|shown| shown.id)
+    };
+    run_until(&mut fake, &mut app, |_, app| shown(app, &bar).is_some());
+    // The header that comes after it draws under it.
+    app.pane(window).send_text("\n");
+    run_until(&mut fake, &mut app, |_, app| header(app, window).is_some());
+    let pane = app.windows[&window].views[0].pane;
+    let own = ViewId::Panel(PanelId(format!("block-header-{}", pane.get())));
+    let (bar, own) = (shown(&app, &bar).unwrap(), shown(&app, &own).unwrap());
+    let order: Vec<u32> = app.windows[&window].panels.order().collect();
+    let at = |id: u32| order.iter().position(|&shown| shown == id).unwrap();
+    assert!(at(own) < at(bar), "{order:?}");
+}
+
 /// The text of the command's header's pill of `window`'s pane, and its
 /// text's frame, in pixels, if it shows.
 fn header_text(app: &App, window: WindowId) -> Option<(String, Frame)> {

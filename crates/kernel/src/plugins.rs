@@ -3880,9 +3880,14 @@ impl Plugins {
         for entry in &mut self.entries {
             let name = &entry.state.name;
             for search in &mut entry.state.searches {
-                // Its parts, then, while its filter shows, the rows that new
-                // output brought, as its count.
-                let parts = search.take().into_iter().chain(search.follow());
+                // Its parts, the count read again as its plugin stepped,
+                // then, while its filter shows, the rows that new output
+                // brought, as its count.
+                let parts = search
+                    .take()
+                    .into_iter()
+                    .chain(search.take_caught())
+                    .chain(search.follow());
                 for part in parts.collect::<Vec<_>>() {
                     let event = Event::Searched {
                         id: search.id,
@@ -5877,7 +5882,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 let path: Vec<Side> = path.into_iter().map(side).collect();
                 context
                     .workspace
-                    .set_ratio(TabId::of(tab.0), &path, ratio.map(Ratio::new));
+                    .set_ratio(TabId::of(tab.0), &path, ratio.map(Ratio::of_cells));
             }
             Asked::Equalize(tab) => {
                 context.workspace.equalize(TabId::of(tab.0));
@@ -6673,8 +6678,6 @@ impl Host<'_, '_> {
             .is_none_or(|granted| granted.contains(&Capability::Config))
     }
 
-    /// Whether the window `window` is not the settings' window of their
-    /// own, which no plugin closes nor asks a question on.
     /// The user's act of which a save or open panel shows on `window`: one
     /// soon before, so that none comes of a timer or an event, nor long
     /// after a click; once of each act, so that none comes again as the
@@ -6712,6 +6715,8 @@ impl Host<'_, '_> {
         Ok(act)
     }
 
+    /// Whether the window `window` is not the settings' window of their
+    /// own, which no plugin closes nor asks a question on.
     fn not_settings_window(&self, window: WindowId) -> Result<(), Error> {
         if self.context.workspace.settings_window() == Some(window) {
             return Err(Error::new(
@@ -7064,9 +7069,13 @@ impl Host<'_, '_> {
                 let kept = self
                     .state
                     .searches
-                    .iter()
+                    .iter_mut()
                     .find(|kept| kept.id == search)
                     .ok_or_else(not_found)?;
+                // The rows that output brought or changed since its last
+                // look read again first, as a step through its matches
+                // asks where its current one is now.
+                kept.catch_up();
                 let terminal = self
                     .context
                     .workspace
@@ -8928,6 +8937,10 @@ impl Host<'_, '_> {
                     .map(When::parse)
                     .transpose()
                     .map_err(invalid)?;
+                if !is_lokyrs_own(self.state) {
+                    keymap::check_typed_keys(&self.state.namespace, &keys, when.as_ref())
+                        .map_err(invalid)?;
+                }
                 self.check_binding(&binding)?;
                 let binding = Binding {
                     keys,

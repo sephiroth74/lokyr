@@ -96,7 +96,7 @@ impl Terminal {
         let properties = properties(c);
         let width = self.widths.char_width_with(c, properties);
         let joins = match self.widths.mode {
-            Mode::Unicode => !self.segmenter.starts_cluster_with(properties),
+            Mode::Unicode => !self.segmenter.starts_cell_cluster_with(properties),
             Mode::Legacy => width == 0,
         };
         let prepended = properties.grapheme_break == GraphemeBreak::Prepend;
@@ -268,7 +268,7 @@ impl Terminal {
             let width = self.widths.char_width_with(c, properties);
             let mut segmenter = self.segmenter;
             let starts = match self.widths.mode {
-                Mode::Unicode => segmenter.starts_cluster_with(properties),
+                Mode::Unicode => segmenter.starts_cell_cluster_with(properties),
                 Mode::Legacy => width > 0,
             };
             if stretch.is_empty() {
@@ -286,8 +286,9 @@ impl Terminal {
                 // A codepoint that joins the stretch's last cluster and
                 // leaves it as wide, as clusters keep their widths in the
                 // legacy mode, joins it as the stretch is written; one that
-                // widens a narrow one, as a vowel sign that spaces, makes it
-                // wide in the stretch, as the path of each character would:
+                // widens a narrow one, as Thai's or Lao's AM after a
+                // consonant, makes it wide in the stretch, as the path of
+                // each character would:
                 // its line has room for the second cell, as a stretch that
                 // reaches the line's end is written at once.
                 if !starts
@@ -472,7 +473,7 @@ impl Terminal {
             let properties = properties(next);
             let mut after = segmenter;
             let joins = match widths.mode {
-                Mode::Unicode => !after.starts_cluster_with(properties),
+                Mode::Unicode => !after.starts_cell_cluster_with(properties),
                 Mode::Legacy => widths.char_width_with(next, properties) == 0,
             };
             if !joins || !keeps(next, properties) {

@@ -659,9 +659,10 @@ fn capability(key: &str, value: &toml::Spanned<toml::Value>) -> Result<Vec<Capab
 
 /// The contributions of `raw`, of a plugin of `kind` and `namespace`,
 /// checked: its commands of names, of its namespace but a built-in
-/// plugin's, and of titles; its keys of the config's grammar, of commands'
-/// names; its slots of the UI's; its schema a file of the package, within
-/// it; or why not, as `fail` tells, at its place.
+/// plugin's, and of titles; its keys of the config's grammar, of `cmd`
+/// but a built-in plugin's, of commands' names; its slots of the UI's;
+/// its schema a file of the package, within it; or why not, as `fail`
+/// tells, at its place.
 fn contributed(
     raw: RawContributes,
     kind: Kind,
@@ -697,8 +698,20 @@ fn contributed(
         });
     }
     for binding in raw.keybindings {
-        if let Err(why) = keys::parse_keys(binding.key.get_ref()) {
-            return Err(fail(binding.key.span(), why));
+        let combos = match keys::parse_keys(binding.key.get_ref()) {
+            Ok(combos) => combos,
+            Err(why) => return Err(fail(binding.key.span(), why)),
+        };
+        // A manifest's key has no context: of a plugin not Lokyr's own, one
+        // that a pane takes would hold everywhere.
+        if kind != Kind::Builtin && keys::check_typed_keys(namespace, &combos, None).is_err() {
+            return Err(fail(
+                binding.key.span(),
+                format!(
+                    "`{}`, of no `cmd`, would hold everywhere, as a manifest's key has no `when`: bind it with `cx.bind`, of a `when` of `{namespace}.focused`",
+                    binding.key.get_ref()
+                ),
+            ));
         }
         if !command::is_name(binding.command.get_ref()) {
             return Err(fail(
@@ -1316,6 +1329,36 @@ config-schema = "schema.json"
             ))
             .starts_with("8:24: `` is not a key")
         );
+        // A key that a pane takes, which a manifest's would hold everywhere,
+        // but a built-in plugin's.
+        for key in ["a", "up", "alt+f", "f5", "click", "ctrl+c", "ctrl+a>c"] {
+            assert!(
+                wrong(&format!(
+                    "{luau}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"
+                ))
+                .starts_with(&format!("8:24: `{key}`, of no `cmd`, would hold everywhere")),
+                "{key}"
+            );
+        }
+        let builtin = luau.replace("kind = \"luau\"", "kind = \"builtin\"");
+        for key in ["a", "cmd+k", "ctrl+a>c"] {
+            assert!(
+                Manifest::parse(&format!(
+                    "{builtin}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"
+                ))
+                .is_ok(),
+                "{key}"
+            );
+        }
+        for key in ["cmd+k", "ctrl+cmd+a>c"] {
+            assert!(
+                Manifest::parse(&format!(
+                    "{luau}[contributes]\nkeybindings = [{{ key = \"{key}\", command = \"x.go\" }}]\n"
+                ))
+                .is_ok(),
+                "{key}"
+            );
+        }
         assert!(
             wrong(&format!("{luau}[contributes]\nslots = [\"tabbar\"]\n"))
                 .starts_with("8:10: `tabbar` is no slot: `pane-header`")

@@ -483,17 +483,20 @@ impl Pointer {
     }
 
     /// A wheel or a trackpad scrolled at `at`, `delta` points across and
-    /// up: the hover's events, then the scroll, to the innermost node of a
-    /// key under the pointer.
+    /// up: the hover's events, then the scroll, to `to`, a node of a key
+    /// that the tree has, as of a gesture whose first scroll it learned
+    /// of, or to the innermost node of a key under the pointer.
     pub fn scrolled(
         &mut self,
         tree: &Tree,
         layout: &Layout,
         at: (f32, f32),
         (x, y): (f32, f32),
+        to: Option<NodeId>,
     ) -> Vec<NodeEvent> {
         let mut events = self.hover_at(tree, layout, at);
-        if let Some((node, key)) = self.target() {
+        let to = to.and_then(|node| Some((node, tree.key(node)?.clone())));
+        if let Some((node, key)) = to.or_else(|| self.target()) {
             events.push(NodeEvent {
                 node,
                 key,
@@ -1176,8 +1179,9 @@ mod tests {
         );
         // A scroll, to the innermost node of a key under the pointer.
         let (tree, layout) = laid(&bar(), 2.0);
-        let scrolled =
-            |pointer: &mut Pointer, at| dragged(pointer.scrolled(&tree, &layout, at, (0.0, -12.0)));
+        let scrolled = |pointer: &mut Pointer, at| {
+            dragged(pointer.scrolled(&tree, &layout, at, (0.0, -12.0), None))
+        };
         let scroll = Scroll { x: 0.0, y: -12.0 };
         assert_eq!(
             scrolled(&mut pointer, (20.0, 30.0)),

@@ -1316,7 +1316,7 @@ impl<B: Backend> App<B> {
             self.label_at(platform, now + size_label::HOLD);
         }
         if output && self.windows.get(&window).is_some_and(|state| state.focused) {
-            self.settle_secure_input(platform);
+            self.settle_secure_input_as_looked(platform);
         }
         if let Some(due) = due {
             self.pace_at(platform, due);

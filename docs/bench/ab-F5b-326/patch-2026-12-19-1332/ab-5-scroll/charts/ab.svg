@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="690" viewBox="0 0 680 690" role="img" aria-labelledby="ab-title ab-desc">
+<title id="ab-title">A/B: lokyr-b against lokyr-a</title>
+<desc id="ab-desc">Each metric's change of its median from lokyr-a to lokyr-b, in percent of lokyr-a's: scroll Frames a second that moved the text, amplitude 200, by pixels, rate 120, text plain, +0.0 %, its interval from +0.0 to +0.0 %, within the noise; scroll Frames a second that moved the text, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain, -0.2 %, its interval from -0.3 to +0.2 %, within the noise; scroll Frames a second that moved the text, by lines, rate 20, text plain, +0.0 %, its interval from +0.0 to +0.0 %, within the noise; scroll Frames a second that moved the text, by lines, rate 20, text wide, +0.0 %, its interval from +0.0 to +0.0 %, within the noise; scroll The gap between two frames, amplitude 200, by pixels, rate 120, text plain, +0.6 %, its interval from -5.4 to +5.5 %, within the noise; scroll The gap between two frames, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain, +0.0 %, its interval from -0.5 to +0.5 %, within the noise; scroll The gap between two frames, by lines, rate 20, text plain, +1.7 %, its interval from -1.1 to +4.4 %, within the noise; scroll The gap between two frames, by lines, rate 20, text wide, +2.8 %, its interval from -1.7 to +5.8 %, within the noise; scroll A frame's time on the CPU, amplitude 200, by pixels, rate 120, text plain, -0.2 %, its interval from -3.8 to +3.2 %, within the noise; scroll A frame's time on the CPU, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain, +1.1 %, its interval from -1.2 to +2.3 %, within the noise; scroll A frame's time on the CPU, by lines, rate 20, text plain, +0.0 %, its interval from -3.1 to +3.6 %, within the noise; scroll A frame's time on the CPU, by lines, rate 20, text wide, -0.7 %, its interval from -2.6 to +0.3 %, within the noise.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="690" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">A/B: lokyr-b against lokyr-a</text>
+<text class="secondary" x="16" y="45" font-size="12">Each metric's change of its median, lokyr-b's less lokyr-a's, in percent of lokyr-a's, a dot, and its 95 %</text>
+<text class="secondary" x="16" y="61" font-size="12">interval, a line: a change whose interval holds 0 is within the noise</text>
+<circle class="better ring" cx="22.0" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">better</text>
+<circle class="worse ring" cx="88.0" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="100.0" y="84.0" font-size="12">worse</text>
+<circle class="context ring" cx="155.3" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="167.3" y="84.0" font-size="12">within the noise</text>
+<line class="grid" x1="24.0" y1="98.0" x2="24.0" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="24.0" y="665.0" font-size="11" text-anchor="middle">-6 %</text>
+<line class="grid" x1="101.7" y1="98.0" x2="101.7" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="101.7" y="665.0" font-size="11" text-anchor="middle">-4 %</text>
+<line class="grid" x1="179.3" y1="98.0" x2="179.3" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="179.3" y="665.0" font-size="11" text-anchor="middle">-2 %</text>
+<line class="grid" x1="257.0" y1="98.0" x2="257.0" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="257.0" y="665.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="334.7" y1="98.0" x2="334.7" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="334.7" y="665.0" font-size="11" text-anchor="middle">+2 %</text>
+<line class="grid" x1="412.3" y1="98.0" x2="412.3" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="412.3" y="665.0" font-size="11" text-anchor="middle">+4 %</text>
+<line class="grid" x1="490.0" y1="98.0" x2="490.0" y2="650.0" stroke-width="1"/>
+<text class="muted tick" x="490.0" y="665.0" font-size="11" text-anchor="middle">+6 %</text>
+<line class="base" x1="257.0" y1="98.0" x2="257.0" y2="650.0" stroke-width="1"/>
+<text class="secondary halo" x="24.0" y="114.0" font-size="12">scroll · Frames a second that moved the text, amplitude 200, by pixels, rate 120, text plain (frames/s)</text>
+<line class="context-line" x1="257.0" y1="132.0" x2="257.0" y2="132.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.0" cy="132.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="136.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="104.0" width="680" height="46"><title>scroll · Frames a second that moved the text, amplitude 200, by pixels, rate 120, text plain (frames/s): 15.867769229752092 to 15.867769229752092, +0.0 %, its interval +0.0 to +0.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="160.0" font-size="12">scroll · Frames a second that moved the text, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain (frames/s)</text>
+<line class="context-line" x1="244.3" y1="178.0" x2="263.3" y2="178.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="250.7" cy="178.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="182.0" font-size="12">-0.2 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="150.0" width="680" height="46"><title>scroll · Frames a second that moved the text, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain (frames/s): 60.79339086148771 to 60.69421730380176, -0.2 %, its interval -0.3 to +0.2 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="206.0" font-size="12">scroll · Frames a second that moved the text, by lines, rate 20, text plain (frames/s)</text>
+<line class="context-line" x1="257.0" y1="224.0" x2="257.0" y2="224.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.0" cy="224.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="228.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="196.0" width="680" height="46"><title>scroll · Frames a second that moved the text, by lines, rate 20, text plain (frames/s): 20 to 20, +0.0 %, its interval +0.0 to +0.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="252.0" font-size="12">scroll · Frames a second that moved the text, by lines, rate 20, text wide (frames/s)</text>
+<line class="context-line" x1="257.0" y1="270.0" x2="257.0" y2="270.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.0" cy="270.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="274.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="242.0" width="680" height="46"><title>scroll · Frames a second that moved the text, by lines, rate 20, text wide (frames/s): 20 to 20, +0.0 %, its interval +0.0 to +0.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="298.0" font-size="12">scroll · The gap between two frames, amplitude 200, by pixels, rate 120, text plain (ms)</text>
+<line class="context-line" x1="49.1" y1="316.0" x2="469.5" y2="316.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="279.2" cy="316.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="320.0" font-size="12">+0.6 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="288.0" width="680" height="46"><title>scroll · The gap between two frames, amplitude 200, by pixels, rate 120, text plain (ms): 46.736812 to 47.0037295, +0.6 %, its interval -5.4 to +5.5 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="344.0" font-size="12">scroll · The gap between two frames, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain (ms)</text>
+<line class="context-line" x1="238.6" y1="362.0" x2="277.3" y2="362.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.4" cy="362.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="366.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="334.0" width="680" height="46"><title>scroll · The gap between two frames, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain (ms): 16.424417 to 16.426042, +0.0 %, its interval -0.5 to +0.5 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="390.0" font-size="12">scroll · The gap between two frames, by lines, rate 20, text plain (ms)</text>
+<line class="context-line" x1="213.5" y1="408.0" x2="426.2" y2="408.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="322.2" cy="408.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="412.0" font-size="12">+1.7 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="380.0" width="680" height="46"><title>scroll · The gap between two frames, by lines, rate 20, text plain (ms): 49.6462705 to 50.479854, +1.7 %, its interval -1.1 to +4.4 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="436.0" font-size="12">scroll · The gap between two frames, by lines, rate 20, text wide (ms)</text>
+<line class="context-line" x1="191.6" y1="454.0" x2="484.1" y2="454.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="364.1" cy="454.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="458.0" font-size="12">+2.8 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="426.0" width="680" height="46"><title>scroll · The gap between two frames, by lines, rate 20, text wide (ms): 49.8376455 to 51.212667, +2.8 %, its interval -1.7 to +5.8 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="482.0" font-size="12">scroll · A frame's time on the CPU, amplitude 200, by pixels, rate 120, text plain (ms)</text>
+<line class="context-line" x1="109.9" y1="500.0" x2="380.8" y2="500.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="248.7" cy="500.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="504.0" font-size="12">-0.2 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="472.0" width="680" height="46"><title>scroll · A frame's time on the CPU, amplitude 200, by pixels, rate 120, text plain (ms): 3.47584270625 to 3.468386459375, -0.2 %, its interval -3.8 to +3.2 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="528.0" font-size="12">scroll · A frame's time on the CPU, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain (ms)</text>
+<line class="context-line" x1="210.9" y1="546.0" x2="346.2" y2="546.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="299.9" cy="546.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="550.0" font-size="12">+1.1 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="518.0" width="680" height="46"><title>scroll · A frame's time on the CPU, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain (ms): 1.812685130234713 to 1.8327277953839205, +1.1 %, its interval -1.2 to +2.3 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="574.0" font-size="12">scroll · A frame's time on the CPU, by lines, rate 20, text plain (ms)</text>
+<line class="context-line" x1="137.0" y1="592.0" x2="396.3" y2="592.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="258.7" cy="592.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="596.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="564.0" width="680" height="46"><title>scroll · A frame's time on the CPU, by lines, rate 20, text plain (ms): 2.469017915 to 2.47012833, +0.0 %, its interval -3.1 to +3.6 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="620.0" font-size="12">scroll · A frame's time on the CPU, by lines, rate 20, text wide (ms)</text>
+<line class="context-line" x1="157.7" y1="638.0" x2="270.5" y2="638.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="229.5" cy="638.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="642.0" font-size="12">-0.7 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="610.0" width="680" height="46"><title>scroll · A frame's time on the CPU, by lines, rate 20, text wide (ms): 2.3901307275 to 2.3731955225, -0.7 %, its interval -2.6 to +0.3 %, within the noise</title></rect>
+</svg>

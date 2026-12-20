@@ -314,6 +314,49 @@ fn a_slot_s_view_takes_the_pointer_s_clicks_drags_and_scrolls_before_the_program
 }
 
 #[test]
+fn a_swipe_and_its_momentum_keep_to_the_view_or_the_pane_where_it_began() {
+    use lokyr_platform_core::ScrollPhase::{Ended, Moved, Started};
+    // A program that takes the wheel, and shows what it reads.
+    let (mut fake, mut app, window, heard) = widgets(reader("\\033[?1000h"));
+    let gesture = |y, phase, momentum, at| WindowEvent::Scroll {
+        delta: ScrollDelta::Points { x: 0.0, y },
+        phase: Some(phase),
+        momentum,
+        position: at,
+        mods: Modifiers::NONE,
+    };
+    // A swipe that starts over the status bar's box goes on to it over
+    // the pane, its momentum too.
+    let area = middle(&fake, &app, window, "area");
+    fake.send(&mut app, window, gesture(-16.0, Started, false, area));
+    fake.send(&mut app, window, gesture(-16.0, Moved, false, OVER_PANE));
+    fake.send(&mut app, window, gesture(0.0, Ended, false, OVER_PANE));
+    fake.send(&mut app, window, gesture(-16.0, Started, true, OVER_PANE));
+    fake.send(&mut app, window, gesture(-16.0, Moved, true, OVER_PANE));
+    fake.send(&mut app, window, gesture(0.0, Ended, true, OVER_PANE));
+    let scrolls: Vec<_> = [-16.0, -16.0, 0.0, -16.0, -16.0, 0.0]
+        .map(|y| UiEventKind::Scroll { x: 0.0, y })
+        .into();
+    assert_eq!(heard_of(&heard, "area"), scrolls);
+    // The program learnt of none of it: a key typed after it shows with
+    // nothing before it.
+    type_key(&mut fake, &mut app, window, KeyCode::KeyX, "x");
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "x"));
+    assert!(!shows(&app, window, "^["), "{:?}", screen(&app, window));
+    // A swipe that starts over the pane goes on to its program over the
+    // box.
+    fake.send(&mut app, window, gesture(40.0, Started, false, OVER_PANE));
+    fake.send(&mut app, window, gesture(40.0, Moved, false, area));
+    fake.send(&mut app, window, gesture(0.0, Ended, false, area));
+    fake.send(&mut app, window, gesture(40.0, Started, true, area));
+    fake.send(&mut app, window, gesture(0.0, Ended, true, area));
+    assert_eq!(heard_of(&heard, "area"), []);
+    run_until(&mut fake, &mut app, |_, app| {
+        screen(app, window).concat().matches("^[[M").count() >= 3
+    });
+}
+
+#[test]
 fn the_hover_enters_and_leaves_and_a_tooltip_shows_after_its_wait() {
     let (mut fake, mut app, window, heard) = widgets(reader(""));
     // The moves come over the slots' views alone.

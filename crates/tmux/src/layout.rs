@@ -168,6 +168,19 @@ impl Layout {
         panes
     }
 
+    /// How many cells the layout holds, its panes' and its splits'.
+    pub fn cell_count(&self) -> usize {
+        let mut count = 0;
+        let mut cells = vec![&self.root];
+        while let Some(cell) = cells.pop() {
+            count += 1;
+            if let Kind::Row(children) | Kind::Column(children) = &cell.kind {
+                cells.extend(children);
+            }
+        }
+        count
+    }
+
     /// The size of each pane of the layout, its columns and its rows, in
     /// its order.
     pub fn sizes(&self) -> Vec<(PaneId, u32, u32)> {

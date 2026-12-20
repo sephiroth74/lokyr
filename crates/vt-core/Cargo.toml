@@ -3,7 +3,7 @@ name = "lokyr-vt-core"
 description = "Terminal emulation core: escape-sequence parser, terminal state and paged grid"
 # The crate's own version, apart from the app's: it is published on
 # crates.io, where a version tells what changed of its API.
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 # The oldest Rust that builds the crate, its own too: a newer one for the
 # app leaves it, and `just vt-core-msrv` holds it.

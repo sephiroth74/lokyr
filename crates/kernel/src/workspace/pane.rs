@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Program, Size};
@@ -318,7 +318,26 @@ pub struct Pane {
     /// the output, as the program's own sizes elsewhere: the pane's grid
     /// then places it, and resizes its terminal no more.
     sized_by_source: bool,
+    /// The device of the terminal that its program runs in elsewhere, of a
+    /// pane of tmux's on this Mac, whose settings tell whether it hides
+    /// what is typed, as its source has no PTY of its own.
+    source_terminal: Option<PathBuf>,
+    /// What the last look at `source_terminal`'s settings found, kept until
+    /// output comes, a key is typed or the device changes, as each look
+    /// opens the device: [`UNLOOKED`], [`SHOWN`] or [`HIDDEN`].
+    source_hides: AtomicU8,
+    /// How many times the device of `source_terminal` was opened.
+    #[cfg(test)]
+    source_looks: std::sync::atomic::AtomicUsize,
 }
+
+/// The settings of a pane's terminal elsewhere not looked at since its
+/// last output, key or device.
+const UNLOOKED: u8 = 0;
+/// The terminal elsewhere shows what is typed, as its last look found.
+const SHOWN: u8 = 1;
+/// The terminal elsewhere hides what is typed, as its last look found.
+const HIDDEN: u8 = 2;
 
 impl std::fmt::Debug for Pane {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -589,6 +608,10 @@ impl Pane {
             gateway: None,
             ended_tmux: None,
             sized_by_source: false,
+            source_terminal: None,
+            source_hides: AtomicU8::new(UNLOOKED),
+            #[cfg(test)]
+            source_looks: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -925,7 +948,13 @@ impl Pane {
         if copied.is_some() {
             self.selection_touched.store(false, Ordering::Relaxed);
         }
-        copied.is_some_and(|copied| copied > 0)
+        let updated = copied.is_some_and(|copied| copied > 0);
+        // Output may follow a change of the settings of a terminal
+        // elsewhere, as a password's prompt follows its echo turned off.
+        if updated {
+            self.look_at_input_again();
+        }
+        updated
     }
 
     /// Notes that the app changed the selection, which the snapshot learns
@@ -1724,12 +1753,65 @@ impl Pane {
     }
 
     /// Whether the terminal hides what is typed, as a password's prompt
-    /// does, while the program runs.
+    /// does, while the program runs: its PTY's, or, of a pane of tmux's on
+    /// this Mac, the terminal of tmux's pane, as its device tells, looked
+    /// at once until the pane's next output, a key or
+    /// [`Pane::look_at_input_again`], as each look opens the device.
     pub fn hides_input(&self) -> bool {
         self.session
             .as_ref()
             .filter(|_| self.ended.is_none())
-            .is_some_and(Session::hides_input)
+            .is_some_and(|session| session.hides_input() || self.source_hides_input())
+    }
+
+    /// Whether the terminal elsewhere hides what is typed, as its last look
+    /// found, or a new look's.
+    fn source_hides_input(&self) -> bool {
+        let Some(device) = self.source_terminal.as_deref() else {
+            return false;
+        };
+        match self.source_hides.load(Ordering::Relaxed) {
+            SHOWN => false,
+            HIDDEN => true,
+            _ => {
+                #[cfg(test)]
+                self.source_looks.fetch_add(1, Ordering::Relaxed);
+                let hides = lokyr_pty::terminal_hides_input(device);
+                self.source_hides
+                    .store(if hides { HIDDEN } else { SHOWN }, Ordering::Relaxed);
+                hides
+            }
+        }
+    }
+
+    /// Forgets what the last look at the settings of the terminal that the
+    /// pane's program runs in elsewhere found, as before a key, whose
+    /// program may have changed them of no output, as `stty -echo` does.
+    pub fn look_at_input_again(&self) {
+        self.source_hides.store(UNLOOKED, Ordering::Relaxed);
+    }
+
+    /// Takes `device` as the terminal that its program runs in elsewhere,
+    /// as [`Pane::hides_input`] reads it, or none.
+    pub(super) fn set_source_terminal(&mut self, device: Option<PathBuf>) {
+        if self.source_terminal != device {
+            self.source_terminal = device;
+            self.look_at_input_again();
+        }
+    }
+
+    /// How many times the device of the terminal that its program runs in
+    /// elsewhere was opened.
+    #[cfg(test)]
+    pub(super) fn source_looks(&self) -> usize {
+        self.source_looks.load(Ordering::Relaxed)
+    }
+
+    /// The terminal that its program runs in elsewhere, as
+    /// [`Pane::set_source_terminal`] took it.
+    #[cfg(test)]
+    pub(super) fn source_terminal(&self) -> Option<&std::path::Path> {
+        self.source_terminal.as_deref()
     }
 
     /// How many bytes of output the pane's program has written since it

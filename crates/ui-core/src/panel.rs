@@ -156,11 +156,17 @@ pub fn place(anchor: &Anchor, size: (f32, f32), window: (f32, f32)) -> (f32, f32
 #[derive(Debug)]
 pub struct Panels<P> {
     stack: Vec<(P, Options, Option<Frame>)>,
+    /// How many of the lowest are views that fill a room of the window,
+    /// opened under the others.
+    rooms: usize,
 }
 
 impl<P> Default for Panels<P> {
     fn default() -> Self {
-        Self { stack: Vec::new() }
+        Self {
+            stack: Vec::new(),
+            rooms: 0,
+        }
     }
 }
 
@@ -183,7 +189,7 @@ impl<P: Copy + Eq> Panels<P> {
     /// Opens `panel` over the others, of `options`, or raises it with new
     /// ones if it is open.
     pub fn open(&mut self, panel: P, options: Options) {
-        self.stack.retain(|(id, ..)| *id != panel);
+        self.take(panel);
         self.stack.push((panel, options, None));
     }
 
@@ -191,8 +197,36 @@ impl<P: Copy + Eq> Panels<P> {
     /// ones if it is open: a view that fills a room of the window, under
     /// the panels that open over it.
     pub fn open_under(&mut self, panel: P, options: Options) {
-        self.stack.retain(|(id, ..)| *id != panel);
+        self.take(panel);
         self.stack.insert(0, (panel, options, None));
+        self.rooms += 1;
+    }
+
+    /// Opens `panel`, an overlay, of `options`, or moves it with new ones
+    /// if it is open: over the rooms of the window and the overlays open
+    /// before it, under the dialogs, menus and tooltips open over them,
+    /// whenever it opens, as a pane's header that comes as its view
+    /// scrolls stays under the find bar open over the pane.
+    pub fn open_overlay(&mut self, panel: P, options: Options) {
+        self.take(panel);
+        let at = self.stack[self.rooms..]
+            .iter()
+            .position(|(_, options, _)| options.role != Role::Overlay)
+            .map_or(self.stack.len(), |at| self.rooms + at);
+        self.stack.insert(at, (panel, options, None));
+    }
+
+    /// Takes `panel` out of the stack, the rooms counted anew: whether it
+    /// was open.
+    fn take(&mut self, panel: P) -> bool {
+        let Some(at) = self.stack.iter().position(|(id, ..)| *id == panel) else {
+            return false;
+        };
+        self.stack.remove(at);
+        if at < self.rooms {
+            self.rooms -= 1;
+        }
+        true
     }
 
     /// Anchors `panel` anew, in its place among the others, as its anchor
@@ -209,9 +243,7 @@ impl<P: Copy + Eq> Panels<P> {
 
     /// Closes `panel`: whether it was open.
     pub fn close(&mut self, panel: P) -> bool {
-        let before = self.stack.len();
-        self.stack.retain(|(id, ..)| *id != panel);
-        self.stack.len() != before
+        self.take(panel)
     }
 
     /// Whether `panel` is open.
@@ -303,11 +335,16 @@ impl<P: Copy + Eq> Panels<P> {
                 outside.taken |= options.role == Role::Menu;
             }
         }
-        let mut place = 0;
+        let (mut place, rooms, mut rooms_gone) = (0, self.rooms, 0);
         self.stack.retain(|(_, options, _)| {
             place += 1;
-            place <= above || !options.dismiss.outside
+            let kept = place <= above || !options.dismiss.outside;
+            if !kept && place <= rooms {
+                rooms_gone += 1;
+            }
+            kept
         });
+        self.rooms -= rooms_gone;
         outside
     }
 
@@ -535,6 +572,47 @@ mod tests {
             role,
             dismiss: Dismiss { outside, escape },
         }
+    }
+
+    #[test]
+    fn an_overlay_opens_over_the_rooms_and_the_overlays_and_under_the_dialogs_menus_and_tooltips() {
+        let mut panels = Panels::new();
+        // A room of the window under all; a dialog, as the find bar.
+        panels.open_under(1, options(Role::Dialog, false, false));
+        panels.open(2, options(Role::Dialog, false, true));
+        // An overlay, as a pane's header, that comes after: under the bar,
+        // over the room.
+        panels.open_overlay(3, options(Role::Overlay, false, false));
+        assert_eq!(panels.order().collect::<Vec<_>>(), [1, 3, 2]);
+        // A menu and a tooltip over the bar; an overlay of the app's own,
+        // opened over all.
+        panels.open(4, options(Role::Menu, true, true));
+        panels.open(5, options(Role::Overlay, false, false));
+        panels.open(6, options(Role::Tooltip, false, false));
+        // Another overlay: over the first, under the dialog, the menu and
+        // the tooltip, and so under what opened over them too.
+        panels.open_overlay(7, options(Role::Overlay, false, false));
+        assert_eq!(panels.order().collect::<Vec<_>>(), [1, 3, 7, 2, 4, 5, 6]);
+        // Opened again, it keeps under them; of no room, at the bottom.
+        panels.open_overlay(3, options(Role::Overlay, false, false));
+        assert_eq!(panels.order().collect::<Vec<_>>(), [1, 7, 3, 2, 4, 5, 6]);
+        assert!(panels.close(1));
+        panels.open_overlay(8, options(Role::Overlay, false, false));
+        assert_eq!(panels.order().collect::<Vec<_>>(), [7, 3, 8, 2, 4, 5, 6]);
+        // Of no dialog, menu nor tooltip, over all.
+        let mut alone = Panels::new();
+        alone.open_under(1, options(Role::Dialog, false, false));
+        alone.open_overlay(2, options(Role::Overlay, false, false));
+        alone.open_overlay(3, options(Role::Overlay, false, false));
+        assert_eq!(alone.order().collect::<Vec<_>>(), [1, 2, 3]);
+        // A room that a press outside closes counts no more.
+        let mut pressed = Panels::new();
+        pressed.open_under(1, options(Role::Dialog, true, false));
+        pressed.open(2, options(Role::Dialog, false, true));
+        pressed.place_at(1, frame(0.0, 0.0, 10.0, 10.0));
+        assert_eq!(pressed.pressed((500.0, 500.0)).closed, [1]);
+        pressed.open_overlay(3, options(Role::Overlay, false, false));
+        assert_eq!(pressed.order().collect::<Vec<_>>(), [3, 2]);
     }
 
     #[test]

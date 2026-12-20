@@ -1008,7 +1008,10 @@ pub struct Binding {
     #[serde(default)]
     pub args: Args,
     /// The context in which it holds, as `pane.focused && !selection`;
-    /// every context without one.
+    /// every context without one. Keys that start without `cmd`, which a
+    /// pane would take, `ctrl+c` too, of a plugin that is not one of
+    /// Lokyr's own, need one that holds only while one of the plugin's own
+    /// panels has the keyboard, as `namespace.focused`.
     pub when: Option<String>,
 }
 
@@ -1141,7 +1144,8 @@ pub struct Found {
     pub matches: Vec<SearchMatch>,
     /// How many matches the search found, those past [`MOST_MATCHES`] too.
     pub count: usize,
-    /// Whether the search went to its end.
+    /// Whether the search went to its end, and the read again of what was
+    /// printed since that a step started too.
     pub done: bool,
 }
 

@@ -122,6 +122,7 @@ Each plugin runs in a VM of its own, so a failing plugin never affects the termi
 - **Notices**: one a second a plugin, a text of 1 to 1024 characters and a title of 100 at most.
 - **Questions**, `ask_text` and `ask_choice`: one at a time a plugin, until its answer comes; a message of 1 to 256 characters, a detail of 1024 and a button's title of 64 at most, of no control character but the detail's line breaks nor one that hides the text around it. The alert of a plugin other than Lokyr's own names it.
 - **Declarations**: a plugin's commands, keys and menu items, 4096 at most together.
+- **Keys that a pane takes**: a binding whose keys start without `cmd`, such as a letter, an arrow, Return, a function key, `alt+f`, `ctrl+c` or a click, holds only while the plugin's own panel has the keyboard. Its `when` needs `<namespace>.focused`, or `<namespace>.<panel>.focused` of one of its panels, such as `font-picker.focused`, so that it holds nowhere else; `<namespace>.open`, which holds while a panel of the plugin shows whichever pane has the keyboard, is not enough, and `cx.bind` refuses another with error 108. Lokyr's own plugins are not held to it, and a manifest's `keybindings`, which have no `when`, start with `cmd` · Since 1.9.1
 - **Chains** of commands that run commands: 16 deep and 256 runs at most.
 - **Data**: a view nests 64 levels at most, and a value of data 64 too; texts of 16 MiB at most a call; numbers finite.
 - **State**: the plugin's own file, 1 MiB at most.
@@ -139,7 +140,7 @@ A failed call answers `nil` and an error: its `code`, which never changes, its `
 | 105 | `invalid` | Usage | A command's or a parameter's name that is not one |
 | 106 | `invalid` | Usage | A command registered already |
 | 107 | `invalid` | Usage | A schema that repeats a parameter, or whose default is of another kind |
-| 108 | `invalid` | Usage | A binding whose keys, command or context is not one |
+| 108 | `invalid` | Usage | A binding whose keys, command or context is not one, or whose keys a pane takes outside the plugin's own panel |
 | 109 | `invalid` | Usage | A config that does not read, or whose values are not its keys' |
 | 201 | `failed` | Failure | The command ran, and failed |
 | 202 | `failed` | Failure | What an action needs is not there, as a font's family that is not installed |

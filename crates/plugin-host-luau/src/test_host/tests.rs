@@ -187,7 +187,7 @@ function Plugin.activate(cx: Cx)
         category = "view",
         params = { { name = "times", kind = "integer", default = 2 } },
     }))
-    for _, name in { "probe.listen", "probe.bind", "probe.render", "probe.require" } do
+    for _, name in { "probe.listen", "probe.bind", "probe.keys", "probe.render", "probe.require" } do
         assert(cx.register_command({ name = name, title = name, category = "view" }))
     end
 end
@@ -199,6 +199,16 @@ function Plugin.on_command(cx: Cx, name: string, args: Args)
         assert(cx.subscribe({ "pane-focused" }))
     elseif name == "probe.bind" then
         assert(cx.bind({ keys = "cmd+shift+k", command = "pane.clear" }))
+    elseif name == "probe.keys" then
+        -- A key typed into a pane, of its own panel that has the keyboard
+        -- alone, not one that shows.
+        local bound, why = cx.bind({ keys = "a", command = "probe.say" })
+        assert(not bound and string.find(why :: string, "probe.focused", 1, true), why)
+        local shows = cx.bind({ keys = "b", command = "probe.say", when = "probe.open" })
+        assert(not shows)
+        local interrupt = cx.bind({ keys = "ctrl+c", command = "probe.say", when = "pane.focused" })
+        assert(not interrupt)
+        assert(cx.bind({ keys = "up", command = "probe.say", when = "probe.focused" }))
     elseif name == "probe.render" then
         assert(cx.request_render({ status_bar = 1 }))
     elseif name == "probe.require" then
@@ -255,6 +265,11 @@ function test.a_binding_of_the_app_s_command_that_it_declares(host: TestHost)
     host.command("probe.bind")
 end
 
+function test.a_typed_key_holds_within_its_own_panel_alone(host: TestHost)
+    host.activate()
+    host.command("probe.keys")
+end
+
 function test.a_view_of_a_slot_that_it_fills(host: TestHost)
     host.activate()
     host.command("probe.render")
@@ -305,7 +320,7 @@ fn the_plugin_is_set_up_as_the_app_sets_it_up() {
         failed[0].1.as_deref().unwrap().contains("no test"),
         "{failed:?}"
     );
-    assert_eq!(ran.len(), 6, "{ran:?}");
+    assert_eq!(ran.len(), 7, "{ran:?}");
     // Of no `[uses]` nor slot, the binding and the view are refused.
     let ran = probed(&[], &[]);
     let failure = |name: &str| {
@@ -324,6 +339,10 @@ fn the_plugin_is_set_up_as_the_app_sets_it_up() {
     );
     assert!(
         failure("an_event_is_heard_once_subscribed_to").is_none(),
+        "{ran:?}"
+    );
+    assert!(
+        failure("a_typed_key_holds_within_its_own_panel_alone").is_none(),
         "{ran:?}"
     );
 }
