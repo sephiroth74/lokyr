@@ -200,7 +200,8 @@
         "1.7.1": 54.128,
         "1.8.0": 53.174,
         "1.8.1": 52.96,
-        "1.9.0": 81.127
+        "1.9.0": 81.127,
+        "1.9.1": 72.143
       },
       "sessions": {
         "1.5.0": {
@@ -234,6 +235,10 @@
         "1.9.0": {
           "title": "the startup of the releases' notarized DMGs",
           "report": "startup-F5b-305.md"
+        },
+        "1.9.1": {
+          "title": "the startup of the releases' notarized DMGs",
+          "report": "startup-F5b-326.md"
         }
       },
       "baseline": {
@@ -243,7 +248,8 @@
         "1.7.1": 50.87,
         "1.8.0": 50.375,
         "1.8.1": 52.679,
-        "1.9.0": 78.096
+        "1.9.0": 78.096,
+        "1.9.1": 69.922
       },
       "reference": {
         "name": "Terminal.app",
@@ -1631,6 +1637,10 @@
               "1.9.0": [
                 "81.1",
                 "the median of 24 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.8.1's 78.1 in the same session, within the noise, past the budget for both, of the Mac's state, 1.8.1's code 53.0 on 12 December, [startup-F5b-305](startup-F5b-305.md#results); 66.8 against 63.5 of bundles not notarized in the A/B, [ab-F5b-305](ab-F5b-305.md#results)"
+              ],
+              "1.9.1": [
+                "72.1",
+                "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.9.0's 69.9 in the same session, within the noise, at the budget for both, [startup-F5b-326](startup-F5b-326.md#results); the A/B of bundles left it out, as 1.9.1 changes no code of the launch's work"
               ]
             }
           },
@@ -1681,6 +1691,10 @@
               "1.9.0": [
                 "314.7",
                 "the median of 24 rounds of the notarized DMGs, 1.8.1's 316.1 in the same session, within the noise, [startup-F5b-305](startup-F5b-305.md#results); 292.6 against 291.0 of bundles not notarized in the A/B"
+              ],
+              "1.9.1": [
+                "316.7",
+                "the median of 32 rounds of the notarized DMGs, 1.9.0's 318.2 in the same session, within the noise, [startup-F5b-326](startup-F5b-326.md#results)"
               ]
             }
           }
