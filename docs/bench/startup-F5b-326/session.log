@@ -1,0 +1,56 @@
+08:24:54 a: 1.9.0 (202612162119), stapled, Gatekeeper accepted
+08:24:55 b: 1.9.1 (202612200614), stapled, Gatekeeper accepted
+08:25:00 registrations: 3
+08:26:36 dry
+09:03:28 session: 1.9.1 against 1.9.0
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=37159011)	100%; charged; 0:00 remaining present: true
+ 9:03  up 4 days, 18:14, 2 users, load averages: 1.33 1.22 1.29
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        U28E590:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+70111  top              10.0
+0      kernel_task      4.5 
+730    backgroundtaskma 3.1 
+2368   Creative Cloud U 1.8 
+56130  wdavdaemon_unpri 1.4 
+848    wifianalyticsd   1.1 
+866    wdavdaemon       1.1 
+74588  Google Chrome    1.1 
+691    airportd         0.9 
+70048  mdworker_shared  0.9 
+1238   wdavdaemon_enter 0.9 
+828    AppleCentauriAlp 0.8 
+09:04:22 quiet: load 0.91, WindowServer 1.7 %, apps Google Chrome 2 %, Creative Cloud 2 %, Vorssaint 1 %, JetBrains Toolbox 0 %, FigmaAgent 0 %, jetbrainsd 0 %, Python 0 %, LogiPluginService 0 %, Karabiner-Elements 0 %
+09:12:32 load { 1.43 1.44 1.40 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=37159011)	100%; charged; 0:00 remaining present: true
+ 9:12  up 4 days, 18:23, 2 users, load averages: 1.43 1.44 1.40
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        U28E590:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+72554  top              9.9 
+0      kernel_task      5.0 
+56130  wdavdaemon_unpri 4.8 
+1      launchd          3.0 
+627    WindowServer     2.9 
+867    JamfDaemon       2.0 
+74588  Google Chrome    2.0 
+866    wdavdaemon       1.8 
+2368   Creative Cloud U 1.6 
+581    mds              1.5 
+594    opendirectoryd   1.5 
+1270   duetexpertd      1.5 
+09:12:34 session done
