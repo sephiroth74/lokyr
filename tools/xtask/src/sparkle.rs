@@ -14,10 +14,10 @@ use anyhow::{Context, Result, bail, ensure};
 use lokyr_pkg_model::identity::Identity;
 
 /// The release of Sparkle that the bundle holds.
-pub(crate) const VERSION: &str = "2.10.1";
+pub(crate) const VERSION: &str = "2.11.0";
 
 /// The SHA-256 digest of the release's archive.
-const DIGEST: &str = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27";
+const DIGEST: &str = "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e";
 
 /// The address of the updates' feed.
 const FEED: &str = "https://lokyr.dev/appcast.xml";
@@ -55,7 +55,8 @@ const DEVELOPMENT_FEED: &str = "https://updates.invalid/lokyr-dev/appcast.xml";
 
 /// The entries of the bundle's `Info.plist` for Sparkle: the feed, its key,
 /// a feed signed with it and each update checked against it before it
-/// unpacks, the checks now and then on, as `[updates] check` turns them off
+/// unpacks, no installer package taken as an update, as every update is a
+/// disk image, the checks now and then on, as `[updates] check` turns them off
 /// at runtime, without Sparkle's prompt to turn them on, a day apart, and
 /// no profile of the Mac sent with them; of a development's, `build`, a
 /// feed that never resolves and the checks off.
@@ -70,6 +71,7 @@ pub(crate) fn plist_entries(build: Identity) -> String {
             "\t<key>SUPublicEDKey</key>\n\t<string>{PUBLIC_KEY}</string>\n",
             "\t<key>SURequireSignedFeed</key>\n\t<true/>\n",
             "\t<key>SUVerifyUpdateBeforeExtraction</key>\n\t<true/>\n",
+            "\t<key>SUAllowsPackageUpdates</key>\n\t<false/>\n",
             "\t<key>SUEnableAutomaticChecks</key>\n\t<{CHECKS}/>\n",
             "\t<key>SUScheduledCheckInterval</key>\n\t<integer>{CHECK_INTERVAL}</integer>\n",
             "\t<key>SUEnableSystemProfiling</key>\n\t<false/>\n",
@@ -253,6 +255,8 @@ mod tests {
         // Sparkle asks of a signed feed.
         assert!(entries.contains("<key>SURequireSignedFeed</key>\n\t<true/>"));
         assert!(entries.contains("<key>SUVerifyUpdateBeforeExtraction</key>\n\t<true/>"));
+        // No installer package, as every update is a disk image.
+        assert!(entries.contains("<key>SUAllowsPackageUpdates</key>\n\t<false/>"));
         // An Ed25519 key of 32 bytes, in base64.
         assert_eq!(PUBLIC_KEY.len(), 44);
         assert!(PUBLIC_KEY.ends_with('='));

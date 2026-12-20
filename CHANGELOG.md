@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Security
+
+- Lokyr updates itself through Sparkle 2.11, of its security fixes, and takes a disk image alone as an update, never an installer package.
+
 ## [1.9.1] - 2026-12-20
 
 ### Fixed
