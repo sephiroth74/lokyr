@@ -8,7 +8,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
-## [1.9.1] - 2026-12-19
+## [1.9.1] - 2026-12-20
 
 ### Fixed
 
