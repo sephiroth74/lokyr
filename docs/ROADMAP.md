@@ -15,8 +15,8 @@ Each phase is broken into tasks of one day or less. A phase's breakdown is writt
 | F4 Plugin ecosystem | Before 1.0.0: Luau host, Luau API, Sleip, registry v0, `snap` and `awake` published | Publishing and installing work end to end; `snap` and `awake` in the registry; then 1.0.0 |
 | F3b Settings and themes | After 1.0.0: a settings window, of the `plugin-manager`'s page and the config's; themes made, duplicated and imported in the app | The settings window edits the config and the keys' bindings; a theme made and imported in the app |
 | F5a The programs' status, the prompt, the tabs and blocks | As 1.3 and 1.4: the programs' and the agents' status of OSC 7501, a click at the prompt, the tabs' management and groups, hints; Warp-style blocks, smooth scrolling | Every agent that tells its state shown exactly; blocks verified in zsh, bash and fish; smooth scrolling of no frame at rest |
-| F5b Sessions and iTerm2 power features | As 1.5 to 1.9: the scrollback restored, named sessions and layouts, broadcast, floating panes; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; remote hosts over ssh and Tailscale and the context menu's items; tmux -CC; profiles, put off to 1.10, and the command line's suggestions, proposed for it | A session restored and switched; a remote shell's blocks, folder and links over ssh; tmux -CC workflows on par with iTerm2 |
-| F5c Graphics and feel | As 1.10: all of kitty's graphics and sixel, the cursor's trail, kitty's drag and drop | `kitten icat`, `imgcat` and `chafa` work, inside tmux too |
+| F5b Sessions and iTerm2 power features | As 1.5 to 1.9: the scrollback restored, named sessions and layouts, broadcast, floating panes; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; remote hosts over ssh and Tailscale and the context menu's items; tmux -CC; the command line's suggestions in 1.10, and profiles, put off to 1.11 | A session restored and switched; a remote shell's blocks, folder and links over ssh; tmux -CC workflows on par with iTerm2 |
+| F5c Graphics and feel | As 1.10: all of kitty's graphics and sixel, the cursor's trail, kitty's drag and drop, a background image, smart selection and Quick Look | `kitten icat`, `imgcat` and `chafa` work, inside tmux too |
 | F6 Plugin API 1.0 and hardening | Hardening, docs, stable plugin API 1.0 | The plugin API 1.0's criteria (see [Versions](#versions)) |
 | F7 After 1.0 | Linux, registry v1, Windows, mux daemon, lz4, custom shaders, an AI assistant | — |
 
@@ -250,17 +250,14 @@ Planned for 1.8, then put off, of no version yet: a `localhost` link that a serv
 
 **1.9.1**: fixes, of a triage of the known issues; tmux's tabs telling a session that ended, keeping a small pane's size and hiding a password's prompt; a swipe kept on its pane; the find bar across a full-screen program's screens and what was printed since; composed text and Indic scripts in the cells that the shells count; and a third-party plugin's typed keys held within its own panel.
 
-#### Put off: profiles and encodings
-
-Planned for 1.8, then for 1.9, and put off to 1.10, their purpose and their features to be studied first:
-- **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.
-- **Encodings**: the encodings other than UTF-8, per profile, as a conversion in the session ([VT-CORE](VT-CORE.md#session-session)).
-
-#### Proposed for 1.10: the command line's suggestions
-
-Proposed for 1.10, to be studied first, as the line that you type at the prompt is the shell's own, of each shell's line editor:
+**1.10, the command line's suggestions**, beside F5c's graphics and feel, to be studied first, as the line that you type at the prompt is the shell's own, of each shell's line editor:
 - **A suggestion of the history**: the rest of a command that you ran before, dimmed after the cursor, of a key cap at the line's end that names the key that takes it, → by default. Off in a shell that shows its own suggestions, and never while the input is hidden, such as a password's.
 - **A completion popup**: below the cursor as you type, or as you ask for it, a list of the folders and files of the pane's folder, the commands of your `PATH`, the history, and the options and subcommands that the shell's own completion knows.
+
+**1.11, profiles and encodings**, planned for 1.8, then for 1.9 and 1.10, and put off to 1.11, their purpose and their features to be studied first:
+- **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.
+- **Encodings**: the encodings other than UTF-8, per profile, as a conversion in the session ([VT-CORE](VT-CORE.md#session-session)).
+- **A remote host's widths**: the cells that a Linux host's shell counts for composed text, as the profile of that host tells them.
 
 ### F5c — Graphics and feel
 
@@ -269,6 +266,7 @@ Proposed for 1.10, to be studied first, as the line that you type at the prompt 
 - **Feel**: the cursor's trail, in the window server's animation as the cursor's slide; kitty's drag and drop protocol (OSC 72); a background image.
 - **Choosing a font**: `lokyr +list-fonts`, beside `+show-config` and `+validate-config`, which since F2 lists the system's families and their styles as `[font]` names them, as text, with `--monospace` for the fixed-pitch families and `--family` for a family's styles alone, draws each family in its own face with a line of samples, as images that the terminal shows.
 - **Links and selection**, in the `links` plugin: smart selection, with its actions in the context menu, and Quick Look for a link ([UI-AND-FEATURES](UI-AND-FEATURES.md#the-panes-context-menu)); semantic history in a terminal editor, as `$EDITOR`, once plugins start processes (F6).
+- **Themes**, beside F5c: a theme of your own renamed in the Themes page; and a Theme Editor online, a page of `lokyr.dev` that makes a theme's file in the browser, of the app's own colors' rules, to import in the app.
 
 ### F6 — Plugin API 1.0 and hardening
 
@@ -319,7 +317,8 @@ Releases are `X.Y.Z`, nightly and beta builds `X.Y.Z-YYYYMMDD`, release candidat
 | 1.7 | Triggers, and the panes as cards (F5b's third block) |
 | 1.8 | Remote hosts over ssh and Tailscale, a remote pane's `file:line` in the host's editor, the context menu's items, the panes' animations (F5b's fourth block) |
 | 1.9 | tmux -CC, the settings' lists as tables, and the Themes page's cards flowing to the window's width (F5b's fifth block) |
-| 1.10 | All of kitty's graphics and sixel, the cursor's trail, drag and drop (F5c); profiles and encodings, and the command line's suggestions of the history and its completions, proposed (F5b) |
+| 1.10 | All of kitty's graphics and sixel, the cursor's trail, drag and drop, a background image, smart selection and Quick Look (F5c); the command line's suggestions of the history and its completions (F5b); a theme renamed and a Theme Editor online |
+| 1.11 | Profiles and encodings, and a remote host's widths (F5b) |
 | 1.x | The plugin API 1.0 (F6): stable plugin API in both front ends, complete docs, no open critical bug for three months; a major only for a change that breaks what people rely on |
 | later | Linux (F7), registry v1 |
 
