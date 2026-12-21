@@ -7140,6 +7140,44 @@ fn a_shell_that_marks_its_own_prompts_tells_its_token_by_a_note_before_each() {
 }
 
 #[test]
+fn a_note_of_the_shell_s_token_follows_its_row_as_the_screen_scrolls_and_resizes() {
+    let mut term = Term::new(20, 4);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    let note = "\x1b]133;T;lokyr_token=0f1e2d\x07";
+    let last_foreign = |term: &Term| term.terminal.commands().last().map(|c| c.foreign);
+    // A full screen: the note at its last row, whose blank lines after it
+    // scroll it up, holds for the prompt below them.
+    term.feed(format!(
+        "a\r\nb\r\nc\r\nd\r\n{note}\r\n\r\n\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
+    assert_eq!(last_foreign(&term), Some(false));
+    assert!(term.terminal.own_prompt_note.is_none());
+    // Text among them, scrolled up too, ends it.
+    let ran = "ls\r\n\x1b]133;C\x07\x1b]133;D;0\x07";
+    term.feed(format!(
+        "{ran}{note}\r\nout\r\n\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
+    assert_eq!(last_foreign(&term), Some(true));
+    // A resize between the note and the prompt, which reflows the rows.
+    term.feed(format!("{ran}{note}\r\n"));
+    term.terminal.resize(12, 6);
+    term.feed("\x1b]133;A\x07$ ");
+    assert_eq!(last_foreign(&term), Some(false));
+    // A note whose row left the screen, past a screen of blank rows,
+    // holds for nothing.
+    term.feed(format!(
+        "\x1b]133;B\x07{ran}{note}{}\x1b]133;A\x07$ ",
+        "\r\n".repeat(7)
+    ));
+    assert_eq!(last_foreign(&term), Some(true));
+    // A new token lets go of a note, as a reset of the token does.
+    term.feed(format!("\x1b]133;B\x07{ran}{note}"));
+    assert!(term.terminal.own_prompt_note.is_some());
+    term.terminal.set_shell_token(Some("0f1e2e"));
+    assert!(term.terminal.own_prompt_note.is_none());
+}
+
+#[test]
 fn a_shell_s_token_of_no_mark_leaves_the_look_at_the_foreground() {
     let mut term = Term::new(40, 8);
     term.terminal.set_shell_token(Some("0f1e2d"));
