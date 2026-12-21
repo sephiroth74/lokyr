@@ -472,6 +472,7 @@ fn texts(harness: &Harness) -> Vec<String> {
         osc: usize::MAX,
         osc_commands: Vec::new(),
         dcs: usize::MAX,
+        sixel: usize::MAX,
         apc: usize::MAX,
     };
     Parser::with_limits(limits).advance(&mut plain, &output);

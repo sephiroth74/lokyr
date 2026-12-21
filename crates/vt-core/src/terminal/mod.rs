@@ -32,6 +32,7 @@ mod reports;
 mod selection;
 mod session_status;
 mod sgr;
+mod sixel;
 mod snapshot;
 mod status;
 mod terminfo;
@@ -739,6 +740,14 @@ pub struct Terminal {
     images: images::Images,
     /// kitty's graphics protocol's APC string and transmission under way.
     graphics: kitty::Graphics,
+    /// The sixel image under way.
+    sixel: Option<Box<sixel::Decoder>>,
+    /// The colors' registers that sixel images share while mode 1070 is
+    /// reset, of none their first colors.
+    sixel_registers: Option<sixel::Registers>,
+    /// Whether each sixel image has registers of its own, of their first
+    /// colors, rather than the shared ones, as mode 1070 sets.
+    private_sixel_registers: bool,
     /// The parser of [`Terminal::feed`], made at its first bytes: a terminal
     /// that a parser of the caller's drives holds none.
     parser: Option<Box<Parser>>,
@@ -888,6 +897,9 @@ impl Terminal {
             matches_revision: 0,
             images: images::Images::new(options.image_memory),
             graphics: kitty::Graphics::default(),
+            sixel: None,
+            sixel_registers: None,
+            private_sixel_registers: true,
             parser: None,
             clock: options.clock,
         }
@@ -1737,16 +1749,28 @@ impl Handler for Terminal {
         self.end_osc(end);
     }
 
-    fn dcs_start(&mut self, _params: &Params, intermediates: &[u8], final_byte: u8) {
-        self.start_query(intermediates, final_byte);
+    fn dcs_start(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        if intermediates.is_empty() && final_byte == b'q' {
+            self.query = None;
+            self.start_sixel(params);
+        } else {
+            self.start_query(intermediates, final_byte);
+        }
     }
 
     fn dcs_put(&mut self, data: &[u8]) {
-        self.read_query(data);
+        match &mut self.sixel {
+            Some(decoder) => decoder.put(data),
+            None => self.read_query(data),
+        }
     }
 
     fn dcs_end(&mut self, end: StringEnd) {
-        self.end_query(end);
+        if self.sixel.is_some() {
+            self.end_sixel(end);
+        } else {
+            self.end_query(end);
+        }
     }
 
     fn apc_start(&mut self) {

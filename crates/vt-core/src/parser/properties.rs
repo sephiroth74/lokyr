@@ -91,6 +91,7 @@ fn tight_limits() -> Limits {
         osc: 8,
         osc_commands: vec![(52, 16)],
         dcs: 8,
+        sixel: 8,
         apc: 8,
     }
 }

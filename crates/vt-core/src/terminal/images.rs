@@ -23,8 +23,9 @@ use super::{RegionScroll, Terminal};
 pub const IMAGE_MEMORY: usize = 64 * 1024 * 1024;
 
 /// The most pixels of an image, its width by its height, so that one of a
-/// small file and a huge size cannot take the memory of its decoding.
-pub const MOST_PIXELS: u64 = 16_000_000;
+/// small file and a huge size cannot take the memory of its decoding: those
+/// of 4096 by 4096, the largest sixel image.
+pub const MOST_PIXELS: u64 = 4096 * 4096;
 
 /// The most placements that a terminal keeps, of both screens: each
 /// snapshot looks at every one, which costs with their number.
@@ -954,6 +955,15 @@ impl Terminal {
         let top = self.screen_top();
         let bottom = top + i64::from(self.rows);
         self.drop_placements(|seen| (top..bottom).contains(&seen.row), false);
+    }
+
+    /// The kept image `id`.
+    #[cfg(test)]
+    pub(super) fn kept_image(&self, id: u32) -> Option<Arc<Image>> {
+        self.images
+            .kept
+            .get(&id)
+            .map(|kept| Arc::clone(&kept.image))
     }
 
     /// The number of the active screen's first row.

@@ -8,9 +8,12 @@ const MIB: usize = 1024 * KIB;
 /// Past its limit, a string ends as [`StringEnd::TooLong`], and the parser
 /// consumes the rest of it without buffering it. The default is 64 KiB for
 /// every string, except OSC 52, which carries clipboard contents and gets
-/// 1 MiB, and OSC 1337 and APC, which carry images and get 16 MiB: kitty's
+/// 1 MiB, OSC 1337 and APC, which carry images and get 16 MiB: kitty's
 /// own `kitten icat` sends a whole image in one APC string, past the 4096
-/// bytes a chunk that the graphics protocol asks for.
+/// bytes a chunk that the graphics protocol asks for; and DCS strings of
+/// sixels, which get 64 MiB, more than an encoder writes of an image of
+/// 4096 by 4096 pixels, as a band of six rows has six colors at most a
+/// column.
 ///
 /// The limit of an OSC string can depend on its number, as `52` opens
 /// `52;c;...`. Until the parser has read that number, the string has the
@@ -25,8 +28,10 @@ pub struct Limits {
     /// OSC strings with a limit of their own, by number. The first entry
     /// for a number wins.
     pub osc_commands: Vec<(u16, usize)>,
-    /// DCS strings.
+    /// DCS strings, but those of sixels.
     pub dcs: usize,
+    /// DCS strings of sixels, of the final byte `q` and no intermediates.
+    pub sixel: usize,
     /// APC strings.
     pub apc: usize,
 }
@@ -46,6 +51,7 @@ impl Default for Limits {
             osc: 64 * KIB,
             osc_commands: vec![(52, MIB), (1337, 16 * MIB)],
             dcs: 64 * KIB,
+            sixel: 64 * MIB,
             apc: 16 * MIB,
         }
     }
