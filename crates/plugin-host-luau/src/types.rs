@@ -19,7 +19,7 @@ use lokyr_plugin_sdk::view::{Node, UiEventKind};
 
 use self::sample::describe;
 use self::trace::{Field, Format, Id, Payload, Shape, Tracer};
-use crate::{events, tree};
+use crate::{events, shape, tree};
 
 /// The types of one name that the API's types hold, each of a name of its
 /// own in Luau, by its name and its first member.
@@ -449,13 +449,20 @@ impl Writer {
         for kind in ui_kinds() {
             let described =
                 describe(&kind, tracer).unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+            let left_out = defaulted(&kind);
             let mut parts = head.to_vec();
             for (name, field) in &described.fields {
                 if *name == "kind" {
                     let tag = field.text.clone().unwrap_or_default();
                     parts.push(format!("kind: \"{tag}\""));
                 } else {
-                    parts.push(format!("{}: {}", field_name(name), self.ty(&field.format)));
+                    let ty = self.ty(&field.format);
+                    let ty = if left_out.contains(*name) {
+                        optional(&ty)
+                    } else {
+                        ty
+                    };
+                    parts.push(format!("{}: {ty}", field_name(name)));
                 }
             }
             let _ = writeln!(out, "    | {{ {} }}", parts.join(", "));
@@ -611,6 +618,41 @@ const UI_KINDS: usize = 28;
 
 /// A value of each kind of the views' events, which serde serializes
 /// tagged inside, as no deserializer traces.
+/// The fields of `kind` that the host takes of their defaults where they
+/// are left out, as a test gives a view's event of fewer fields than a
+/// newer host tells: each left out of its table in turn, as a plugin's
+/// table is read, the event taken still. The tag, `kind`, is never left
+/// out.
+fn defaulted(kind: &UiEventKind) -> BTreeSet<String> {
+    let lua = mlua::Lua::new();
+    let table = |value: mlua::Value| match value {
+        mlua::Value::Table(table) => table,
+        other => panic!("{kind:?} is {other:?}, not a table"),
+    };
+    let whole =
+        table(shape::to_lua(&lua, kind).unwrap_or_else(|error| panic!("{kind:?}: {error}")));
+    let names: Vec<String> = whole
+        .pairs::<String, mlua::Value>()
+        .map(|pair| pair.unwrap_or_else(|error| panic!("{kind:?}: {error}")).0)
+        .filter(|name| name != "kind")
+        .collect();
+    names
+        .into_iter()
+        .filter(|name| {
+            let fewer = lua.create_table().unwrap_or_else(|error| panic!("{error}"));
+            for pair in whole.pairs::<String, mlua::Value>() {
+                let (key, value) = pair.unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+                if key != *name {
+                    fewer
+                        .raw_set(key, value)
+                        .unwrap_or_else(|error| panic!("{error}"));
+                }
+            }
+            shape::from_lua::<UiEventKind>(mlua::Value::Table(fewer)).is_ok()
+        })
+        .collect()
+}
+
 fn ui_kinds() -> Vec<UiEventKind> {
     let kinds = vec![
         UiEventKind::Click,

@@ -108,6 +108,8 @@ end
 
 A test fails at its first error, of its file and its line. The host of the tests is `TestHost` in `lokyr.d.luau`, each function of its comment.
 
+A view's event that a test gives, as `host.ui_event`'s, may leave out a field that Lokyr fills in, such as `alt` of a `submit`, which is `false` then: `lokyr.d.luau` types such a field as optional, as `alt: boolean?`, so that a test written before a newer Lokyr added the field still checks · not released yet.
+
 ## 4. Run it in Lokyr
 
 With Lokyr open:
