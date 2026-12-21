@@ -287,10 +287,11 @@ impl Terminal {
         let options = fields.clone();
         let token = self.told_shell_token(options.clone());
         if kind == b"T" {
-            self.own_prompt_due = token;
+            self.note_own_prompt(token);
             return;
         }
-        let own = token || std::mem::take(&mut self.own_prompt_due);
+        let noted = self.take_own_prompt_note();
+        let own = token || noted;
         // Whose the command that the mark makes is, as its token tells,
         // where the shell tells one.
         let origin = self.shell_told_token.then_some(own);

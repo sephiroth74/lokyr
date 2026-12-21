@@ -511,8 +511,49 @@ impl Terminal {
     pub fn set_shell_token(&mut self, token: Option<&str>) {
         self.shell_token = token.map(|token| token.as_bytes().into());
         self.shell_told_token = false;
-        self.own_prompt_due = false;
+        if let Some(note) = self.own_prompt_note.take() {
+            self.primary.rows.unpin(note);
+        }
     }
+    }
+
+    /// Notes the shell's token before a prompt that the shell marks itself,
+    /// OSC 133's `T`, at the cursor's cell, if `token` is its own: the
+    /// next prompt's start is the shell's own, as
+    /// [`Terminal::take_own_prompt_note`] tells. A note of another token
+    /// lets go of the last.
+    pub(super) fn note_own_prompt(&mut self, token: bool) {
+        let rows = &mut self.primary.rows;
+        if let Some(old) = self.own_prompt_note.take() {
+            rows.unpin(old);
+        }
+        if token {
+            let (x, y) = (self.primary.cursor.x, self.primary.cursor.y);
+            let (page, row) = rows.screen_row_id(y);
+            self.own_prompt_note = rows.pin(Position { page, row, col: x });
+        }
+    }
+
+    /// Lets go of the note of [`Terminal::note_own_prompt`], as any other
+    /// mark of OSC 133 does, and tells whether the prompt that the mark
+    /// starts is the shell's own of it: no row from the note's to the
+    /// cursor's, the cursor's left out, holds anything, as a prompt's
+    /// handler prints a blank line between the note and the prompt, and a
+    /// line of text, as a command's output, ends it. A note whose row left
+    /// the screen, past a screen of rows, holds for nothing.
+    pub(super) fn take_own_prompt_note(&mut self) -> bool {
+        let Some(note) = self.own_prompt_note.take() else {
+            return false;
+        };
+        let rows = &self.primary.rows;
+        let own = rows.pin_on_screen(note).is_some_and(|(_, from)| {
+            (from..self.primary.cursor.y).all(|y| {
+                let (page, row) = rows.screen_row(y);
+                page.extent(row) == 0
+            })
+        });
+        self.primary.rows.unpin(note);
+        own
     }
 
     unstable! {

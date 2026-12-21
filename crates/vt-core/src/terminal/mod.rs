@@ -598,10 +598,12 @@ pub struct Terminal {
     /// shell's only of its token, as [`Terminal::tells_shell_token`] has
     /// it; RIS keeps it.
     shell_told_token: bool,
-    /// Whether the shell's note of its token came, since which no other
-    /// mark of OSC 133 nor a line feed did: the next prompt's start is its
-    /// own.
-    own_prompt_due: bool,
+    /// The cell where the shell's note of its token came, since which no
+    /// other mark of OSC 133 did: the next prompt's start is its own, if
+    /// no row from the note's to the cursor's holds anything, as
+    /// [`Terminal::take_own_prompt_note`] reads them at that mark, so that
+    /// a line feed reads nothing of it.
+    own_prompt_note: Option<PinId>,
     /// The theme's colors, which the resets bring back, and the colors
     /// now, which programs can change.
     default_colors: Colors,
@@ -830,7 +832,7 @@ impl Terminal {
             reading_archive: false,
             shell_token: None,
             shell_told_token: false,
-            own_prompt_due: false,
+            own_prompt_note: None,
             default_colors: Colors::default(),
             colors: Colors::default(),
             cell_size: None,
