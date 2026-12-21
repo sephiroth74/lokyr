@@ -4,12 +4,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import charts
 import releases
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "sessions"))
 import release  # noqa: E402
+import ttybench_version  # noqa: E402
 
 LOWER = {"better": "lower", "budget": 35, "tolerance": 5, "digits": 1, "unit": "ms"}
 HIGHER = {"better": "higher", "tolerance_pct": 4, "digits": 1, "unit": "MiB/s"}
@@ -316,6 +318,46 @@ class QuickCheck(unittest.TestCase):
             second = release.fresh_folder(Path(place) / "sessions", "patch-2026-12-04-1000")
             self.assertEqual(first.name, "patch-2026-12-04-1000")
             self.assertEqual(second.name, "patch-2026-12-04-1000-2")
+
+    def test_a_trial_waits_for_no_quiet_mac(self):
+        with tempfile.TemporaryDirectory() as place:
+            sessions = Path(place) / "sessions"
+            (sessions / "ab").mkdir(parents=True)
+            (sessions / "ab" / "plain.toml").write_text(
+                'terminals-file = "../terminals.toml"\ncycles = 4\n\n[[run]]\ntool = "idle"\nrounds = 3\n')
+            (sessions / "ab" / "traces.toml").write_text(
+                'cycles = 2\n\n[quiet]\nwait = true\ntolerate = ["agent"]\n\n[[run]]\ntool = "frames"\n')
+            with mock.patch.object(release, "SESSIONS", sessions):
+                plain = release.trial_of("ab/plain", Path(place) / "trial").read_text()
+                traces = release.trial_of("ab/traces", Path(place) / "trial").read_text()
+            self.assertEqual(plain, (
+                f'terminals-file = "{(sessions / "terminals.toml").resolve()}"\ncycles = 1\n\n'
+                '[[run]]\ntool = "idle"\nrounds = 1\n\n[quiet]\nwait = false\n'))
+            self.assertEqual(traces, (
+                'cycles = 1\n\n[quiet]\nwait = false\ntolerate = ["agent"]\n\n[[run]]\ntool = "frames"\n'))
+
+
+class TtybenchVersion(unittest.TestCase):
+    def test_a_version_of_ttybench_s_line(self):
+        self.assertEqual(ttybench_version.version_of("ttybench 0.5.0\n"), (0, 5, 0))
+        self.assertEqual(ttybench_version.version_of("ttybench 0.10.1-rc.1"), (0, 10, 1))
+        self.assertIsNone(ttybench_version.version_of("other 1.0.0"))
+        self.assertIsNone(ttybench_version.version_of(""))
+
+    def test_an_older_ttybench_is_told_to_install_anew(self):
+        with tempfile.TemporaryDirectory() as place:
+            for version, told in (("0.4.1", "is 0.4.1: these sessions take 0.5.1 or later"),
+                                  ("0.5.0", "is 0.5.0: these sessions take 0.5.1 or later"),
+                                  ("0.5.1", None), ("1.0.0", None)):
+                fake = Path(place) / f"ttybench-{version}"
+                fake.write_text(f"#!/bin/sh\necho ttybench {version}\n")
+                fake.chmod(0o755)
+                found = ttybench_version.check(str(fake))
+                if told is None:
+                    self.assertIsNone(found)
+                else:
+                    self.assertIn(told, found)
+            self.assertIn("cargo install ttybench", ttybench_version.check(str(Path(place) / "none")))
 
 
 if __name__ == "__main__":
