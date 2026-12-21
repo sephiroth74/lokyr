@@ -98,7 +98,8 @@ fn a_pane_of_a_source_is_drawn_typed_into_and_closed() {
     });
     fake.send(&mut app, window, typed(KeyCode::KeyQ, "q", false));
     run_until(&mut fake, &mut app, |_, _| sink.holds(b"q"));
-    assert!(!sink.holds(b"\x1b[?62;22c"));
+    // No reply to DA1, of sixel or not.
+    assert!(!sink.holds(b"\x1b[?62;"));
     // Nothing runs here that its closing would end: ⌘W asks nothing; kept
     // a while to give back, then closed for good, its source learns that
     // no one reads it.

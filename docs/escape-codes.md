@@ -52,11 +52,12 @@ The variables don't cross `ssh`, and a program started under `tmux` or `sudo` ma
 | Query | Asks | Lokyr replies |
 |---|---|---|
 | `CSI > q` | XTVERSION, the terminal's name and version | `DCS > \| lokyr 1.2.0 ST` |
-| `CSI c` | DA1, the primary attributes | `CSI ? 62 ; 22 c`: a VT220 with ANSI colors |
+| `CSI c` | DA1, the primary attributes | `CSI ? 62 ; 4 ; 22 c`: a VT220 with sixel graphics and ANSI colors · not released yet; `CSI ? 62 ; 22 c`, a VT220 with ANSI colors, while [`image-memory`](CONFIGURATION.md#image-memory) is `0` and in earlier versions |
 | `CSI > c` | DA2, the secondary attributes | `CSI > 1 ; 10 ; 0 c` |
 | `CSI = c` | DA3, the unit's identity | `DCS ! \| 00000000 ST` |
 | `CSI ? Ps $ p` | DECRQM, whether a mode is set | `CSI ? Ps ; Pm $ y`: `1` set, `2` reset, `3` always set, `4` always reset, `0` unknown |
 | `CSI ? u` | The keyboard's reporting flags | `CSI ? Ps u`, the flags in force |
+| `CSI ? Pi ; 1 ; 0 S` | XTSMGRAPHICS, sixel's color registers (`Pi` 1) or the largest image in pixels (`Pi` 2) | `CSI ? 1 ; 0 ; 1024 S` and `CSI ? 2 ; 0 ; Pw ; Ph S`, the screen's size within 4096 by 4096; a status of `3` in place of `0` while [`image-memory`](CONFIGURATION.md#image-memory) is `0` · not released yet |
 | `CSI ? 996 n` | The color scheme | `CSI ? 997 ; 1 n` for a dark theme, `CSI ? 997 ; 2 n` for a light one |
 | `OSC 11 ; ? ST` | The background color, and `10` the text's, `12` the cursor's | `OSC 11 ; rgb:rrrr/gggg/bbbb ST` |
 | `DCS + q Pt ST` | XTGETTCAP, a terminfo capability, its name in hexadecimal | `DCS 1 + r Pt = Pt ST`, the name and its value in hexadecimal; `DCS 1 + r Pt ST` for a capability that is true or false; `DCS 0 + r Pt ST` for a name that Lokyr doesn't know |
@@ -84,6 +85,7 @@ xterm's [control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.h
 | SGR, the text's attributes | 0 to 9, 21 to 29, 30 to 37, 90 to 97, 38;5 and 38;2 (also with `:`), 39, 40 to 47, 100 to 107, 48, 49, 4:0 to 4:5 (the underline's styles), 53 and 55 (overline), 58 and 59 (the underline's color) | 0.2 |
 | ANSI modes | IRM (4), LNM (20); GATM, SRTM, VEM, HEM, PUM, FEAM, FETM, MATM, TTM, SATM, TSM and EBM reported as always reset | 0.2 |
 | DEC modes | 1 (DECCKM), 3 (DECCOLM), 4 (DECSCLM), 5 (DECSCNM), 6 (DECOM), 7 (DECAWM), 12 (the cursor's blink), 25 (DECTCEM), 40 (DECCOLM allowed), 41, 45 (reverse wrap), 1045 (extended reverse wrap), 47, 1047 and 1049 (the alternate screen), 1048, 66 (DECNKM), 67 (DECBKM), 69 (DECLRMM), 95 (DECNCSM), 9, 1000, 1002, 1003, 1006 and 1016 (the mouse), 1004 (focus), 1007 (alternate scroll), 1036 (Meta sends ESC), 2004 (bracketed paste) | 0.2 |
+| Sixel's modes | 80 (DECSDM, sixel's display mode: an image at the screen's top left, the cursor staying), 1070 (each image of its own color registers, set by default), 8452 (the cursor beside an image, past its last column) | · not released yet |
 | Synchronized output | Mode 2026, [its specification](https://gist.github.com/christianparpart/d8a62cc1ab659194337d73e399004036) | 0.2 |
 | Grapheme clusters | Mode 2027, [its specification](https://github.com/contour-terminal/terminal-unicode-core) | 0.2 |
 | The color scheme's reports | Mode 2031 and `CSI ? 996 n`, [their specification](https://contour-terminal.org/vt-extensions/color-palette-update-notifications/) | 0.7 |
@@ -93,6 +95,7 @@ xterm's [control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.h
 | Family | Codes | Since |
 |---|---|---|
 | Identity and state | DA1, DA2, DA3, DECID, DSR (5n and 6n), DECDSR (?6n, ?15n, ?25n, ?26n, ?53n, ?55n, ?56n, ?62n, ?63n, ?75n, ?85n), DECRQM, DECRQSS, XTVERSION, XTGETTCAP | 0.2 |
+| Graphics | XTSMGRAPHICS (`CSI ? Pi ; Pa ; Pv S`): sixel's color registers read, set from 2 to 1024 and reset, and the largest image read | · not released yet |
 | XTWINOPS | 14t, 16t and 18t (the sizes), 22t and 23t (the title's stack); the title modes (`CSI > Ps t` and `T`); XTSAVE and XTRESTORE (`CSI ? Pm s` and `r`). A program can't move, resize or minimize the window, nor read its title (21t) or a rectangle's checksum (DECRQCRA) | 0.2 |
 
 ### OSC
@@ -125,6 +128,7 @@ xterm's [control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.h
 | The keyboard protocol that reports every key | `CSI > Ps u`, `CSI < Ps u`, `CSI = Ps ; Ps u` and `CSI ? u` | 0.2 | [Keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) |
 | XTMODKEYS, the keys of modifyOtherKeys | `CSI > 4 ; Pv m`, its reset `CSI > 4 n`, and its query `CSI ? 4 m`, which Lokyr answers `CSI > 4 ; Pv m` | 0.2 | [xterm](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Functions-using-CSI-_-ordered-by-the-final-character_s_) |
 | Graphics | APC `G`, images sent directly | 1.0 | [Graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) |
+| Sixel graphics | DCS `q`: an image at the cursor, under the text, of 1024 color registers and 4096 by 4096 pixels at most; text and erases written over it take their cells out of it | · not released yet | [Sixel graphics](https://vt100.net/docs/vt3xx-gp/chapter14.html) |
 
 ## See also
 

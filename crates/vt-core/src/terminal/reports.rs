@@ -127,6 +127,17 @@ impl Terminal {
         self.reply(reply.as_bytes());
     }
 
+    /// DA1, `CSI c`: a VT220 with ANSI colors, and of sixel graphics while
+    /// the terminal keeps images.
+    pub(super) fn primary_attributes(&mut self) {
+        let reply = if self.images.limit() > 0 {
+            super::DA1_SIXEL
+        } else {
+            super::DA1
+        };
+        self.reply(reply);
+    }
+
     /// DECDSR, `CSI ? Ps n`: the reports of the DEC terminals, as a
     /// terminal emulator tells them, with no printer, no locator, no macros
     /// and one session. `checksum_id` is DECCKSR's request id.

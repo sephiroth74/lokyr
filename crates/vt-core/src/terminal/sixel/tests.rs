@@ -1,6 +1,6 @@
 use super::*;
 use crate::parser::{Handler, Parser};
-use crate::terminal::Options;
+use crate::terminal::{Options, Placed, Snapshot};
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -91,7 +91,7 @@ impl Decoding {
 impl Handler for Decoding {
     fn dcs_start(&mut self, params: &Params, _: &[u8], _: u8) {
         let registers = Registers::default();
-        self.decoder = Some(Decoder::new(params, registers, self.most_bytes));
+        self.decoder = Some(Decoder::new(params, registers, REGISTERS, self.most_bytes));
     }
 
     fn dcs_put(&mut self, data: &[u8]) {
@@ -99,7 +99,7 @@ impl Handler for Decoding {
     }
 
     fn dcs_end(&mut self, _: StringEnd) {
-        let (picture, _) = self.decoder.take().unwrap().end();
+        let (picture, _) = self.decoder.take().unwrap().end((1, 1));
         self.pictures.push(picture);
     }
 }
@@ -380,13 +380,16 @@ fn a_sixel_string_passes_the_limit_of_the_other_dcs_strings() {
     );
 }
 
-/// A terminal of 20 by 5 cells, of `memory` bytes for images.
+/// A terminal of 20 by 5 cells of a pixel, of `memory` bytes for images,
+/// whose pictures are as their strings drew them.
 fn made(memory: usize) -> Terminal {
     let options = Options {
         image_memory: memory,
         ..Options::default()
     };
-    Terminal::new(20, 5, options)
+    let mut terminal = Terminal::new(20, 5, options);
+    terminal.set_cell_size(1, 1);
+    terminal
 }
 
 /// The pictures that `terminal` keeps, the oldest first.
@@ -449,8 +452,9 @@ fn a_sixel_string_cut_at_any_byte_shows_nothing_and_the_text_goes_on() {
 
 #[test]
 fn each_image_has_registers_of_its_own_unless_mode_1070_is_reset() {
-    let define = b"\x1bPq#1;2;100;0;0~\x1b\\";
-    let draw = b"\x1bPq#1~\x1b\\";
+    // Each on rows of its own, so that none carves another.
+    let define = b"\x1bPq#1;2;100;0;0~\x1b\\\r\n";
+    let draw = b"\x1bPq#1~\x1b\\\r\n";
     let mut terminal = made(crate::terminal::IMAGE_MEMORY);
     terminal.feed(b"\x1b[?1070$p");
     assert_eq!(terminal.take_replies(), b"\x1b[?1070;1$y");
@@ -483,4 +487,341 @@ fn each_image_has_registers_of_its_own_unless_mode_1070_is_reset() {
     terminal.feed(draw);
     let colors: Vec<[u8; 4]> = kept(&terminal).iter().map(|p| at(p, 0, 0)).collect();
     assert_eq!(colors, [VT340_1]);
+}
+
+/// A terminal of `cols` by `rows` cells of 10 by 20 pixels, of the images'
+/// memory by default.
+fn sized(cols: u16, rows: u16) -> Terminal {
+    let mut terminal = Terminal::new(cols, rows, Options::default());
+    terminal.set_cell_size(10, 20);
+    terminal
+}
+
+/// A sixel string of an image of `width` by `height` pixels, of register
+/// 0's color.
+fn image(width: u32, height: u32) -> Vec<u8> {
+    format!("\x1bPq\"1;1;{width};{height}?\x1b\\").into_bytes()
+}
+
+/// A placement as the view shows it: its column and its row, its columns
+/// and its rows, and the pixels that it shows, their left, top, width and
+/// height.
+type Shown = (u16, i32, u16, u16, (u32, u32, u32, u32));
+
+/// The placements that the view of `terminal` shows, each under the text
+/// and spread over its cells.
+fn shown(terminal: &mut Terminal) -> Vec<Shown> {
+    let mut snapshot = Snapshot::default();
+    terminal.snapshot(&mut snapshot);
+    snapshot
+        .images()
+        .iter()
+        .map(|placed: &Placed| {
+            assert_eq!((placed.z, placed.fit), (-1, false));
+            let source = placed.source.expect("a sixel's pixels");
+            (
+                placed.column,
+                placed.row,
+                placed.columns,
+                placed.rows,
+                (source.x, source.y, source.width, source.height),
+            )
+        })
+        .collect()
+}
+
+/// The cursor's column, row and pending wrap.
+fn cursor(terminal: &Terminal) -> (u16, u16, bool) {
+    let cursor = terminal.cursor();
+    (cursor.x, cursor.y, cursor.pending_wrap)
+}
+
+#[test]
+fn an_image_shows_at_the_cursor_over_its_cells_and_the_cursor_goes_to_its_last_row() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(b"ab");
+    // 25 by 30 pixels: 3 columns by 2 rows of cells of 10 by 20, the
+    // picture transparent past them.
+    terminal.feed(&image(25, 30));
+    assert_eq!(shown(&mut terminal), [(2, 0, 3, 2, (0, 0, 30, 40))]);
+    let (ids, _) = terminal.kept_images();
+    let kept = terminal.kept_image(ids[0]).unwrap();
+    assert_eq!((kept.width, kept.height), (30, 40));
+    let picture = Picture {
+        width: 30,
+        height: 40,
+        pixels: kept.data.to_vec(),
+    };
+    assert_eq!(
+        (
+            at(&picture, 24, 29),
+            at(&picture, 25, 0),
+            at(&picture, 0, 30)
+        ),
+        (BLACK, NONE, NONE)
+    );
+    // On its last row, at its first column, as xterm leaves it: a line
+    // feed goes past it.
+    assert_eq!(cursor(&terminal), (2, 1, false));
+    // Of mode 8452, past its last column.
+    terminal.feed(b"\x1b[?8452h\r\n");
+    terminal.feed(&image(25, 30));
+    assert_eq!(cursor(&terminal), (3, 3, false));
+    // Past the right margin, at the left one, a row down, which scrolls at
+    // the bottom one.
+    terminal.feed(b"\x1b[5;18H");
+    terminal.feed(&image(25, 30));
+    assert_eq!(cursor(&terminal), (0, 5, false));
+    terminal.feed(b"\x1b[6;18H");
+    terminal.feed(&image(25, 30));
+    assert_eq!(cursor(&terminal), (0, 5, false));
+    assert_eq!(
+        shown(&mut terminal).last(),
+        Some(&(17, 3, 3, 2, (0, 0, 30, 40)))
+    );
+}
+
+#[test]
+fn an_image_scrolls_the_screen_for_its_rows_and_shows_within_its_width() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(b"\x1b[5;15H");
+    // 8 columns by 3 rows, from the 15th column of the 5th row: the screen
+    // scrolls a row, and the columns past the screen go.
+    terminal.feed(&image(80, 60));
+    assert_eq!(shown(&mut terminal), [(14, 3, 6, 3, (0, 0, 60, 60))]);
+    assert_eq!(cursor(&terminal), (14, 5, false));
+    // Taller than the screen: its top in the scrollback.
+    let mut terminal = sized(20, 6);
+    terminal.feed(&image(10, 160));
+    assert_eq!(shown(&mut terminal), [(0, -2, 1, 8, (0, 0, 10, 160))]);
+    assert_eq!(cursor(&terminal), (0, 5, false));
+    // A text row's worth: the cursor stays on its row, where text writes
+    // over the image.
+    let mut terminal = sized(20, 6);
+    terminal.feed(b"\x1b[3;4H");
+    terminal.feed(&image(10, 6));
+    assert_eq!(cursor(&terminal), (3, 2, false));
+}
+
+#[test]
+fn sixel_display_mode_shows_an_image_at_the_top_left_of_the_screen_s_rows() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(b"\x1b[?80h\x1b[?80$p");
+    assert_eq!(terminal.take_replies(), b"\x1b[?80;1$y");
+    terminal.feed(b"\x1b[4;5H");
+    terminal.feed(&image(30, 200));
+    // Of the rows that the screen has, nothing scrolled, the cursor where
+    // it was.
+    assert_eq!(shown(&mut terminal), [(0, 0, 3, 6, (0, 0, 30, 120))]);
+    assert_eq!(cursor(&terminal), (4, 3, false));
+    // Reset, at the cursor again; a reset of the terminal resets it.
+    terminal.feed(b"\x1b[?80l");
+    terminal.feed(&image(30, 20));
+    assert_eq!(
+        shown(&mut terminal).last(),
+        Some(&(4, 3, 3, 1, (0, 0, 30, 20)))
+    );
+    terminal.feed(b"\x1b[?80h\x1b[?8452h\x1bc\x1b[?80$p\x1b[?8452$p");
+    assert_eq!(terminal.take_replies(), b"\x1b[?80;2$y\x1b[?8452;2$y");
+}
+
+#[test]
+fn text_and_erases_carve_the_cells_that_they_take_out_of_an_image() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(&image(30, 60));
+    assert_eq!(shown(&mut terminal), [(0, 0, 3, 3, (0, 0, 30, 60))]);
+    // A character in its middle: the rows above and below it, and the
+    // cells beside it.
+    terminal.feed(b"\x1b[2;2Hx");
+    assert_eq!(
+        shown(&mut terminal),
+        [
+            (0, 0, 3, 1, (0, 0, 30, 20)),
+            (0, 1, 1, 1, (0, 20, 10, 20)),
+            (2, 1, 1, 1, (20, 20, 10, 20)),
+            (0, 2, 3, 1, (0, 40, 30, 20)),
+        ]
+    );
+    // An erase of the last row, and of the first's from the second cell.
+    terminal.feed(b"\x1b[3;1H\x1b[2K\x1b[1;2H\x1b[K");
+    assert_eq!(
+        shown(&mut terminal),
+        [
+            (0, 0, 1, 1, (0, 0, 10, 20)),
+            (0, 1, 1, 1, (0, 20, 10, 20)),
+            (2, 1, 1, 1, (20, 20, 10, 20)),
+        ]
+    );
+    // Wide characters, ECH, DECERA and DECFRA too; once every cell went,
+    // the image goes.
+    terminal.feed("\x1b[1;1H\u{4e2d}\x1b[2;1H\x1b[X".as_bytes());
+    assert_eq!(shown(&mut terminal), [(2, 1, 1, 1, (20, 20, 10, 20))]);
+    terminal.feed(b"\x1b[2;3;2;3$z");
+    assert!(shown(&mut terminal).is_empty());
+    assert!(terminal.kept_images().0.is_empty());
+    terminal.feed(b"\x1b[H");
+    terminal.feed(&image(30, 20));
+    assert_eq!(shown(&mut terminal).len(), 1);
+    terminal.feed(b"\x1b[65;1;1;1;3$x");
+    assert!(shown(&mut terminal).is_empty());
+}
+
+#[test]
+fn text_carves_an_image_after_a_resize_and_back_from_the_alternate_screen() {
+    // A narrower screen reflows the rows, which text writes over then.
+    let mut terminal = sized(20, 6);
+    terminal.feed(&image(30, 60));
+    terminal.resize(10, 6);
+    assert_eq!(shown(&mut terminal), [(0, 0, 3, 3, (0, 0, 30, 60))]);
+    terminal.feed(b"\x1b[1;2Hx");
+    assert_eq!(
+        shown(&mut terminal),
+        [
+            (0, 0, 1, 1, (0, 0, 10, 20)),
+            (2, 0, 1, 1, (20, 0, 10, 20)),
+            (0, 1, 3, 2, (0, 20, 30, 40)),
+        ]
+    );
+    // A taller screen takes back the image's first row of the scrollback,
+    // where the image pushed it.
+    let mut terminal = sized(20, 4);
+    terminal.feed(&image(30, 100));
+    terminal.resize(20, 6);
+    assert_eq!(shown(&mut terminal), [(0, 0, 3, 5, (0, 0, 30, 100))]);
+    terminal.feed(b"\x1b[1;2Hx");
+    assert_eq!(
+        shown(&mut terminal),
+        [
+            (0, 0, 1, 1, (0, 0, 10, 20)),
+            (2, 0, 1, 1, (20, 0, 10, 20)),
+            (0, 1, 3, 4, (0, 20, 30, 80)),
+        ]
+    );
+    // The primary screen reflowed while the alternate one showed.
+    let mut terminal = sized(20, 6);
+    terminal.feed(&image(30, 60));
+    terminal.feed(b"\x1b[?1049h");
+    terminal.resize(10, 6);
+    terminal.feed(b"\x1b[?1049l\x1b[1;2Hx");
+    assert_eq!(shown(&mut terminal).len(), 3);
+}
+
+#[test]
+fn an_image_carves_the_sixel_images_under_it_and_text_no_other_image() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(&image(30, 40));
+    terminal.feed(b"\x1b[2;2H");
+    terminal.feed(&image(30, 40));
+    assert_eq!(
+        shown(&mut terminal),
+        [
+            (0, 0, 3, 1, (0, 0, 30, 20)),
+            (0, 1, 1, 1, (0, 20, 10, 20)),
+            (1, 1, 3, 2, (0, 0, 30, 40)),
+        ]
+    );
+    // An image of the same cells: the one under it goes, as an animation's
+    // frames replace each other.
+    let mut terminal = sized(20, 6);
+    for _ in 0..100 {
+        terminal.feed(b"\x1b[H");
+        terminal.feed(&image(30, 40));
+    }
+    assert_eq!(shown(&mut terminal), [(0, 0, 3, 2, (0, 0, 30, 40))]);
+    assert_eq!(terminal.kept_images().0.len(), 1);
+    // Text over another protocol's image leaves it whole: kitty's, of 3
+    // by 4 pixels of RGBA.
+    let mut terminal = sized(20, 6);
+    let pixels = "A".repeat(64);
+    terminal.feed(format!("\x1b_Gf=32,s=3,v=4,a=T;{pixels}\x1b\\").as_bytes());
+    terminal.feed(b"\x1b[Hxyz");
+    let mut snapshot = Snapshot::default();
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(snapshot.images().len(), 1);
+}
+
+#[test]
+fn an_image_goes_with_its_rows_its_screen_and_a_reset() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(&image(30, 40));
+    // Into the scrollback with its rows, where the view finds it.
+    terminal.feed(b"\x1b[6;1H\n\n\n\n");
+    assert!(shown(&mut terminal).is_empty());
+    terminal.scroll_viewport(crate::terminal::Scroll::Up(4));
+    assert_eq!(shown(&mut terminal), [(0, 0, 3, 2, (0, 0, 30, 40))]);
+    terminal.scroll_viewport(crate::terminal::Scroll::Bottom);
+    // A clear moves the screen into the scrollback, the image with it, and
+    // text on the new screen carves nothing.
+    terminal.feed(b"\x1b[H");
+    terminal.feed(&image(30, 40));
+    terminal.feed(b"\x1b[2J\x1b[Hxyz");
+    terminal.scroll_viewport(crate::terminal::Scroll::Up(6));
+    assert!(shown(&mut terminal).contains(&(0, 0, 3, 2, (0, 0, 30, 40))));
+    // The alternate screen's images go as it is left.
+    let mut terminal = sized(20, 6);
+    terminal.feed(b"\x1b[?1049h");
+    terminal.feed(&image(30, 40));
+    assert_eq!(shown(&mut terminal).len(), 1);
+    terminal.feed(b"\x1b[?1049l");
+    assert!(shown(&mut terminal).is_empty());
+    assert!(terminal.kept_images().0.is_empty());
+    // A reset lets every image go.
+    terminal.feed(&image(30, 40));
+    terminal.feed(b"\x1bc");
+    assert!(shown(&mut terminal).is_empty());
+    assert!(terminal.kept_images().0.is_empty());
+}
+
+#[test]
+fn the_primary_attributes_tell_sixel_while_the_terminal_keeps_images() {
+    let mut terminal = sized(20, 6);
+    terminal.feed(b"\x1b[c");
+    assert_eq!(terminal.take_replies(), b"\x1b[?62;4;22c");
+    let mut terminal = made(0);
+    terminal.feed(b"\x1b[c");
+    assert_eq!(terminal.take_replies(), b"\x1b[?62;22c");
+}
+
+#[test]
+fn xtsmgraphics_tells_and_sets_the_registers_and_tells_the_geometry() {
+    let mut terminal = sized(20, 6);
+    let mut asked = |query: &[u8]| {
+        terminal.feed(query);
+        String::from_utf8(terminal.take_replies()).unwrap()
+    };
+    assert_eq!(asked(b"\x1b[?1;1;0S"), "\x1b[?1;0;1024S");
+    assert_eq!(asked(b"\x1b[?1;4S"), "\x1b[?1;0;1024S");
+    assert_eq!(asked(b"\x1b[?1;3;16S"), "\x1b[?1;0;16S");
+    assert_eq!(asked(b"\x1b[?1;1S"), "\x1b[?1;0;16S");
+    assert_eq!(asked(b"\x1b[?1;3;1S"), "\x1b[?1;3S");
+    assert_eq!(asked(b"\x1b[?1;3;1025S"), "\x1b[?1;3S");
+    assert_eq!(asked(b"\x1b[?1;2;0S"), "\x1b[?1;0;1024S");
+    // The screen's pixels, and the most of a side.
+    assert_eq!(asked(b"\x1b[?2;1;0S"), "\x1b[?2;0;200;120S");
+    assert_eq!(asked(b"\x1b[?2;4;0S"), "\x1b[?2;0;4096;4096S");
+    assert_eq!(asked(b"\x1b[?2;3;100;100S"), "");
+    assert_eq!(asked(b"\x1b[?2;3;100S"), "\x1b[?2;3S");
+    assert_eq!(asked(b"\x1b[?2;2;0S"), "\x1b[?2;3S");
+    // ReGIS, and actions unknown.
+    assert_eq!(asked(b"\x1b[?3;1;0S"), "\x1b[?3;1S");
+    assert_eq!(asked(b"\x1b[?1;5;0S"), "\x1b[?1;2S");
+    assert_eq!(asked(b"\x1b[?1S"), "");
+    // Of no images, a failure.
+    let mut terminal = made(0);
+    terminal.feed(b"\x1b[?1;1;0S\x1b[?2;4;0S");
+    assert_eq!(terminal.take_replies(), b"\x1b[?1;3S\x1b[?2;3S");
+}
+
+#[test]
+fn an_image_s_registers_are_those_that_xtsmgraphics_sets() {
+    let mut terminal = made(crate::terminal::IMAGE_MEMORY);
+    // Register 17 of 16 is register 1.
+    terminal.feed(b"\x1b[?1;3;16S\x1bPq#17~\x1b\\\r\n");
+    terminal.feed(b"\x1b[?1;2;0S\x1bPq#17~\x1b\\");
+    let colors: Vec<[u8; 4]> = kept(&terminal).iter().map(|p| at(p, 0, 0)).collect();
+    assert_eq!(colors, [VT340_1, BLACK]);
+    // A reset of the terminal gives the registers back.
+    terminal.take_replies();
+    terminal.feed(b"\x1b[?1;3;16S\x1bc\x1b[?1;1;0S");
+    assert_eq!(terminal.take_replies(), b"\x1b[?1;0;16S\x1b[?1;0;1024S");
 }

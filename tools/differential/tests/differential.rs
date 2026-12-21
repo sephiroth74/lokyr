@@ -349,6 +349,12 @@ const EXPLAINED: &[(&str, Cause, &str, u64)] = &[
     ("kuhn:251-252", C1, "row 0, column 30: \"�\" against \"\\\"\"", 0x83cd5da97bfe8edb),
     ("kuhn:257-259", C1, "row 0, column 48: \"�\" against \"\\\"\"", 0x54273c5ea7ee9c95),
     ("kuhn:261-263", C1, "row 0, column 48: \"�\" against \"\\\"\"", 0xb62bb7d4f372c87b),
+    // Sixel's images, which `alacritty_terminal` leaves out: text after an
+    // image of three rows, on its last row, and after an image beside the
+    // cursor, past it.
+    ("corpus-26", Sixel, "row 2, column 2: \"c\" against \" \"", 0x65f36f45169b90c4),
+    ("corpus-27", Sixel, "row 0, column 1: \" \" against \"y\"", 0x375bb2e6bfb010ba),
+    ("corpus-all", Sixel, "row 0, column 2: \" \" against \"y\"", 0x6fe7c8034d2ea094),
 ];
 
 fn recordings() -> PathBuf {
@@ -537,6 +543,25 @@ fn each_case_parts_the_screens_for_its_cause_when_fed_a_byte_at_a_time() {
         assert_eq!(
             lokyr_differential::explore(80, 24, &bytes),
             Ok(cause),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn each_stretch_of_the_corpus_parts_the_screens_for_its_cause() {
+    for &(name, cause, ..) in EXPLAINED {
+        // The whole corpus ends at the first cause of many.
+        let Some(index) = name
+            .strip_prefix("corpus-")
+            .and_then(|i| i.parse::<usize>().ok())
+        else {
+            continue;
+        };
+        let bytes: &[u8] = corpus::CORPUS[index];
+        assert_eq!(
+            lokyr_differential::explore(80, 24, bytes),
+            Ok(Some(cause)),
             "{name}"
         );
     }

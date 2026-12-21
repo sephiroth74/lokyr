@@ -75,6 +75,8 @@ pub enum Cause {
     WrapHead,
     /// The cursor that DECRC brings back below the scroll region.
     RestoredBelow,
+    /// A sixel image.
+    Sixel,
 }
 
 impl Cause {
@@ -224,6 +226,11 @@ impl Cause {
                  alacritty_terminal keeps the mode that is on: the comparison ends when the \
                  restore changes it"
             }
+            Self::Sixel => {
+                "a sixel image shows in the VT core, at the cursor, which goes to its last row, \
+                 as in xterm, and carves the images under it; alacritty_terminal leaves it out: \
+                 the comparison ends at it, as what it changes can show later"
+            }
             Self::RestoredBelow => {
                 "DECRC, and the end of the alternate screen that mode 1049 makes, put the cursor \
                  that DECSC saved below the scroll region at its bottom margin in the VT core, \
@@ -316,8 +323,9 @@ impl Seen<'_> {
 /// the screens show of it at the step what it makes them show, if any:
 /// [`Cause::Unsupported`], a sequence that vte may ignore for its values,
 /// and an APC, which vte ignores whole, kitty's graphics whose images move
-/// the VT core's cursor past them, of a transmission's last part too; and
-/// DECCOLM, which can show anything; the British set and LNM, which
+/// the VT core's cursor past them, of a transmission's last part too; a
+/// sixel image's string, whose image moves the VT core's cursor past it
+/// and takes its cells; DECCOLM, which can show anything; the British set and LNM, which
 /// show nothing; SCORC with parameters, and a region that only
 /// `alacritty_terminal` sets, which move its cursor alone; DECALN, which
 /// moves the VT core's alone; and a restore of the cursor that changes the
@@ -336,6 +344,7 @@ pub(crate) fn ending(seen: &Seen<'_>) -> Option<Cause> {
     let (lokyr, alacritty) = seen.cursors();
     match step {
         Step::Apc => Some(Cause::Unsupported),
+        Step::Sixel => Some(Cause::Sixel),
         Step::Csi { values, .. } if *values >= MAX_PARAMS => Some(Cause::Params),
         Step::Csi {
             params,
@@ -1942,6 +1951,25 @@ mod tests {
                 Some(Cause::Unsupported)
             );
         }
+    }
+
+    #[test]
+    fn a_sixel_image_ends_the_comparison_as_alacritty_terminal_shows_none() {
+        // An image of two rows of cells at the cursor, which moves the VT
+        // core's cursor to its last row, and of text after it, which that
+        // cursor would tell apart: the comparison ends at the image's end.
+        let image: &[u8] = b"ab\x1bPq\"1;1;10;40#1~~-~~-~~\x1b\\";
+        for input in [image.to_vec(), [image, b"text"].concat()] {
+            assert_eq!(
+                crate::explore(20, 6, &input).expect("no divergence"),
+                Some(Cause::Sixel)
+            );
+        }
+        // A string of another DCS ends nothing.
+        assert_eq!(
+            crate::explore(20, 6, b"\x1bP$qm\x1b\\text").expect("no divergence"),
+            None
+        );
     }
 
     #[test]

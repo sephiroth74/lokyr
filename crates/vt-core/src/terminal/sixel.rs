@@ -16,16 +16,17 @@
 //! band's first column; `-`, to the next band's; and a byte from `?` to
 //! `~`, a column of six pixels, of its bits less `?`'s, the lowest the top.
 
-use super::images::ImageFormat;
-use super::{Params, Terminal};
+use super::images::{ImageFormat, Placing, Side, Source};
+use super::{Cursor, Params, Terminal};
 use crate::parser::StringEnd;
 
 /// The widest and the tallest that a sixel image is, in pixels: one past
 /// either is refused whole.
 pub(super) const MOST_SIDE: u32 = 4096;
 
-/// The colors' registers of a sixel image. A register's number past them
-/// wraps, as DEC's terminals and xterm wrap it.
+/// The colors' registers of a sixel image, the most that a program may ask
+/// for and those that it has unless it asks for fewer. A register's number
+/// past them wraps, as DEC's terminals and xterm wrap it.
 pub(super) const REGISTERS: usize = 1024;
 
 /// The most that a side of a pixel's aspect ratio is, of the other's, as
@@ -100,6 +101,8 @@ enum Command {
 #[derive(Debug)]
 pub(super) struct Decoder {
     registers: Registers,
+    /// The registers that the image has, those past them wrapping.
+    colors: usize,
     /// The color that sixels draw in, its register's.
     color: [u8; 4],
     /// Whether the pixels that no sixel draws within the raster's size show
@@ -135,11 +138,17 @@ pub(super) struct Decoder {
 }
 
 impl Decoder {
-    /// An image of the DCS string's `params`, of `registers`, whose pixels
-    /// take `most_bytes` at most.
-    pub(super) fn new(params: &Params, registers: Registers, most_bytes: usize) -> Self {
+    /// An image of the DCS string's `params`, of the first `colors` of
+    /// `registers`, whose pixels take `most_bytes` at most.
+    pub(super) fn new(
+        params: &Params,
+        registers: Registers,
+        colors: usize,
+        most_bytes: usize,
+    ) -> Self {
         let mut decoder = Self {
             registers,
+            colors: colors.clamp(1, REGISTERS),
             color: [0; 4],
             transparent: params.value(1) == 1,
             background: None,
@@ -202,10 +211,12 @@ impl Decoder {
     }
 
     /// The image that the string drew, none of one that passed a limit or
-    /// drew no sixel, and the registers, as the string left them.
-    pub(super) fn end(mut self) -> (Option<Picture>, Registers) {
+    /// drew no sixel, its sides rounded up to whole cells of `cell` pixels,
+    /// transparent past what it drew; and the registers, as the string left
+    /// them.
+    pub(super) fn end(mut self, cell: (u32, u32)) -> (Option<Picture>, Registers) {
         self.end_command();
-        let picture = self.picture();
+        let picture = self.picture(cell);
         (picture, self.registers)
     }
 
@@ -216,8 +227,9 @@ impl Decoder {
         self.registers
     }
 
-    /// The image that the string drew, of the raster's size at least.
-    fn picture(&mut self) -> Option<Picture> {
+    /// The image that the string drew, of the raster's size at least, its
+    /// sides rounded up to whole cells of `cell` pixels.
+    fn picture(&mut self, (cell_width, cell_height): (u32, u32)) -> Option<Picture> {
         if self.refused || !self.begun {
             return None;
         }
@@ -236,7 +248,9 @@ impl Decoder {
                 }
             }
         }
-        Some(self.canvas.take(width, height))
+        let whole = |pixels: u32, cell: u32| pixels.div_ceil(cell.max(1)) * cell.max(1);
+        let padded = (whole(width, cell_width), whole(height, cell_height));
+        Some(self.canvas.take((width, height), padded))
     }
 
     /// Starts `command`, after the one under way.
@@ -287,7 +301,7 @@ impl Decoder {
         let Some(&register) = numbers.first() else {
             return;
         };
-        let register = register as usize % REGISTERS;
+        let register = register as usize % self.colors;
         if let &[_, space, x, y, z] = numbers {
             let color = match space {
                 1 => Some(hls(x, y, z)),
@@ -416,11 +430,12 @@ impl Terminal {
             self.sixel_registers.take().unwrap_or_default()
         };
         let most = (MOST_SIDE as usize * MOST_SIDE as usize * 4).min(limit);
-        self.sixel = Some(Box::new(Decoder::new(params, registers, most)));
+        let colors = self.sixel_colors;
+        self.sixel = Some(Box::new(Decoder::new(params, registers, colors, most)));
     }
 
     /// Ends the sixel image under way: of a string that ended with ST, the
-    /// terminal keeps its picture, within the images' memory.
+    /// terminal shows its picture, within the images' memory.
     pub(super) fn end_sixel(&mut self, end: StringEnd) {
         if end != StringEnd::St {
             self.drop_sixel();
@@ -429,16 +444,165 @@ impl Terminal {
         let Some(decoder) = self.sixel.take() else {
             return;
         };
-        let (picture, registers) = decoder.end();
+        let cell = self.image_cell();
+        let (picture, registers) = decoder.end((u32::from(cell.0), u32::from(cell.1)));
         self.give_back(registers);
-        if let Some(Picture {
+        if let Some(picture) = picture {
+            self.show_sixel(picture, cell);
+        }
+    }
+
+    /// Shows `picture`, of whole cells of `cell` pixels, under the text, as
+    /// xterm places it: at the cursor, the screen scrolling to make room
+    /// for its rows, and the cursor on its last row, at its first column,
+    /// or past its last of mode 8452; or, in sixel display mode (DECSDM),
+    /// at the screen's top left, of the rows that the screen has, the
+    /// cursor where it was. It shows within the screen's width, and the
+    /// sixel images under it go there.
+    fn show_sixel(&mut self, picture: Picture, (cell_width, cell_height): (u16, u16)) {
+        let Picture {
             width,
             height,
             pixels,
-        }) = picture
-        {
-            self.keep_image(None, (ImageFormat::Rgba, width, height), pixels, false);
+        } = picture;
+        let (cell_width, cell_height) = (u32::from(cell_width), u32::from(cell_height));
+        let (columns, rows) = (width / cell_width, height / cell_height);
+        // A picture of the decoder's sides at most, and of the cells' past
+        // them.
+        let found = (ImageFormat::Rgba, width, height);
+        let Some(id) = self.keep_pixels(None, found, pixels, false, u64::MAX) else {
+            return;
+        };
+        let scrolls = !self.sixel_display;
+        let cursor = self.cursor();
+        if !scrolls {
+            self.screen_mut().cursor = Cursor::default();
         }
+        let start = self.cursor();
+        let shown_columns = columns.min(u32::from(self.cols - start.x));
+        let shown_rows = if scrolls {
+            rows
+        } else {
+            rows.min(u32::from(self.rows))
+        };
+        let placing = Placing {
+            width: Side::Cells(shown_columns),
+            height: Side::Cells(shown_rows),
+            preserve: false,
+            move_cursor: scrolls,
+            z: -1,
+            source: Some(Source {
+                x: 0,
+                y: 0,
+                width: shown_columns * cell_width,
+                height: shown_rows * cell_height,
+            }),
+            number: None,
+        };
+        let placed = self.place(id, placing, true);
+        if !scrolls {
+            self.screen_mut().cursor = cursor;
+        }
+        if !placed {
+            self.drop_image(id);
+            return;
+        }
+        self.carve_under_last();
+        if scrolls {
+            self.leave_sixel(start.x, columns);
+        }
+    }
+
+    /// Marks the rows of the last placement, the sixel image's just placed,
+    /// and carves its cells out of the sixel images under it.
+    fn carve_under_last(&mut self) {
+        let Some(at) = self.images_placed().checked_sub(1) else {
+            return;
+        };
+        self.flag_rows_under(at);
+        if let Some((column, row, columns, rows)) = self.placed_cells(at) {
+            let right = column.saturating_add(columns);
+            self.carve_numbered(row..row + i64::from(rows), column..right, Some(at));
+        }
+    }
+
+    /// Puts the cursor after a sixel image placed from column `x`, of
+    /// `columns` columns, as xterm does, on its last row: at `x`, or past
+    /// the image of mode 8452; at the left margin of the next row, which
+    /// may scroll, if that is past the right margin.
+    fn leave_sixel(&mut self, x: u16, columns: u32) {
+        let (left, right) = (self.margins.left, self.margins.right);
+        let column = if self.sixel_beside {
+            u32::from(x) + columns
+        } else {
+            u32::from(x)
+        };
+        let past = column > u32::from(right);
+        let cursor = &mut self.screen_mut().cursor;
+        cursor.pending_wrap = false;
+        if past {
+            cursor.x = left;
+            self.index();
+        } else {
+            // Not past the right margin, so within a u16.
+            cursor.x = column as u16;
+        }
+    }
+
+    /// XTSMGRAPHICS, `CSI ? Pi ; Pa ; Pv S`, as xterm answers it: of the
+    /// item `Pi`, 1 the colors' registers or 2 sixel's geometry, the action
+    /// `Pa`, 1 a read, 2 a reset, 3 a set to `Pv` or 4 a read of the most.
+    /// Its reply, `CSI ? Pi ; Ps ; Pv S`, tells the status `Ps`, 0 and the
+    /// value, the registers or a geometry's width and height in pixels, or
+    /// 1 of another item, 2 of another action, and 3 of a failure: of a
+    /// geometry's reset or set, of registers past 2 to 1024, and of a
+    /// terminal that keeps no images. A request of no action, or of more
+    /// values than three, has none.
+    pub(super) fn graphics_attributes(&mut self, params: &Params) {
+        if !(2..=3).contains(&params.len()) {
+            return;
+        }
+        let (item, action) = (params.value(0), params.value(1));
+        let value = usize::from(params.value(2));
+        let most = MOST_SIDE as usize;
+        let (status, values) = match (item, action) {
+            (1, 1) => (0, vec![self.sixel_colors]),
+            (1, 2) => {
+                self.sixel_colors = REGISTERS;
+                (0, vec![REGISTERS])
+            }
+            (1, 3) if (2..=REGISTERS).contains(&value) => {
+                self.sixel_colors = value;
+                (0, vec![value])
+            }
+            (1, 4) => (0, vec![REGISTERS]),
+            (2, 1) => {
+                let (width, height) = self.image_cell();
+                let (columns, rows) = (usize::from(self.cols), usize::from(self.rows));
+                (
+                    0,
+                    vec![
+                        (columns * usize::from(width)).min(most),
+                        (rows * usize::from(height)).min(most),
+                    ],
+                )
+            }
+            (2, 4) => (0, vec![most, most]),
+            (1 | 2, 2 | 3) => (3, Vec::new()),
+            (1 | 2, _) => (2, Vec::new()),
+            _ => (1, Vec::new()),
+        };
+        let (status, values) = if status == 0 && self.images.limit() == 0 {
+            (3, Vec::new())
+        } else {
+            (status, values)
+        };
+        let mut reply = format!("\x1b[?{item};{status}");
+        for value in values {
+            reply.push_str(&format!(";{value}"));
+        }
+        reply.push('S');
+        self.reply(reply.as_bytes());
     }
 
     /// Lets the sixel image under way go, of no picture.
@@ -532,19 +696,33 @@ impl Canvas {
     }
 
     /// The pixels of `width` by `height` from the top left, which the
-    /// canvas covers.
-    fn take(&mut self, width: u32, height: u32) -> Picture {
+    /// canvas covers, in a picture of `wide` by `tall`, of those sides at
+    /// least, transparent past them.
+    fn take(&mut self, (width, height): (u32, u32), (wide, tall): (u32, u32)) -> Picture {
         let mut pixels = std::mem::take(&mut self.pixels);
-        if width != self.stride {
-            let (old, new) = (self.stride as usize * 4, width as usize * 4);
-            for row in 1..height as usize {
-                pixels.copy_within(row * old..row * old + new, row * new);
+        let (old, new) = (self.stride as usize * 4, wide as usize * 4);
+        let (used, height) = (width as usize * 4, height as usize);
+        if wide <= self.stride {
+            if wide != self.stride {
+                for row in 1..height {
+                    pixels.copy_within(row * old..row * old + used, row * new);
+                    // Past the image, what the rows held before they moved.
+                    pixels[row * new + used..(row + 1) * new].fill(0);
+                }
             }
+            pixels.truncate(new * height);
+            pixels.resize(new * tall as usize, 0);
+        } else {
+            let mut padded = vec![0; new * tall as usize];
+            for row in 0..height {
+                padded[row * new..row * new + used]
+                    .copy_from_slice(&pixels[row * old..row * old + used]);
+            }
+            pixels = padded;
         }
-        pixels.truncate(width as usize * height as usize * 4);
         Picture {
-            width,
-            height,
+            width: wide,
+            height: tall,
             pixels,
         }
     }
