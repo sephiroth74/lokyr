@@ -18,6 +18,17 @@ No session reads or writes what the Lokyr installed in `/Applications` keeps, wh
 - A notarized copy, a DMG's, keeps its identifier, which its signature holds, and so writes into the installed Lokyr's defaults: every session saves them first and gives them back as it ends, however it ends, and takes the copies out of Launch Services' registrations then, as `just bench-session`, `just bench-release`, `history/run.sh` and `candidate/run.sh` do. A change of the installed Lokyr's own settings while a session runs goes with them, so leave the Mac alone.
 - The comparison measures a copy of the installed app, which `just bench-configs` makes, never the app itself.
 
+## A quiet Mac
+
+ttybench 0.5.1 or later sees that each run measures Lokyr alone, as every session's `[quiet]` tells, and the recipes and scripts here refuse an older one:
+
+- **Before each run**, after its pause, it waits until the Mac is quiet: the load of a minute below 3, WindowServer below 5 % of a core as nothing on screen moves, no app above 3 % and no other process above 10 %. Every minute it tells what to close and what it waits for; past 10 minutes the run goes on, marked not quiet.
+- **During each run**, it looks every 2 seconds at the processes outside the measure. One above a quarter of a core for 4 seconds or more disturbs the run: its records are left out, and it runs again at once, twice at most, then is kept and told.
+- **The dry sessions and the trials** wait for nothing, as they measure nothing worth a wait.
+- **A security agent that reacts to every Instruments trace**, which no antivirus exclusion stops, is the machine's own: name its executables in `TTYBENCH_TOLERATE_DURING_TRACES`, split by commas, in the untracked `private/lokyr.env`, which `just` reads, as `history/run.sh` does. Their work then disturbs no run of `frames`, `motion` or `startup --first-frame`; another run that they disturb still runs again, and each report tells their work.
+
+Each session's report tells every run's wait and every run run again in its runs' table, and `runs.jsonl` keeps them.
+
 ## A release's measures, in tiers
 
 Every release measures what its changes can move, not every step: a minor within an hour, a patch within half an hour, the Mac left alone, and the candidate's startup at rest beside them.
@@ -46,7 +57,7 @@ The areas of the app's changes and the steps that measure them:
 
 A change of the dependencies, which each minor starts with, measures the idle of each major one before and after, in a session of its own, as a major dependency can wake more at rest; its release then runs `2-idle` too. A step of budgets stops once its budgets are decided, from its second cycle, as ttybench 0.4.0 does, `3-latency` from its fourth: its report tells the cycles that ran.
 
-1. Install ttybench 0.4.1 or later, `cargo install ttybench --locked`, whose binaries go on the `PATH`, or name another dispatcher in `TTYBENCH`.
+1. Install ttybench 0.5.1 or later, `cargo install ttybench --locked`, whose binaries go on the `PATH`, or name another dispatcher in `TTYBENCH`.
 2. Give the Mac's app that runs ttybench the Accessibility and the Screen Recording permissions, as ttybench's README tells.
 3. Put the two copies and the configs in `/tmp/lokyr/ttybench`: the release before of its DMG, the one measured of its DMG or its bundle. Sign both alike: a copy that is not notarized starts slower than one that is. A copy that is not notarized takes an identifier of its own, and is signed again, as the section above tells.
 
@@ -66,7 +77,7 @@ A change of the dependencies, which each minor starts with, measures the idle of
 
    The quick check runs first, then each step named; every step goes into one folder, `/tmp/lokyr/ttybench/sessions/<tier>-<date>`, each of its `report.md`, its charts and its `index.html`, and `release.md` tells each step's area, its cycles, its minutes and its budgets, against the tier's aim. `--go-on` runs the steps past the check's findings, once they are understood. The tools' temporary files go to `/tmp/lokyr/ttybench-tmp`, where the Mac's antivirus does not scan them, as it scans each trace of Instruments that they write. A step cut off goes on of `ttybench run --resume <folder>`; `just bench-session ab/<step>` runs one alone.
 
-5. Measure the candidate's startup at rest, of its notarized DMG against the release before's, from a terminal, VS Code closed, about 10 minutes once the Mac is quiet, every release whatever its tier: [`candidate/run.sh`](candidate/run.sh). It first waits for the Mac to be quiet, as [`quiet.py`](quiet.py) tells: the load below 3, WindowServer at 5 % of a core at most, as nothing on screen moves, no app above 3 % and none of the system's processes above 10 %. Every minute it tells the apps to close and the system's work that it waits for, and past 15 minutes it measures nothing.
+5. Measure the candidate's startup at rest, of its notarized DMG against the release before's, from a terminal, VS Code closed, about 10 minutes once the Mac is quiet, every release whatever its tier: [`candidate/run.sh`](candidate/run.sh). ttybench waits before each run until the Mac is quiet, and runs again a run that another program's work disturbed, as [A quiet Mac](#a-quiet-mac) tells; its dry run waits for nothing.
 
    ```sh
    sh tools/bench/sessions/candidate/run.sh prepare ~/Downloads/Lokyr-1.7.0.dmg ~/Downloads/Lokyr-1.7.1-rc.1.dmg

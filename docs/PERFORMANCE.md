@@ -57,6 +57,8 @@ A release measures what its changes can move, in tiers:
 
 A measure that a release did not take stays empty in [the releases' table](bench/RELEASES.md), which tells the last release that took it.
 
+Every run measures Lokyr on a quiet Mac. Before each run, ttybench waits until nothing else works: the load of a minute below 3, nothing moving on screen, no app above 3 % of a core and no other process above 10 %. During each run it looks every 2 seconds at the other processes. One that takes more than a quarter of a core for 4 seconds or more disturbs the run, whose records are left out, and which runs again at once, twice at most. A security agent that reacts to every Instruments trace is tolerated during the runs that record one, and told. Each session's report tells every wait and every run run again.
+
 macOS asks for two permissions of the app that runs ttybench, such as a terminal or an editor, not of ttybench itself: Accessibility, for the keys, scrolls and drags that it sends, and Screen & System Audio Recording, for its captures of the window. The tools that record Instruments' traces take Xcode, not only its Command Line Tools.
 
 | Measure | ttybench's tool and metric | What it counts | It takes |
@@ -130,7 +132,7 @@ Every terminal is compared of ttybench's sessions in [`tools/bench/sessions/comp
 - **Features at parity**: a feature that some terminals lack, such as smooth scrolling or a blurred window, is measured of the terminals that have it alone, apart, and the others are told skipped. A trackpad's scroll draws as many frames as a terminal moves its text, by rows or at every refresh, so a frame's cost on the CPU and the GPU is measured of a wheel's scroll by lines, a frame each step, alike for every terminal.
 - **One session**: the same machine, on its power adapter, the same display at its rate, every terminal measured within one session, as a session's load and temperature move the figures more than many changes.
 - **Balanced orders**: each step's cycles turn the terminals' order, so that each runs first as often as last, the same pause before each run.
-- **The Mac left alone**, in steps of a few minutes, nothing else moving on screen, the pointer and the keyboard untouched.
+- **The Mac left alone**, in steps of a few minutes, nothing else moving on screen, the pointer and the keyboard untouched; ttybench waits for a quiet Mac before each run, and runs again a run that another program's work disturbed.
 - **Versions recorded**: each record keeps its terminal's version, and each session its machine.
 
 [The comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1 and five other terminals, is the first of ttybench alone, and the README's charts are of it. [The comparison of 31 October 2026](bench/compare-F2-134.md), [the comparison of 13 November 2026](bench/compare-F3-268.md) and [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code, took these conditions with the tools of their day, before ttybench; their figures compare loosely with ttybench's, whose latency, of every phase of the refresh, lies within a refresh of theirs.

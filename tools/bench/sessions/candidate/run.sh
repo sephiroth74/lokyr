@@ -21,10 +21,10 @@
 #   minute, to check it end to end.
 # - `sh run.sh` measures, about 10 minutes once the Mac is quiet, from a
 #   terminal, VS Code and every app that can be closed closed, the Mac
-#   left alone until it ends. It first waits for the Mac to be quiet, as
-#   `quiet.py` tells, twice in a row, saying every minute what to close or
-#   wait for, and measures nothing if the Mac is still busy after 15
-#   minutes.
+#   left alone until it ends. ttybench waits before each run until the Mac
+#   is quiet, saying every minute what to close or wait for, and runs again
+#   a run that another process's work disturbed, as its session's `[quiet]`
+#   tells; the dry run waits for nothing.
 # - ttybench's report is in its session's folder, `ttybench-<date>`, which
 #   the release's report in docs/bench keeps, of no `runs/` folder.
 set -u
@@ -88,7 +88,7 @@ prepare() {
 }
 
 # ttybench's session of `$1` cycles, `$2` rounds a run and a season of
-# `$3`, in `$OUT`.
+# `$3`, in `$OUT`, of the `[quiet]` table `$4`.
 session() {
   cat > $OUT/terminals.toml <<EOF
 # The copies of a candidate's startup, of their notarized DMGs: a, the
@@ -115,6 +115,9 @@ cycles = $1
 season = $3
 folder = "$OUT/ttybench-{date}"
 
+[quiet]
+$4
+
 [[run]]
 tool = "startup"
 rounds = $2
@@ -124,31 +127,6 @@ args = ["--floor"]
 metric = "window_gap_ms"
 at-most = 70
 EOF
-}
-
-# Until `quiet.py` finds the Mac quiet twice in a row, 15 minutes at
-# most, telling what keeps it busy every minute; fails past that.
-settle() {
-  quiet=0
-  for i in $(seq 1 60); do
-    if look=$(python3 $REPO/tools/bench/sessions/quiet.py 5); then
-      quiet=$((quiet + 1))
-      if [ $quiet -eq 2 ]; then
-        log "$look"
-        return 0
-      fi
-    else
-      quiet=0
-      if [ $(( i % 4 )) -eq 1 ]; then
-        log "waiting for the Mac to be quiet, $(( (60 - i) / 4 )) minutes at most"
-        echo "$look" | tee -a $OUT/session.log
-      fi
-    fi
-    sleep 10
-  done
-  log "the Mac was not quiet in 15 minutes: nothing measured"
-  echo "$look" | tee -a $OUT/session.log
-  return 1
 }
 
 # The release's defaults, the installed Lokyr's, which both copies write
@@ -165,12 +143,13 @@ ready() {
     [ -d "$(app $v)" ] || { echo "no $(app $v): sh $0 prepare <before.dmg> <candidate.dmg> first" >&2; return 1; }
   done
   command -v "$TTYBENCH" > /dev/null || { echo "no $TTYBENCH: cargo install ttybench, or name it in TTYBENCH" >&2; return 1; }
+  python3 $REPO/tools/bench/sessions/ttybench_version.py "$TTYBENCH" || return 1
 }
 
 dry() {
   ready || return 1
   apart || return 1
-  session 1 2 2
+  session 1 2 2 "wait = false   # a dry run measures nothing worth a wait"
   log "dry"
   "$TTYBENCH" run $OUT/session.toml
 }
@@ -181,17 +160,13 @@ measure() {
     echo "VS Code is open: close it, then run this again" >&2
     return 1
   fi
-  if ! python3 $REPO/tools/bench/sessions/quiet.py 5; then
-    echo "the session waits for these, 15 minutes at most"
-  fi
   echo "about 10 minutes once the Mac is quiet: leave the Mac alone until it ends; starting in 10 s"
   sleep 10
   apart || return 1
   caffeinate -d -i -w $$ &
   log "session: $(version b) against $(version a)"
   conditions "start"
-  settle || return 1
-  session 4 8 30
+  session 4 8 30 "# each run waits for a quiet Mac, of ttybench's rules"
   "$TTYBENCH" run $OUT/session.toml --all-cycles
   load
   conditions "end"

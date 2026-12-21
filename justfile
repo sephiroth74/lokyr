@@ -499,6 +499,11 @@ bench-configs:
 bench-session name *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    # Each run's wait for a quiet Mac, its run again of the session's
+    # `[quiet]`, and the machine's agents tolerated during traces of
+    # TTYBENCH_TOLERATE_DURING_TRACES, which private/lokyr.env may set,
+    # take ttybench 0.5.1 or later.
+    python3 tools/bench/sessions/ttybench_version.py "${TTYBENCH:-ttybench}"
     # The release's defaults, which a notarized copy of Lokyr writes into
     # as the installed app's, given back as the session ends, however.
     python3 tools/bench/sessions/apart.py save

@@ -40,6 +40,9 @@ SESSIONS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SESSIONS.parent))
 import releases  # noqa: E402
 
+sys.path.insert(0, str(SESSIONS))
+import ttybench_version  # noqa: E402
+
 PLACE = Path("/tmp/lokyr/ttybench")
 # The tools' temporary files, as Instruments' traces, where the Mac's
 # antivirus scans them not.
@@ -318,11 +321,21 @@ def fresh_folder(parent, name):
 
 def trial_of(name, folder):
     """The session `name` of a cycle and a round of each tool, written in
-    `folder`, its terminals' file named by its whole path."""
+    `folder`, its terminals' file named by its whole path, of no wait for a
+    quiet Mac, as a trial measures nothing worth one."""
     source = SESSIONS / f"{name}.toml"
     lines = []
+    quiet = False
     for line in source.read_text().splitlines():
         key = line.split("=", 1)[0].strip()
+        if key == "[quiet]":
+            quiet = True
+            lines += [line, "wait = false"]
+            continue
+        if quiet and key == "wait":
+            continue
+        if key.startswith("["):
+            quiet = False
         if key == "cycles":
             line = "cycles = 1"
         elif key == "rounds":
@@ -333,6 +346,8 @@ def trial_of(name, folder):
             given = line.split("=", 1)[1].strip().strip('"')
             line = f'terminals-file = "{(source.parent / given).resolve()}"'
         lines.append(line)
+    if "wait = false" not in lines:
+        lines += ["", "[quiet]", "wait = false"]
     folder.mkdir(parents=True, exist_ok=True)
     trial = folder / f"{name.replace('/', '-')}.toml"
     trial.write_text("\n".join(lines) + "\n")
@@ -414,6 +429,10 @@ def main(argv):
                   file=sys.stderr)
             return 2
     ttybench = os.environ.get("TTYBENCH", "ttybench")
+    told = ttybench_version.check(ttybench)
+    if told is not None:
+        print(f"release.py: {told}", file=sys.stderr)
+        return 2
     TEMPORARY.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("TMPDIR", f"{TEMPORARY}/")
     started = time.time()
