@@ -268,8 +268,8 @@ export type UiEvent =
     | { view: ViewId, key: string, kind: "focus" }
     | { view: ViewId, key: string, kind: "blur" }
     | { view: ViewId, key: string, kind: "set-value", value: string }
-    | { view: ViewId, key: string, kind: "input-changed", text: string, revision: number }
-    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean, alt: boolean }
+    | { view: ViewId, key: string, kind: "input-changed", text: string, revision: number? }
+    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean?, alt: boolean? }
     | { view: ViewId, key: string, kind: "toggle", on: boolean }
     | { view: ViewId, key: string, kind: "select", item: number }
     | { view: ViewId, key: string, kind: "activate", item: number }
