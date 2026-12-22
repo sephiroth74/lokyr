@@ -74,9 +74,27 @@ struct Kept {
 /// Pixels, premultiplied RGBA, of their width and height.
 type Rgba = (Vec<u8>, u32, u32);
 
+/// A picture's pixels, to upload: made for it, or its image's own, which
+/// show as they are.
+#[derive(Debug)]
+enum Shown {
+    Made(Rgba),
+    Own(Arc<Image>),
+}
+
+impl Shown {
+    /// The pixels, premultiplied RGBA, their width and their height.
+    fn rgba(&self) -> (&[u8], u32, u32) {
+        match self {
+            Self::Made((rgba, width, height)) => (rgba, *width, *height),
+            Self::Own(image) => (&image.data, image.width, image.height),
+        }
+    }
+}
+
 /// What the decoder makes: a picture's key, the size asked, and its
 /// pixels, or none of an image that does not decode.
-type Made = (Key, (u32, u32), Option<Rgba>);
+type Made = (Key, (u32, u32), Option<Shown>);
 
 /// A picture asked of the decoder: its key, its image, the rectangle of its
 /// pixels, and the size that it draws at.
@@ -131,7 +149,7 @@ fn decoding(
             continue;
         }
         let pixels = if is_raw(&job.image) {
-            raw_pixels(&job.image, job.source, job.size)
+            raw_shown(&job.image, job.source, job.size)
         } else {
             if !last
                 .as_ref()
@@ -145,6 +163,7 @@ fn decoding(
             last.as_ref()
                 .and_then(|(_, whole)| whole.as_ref())
                 .and_then(|whole| shown_pixels(whole, job.source, job.size))
+                .map(Shown::Made)
         };
         made.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -349,10 +368,11 @@ impl InlineImages {
                 }
                 None => {
                     let pixels = if is_raw(&placement.image) {
-                        raw_pixels(&placement.image, placement.source, size)
+                        raw_shown(&placement.image, placement.source, size)
                     } else {
                         decoded_pixels(&placement.image, |data| platform.decode_image(data))
                             .and_then(|whole| shown_pixels(&whole, placement.source, size))
+                            .map(Shown::Made)
                     };
                     self.take(renderer, (key, size, pixels), now);
                     return self.kept.get(&key)?.shown.map(|(picture, _)| picture);
@@ -388,13 +408,14 @@ impl InlineImages {
         if kept.asked == Some(size) {
             kept.asked = None;
         }
-        let Some((rgba, width, height)) = pixels else {
+        let Some(pixels) = pixels else {
             if kept.shown.is_none() {
                 kept.failed = true;
             }
             return;
         };
-        let picture = match renderer.picture_of_pixels(&rgba, width, height) {
+        let (rgba, width, height) = pixels.rgba();
+        let picture = match renderer.picture_of_pixels(rgba, width, height) {
             Ok(Some(picture)) => picture,
             Ok(None) => return,
             Err(error) => {
@@ -491,6 +512,34 @@ fn decoded_pixels(
         width,
         height,
     ))
+}
+
+/// What a placement shows of `image`, a program's own pixels: the image's
+/// themselves where they show as they are, with no copy, which the
+/// allocator would keep once freed, else those of [`raw_pixels`].
+fn raw_shown(image: &Arc<Image>, source: Option<Source>, size: (u32, u32)) -> Option<Shown> {
+    if shows_as_it_is(image, source, size) {
+        return Some(Shown::Own(Arc::clone(image)));
+    }
+    raw_pixels(image, source, size).map(Shown::Made)
+}
+
+/// Whether the pixels of `image` show as they are: RGBA, of its size, whole
+/// under `source`, no larger than `size` on either side, and each opaque or
+/// empty, as premultiplying leaves them.
+fn shows_as_it_is(image: &Image, source: Option<Source>, size: (u32, u32)) -> bool {
+    let (width, height) = (image.width, image.height);
+    image.format == ImageFormat::Rgba
+        && image.data.len() == width as usize * height as usize * 4
+        && within((width, height), source) == Some((0, 0, width, height))
+        && width <= size.0
+        && height <= size.1
+        && image
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[3] == 255 || *pixel == [0; 4])
 }
 
 /// The pixels of `image`, a program's own, RGBA or RGB, that a placement
@@ -775,6 +824,51 @@ mod tests {
             raw_pixels(&wide, None, (2, 1)).map(|(_, w, h)| (w, h)),
             Some((2, 1))
         );
+    }
+
+    #[test]
+    fn a_program_s_pixels_that_show_as_they_are_upload_with_no_copy() {
+        // As sixel's: each pixel opaque or empty.
+        let own = image(
+            ImageFormat::Rgba,
+            (2, 1),
+            vec![200, 100, 0, 255, 0, 0, 0, 0],
+        );
+        let whole = Source {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+        };
+        for source in [None, Some(whole)] {
+            let shown = raw_shown(&own, source, (2, 1)).unwrap();
+            assert!(matches!(&shown, Shown::Own(kept) if Arc::ptr_eq(kept, &own)));
+            assert_eq!(shown.rgba(), (&own.data[..], 2, 1));
+        }
+        // Cut, made smaller, or of a pixel to premultiply: pixels made for
+        // the picture.
+        let left = Source { width: 1, ..whole };
+        let faint = image(ImageFormat::Rgba, (1, 1), vec![200, 100, 0, 128]);
+        let hidden = image(ImageFormat::Rgba, (1, 1), vec![200, 100, 0, 0]);
+        for (shown, pixels) in [
+            (raw_shown(&own, Some(left), (2, 1)), vec![200, 100, 0, 255]),
+            (raw_shown(&own, None, (1, 1)), vec![100, 50, 0, 128]),
+            (raw_shown(&faint, None, (2, 1)), vec![100, 50, 0, 128]),
+            (raw_shown(&hidden, None, (2, 1)), vec![0, 0, 0, 0]),
+        ] {
+            let shown = shown.unwrap();
+            assert!(matches!(shown, Shown::Made(_)));
+            assert_eq!(shown.rgba(), (&pixels[..], 1, 1));
+        }
+        // RGB is never uploaded as it is, nor pixels that the image's size
+        // does not take.
+        let rgb = image(ImageFormat::Rgb, (1, 1), vec![1, 2, 3]);
+        assert!(matches!(
+            raw_shown(&rgb, None, (2, 1)),
+            Some(Shown::Made(_))
+        ));
+        let short = image(ImageFormat::Rgba, (2, 2), vec![255; 4]);
+        assert!(raw_shown(&short, None, (2, 2)).is_none());
     }
 
     #[test]
