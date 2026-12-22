@@ -61,6 +61,7 @@ unstable! {
     pub use images::{MOST_PLACEMENTS, Placing, dimensions};
 }
 pub use keyboard::KeyboardFlags;
+pub use kitty::{ImageFile, ImageMedium};
 unstable! {
     pub use line_ends::{
         LineEnd,
@@ -177,6 +178,11 @@ pub struct Options {
     /// in bytes, past which the oldest go: [`IMAGE_MEMORY`] by default, and
     /// none for 0, which shows no image.
     pub image_memory: usize,
+    /// Whether the embedder reads the images that a program names by a
+    /// file, a temporary file or shared memory (kitty's `t=f`, `t` and
+    /// `s`), as [`Terminal::take_image_file`] gives them: off by default,
+    /// which refuses them.
+    pub image_files: bool,
     /// What tells the time, for a command's start and its end (OSC 133):
     /// the system's clock by default. A test gives one of its own, so that
     /// what it reads of a terminal is the same from run to run.
@@ -201,6 +207,7 @@ impl Default for Options {
             scroll_on_output: false,
             alternate_scroll: false,
             image_memory: IMAGE_MEMORY,
+            image_files: false,
             clock: SystemTime::now,
         }
     }
@@ -910,7 +917,7 @@ impl Terminal {
             filter_cache: std::cell::RefCell::default(),
             matches_revision: 0,
             images: images::Images::new(options.image_memory),
-            graphics: kitty::Graphics::default(),
+            graphics: kitty::Graphics::new(options.image_files),
             sixel: None,
             sixel_registers: None,
             private_sixel_registers: true,
@@ -1806,6 +1813,10 @@ impl Handler for Terminal {
 
     fn apc_end(&mut self, end: StringEnd) {
         self.end_apc(end);
+    }
+
+    fn holds(&self) -> bool {
+        self.waits_for_image_file()
     }
 }
 

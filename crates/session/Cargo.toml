@@ -16,5 +16,8 @@ lokyr-tmux.workspace = true
 lokyr-vt-core.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+lokyr-pty = { workspace = true, features = ["testing"] }
+
 [lints]
 workspace = true

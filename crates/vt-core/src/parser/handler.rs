@@ -100,6 +100,16 @@ pub trait Handler {
 
     /// Ends the APC string.
     fn apc_end(&mut self, end: StringEnd) {}
+
+    /// Whether what the APC string that just ended asks for is the
+    /// caller's to give before the bytes after it are parsed, as the file
+    /// of an image that a string names: [`Parser::advance_until`] stops
+    /// there. False by default.
+    ///
+    /// [`Parser::advance_until`]: super::Parser::advance_until
+    fn holds(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

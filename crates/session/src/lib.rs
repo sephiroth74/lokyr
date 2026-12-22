@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod control;
+mod image_files;
 mod lock;
 mod queue;
 
@@ -21,12 +22,14 @@ use std::time::{Duration, Instant};
 use lokyr_pty::{Exit, Foreground, Next, Pty, Pusher, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
-use lokyr_vt_core::parser::Parser;
-use lokyr_vt_core::terminal::LineEnd;
-use lokyr_vt_core::terminal::{self, ClipboardRequest, Colors, Scroll, Snapshot, Terminal};
+use lokyr_vt_core::parser::{Parser, Stop};
+use lokyr_vt_core::terminal::{
+    self, ClipboardRequest, Colors, ImageFile, LineEnd, Scroll, Snapshot, Terminal,
+};
 
 use control::Control;
 pub use control::{ControlEvent, MOST_HELD_OUTPUT};
+use image_files::ImageFiles;
 use lock::FairMutex;
 use queue::Queue;
 
@@ -555,7 +558,15 @@ impl Session {
         let answers = matches!(process, Process::Pty(_));
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
-        let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
+        let mut terminal = Terminal::new(
+            size.cols,
+            size.rows,
+            terminal::Options {
+                // A source's program names files of its own machine.
+                image_files: answers,
+                ..options.terminal.clone()
+            },
+        );
         if let Some(colors) = &options.colors {
             terminal.set_default_colors(colors.clone());
         }
@@ -1350,6 +1361,7 @@ fn read_output(
         // the pane showed again.
         matching: Matching::new(shared),
         foreground,
+        files: ImageFiles::default(),
         sync_timeout,
         update: 0,
         deadline: None,
@@ -1407,13 +1419,15 @@ fn read_output(
 }
 
 /// What the I/O thread keeps between its slices: the parser, the triggers'
-/// matching, the terminal's foreground, none of a source, and the
-/// synchronized update under way, by its number, and its deadline.
+/// matching, the terminal's foreground, none of a source, the reads of the
+/// images' files, and the synchronized update under way, by its number, and
+/// its deadline.
 struct Reading<'a> {
     shared: &'a Arc<Shared>,
     parser: Parser,
     matching: Matching,
     foreground: Option<Foreground>,
+    files: ImageFiles,
     sync_timeout: Duration,
     update: u64,
     deadline: Option<Instant>,
@@ -1470,9 +1484,30 @@ impl Reading<'_> {
         self.parse(&bytes);
     }
 
+    /// Reads `file`, an image's that the program named, with the terminal
+    /// let go, so that a frame waits for no disk, and gives it to the
+    /// terminal, whose output after it waits.
+    fn give_image(&mut self, file: ImageFile) {
+        let data = self.files.read(file, self.foreground.as_ref());
+        let shared = self.shared;
+        let mut terminal = shared.terminal.lock_in_turn();
+        terminal.give_image_file(data);
+        if terminal.output_scrolls_view() {
+            terminal.scroll_viewport(Scroll::Bottom);
+        }
+        let replies = terminal.take_replies();
+        shared.slices.fetch_add(1, Ordering::AcqRel);
+        drop(terminal);
+        if shared.answers {
+            shared.queue.push_replies(replies);
+        }
+        shared.changed(false);
+    }
+
     /// Parses `bytes` into the terminal, under its lock, up to tmux's
     /// control mode's start, if they hold it, which starts the control
-    /// mode: how many it took.
+    /// mode, or up to an image that the program names by a file, which it
+    /// reads: how many it took.
     fn parse(&mut self, bytes: &[u8]) -> usize {
         let shared = self.shared;
         // Output of the program's own, rather than its answer to input or
@@ -1493,9 +1528,13 @@ impl Reading<'_> {
         // alone: it starts there all the same.
         let stopped = self
             .parser
-            .advance_until_dcs(&mut *terminal, bytes, CONTROL_MODE, b'p');
-        let control = stopped.is_some();
-        let taken = stopped.unwrap_or(bytes.len());
+            .advance_until(&mut *terminal, bytes, Some((CONTROL_MODE, b'p')));
+        let (control, taken) = match stopped {
+            Some(Stop::Dcs(taken)) => (true, taken),
+            Some(Stop::Held(taken)) => (false, taken),
+            None => (false, bytes.len()),
+        };
+        let image = terminal.take_image_file();
         // The prompts that came are the terminal's own shell's while it is
         // in the foreground, as it draws them, and another machine's
         // otherwise, as of `ssh`, whose remote shell marks its commands:
@@ -1539,6 +1578,9 @@ impl Reading<'_> {
             self.deadline = Some(Instant::now() + self.sync_timeout);
         }
         shared.changed(told || control);
+        if let Some(file) = image {
+            self.give_image(file);
+        }
         taken
     }
 }

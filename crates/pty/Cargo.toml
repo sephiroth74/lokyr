@@ -12,6 +12,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# What the tests of other crates make: shared memory, as a program's.
+testing = []
+
 [dependencies]
 libc.workspace = true
 thiserror.workspace = true
