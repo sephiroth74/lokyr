@@ -22,6 +22,7 @@ fuzz_target!(|data: &[u8]| {
         clipboard_reads: true,
         rectangle_checksums: true,
         window_ops: true,
+        image_files: true,
         ..Options::default()
     };
     let mut terminal = Terminal::new(cols, rows, options);
@@ -30,6 +31,10 @@ fuzz_target!(|data: &[u8]| {
     let mut parser = Parser::new();
     let (first, second) = rest.split_at(rest.len() / 2);
     parser.advance(&mut terminal, first);
+    // The file of an image that the input names, of the input's own bytes.
+    if terminal.take_image_file().is_some() {
+        terminal.give_image_file(Some(second.to_vec()));
+    }
     terminal.take_replies();
     terminal.take_events();
     terminal.resize(cols + 5, rows + 3);
