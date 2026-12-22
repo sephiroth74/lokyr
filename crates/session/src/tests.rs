@@ -62,10 +62,10 @@ fn under_a_flood_another_thread_takes_the_lock_between_slices() {
 #[test]
 fn the_program_gets_the_reply_to_its_query() {
     // In raw mode, the reply comes without a newline; ESC shows as E.
-    let script = r#"stty raw -echo; printf '\033[c'; reply=$(dd bs=1 count=9 2>/dev/null); stty sane; printf 'reply:%s\n' "$reply" | tr '\033' E"#;
+    let script = r#"stty raw -echo; printf '\033[c'; reply=$(dd bs=1 count=11 2>/dev/null); stty sane; printf 'reply:%s\n' "$reply" | tr '\033' E"#;
     let session = Session::spawn(&sh(script), || {}).unwrap();
     wait_for(&session, "the reply", |terminal| {
-        shows(terminal, "reply:E[?62;22c")
+        shows(terminal, "reply:E[?62;4;22c")
     });
 }
 
