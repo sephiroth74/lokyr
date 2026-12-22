@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use super::{Placement, Source, Terminal};
+use super::{Anchor, Placement, Source, Terminal};
 use crate::page::RowFlag;
 
 /// A piece of a placement: its column and its row's number, its columns
@@ -71,12 +71,10 @@ impl Terminal {
                 .iter()
                 .enumerate()
                 .filter(|&(at, placement)| {
-                    placement.carves
-                        && placement.pin.is_alternate() == alternate
-                        && spare != Some(at)
+                    placement.carves && placement.is_alternate() == alternate && spare != Some(at)
                 })
                 .filter_map(|(at, placement)| {
-                    let (column, row) = self.pinned_cell_by(&placement.pin, &index)?;
+                    let (column, row) = self.pinned_cell_by(placement.pin()?, &index)?;
                     let across = row < rows.end && rows.start < row + i64::from(placement.rows);
                     let along = column < columns.end
                         && columns.start < column.saturating_add(placement.columns);
@@ -93,17 +91,9 @@ impl Terminal {
                 &rows,
                 &columns,
             );
-            let whole = placement.source.unwrap_or_else(|| {
-                let image = self.images.kept.get(&placement.image);
-                let (width, height) =
-                    image.map_or((0, 0), |kept| (kept.image.width, kept.image.height));
-                Source {
-                    x: 0,
-                    y: 0,
-                    width,
-                    height,
-                }
-            });
+            let whole = placement
+                .source
+                .unwrap_or_else(|| self.whole(placement.image));
             let mut place = at;
             for piece in pieces {
                 let Some(pin) = self.pin_cell((piece.0, piece.1)) else {
@@ -114,12 +104,14 @@ impl Terminal {
                     (column, row, placement.columns, placement.rows),
                     piece,
                 );
+                let id = self.images.next_placement();
                 self.images.insert_placement(
                     place,
                     Placement {
+                        id,
                         image: placement.image,
                         number: None,
-                        pin,
+                        anchor: Anchor::Cell(pin),
                         columns: piece.2,
                         rows: piece.3,
                         z: placement.z,
@@ -131,7 +123,9 @@ impl Terminal {
                 place += 1;
             }
             self.images.removed_placement(&placement);
-            self.unpin_cell(&placement.pin);
+            if let Some(pin) = placement.pin() {
+                self.unpin_cell(pin);
+            }
             self.drop_unplaced(placement.image);
         }
         self.keep_placements(super::MOST_PLACEMENTS);
@@ -153,7 +147,7 @@ impl Terminal {
             return;
         };
         let rows = placement.rows;
-        let Some((_, row)) = self.pinned_cell(&placement.pin) else {
+        let Some((_, row)) = placement.pin().and_then(|pin| self.pinned_cell(pin)) else {
             return;
         };
         self.flag_rows(row, rows);
@@ -173,9 +167,9 @@ impl Terminal {
             self.images
                 .placements
                 .iter()
-                .filter(|placement| placement.carves && placement.pin.is_alternate() == alternate)
+                .filter(|placement| placement.carves && placement.is_alternate() == alternate)
                 .filter_map(|placement| {
-                    let (_, row) = self.pinned_cell_by(&placement.pin, &index)?;
+                    let (_, row) = self.pinned_cell_by(placement.pin()?, &index)?;
                     Some((row, placement.rows))
                 })
                 .collect()
