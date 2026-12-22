@@ -295,6 +295,7 @@ Every session's report, the newest first.
 
 | Date | Report |
 |---|---|
+| 22 December 2026 | [What sixel images cost](sixel-F5c-03.md) |
 | 20 December 2026 | [1.9.1's startup of its notarized DMG](startup-F5b-326.md) |
 | 19 December 2026 | [1.9.1 against 1.9.0](ab-F5b-326.md) |
 | 16 December 2026 | [1.9.0's startup of its notarized DMG](startup-F5b-305.md) |

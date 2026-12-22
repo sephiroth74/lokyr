@@ -1,0 +1,19 @@
+# The images' runs of session.toml alone, about 12 minutes: the video of
+# sixel and the memory of a screen of images, to measure a change of how
+# the images draw.
+terminals = ["lokyr-a", "lokyr-b"]
+terminals-file = "../../../tools/bench/sessions/terminals.toml"
+ab = { a = "lokyr-a", b = "lokyr-b" }
+pause = 2
+cycles = 4
+folder = "/tmp/lokyr/ttybench/sessions/sixel-F5c-03-images-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "sixel", "--mib", "256"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17", "--workload", "cat --file /tmp/lokyr/ttybench/sixel/screen.six"]
+rounds = 1

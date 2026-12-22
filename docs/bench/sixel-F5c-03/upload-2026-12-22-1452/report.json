@@ -1,0 +1,709 @@
+{
+  "session": "sixel-F5c-03-upload-2026-12-22-1452",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.3.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1797947546,
+    1797948232
+  ],
+  "runs": {
+    "done": 12,
+    "failed": 0,
+    "skipped": 0,
+    "disturbed": 0,
+    "kept_disturbed": 0,
+    "not_quiet": 0,
+    "tolerated": 0
+  },
+  "stopped": null,
+  "terminals": [
+    {
+      "name": "lokyr-a",
+      "version": "1.9.1 (202612220832)"
+    },
+    {
+      "name": "lokyr-b",
+      "version": "1.9.1 (202612221243)"
+    }
+  ],
+  "ab": {
+    "a": "lokyr-a",
+    "b": "lokyr-b"
+  },
+  "groups": [
+    {
+      "tool": "throughput",
+      "metric": "written_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the last write",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "sixel"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 6,
+            "min": 208.96692629622711,
+            "median": 213.27334095320862,
+            "p95": 214.32085277834543,
+            "p99": 214.48395756900337,
+            "max": 214.52473376666785,
+            "mean": 212.38055318491044,
+            "stddev": 2.159208618963027,
+            "median_interval": [
+              209.75134681149973,
+              214.116971790023
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 213.65924709561295
+            },
+            {
+              "cycle": 2,
+              "median": 212.88743481080425
+            },
+            {
+              "cycle": 3,
+              "median": 214.52473376666785
+            },
+            {
+              "cycle": 4,
+              "median": 210.53576732677237
+            },
+            {
+              "cycle": 5,
+              "median": 213.70920981337812
+            },
+            {
+              "cycle": 6,
+              "median": 208.96692629622711
+            }
+          ],
+          "runs": 6
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 6,
+            "min": 209.9691310009293,
+            "median": 212.62740299068423,
+            "p95": 214.26611141527178,
+            "p99": 214.3425888144929,
+            "max": 214.36170816429816,
+            "mean": 212.41332171062766,
+            "stddev": 1.7065459388478026,
+            "median_interval": [
+              210.44204747495337,
+              214.1705146662454
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 213.97932116819263
+            },
+            {
+              "cycle": 2,
+              "median": 212.59480439535707
+            },
+            {
+              "cycle": 3,
+              "median": 214.36170816429816
+            },
+            {
+              "cycle": 4,
+              "median": 209.9691310009293
+            },
+            {
+              "cycle": 5,
+              "median": 210.91496394897743
+            },
+            {
+              "cycle": 6,
+              "median": 212.6600015860114
+            }
+          ],
+          "runs": 6
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 213.27334095320862,
+        "b": 212.62740299068423,
+        "change": -0.6459379625243855,
+        "percent": -0.3028685909065878,
+        "interval": [
+          -2.769264505518123,
+          2.876056179184502
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "throughput",
+      "metric": "quiet_mib_s",
+      "unit": "MiB/s",
+      "title": "Its rate to the quiet",
+      "better": "higher",
+      "feature": null,
+      "conditions": {
+        "mib": 256,
+        "rounds": 1,
+        "text": "sixel"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 6,
+            "min": 204.98647079551964,
+            "median": 207.88579327494932,
+            "p95": 209.9267441692001,
+            "p99": 210.15927627998636,
+            "max": 210.2174093076829,
+            "mean": 207.54799078195626,
+            "stddev": 2.0850706263045624,
+            "median_interval": [
+              205.12210004020216,
+              209.6360790307173
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 209.05474875375168
+            },
+            {
+              "cycle": 2,
+              "median": 207.4942710419272
+            },
+            {
+              "cycle": 3,
+              "median": 210.2174093076829
+            },
+            {
+              "cycle": 4,
+              "median": 205.25772928488468
+            },
+            {
+              "cycle": 5,
+              "median": 208.27731550797145
+            },
+            {
+              "cycle": 6,
+              "median": 204.98647079551964
+            }
+          ],
+          "runs": 6
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 6,
+            "min": 206.0119971368891,
+            "median": 210.03618821195164,
+            "p95": 213.71609413684428,
+            "p99": 214.0560343627057,
+            "max": 214.14101941917104,
+            "mean": 210.2506021996713,
+            "stddev": 2.859458005026784,
+            "median_interval": [
+              207.42444953254483,
+              213.29116885451748
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 209.36848721940677
+            },
+            {
+              "cycle": 2,
+              "median": 208.83690192820055
+            },
+            {
+              "cycle": 3,
+              "median": 214.14101941917104
+            },
+            {
+              "cycle": 4,
+              "median": 206.0119971368891
+            },
+            {
+              "cycle": 5,
+              "median": 210.70388920449653
+            },
+            {
+              "cycle": 6,
+              "median": 212.44131828986391
+            }
+          ],
+          "runs": 6
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 207.88579327494932,
+        "b": 210.03618821195164,
+        "change": 2.150394937002318,
+        "percent": 1.0344116849573313,
+        "interval": [
+          -0.8489505452016018,
+          6.314874462295535
+        ],
+        "verdict": "within-noise"
+      }
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-throughput-lokyr-a",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947546,
+      "seconds": 2.527867917,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.55322265625,
+        "after": 1.55322265625,
+        "busiest": [
+          {
+            "name": "siriknowledged",
+            "cpu_percent": 50.0
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 16.9
+          },
+          {
+            "name": "telemetryd_v2",
+            "cpu_percent": 14.0
+          }
+        ]
+      },
+      "waited_s": 0.0,
+      "quiet": true
+    },
+    {
+      "id": "c1-r1-throughput-lokyr-b",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947673,
+      "seconds": 2.699249542,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.53173828125,
+        "after": 1.53173828125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 14.1
+          }
+        ]
+      },
+      "waited_s": 116.62050025,
+      "quiet": true
+    },
+    {
+      "id": "c2-r1-throughput-lokyr-b",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947811,
+      "seconds": 2.254572625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.52685546875,
+        "after": 1.64453125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.2
+          }
+        ]
+      },
+      "waited_s": 127.263897625,
+      "quiet": true
+    },
+    {
+      "id": "c2-r1-throughput-lokyr-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947874,
+      "seconds": 2.448911375,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.35546875,
+        "after": 1.35546875,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 49.0
+          },
+          {
+            "name": "launchd",
+            "cpu_percent": 33.5
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 16.0
+          }
+        ]
+      },
+      "waited_s": 53.175889917,
+      "quiet": true
+    },
+    {
+      "id": "c3-r1-throughput-lokyr-a",
+      "cycle": 3,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947905,
+      "seconds": 2.20634075,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.15673828125,
+        "after": 1.15673828125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 19.4
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 15.9
+          },
+          {
+            "name": "security agent",
+            "cpu_percent": 13.3
+          }
+        ]
+      },
+      "waited_s": 21.260242291,
+      "quiet": true
+    },
+    {
+      "id": "c3-r1-throughput-lokyr-b",
+      "cycle": 3,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947957,
+      "seconds": 2.038090792,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.275390625,
+        "after": 1.4130859375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 19.6
+          }
+        ]
+      },
+      "waited_s": 42.477728167,
+      "quiet": true
+    },
+    {
+      "id": "c4-r1-throughput-lokyr-b",
+      "cycle": 4,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797947988,
+      "seconds": 2.177317791,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.3349609375,
+        "after": 1.46826171875,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 29.4
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 22.2
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 18.2
+          }
+        ]
+      },
+      "waited_s": 21.258485958,
+      "quiet": true
+    },
+    {
+      "id": "c4-r1-throughput-lokyr-a",
+      "cycle": 4,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797948030,
+      "seconds": 2.166882583,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.08154296875,
+        "after": 2.08154296875,
+        "busiest": []
+      },
+      "waited_s": 31.909434833,
+      "quiet": true
+    },
+    {
+      "id": "c5-r1-throughput-lokyr-a",
+      "cycle": 5,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797948093,
+      "seconds": 2.334532375,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.74365234375,
+        "after": 1.74365234375,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 19.4
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 18.7
+          },
+          {
+            "name": "security agent",
+            "cpu_percent": 16.0
+          }
+        ]
+      },
+      "waited_s": 53.160322042,
+      "quiet": true
+    },
+    {
+      "id": "c5-r1-throughput-lokyr-b",
+      "cycle": 5,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797948124,
+      "seconds": 2.177499917,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.6640625,
+        "after": 1.77099609375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 20.8
+          }
+        ]
+      },
+      "waited_s": 21.266927042,
+      "quiet": true
+    },
+    {
+      "id": "c6-r1-throughput-lokyr-b",
+      "cycle": 6,
+      "run": 1,
+      "position": 1,
+      "tool": "throughput",
+      "terminal": "lokyr-b",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797948198,
+      "seconds": 2.200856,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.837890625,
+        "after": 1.837890625,
+        "busiest": [
+          {
+            "name": "jetbrains-toolbox",
+            "cpu_percent": 20.8
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 15.7
+          }
+        ]
+      },
+      "waited_s": 63.88274825,
+      "quiet": true
+    },
+    {
+      "id": "c6-r1-throughput-lokyr-a",
+      "cycle": 6,
+      "run": 1,
+      "position": 2,
+      "tool": "throughput",
+      "terminal": "lokyr-a",
+      "args": [
+        "--text",
+        "sixel",
+        "--mib",
+        "256",
+        "--rounds",
+        "1"
+      ],
+      "started": 1797948229,
+      "seconds": 2.354258625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.49609375,
+        "after": 1.49609375,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 20.2
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 19.4
+          },
+          {
+            "name": "security agent",
+            "cpu_percent": 18.4
+          }
+        ]
+      },
+      "waited_s": 21.25380125,
+      "quiet": true
+    }
+  ]
+}
