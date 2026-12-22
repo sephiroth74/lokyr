@@ -46,8 +46,10 @@ struct Control {
     z: i32,
     delete: u8,
     cell: (u32, u32),
-    /// Whether its keys are a chunk's alone, `m` and `q`, which go on with
-    /// a transmission under way.
+    /// Whether its keys are a chunk's alone, which go on with a transmission
+    /// under way: `m`, `q`, and the action of a transmission, which the
+    /// protocol asks of an animation's chunks and `kitten icat` writes in
+    /// every one.
     chunk: bool,
 }
 
@@ -86,9 +88,11 @@ fn control(text: &[u8]) -> Control {
             continue;
         };
         let (key, value) = (&pair[..at], &pair[at + 1..]);
-        if key != b"m" && key != b"q" {
-            control.chunk = false;
-        }
+        control.chunk &= match key {
+            b"m" | b"q" => true,
+            b"a" => matches!(value, b"t" | b"T" | b"q" | b"f"),
+            _ => false,
+        };
         let number = || std::str::from_utf8(value).ok()?.parse::<u32>().ok();
         let letter = || (value.len() == 1).then(|| value[0]);
         let unsigned = |field: &mut u32| {
@@ -182,9 +186,9 @@ impl Terminal {
     }
 
     /// A graphics command: its control data, `;`, and its payload in
-    /// base64. A chunk after a first of `m=1`, of the keys `m` and `q`
-    /// alone, takes that first's keys; the last runs the command. A command
-    /// of other keys ends the transmission under way, which it drops.
+    /// base64. A chunk after a first of `m=1`, of a chunk's keys alone,
+    /// takes that first's keys; the last runs the command. A command of
+    /// other keys ends the transmission under way, which it drops.
     fn graphics_command(&mut self, command: &[u8]) {
         let (keys, payload) = match command.iter().position(|&byte| byte == b';') {
             Some(at) => (&command[..at], &command[at + 1..]),
@@ -634,6 +638,26 @@ mod tests {
         );
         assert_eq!(replies(&mut terminal), "\x1b_Gi=4;OK\x1b\\");
         assert_eq!(terminal.kept_images().0, [3, 4]);
+    }
+
+    #[test]
+    fn a_chunk_goes_on_of_its_transmission_s_action_too() {
+        let (mut terminal, mut parser) = made();
+        // As `kitten icat` sends a file past a chunk's length: the action
+        // and the quiet in every chunk, and no `m` in the last.
+        let data = png(40, 20);
+        let (first, rest) = data.split_at(12);
+        let (second, last) = rest.split_at(12);
+        parser.advance(&mut terminal, &command("a=T,q=1,f=100,m=1,i=3", first));
+        parser.advance(&mut terminal, &command("a=T,q=1,m=1", second));
+        assert!(shown(&mut terminal).is_empty());
+        parser.advance(&mut terminal, &command("a=T,q=1", last));
+        assert_eq!(shown(&mut terminal), [(3, 0, 0, 4, 1)]);
+        assert_eq!(replies(&mut terminal), "");
+        // A deletion of its action alone is a command of its own.
+        parser.advance(&mut terminal, &command("a=T,f=100,m=1,i=4", first));
+        parser.advance(&mut terminal, b"\x1b_Ga=d\x1b\\");
+        assert!(shown(&mut terminal).is_empty());
     }
 
     #[test]
