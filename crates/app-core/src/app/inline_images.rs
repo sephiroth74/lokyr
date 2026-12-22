@@ -9,7 +9,10 @@
 //! placement draws over its cells, within its pane, as kitty's protocol
 //! orders them: under the cells' backgrounds of a z below
 //! [`UNDER_BACKGROUNDS`], over them and under the text of a negative one,
-//! over the text otherwise; nothing until its picture is made, the
+//! over the text otherwise. A program's own pixels are made and drawn in
+//! the frame that first shows them, up to [`MOST_AT_ONCE`], so that an
+//! animation's next image, or an image that text cuts, leaves no frame
+//! without it; another image draws nothing until its picture is made, the
 //! decoder's thread waking the app for a frame then.
 
 use std::collections::HashMap;
@@ -46,6 +49,11 @@ const MOST_SIDE: u32 = 4096;
 /// The most pixels of the pictures held, past which the least recently
 /// drawn go: some 170 MB of the graphics' memory, of their mipmaps.
 const MOST_HELD: u64 = 32_000_000;
+
+/// The most pixels of a program's own that a frame makes pictures of
+/// itself, some 3 ms of the main thread's; the decoder's thread makes the
+/// others.
+const MOST_AT_ONCE: u64 = 2_500_000;
 
 /// A picture's image, by the place of its `Arc`, which the cache's weak
 /// reference keeps from another image, and the rectangle of its pixels
@@ -179,6 +187,9 @@ pub(crate) struct InlineImages {
     /// The pixels of the pictures held, and the most that they may be.
     held: u64,
     budget: u64,
+    /// The pixels of a program's own that the frame under way made
+    /// pictures of itself.
+    at_once: u64,
     /// The decoder's thread, made as the first image needs it, of a
     /// platform that decodes off the main thread.
     worker: Option<Worker>,
@@ -190,6 +201,7 @@ impl Default for InlineImages {
             kept: HashMap::new(),
             held: 0,
             budget: MOST_HELD,
+            at_once: 0,
             worker: None,
         }
     }
@@ -267,8 +279,9 @@ impl InlineImages {
 
     /// Lets go of the pictures whose images went, and of those that no
     /// frame drew for [`KEPT_FOR`] whose images no snapshot shows, as the
-    /// terminal alone holds them.
+    /// terminal alone holds them; the end of a frame.
     pub(crate) fn let_go<R: Renderer>(&mut self, renderer: &mut R, now: Instant) {
+        self.at_once = 0;
         let mut freed = 0;
         self.kept.retain(|_, kept| {
             let holders = kept.image.strong_count();
@@ -303,9 +316,10 @@ impl InlineImages {
     }
 
     /// The picture of `placement`'s image and rectangle, drawn over `rect`,
-    /// if it is made: asked of the decoder, or made at once of a platform
-    /// that decodes on the main thread alone, the first time, and again
-    /// where it draws larger than it was made.
+    /// if it is made: asked of the decoder, or made at once of a program's
+    /// own pixels, within [`MOST_AT_ONCE`] a frame, and of a platform that
+    /// decodes on the main thread alone, the first time, and again where it
+    /// draws larger than it was made.
     fn picture<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
@@ -349,13 +363,17 @@ impl InlineImages {
         let shown = kept.shown.map(|(picture, _)| picture);
         if smaller && !asked_enough {
             kept.asked = Some(size);
-            if self.worker.is_none()
+            let pixels = u64::from(own_width) * u64::from(own_height);
+            let at_once = is_raw(&placement.image) && self.at_once + pixels <= MOST_AT_ONCE;
+            if at_once {
+                self.at_once += pixels;
+            } else if self.worker.is_none()
                 && let Some(decode) = platform.image_decoder()
             {
                 self.worker = Some(Worker::start(decode, platform.waker()));
             }
             match &self.worker {
-                Some(worker) => {
+                Some(worker) if !at_once => {
                     let job = Job {
                         key,
                         image: Arc::clone(&placement.image),
@@ -366,7 +384,7 @@ impl InlineImages {
                         self.worker = None;
                     }
                 }
-                None => {
+                _ => {
                     let pixels = if is_raw(&placement.image) {
                         raw_shown(&placement.image, placement.source, size)
                     } else {
@@ -394,8 +412,9 @@ impl InlineImages {
     }
 
     /// Takes a picture made: uploaded in place of the one shown, of the
-    /// placement that still asks for it; the least recently drawn let go
-    /// past [`MOST_HELD`].
+    /// placement that still asks for it, but of an image that went
+    /// meanwhile, as an animation's faster than the frames, which nothing
+    /// draws; the least recently drawn let go past [`MOST_HELD`].
     fn take<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
@@ -414,6 +433,10 @@ impl InlineImages {
             }
             return;
         };
+        let own = usize::from(matches!(pixels, Shown::Own(_)));
+        if kept.image.strong_count() <= own {
+            return;
+        }
         let (rgba, width, height) = pixels.rgba();
         let picture = match renderer.picture_of_pixels(rgba, width, height) {
             Ok(Some(picture)) => picture,
@@ -999,6 +1022,97 @@ mod tests {
         assert_eq!(drawn(&mut images, &mut renderer, &slices, now).len(), 50);
         assert_eq!(decodes.load(Ordering::Relaxed), 1);
         assert!(!images.has_made());
+    }
+
+    /// Pictures of a thread that decodes nothing.
+    fn threaded() -> InlineImages {
+        InlineImages {
+            worker: Some(Worker::start(Arc::new(|_: &[u8]| None), Waker::new(|| ()))),
+            ..InlineImages::default()
+        }
+    }
+
+    #[test]
+    fn a_program_s_own_pixels_draw_in_the_frame_that_first_shows_them() {
+        let mut images = threaded();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        // An animation's images, each in place of the last, and one that
+        // text cuts.
+        for shade in 0..3 {
+            let next = image(ImageFormat::Rgba, (10, 10), [shade, 0, 0, 255].repeat(100));
+            assert_eq!(
+                drawn(&mut images, &mut renderer, &[placed(&next, None)], now).len(),
+                1
+            );
+            let cut = Source {
+                x: 0,
+                y: 5,
+                width: 10,
+                height: 5,
+            };
+            assert_eq!(
+                drawn(&mut images, &mut renderer, &[placed(&next, Some(cut))], now).len(),
+                1
+            );
+            images.let_go(&mut renderer, now);
+        }
+        // A frame's pixels past the most are the thread's, the next frame's
+        // its own again.
+        let most = image(
+            ImageFormat::Rgba,
+            (2500, 1000),
+            vec![255; MOST_AT_ONCE as usize * 4],
+        );
+        let more = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+        let both = [placed(&most, None), placed(&more, None)];
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 1);
+        wait_for_made(&images);
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 2);
+        images.let_go(&mut renderer, now);
+        let after = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+        assert_eq!(
+            drawn(&mut images, &mut renderer, &[placed(&after, None)], now).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_picture_whose_image_went_as_it_was_made_is_not_uploaded() {
+        let mut images = threaded();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        for source in [
+            None,
+            // Of pixels made for the picture, rather than the image's own.
+            Some(Source {
+                x: 0,
+                y: 0,
+                width: 5,
+                height: 10,
+            }),
+        ] {
+            // The frame made as many as it may: the thread's.
+            images.at_once = MOST_AT_ONCE;
+            let gone = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+            assert!(drawn(&mut images, &mut renderer, &[placed(&gone, source)], now).is_empty());
+            wait_for_made(&images);
+            drop(gone);
+            // The job's own hold of the image goes after it is told.
+            let started = Instant::now();
+            while images
+                .kept
+                .values()
+                .any(|kept| kept.image.strong_count() > usize::from(source.is_none()))
+            {
+                assert!(started.elapsed() < Duration::from_secs(5), "still held");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert!(drawn(&mut images, &mut renderer, &[], now).is_empty());
+            assert_eq!(renderer.pictures, 0);
+            images.let_go(&mut renderer, now);
+            assert!(images.kept.is_empty());
+        }
     }
 
     #[test]

@@ -14,6 +14,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- An animation that a program sends through the graphics protocol as plain pixels, rather than as PNG files, shows each image in the frame that it comes in: each left a frame without an image before it showed.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
 
 ### Security
