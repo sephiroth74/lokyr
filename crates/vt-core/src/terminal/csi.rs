@@ -64,12 +64,13 @@ impl Terminal {
             // tracking instead.
             ([], b'T') if params.len() <= 1 => self.scroll_down(n(0)),
             ([], b'b') => self.repeat(n(0)),
-            // DA1, DA2 and DA3; DSR; XTVERSION; XTWINOPS.
-            ([], b'c') if params.value(0) == 0 => self.reply(super::DA1),
+            // DA1, DA2 and DA3; DSR; XTSMGRAPHICS; XTVERSION; XTWINOPS.
+            ([], b'c') if params.value(0) == 0 => self.primary_attributes(),
             ([b'>'], b'c') if params.value(0) == 0 => self.reply(b"\x1b[>1;10;0c"),
             ([b'='], b'c') if params.value(0) == 0 => self.reply(b"\x1bP!|00000000\x1b\\"),
             ([], b'n') => self.device_status(params.value(0)),
             ([b'?'], b'n') => self.dec_device_status(params.value(0), params.value(1)),
+            ([b'?'], b'S') => self.graphics_attributes(params),
             ([b'>'], b'q') if params.value(0) == 0 => self.report_version(),
             ([], b't') => self.window_ops(params),
             ([b'>'], b't') => self.set_title_modes(params, true),

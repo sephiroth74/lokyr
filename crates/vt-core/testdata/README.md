@@ -27,3 +27,10 @@ The byte sequences that the parser's tests compare against `vte`'s parser, which
 
 - **Author**: the Lokyr contributors
 - **License**: MIT, as the rest of the repository
+
+## `sixel/`
+
+Sixel images that two encoders wrote of two small images of known pixels, which the tests of the sixel decoder read: `quad`, 8 by 12 pixels of four quarters, red, green, blue and white, and `stripes`, 5 by 7 pixels of red, green and blue in turn, each pixel the color of its column plus twice its row, of three. `*-img2sixel.six` is libsixel's `img2sixel` 1.8.7's output, of the image's own size; `*-chafa.six` is `chafa -f sixels --scale=1 --exact-size=on`'s, of Chafa 1.18.3, which pads the image with transparent pixels to a cell of 10 by 20.
+
+- **Author**: the Lokyr contributors
+- **License**: MIT, as the rest of the repository

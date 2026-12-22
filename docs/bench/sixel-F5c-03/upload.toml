@@ -1,0 +1,14 @@
+# Two builds of the branch, about 5 minutes: the bundle that `LOKYR_A`
+# names, A, against target/Lokyr.app, B. The video of sixel alone, whose
+# rate the sessions against the release told apart.
+terminals = ["lokyr-a", "lokyr-b"]
+terminals-file = "../../../tools/bench/sessions/terminals.toml"
+ab = { a = "lokyr-a", b = "lokyr-b" }
+pause = 2
+cycles = 6
+folder = "/tmp/lokyr/ttybench/sessions/sixel-F5c-03-upload-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "sixel", "--mib", "256"]
+rounds = 1

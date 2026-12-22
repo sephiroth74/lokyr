@@ -348,7 +348,9 @@ impl Parser {
                 if self.ignoring {
                     self.state = State::DcsIgnore;
                 } else {
-                    let limit = self.string_limits().dcs;
+                    let sixel = byte == b'q' && self.intermediate_count == 0;
+                    let limits = self.string_limits();
+                    let limit = if sixel { limits.sixel } else { limits.dcs };
                     self.start_string(limit);
                     handler.dcs_start(&self.params, self.intermediates(), byte);
                 }

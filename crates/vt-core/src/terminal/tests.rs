@@ -2633,7 +2633,7 @@ fn device_attributes_reply() {
     term.feed("\x1b[c\x1b[0c\x1b[>c\x1b[=c\x1b[1c\x1b[>1c");
     assert_eq!(
         replies(&mut term),
-        "\x1b[?62;22c\x1b[?62;22c\x1b[>1;10;0c\x1bP!|00000000\x1b\\",
+        "\x1b[?62;4;22c\x1b[?62;4;22c\x1b[>1;10;0c\x1bP!|00000000\x1b\\",
         "only the queries get replies"
     );
 }
@@ -5516,7 +5516,7 @@ fn a_clipboard_answer_does_not_take_the_room_of_replies() {
         .reply_clipboard(request, &vec![b'x'; 2 * limit]);
     term.feed("\x1b[c");
     let replies = term.terminal.take_replies();
-    assert!(replies.ends_with(b"\x1b[?62;22c"), "DA1 after the answer");
+    assert!(replies.ends_with(b"\x1b[?62;4;22c"), "DA1 after the answer");
     assert_eq!(
         Terminal::clipboard_answer(request, b"hi"),
         b"\x1b]52;c;aGk=\x07"
@@ -5695,7 +5695,7 @@ fn the_dec_device_reports_tell_what_an_emulator_has() {
     );
     // DECID answers as DA does.
     term.feed("\x1bZ\x1b[c");
-    assert_eq!(replies(&mut term), "\x1b[?62;22c\x1b[?62;22c");
+    assert_eq!(replies(&mut term), "\x1b[?62;4;22c\x1b[?62;4;22c");
 }
 
 #[test]

@@ -9,7 +9,10 @@
 //! placement draws over its cells, within its pane, as kitty's protocol
 //! orders them: under the cells' backgrounds of a z below
 //! [`UNDER_BACKGROUNDS`], over them and under the text of a negative one,
-//! over the text otherwise; nothing until its picture is made, the
+//! over the text otherwise. A program's own pixels are made and drawn in
+//! the frame that first shows them, up to [`MOST_AT_ONCE`], so that an
+//! animation's next image, or an image that text cuts, leaves no frame
+//! without it; another image draws nothing until its picture is made, the
 //! decoder's thread waking the app for a frame then.
 
 use std::collections::HashMap;
@@ -47,6 +50,11 @@ const MOST_SIDE: u32 = 4096;
 /// drawn go: some 170 MB of the graphics' memory, of their mipmaps.
 const MOST_HELD: u64 = 32_000_000;
 
+/// The most pixels of a program's own that a frame makes pictures of
+/// itself, some 3 ms of the main thread's; the decoder's thread makes the
+/// others.
+const MOST_AT_ONCE: u64 = 2_500_000;
+
 /// A picture's image, by the place of its `Arc`, which the cache's weak
 /// reference keeps from another image, and the rectangle of its pixels
 /// that shows.
@@ -74,9 +82,27 @@ struct Kept {
 /// Pixels, premultiplied RGBA, of their width and height.
 type Rgba = (Vec<u8>, u32, u32);
 
+/// A picture's pixels, to upload: made for it, or its image's own, which
+/// show as they are.
+#[derive(Debug)]
+enum Shown {
+    Made(Rgba),
+    Own(Arc<Image>),
+}
+
+impl Shown {
+    /// The pixels, premultiplied RGBA, their width and their height.
+    fn rgba(&self) -> (&[u8], u32, u32) {
+        match self {
+            Self::Made((rgba, width, height)) => (rgba, *width, *height),
+            Self::Own(image) => (&image.data, image.width, image.height),
+        }
+    }
+}
+
 /// What the decoder makes: a picture's key, the size asked, and its
 /// pixels, or none of an image that does not decode.
-type Made = (Key, (u32, u32), Option<Rgba>);
+type Made = (Key, (u32, u32), Option<Shown>);
 
 /// A picture asked of the decoder: its key, its image, the rectangle of its
 /// pixels, and the size that it draws at.
@@ -115,9 +141,10 @@ impl Worker {
     }
 }
 
-/// The decoder's loop: each job's pixels, the last image's decoded pixels
-/// kept for the next jobs of its other rectangles; a job whose image the
-/// app no longer holds is skipped.
+/// The decoder's loop: each job's pixels, the last compressed image's
+/// decoded pixels kept for the next jobs of its other rectangles, a
+/// program's own pixels read of its image at each job; a job whose image
+/// the app no longer holds is skipped.
 fn decoding(
     jobs: &Receiver<Job>,
     decode: &dyn Fn(&[u8]) -> Option<lokyr_platform_core::Pixels>,
@@ -129,19 +156,23 @@ fn decoding(
         if Arc::strong_count(&job.image) == 1 {
             continue;
         }
-        if !last
-            .as_ref()
-            .is_some_and(|(image, _)| Arc::ptr_eq(image, &job.image))
-        {
-            // The last image's pixels go before the next one's decode.
-            drop(last.take());
-            let whole = whole_pixels(&job.image, |data| decode(data));
-            last = Some((Arc::clone(&job.image), whole));
-        }
-        let pixels = last
-            .as_ref()
-            .and_then(|(_, whole)| whole.as_ref())
-            .and_then(|whole| shown_pixels(whole, job.source, job.size));
+        let pixels = if is_raw(&job.image) {
+            raw_shown(&job.image, job.source, job.size)
+        } else {
+            if !last
+                .as_ref()
+                .is_some_and(|(image, _)| Arc::ptr_eq(image, &job.image))
+            {
+                // The last image's pixels go before the next one's decode.
+                drop(last.take());
+                let whole = decoded_pixels(&job.image, |data| decode(data));
+                last = Some((Arc::clone(&job.image), whole));
+            }
+            last.as_ref()
+                .and_then(|(_, whole)| whole.as_ref())
+                .and_then(|whole| shown_pixels(whole, job.source, job.size))
+                .map(Shown::Made)
+        };
         made.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((job.key, job.size, pixels));
@@ -156,6 +187,9 @@ pub(crate) struct InlineImages {
     /// The pixels of the pictures held, and the most that they may be.
     held: u64,
     budget: u64,
+    /// The pixels of a program's own that the frame under way made
+    /// pictures of itself.
+    at_once: u64,
     /// The decoder's thread, made as the first image needs it, of a
     /// platform that decodes off the main thread.
     worker: Option<Worker>,
@@ -167,6 +201,7 @@ impl Default for InlineImages {
             kept: HashMap::new(),
             held: 0,
             budget: MOST_HELD,
+            at_once: 0,
             worker: None,
         }
     }
@@ -244,8 +279,9 @@ impl InlineImages {
 
     /// Lets go of the pictures whose images went, and of those that no
     /// frame drew for [`KEPT_FOR`] whose images no snapshot shows, as the
-    /// terminal alone holds them.
+    /// terminal alone holds them; the end of a frame.
     pub(crate) fn let_go<R: Renderer>(&mut self, renderer: &mut R, now: Instant) {
+        self.at_once = 0;
         let mut freed = 0;
         self.kept.retain(|_, kept| {
             let holders = kept.image.strong_count();
@@ -280,9 +316,10 @@ impl InlineImages {
     }
 
     /// The picture of `placement`'s image and rectangle, drawn over `rect`,
-    /// if it is made: asked of the decoder, or made at once of a platform
-    /// that decodes on the main thread alone, the first time, and again
-    /// where it draws larger than it was made.
+    /// if it is made: asked of the decoder, or made at once of a program's
+    /// own pixels, within [`MOST_AT_ONCE`] a frame, and of a platform that
+    /// decodes on the main thread alone, the first time, and again where it
+    /// draws larger than it was made.
     fn picture<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
@@ -326,13 +363,17 @@ impl InlineImages {
         let shown = kept.shown.map(|(picture, _)| picture);
         if smaller && !asked_enough {
             kept.asked = Some(size);
-            if self.worker.is_none()
+            let pixels = u64::from(own_width) * u64::from(own_height);
+            let at_once = is_raw(&placement.image) && self.at_once + pixels <= MOST_AT_ONCE;
+            if at_once {
+                self.at_once += pixels;
+            } else if self.worker.is_none()
                 && let Some(decode) = platform.image_decoder()
             {
                 self.worker = Some(Worker::start(decode, platform.waker()));
             }
             match &self.worker {
-                Some(worker) => {
+                Some(worker) if !at_once => {
                     let job = Job {
                         key,
                         image: Arc::clone(&placement.image),
@@ -343,9 +384,14 @@ impl InlineImages {
                         self.worker = None;
                     }
                 }
-                None => {
-                    let pixels = whole_pixels(&placement.image, |data| platform.decode_image(data))
-                        .and_then(|whole| shown_pixels(&whole, placement.source, size));
+                _ => {
+                    let pixels = if is_raw(&placement.image) {
+                        raw_shown(&placement.image, placement.source, size)
+                    } else {
+                        decoded_pixels(&placement.image, |data| platform.decode_image(data))
+                            .and_then(|whole| shown_pixels(&whole, placement.source, size))
+                            .map(Shown::Made)
+                    };
                     self.take(renderer, (key, size, pixels), now);
                     return self.kept.get(&key)?.shown.map(|(picture, _)| picture);
                 }
@@ -366,8 +412,9 @@ impl InlineImages {
     }
 
     /// Takes a picture made: uploaded in place of the one shown, of the
-    /// placement that still asks for it; the least recently drawn let go
-    /// past [`MOST_HELD`].
+    /// placement that still asks for it, but of an image that went
+    /// meanwhile, as an animation's faster than the frames, which nothing
+    /// draws; the least recently drawn let go past [`MOST_HELD`].
     fn take<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
@@ -380,13 +427,18 @@ impl InlineImages {
         if kept.asked == Some(size) {
             kept.asked = None;
         }
-        let Some((rgba, width, height)) = pixels else {
+        let Some(pixels) = pixels else {
             if kept.shown.is_none() {
                 kept.failed = true;
             }
             return;
         };
-        let picture = match renderer.picture_of_pixels(&rgba, width, height) {
+        let own = usize::from(matches!(pixels, Shown::Own(_)));
+        if kept.image.strong_count() <= own {
+            return;
+        }
+        let (rgba, width, height) = pixels.rgba();
+        let picture = match renderer.picture_of_pixels(rgba, width, height) {
             Ok(Some(picture)) => picture,
             Ok(None) => return,
             Err(error) => {
@@ -463,44 +515,89 @@ fn rect(placement: &Placed, grid: Grid) -> Rect {
     }
 }
 
-/// The pixels of `image`, premultiplied RGBA, its width and its height:
-/// decoded by `decode`, or of the program's own; none of an image that does
-/// not decode, or of pixels that its size does not take.
-fn whole_pixels(
+/// Whether `image` holds a program's own pixels, RGBA or RGB, which need
+/// no decoding.
+fn is_raw(image: &Image) -> bool {
+    matches!(image.format, ImageFormat::Rgba | ImageFormat::Rgb)
+}
+
+/// The pixels of a compressed `image`, premultiplied RGBA, its width and
+/// its height, as `decode` makes them; none of an image that does not
+/// decode, or of pixels that its size does not take.
+fn decoded_pixels(
     image: &Image,
     decode: impl FnOnce(&[u8]) -> Option<lokyr_platform_core::Pixels>,
 ) -> Option<Rgba> {
-    let (rgba, width, height) = match image.format {
-        ImageFormat::Png
-        | ImageFormat::Jpeg
-        | ImageFormat::Gif
-        | ImageFormat::Tiff
-        | ImageFormat::Bmp => {
-            let decoded = decode(&image.data)?;
-            (decoded.rgba, decoded.width, decoded.height)
-        }
-        ImageFormat::Rgba => {
-            let mut rgba = image.data.to_vec();
-            for pixel in rgba.as_chunks_mut::<4>().0 {
-                let alpha = u16::from(pixel[3]);
-                for channel in &mut pixel[..3] {
-                    *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
-                }
-            }
-            (rgba, image.width, image.height)
-        }
-        ImageFormat::Rgb => {
-            let rgba = image
-                .data
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|&[red, green, blue]| [red, green, blue, 255])
-                .collect();
-            (rgba, image.width, image.height)
-        }
+    let decoded = decode(&image.data)?;
+    let (width, height) = (decoded.width, decoded.height);
+    (decoded.rgba.len() == width as usize * height as usize * 4).then_some((
+        decoded.rgba,
+        width,
+        height,
+    ))
+}
+
+/// What a placement shows of `image`, a program's own pixels: the image's
+/// themselves where they show as they are, with no copy, which the
+/// allocator would keep once freed, else those of [`raw_pixels`].
+fn raw_shown(image: &Arc<Image>, source: Option<Source>, size: (u32, u32)) -> Option<Shown> {
+    if shows_as_it_is(image, source, size) {
+        return Some(Shown::Own(Arc::clone(image)));
+    }
+    raw_pixels(image, source, size).map(Shown::Made)
+}
+
+/// Whether the pixels of `image` show as they are: RGBA, of its size, whole
+/// under `source`, no larger than `size` on either side, and each opaque or
+/// empty, as premultiplying leaves them.
+fn shows_as_it_is(image: &Image, source: Option<Source>, size: (u32, u32)) -> bool {
+    let (width, height) = (image.width, image.height);
+    image.format == ImageFormat::Rgba
+        && image.data.len() == width as usize * height as usize * 4
+        && within((width, height), source) == Some((0, 0, width, height))
+        && width <= size.0
+        && height <= size.1
+        && image
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[3] == 255 || *pixel == [0; 4])
+}
+
+/// The pixels of `image`, a program's own, RGBA or RGB, that a placement
+/// shows: those of `source` alone, premultiplied RGBA as they are read,
+/// made no larger than `size` on either side; their width and height too;
+/// none of pixels that the image's size does not take, or of a rectangle
+/// outside them.
+fn raw_pixels(image: &Image, source: Option<Source>, size: (u32, u32)) -> Option<Rgba> {
+    let channels = match image.format {
+        ImageFormat::Rgba => 4,
+        ImageFormat::Rgb => 3,
+        _ => return None,
     };
-    (rgba.len() == width as usize * height as usize * 4).then_some((rgba, width, height))
+    let (width, height) = (image.width, image.height);
+    if image.data.len() != width as usize * height as usize * channels {
+        return None;
+    }
+    let (x, y, cut_width, cut_height) = within((width, height), source)?;
+    let mut out = Vec::with_capacity(cut_width as usize * cut_height as usize * 4);
+    for row in y..y + cut_height {
+        let start = (row as usize * width as usize + x as usize) * channels;
+        let line = &image.data[start..start + cut_width as usize * channels];
+        if channels == 4 {
+            for &[red, green, blue, alpha] in line.as_chunks::<4>().0 {
+                let times =
+                    |channel: u8| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8;
+                out.extend([times(red), times(green), times(blue), alpha]);
+            }
+        } else {
+            for &[red, green, blue] in line.as_chunks::<3>().0 {
+                out.extend([red, green, blue, 255]);
+            }
+        }
+    }
+    Some(fitted(out, (cut_width, cut_height), size))
 }
 
 /// The pixels of `whole`, of its width and height, that a placement shows:
@@ -511,40 +608,51 @@ fn shown_pixels(
     source: Option<Source>,
     size: (u32, u32),
 ) -> Option<Rgba> {
-    match source {
-        Some(source) => {
-            let (cut, width, height) = cut(rgba, (*width, *height), source)?;
-            Some(scaled(&cut, (width, height), size))
-        }
-        None => Some(scaled(rgba, (*width, *height), size)),
+    let (x, y, cut_width, cut_height) = within((*width, *height), source)?;
+    if (cut_width, cut_height) == (*width, *height) {
+        return Some(
+            smaller(rgba, (*width, *height), size)
+                .unwrap_or_else(|| (rgba.clone(), *width, *height)),
+        );
     }
+    let mut out = Vec::with_capacity(cut_width as usize * cut_height as usize * 4);
+    for row in y..y + cut_height {
+        let start = (row as usize * *width as usize + x as usize) * 4;
+        out.extend_from_slice(&rgba[start..start + cut_width as usize * 4]);
+    }
+    Some(fitted(out, (cut_width, cut_height), size))
 }
 
-/// The pixels of `source` within `rgba`, of `width` by `height`, its width
-/// and its height; none of a rectangle outside them.
-fn cut(rgba: &[u8], (width, height): (u32, u32), source: Source) -> Option<Rgba> {
+/// The rectangle of `source` within an image of `width` by `height`, or
+/// the whole image of none: its left, its top, its width and its height;
+/// none of a rectangle outside it.
+fn within((width, height): (u32, u32), source: Option<Source>) -> Option<(u32, u32, u32, u32)> {
+    let source = source.unwrap_or(Source {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    });
     let x = source.x.min(width);
     let y = source.y.min(height);
     let cut_width = source.width.min(width - x);
     let cut_height = source.height.min(height - y);
-    if cut_width == 0 || cut_height == 0 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(cut_width as usize * cut_height as usize * 4);
-    for row in y..y + cut_height {
-        let start = (row as usize * width as usize + x as usize) * 4;
-        out.extend_from_slice(&rgba[start..start + cut_width as usize * 4]);
-    }
-    Some((out, cut_width, cut_height))
+    (cut_width > 0 && cut_height > 0).then_some((x, y, cut_width, cut_height))
+}
+
+/// `rgba`, of `width` by `height`, as it is where it fits within `most`,
+/// else made no larger than it on either side.
+fn fitted(rgba: Vec<u8>, (width, height): (u32, u32), most: (u32, u32)) -> Rgba {
+    smaller(&rgba, (width, height), most).unwrap_or((rgba, width, height))
 }
 
 /// `rgba`, of `width` by `height`, made no larger than `most` on either
 /// side, each pixel the mean of those whose place it takes, of a side at a
-/// time; as it is where it fits.
-fn scaled(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Rgba {
+/// time; none where it fits.
+fn smaller(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Option<Rgba> {
     let (new_width, new_height) = (width.min(most.0.max(1)), height.min(most.1.max(1)));
     if (new_width, new_height) == (width, height) {
-        return (rgba.to_vec(), width, height);
+        return None;
     }
     // The pixels of the old side that each of the new takes: from
     // `start` to `end`, one at least.
@@ -575,7 +683,7 @@ fn scaled(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Rgba {
             out.extend(sum.map(|total| ((total + count / 2) / count) as u8));
         }
     }
-    (out, new_width, new_height)
+    Some((out, new_width, new_height))
 }
 
 #[cfg(test)]
@@ -653,17 +761,20 @@ mod tests {
 
     #[test]
     fn a_program_s_pixels_are_premultiplied_and_cut_and_large_ones_made_smaller() {
-        let none = |_: &[u8]| None;
         // RGBA of half an opacity, premultiplied; RGB made opaque.
         let rgba = image(ImageFormat::Rgba, (1, 1), vec![200, 100, 0, 128]);
+        assert!(is_raw(&rgba));
         assert_eq!(
-            whole_pixels(&rgba, none),
+            raw_pixels(&rgba, None, (10, 10)),
             Some((vec![100, 50, 0, 128], 1, 1))
         );
         let rgb = image(ImageFormat::Rgb, (2, 1), vec![1, 2, 3, 4, 5, 6]);
-        let whole = whole_pixels(&rgb, none).unwrap();
-        assert_eq!(whole, (vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1));
-        // The right column of two.
+        assert_eq!(
+            raw_pixels(&rgb, None, (10, 10)),
+            Some((vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1))
+        );
+        // The right column of two, read alone, of a program's own pixels
+        // and of decoded ones.
         let cut = Source {
             x: 1,
             y: 0,
@@ -671,27 +782,116 @@ mod tests {
             height: 1,
         };
         assert_eq!(
+            raw_pixels(&rgb, Some(cut), (10, 10)),
+            Some((vec![4, 5, 6, 255], 1, 1))
+        );
+        let rows = image(
+            ImageFormat::Rgba,
+            (2, 2),
+            vec![
+                1, 2, 3, 255, 4, 5, 6, 255, //
+                7, 8, 9, 0, 10, 20, 30, 51,
+            ],
+        );
+        let bottom_right = Source {
+            x: 1,
+            y: 1,
+            width: 5,
+            height: 5,
+        };
+        assert_eq!(
+            raw_pixels(&rows, Some(bottom_right), (10, 10)),
+            Some((vec![2, 4, 6, 51], 1, 1))
+        );
+        let whole = (vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1);
+        assert_eq!(
             shown_pixels(&whole, Some(cut), (10, 10)),
             Some((vec![4, 5, 6, 255], 1, 1))
         );
+        assert_eq!(shown_pixels(&whole, None, (10, 10)), Some(whole.clone()));
+        // A rectangle outside the image, none.
+        let outside = Source {
+            x: 2,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        assert_eq!(raw_pixels(&rgb, Some(outside), (10, 10)), None);
+        assert_eq!(shown_pixels(&whole, Some(outside), (10, 10)), None);
         // An image of more pixels than its size, none; a PNG, the
         // platform's decoding.
         let wrong = image(ImageFormat::Rgb, (2, 2), vec![0; 3]);
-        assert_eq!(whole_pixels(&wrong, none), None);
+        assert_eq!(raw_pixels(&wrong, None, (10, 10)), None);
         let platform = lokyr_platform_core::fake::Fake::default();
         let png = image(ImageFormat::Png, (2, 2), vec![1]);
+        assert!(!is_raw(&png));
         assert_eq!(
-            whole_pixels(&png, |data| platform.decode_image(data)).map(|(_, w, h)| (w, h)),
+            decoded_pixels(&png, |data| platform.decode_image(data)).map(|(_, w, h)| (w, h)),
             Some((2, 2))
         );
         // Made as small as it draws, of the means of the pixels that each
-        // takes the place of, the edges' fewer too.
+        // takes the place of, the edges' fewer too, as they are where they
+        // fit.
         let (small, width, height) =
-            scaled(&[0, 0, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0], (3, 1), (2, 1));
+            smaller(&[0, 0, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0], (3, 1), (2, 1)).unwrap();
         assert_eq!((width, height), (2, 1));
         assert_eq!(small, vec![100, 50, 25, 128, 100, 50, 25, 128]);
-        let (same, width, height) = scaled(&[7; 16], (2, 2), (4, 4));
-        assert_eq!((same, width, height), (vec![7; 16], 2, 2));
+        assert_eq!(smaller(&[7; 16], (2, 2), (4, 4)), None);
+        assert_eq!(fitted(vec![7; 16], (2, 2), (4, 4)), (vec![7; 16], 2, 2));
+        let wide = image(
+            ImageFormat::Rgb,
+            (3, 1),
+            vec![0, 0, 0, 200, 100, 50, 0, 0, 0],
+        );
+        assert_eq!(
+            raw_pixels(&wide, None, (2, 1)).map(|(_, w, h)| (w, h)),
+            Some((2, 1))
+        );
+    }
+
+    #[test]
+    fn a_program_s_pixels_that_show_as_they_are_upload_with_no_copy() {
+        // As sixel's: each pixel opaque or empty.
+        let own = image(
+            ImageFormat::Rgba,
+            (2, 1),
+            vec![200, 100, 0, 255, 0, 0, 0, 0],
+        );
+        let whole = Source {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+        };
+        for source in [None, Some(whole)] {
+            let shown = raw_shown(&own, source, (2, 1)).unwrap();
+            assert!(matches!(&shown, Shown::Own(kept) if Arc::ptr_eq(kept, &own)));
+            assert_eq!(shown.rgba(), (&own.data[..], 2, 1));
+        }
+        // Cut, made smaller, or of a pixel to premultiply: pixels made for
+        // the picture.
+        let left = Source { width: 1, ..whole };
+        let faint = image(ImageFormat::Rgba, (1, 1), vec![200, 100, 0, 128]);
+        let hidden = image(ImageFormat::Rgba, (1, 1), vec![200, 100, 0, 0]);
+        for (shown, pixels) in [
+            (raw_shown(&own, Some(left), (2, 1)), vec![200, 100, 0, 255]),
+            (raw_shown(&own, None, (1, 1)), vec![100, 50, 0, 128]),
+            (raw_shown(&faint, None, (2, 1)), vec![100, 50, 0, 128]),
+            (raw_shown(&hidden, None, (2, 1)), vec![0, 0, 0, 0]),
+        ] {
+            let shown = shown.unwrap();
+            assert!(matches!(shown, Shown::Made(_)));
+            assert_eq!(shown.rgba(), (&pixels[..], 1, 1));
+        }
+        // RGB is never uploaded as it is, nor pixels that the image's size
+        // does not take.
+        let rgb = image(ImageFormat::Rgb, (1, 1), vec![1, 2, 3]);
+        assert!(matches!(
+            raw_shown(&rgb, None, (2, 1)),
+            Some(Shown::Made(_))
+        ));
+        let short = image(ImageFormat::Rgba, (2, 2), vec![255; 4]);
+        assert!(raw_shown(&short, None, (2, 2)).is_none());
     }
 
     #[test]
@@ -822,6 +1022,97 @@ mod tests {
         assert_eq!(drawn(&mut images, &mut renderer, &slices, now).len(), 50);
         assert_eq!(decodes.load(Ordering::Relaxed), 1);
         assert!(!images.has_made());
+    }
+
+    /// Pictures of a thread that decodes nothing.
+    fn threaded() -> InlineImages {
+        InlineImages {
+            worker: Some(Worker::start(Arc::new(|_: &[u8]| None), Waker::new(|| ()))),
+            ..InlineImages::default()
+        }
+    }
+
+    #[test]
+    fn a_program_s_own_pixels_draw_in_the_frame_that_first_shows_them() {
+        let mut images = threaded();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        // An animation's images, each in place of the last, and one that
+        // text cuts.
+        for shade in 0..3 {
+            let next = image(ImageFormat::Rgba, (10, 10), [shade, 0, 0, 255].repeat(100));
+            assert_eq!(
+                drawn(&mut images, &mut renderer, &[placed(&next, None)], now).len(),
+                1
+            );
+            let cut = Source {
+                x: 0,
+                y: 5,
+                width: 10,
+                height: 5,
+            };
+            assert_eq!(
+                drawn(&mut images, &mut renderer, &[placed(&next, Some(cut))], now).len(),
+                1
+            );
+            images.let_go(&mut renderer, now);
+        }
+        // A frame's pixels past the most are the thread's, the next frame's
+        // its own again.
+        let most = image(
+            ImageFormat::Rgba,
+            (2500, 1000),
+            vec![255; MOST_AT_ONCE as usize * 4],
+        );
+        let more = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+        let both = [placed(&most, None), placed(&more, None)];
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 1);
+        wait_for_made(&images);
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 2);
+        images.let_go(&mut renderer, now);
+        let after = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+        assert_eq!(
+            drawn(&mut images, &mut renderer, &[placed(&after, None)], now).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_picture_whose_image_went_as_it_was_made_is_not_uploaded() {
+        let mut images = threaded();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        for source in [
+            None,
+            // Of pixels made for the picture, rather than the image's own.
+            Some(Source {
+                x: 0,
+                y: 0,
+                width: 5,
+                height: 10,
+            }),
+        ] {
+            // The frame made as many as it may: the thread's.
+            images.at_once = MOST_AT_ONCE;
+            let gone = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+            assert!(drawn(&mut images, &mut renderer, &[placed(&gone, source)], now).is_empty());
+            wait_for_made(&images);
+            drop(gone);
+            // The job's own hold of the image goes after it is told.
+            let started = Instant::now();
+            while images
+                .kept
+                .values()
+                .any(|kept| kept.image.strong_count() > usize::from(source.is_none()))
+            {
+                assert!(started.elapsed() < Duration::from_secs(5), "still held");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert!(drawn(&mut images, &mut renderer, &[], now).is_empty());
+            assert_eq!(renderer.pictures, 0);
+            images.let_go(&mut renderer, now);
+            assert!(images.kept.is_empty());
+        }
     }
 
     #[test]

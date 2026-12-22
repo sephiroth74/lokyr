@@ -11,6 +11,8 @@
 //! or a clearing takes its row. The snapshot carries the placements that
 //! the view shows.
 
+mod carve;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -23,8 +25,9 @@ use super::{RegionScroll, Terminal};
 pub const IMAGE_MEMORY: usize = 64 * 1024 * 1024;
 
 /// The most pixels of an image, its width by its height, so that one of a
-/// small file and a huge size cannot take the memory of its decoding.
-pub const MOST_PIXELS: u64 = 16_000_000;
+/// small file and a huge size cannot take the memory of its decoding: those
+/// of 4096 by 4096, the largest sixel image.
+pub const MOST_PIXELS: u64 = 4096 * 4096;
 
 /// The most placements that a terminal keeps, of both screens: each
 /// snapshot looks at every one, which costs with their number.
@@ -215,6 +218,9 @@ struct Placement {
     z: i32,
     fit: bool,
     source: Option<Source>,
+    /// Whether text and erases carve the cells that they take out of it,
+    /// as they do of sixel's images.
+    carves: bool,
 }
 
 /// An image that a terminal keeps, the order in which it came, and whether
@@ -243,6 +249,8 @@ pub(super) struct Images {
     /// order.
     numbers: BTreeMap<(u32, u64), u32>,
     placements: Vec<Placement>,
+    /// The placements that text and erases carve, of both screens.
+    carving: usize,
     /// The bytes that the kept images take.
     bytes: usize,
     /// What they count against the memory, each [`LEAST_CHARGE`] at least.
@@ -265,6 +273,7 @@ impl Images {
             placed: BTreeMap::new(),
             numbers: BTreeMap::new(),
             placements: Vec::new(),
+            carving: 0,
             bytes: 0,
             charged: 0,
             limit,
@@ -306,6 +315,19 @@ impl Images {
 
     /// Adds `placement`, which its image counts.
     fn add_placement(&mut self, placement: Placement) {
+        self.count_placement(&placement);
+        self.placements.push(placement);
+    }
+
+    /// Adds `placement` at `at` of the placements, which its image counts.
+    fn insert_placement(&mut self, at: usize, placement: Placement) {
+        self.count_placement(&placement);
+        self.placements.insert(at, placement);
+    }
+
+    /// Counts `placement`, which comes into the placements.
+    fn count_placement(&mut self, placement: &Placement) {
+        self.carving += usize::from(placement.carves);
         if let Some(kept) = self.kept.get_mut(&placement.image) {
             kept.placed += 1;
             if kept.placed == 1 {
@@ -313,11 +335,12 @@ impl Images {
                 self.placed.insert(kept.order, placement.image);
             }
         }
-        self.placements.push(placement);
     }
 
-    /// Counts a placement of the image `id` gone from the placements.
-    fn removed_placement(&mut self, id: u32) {
+    /// Counts `placement` gone from the placements.
+    fn removed_placement(&mut self, placement: &Placement) {
+        self.carving -= usize::from(placement.carves);
+        let id = placement.image;
         if let Some(kept) = self.kept.get_mut(&id) {
             kept.placed = kept.placed.saturating_sub(1);
             if kept.placed == 0 {
@@ -603,14 +626,28 @@ impl Terminal {
     pub fn keep_image(
         &mut self,
         id: Option<u32>,
+        found: (ImageFormat, u32, u32),
+        data: Vec<u8>,
+        lasting: bool,
+    ) -> Option<u32> {
+        self.keep_pixels(id, found, data, lasting, MOST_PIXELS)
+    }
+    }
+
+    /// [`Terminal::keep_image`], of `most_pixels` in place of
+    /// [`MOST_PIXELS`].
+    pub(super) fn keep_pixels(
+        &mut self,
+        id: Option<u32>,
         (format, width, height): (ImageFormat, u32, u32),
         data: Vec<u8>,
         lasting: bool,
+        most_pixels: u64,
     ) -> Option<u32> {
         let images = &self.images;
         if width == 0
             || height == 0
-            || u64::from(width) * u64::from(height) > MOST_PIXELS
+            || u64::from(width) * u64::from(height) > most_pixels
             || charge(data.len()) > images.limit
         {
             return None;
@@ -661,7 +698,6 @@ impl Terminal {
         );
         Some(id)
     }
-    }
 
     unstable! {
     /// Lets the image `id` go, with its placements.
@@ -673,6 +709,7 @@ impl Terminal {
                 .partition(|placement| placement.image == id);
             images.placements = kept;
             images.remove(id);
+            images.carving -= gone.iter().filter(|placement| placement.carves).count();
             gone
         };
         for placement in gone {
@@ -707,6 +744,13 @@ impl Terminal {
     /// it; whether it placed it. The oldest placement goes past
     /// [`MOST_PLACEMENTS`].
     pub fn place_image(&mut self, id: u32, placing: Placing) -> bool {
+        self.place(id, placing, false)
+    }
+    }
+
+    /// [`Terminal::place_image`], of a placement that text and erases carve
+    /// if `carves`.
+    pub(super) fn place(&mut self, id: u32, placing: Placing, carves: bool) -> bool {
         let Some(image) = self
             .images
             .kept
@@ -715,10 +759,7 @@ impl Terminal {
         else {
             return false;
         };
-        let cell = self
-            .cell_size
-            .filter(|&(w, h)| w > 0 && h > 0)
-            .unwrap_or(CELL);
+        let cell = self.image_cell();
         let source = placing
             .source
             .map(|source| clipped(source, (image.width, image.height)));
@@ -736,7 +777,10 @@ impl Terminal {
         // moves up, into the scrollback, or out of the list; a region's
         // other scrolls move the rows' text within numbers that stay, or
         // trade the rows above it with those that leave it.
-        let whole = matches!(self.region_scroll, RegionScroll::Screen | RegionScroll::Below);
+        let whole = matches!(
+            self.region_scroll,
+            RegionScroll::Screen | RegionScroll::Below
+        );
         let start_number = self.cursor_cell().1;
         let mut scrolls: i64 = 0;
         if placing.move_cursor {
@@ -797,12 +841,7 @@ impl Terminal {
                 false,
             );
         }
-        while self.images.placements.len() >= MOST_PLACEMENTS {
-            let oldest = self.images.placements.remove(0);
-            self.images.removed_placement(oldest.image);
-            self.unpin_cell(&oldest.pin);
-            self.drop_unplaced(oldest.image);
-        }
+        self.keep_placements(MOST_PLACEMENTS - 1);
         self.images.add_placement(Placement {
             image: id,
             number: placing.number,
@@ -812,6 +851,7 @@ impl Terminal {
             z: placing.z,
             fit: placing.preserve,
             source,
+            carves,
         });
         if placing.move_cursor {
             let x = u32::from(start.x) + u32::from(columns);
@@ -827,6 +867,35 @@ impl Terminal {
         }
         true
     }
+
+    /// The placements that the terminal keeps.
+    pub(super) fn images_placed(&self) -> usize {
+        self.images.placements.len()
+    }
+
+    /// The cells of the placement at `at` of the placements, of the active
+    /// screen: its column and its row's number, its columns and its rows.
+    pub(super) fn placed_cells(&self, at: usize) -> Option<(u16, i64, u16, u16)> {
+        let placement = self.images.placements.get(at)?;
+        let (column, row) = self.pinned_cell(&placement.pin)?;
+        Some((column, row, placement.columns, placement.rows))
+    }
+
+    /// The size of a cell in pixels, the embedder's, or [`CELL`] of none.
+    pub(super) fn image_cell(&self) -> (u16, u16) {
+        self.cell_size
+            .filter(|&(width, height)| width > 0 && height > 0)
+            .unwrap_or(CELL)
+    }
+
+    /// Lets the oldest placements go past `most`.
+    pub(super) fn keep_placements(&mut self, most: usize) {
+        while self.images.placements.len() > most {
+            let oldest = self.images.placements.remove(0);
+            self.images.removed_placement(&oldest);
+            self.unpin_cell(&oldest.pin);
+            self.drop_unplaced(oldest.image);
+        }
     }
 
     /// Lets the image `id` go if it lasts with its placements alone and
@@ -851,7 +920,7 @@ impl Terminal {
             gone
         };
         for placement in gone {
-            self.images.removed_placement(placement.image);
+            self.images.removed_placement(&placement);
             self.unpin_cell(&placement.pin);
             self.drop_unplaced(placement.image);
         }
@@ -911,7 +980,7 @@ impl Terminal {
             let taken = seen[at].as_ref().is_some_and(&which);
             if lost || (taken && alternate == self.alternate_active) {
                 let placement = self.images.placements.remove(at);
-                self.images.removed_placement(placement.image);
+                self.images.removed_placement(&placement);
                 gone.push(placement);
             }
         }
@@ -956,6 +1025,15 @@ impl Terminal {
         self.drop_placements(|seen| (top..bottom).contains(&seen.row), false);
     }
 
+    /// The kept image `id`.
+    #[cfg(test)]
+    pub(super) fn kept_image(&self, id: u32) -> Option<Arc<Image>> {
+        self.images
+            .kept
+            .get(&id)
+            .map(|kept| Arc::clone(&kept.image))
+    }
+
     /// The number of the active screen's first row.
     pub(super) fn screen_top(&self) -> i64 {
         self.row_number(self.screen().rows.scrollback_rows())
@@ -990,7 +1068,7 @@ impl Terminal {
             .collect();
         for at in lost.into_iter().rev() {
             let placement = self.images.placements.remove(at);
-            self.images.removed_placement(placement.image);
+            self.images.removed_placement(&placement);
             self.unpin_cell(&placement.pin);
             self.drop_unplaced(placement.image);
         }

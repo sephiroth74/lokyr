@@ -179,7 +179,7 @@ fn the_program_gets_the_terminals_replies() {
     // In raw mode, the reply to DA1 comes without a newline; ESC shows as E.
     let (output, cast) = record(
         "reply",
-        "run sh -c \"stty raw -echo; printf '\\\\033[c'; r=$(dd bs=1 count=9 2>/dev/null); stty sane; printf 'reply:%s\\\\n' \\\"$r\\\" | tr '\\\\033' E\"\nwait \"reply:E[?62;22c\"\nexit\n",
+        "run sh -c \"stty raw -echo; printf '\\\\033[c'; r=$(dd bs=1 count=11 2>/dev/null); stty sane; printf 'reply:%s\\\\n' \\\"$r\\\" | tr '\\\\033' E\"\nwait \"reply:E[?62;4;22c\"\nexit\n",
         &[],
     );
     assert!(
@@ -187,7 +187,7 @@ fn the_program_gets_the_terminals_replies() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(cast.unwrap().contains(r#","i","\u001b[?62;22c"]"#));
+    assert!(cast.unwrap().contains(r#","i","\u001b[?62;4;22c"]"#));
 }
 
 #[test]

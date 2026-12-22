@@ -1,0 +1,34 @@
+# Sixel's images, about 15 minutes: the release before, which reads a
+# sixel image and shows none, against the build that shows them. A video of
+# sixel, `--text sixel`: images of 1280 × 720 pixels, each some 0.9 MB, at
+# the screen's top left over the one before, 256 MiB of them, beside as
+# many bytes of plain text. The memory of a screen of images, 17 seconds
+# after the launch: four images of 1840 × 270 pixels, a row of the screen's
+# width each, as `img2sixel` encodes a photograph (`screen.sh` makes them),
+# beside the memory at rest.
+terminals = ["lokyr-a", "lokyr-b"]
+terminals-file = "../../../tools/bench/sessions/terminals.toml"
+ab = { a = "lokyr-a", b = "lokyr-b" }
+pause = 2
+cycles = 4
+folder = "/tmp/lokyr/ttybench/sessions/sixel-F5c-03-{date}"
+
+[[run]]
+tool = "throughput"
+args = ["--text", "sixel", "--mib", "256"]
+rounds = 1
+
+[[run]]
+tool = "throughput"
+args = ["--text", "plain", "--mib", "256"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17", "--workload", "cat --file /tmp/lokyr/ttybench/sixel/screen.six"]
+rounds = 1

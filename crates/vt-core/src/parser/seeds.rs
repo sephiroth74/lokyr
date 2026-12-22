@@ -21,6 +21,21 @@ const IMAGES: [&[u8]; 6] = [
     b"\x1b_Ga=q,f=32,s=1,v=1,i=31;AAAAAA==\x1b\\\x1b_Ga=d,d=A\x1b\\\x1b_Ga=t,t=f,i=2;L3RtcC94\x1b\\",
 ];
 
+/// Sixel images: the outputs of two encoders that the decoder's tests
+/// keep, and strings of the commands that they leave out (HLS colors,
+/// aspect ratios, repeats and transparency), a register past the last and
+/// a cut one.
+const SIXELS: [&[u8]; 8] = [
+    include_bytes!("../../testdata/sixel/quad-img2sixel.six"),
+    include_bytes!("../../testdata/sixel/quad-chafa.six"),
+    include_bytes!("../../testdata/sixel/stripes-img2sixel.six"),
+    include_bytes!("../../testdata/sixel/stripes-chafa.six"),
+    b"\x1bP0;1;0q\"2;1;4;3#1;1;120;50;100#2;1;240;25;0!4~$#2!2?!2N-#1!3@\x1b\\",
+    b"\x1bPq\"30;20;2;2#1025;2;100;0;0#1~~$#0;3;1;2;3?-~\x1b\\",
+    b"\x1b[?1070l\x1bPq#5;2;0;0;100\x1b\\\x1bPq#5!9999~\x1b\\\x1b[?1070h\x1b[?1070$p",
+    b"\x1bP;2;q#3;2;50;50;50~~@@vv@@~~@@~~$#2??}}GG}}??}}??-\x18ok",
+];
+
 /// Every seed.
 fn seeds() -> Vec<Vec<u8>> {
     let corpus = CORPUS.iter().map(|input| input.to_vec());
@@ -29,7 +44,7 @@ fn seeds() -> Vec<Vec<u8>> {
         .split(|&byte| byte == b'\n')
         .filter(|line| !line.is_ascii())
         .map(<[u8]>::to_vec);
-    let images = IMAGES.iter().map(|input| input.to_vec());
+    let images = IMAGES.iter().chain(&SIXELS).map(|input| input.to_vec());
     corpus.chain(prefixes).chain(kuhn).chain(images).collect()
 }
 

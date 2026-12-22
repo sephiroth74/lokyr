@@ -97,6 +97,14 @@ impl Terminal {
             }
             1004 => self.input.focus_events = on,
             1007 => self.input.alternate_scroll = on,
+            // Each sixel image's colors' registers its own, rather than
+            // the shared ones, as xterm's.
+            1070 => self.private_sixel_registers = on,
+            // Sixel's display mode, DECSDM, as xterm means it now: set, a
+            // sixel image shows at the screen's top left and scrolls
+            // nothing.
+            80 => self.sixel_display = on,
+            8452 => self.sixel_beside = on,
             1036 => self.input.meta_sends_escape = on,
             2004 => self.input.bracketed_paste = on,
             2026 => {
@@ -207,6 +215,9 @@ impl Terminal {
             1006 | 1016 => input.mouse_encoding == encoding(mode),
             1004 => input.focus_events,
             1007 => input.alternate_scroll,
+            1070 => self.private_sixel_registers,
+            80 => self.sixel_display,
+            8452 => self.sixel_beside,
             1036 => input.meta_sends_escape,
             2004 => input.bracketed_paste,
             2026 => self.synchronized_output,

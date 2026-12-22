@@ -452,8 +452,9 @@ impl Renderer for MetalRenderer {
         Ok(Some(PictureId(self.last_picture)))
     }
 
-    /// Uploads the pixels into a texture of its own, BGRA as the pictures'
-    /// are, of its smaller copies, which the GPU makes after it.
+    /// Uploads the pixels into a texture of its own, of RGBA as they come,
+    /// which the shaders sample as they do the other pictures' BGRA, of its
+    /// smaller copies, which the GPU makes after it.
     fn picture_of_pixels(
         &mut self,
         pixels: &[u8],
@@ -467,7 +468,7 @@ impl Renderer for MetalRenderer {
         // SAFETY: a two-dimensional texture of a valid format and size.
         let descriptor = unsafe {
             MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
-                MTLPixelFormat::BGRA8Unorm,
+                MTLPixelFormat::RGBA8Unorm,
                 width,
                 height,
                 true,
@@ -479,10 +480,6 @@ impl Renderer for MetalRenderer {
             .device
             .newTextureWithDescriptor(&descriptor)
             .ok_or(Error::Device("texture"))?;
-        let mut bgra = pixels.to_vec();
-        for pixel in bgra.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
-        }
         let region = MTLRegion {
             origin: MTLOrigin { x: 0, y: 0, z: 0 },
             size: MTLSize {
@@ -492,12 +489,13 @@ impl Renderer for MetalRenderer {
             },
         };
         // SAFETY: the pixels of the whole region, four bytes each, a row of
-        // `width` after the other.
+        // `width` after the other, which the texture copies and never
+        // writes to.
         unsafe {
             texture.replaceRegion_mipmapLevel_withBytes_bytesPerRow(
                 region,
                 0,
-                NonNull::new_unchecked(bgra.as_mut_ptr().cast()),
+                NonNull::new_unchecked(pixels.as_ptr().cast_mut().cast()),
                 width * 4,
             );
         }

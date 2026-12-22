@@ -38,6 +38,11 @@ pub const CORPUS: &[&[u8]] = &[
     b"\x1bP$qm\x1b\\\x1bP+q544e\x1b\\\x1bP1$r0m\x1b\\",
     b"\x1bPq#0;2;0;0;0#1;2;100;100;0#1~~@@vv@@~~$-\x1b\\",
     b"\x1bP=1s\x1b\\text\x1bP=2s\x1b\\",
+    // Sixel: an image at the cursor and text over it, the display mode,
+    // the cursor beside the image, and the graphics' attributes.
+    b"ab\x1bPq\"1;1;20;40#1~~~~-~~\x1b\\cd\x1b[1;1Hx\x1b[K",
+    b"\x1b[?80h\x1bPq#1~~\x1b\\x\x1b[?80l\x1b[?8452h\x1bPq#1~~\x1b\\y\x1b[?8452l",
+    b"\x1b[?1;1;0S\x1b[?2;1;0S\x1b[?1;3;16S\x1b[?1;2;0S\x1b[?1;4;0S\x1b[?2;4;0S",
     // APC: kitty graphics.
     b"\x1b_Gf=100,a=T;iVBORw0KGgo=\x1b\\after",
     // SOS and PM.

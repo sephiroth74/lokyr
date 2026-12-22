@@ -5,7 +5,8 @@
 //! those that SPA protected, in ISO's protection; the selective erases keep
 //! those that DECSCA protected, in DEC's, and erase those that SPA did, as
 //! esctest asks, where xterm keeps them. Erasing ends the cluster being
-//! printed, and leaves no wrap pending.
+//! printed, and leaves no wrap pending; it carves the erased cells out of
+//! the sixel images under them, as text does.
 
 use std::ops::Range;
 
@@ -127,6 +128,7 @@ impl Terminal {
     /// An erase of them all that reaches the end of the row ends its wrap:
     /// the row no longer goes on into the next.
     pub(super) fn erase_in_row(&mut self, y: u16, columns: Range<u16>, keep: bool) {
+        self.carve(y, columns.clone());
         let blank = self.blank();
         let reaches_end = columns.end == self.cols;
         let (page, row) = self.screen_mut().rows.screen_row_mut(y);

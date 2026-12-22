@@ -32,6 +32,7 @@ mod reports;
 mod selection;
 mod session_status;
 mod sgr;
+mod sixel;
 mod snapshot;
 mod status;
 mod terminfo;
@@ -121,6 +122,10 @@ use crate::unicode::{Normalization, Segmenter, Tables, Widths};
 
 /// The reply to DA: a VT220 with ANSI colors.
 const DA1: &[u8] = b"\x1b[?62;22c";
+
+/// The reply to DA of a terminal that keeps images: a VT220 with sixel
+/// graphics and ANSI colors.
+const DA1_SIXEL: &[u8] = b"\x1b[?62;4;22c";
 
 /// What a terminal is made with.
 #[derive(Clone, Debug)]
@@ -739,6 +744,24 @@ pub struct Terminal {
     images: images::Images,
     /// kitty's graphics protocol's APC string and transmission under way.
     graphics: kitty::Graphics,
+    /// The sixel image under way.
+    sixel: Option<Box<sixel::Decoder>>,
+    /// The colors' registers that sixel images share while mode 1070 is
+    /// reset, of none their first colors.
+    sixel_registers: Option<sixel::Registers>,
+    /// Whether each sixel image has registers of its own, of their first
+    /// colors, rather than the shared ones, as mode 1070 sets.
+    private_sixel_registers: bool,
+    /// Whether sixel's display mode (DECSDM, mode 80) is set: a sixel
+    /// image shows at the screen's top left, of the rows that it has, and
+    /// leaves the cursor where it was.
+    sixel_display: bool,
+    /// Whether the cursor goes past a sixel image, of mode 8452, rather
+    /// than back to its first column.
+    sixel_beside: bool,
+    /// The colors' registers that a sixel image has, which XTSMGRAPHICS
+    /// sets.
+    sixel_colors: usize,
     /// The parser of [`Terminal::feed`], made at its first bytes: a terminal
     /// that a parser of the caller's drives holds none.
     parser: Option<Box<Parser>>,
@@ -888,6 +911,12 @@ impl Terminal {
             matches_revision: 0,
             images: images::Images::new(options.image_memory),
             graphics: kitty::Graphics::default(),
+            sixel: None,
+            sixel_registers: None,
+            private_sixel_registers: true,
+            sixel_display: false,
+            sixel_beside: false,
+            sixel_colors: sixel::REGISTERS,
             parser: None,
             clock: options.clock,
         }
@@ -1012,7 +1041,12 @@ impl Terminal {
         if alternate != self.alternate_active {
             self.clear_selection();
         }
+        let switched = alternate != self.alternate_active;
         self.alternate_active = alternate;
+        // The screen's rows that a resize wrote anew while it was the other.
+        if switched {
+            self.flag_carving_rows();
+        }
         self.region_scroll = self.region_scroll_now();
         self.moved();
     }
@@ -1090,6 +1124,7 @@ impl Terminal {
         self.leave_line_text();
         self.clear_prompt(cols);
         self.resize_screens(cols, rows);
+        self.flag_carving_rows();
         self.given_cols = self.cols;
         let limit = self.scrollback_limit;
         self.primary.rows.set_scrollback_limit(limit);
@@ -1737,16 +1772,28 @@ impl Handler for Terminal {
         self.end_osc(end);
     }
 
-    fn dcs_start(&mut self, _params: &Params, intermediates: &[u8], final_byte: u8) {
-        self.start_query(intermediates, final_byte);
+    fn dcs_start(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        if intermediates.is_empty() && final_byte == b'q' {
+            self.query = None;
+            self.start_sixel(params);
+        } else {
+            self.start_query(intermediates, final_byte);
+        }
     }
 
     fn dcs_put(&mut self, data: &[u8]) {
-        self.read_query(data);
+        match &mut self.sixel {
+            Some(decoder) => decoder.put(data),
+            None => self.read_query(data),
+        }
     }
 
     fn dcs_end(&mut self, end: StringEnd) {
-        self.end_query(end);
+        if self.sixel.is_some() {
+            self.end_sixel(end);
+        } else {
+            self.end_query(end);
+        }
     }
 
     fn apc_start(&mut self) {

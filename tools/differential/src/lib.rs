@@ -130,6 +130,8 @@ pub struct Pair {
     lokyr: Terminal,
     processor: Processor,
     alacritty: Term<VoidListener>,
+    /// Whether the DCS string under way, byte by byte, is a sixel image's.
+    sixel: bool,
 }
 
 impl Pair {
@@ -141,6 +143,7 @@ impl Pair {
             lokyr: Terminal::new(cols, rows, Options::default()),
             processor: Processor::new(),
             alacritty: Term::new(Config::default(), &size, VoidListener),
+            sixel: false,
         }
     }
 

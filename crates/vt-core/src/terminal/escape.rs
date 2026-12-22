@@ -33,7 +33,7 @@ impl Terminal {
             }
             ([], b'c') => self.full_reset(),
             // DECID, which DA took the place of, and answers as DA does.
-            ([], b'Z') => self.reply(super::DA1),
+            ([], b'Z') => self.primary_attributes(),
             ([b'#'], b'8') => self.screen_alignment(),
             // IND: down a row, as LF.
             ([], b'D') => {
@@ -274,6 +274,7 @@ impl Terminal {
         self.set_margins(Margins::screen(self.cols, self.rows));
         let fill = Cell::EMPTY.with_content(Content::Char('E'));
         let cols = self.cols;
+        self.carve_rows(0..self.rows, 0..cols);
         let screen = self.screen_mut();
         for y in 0..screen.rows.rows() {
             let (page, row) = screen.rows.screen_row_mut(y);

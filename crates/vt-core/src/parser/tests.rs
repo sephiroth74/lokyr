@@ -855,6 +855,7 @@ fn small_limits() -> Limits {
         osc: 4,
         osc_commands: vec![(52, 8)],
         dcs: 4,
+        sixel: 4,
         apc: 4,
     }
 }
