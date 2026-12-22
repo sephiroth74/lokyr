@@ -69,6 +69,95 @@ fn the_program_gets_the_reply_to_its_query() {
     });
 }
 
+/// A PNG of `width` by `height` pixels, as far as its header tells.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    png.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    png
+}
+
+/// A script that shows the image of the file `$1`, transmitted by it as
+/// `keys` tell, then the text `after`, and prints the terminal's reply on
+/// the row below, ESC as E.
+fn shows_a_file(keys: &str) -> String {
+    format!(
+        r#"stty -icanon -echo min 1 time 2
+name=$(printf %s "$1" | base64 | tr -d '\n')
+printf '\033_Ga=T,i=1,{keys};%s\033\\after' "$name"
+reply=$(dd bs=200 count=1 2>/dev/null | tr '\033' E)
+printf '\r\n%s\r\n' "$reply""#
+    )
+}
+
+#[test]
+fn a_program_s_image_is_read_from_the_file_that_it_names_before_what_follows() {
+    let folder = std::env::temp_dir().join(format!("lokyr-image-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let image = folder.join("image.png");
+    let pixels = folder.join("tty-graphics-protocol-pixels");
+    std::fs::write(&image, png(16, 16)).unwrap();
+    std::fs::write(&pixels, [9; 8 * 16 * 3]).unwrap();
+    for (keys, path, columns) in [("t=f,f=100", &image, 2), ("t=t,f=24,s=8,v=16", &pixels, 1)] {
+        let script = shows_a_file(keys);
+        let path = path.to_str().unwrap();
+        let session =
+            Session::spawn(&options("/bin/sh", &["-c", &script, "sh", path]), || {}).unwrap();
+        wait_for(&session, "the reply", |terminal| {
+            shows(terminal, "E_Gi=1;OKE")
+        });
+        let terminal = session.lock();
+        assert_eq!(terminal.kept_images().0, [1], "{keys}");
+        assert_eq!(
+            terminal.row_text(0),
+            format!("{}after", " ".repeat(columns)),
+            "{keys}"
+        );
+    }
+    // The temporary one went, the other stayed.
+    assert!(image.exists() && !pixels.exists());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
+    let folder = std::env::temp_dir().join(format!("lokyr-relayed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let (image, missing) = (folder.join("image.png"), folder.join("missing.png"));
+    std::fs::write(&image, png(16, 16)).unwrap();
+    // A shell of ssh's name, which writes what a host at its other end
+    // could: a copy, as macOS names a process of its file, signed anew, as
+    // the system's own signature has it killed out of its place; or a link,
+    // as Linux names it of what started it.
+    let ssh = folder.join("ssh");
+    if cfg!(target_os = "macos") {
+        std::fs::copy("/bin/dash", &ssh).unwrap();
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let signed = codesign.args(["-f", "-s", "-"]).arg(&ssh).output().unwrap();
+        assert!(signed.status.success(), "{signed:?}");
+    } else {
+        std::os::unix::fs::symlink("/bin/dash", &ssh).unwrap();
+    }
+    let script = shows_a_file("t=f,f=100");
+    let ssh = ssh.to_str().unwrap();
+    let replies = [(ssh, &image), ("/bin/dash", &missing)].map(|(shell, path)| {
+        let path = path.to_str().unwrap();
+        let session = Session::spawn(&options(shell, &["-c", &script, "sh", path]), || {}).unwrap();
+        wait_for(&session, "the reply", |terminal| shows(terminal, "readE"));
+        let terminal = session.lock();
+        assert!(terminal.kept_images().0.is_empty());
+        let rows = (0..terminal.rows()).map(|y| terminal.row_text(y));
+        rows.filter(|row| row.contains("E_Gi=1;"))
+            .collect::<Vec<_>>()
+    });
+    // As a file that is not there.
+    assert!(replies[0][0].contains("EBADF:"), "{replies:?}");
+    assert_eq!(replies[0], replies[1]);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 #[test]
 fn each_synchronized_update_has_a_deadline_of_its_own() {
     let mut options =

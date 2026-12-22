@@ -1194,7 +1194,7 @@ Whether `tmux -CC` shows tmux's session as tabs and splits.
 
 <sub>Platforms: macOS</sub>
 
-The memory, in MiB, that the inline images of a pane take at most: the pictures that programs show in the terminal, as `imgcat` sends them through iTerm2's protocol and as `kitten icat`, `chafa`, `timg` and file managers' previews send them through kitty's graphics protocol, and as `img2sixel` and `lsix` send them as sixel, the images sent in the output itself.
+The memory, in MiB, that the inline images of a pane take at most: the pictures that programs show in the terminal, as `imgcat` sends them through iTerm2's protocol and as `kitten icat`, `chafa`, `timg` and file managers' previews send them through kitty's graphics protocol, and as `img2sixel` and `lsix` send them as sixel.
 
 | Values | Default |
 |---|---|
@@ -1202,7 +1202,8 @@ The memory, in MiB, that the inline images of a pane take at most: the pictures 
 
 - Past it, or past 4096 images, the oldest go, those that show nowhere first.
 - An image counts as its program sent it, 1 KiB at least, as a PNG or a JPEG is compressed, and a sixel image as its pixels, 4 bytes each · not released yet; the drawing takes its own memory of the graphics card, for the images that show, each made as small as it shows, 32 million pixels of them all at most, the least recently shown going first.
-- An image of more pixels than one of 4096 by 4096 shows nothing; kitty's images read from files, temporary files or shared memory are refused, as a program's way to read your files through the terminal.
+- An image of more pixels than one of 4096 by 4096 shows nothing.
+- A program on this Mac can also send an image by the path of a PNG file that you can read, by a temporary file made for the terminal, which Lokyr removes once read, or by shared memory, as `kitten icat` does by itself, which is quicker than the output · not released yet. Lokyr refuses them while a program of the pane, such as `ssh`, `docker` or `tmux`, may show what another machine, a container or another terminal prints, so that none of them reads a file of yours through the terminal: `kitten icat` sends the image in the output then.
 - `0` shows no image: the programs that ask whether the terminal shows them are told it does not.
 - It applies to the panes that open after the change.
 

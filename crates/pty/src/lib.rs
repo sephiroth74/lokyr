@@ -10,15 +10,21 @@ use std::path::PathBuf;
 
 pub mod host_integration;
 #[cfg(unix)]
+mod shared_memory;
+#[cfg(unix)]
 mod unix;
 mod volumes;
 
+#[cfg(all(unix, any(test, feature = "testing")))]
+pub use shared_memory::make_shared_memory;
+#[cfg(unix)]
+pub use shared_memory::{SharedBytes, read_shared_memory, unlink_shared_memory};
 pub use volumes::{Volumes, may_wait};
 
 #[cfg(unix)]
 pub use unix::{
     Batch, Foreground, Keys, Next, Pty, PtyReader, PtyWriter, Pusher, ReadAhead, Waker, host_name,
-    is_shell, output_size, process_group, spawn, stop_group, terminal_hides_input,
+    is_shell, open_regular, output_size, process_group, spawn, stop_group, terminal_hides_input,
 };
 
 /// The size of a terminal, in cells and in pixels.

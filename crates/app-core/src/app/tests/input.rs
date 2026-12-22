@@ -903,9 +903,18 @@ fn a_glide_down_ends_at_the_screen_while_output_comes() {
     run_until(&mut fake, &mut app, |_, app| {
         !glides(app) && app.pane(window).view_offset() > 0
     });
-    let offset = app.pane(window).view_offset();
-    // Far fewer rows than an `f64` holds exactly.
-    fake.send(&mut app, window, lines(-(offset as f64)));
+    // Of the rows that come between a look and its step too, each of a step
+    // more, before a frame moves the view.
+    let mut asked = 0;
+    loop {
+        let below = app.pane(window).view_offset();
+        if below == asked {
+            break;
+        }
+        // Far fewer rows than an `f64` holds exactly.
+        fake.send(&mut app, window, lines(-((below - asked) as f64)));
+        asked = below;
+    }
     run_until(&mut fake, &mut app, |_, app| !glides(app));
     assert_eq!(app.pane(window).view_offset(), 0);
     wait(&mut fake, &mut app);

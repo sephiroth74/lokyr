@@ -261,12 +261,12 @@ mod tests {
             .spawn()
             .unwrap();
         use std::io::Write;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
+        let written = child.stdin.take().unwrap().write_all(input.as_bytes());
+        // Where jq is not, the hook reads nothing, and may end before.
+        if let Err(error) = written {
+            assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+            assert!(!Path::new("/usr/bin/jq").exists());
+        }
         let output = child.wait_with_output().unwrap();
         let told: Value = serde_json::from_slice(&output.stdout).unwrap();
         let sequence = told["terminalSequence"].as_str().unwrap();

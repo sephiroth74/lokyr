@@ -36,7 +36,7 @@ What it understands:
 - xterm's sequences, as vim, Neovim, tmux, htop, less, fzf and the shells use them, held to vttest and esctest;
 - the kitty keyboard protocol, and xterm's `modifyOtherKeys`;
 - hyperlinks (OSC 8), the shell's marks of prompts and commands (OSC 133), synchronized output (mode 2026), the clipboard (OSC 52), the mouse's reports, bracketed paste and focus;
-- inline images, of a part of the kitty graphics protocol and of iTerm2's;
+- inline images, sixel's, iTerm2's and of a part of the kitty graphics protocol;
 - Unicode 18: grapheme clusters, wide and combining characters, emoji sequences;
 - a resize that rewraps the lines, and a scrollback bounded in bytes, of about 8 bytes a cell.
 

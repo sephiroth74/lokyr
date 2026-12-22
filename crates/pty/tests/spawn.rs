@@ -644,7 +644,7 @@ fn the_program_in_the_foreground_has_its_executable_s_path() {
 fn the_program_in_the_foreground_has_no_path_once_its_file_is_gone() {
     let folder = std::fs::canonicalize(temp_dir("removed-program")).unwrap();
     let copy = folder.join("cat");
-    std::fs::copy("/bin/cat", &copy).unwrap();
+    copy_program("/bin/cat", &copy);
     // A file just written is busy while another test's fork holds it open:
     // the test goes on once the system runs it.
     let start = std::time::Instant::now();
@@ -987,6 +987,17 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
     dir
 }
 
+/// Copies the system's `program` to `path`; on macOS signed anew, as the
+/// system kills a copy that its own signature ties to another place.
+fn copy_program(program: &str, path: &std::path::Path) {
+    std::fs::copy(program, path).unwrap();
+    if cfg!(target_os = "macos") {
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let signed = codesign.args(["-f", "-s", "-"]).arg(path).output().unwrap();
+        assert!(signed.status.success(), "{signed:?}");
+    }
+}
+
 #[test]
 fn a_working_directory_that_can_be_searched_but_not_read_is_entered() {
     use std::os::unix::fs::PermissionsExt;
@@ -1223,4 +1234,48 @@ fn a_new_program_is_its_own_at_once_and_not_the_spawning_thread_s() {
     for thread in threads {
         thread.join().unwrap();
     }
+}
+
+#[test]
+fn a_terminal_whose_programs_reach_another_machine_is_told() {
+    let folder = std::fs::canonicalize(temp_dir("relays")).unwrap();
+    // A program of ssh's name, which only waits: a copy, as macOS names a
+    // process of its file, or a link, as Linux names it of what it was
+    // started by, where a file just written is busy while a fork holds it.
+    let ssh = folder.join("ssh");
+    if cfg!(target_os = "macos") {
+        copy_program("/bin/sleep", &ssh);
+    } else {
+        std::os::unix::fs::symlink("/bin/sleep", &ssh).unwrap();
+    }
+    let ssh = ssh.to_str().unwrap();
+    let on_its_own_terminal = if cfg!(target_os = "macos") {
+        format!("script -q /dev/null {ssh} 30; true")
+    } else {
+        format!("script -q -c '{ssh} 30' /dev/null; true")
+    };
+    for (line, program, relays) in [
+        ("/bin/sleep 30; true".to_owned(), "sleep", false),
+        (format!("{ssh} 30; true"), "ssh", true),
+        // In the background, behind a program of this machine.
+        (format!("{ssh} 30 & /bin/sleep 30; true"), "ssh", true),
+        (on_its_own_terminal, "script", true),
+    ] {
+        let sh = Program::command("/bin/sh", ["-c", &line]);
+        let pty = spawn(&Options::new(sh, "xterm-256color")).unwrap();
+        let _idle = pty.reader().unwrap();
+        let start = std::time::Instant::now();
+        while !pty.programs().iter().any(|name| name == program) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{line}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let foreground = pty.foreground().unwrap();
+        // The program that another terminal holds starts a moment later.
+        while relays && !foreground.may_relay() {
+            assert!(start.elapsed() < Duration::from_secs(10), "{line}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(foreground.may_relay(), relays, "{line}");
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }

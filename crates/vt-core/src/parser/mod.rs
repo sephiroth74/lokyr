@@ -34,6 +34,19 @@ use utf8::{REPLACEMENT, Step, Utf8Decoder};
 /// included. No known sequence has more; one that does is ignored.
 const MAX_INTERMEDIATES: usize = 2;
 
+/// Where [`Parser::advance_until`] stopped, of how many bytes it took: those
+/// after them are the caller's to look at first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
+pub enum Stop {
+    /// Right after the start of the DCS that the caller named, as
+    /// [`Parser::advance_until_dcs`] tells.
+    Dcs(usize),
+    /// Right after an APC string that holds the bytes after it, as
+    /// [`Handler::holds`] tells.
+    Held(usize),
+}
+
 /// Parses the bytes that programs write to a terminal, and drives a
 /// [`Handler`] with what it finds.
 ///
@@ -135,7 +148,7 @@ impl Parser {
 
     /// Parses `bytes`, calling `handler` for what they contain.
     pub fn advance<H: Handler>(&mut self, handler: &mut H, bytes: &[u8]) {
-        self.parse(handler, bytes, None);
+        self.parse(handler, bytes, None, false);
     }
 
     /// Parses `bytes` as [`Parser::advance`] does, but stops right after
@@ -169,7 +182,58 @@ impl Parser {
         param: u16,
         final_byte: u8,
     ) -> Option<usize> {
-        self.parse(handler, bytes, Some((param, final_byte)))
+        match self.parse(handler, bytes, Some((param, final_byte)), false)? {
+            Stop::Dcs(taken) | Stop::Held(taken) => Some(taken),
+        }
+    }
+
+    /// Parses `bytes` as [`Parser::advance_until_dcs`] does, of the DCS's
+    /// one parameter and final byte in `dcs`, if any, and stops too right
+    /// after an APC string whose handler holds the bytes after it, as
+    /// [`Handler::holds`] tells: where it stopped, or `None` once it parsed
+    /// every byte. The next bytes that it parses carry on from there,
+    /// wherever the string's terminator was split.
+    ///
+    /// ```
+    /// use lokyr_vt_core::parser::{Handler, Parser, Stop, StringEnd};
+    ///
+    /// /// Holds the bytes after its first APC string.
+    /// #[derive(Default)]
+    /// struct Holding {
+    ///     strings: usize,
+    ///     text: String,
+    /// }
+    ///
+    /// impl Handler for Holding {
+    ///     fn print(&mut self, c: char) {
+    ///         self.text.push(c);
+    ///     }
+    ///     fn apc_end(&mut self, _: StringEnd) {
+    ///         self.strings += 1;
+    ///     }
+    ///     fn holds(&self) -> bool {
+    ///         self.strings == 1
+    ///     }
+    /// }
+    ///
+    /// let (mut parser, mut handler) = (Parser::new(), Holding::default());
+    /// let bytes = b"a\x1b_G\x1b\\b";
+    /// let Some(Stop::Held(taken)) = parser.advance_until(&mut handler, bytes, None) else {
+    ///     panic!("the string holds what follows");
+    /// };
+    /// assert_eq!(handler.text, "a");
+    /// // The caller gives what the string asked for, then goes on.
+    /// handler.strings = 0;
+    /// assert_eq!(parser.advance_until(&mut handler, &bytes[taken..], None), None);
+    /// assert_eq!(handler.text, "ab");
+    /// ```
+    pub fn advance_until<H: Handler>(
+        &mut self,
+        handler: &mut H,
+        bytes: &[u8],
+        dcs: Option<(u16, u8)>,
+    ) -> Option<Stop> {
+        self.parse(handler, bytes, dcs, true)
     }
 
     /// Whether the DCS that just started, `final_byte` its final byte, is
@@ -184,16 +248,17 @@ impl Parser {
     }
 
     /// Parses `bytes` up to the DCS's start of `stop`, of its parameter and
-    /// final byte, if any, which [`Parser::advance`] has none of: how many
-    /// bytes it took up to that start's end, or `None` once it took them
-    /// all of no such start.
+    /// final byte, if any, which [`Parser::advance`] has none of, or, where
+    /// it is `held`, up to an APC string after which the handler holds the
+    /// bytes: where it stopped, or `None` once it took them all.
     #[inline(always)]
     fn parse<H: Handler>(
         &mut self,
         handler: &mut H,
         bytes: &[u8],
         stop: Option<(u16, u8)>,
-    ) -> Option<usize> {
+        held: bool,
+    ) -> Option<Stop> {
         let mut i = 0;
         while let Some(&byte) = bytes.get(i) {
             if self.utf8.is_partial() {
@@ -248,7 +313,9 @@ impl Parser {
                 } else if transition.action == table::Action::DcsStart
                     && stop.is_some_and(|stop| self.hooked(stop, byte))
                 {
-                    return Some(i);
+                    return Some(Stop::Dcs(i));
+                } else if held && transition.action == table::Action::ApcEnd && handler.holds() {
+                    return Some(Stop::Held(i));
                 }
             }
         }

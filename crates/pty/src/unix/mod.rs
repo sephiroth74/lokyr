@@ -817,6 +817,78 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
         .collect()
 }
 
+/// `proc_listpids`'s choice of a process's children, which libc lacks:
+/// `PROC_PPID_ONLY` of `<sys/proc_info.h>`.
+#[cfg(target_os = "macos")]
+const PROC_PPID_ONLY: u32 = 6;
+
+/// The most processes that [`descendants`] looks at the children of.
+#[cfg(target_os = "macos")]
+const MOST_PARENTS: usize = 512;
+
+/// The processes that the processes `of` started, and those that they
+/// started in turn, whatever their terminals, `of` left out.
+#[cfg(target_os = "macos")]
+fn descendants(of: &[u32]) -> Vec<u32> {
+    let mut found = of.to_vec();
+    let mut at = 0;
+    let mut children: Vec<libc::c_int> = vec![0; 1024];
+    let size = std::mem::size_of_val(&children[..]) as libc::c_int;
+    while at < found.len().min(MOST_PARENTS) {
+        // SAFETY: `proc_listpids` writes at most `size` bytes into
+        // `children`, a buffer of that size, and returns how many it wrote.
+        let written = unsafe {
+            libc::proc_listpids(
+                PROC_PPID_ONLY,
+                found[at],
+                children.as_mut_ptr().cast(),
+                size,
+            )
+        };
+        let count = usize::try_from(written).unwrap_or(0) / std::mem::size_of::<libc::c_int>();
+        for &child in &children[..count] {
+            if let Ok(child) = u32::try_from(child)
+                && child != 0
+                && !found.contains(&child)
+            {
+                found.push(child);
+            }
+        }
+        at += 1;
+    }
+    found.split_off(of.len())
+}
+
+/// The processes that the processes `of` started, and those that they
+/// started in turn, whatever their terminals, `of` left out, from `/proc`.
+#[cfg(not(target_os = "macos"))]
+fn descendants(of: &[u32]) -> Vec<u32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    let parents: Vec<(u32, u32)> = entries
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+        .filter_map(|id| {
+            let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+            // The parent is the second field after the name, which can hold
+            // spaces and brackets.
+            let fields = &stat[stat.rfind(')')? + 1..];
+            Some((id, fields.split_whitespace().nth(1)?.parse().ok()?))
+        })
+        .collect();
+    let mut found = of.to_vec();
+    let mut at = 0;
+    while at < found.len() {
+        for &(id, parent) in &parents {
+            if parent == found[at] && !found.contains(&id) {
+                found.push(id);
+            }
+        }
+        at += 1;
+    }
+    found.split_off(of.len())
+}
+
 /// Whether the settings of the terminal of `descriptor` hide what is typed,
 /// as [`Pty::hides_input`] tells: no echo of the line discipline, in
 /// canonical mode.
@@ -2082,6 +2154,15 @@ pub struct Foreground {
 }
 
 impl Foreground {
+    /// The process group in the terminal's foreground, as
+    /// [`Pty::foreground_process_group`] tells it.
+    pub fn group(&self) -> Option<u32> {
+        // SAFETY: `tcgetpgrp` only reads the terminal's state, through a
+        // descriptor that `self` owns.
+        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
+        u32::try_from(group).ok().filter(|&group| group != 0)
+    }
+
     /// Whether the terminal's own shell is in its foreground, as at its
     /// prompt: the process group of the terminal's first process, or, of
     /// `login`, of the shell that it started, which leads a group of its
@@ -2092,10 +2173,7 @@ impl Foreground {
     /// Some microseconds; the first look at `login`'s terminal looks at its
     /// processes too, some hundreds.
     pub fn is_own_shell(&mut self) -> bool {
-        // SAFETY: `tcgetpgrp` only reads the terminal's state, through a
-        // descriptor that `self` owns.
-        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
-        let Some(group) = u32::try_from(group).ok().filter(|&group| group != 0) else {
+        let Some(group) = self.group() else {
             return false;
         };
         let own = if self.login {
@@ -2106,6 +2184,26 @@ impl Foreground {
             group == self.pid
         };
         own && program_name(group).is_some_and(|name| at_prompt(&name))
+    }
+
+    /// Whether a program of the terminal, or one that they started on a
+    /// terminal of its own, as a script's `ssh`, may pass on the output of
+    /// another machine, of a container, or of another terminal's programs,
+    /// as [`is_relay`] tells of its name: what the terminal reads then is
+    /// not surely a program's of this machine that runs in it. A terminal
+    /// of no process that can be read counts as one too. A look at the
+    /// processes and at their children, some hundreds of microseconds.
+    pub fn may_relay(&self) -> bool {
+        let processes = terminal_processes(&self.tty);
+        if processes.is_empty() {
+            return true;
+        }
+        let ids: Vec<u32> = processes.iter().map(|process| process.id).collect();
+        processes.iter().any(|process| is_relay(&process.name))
+            || descendants(&ids)
+                .into_iter()
+                .filter_map(program_name)
+                .any(|name| is_relay(&name))
     }
 
     /// The shell that `login` started, as [`shell_of`] finds it among the
@@ -2132,6 +2230,71 @@ fn at_prompt(program: &str) -> bool {
 pub fn is_shell(program: &str) -> bool {
     let program = program.trim_start_matches('-');
     SHELLS.contains(&program) || is_tmux_title(program)
+}
+
+/// The programs that pass on the output of another machine's programs, of
+/// a container's, or of another terminal's: of remote shells, of containers
+/// and virtual machines, of serial lines, and the multiplexers, whose panes
+/// may run any of them out of sight.
+const RELAYS: [&str; 44] = [
+    // Remote shells.
+    "ssh",
+    "slogin",
+    "dbclient",
+    "autossh",
+    "mosh",
+    "mosh-client",
+    "et",
+    "tsh",
+    "plink",
+    "telnet",
+    "rlogin",
+    "rsh",
+    "session-manager-plugin",
+    "tailscale",
+    "Tailscale",
+    "waypipe",
+    // Containers and virtual machines.
+    "docker",
+    "docker-compose",
+    "podman",
+    "nerdctl",
+    "container",
+    "kubectl",
+    "k9s",
+    "oc",
+    "limactl",
+    "colima",
+    "orb",
+    "orbctl",
+    "multipass",
+    "incus",
+    "lxc",
+    "machinectl",
+    "devcontainer",
+    "vagrant",
+    "adb",
+    // Serial lines.
+    "cu",
+    "minicom",
+    "picocom",
+    "tio",
+    // Multiplexers.
+    "tmux",
+    "screen",
+    "zellij",
+    "dtach",
+    "abduco",
+];
+
+/// Whether `program`, by its name, passes on the output of programs that
+/// run elsewhere, as [`RELAYS`] has them; a name cut to 15 bytes, as Linux
+/// keeps it, included.
+fn is_relay(program: &str) -> bool {
+    is_tmux_title(program)
+        || RELAYS
+            .iter()
+            .any(|relay| program == *relay || (program.len() == 15 && relay.starts_with(program)))
 }
 
 /// Whether `program` is tmux by the title that it gives its processes,
@@ -2161,6 +2324,25 @@ pub fn host_name() -> String {
         .position(|&byte| byte == 0)
         .unwrap_or(name.len());
     String::from_utf8_lossy(&name[..end]).into_owned()
+}
+
+/// Opens the regular file at `path`, its real path, to read it: none of
+/// anything else, such as a folder, a link, a device or a named pipe, which
+/// is not opened, as an open alone may wait or change what it opens; nor of
+/// one that became so meanwhile, which is opened without a wait, and closed
+/// unread.
+pub fn open_regular(path: &Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    if !std::fs::symlink_metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)
+        .ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
 }
 
 /// Stops the process group `group` at once, of SIGKILL, as a program that
