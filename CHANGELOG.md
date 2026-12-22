@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- Sixel images show in the pane, as `img2sixel`, `chafa -f sixel` and `lsix` print them, and through tmux too: each at the cursor, under the text, over the cells that its pixels cover. Text and erases written over one, as a program that clears its preview of spaces writes them, take those cells out of it, and a new image over an older one takes its place, so that an animation's frames don't pile up. Programs that ask whether the terminal shows sixel, through its primary attributes, are told that it does while `[terminal] image-memory` is above 0.
+
 ### Fixed
 
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.

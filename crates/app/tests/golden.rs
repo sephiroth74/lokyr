@@ -39,7 +39,7 @@ use lokyr_ui_core::theme::Theme;
 use lokyr_ui_core::tree::{NodeId, Tree};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
-    MatchCells, Options, Scroll, SelectionShape, SelectionUnit, Snapshot, Terminal,
+    MatchCells, Options, Placed, Scroll, SelectionShape, SelectionUnit, Snapshot, Terminal,
 };
 
 /// The pixels around the cells, as a window's padding.
@@ -139,14 +139,27 @@ impl Drawing {
     fn batch(
         &mut self,
         scene: &Scene,
-        (x, y): (i32, i32),
+        origin: (i32, i32),
     ) -> (CellBatch, lokyr_render_core::Color) {
+        let (batch, background, _) = self.batch_and_images(scene, origin);
+        (batch, background)
+    }
+
+    /// [`Drawing::batch`], and the images that the screen shows, placed
+    /// in cells of the font's cell.
+    fn batch_and_images(
+        &mut self,
+        scene: &Scene,
+        (x, y): (i32, i32),
+    ) -> (CellBatch, lokyr_render_core::Color, Vec<Placed>) {
         let theme = Theme::builtin();
         let light = scene.highlights.as_ref().is_some_and(|shown| shown.light)
             || scene.blocks.is_some_and(|(_, light)| light);
         let variant = theme.variant(!light);
         let mut terminal = Terminal::new(scene.columns, scene.rows, Options::default());
         terminal.set_default_colors(variant.colors.clone());
+        let cell = *self.font.cell();
+        terminal.set_cell_size(cell.width as u16, cell.height as u16);
         Parser::new().advance(&mut terminal, scene.text.as_bytes());
         if let Some((from, to)) = scene.selection {
             terminal.select(from, to, SelectionShape::Cells, SelectionUnit::Cell, "");
@@ -191,7 +204,11 @@ impl Drawing {
             &mut self.font,
         );
         cells::highlight(&mut batch, &snapshot, variant.match_colors());
-        (batch, cells::background(&snapshot))
+        (
+            batch,
+            cells::background(&snapshot),
+            snapshot.images().to_vec(),
+        )
     }
 
     /// `scenes`, one under the other, drawn offscreen: the image's width,
@@ -1774,6 +1791,132 @@ fn an_image_under_the_text_draws_over_the_cells_backgrounds_as_its_golden_images
             (width, height, &pixels),
             most,
         );
+    }
+}
+
+/// A sixel string of an image of `cell`'s 8 columns by a row and a half,
+/// of a transparent background: bands of two columns each, red, green and
+/// blue of RGB registers, and yellow of an HLS register drawn on every
+/// other row of pixels, so that the cells' background shows through.
+fn sixel_bands((cell_width, cell_height): (u32, u32)) -> String {
+    let (width, height) = (8 * cell_width, cell_height * 3 / 2);
+    let mut sixel = format!(
+        "\x1bP0;1q\"1;1;{width};{height}#1;2;100;0;0#2;2;0;100;0#3;2;0;0;100#4;1;180;50;100"
+    );
+    let bands = height.div_ceil(6);
+    for band in 0..bands {
+        // The rows of pixels of the last band that the image takes.
+        let rows = (height - band * 6).min(6);
+        let full = (1_u8 << rows) - 1;
+        for color in 1..=4_u32 {
+            let bits = if color == 4 { full & 0b01_0101 } else { full };
+            let skip = (color - 1) * 2 * cell_width;
+            sixel.push_str(&format!(
+                "#{color}!{skip}?!{}{}$",
+                2 * cell_width,
+                char::from(b'?' + bits)
+            ));
+        }
+        sixel.push('-');
+    }
+    sixel.push_str("\x1b\\");
+    sixel
+}
+
+#[test]
+fn a_sixel_image_draws_under_the_text_that_carves_it_as_its_golden_images() {
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let cell = *drawing.font.cell();
+        // The first row of a blue background, the image after `ab` on it,
+        // text written over its second row, then a row after it.
+        let text = format!(
+            "\x1b[44m\x1b[Kab\x1b[0m{}\x1b[2;5Hxy\x1b[3;1Hafter",
+            sixel_bands((cell.width, cell.height))
+        );
+        let scene = Scene {
+            name: "sixel",
+            columns: 12,
+            rows: 3,
+            text,
+            cursor: None,
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (mut batch, background, placed) = drawing.batch_and_images(&scene, origin);
+        let (cell_width, cell_height) = (batch.cell_width, batch.cell_height);
+        // The image, and the pieces around the two cells that the text
+        // took out of it.
+        assert_eq!(
+            placed
+                .iter()
+                .map(|placed| (placed.column, placed.row, placed.columns, placed.rows))
+                .collect::<Vec<_>>(),
+            [(2, 0, 8, 1), (2, 1, 2, 1), (6, 1, 4, 1)]
+        );
+        // Each placement's pixels, premultiplied, as the app makes its
+        // pictures, under the text and over the cells' backgrounds.
+        let mut pictures = Vec::new();
+        for placed in &placed {
+            let image = &placed.image;
+            let source = placed.source.expect("a sixel's pixels");
+            let mut pixels = Vec::new();
+            for y in source.y..source.y + source.height {
+                let start = ((y * image.width + source.x) * 4) as usize;
+                pixels.extend_from_slice(&image.data[start..start + source.width as usize * 4]);
+            }
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                let alpha = u16::from(pixel[3]);
+                for channel in &mut pixel[..3] {
+                    *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+                }
+            }
+            let picture = drawing
+                .renderer
+                .picture_of_pixels(&pixels, source.width, source.height)
+                .unwrap()
+                .expect("a picture");
+            pictures.push(Item::Picture {
+                rect: lokyr_render_core::Rect {
+                    x: origin.0 + i32::from(placed.column) * cell_width as i32,
+                    y: origin.1 + placed.row * cell_height as i32,
+                    width: u32::from(placed.columns) * cell_width,
+                    height: u32::from(placed.rows) * cell_height,
+                },
+                picture,
+            });
+        }
+        let backgrounds = lokyr_render_core::CellBatch {
+            backgrounds: std::mem::take(&mut batch.backgrounds),
+            glyphs: Vec::new(),
+            lines: Vec::new(),
+            cursor: None,
+            ..batch
+        };
+        let width = u32::from(scene.columns) * cell_width + 2 * MARGIN;
+        let height = u32::from(scene.rows) * cell_height + 2 * MARGIN;
+        let mut items = vec![Item::Cells(backgrounds)];
+        items.extend(pictures);
+        items.push(Item::Cells(batch));
+        let list = DisplayList {
+            background,
+            items,
+            frame: drawing.font.atlas_frame(),
+        };
+        let updates = drawing.font.texture_updates();
+        drawing.renderer.update_textures(&updates).unwrap();
+        let pixels = drawing
+            .renderer
+            .draw_offscreen(&list, width, height)
+            .unwrap();
+        let most = (f64::from(width * height) * SHARE) as usize;
+        compare(&format!("sixel-{scale}x"), (width, height, &pixels), most);
     }
 }
 

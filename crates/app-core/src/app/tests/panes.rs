@@ -1404,6 +1404,58 @@ fn a_program_s_inline_image_draws_over_its_cells_backgrounds_and_under_its_text_
 }
 
 #[test]
+fn a_program_s_sixel_image_draws_under_its_text_over_the_cells_that_its_pixels_cover() {
+    // A red sixel image of 20 by 40 pixels, then the line that the panes
+    // wait for.
+    let image = shell(concat!(
+        "printf '\\033Pq\"1;1;20;40#1;2;100;0;0#1!20~-!20~-!20~-!20~-!20~-!20~-!20~\\033\\\\'; ",
+        "echo; echo ready-a; read line",
+    ));
+    let (mut fake, mut app, window, a, _) =
+        two_panes_of(Config::default(), image, &echoing("b"), true);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let state = &app.windows[&window];
+    let room = state
+        .views
+        .iter()
+        .find(|view| view.pane == a)
+        .map(|view| view.rect)
+        .unwrap();
+    let items = &state.shown.as_ref().expect("a frame").items;
+    let picture = items
+        .iter()
+        .position(|item| matches!(item, Item::Picture { .. }))
+        .expect("the image's picture");
+    let backgrounds = items
+        .iter()
+        .position(|item| matches!(item, Item::Cells(_)))
+        .expect("the cells");
+    assert!(backgrounds < picture, "{items:?}");
+    assert!(
+        items[picture..]
+            .iter()
+            .any(|item| matches!(item, Item::Cells(cells) if !cells.glyphs.is_empty())),
+        "the text over it: {items:?}"
+    );
+    // At the grid's top left, over the cells that its pixels cover, which
+    // the cell's size in pixels tells.
+    let Item::Picture { rect, .. } = items[picture] else {
+        unreachable!()
+    };
+    let grid = app.workspace.pane(a).unwrap().grid();
+    let (width, height) = (u32::from(grid.cell_width), u32::from(grid.cell_height));
+    assert_eq!((rect.x, rect.y), (room.x, room.y));
+    assert_eq!(
+        (rect.width, rect.height),
+        (
+            20_u32.div_ceil(width) * width,
+            40_u32.div_ceil(height) * height
+        )
+    );
+    assert_eq!(app.inline_images.held(), 1);
+}
+
+#[test]
 fn a_click_on_an_older_notification_brings_its_own_pane_forward() {
     let (mut fake, mut app, window, a, b) = two_panes(echoing("a"), &echoing("b"));
     let shown = app.windows[&window].window;
