@@ -644,7 +644,7 @@ fn the_program_in_the_foreground_has_its_executable_s_path() {
 fn the_program_in_the_foreground_has_no_path_once_its_file_is_gone() {
     let folder = std::fs::canonicalize(temp_dir("removed-program")).unwrap();
     let copy = folder.join("cat");
-    std::fs::copy("/bin/cat", &copy).unwrap();
+    copy_program("/bin/cat", &copy);
     // A file just written is busy while another test's fork holds it open:
     // the test goes on once the system runs it.
     let start = std::time::Instant::now();
@@ -987,6 +987,17 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
     dir
 }
 
+/// Copies the system's `program` to `path`; on macOS signed anew, as the
+/// system kills a copy that its own signature ties to another place.
+fn copy_program(program: &str, path: &std::path::Path) {
+    std::fs::copy(program, path).unwrap();
+    if cfg!(target_os = "macos") {
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let signed = codesign.args(["-f", "-s", "-"]).arg(path).output().unwrap();
+        assert!(signed.status.success(), "{signed:?}");
+    }
+}
+
 #[test]
 fn a_working_directory_that_can_be_searched_but_not_read_is_entered() {
     use std::os::unix::fs::PermissionsExt;
@@ -1233,7 +1244,7 @@ fn a_terminal_whose_programs_reach_another_machine_is_told() {
     // started by, where a file just written is busy while a fork holds it.
     let ssh = folder.join("ssh");
     if cfg!(target_os = "macos") {
-        std::fs::copy("/bin/sleep", &ssh).unwrap();
+        copy_program("/bin/sleep", &ssh);
     } else {
         std::os::unix::fs::symlink("/bin/sleep", &ssh).unwrap();
     }

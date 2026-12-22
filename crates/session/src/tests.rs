@@ -127,26 +127,24 @@ fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
     std::fs::create_dir_all(&folder).unwrap();
     let (image, missing) = (folder.join("image.png"), folder.join("missing.png"));
     std::fs::write(&image, png(16, 16)).unwrap();
-    // A program of ssh's name, which only waits: a copy, as macOS names a
-    // process of its file, or a link, as Linux names it of what started it.
+    // A shell of ssh's name, which writes what a host at its other end
+    // could: a copy, as macOS names a process of its file, signed anew, as
+    // the system's own signature has it killed out of its place; or a link,
+    // as Linux names it of what started it.
     let ssh = folder.join("ssh");
     if cfg!(target_os = "macos") {
-        std::fs::copy("/bin/sleep", &ssh).unwrap();
+        std::fs::copy("/bin/dash", &ssh).unwrap();
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let signed = codesign.args(["-f", "-s", "-"]).arg(&ssh).output().unwrap();
+        assert!(signed.status.success(), "{signed:?}");
     } else {
-        std::os::unix::fs::symlink("/bin/sleep", &ssh).unwrap();
+        std::os::unix::fs::symlink("/bin/dash", &ssh).unwrap();
     }
-    // Once the system names the program so.
-    let relayed = format!(
-        r#""{}" 30 & until ps -o comm= -p $! | grep -q ssh; do sleep 0.05; done
-{}"#,
-        ssh.display(),
-        shows_a_file("t=f,f=100")
-    );
-    let local = shows_a_file("t=f,f=100");
-    let replies = [(&relayed, &image), (&local, &missing)].map(|(script, path)| {
+    let script = shows_a_file("t=f,f=100");
+    let ssh = ssh.to_str().unwrap();
+    let replies = [(ssh, &image), ("/bin/dash", &missing)].map(|(shell, path)| {
         let path = path.to_str().unwrap();
-        let session =
-            Session::spawn(&options("/bin/sh", &["-c", script, "sh", path]), || {}).unwrap();
+        let session = Session::spawn(&options(shell, &["-c", &script, "sh", path]), || {}).unwrap();
         wait_for(&session, "the reply", |terminal| shows(terminal, "readE"));
         let terminal = session.lock();
         assert!(terminal.kept_images().0.is_empty());
