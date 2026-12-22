@@ -115,9 +115,10 @@ impl Worker {
     }
 }
 
-/// The decoder's loop: each job's pixels, the last image's decoded pixels
-/// kept for the next jobs of its other rectangles; a job whose image the
-/// app no longer holds is skipped.
+/// The decoder's loop: each job's pixels, the last compressed image's
+/// decoded pixels kept for the next jobs of its other rectangles, a
+/// program's own pixels read of its image at each job; a job whose image
+/// the app no longer holds is skipped.
 fn decoding(
     jobs: &Receiver<Job>,
     decode: &dyn Fn(&[u8]) -> Option<lokyr_platform_core::Pixels>,
@@ -129,19 +130,22 @@ fn decoding(
         if Arc::strong_count(&job.image) == 1 {
             continue;
         }
-        if !last
-            .as_ref()
-            .is_some_and(|(image, _)| Arc::ptr_eq(image, &job.image))
-        {
-            // The last image's pixels go before the next one's decode.
-            drop(last.take());
-            let whole = whole_pixels(&job.image, |data| decode(data));
-            last = Some((Arc::clone(&job.image), whole));
-        }
-        let pixels = last
-            .as_ref()
-            .and_then(|(_, whole)| whole.as_ref())
-            .and_then(|whole| shown_pixels(whole, job.source, job.size));
+        let pixels = if is_raw(&job.image) {
+            raw_pixels(&job.image, job.source, job.size)
+        } else {
+            if !last
+                .as_ref()
+                .is_some_and(|(image, _)| Arc::ptr_eq(image, &job.image))
+            {
+                // The last image's pixels go before the next one's decode.
+                drop(last.take());
+                let whole = decoded_pixels(&job.image, |data| decode(data));
+                last = Some((Arc::clone(&job.image), whole));
+            }
+            last.as_ref()
+                .and_then(|(_, whole)| whole.as_ref())
+                .and_then(|whole| shown_pixels(whole, job.source, job.size))
+        };
         made.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((job.key, job.size, pixels));
@@ -344,8 +348,12 @@ impl InlineImages {
                     }
                 }
                 None => {
-                    let pixels = whole_pixels(&placement.image, |data| platform.decode_image(data))
-                        .and_then(|whole| shown_pixels(&whole, placement.source, size));
+                    let pixels = if is_raw(&placement.image) {
+                        raw_pixels(&placement.image, placement.source, size)
+                    } else {
+                        decoded_pixels(&placement.image, |data| platform.decode_image(data))
+                            .and_then(|whole| shown_pixels(&whole, placement.source, size))
+                    };
                     self.take(renderer, (key, size, pixels), now);
                     return self.kept.get(&key)?.shown.map(|(picture, _)| picture);
                 }
@@ -463,44 +471,61 @@ fn rect(placement: &Placed, grid: Grid) -> Rect {
     }
 }
 
-/// The pixels of `image`, premultiplied RGBA, its width and its height:
-/// decoded by `decode`, or of the program's own; none of an image that does
-/// not decode, or of pixels that its size does not take.
-fn whole_pixels(
+/// Whether `image` holds a program's own pixels, RGBA or RGB, which need
+/// no decoding.
+fn is_raw(image: &Image) -> bool {
+    matches!(image.format, ImageFormat::Rgba | ImageFormat::Rgb)
+}
+
+/// The pixels of a compressed `image`, premultiplied RGBA, its width and
+/// its height, as `decode` makes them; none of an image that does not
+/// decode, or of pixels that its size does not take.
+fn decoded_pixels(
     image: &Image,
     decode: impl FnOnce(&[u8]) -> Option<lokyr_platform_core::Pixels>,
 ) -> Option<Rgba> {
-    let (rgba, width, height) = match image.format {
-        ImageFormat::Png
-        | ImageFormat::Jpeg
-        | ImageFormat::Gif
-        | ImageFormat::Tiff
-        | ImageFormat::Bmp => {
-            let decoded = decode(&image.data)?;
-            (decoded.rgba, decoded.width, decoded.height)
-        }
-        ImageFormat::Rgba => {
-            let mut rgba = image.data.to_vec();
-            for pixel in rgba.as_chunks_mut::<4>().0 {
-                let alpha = u16::from(pixel[3]);
-                for channel in &mut pixel[..3] {
-                    *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
-                }
-            }
-            (rgba, image.width, image.height)
-        }
-        ImageFormat::Rgb => {
-            let rgba = image
-                .data
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|&[red, green, blue]| [red, green, blue, 255])
-                .collect();
-            (rgba, image.width, image.height)
-        }
+    let decoded = decode(&image.data)?;
+    let (width, height) = (decoded.width, decoded.height);
+    (decoded.rgba.len() == width as usize * height as usize * 4).then_some((
+        decoded.rgba,
+        width,
+        height,
+    ))
+}
+
+/// The pixels of `image`, a program's own, RGBA or RGB, that a placement
+/// shows: those of `source` alone, premultiplied RGBA as they are read,
+/// made no larger than `size` on either side; their width and height too;
+/// none of pixels that the image's size does not take, or of a rectangle
+/// outside them.
+fn raw_pixels(image: &Image, source: Option<Source>, size: (u32, u32)) -> Option<Rgba> {
+    let channels = match image.format {
+        ImageFormat::Rgba => 4,
+        ImageFormat::Rgb => 3,
+        _ => return None,
     };
-    (rgba.len() == width as usize * height as usize * 4).then_some((rgba, width, height))
+    let (width, height) = (image.width, image.height);
+    if image.data.len() != width as usize * height as usize * channels {
+        return None;
+    }
+    let (x, y, cut_width, cut_height) = within((width, height), source)?;
+    let mut out = Vec::with_capacity(cut_width as usize * cut_height as usize * 4);
+    for row in y..y + cut_height {
+        let start = (row as usize * width as usize + x as usize) * channels;
+        let line = &image.data[start..start + cut_width as usize * channels];
+        if channels == 4 {
+            for &[red, green, blue, alpha] in line.as_chunks::<4>().0 {
+                let times =
+                    |channel: u8| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8;
+                out.extend([times(red), times(green), times(blue), alpha]);
+            }
+        } else {
+            for &[red, green, blue] in line.as_chunks::<3>().0 {
+                out.extend([red, green, blue, 255]);
+            }
+        }
+    }
+    Some(fitted(out, (cut_width, cut_height), size))
 }
 
 /// The pixels of `whole`, of its width and height, that a placement shows:
@@ -511,40 +536,51 @@ fn shown_pixels(
     source: Option<Source>,
     size: (u32, u32),
 ) -> Option<Rgba> {
-    match source {
-        Some(source) => {
-            let (cut, width, height) = cut(rgba, (*width, *height), source)?;
-            Some(scaled(&cut, (width, height), size))
-        }
-        None => Some(scaled(rgba, (*width, *height), size)),
+    let (x, y, cut_width, cut_height) = within((*width, *height), source)?;
+    if (cut_width, cut_height) == (*width, *height) {
+        return Some(
+            smaller(rgba, (*width, *height), size)
+                .unwrap_or_else(|| (rgba.clone(), *width, *height)),
+        );
     }
+    let mut out = Vec::with_capacity(cut_width as usize * cut_height as usize * 4);
+    for row in y..y + cut_height {
+        let start = (row as usize * *width as usize + x as usize) * 4;
+        out.extend_from_slice(&rgba[start..start + cut_width as usize * 4]);
+    }
+    Some(fitted(out, (cut_width, cut_height), size))
 }
 
-/// The pixels of `source` within `rgba`, of `width` by `height`, its width
-/// and its height; none of a rectangle outside them.
-fn cut(rgba: &[u8], (width, height): (u32, u32), source: Source) -> Option<Rgba> {
+/// The rectangle of `source` within an image of `width` by `height`, or
+/// the whole image of none: its left, its top, its width and its height;
+/// none of a rectangle outside it.
+fn within((width, height): (u32, u32), source: Option<Source>) -> Option<(u32, u32, u32, u32)> {
+    let source = source.unwrap_or(Source {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    });
     let x = source.x.min(width);
     let y = source.y.min(height);
     let cut_width = source.width.min(width - x);
     let cut_height = source.height.min(height - y);
-    if cut_width == 0 || cut_height == 0 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(cut_width as usize * cut_height as usize * 4);
-    for row in y..y + cut_height {
-        let start = (row as usize * width as usize + x as usize) * 4;
-        out.extend_from_slice(&rgba[start..start + cut_width as usize * 4]);
-    }
-    Some((out, cut_width, cut_height))
+    (cut_width > 0 && cut_height > 0).then_some((x, y, cut_width, cut_height))
+}
+
+/// `rgba`, of `width` by `height`, as it is where it fits within `most`,
+/// else made no larger than it on either side.
+fn fitted(rgba: Vec<u8>, (width, height): (u32, u32), most: (u32, u32)) -> Rgba {
+    smaller(&rgba, (width, height), most).unwrap_or((rgba, width, height))
 }
 
 /// `rgba`, of `width` by `height`, made no larger than `most` on either
 /// side, each pixel the mean of those whose place it takes, of a side at a
-/// time; as it is where it fits.
-fn scaled(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Rgba {
+/// time; none where it fits.
+fn smaller(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Option<Rgba> {
     let (new_width, new_height) = (width.min(most.0.max(1)), height.min(most.1.max(1)));
     if (new_width, new_height) == (width, height) {
-        return (rgba.to_vec(), width, height);
+        return None;
     }
     // The pixels of the old side that each of the new takes: from
     // `start` to `end`, one at least.
@@ -575,7 +611,7 @@ fn scaled(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Rgba {
             out.extend(sum.map(|total| ((total + count / 2) / count) as u8));
         }
     }
-    (out, new_width, new_height)
+    Some((out, new_width, new_height))
 }
 
 #[cfg(test)]
@@ -653,17 +689,20 @@ mod tests {
 
     #[test]
     fn a_program_s_pixels_are_premultiplied_and_cut_and_large_ones_made_smaller() {
-        let none = |_: &[u8]| None;
         // RGBA of half an opacity, premultiplied; RGB made opaque.
         let rgba = image(ImageFormat::Rgba, (1, 1), vec![200, 100, 0, 128]);
+        assert!(is_raw(&rgba));
         assert_eq!(
-            whole_pixels(&rgba, none),
+            raw_pixels(&rgba, None, (10, 10)),
             Some((vec![100, 50, 0, 128], 1, 1))
         );
         let rgb = image(ImageFormat::Rgb, (2, 1), vec![1, 2, 3, 4, 5, 6]);
-        let whole = whole_pixels(&rgb, none).unwrap();
-        assert_eq!(whole, (vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1));
-        // The right column of two.
+        assert_eq!(
+            raw_pixels(&rgb, None, (10, 10)),
+            Some((vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1))
+        );
+        // The right column of two, read alone, of a program's own pixels
+        // and of decoded ones.
         let cut = Source {
             x: 1,
             y: 0,
@@ -671,27 +710,71 @@ mod tests {
             height: 1,
         };
         assert_eq!(
+            raw_pixels(&rgb, Some(cut), (10, 10)),
+            Some((vec![4, 5, 6, 255], 1, 1))
+        );
+        let rows = image(
+            ImageFormat::Rgba,
+            (2, 2),
+            vec![
+                1, 2, 3, 255, 4, 5, 6, 255, //
+                7, 8, 9, 0, 10, 20, 30, 51,
+            ],
+        );
+        let bottom_right = Source {
+            x: 1,
+            y: 1,
+            width: 5,
+            height: 5,
+        };
+        assert_eq!(
+            raw_pixels(&rows, Some(bottom_right), (10, 10)),
+            Some((vec![2, 4, 6, 51], 1, 1))
+        );
+        let whole = (vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1);
+        assert_eq!(
             shown_pixels(&whole, Some(cut), (10, 10)),
             Some((vec![4, 5, 6, 255], 1, 1))
         );
+        assert_eq!(shown_pixels(&whole, None, (10, 10)), Some(whole.clone()));
+        // A rectangle outside the image, none.
+        let outside = Source {
+            x: 2,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        assert_eq!(raw_pixels(&rgb, Some(outside), (10, 10)), None);
+        assert_eq!(shown_pixels(&whole, Some(outside), (10, 10)), None);
         // An image of more pixels than its size, none; a PNG, the
         // platform's decoding.
         let wrong = image(ImageFormat::Rgb, (2, 2), vec![0; 3]);
-        assert_eq!(whole_pixels(&wrong, none), None);
+        assert_eq!(raw_pixels(&wrong, None, (10, 10)), None);
         let platform = lokyr_platform_core::fake::Fake::default();
         let png = image(ImageFormat::Png, (2, 2), vec![1]);
+        assert!(!is_raw(&png));
         assert_eq!(
-            whole_pixels(&png, |data| platform.decode_image(data)).map(|(_, w, h)| (w, h)),
+            decoded_pixels(&png, |data| platform.decode_image(data)).map(|(_, w, h)| (w, h)),
             Some((2, 2))
         );
         // Made as small as it draws, of the means of the pixels that each
-        // takes the place of, the edges' fewer too.
+        // takes the place of, the edges' fewer too, as they are where they
+        // fit.
         let (small, width, height) =
-            scaled(&[0, 0, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0], (3, 1), (2, 1));
+            smaller(&[0, 0, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0], (3, 1), (2, 1)).unwrap();
         assert_eq!((width, height), (2, 1));
         assert_eq!(small, vec![100, 50, 25, 128, 100, 50, 25, 128]);
-        let (same, width, height) = scaled(&[7; 16], (2, 2), (4, 4));
-        assert_eq!((same, width, height), (vec![7; 16], 2, 2));
+        assert_eq!(smaller(&[7; 16], (2, 2), (4, 4)), None);
+        assert_eq!(fitted(vec![7; 16], (2, 2), (4, 4)), (vec![7; 16], 2, 2));
+        let wide = image(
+            ImageFormat::Rgb,
+            (3, 1),
+            vec![0, 0, 0, 200, 100, 50, 0, 0, 0],
+        );
+        assert_eq!(
+            raw_pixels(&wide, None, (2, 1)).map(|(_, w, h)| (w, h)),
+            Some((2, 1))
+        );
     }
 
     #[test]
