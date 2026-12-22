@@ -132,7 +132,7 @@ fn read(file: &ImageFile, temporary: &[PathBuf]) -> Option<Vec<u8>> {
         return None;
     }
     let path = fs::canonicalize(path).ok()?;
-    if SYSTEMS.iter().any(|system| path.starts_with(system)) && !path.starts_with(SHARED) {
+    if is_the_system_s(&path) {
         return None;
     }
     let removed = file.medium == ImageMedium::Temporary && is_temporary(&path, temporary);
@@ -146,6 +146,11 @@ fn read(file: &ImageFile, temporary: &[PathBuf]) -> Option<Vec<u8>> {
         let _ = fs::remove_file(&path);
     }
     bytes
+}
+
+/// Whether `path` is in one of [`SYSTEMS`], but in [`SHARED`].
+fn is_the_system_s(path: &Path) -> bool {
+    SYSTEMS.iter().any(|system| path.starts_with(system)) && !path.starts_with(SHARED)
 }
 
 /// Whether the file at `path`, its real one, is a temporary one that a
@@ -168,9 +173,6 @@ fn is_temporary(path: &Path, temporary: &[PathBuf]) -> bool {
 fn part(mut opened: File, file: &ImageFile) -> Option<Vec<u8>> {
     let there = opened.metadata().ok()?.len().checked_sub(file.offset)?;
     let count = file.size.unwrap_or(there).min(file.most as u64);
-    if count > there {
-        return None;
-    }
     opened.seek(SeekFrom::Start(file.offset)).ok()?;
     let mut bytes = Vec::new();
     if file.format == ImageFormat::Png && !file.compressed {
@@ -275,9 +277,22 @@ mod tests {
         ] {
             assert_eq!(of(path), None, "{}", path.display());
         }
-        // A path of no root, and the system's folders.
-        for path in ["image.png", "", "/dev/null", "/dev/zero", "/dev/fd/0"] {
+        // A path of no root, which leads to the image from here, and the
+        // system's folders.
+        let up = std::env::current_dir().unwrap().components().count() - 1;
+        let from_here = PathBuf::from("../".repeat(up)).join(image.strip_prefix("/").unwrap());
+        assert!(from_here.exists());
+        assert_eq!(of(&from_here), None);
+        for path in ["", "/dev/null", "/dev/zero", "/dev/fd/0"] {
             assert_eq!(of(Path::new(path)), None, "{path}");
+        }
+        for (path, system) in [
+            ("/dev/disk0", true),
+            ("/proc/1/environ", true),
+            ("/dev/shm/image.png", false),
+            ("/devices/image.png", false),
+        ] {
+            assert_eq!(is_the_system_s(Path::new(path)), system, "{path}");
         }
         assert!(image.exists() && text.exists());
         fs::remove_dir_all(folder).unwrap();
@@ -392,6 +407,17 @@ mod tests {
         assert!(there(&other));
         assert!(lokyr_pty::unlink_shared_memory(&other));
         assert_eq!(of(&other, ImageFormat::Rgb, Some(3)), None);
+    }
+
+    #[test]
+    fn a_pane_of_no_terminal_of_this_machine_s_reads_no_file() {
+        let (folder, _) = folders("image-nowhere");
+        let image = folder.join("image.png");
+        fs::write(&image, png()).unwrap();
+        let file = named(&image, ImageMedium::File, ImageFormat::Png);
+        assert_eq!(read(&file, &[]), Some(png()));
+        assert_eq!(ImageFiles::default().read(file, None), None);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
