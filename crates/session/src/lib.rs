@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod control;
+mod drops;
 mod image_files;
 mod lock;
 mod queue;
@@ -29,6 +30,8 @@ use lokyr_vt_core::terminal::{
 
 use control::Control;
 pub use control::{ControlEvent, MOST_HELD_OUTPUT};
+use drops::Drops;
+pub use drops::{Drag, Dropped, FILES};
 use image_files::ImageFiles;
 use lock::FairMutex;
 use queue::Queue;
@@ -239,6 +242,8 @@ struct Shared {
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
     /// tmux's control mode, while the program's output is tmux's.
     control: Control,
+    /// The drags over the terminal, and what is dropped there.
+    drops: Drops,
     /// Whether the terminal answers its program's questions, such as its
     /// attributes or the cursor's place: a source's program runs under
     /// another terminal, which answers them already.
@@ -586,6 +591,7 @@ impl Session {
         }
         // The marks of the shell's integration tell its token.
         terminal.set_shell_token(shell_token);
+        terminal.set_takes_drops(true);
         let shared = Arc::new(Shared {
             terminal: FairMutex::new(terminal),
             queue: Queue::default(),
@@ -608,6 +614,7 @@ impl Session {
             matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
             control: Control::default(),
+            drops: Drops::default(),
             answers,
             closed: AtomicBool::new(false),
         });
@@ -1297,6 +1304,7 @@ impl Drop for Session {
         // the output, and with it the I/O thread; a source's output ends
         // here, whatever its source gives after.
         self.shared.queue.close();
+        self.shared.drops.close(&self.shared.queue);
         if let Process::Source(_) = self.process {
             self.shared.closed.store(true, Ordering::Release);
             self.waker.wake();
@@ -1586,6 +1594,10 @@ impl Reading<'_> {
             terminal.scroll_viewport(Scroll::Bottom);
         }
         let replies = terminal.take_replies();
+        let requests = terminal.take_drop_requests();
+        let target = terminal
+            .drop_target()
+            .map(|target| (target.before, target.client));
         let synchronized = terminal
             .synchronized_output()
             .then(|| terminal.synchronized_updates());
@@ -1596,6 +1608,7 @@ impl Reading<'_> {
         if shared.answers {
             shared.queue.push_replies(replies);
         }
+        shared.drops.asked(requests, target, &shared.queue);
         if control {
             shared.control.start(&shared.queue);
         }

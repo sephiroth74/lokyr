@@ -7,11 +7,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use lokyr_platform_core::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Layer, LayerPlace, MainMenu,
-    MenuItem, MenuRole, Modifier, Platform, Point, PointerArea, PointerShape, PopUpButton,
-    QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target,
-    TimerId, Titlebar, Trail, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle, WindowId,
-    WindowSize,
+    DoubleTaps, DragAnswer, DragImage, DragMotion, Error, Fill, GlobalKey, Layer, LayerPlace,
+    MainMenu, MenuItem, MenuRole, Modifier, Platform, Point, PointerArea, PointerShape,
+    PopUpButton, QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size,
+    Sweep, Target, TimerId, Titlebar, Trail, Usage, Waker, WindowAttributes, WindowEvent,
+    WindowHandle, WindowId, WindowSize,
 };
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
@@ -1215,6 +1215,16 @@ impl Platform for Backend {
         if let Some(window) = self.windows.get(&window) {
             window.track_mouse_moves(track);
         }
+    }
+
+    fn answer_drag(&mut self, window: WindowId, answer: DragAnswer) {
+        if let Some(window) = self.windows.get(&window) {
+            window.answer_drag(answer);
+        }
+    }
+
+    fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>> {
+        self.windows.get(&window)?.dragged_data(kind, most)
     }
 
     fn set_pointer_shape(&mut self, window: WindowId, shape: PointerShape) {

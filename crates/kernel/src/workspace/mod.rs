@@ -50,6 +50,10 @@ pub use gateway::{Gateway, TmuxWindow};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::{Source, TriggerMatch};
+/// What is dragged over a pane, and dropped on it, for its program.
+pub mod drops {
+    pub use lokyr_session::{Drag, Dropped, FILES};
+}
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,

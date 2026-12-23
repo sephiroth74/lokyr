@@ -10,11 +10,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTap, DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Handler, Held, Layer,
-    LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea, PointerShape, QuickPlace,
-    SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target, TargetKind,
-    TimerId, Titlebar, ToolLink, Trail, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle,
-    WindowId, WindowSize,
+    DoubleTap, DoubleTaps, DragAnswer, DragImage, DragMotion, Error, Fill, GlobalKey, Handler,
+    Held, Layer, LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea, PointerShape,
+    QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target,
+    TargetKind, TimerId, Titlebar, ToolLink, Trail, Usage, Waker, WindowAttributes, WindowEvent,
+    WindowHandle, WindowId, WindowSize,
 };
 
 /// The scale of the fake's display when a test sets none: a Retina one.
@@ -90,6 +90,11 @@ pub struct FakeWindow {
     pub trails: Vec<Option<Trail>>,
     /// The sweeps that the app showed last.
     pub sweeps: Vec<Sweep>,
+    /// What the app answered last of what is dragged over it.
+    pub drag_answer: Option<DragAnswer>,
+    /// The data of the types of what is dragged over it, beside its files
+    /// and its text, as a test gave it.
+    pub dragged_data: Vec<(String, Vec<u8>)>,
     /// The fills that the app showed last.
     pub fills: Vec<Fill>,
     /// How many times the app showed fills.
@@ -775,6 +780,16 @@ impl Fake {
         }
     }
 
+    /// Gives what is dragged over `window` the data of its types.
+    pub fn set_dragged_data(&mut self, window: WindowId, data: &[(&str, &[u8])]) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.dragged_data = data
+                .iter()
+                .map(|&(kind, data)| (kind.to_owned(), data.to_vec()))
+                .collect();
+        }
+    }
+
     /// An accessibility client asks for the tree of `window`, as a
     /// platform tells it: from then on, the updates of its tree come; and
     /// whether `handler` was told.
@@ -1269,6 +1284,8 @@ impl Platform for Fake {
                 layer_places: 0,
                 trails: Vec::new(),
                 sweeps: Vec::new(),
+                drag_answer: None,
+                dragged_data: Vec::new(),
                 fills: Vec::new(),
                 fills_shown: 0,
                 restore: attributes.restore,
@@ -1317,6 +1334,8 @@ impl Platform for Fake {
                 layer_places: 0,
                 trails: Vec::new(),
                 sweeps: Vec::new(),
+                drag_answer: None,
+                dragged_data: Vec::new(),
                 fills: Vec::new(),
                 fills_shown: 0,
                 restore: false,
@@ -1867,6 +1886,18 @@ impl Platform for Fake {
 
     fn show_about(&mut self, about: &AboutPanel) {
         self.abouts.push(about.clone());
+    }
+
+    fn answer_drag(&mut self, window: WindowId, answer: DragAnswer) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.drag_answer = Some(answer);
+        }
+    }
+
+    fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>> {
+        let state = self.windows.get(&window)?;
+        let (_, data) = state.dragged_data.iter().find(|(name, _)| name == kind)?;
+        (data.len() <= most).then(|| data.clone())
     }
 
     fn set_pointer_shape(&mut self, window: WindowId, shape: PointerShape) {

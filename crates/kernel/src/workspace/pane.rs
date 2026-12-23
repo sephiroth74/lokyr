@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use lokyr_pty::{Exit, Program, Size};
 use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
-use lokyr_session::{ControlEvent, Options, Reader, Session, Source, TmuxInput, TriggerMatch};
+use lokyr_session::{
+    ControlEvent, Drag, Dropped, Options, Reader, Session, Source, TmuxInput, TriggerMatch,
+};
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
@@ -826,6 +828,11 @@ impl Pane {
             (true, false) => {
                 self.program_left = self.program_title.is_some();
                 self.program_gone = true;
+                // What it asked to be dropped on it goes with it, as one
+                // that was stopped does not say.
+                if let Some(session) = &self.session {
+                    session.forget_drops();
+                }
             }
             _ => {}
         }
@@ -1183,6 +1190,47 @@ impl Pane {
     pub fn takes_mouse(&self, event: &MouseEvent) -> bool {
         self.writable()
             .is_some_and(|session| session.takes_mouse(event))
+    }
+
+    /// Its session, where its program takes what is dropped on it, as it
+    /// asked: never a read-only pane's, nor one that a program that ended
+    /// left, whose drops paste their paths as any other's.
+    fn drops(&self) -> Option<&Session> {
+        self.writable()
+            .filter(|session| !self.is_kept() && session.takes_drops())
+    }
+
+    /// Whether the program asked for what is dragged over the pane, and
+    /// takes it.
+    pub fn takes_drops(&self) -> bool {
+        self.drops().is_some()
+    }
+
+    /// Tells the program of `drag`, over the pane, and gives what it would
+    /// do of a drop there; none where it asked for no drags, and a drop is
+    /// the pane's.
+    pub fn drag(&self, drag: &Drag<'_>) -> Option<terminal::DropAction> {
+        self.drops()?.drag(drag)
+    }
+
+    /// Tells the program that the drag that was over the pane left it.
+    pub fn drag_left(&self) {
+        if let Some(session) = &self.session {
+            session.drag_left();
+        }
+    }
+
+    /// The types that the program takes of the drag over the pane, whose
+    /// data [`Pane::drop_on`] wants; none where it takes no drop of it.
+    pub fn drop_types(&self) -> Option<Vec<String>> {
+        self.drops()?.drop_types()
+    }
+
+    /// Drops what `drag` held, `dropped`, on the pane for its program;
+    /// whether it took it.
+    pub fn drop_on(&self, drag: &Drag<'_>, dropped: Dropped) -> std::io::Result<bool> {
+        self.drops()
+            .map_or(Ok(false), |session| session.drop_on(drag, dropped))
     }
 
     /// The modes that the program set of what the keys, the mouse and a

@@ -14,6 +14,7 @@ lokyr-pty.workspace = true
 lokyr-search.workspace = true
 lokyr-tmux.workspace = true
 lokyr-vt-core.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

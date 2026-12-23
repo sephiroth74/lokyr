@@ -1278,6 +1278,46 @@ fn a_terminal_whose_programs_reach_another_machine_is_told() {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(foreground.may_relay(), relays, "{line}");
+        // Without job control, all are of the group in front.
+        assert_eq!(foreground.foreground_may_relay(), relays, "{line}");
+    }
+    // A job of its own group, behind a program of this machine and in
+    // front of the shell.
+    let line = format!("set -m; {ssh} & /bin/sleep 3; /bin/sleep 1; {ssh}");
+    let bash = Program::command("/bin/bash", ["-c", &line]);
+    let pty = spawn(&Options::new(bash, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let foreground = pty.foreground().unwrap();
+    let start = std::time::Instant::now();
+    for (program, relays) in [("sleep", false), ("ssh", true)] {
+        while pty.foreground_program().as_deref() != Some(program)
+            || foreground.foreground_may_relay() != relays
+        {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "{program}: {:?}",
+                pty.foreground_program()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(foreground.may_relay(), "{program}");
     }
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_machine_s_id_is_the_system_s() {
+    let id = lokyr_pty::machine_id();
+    if cfg!(target_os = "macos") {
+        let told = std::process::Command::new("ioreg")
+            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+            .output()
+            .unwrap();
+        let told = String::from_utf8_lossy(&told.stdout).into_owned();
+        let id = id.expect("macOS gives every machine an id");
+        assert!(told.contains(&format!("\"IOPlatformUUID\" = \"{id}\"")));
+    } else {
+        let told = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
+        assert_eq!(id.unwrap_or_default(), told.trim_end());
+    }
 }

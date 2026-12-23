@@ -7,35 +7,33 @@ use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use lokyr_platform_core::{
-    Backdrop, ContentRect, Dropped, Fill, Ime, Layer, LayerPlace, MouseButton, PixelSize, Point,
-    PointerArea, PointerShape, QuickPlace, ScreenPoint, ScreenRect, ScrollDelta, ScrollPhase, Size,
-    Sweep, Titlebar, Trail, WindowAttributes, WindowEvent, WindowId, WindowSize,
+    Backdrop, ContentRect, DragAnswer, Dragged, Dropped, Fill, Ime, Layer, LayerPlace, MouseButton,
+    PixelSize, Point, PointerArea, PointerShape, QuickPlace, ScreenPoint, ScreenRect, ScrollDelta,
+    ScrollPhase, Size, Sweep, Titlebar, Trail, WindowAttributes, WindowEvent, WindowId, WindowSize,
 };
-use std::path::PathBuf;
-
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
-use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSApplicationPresentationOptions, NSBackingStoreType, NSColor, NSCursor, NSDragOperation,
     NSDraggingDestination, NSDraggingInfo, NSEvent, NSEventPhase, NSEventType,
-    NSFloatingWindowLevel, NSNormalWindowLevel, NSPasteboard, NSPasteboardTypeFileURL,
-    NSPasteboardTypeString, NSPasteboardURLReadingFileURLsOnlyKey, NSResponder, NSScreen,
+    NSFloatingWindowLevel, NSNormalWindowLevel, NSPasteboard, NSResponder, NSScreen,
     NSTextInputClient, NSTitlebarSeparatorStyle, NSToolbar, NSTrackingArea, NSTrackingAreaOptions,
     NSView, NSViewLayerContentsPlacement, NSWindow, NSWindowButton, NSWindowDelegate,
     NSWindowOcclusionState, NSWindowStyleMask, NSWindowTabbingMode, NSWindowTitleVisibility,
     NSWindowToolbarStyle,
 };
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNotification,
-    NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize,
-    NSString, NSUInteger, NSURL, NSUserDefaults,
+    NSArray, NSAttributedString, NSAttributedStringKey, NSNotFound, NSNotification, NSObject,
+    NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger,
+    NSUserDefaults,
 };
 
 use objc2_quartz_core::{CALayer, CAMetalLayer};
 
 use crate::access::Access;
 use crate::accessory::{TitleAccessory, TitleRoom};
+use crate::drops;
 use crate::fill::FillsView;
 use crate::frame::Pacer;
 use crate::keys;
@@ -684,6 +682,23 @@ impl Window {
         self.ns_window.setAcceptsMouseMovedEvents(track);
     }
 
+    /// What the app answers of what is dragged over the content.
+    pub(crate) fn answer_drag(&self, answer: DragAnswer) {
+        if let Some(drag) = self.view.ivars().drag.borrow_mut().as_mut() {
+            drag.answer = Some(answer);
+        }
+    }
+
+    /// The data of the MIME type `kind` of what was dragged over the
+    /// content, of `most` bytes at most.
+    pub(crate) fn dragged_data(&self, kind: &str, most: usize) -> Option<Vec<u8>> {
+        // Let go before the read, which asks the drag's source for it.
+        let drag = self.view.ivars().drag.borrow();
+        let pasteboard = drag.as_ref()?.pasteboard.clone();
+        drop(drag);
+        drops::data(&pasteboard, kind, most)
+    }
+
     /// Gives the pointer over the content `shape`, through the view's
     /// cursor rectangle, which AppKit asks for again.
     pub(crate) fn set_pointer_shape(&self, shape: PointerShape) {
@@ -1038,6 +1053,20 @@ pub(crate) struct ContentViewIvars {
     move_areas: RefCell<(Vec<ContentRect>, Vec<Retained<NSTrackingArea>>)>,
     /// The view's accessibility, of the window's tree, once the view is.
     access: RefCell<Option<Access>>,
+    /// What was dragged over the view last.
+    drag: RefCell<Option<Drag>>,
+}
+
+/// What is dragged over a view, or was, as its drop's data is read after.
+struct Drag {
+    pasteboard: Retained<NSPasteboard>,
+    /// Whether it holds files, and the MIME types of what else it holds.
+    files: bool,
+    types: Vec<String>,
+    /// Whether it is over the view still.
+    over: bool,
+    /// What the app answered of it last.
+    answer: Option<DragAnswer>,
 }
 
 define_class!(
@@ -1297,25 +1326,52 @@ define_class!(
     // SAFETY: `NSDraggingDestination` has no requirement; each method has
     // AppKit's signature.
     unsafe impl NSDraggingDestination for ContentView {
-        // Files and text copy, as the paste of their text.
         #[unsafe(method(draggingEntered:))]
         fn dragging_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
-            if dropped(&sender.draggingPasteboard()).is_some() {
-                NSDragOperation::Copy
-            } else {
-                NSDragOperation::None
-            }
+            let pasteboard = sender.draggingPasteboard();
+            let (files, types) = drops::held(&pasteboard);
+            self.ivars().drag.replace(Some(Drag {
+                pasteboard,
+                files,
+                types,
+                over: true,
+                answer: None,
+            }));
+            self.drag_over(sender)
+        }
+
+        #[unsafe(method(draggingUpdated:))]
+        fn dragging_updated(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            self.drag_over(sender)
+        }
+
+        #[unsafe(method(draggingExited:))]
+        fn dragging_exited(&self, _sender: Option<&ProtocolObject<dyn NSDraggingInfo>>) {
+            self.drag_left();
+        }
+
+        // Of a drag cancelled or let go where it was not taken, whether the
+        // system told that it left or not.
+        #[unsafe(method(draggingEnded:))]
+        fn dragging_ended(&self, _sender: &ProtocolObject<dyn NSDraggingInfo>) {
+            self.drag_left();
         }
 
         #[unsafe(method(performDragOperation:))]
         fn perform_drag_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> Bool {
-            match dropped(&sender.draggingPasteboard()) {
-                Some(dropped) => {
-                    self.post(WindowEvent::Dropped(dropped));
-                    Bool::YES
-                }
-                None => Bool::NO,
+            let mut taken = self.drag_over(sender) != NSDragOperation::None;
+            let pasteboard = sender.draggingPasteboard();
+            if let Some(drag) = self.ivars().drag.borrow_mut().as_mut() {
+                taken &= drag.over;
+                drag.over = false;
             }
+            if taken {
+                let dropped = drops::dropped(&pasteboard).unwrap_or(Dropped::Other);
+                self.post(WindowEvent::Dropped(dropped));
+            } else {
+                self.post(WindowEvent::DragLeft);
+            }
+            Bool::new(taken)
         }
     }
 
@@ -1455,6 +1511,7 @@ impl ContentView {
             titlebar_areas: RefCell::new(Vec::new()),
             move_areas: RefCell::new((Vec::new(), Vec::new())),
             access: RefCell::new(None),
+            drag: RefCell::new(None),
         });
         // SAFETY: `NSView`'s `initWithFrame:` has this signature.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
@@ -1474,10 +1531,7 @@ impl ContentView {
             )
         };
         *view.ivars().access.borrow_mut() = Some(access);
-        // Files and text, which a drop pastes.
-        // SAFETY: AppKit's constants of the pasteboard's types.
-        let types = unsafe { [NSPasteboardTypeFileURL, NSPasteboardTypeString] };
-        view.registerForDraggedTypes(&NSArray::from_slice(&types));
+        view.registerForDraggedTypes(&drops::taken());
         view
     }
 
@@ -1527,10 +1581,58 @@ impl ContentView {
         }
     }
 
+    /// Tells the app that `sender` is over the view, and gives what a drop
+    /// there does, as it answers.
+    fn drag_over(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+        let mask = sender.draggingSourceOperationMask();
+        let (copies, moves) = drops::lets(mask);
+        let Some(dragged) = self.ivars().drag.borrow().as_ref().map(|drag| Dragged {
+            position: self.place(sender.draggingLocation()),
+            mods: keys::modifiers(NSEvent::modifierFlags_class()),
+            files: drag.files,
+            types: drag.types.clone(),
+            copies,
+            moves,
+        }) else {
+            return NSDragOperation::None;
+        };
+        // Files and text copy, as the paste of their text, where the app
+        // says nothing.
+        let unanswered = if dragged.pastes() {
+            DragAnswer::Copy
+        } else {
+            DragAnswer::Refuse
+        };
+        self.post(WindowEvent::DragOver(dragged));
+        let drag = self.ivars().drag.borrow();
+        let answer = drag.as_ref().and_then(|drag| drag.answer);
+        drops::operation(answer.unwrap_or(unanswered), mask)
+    }
+
+    /// Tells the app that what was dragged over the view left it, if it was
+    /// over it still.
+    fn drag_left(&self) {
+        let left = self
+            .ivars()
+            .drag
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|drag| std::mem::take(&mut drag.over));
+        if left {
+            self.post(WindowEvent::DragLeft);
+        }
+    }
+
     /// Where `event` happened, from the top left corner of the view, in
     /// points.
     fn position(&self, event: &NSEvent) -> Point {
-        let local = self.convertPoint_fromView(event.locationInWindow(), None);
+        self.place(event.locationInWindow())
+    }
+
+    /// Where `in_window`, a point of the window's base coordinates, is from
+    /// the top left corner of the view, in points.
+    fn place(&self, in_window: NSPoint) -> Point {
+        let local = self.convertPoint_fromView(in_window, None);
         Point {
             x: local.x,
             // The view's own coordinates go up from its bottom edge.
@@ -2317,37 +2419,6 @@ fn invalidate_text_area_of(window: &NSWindow) {
     {
         view.invalidate_text_area();
     }
-}
-
-/// What a drop of `pasteboard` gives: its files, by their paths, if it
-/// holds any, else its text; `None` for neither.
-pub(crate) fn dropped(pasteboard: &NSPasteboard) -> Option<Dropped> {
-    let classes = NSArray::from_slice(&[NSURL::class()]);
-    // SAFETY: the framework's constant, a key that it keeps.
-    let files_only = unsafe { NSPasteboardURLReadingFileURLsOnlyKey };
-    let yes: Retained<AnyObject> = Retained::into_super(Retained::into_super(
-        Retained::into_super(NSNumber::new_bool(true)),
-    ));
-    let options = NSDictionary::from_slices(&[files_only], &[&*yes]);
-    // SAFETY: the classes are of objects that can read from a pasteboard,
-    // and the options' values are of the types that the keys take.
-    let objects = unsafe { pasteboard.readObjectsForClasses_options(&classes, Some(&options)) };
-    let objects = objects.map_or_else(Vec::new, |objects| {
-        (0..objects.count())
-            .map(|index| objects.objectAtIndex(index))
-            .collect()
-    });
-    let paths: Vec<PathBuf> = objects
-        .into_iter()
-        .filter_map(|object| object.downcast::<NSURL>().ok())
-        .filter_map(|url| url.path().map(|path| PathBuf::from(path.to_string())))
-        .collect();
-    if !paths.is_empty() {
-        return Some(Dropped::Files(paths));
-    }
-    // SAFETY: the framework's constant of the text's type.
-    let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString })?;
-    Some(Dropped::Text(text.to_string()))
 }
 
 /// What a double click on a window's titlebar does.

@@ -38,7 +38,7 @@ pub(super) fn echoing(name: &str) -> Program {
 
 /// The middle of `pane`'s room, in points, as `window`'s last frame laid it
 /// out.
-fn middle_of(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Point {
+pub(super) fn middle_of(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Point {
     let scale = fake.window(window).unwrap().size.scale;
     let view = app.windows[&window]
         .views

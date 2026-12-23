@@ -190,6 +190,22 @@ impl<B: Backend> App<B> {
         self.wake_for_tooltips(platform);
     }
 
+    /// Whether a view of `window`'s own, as its bars' and its panels', lies
+    /// at `position`, over the panes.
+    pub(super) fn over_view(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> bool {
+        let (Some(state), Some(scale)) = (self.windows.get(&window), platform.window_scale(window))
+        else {
+            return false;
+        };
+        let at = pixels(position, scale);
+        under(&state.chrome, &state.floating_rooms, at).is_some()
+    }
+
     /// A button went down or up at `position` over `window`, with `mods`,
     /// of `clicks` in a row: a press over a slot's view goes to it, which
     /// keeps the pointer until the button goes up, the compositions under

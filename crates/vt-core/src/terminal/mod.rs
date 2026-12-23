@@ -11,6 +11,7 @@ mod csi;
 mod cursor;
 mod decorations;
 mod desktop_notifications;
+mod drops;
 mod edit;
 mod erase;
 mod escape;
@@ -49,6 +50,17 @@ pub use clipboard::{ClipboardRequest, ClipboardTarget};
 pub use colors::{ColorScheme, Colors, SPECIAL_COLORS};
 unstable! {
     pub use decorations::{Decorated, Label, Look, MOST_DECORATIONS};
+}
+unstable! {
+    pub use drops::{
+        DropAction,
+        DropAnswer,
+        DropData,
+        DropMessage,
+        DropRequest,
+        DropTarget,
+        MOST_DROP_REQUESTS,
+    };
 }
 unstable! {
     pub use folds::{FoldMark, MOST_FOLDS, ShownRow, ViewRow};
@@ -656,6 +668,8 @@ pub struct Terminal {
     statuses: Vec<Status>,
     /// The session's status that OSC 21337 told.
     session_status: SessionStatus,
+    /// What the program asked of the drags over it, as OSC 72 told.
+    drops: drops::Drops,
     /// How the shell's line editor takes a click in its command line, as
     /// its last prompt announced it.
     prompt_clicks: Option<PromptClicks>,
@@ -883,6 +897,7 @@ impl Terminal {
             tab_color: None,
             statuses: Vec::new(),
             session_status: SessionStatus::default(),
+            drops: drops::Drops::default(),
             prompt_clicks: None,
             right_prompt: None,
             held_notifications: Vec::new(),
