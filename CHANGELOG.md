@@ -21,6 +21,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A letter no longer shows hollow, the insides of its strokes empty, until Lokyr quits, as one could, very rarely, when several were drawn at once right after Lokyr started.
 - An animation that a program sends through the graphics protocol as plain pixels, rather than as PNG files, shows each image in the frame that it comes in: each left a frame without an image before it showed.
 - An image that `kitten icat` sends in chunks through the pane, as it does with any image past some 100 KB, shows, rather than nothing: each chunk that names its action again ended the image before it.
+- A program that deletes an image through the graphics protocol by its id gets no reply when that is done, as it expects none, rather than an `OK` that the shell could show as stray text at its prompt.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
 
 ### Security

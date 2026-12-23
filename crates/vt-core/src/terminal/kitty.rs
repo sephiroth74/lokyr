@@ -7,10 +7,11 @@
 //! rectangle of their pixels, a z, the cursor moving past them or not
 //! (`C=1`), or some cells from another placement, which they move and go
 //! with (`P`, `Q`, `H`, `V`), or virtual, for the text to show them where
-//! it holds their placeholders (`U=1`). The images take the terminal's
-//! store of inline images and its memory. Animation shows nothing. A
-//! program asks which of a command's keys the terminal takes by a query of
-//! its action (`a=q`, `e`).
+//! it holds their placeholders (`U=1`); animated of their frames,
+//! transmitted, composed and controlled (`a=f`, `c`, `a`). The images take
+//! the terminal's store of inline images and its memory. A program asks
+//! which of a command's keys the terminal takes by a query of its action
+//! (`a=q`, `e`).
 //!
 //! The terminal reads no file itself: an image that a program names by a
 //! file, a temporary file or shared memory (`t=f`, `t`, `s`) is the
@@ -23,6 +24,7 @@
 use std::collections::BTreeMap;
 
 use super::Terminal;
+use super::images::frames::{Area, Composed, Controls, Pixels, Sent, png_pixels};
 use super::images::{ImageFormat, MOST_PIXELS, Placing, Side, Source, base64, dimensions};
 use crate::parser::StringEnd;
 
@@ -53,6 +55,9 @@ struct Control {
     columns: u32,
     rows: u32,
     source: (u32, u32, u32, u32),
+    /// `X` and `Y`, of a frame's composition alone.
+    composition: (u32, u32),
+    /// `C=1`: the cursor stays, or the pixels replace those under them.
     cursor_stays: bool,
     z: i32,
     delete: u8,
@@ -92,6 +97,7 @@ impl Default for Control {
             columns: 0,
             rows: 0,
             source: (0, 0, 0, 0),
+            composition: (0, 0),
             cursor_stays: false,
             z: 0,
             delete: b'a',
@@ -153,6 +159,8 @@ fn control(text: &[u8]) -> Control {
             b"y" => unsigned(&mut control.source.1),
             b"w" => unsigned(&mut control.source.2),
             b"h" => unsigned(&mut control.source.3),
+            b"X" => unsigned(&mut control.composition.0),
+            b"Y" => unsigned(&mut control.composition.1),
             b"C" => control.cursor_stays = value == b"1",
             b"P" => unsigned(&mut control.parent.0),
             b"Q" => unsigned(&mut control.parent.1),
@@ -272,6 +280,7 @@ type Decoded = ((ImageFormat, u32, u32), Vec<u8>);
 impl Terminal {
     /// An APC string starts.
     pub(super) fn start_apc(&mut self) {
+        self.images.rest();
         self.graphics.apc.clear();
     }
 
@@ -328,7 +337,7 @@ impl Terminal {
             self.reply_graphics(&control, Err("EINVAL:the payload is not base64"));
             return;
         };
-        let (control, data) = match self.graphics.transmission.take() {
+        let (mut control, data) = match self.graphics.transmission.take() {
             Some(mut transmission) => {
                 transmission.data.extend_from_slice(&chunk);
                 if keys.more {
@@ -355,8 +364,15 @@ impl Terminal {
         };
         // An embedder that parsed on without the file of the command before.
         self.give_image_file(None);
-        if control.medium != b'd' && matches!(control.action, b'q' | b't' | b'T') {
-            match self.named_file(&control, data) {
+        if control.action == b'f' {
+            self.number_frame(&mut control);
+        }
+        if control.medium != b'd' && matches!(control.action, b'q' | b't' | b'T' | b'f') {
+            let named = match control.action {
+                b'f' => self.checked_frame(&control).map(|_| ()),
+                _ => Ok(()),
+            };
+            match named.and_then(|()| self.named_file(&control, data)) {
                 Ok(file) => {
                     self.graphics.waiting = Some(Waiting {
                         control: Control {
@@ -433,9 +449,11 @@ impl Terminal {
         })
     }
 
-    /// Whether a command waits for its image's file.
-    pub(super) fn waits_for_image_file(&self) -> bool {
-        self.graphics.waiting.is_some()
+    /// Whether the bytes after a command are to wait: for its image's file,
+    /// or for the embedder to hand on what it holds as it parses, after
+    /// commands on an image's frames of much work.
+    pub(super) fn holds_after_graphics(&self) -> bool {
+        self.graphics.waiting.is_some() || self.images.is_worn()
     }
 
     /// The file of an image that a program named, for the embedder to read,
@@ -445,8 +463,11 @@ impl Terminal {
     ///
     /// The command waits meanwhile, and so should the output after it,
     /// which writes after the image: [`Parser::advance_until`] stops right
-    /// after the command, as [`Stop::Held`]. The read can then go on with
-    /// the terminal let go, on any thread. [`Terminal::feed`] and
+    /// after the command, as [`Stop::Held`]. It stops so with no file too,
+    /// after commands on an animation's frames that took some milliseconds,
+    /// so that an embedder that parses under a lock can hand it on before
+    /// it parses the rest. The read of a file can go on with the terminal
+    /// let go, on any thread. [`Terminal::feed`] and
     /// [`Parser::advance`] stop nowhere: an image given after them shows
     /// where the cursor is by then, and the next graphics command refuses
     /// one that still waits.
@@ -529,6 +550,45 @@ impl Terminal {
                 self.delete(control);
                 Ok(())
             }
+            b'f' => {
+                let (id, sent) = self.checked_frame(control)?;
+                let ((format, width, height), data) = decoded(control, data, self.images.limit())?;
+                let (at, size) = (sent.area, (width, height));
+                let area = Area {
+                    width,
+                    height,
+                    ..at
+                };
+                let sent = Sent { area, ..sent };
+                // Its size, of a PNG's header, before its pixels.
+                self.check_frame(id, &sent)?;
+                let pixels = match format {
+                    ImageFormat::Png => {
+                        self.images.work(u64::from(width) * u64::from(height));
+                        png_pixels(&data, size)?
+                    }
+                    _ => Pixels {
+                        data,
+                        alpha: format == ImageFormat::Rgba,
+                    },
+                };
+                self.send_frame(id, sent, &pixels)
+            }
+            b'c' => self.compose(control),
+            b'a' => {
+                let id = self.addressed(control)?;
+                self.control_animation(
+                    id,
+                    Controls {
+                        state: control.width,
+                        loops: control.height,
+                        current: control.columns,
+                        frame: control.rows,
+                        gap: control.z,
+                    },
+                );
+                Ok(())
+            }
             _ => Err("EINVAL:the action is not supported"),
         }
     }
@@ -548,6 +608,62 @@ impl Terminal {
             self.number_image(id, control.number);
         }
         Ok(id)
+    }
+
+    /// Makes the number of `control`'s frame that of the one that it adds
+    /// or edits, which its reply tells, where its image is there.
+    fn number_frame(&self, control: &mut Control) {
+        if let Ok(id) = self.addressed(control) {
+            control.rows = self.frame_number(id, control.rows);
+        }
+    }
+
+    /// The image and the frame that `control` transmits, of the size that its
+    /// keys tell, checked of what does not take its pixels.
+    fn checked_frame(&self, control: &Control) -> Result<(u32, Sent), Failure> {
+        let id = self.addressed(control)?;
+        let (x, y, ..) = control.source;
+        // A PNG's own header tells its size.
+        let (width, height) = match control.format {
+            100 => (0, 0),
+            _ => (control.width, control.height),
+        };
+        let sent = Sent {
+            number: control.rows,
+            over: control.columns,
+            color: control.composition.1.to_be_bytes(),
+            area: Area {
+                x,
+                y,
+                width,
+                height,
+            },
+            blends: control.composition.0 != 1,
+            gap: control.z,
+        };
+        self.check_frame(id, &sent)?;
+        Ok((id, sent))
+    }
+
+    /// Composes a rectangle of a frame onto another, as `control` tells: of
+    /// the whole image's width and height by default.
+    fn compose(&mut self, control: &Control) -> Result<(), Failure> {
+        let id = self.addressed(control)?;
+        let (x, y, width, height) = control.source;
+        let (whole_width, whole_height) = self.image_size(id).unwrap_or_default();
+        let area = |x: u32, y: u32| Area {
+            x,
+            y,
+            width: if width > 0 { width } else { whole_width },
+            height: if height > 0 { height } else { whole_height },
+        };
+        let (from_x, from_y) = control.composition;
+        let composed = Composed {
+            from: (control.rows, area(from_x, from_y)),
+            onto: (control.columns, area(x, y)),
+            blends: !control.cursor_stays,
+        };
+        self.compose_frames(id, composed)
     }
 
     /// The kept image that `control` names by its id or its number.
@@ -606,7 +722,9 @@ impl Terminal {
 
     /// Deletes what `control`'s `d` names, of the active screen: its
     /// placements, and, of an upper case letter, the images that they
-    /// leave of none, or the images named. The virtual placements go with
+    /// leave of none, or the images named; or a frame of the image that it
+    /// names, or, of an upper case letter, the image whose only frame it
+    /// is. The virtual placements go with
     /// their images' names alone, as they have no place, nor a z that
     /// shows.
     fn delete(&mut self, control: &Control) {
@@ -652,6 +770,11 @@ impl Terminal {
             }
             b'x' => self.drop_placements(|seen| seen.covers(Some(cell_column(x)), None), free),
             b'y' => self.drop_placements(|seen| seen.covers(None, Some(cell_row(y))), free),
+            b'f' => {
+                if let Ok(id) = self.addressed(control) {
+                    self.delete_frame(id, control.rows, free);
+                }
+            }
             b'z' => {
                 let z = control.z;
                 self.drop_placements(|seen| seen.z == z && seen.cell.is_some(), free);
@@ -682,7 +805,12 @@ impl Terminal {
             return;
         }
         let mut reply = format!("\x1b_Gi={}", control.id);
-        if self.images.limit() > 0 && matches!(action, b't' | b'T' | b'q' | b'p' | b'd') {
+        if self.images.limit() > 0
+            && matches!(
+                action,
+                b't' | b'T' | b'q' | b'p' | b'd' | b'f' | b'c' | b'a'
+            )
+        {
             reply.push_str(&format!(",e={}", char::from(action)));
             let mut told = BTreeMap::new();
             for pair in keys.split(|&byte| byte == b',') {
@@ -702,9 +830,14 @@ impl Terminal {
 
     /// Replies to `control`'s command, of how it ended, as the protocol
     /// asks: to a command that names its image, by its id or its number,
-    /// but where its `q` keeps quiet; `OK` or the error.
+    /// but where its `q` keeps quiet; `OK` or the error. A deletion that
+    /// was done, and an animation's control, have none, which their
+    /// programs do not read.
     fn reply_graphics(&mut self, control: &Control, done: Result<(), Failure>) {
         if control.id == 0 && control.number == 0 {
+            return;
+        }
+        if done.is_ok() && matches!(control.action, b'd' | b'a') {
             return;
         }
         let quiet = match done {
@@ -729,6 +862,9 @@ impl Terminal {
         if control.placement > 0 {
             reply.push_str(&format!(",p={}", control.placement));
         }
+        if control.action == b'f' && control.rows > 0 {
+            reply.push_str(&format!(",r={}", control.rows));
+        }
         reply.push(';');
         reply.push_str(done.err().unwrap_or("OK"));
         reply.push_str("\x1b\\");
@@ -741,9 +877,12 @@ impl Terminal {
 /// `files` tells that the embedder reads them.
 fn taken(action: u8, key: u8, value: &[u8], files: bool) -> Option<String> {
     let text = std::str::from_utf8(value).ok()?;
-    let sends = matches!(action, b't' | b'T' | b'q');
+    let sends = matches!(action, b't' | b'T' | b'q' | b'f');
     let shows = matches!(action, b'T' | b'p');
     let deletes = action == b'd';
+    // A frame, or a frame's composition.
+    let paints = matches!(action, b'f' | b'c');
+    let controls = action == b'a';
     let letter =
         |taken: &[u8]| matches!(value, [letter] if taken.contains(letter)).then(|| text.to_owned());
     let one = || (value == b"1").then(|| text.to_owned());
@@ -756,15 +895,22 @@ fn taken(action: u8, key: u8, value: &[u8], files: bool) -> Option<String> {
         b't' if sends && files => letter(b"fts"),
         b'o' if sends => letter(b"z"),
         b's' | b'v' | b'S' | b'O' if sends => number().map(|number| number.to_string()),
-        b'x' | b'y' if shows || deletes => number().map(|number| number.to_string()),
-        b'w' | b'h' | b'c' | b'r' | b'P' | b'Q' if shows => {
-            number().map(|number| number.to_string())
-        }
+        b's' if controls => letter(b"123"),
+        b'v' if controls => number().map(|number| number.to_string()),
+        b'x' | b'y' if shows || deletes || paints => number().map(|number| number.to_string()),
+        b'w' | b'h' if shows || action == b'c' => number().map(|number| number.to_string()),
+        b'c' | b'r' if shows || paints || controls => number().map(|number| number.to_string()),
+        b'P' | b'Q' if shows => number().map(|number| number.to_string()),
+        b'X' if action == b'f' => one(),
+        b'X' | b'Y' if paints => number().map(|number| number.to_string()),
         b'p' if shows || deletes => number().map(|number| number.to_string()),
-        b'C' | b'U' if shows => one(),
+        b'C' if shows || action == b'c' => one(),
+        b'U' if shows => one(),
         b'H' | b'V' if shows => signed().map(|number| number.to_string()),
-        b'z' if shows || deletes => signed().map(|number| number.to_string()),
-        b'd' if deletes => letter(b"AiInNcCpPqQrRxXyYzZ"),
+        b'z' if shows || deletes || controls || action == b'f' => {
+            signed().map(|number| number.to_string())
+        }
+        b'd' if deletes => letter(b"AiInNcCfFpPqQrRxXyYzZ"),
         _ => None,
     }
 }
@@ -1017,13 +1163,15 @@ mod tests {
             replies(&mut terminal),
             "\x1b_Gi=1;EINVAL:only a transmission in the stream is supported\x1b\\"
         );
-        // Pixels that their size does not take, another format, and an
-        // animation's frame.
+        // Pixels that their size does not take, another format, a frame of
+        // no image, and an action of none.
         parser.advance(&mut terminal, &command("a=t,f=32,s=10,v=10,i=2", &[0; 10]));
         assert!(replies(&mut terminal).contains("EINVAL:the pixels do not match"));
         parser.advance(&mut terminal, &command("a=t,f=7,i=2", b"x"));
         assert!(replies(&mut terminal).contains("EINVAL:the format is not supported"));
         parser.advance(&mut terminal, b"\x1b_Ga=f,i=2\x1b\\");
+        assert!(replies(&mut terminal).contains("ENOENT:"));
+        parser.advance(&mut terminal, b"\x1b_Ga=e,i=2\x1b\\");
         assert!(replies(&mut terminal).contains("EINVAL:the action is not supported"));
         // Quiet of errors too, and no reply of no id.
         parser.advance(&mut terminal, &command("a=t,t=s,i=3,q=2", b"x"));

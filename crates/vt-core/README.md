@@ -36,7 +36,7 @@ What it understands:
 - xterm's sequences, as vim, Neovim, tmux, htop, less, fzf and the shells use them, held to vttest and esctest;
 - the kitty keyboard protocol, and xterm's `modifyOtherKeys`;
 - hyperlinks (OSC 8), the shell's marks of prompts and commands (OSC 133), synchronized output (mode 2026), the clipboard (OSC 52), the mouse's reports, bracketed paste and focus;
-- inline images, sixel's, iTerm2's and of a part of the kitty graphics protocol;
+- inline images, sixel's, iTerm2's and of the kitty graphics protocol, its animations among them;
 - Unicode 18: grapheme clusters, wide and combining characters, emoji sequences;
 - a resize that rewraps the lines, and a scrollback bounded in bytes, of about 8 bytes a cell.
 
@@ -59,7 +59,7 @@ cargo run --example snapshot -- /tmp/ls.txt ls -C /
 ## How it is checked
 
 - **Over 870 tests**, property tests among them, and three fuzz targets, of the parser and of the terminal, run before each release.
-- **`#![forbid(unsafe_code)]`**, and three dependencies: `miniz_oxide`, `thiserror` and `unicode-normalization`.
+- **`#![forbid(unsafe_code)]`**, and four dependencies: `miniz_oxide`, `png`, `thiserror` and `unicode-normalization`.
 - **No panic of the bytes fed**: whatever a program writes, `Terminal::feed` does not panic, as the fuzz targets hold. The crate's own `expect`s tell its invariants: one that fails is a bug to report.
 
 ## How fast

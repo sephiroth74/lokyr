@@ -45,7 +45,8 @@ pty-process = "0.5.4"
 pubgrub = "0.4.0"
 # Literal search over the grid's text.
 memchr = "2.8.3"
-# The golden images of the renderer's tests.
+# The golden images of the renderer's tests, the pictures that plugins
+# save, and the frames that programs send the terminal as PNG.
 png = "0.18.1"
 # Regex search over the grid's text.
 rustc-demangle = "0.1.28"

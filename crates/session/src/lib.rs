@@ -1506,8 +1506,9 @@ impl Reading<'_> {
 
     /// Parses `bytes` into the terminal, under its lock, up to tmux's
     /// control mode's start, if they hold it, which starts the control
-    /// mode, or up to an image that the program names by a file, which it
-    /// reads: how many it took.
+    /// mode, up to an image that the program names by a file, which it
+    /// reads, or up to commands on an animation's frames of much work, so
+    /// that the lock is handed over meanwhile: how many it took.
     fn parse(&mut self, bytes: &[u8]) -> usize {
         let shared = self.shared;
         // Output of the program's own, rather than its answer to input or

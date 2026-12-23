@@ -2118,6 +2118,28 @@ fn written_until(written: &mpsc::Receiver<Vec<u8>>, wanted: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn long_work_on_an_animation_hands_the_lock_over_within_a_slice() {
+    let (session, source, _written, _told) = of_source(&sh(""));
+    // An image of 128 by 128 pixels, and a second frame of it.
+    let pixels = "////".repeat(128 * 128);
+    let image = format!("\x1b_Ga=T,i=1,q=2,f=24,s=128,v=128,C=1;{pixels}\x1b\\");
+    assert!(source.push(image.as_bytes()));
+    assert!(source.push(b"\x1b_Ga=f,i=1,q=2,f=24,s=1,v=1,c=1;AAAA\x1b\\ready"));
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    // Each command goes over every pixel, and the lock is let go after 64
+    // of them at most, however few bytes they are.
+    let before = session.slices();
+    let mut output = b"\x1b_Ga=c,i=1,q=2,r=1,c=2\x1b\\".repeat(70);
+    output.extend_from_slice(b"done");
+    assert!(output.len() < SLICE);
+    assert!(source.push(&output));
+    wait_for(&session, "the text after", |terminal| {
+        shows(terminal, "readydone")
+    });
+    assert!(session.slices() - before >= 2);
+}
+
+#[test]
 fn a_source_s_output_reaches_the_grid_and_its_end_tells_its_status() {
     let wakes = Arc::new(AtomicUsize::new(0));
     let (input, _written) = mpsc::channel();
