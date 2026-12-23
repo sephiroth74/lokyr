@@ -2,13 +2,16 @@
 //! text's color fills, color for the glyphs of their own colors.
 
 use std::ptr::NonNull;
+use std::sync::Once;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Instant;
 
 use lokyr_text_core::{Bitmap, BitmapFormat, GRAY_MAX, GlyphId, Raster, Rendering, Synthesis};
 use objc2_core_foundation::CFRetained;
-use objc2_core_foundation::{CFString, CGFloat, CGPoint, CGRect, kCFPreferencesCurrentApplication};
+use objc2_core_foundation::{
+    CFString, CGFloat, CGPoint, CGRect, CGSize, kCFPreferencesCurrentApplication,
+};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGColorSpace, CGContext, CGImageAlphaInfo, CGImageByteOrderInfo,
     CGLineJoin, CGTextDrawingMode, kCGColorSpaceSRGB,
@@ -31,6 +34,58 @@ const THREADS: usize = 4;
 /// The fewest glyphs that take more threads than the caller's: a thread's
 /// start costs about as much as a glyph.
 const SHARED_FROM: usize = 8;
+
+/// How many times [`ready`] draws its shape at most, until it is whole.
+const READY_TRIES: usize = 1000;
+
+/// Readies Core Graphics' antialiasing, once a process, before anything of
+/// this crate's draws: Core Graphics fills a table of what each coverage
+/// draws as the process's first shape does, the whole coverage's last, and
+/// a glyph that another thread draws meanwhile reads it half filled, its
+/// inside left empty for as long as an atlas keeps it. A shape draws first
+/// instead, and again until its inside shows, as another part of the
+/// process, such as `AppKit`, may be filling the table then.
+pub(crate) fn ready() {
+    static READY: Once = Once::new();
+    READY.call_once(|| {
+        for _ in 0..READY_TRIES {
+            if disk().is_none_or(|(_, inside)| inside == 255) {
+                return;
+            }
+            thread::yield_now();
+        }
+    });
+}
+
+/// A disk of antialiased edges, drawn as a glyph's coverage: its pixels and
+/// the one at its center; none if Core Graphics makes no bitmap.
+fn disk() -> Option<(Vec<u8>, u8)> {
+    const SIDE: usize = 9;
+    let mut data = vec![0_u8; SIDE * SIDE];
+    // SAFETY: `data` holds `SIDE` rows of `SIDE` bytes, which the context
+    // draws into, and outlives it.
+    let context = unsafe {
+        CGBitmapContextCreate(
+            data.as_mut_ptr().cast(),
+            SIDE,
+            SIDE,
+            8,
+            SIDE,
+            None,
+            CGImageAlphaInfo::Only.0,
+        )
+    }?;
+    let drawing = Some(&*context);
+    CGContext::set_should_antialias(drawing, true);
+    CGContext::set_gray_fill_color(drawing, 1.0, 1.0);
+    CGContext::fill_ellipse_in_rect(
+        drawing,
+        CGRect::new(CGPoint::new(0.6, 0.6), CGSize::new(7.8, 7.8)),
+    );
+    drop(context);
+    let inside = data[SIDE * (SIDE / 2) + SIDE / 2];
+    Some((data, inside))
+}
 
 /// A font that the threads that draw a batch of glyphs share.
 pub(crate) struct Shared(pub(crate) CFRetained<CTFont>);
@@ -157,6 +212,7 @@ pub(crate) fn rasterize(
     smoothing: bool,
     rendering: Rendering,
 ) -> Bitmap {
+    ready();
     // SAFETY: a font that CoreText made.
     let color = unsafe { font.symbolic_traits() }.contains(CTFontSymbolicTraits::TraitColorGlyphs);
     let format = if color {
@@ -280,6 +336,18 @@ pub(crate) fn rasterize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_disk_that_readies_the_antialiasing_tells_its_edges_and_its_inside() {
+        ready();
+        let (pixels, inside) = disk().unwrap();
+        assert_eq!(inside, 255);
+        assert_eq!(pixels[0], 0, "outside");
+        assert!(
+            pixels.iter().any(|&pixel| pixel != 0 && pixel != 255),
+            "its edges: {pixels:?}"
+        );
+    }
 
     #[test]
     fn fonts_are_smoothed_unless_the_preference_is_0() {
