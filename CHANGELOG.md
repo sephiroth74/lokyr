@@ -14,13 +14,16 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Programs on this Mac can send an image through the graphics protocol by the path of a PNG file, by a temporary file, which Lokyr removes once read, or by shared memory, rather than in the output, as `kitten icat` does by itself. Lokyr refuses them while a program of the pane, such as `ssh`, `docker` or `tmux`, may show what another machine, a container or another terminal prints, and `kitten icat` sends the image in the output there.
 - Programs can place an image some cells from another through the graphics protocol: it moves with the other as the text scrolls or the pane changes size, and goes when the other is deleted.
 - Images show inside tmux, in plain `tmux` and in the tabs of `tmux -CC`, as `kitten icat`, `timg -pk` and `chafa -f kitty --passthrough tmux` place them there: the program writes placeholder characters, which Lokyr draws as the image's cells, so that the image scrolls, moves and is cut with tmux's text. Some need a line in `~/.tmux.conf`, which the tmux page tells. Copied text and VoiceOver have a space for each of these cells.
+- Animated images play in the pane, as `kitten icat` shows a GIF, inside tmux too: each frame for its own time, as many loops as the program asks. One that has ended, is scrolled out of view or is in a tab that doesn't show takes no processor time. An animation counts within `[terminal] image-memory`, and one that doesn't fit whole plays the frames that do.
 - Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
 
 ### Fixed
 
 - A letter no longer shows hollow, the insides of its strokes empty, until Lokyr quits, as one could, very rarely, when several were drawn at once right after Lokyr started.
 - An animation that a program sends through the graphics protocol as plain pixels, rather than as PNG files, shows each image in the frame that it comes in: each left a frame without an image before it showed.
+- An image that takes the place of another of its number and size, as the frames that a program sends one after another as PNG files or of more than some 2.5 million pixels, no longer leaves the place empty while Lokyr prepares it: the one before shows until then.
 - An image that `kitten icat` sends in chunks through the pane, as it does with any image past some 100 KB, shows, rather than nothing: each chunk that names its action again ended the image before it.
+- A program that deletes an image through the graphics protocol by its id gets no reply when that is done, as it expects none, rather than an `OK` that the shell could show as stray text at its prompt.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
 
 ### Security

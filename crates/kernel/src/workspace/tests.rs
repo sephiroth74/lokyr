@@ -4950,3 +4950,46 @@ fn a_pane_s_gateway_lasts_while_its_program_runs_tmux_s_control_mode() {
     assert!(!workspace.pane_mut(id).unwrap().detach_tmux());
     assert!(!workspace.pane_mut(id).unwrap().end_control_mode());
 }
+
+#[test]
+fn a_pane_tells_when_its_animated_image_has_another_frame_but_while_its_screen_is_held() {
+    let hour = Duration::from_secs(3600);
+    // An image of two pixels, an hour each; then, of a line, updates begun
+    // again and again, which each hold the screen until its deadline.
+    let mut pane = pane(concat!(
+        "printf '\\033_Ga=T,i=1,q=2,f=24,s=1,v=1;/wAA\\033\\\\'; ",
+        "printf '\\033_Ga=f,i=1,q=2,f=24,s=1,v=1,z=3600000;AP8A\\033\\\\'; ",
+        "printf '\\033_Ga=a,i=1,q=2,r=1,z=3600000,s=3\\033\\\\'; ",
+        "read line; while :; do printf '\\033[?2026h'; sleep 0.05; done",
+    ));
+    let start = Instant::now();
+    let next = |what: &str| {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    while pane.images_due().is_none() {
+        next("no frame due");
+        pane.update();
+    }
+    let due = pane.images_due().expect("a frame due");
+    assert!(due > Instant::now() && due <= Instant::now() + hour);
+    // Its own time stays as the screen changes no more.
+    assert!(!pane.update());
+    assert_eq!(pane.images_due(), Some(due));
+    pane.send_text("\n");
+    let held = |pane: &Pane| {
+        let terminal = pane.terminal().expect("a session");
+        let updates = terminal.synchronized_updates();
+        terminal.synchronized_output().then_some(updates)
+    };
+    loop {
+        next("no update holds the screen");
+        let before = held(&pane);
+        pane.update();
+        // One that ended meanwhile let the screen show.
+        if before.is_some() && before == held(&pane) {
+            break;
+        }
+    }
+    assert_eq!(pane.images_due(), None);
+}

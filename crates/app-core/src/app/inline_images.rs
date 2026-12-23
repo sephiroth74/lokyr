@@ -15,7 +15,9 @@
 //! the frame that first shows them, up to [`MOST_AT_ONCE`], so that an
 //! animation's next image, or an image that text cuts, leaves no frame
 //! without it; another image draws nothing until its picture is made, the
-//! decoder's thread waking the app for a frame then.
+//! decoder's thread waking the app for a frame then, but one that takes the
+//! place of another of its number and its size, as the frames of an
+//! animated image do, which shows the picture of the one before meanwhile.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -69,13 +71,29 @@ struct Key {
     source: Option<(u32, u32, u32, u32)>,
 }
 
+/// What the images that take one another's place, as the frames of an
+/// animated image, have alike: their pane, their number and their size,
+/// and the rectangle of their pixels that shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Place {
+    pane: u64,
+    image: u32,
+    size: (u32, u32),
+    source: Option<(u32, u32, u32, u32)>,
+}
+
 /// A picture that the renderer holds, of its size, its pixels made for a
 /// size of the placement's in a frame, as the decoder makes it.
 #[derive(Debug)]
 struct Kept {
     image: Weak<Image>,
+    place: Place,
     /// The picture and its size.
     shown: Option<(PictureId, (u32, u32))>,
+    /// Whether the picture is of another image of its place, one before,
+    /// which shows until its own is made; one of a place's at most, as the
+    /// picture goes from each to the next.
+    before: bool,
     /// A size asked of the decoder, under way.
     asked: Option<(u32, u32)>,
     /// Whether the image does not decode, which is not tried again.
@@ -105,15 +123,23 @@ impl Shown {
     }
 }
 
-/// What the decoder makes: a picture's key, the size asked, and its
-/// pixels, or none of an image that does not decode.
-type Made = (Key, (u32, u32), Option<Shown>);
+/// What the decoder makes: a picture's key and place, the size asked, and
+/// its pixels, or none of an image that does not decode.
+#[derive(Debug)]
+struct Made {
+    key: Key,
+    place: Place,
+    size: (u32, u32),
+    pixels: Option<Shown>,
+}
 
-/// A picture asked of the decoder: its key, its image, the rectangle of its
-/// pixels, and the size that it draws at.
+/// A picture asked of the decoder: its key and its place, its image, which
+/// the job does not keep, the rectangle of its pixels, and the size that it
+/// draws at.
 struct Job {
     key: Key,
-    image: Arc<Image>,
+    place: Place,
+    image: Weak<Image>,
     source: Option<Source>,
     size: (u32, u32),
 }
@@ -149,38 +175,45 @@ impl Worker {
 /// The decoder's loop: each job's pixels, the last compressed image's
 /// decoded pixels kept for the next jobs of its other rectangles, a
 /// program's own pixels read of its image at each job; a job whose image
-/// the app no longer holds is skipped.
+/// went is skipped. It holds an image while it reads it alone, so that one
+/// that went meanwhile is gone as its picture is told.
 fn decoding(
     jobs: &Receiver<Job>,
     decode: &dyn Fn(&[u8]) -> Option<lokyr_platform_core::Pixels>,
     made: &Mutex<Vec<Made>>,
     waker: &Waker,
 ) {
-    let mut last: Option<(Arc<Image>, Option<Rgba>)> = None;
+    let mut last: Option<(Weak<Image>, Option<Rgba>)> = None;
     while let Ok(job) = jobs.recv() {
-        if Arc::strong_count(&job.image) == 1 {
+        let Some(image) = job.image.upgrade() else {
             continue;
-        }
-        let pixels = if is_raw(&job.image) {
-            raw_shown(&job.image, job.source, job.size)
+        };
+        let pixels = if is_raw(&image) {
+            raw_shown(&image, job.source, job.size)
         } else {
             if !last
                 .as_ref()
-                .is_some_and(|(image, _)| Arc::ptr_eq(image, &job.image))
+                .is_some_and(|(last, _)| last.ptr_eq(&job.image))
             {
                 // The last image's pixels go before the next one's decode.
                 drop(last.take());
-                let whole = decoded_pixels(&job.image, |data| decode(data));
-                last = Some((Arc::clone(&job.image), whole));
+                let whole = decoded_pixels(&image, |data| decode(data));
+                last = Some((Weak::clone(&job.image), whole));
             }
             last.as_ref()
                 .and_then(|(_, whole)| whole.as_ref())
                 .and_then(|whole| shown_pixels(whole, job.source, job.size))
                 .map(Shown::Made)
         };
+        drop(image);
         made.lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((job.key, job.size, pixels));
+            .push(Made {
+                key: job.key,
+                place: job.place,
+                size: job.size,
+                pixels,
+            });
         waker.wake();
     }
 }
@@ -212,11 +245,13 @@ impl Default for InlineImages {
     }
 }
 
-/// Where a pane's grid is and what it holds: its top left corner, in
-/// pixels, how many pixels up of their place its rows draw, as its view is
-/// scrolled a share of a row, its cells' size, and its columns and rows.
+/// Where a pane's grid is and what it holds: its pane, its top left corner,
+/// in pixels, how many pixels up of their place its rows draw, as its view
+/// is scrolled a share of a row, its cells' size, and its columns and rows.
 #[derive(Clone, Copy, Debug)]
 pub struct Grid {
+    /// Its pane, by its number.
+    pub pane: u64,
     /// Its top left corner, in pixels.
     pub corner: (i32, i32),
     /// How many pixels up of their place its rows draw.
@@ -248,7 +283,8 @@ impl InlineImages {
             let Some(cut) = cut(placement, rect, grid) else {
                 continue;
             };
-            let Some(picture) = self.picture(renderer, platform, placement, rect, now) else {
+            let drawn = (grid.pane, rect);
+            let Some(picture) = self.picture(renderer, platform, placement, drawn, now) else {
                 continue;
             };
             let layer = match placement.z {
@@ -333,17 +369,18 @@ impl InlineImages {
             .count()
     }
 
-    /// The picture of `placement`'s image and rectangle, drawn over `rect`,
-    /// if it is made: asked of the decoder, or made at once of a program's
-    /// own pixels, within [`MOST_AT_ONCE`] a frame, and of a platform that
-    /// decodes on the main thread alone, the first time, and again where it
-    /// draws larger than it was made.
+    /// The picture of `placement`'s image and rectangle, drawn over `rect`
+    /// in `pane`, if it is made: asked of the decoder, or made at once of a
+    /// program's own pixels, within [`MOST_AT_ONCE`] a frame, and of a
+    /// platform that decodes on the main thread alone, the first time, and
+    /// again where it draws larger than it was made; while it is asked of
+    /// the decoder, that of the image whose place it takes, if one showed.
     fn picture<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
         platform: &dyn Platform,
         placement: &Placed,
-        rect: Rect,
+        (pane, rect): (u64, Rect),
         now: Instant,
     ) -> Option<PictureId> {
         let key = Key {
@@ -351,6 +388,12 @@ impl InlineImages {
             source: placement
                 .source
                 .map(|source| (source.x, source.y, source.width, source.height)),
+        };
+        let place = Place {
+            pane,
+            image: placement.image.id,
+            size: (placement.image.width, placement.image.height),
+            source: key.source,
         };
         let (own_width, own_height) = placement
             .source
@@ -363,7 +406,9 @@ impl InlineImages {
         );
         let kept = self.kept.entry(key).or_insert_with(|| Kept {
             image: Arc::downgrade(&placement.image),
+            place,
             shown: None,
+            before: false,
             asked: None,
             failed: false,
             used: now,
@@ -372,9 +417,10 @@ impl InlineImages {
         if kept.failed {
             return None;
         }
-        let smaller = kept
-            .shown
-            .is_none_or(|(_, made)| made.0 < size.0 || made.1 < size.1);
+        let smaller = kept.before
+            || kept
+                .shown
+                .is_none_or(|(_, made)| made.0 < size.0 || made.1 < size.1);
         let asked_enough = kept
             .asked
             .is_some_and(|asked| asked.0 >= size.0 && asked.1 >= size.1);
@@ -394,12 +440,16 @@ impl InlineImages {
                 Some(worker) if !at_once => {
                     let job = Job {
                         key,
-                        image: Arc::clone(&placement.image),
+                        place,
+                        image: Arc::downgrade(&placement.image),
                         source: placement.source,
                         size,
                     };
                     if worker.jobs.send(job).is_err() {
                         self.worker = None;
+                    }
+                    if shown.is_none() {
+                        return self.take_before(key, place);
                     }
                 }
                 _ => {
@@ -410,12 +460,34 @@ impl InlineImages {
                             .and_then(|whole| shown_pixels(&whole, placement.source, size))
                             .map(Shown::Made)
                     };
-                    self.take(renderer, (key, size, pixels), now);
+                    let made = Made {
+                        key,
+                        place,
+                        size,
+                        pixels,
+                    };
+                    self.take(renderer, made, now);
                     return self.kept.get(&key)?.shown.map(|(picture, _)| picture);
                 }
             }
         }
         shown
+    }
+
+    /// Has `key`'s image, new in `place`, show the picture of the one that
+    /// was there, if one showed, until its own is made: that picture.
+    fn take_before(&mut self, key: Key, place: Place) -> Option<PictureId> {
+        // A pane has one image of a number at a time: another's went.
+        let one_before = self
+            .kept
+            .values_mut()
+            .find(|kept| kept.place == place && kept.shown.is_some())?;
+        one_before.before = false;
+        let shown = one_before.shown.take()?;
+        let kept = self.kept.get_mut(&key)?;
+        kept.shown = Some(shown);
+        kept.before = true;
+        Some(shown.0)
     }
 
     /// Uploads the pictures that the decoder made.
@@ -430,31 +502,56 @@ impl InlineImages {
     }
 
     /// Takes a picture made: uploaded in place of the one shown, of the
-    /// placement that still asks for it, but of an image that went
-    /// meanwhile, as an animation's faster than the frames, which nothing
-    /// draws; the least recently drawn let go past [`MOST_HELD`].
+    /// placement that still asks for it; of an image that went meanwhile,
+    /// as an animation's faster than the decoder, in place of the one
+    /// before that shows in its place, if one does, else nothing, as
+    /// nothing draws it; the least recently drawn let go past
+    /// [`MOST_HELD`].
     fn take<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
-        (key, size, pixels): Made,
+        made: Made,
         now: Instant,
     ) {
+        let Made {
+            key,
+            place,
+            size,
+            pixels,
+        } = made;
+        let own = usize::from(matches!(pixels, Some(Shown::Own(_))));
+        let is_there = self
+            .kept
+            .get(&key)
+            .is_some_and(|kept| kept.image.strong_count() > own);
+        let key = if is_there {
+            key
+        } else {
+            let mut waits = self.kept.iter();
+            let Some((&next, _)) = waits.find(|(_, kept)| kept.place == place && kept.before)
+            else {
+                return;
+            };
+            next
+        };
         let Some(kept) = self.kept.get_mut(&key) else {
             return;
         };
-        if kept.asked == Some(size) {
+        if is_there && kept.asked == Some(size) {
             kept.asked = None;
         }
         let Some(pixels) = pixels else {
-            if kept.shown.is_none() {
+            // One that does not decode shows nothing, nor the one before.
+            if is_there && (kept.shown.is_none() || kept.before) {
                 kept.failed = true;
+                kept.before = false;
+                if let Some((picture, (width, height))) = kept.shown.take() {
+                    renderer.drop_picture(picture);
+                    self.held -= u64::from(width) * u64::from(height);
+                }
             }
             return;
         };
-        let own = usize::from(matches!(pixels, Shown::Own(_)));
-        if kept.image.strong_count() <= own {
-            return;
-        }
         let (rgba, width, height) = pixels.rgba();
         let picture = match renderer.picture_of_pixels(rgba, width, height) {
             Ok(Some(picture)) => picture,
@@ -470,6 +567,7 @@ impl InlineImages {
             self.held -= u64::from(old_width) * u64::from(old_height);
         }
         self.held += u64::from(width) * u64::from(height);
+        kept.before = !is_there;
         kept.used = now;
         self.within_budget(renderer, key);
     }
@@ -785,6 +883,7 @@ mod tests {
     /// A grid of 80 by 24 cells of `cell` pixels.
     fn grid(cell: (u32, u32)) -> Grid {
         Grid {
+            pane: 1,
             corner: (0, 0),
             up: 0,
             cell,
@@ -1127,7 +1226,13 @@ mod tests {
             (2500, 1000),
             vec![255; MOST_AT_ONCE as usize * 4],
         );
-        let more = image(ImageFormat::Rgba, (10, 10), vec![255; 400]);
+        let more = Arc::new(Image {
+            id: 2,
+            format: ImageFormat::Rgba,
+            width: 10,
+            height: 10,
+            data: Arc::from(vec![255; 400]),
+        });
         let both = [placed(&most, None), placed(&more, None)];
         assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 1);
         wait_for_made(&images);
@@ -1161,20 +1266,277 @@ mod tests {
             assert!(drawn(&mut images, &mut renderer, &[placed(&gone, source)], now).is_empty());
             wait_for_made(&images);
             drop(gone);
-            // The job's own hold of the image goes after it is told.
-            let started = Instant::now();
-            while images
-                .kept
-                .values()
-                .any(|kept| kept.image.strong_count() > usize::from(source.is_none()))
-            {
-                assert!(started.elapsed() < Duration::from_secs(5), "still held");
-                std::thread::sleep(Duration::from_millis(1));
-            }
             assert!(drawn(&mut images, &mut renderer, &[], now).is_empty());
             assert_eq!(renderer.pictures, 0);
             images.let_go(&mut renderer, now);
             assert!(images.kept.is_empty());
+        }
+    }
+
+    /// Pictures of a thread that decodes each image of one byte of data,
+    /// of that shade, and none of no data, once the test sends for it; and
+    /// what tells that it started on one.
+    fn held() -> (InlineImages, Sender<()>, Receiver<()>) {
+        let (go, wait) = mpsc::channel::<()>();
+        let (start, started) = mpsc::channel::<()>();
+        let wait = Mutex::new(wait);
+        let decode: ImageDecoder = Arc::new(move |data: &[u8]| {
+            start.send(()).ok()?;
+            wait.lock().unwrap().recv().ok()?;
+            Some(lokyr_platform_core::Pixels {
+                width: 10,
+                height: 10,
+                rgba: data.first()?.to_be_bytes().repeat(400),
+            })
+        });
+        let images = InlineImages {
+            worker: Some(Worker::start(decode, Waker::new(|| ()))),
+            ..InlineImages::default()
+        };
+        (images, go, started)
+    }
+
+    #[test]
+    fn an_image_in_the_place_of_another_shows_the_one_before_until_its_own_is_made() {
+        let (mut images, go, started) = held();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        let frame = |shade: u8| image(ImageFormat::Png, (10, 10), vec![shade]);
+        let first = frame(1);
+        assert!(drawn(&mut images, &mut renderer, &[placed(&first, None)], now).is_empty());
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        let one = drawn(&mut images, &mut renderer, &[placed(&first, None)], now);
+        assert_eq!(one, [PictureId(1)]);
+        images.let_go(&mut renderer, now);
+        // The next in its place, of its picture until its own is made, in
+        // as many frames as it takes, however many images come meanwhile.
+        drop(first);
+        let second = frame(2);
+        for _ in 0..2 {
+            let shown = drawn(&mut images, &mut renderer, &[placed(&second, None)], now);
+            assert_eq!(shown, [PictureId(1)]);
+            images.let_go(&mut renderer, now);
+        }
+        for _ in 0..2 {
+            started.recv().unwrap();
+        }
+        drop(second);
+        let third = frame(3);
+        for _ in 0..2 {
+            let shown = drawn(&mut images, &mut renderer, &[placed(&third, None)], now);
+            assert_eq!(shown, [PictureId(1)]);
+            images.let_go(&mut renderer, now);
+        }
+        assert_eq!((images.held(), images.held), (1, 100));
+        assert!(renderer.dropped.is_empty());
+        // That of the second, which went as it was made, shows for the
+        // third, which waits for its own still, then shows it.
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        let shown = drawn(&mut images, &mut renderer, &[placed(&third, None)], now);
+        assert_eq!(shown, [PictureId(2)]);
+        images.let_go(&mut renderer, now);
+        assert_eq!(renderer.dropped, [PictureId(1)]);
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        for _ in 0..2 {
+            let shown = drawn(&mut images, &mut renderer, &[placed(&third, None)], now);
+            assert_eq!(shown, [PictureId(3)]);
+            images.let_go(&mut renderer, now);
+        }
+        assert_eq!(renderer.dropped, [PictureId(1), PictureId(2)]);
+        assert_eq!((images.held(), images.held), (1, 100));
+        assert!(!images.has_made());
+        // One that does not decode shows nothing, nor the one before, nor
+        // one that was made meanwhile.
+        drop(third);
+        let fourth = frame(4);
+        let shown = drawn(&mut images, &mut renderer, &[placed(&fourth, None)], now);
+        assert_eq!(shown, [PictureId(3)]);
+        for _ in 0..2 {
+            started.recv().unwrap();
+        }
+        drop(fourth);
+        let fifth = image(ImageFormat::Png, (10, 10), Vec::new());
+        let shown = drawn(&mut images, &mut renderer, &[placed(&fifth, None)], now);
+        assert_eq!(shown, [PictureId(3)]);
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        let shown = drawn(&mut images, &mut renderer, &[placed(&fifth, None)], now);
+        assert_eq!(shown, [PictureId(4)]);
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        for _ in 0..2 {
+            assert!(drawn(&mut images, &mut renderer, &[placed(&fifth, None)], now).is_empty());
+            images.let_go(&mut renderer, now);
+        }
+        assert_eq!((images.held(), images.held), (0, 0));
+        assert_eq!(renderer.dropped.len(), 4);
+    }
+
+    #[test]
+    fn an_image_takes_the_place_of_one_of_its_pane_number_size_and_rectangle_alone() {
+        let platform = lokyr_platform_core::fake::Fake::default();
+        let source = |x| Source {
+            x,
+            y: 0,
+            width: 5,
+            height: 10,
+        };
+        let new = |id, height, source| {
+            let image = Image {
+                id,
+                format: ImageFormat::Rgba,
+                width: 10,
+                height,
+                data: Arc::from(vec![255; 40 * height as usize]),
+            };
+            placed(&Arc::new(image), source)
+        };
+        let of = |pane| Grid {
+            pane,
+            ..grid((10, 20))
+        };
+        for (pane, next, shows) in [
+            (1, new(1, 10, Some(source(0))), true),
+            (2, new(1, 10, Some(source(0))), false),
+            (1, new(2, 10, Some(source(0))), false),
+            (1, new(1, 11, Some(source(0))), false),
+            (1, new(1, 10, Some(source(5))), false),
+            (1, new(1, 10, None), false),
+        ] {
+            let (mut images, ..) = held();
+            let mut renderer = FakeRenderer::default();
+            let now = Instant::now();
+            let first = [new(1, 10, Some(source(0)))];
+            images.items(&mut renderer, &platform, &first, of(1), now);
+            assert_eq!(images.held(), 1);
+            drop(first);
+            // The frame made as many as it may: the thread's.
+            images.at_once = MOST_AT_ONCE;
+            let layers = images.items(&mut renderer, &platform, &[next], of(pane), now);
+            assert_eq!(!layers.under.is_empty(), shows, "{pane}");
+        }
+    }
+
+    #[test]
+    fn what_the_thread_makes_of_an_image_that_went_changes_none_but_a_stand_in() {
+        let (mut images, go, started) = held();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        let frame = |shade: &[u8]| image(ImageFormat::Png, (10, 10), shade.to_vec());
+        let raw = |shade| image(ImageFormat::Rgba, (10, 10), vec![shade; 400]);
+        // One of its pixels in place of one under way: its own at once.
+        let mut shown = frame(&[1]);
+        assert!(drawn(&mut images, &mut renderer, &[placed(&shown, None)], now).is_empty());
+        started.recv().unwrap();
+        shown = raw(2);
+        let own = drawn(&mut images, &mut renderer, &[placed(&shown, None)], now);
+        assert_eq!(own, [PictureId(1)]);
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        let still = drawn(&mut images, &mut renderer, &[placed(&shown, None)], now);
+        assert_eq!((still, renderer.pictures), (own.clone(), 1));
+        // One that did not decode, in place of which another waits, which
+        // shows the one before, then its own, though one that went while
+        // it waited was before it.
+        images.let_go(&mut renderer, now);
+        shown = frame(&[]);
+        let waits = drawn(&mut images, &mut renderer, &[placed(&shown, None)], now);
+        assert_eq!(waits, own);
+        started.recv().unwrap();
+        for shade in [3, 4] {
+            shown = frame(&[shade]);
+            let waits = drawn(&mut images, &mut renderer, &[placed(&shown, None)], now);
+            assert_eq!(waits, own);
+        }
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        let waits = drawn(&mut images, &mut renderer, &[placed(&shown, None)], now);
+        assert_eq!(waits, own);
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        let made = drawn(&mut images, &mut renderer, &[placed(&shown, None)], now);
+        assert_eq!((made, renderer.pictures), (vec![PictureId(2)], 2));
+        images.let_go(&mut renderer, now);
+        assert_eq!((images.held(), images.kept.len()), (1, 1));
+        assert_eq!(renderer.dropped, own);
+    }
+
+    #[test]
+    fn a_picture_of_an_image_that_went_shows_in_its_place_alone() {
+        // Two places that wait, of which either may be looked at first.
+        for _ in 0..16 {
+            let (mut images, go, started) = held();
+            let mut renderer = FakeRenderer::default();
+            let now = Instant::now();
+            let of = |id, shade| {
+                let image = Image {
+                    id,
+                    format: ImageFormat::Png,
+                    width: 10,
+                    height: 10,
+                    data: Arc::from([shade]),
+                };
+                placed(&Arc::new(image), None)
+            };
+            let first = [of(1, 1), of(2, 1)];
+            assert!(drawn(&mut images, &mut renderer, &first, now).is_empty());
+            for _ in 0..2 {
+                started.recv().unwrap();
+                go.send(()).unwrap();
+                wait_for_made(&images);
+                drawn(&mut images, &mut renderer, &first, now);
+            }
+            let shown = drawn(&mut images, &mut renderer, &first, now);
+            assert_eq!(shown, [PictureId(1), PictureId(2)]);
+            // The first's next goes as it is made, another in its place,
+            // while the second's next waits.
+            drop(first);
+            let mut next = [of(1, 2), of(2, 2)];
+            drawn(&mut images, &mut renderer, &next, now);
+            started.recv().unwrap();
+            next[0] = of(1, 3);
+            let shown = drawn(&mut images, &mut renderer, &next, now);
+            assert_eq!(shown, [PictureId(1), PictureId(2)]);
+            go.send(()).unwrap();
+            wait_for_made(&images);
+            let shown = drawn(&mut images, &mut renderer, &next, now);
+            assert_eq!(shown, [PictureId(3), PictureId(2)]);
+        }
+    }
+
+    #[test]
+    fn a_picture_that_draws_larger_stays_where_it_does_not_decode_again() {
+        let platform = lokyr_platform_core::fake::Fake::default();
+        let (mut images, go, _started) = held();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        let mut shown = |images: &mut InlineImages, placed: &Placed, cell| {
+            let placed = std::slice::from_ref(placed);
+            let layers = images.items(&mut renderer, &platform, placed, grid(cell), now);
+            let pictures = layers.under.into_iter().filter_map(|item| match item {
+                Item::Picture { picture, .. } => Some(picture),
+                _ => None,
+            });
+            pictures.collect::<Vec<_>>()
+        };
+        // Half as large as its pixels, then another image, so that the
+        // thread keeps the first's no more.
+        let one = placed(&image(ImageFormat::Png, (20, 20), vec![1]), None);
+        let other = placed(&image(ImageFormat::Png, (20, 10), vec![2]), None);
+        for placed in [&one, &other] {
+            assert_eq!(shown(&mut images, placed, (1, 1)), []);
+            go.send(()).unwrap();
+            wait_for_made(&images);
+            assert_eq!(shown(&mut images, placed, (1, 1)).len(), 1);
+        }
+        assert_eq!(shown(&mut images, &one, (10, 20)), [PictureId(1)]);
+        drop(go);
+        wait_for_made(&images);
+        for _ in 0..2 {
+            assert_eq!(shown(&mut images, &one, (10, 20)), [PictureId(1)]);
         }
     }
 
@@ -1210,6 +1572,7 @@ mod tests {
     #[test]
     fn a_placement_s_rectangle_keeps_its_image_s_proportions_from_its_top_left() {
         let grid = Grid {
+            pane: 1,
             corner: (100, 50),
             up: 0,
             cell: (10, 20),
@@ -1266,6 +1629,7 @@ mod tests {
     #[test]
     fn a_part_of_an_image_is_cut_of_the_whole_fit_in_the_middle_of_its_rectangle() {
         let grid = Grid {
+            pane: 1,
             corner: (100, 50),
             up: 5,
             cell: (10, 20),

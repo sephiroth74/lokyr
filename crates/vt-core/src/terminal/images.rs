@@ -13,6 +13,7 @@
 //! snapshot carries the placements that the view shows.
 
 mod carve;
+pub(super) mod frames;
 mod placeholders;
 mod relative;
 
@@ -23,6 +24,7 @@ use std::sync::Arc;
 use super::folds::ViewMap;
 use super::snapshot::Line;
 use super::{RegionScroll, Terminal};
+use frames::Animation;
 use placeholders::Tops;
 use relative::{Anchor, Places};
 
@@ -94,6 +96,13 @@ pub struct Image {
     pub height: u32,
     /// Its bytes.
     pub data: Arc<[u8]>,
+}
+
+impl Image {
+    /// How many pixels it has.
+    fn pixels(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height)
+    }
 }
 
 /// A placement of an image, as the view shows it: its rectangle of cells,
@@ -283,6 +292,8 @@ struct Kept {
     number: Option<u32>,
     /// Its placements.
     placed: usize,
+    /// Its frames, of one that a program animates.
+    animation: Option<Box<Animation>>,
 }
 
 /// A terminal's images and their placements.
@@ -305,6 +316,11 @@ pub(super) struct Images {
     relative: usize,
     /// The virtual placements, which the text shows.
     virtuals: usize,
+    /// The kept images that a program animates.
+    animated: usize,
+    /// The pixels and the runs that the commands on frames went over since
+    /// the parser last stopped for them.
+    worked: u64,
     /// The bytes that the kept images take.
     bytes: usize,
     /// What they count against the memory, each [`LEAST_CHARGE`] at least.
@@ -331,6 +347,8 @@ impl Images {
             carving: 0,
             relative: 0,
             virtuals: 0,
+            animated: 0,
+            worked: 0,
             bytes: 0,
             charged: 0,
             limit,
@@ -347,8 +365,9 @@ impl Images {
 
     /// Keeps `kept` as `id`, of no placement yet.
     fn insert(&mut self, id: u32, kept: Kept) {
-        self.bytes += kept.image.data.len();
-        self.charged += charge(kept.image.data.len());
+        self.bytes += kept.bytes();
+        self.charged += charge(kept.bytes());
+        self.animated += usize::from(kept.animation.is_some());
         self.unplaced.insert(kept.order, id);
         if let Some(number) = kept.number {
             self.numbers.insert((number, kept.order), id);
@@ -361,8 +380,9 @@ impl Images {
         let Some(kept) = self.kept.remove(&id) else {
             return;
         };
-        self.bytes -= kept.image.data.len();
-        self.charged -= charge(kept.image.data.len());
+        self.bytes -= kept.bytes();
+        self.charged -= charge(kept.bytes());
+        self.animated -= usize::from(kept.animation.is_some());
         self.unplaced.remove(&kept.order);
         self.placed.remove(&kept.order);
         if let Some(number) = kept.number {
@@ -739,7 +759,7 @@ impl Terminal {
         while self.images.charged + charge(data.len()) > self.images.limit
             || self.images.kept.len() >= MOST_IMAGES
         {
-            if !self.drop_oldest_image() {
+            if !self.drop_oldest_image(None) {
                 return None;
             }
         }
@@ -761,6 +781,7 @@ impl Terminal {
                 lasting,
                 number: None,
                 placed: 0,
+                animation: None,
             },
         );
         Some(id)
@@ -830,15 +851,16 @@ impl Terminal {
         }
     }
 
-    /// Lets the oldest image go, one of no placement before the others;
-    /// whether there was one.
-    fn drop_oldest_image(&mut self) -> bool {
+    /// Lets the oldest image go but `kept`, one of no placement before the
+    /// others; whether there was one.
+    fn drop_oldest_image(&mut self, kept: Option<u32>) -> bool {
         let images = &self.images;
         let oldest = images
             .unplaced
-            .first_key_value()
-            .or_else(|| images.placed.first_key_value())
-            .map(|(_, &id)| id);
+            .values()
+            .chain(images.placed.values())
+            .copied()
+            .find(|&id| Some(id) != kept);
         match oldest {
             Some(id) => {
                 self.drop_image(id);
@@ -1247,6 +1269,7 @@ impl Terminal {
     /// went with them. Nothing, and no cost, without placements.
     pub(super) fn images_view(&mut self, map: &ViewMap, lines: &[Line]) -> Vec<Placed> {
         if self.images.placements.is_empty() {
+            self.show_frames(&mut []);
             return Vec::new();
         }
         let is_lost = |placement: &Placement| placement.pin().is_some_and(|pin| self.is_lost(pin));
@@ -1306,6 +1329,7 @@ impl Terminal {
                 part: None,
             })
         }));
+        self.show_frames(&mut placed);
         placed.sort_by_key(|placed| placed.z);
         placed
     }

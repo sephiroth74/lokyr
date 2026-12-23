@@ -35,6 +35,13 @@ fn shows(terminal: &Terminal, text: &str) -> bool {
     (0..terminal.rows()).any(|y| terminal.row_text(y).contains(text))
 }
 
+/// The rows that a snapshot of now copied, or none while it is held.
+fn copied(session: &Session, snapshot: &mut Snapshot) -> Option<usize> {
+    session
+        .snapshot(snapshot, Instant::now())
+        .map(|copied| copied.rows)
+}
+
 #[test]
 fn under_a_flood_another_thread_takes_the_lock_between_slices() {
     let session = Session::spawn(&options("yes", &[]), || {}).unwrap();
@@ -474,6 +481,70 @@ fn output_that_never_stops_does_not_put_off_an_updates_deadline() {
     assert!(start.elapsed() < Duration::from_secs(5));
 }
 
+/// The first pixel of the image that `snapshot` shows alone.
+fn pixel(snapshot: &Snapshot) -> [u8; 3] {
+    let [placed] = snapshot.images() else {
+        panic!("{} images", snapshot.images().len());
+    };
+    placed.image.data[..3].try_into().unwrap()
+}
+
+/// A program that shows a pixel, red for 100 ms, then green for 50,
+/// without end, which stops as a line comes, and shows another line as the
+/// next one does, in an update that it does not end.
+const ANIMATED: &str = r#"printf '\033_Ga=T,i=1,q=2,f=24,s=1,v=1;/wAA\033\\'
+printf '\033_Ga=f,i=1,q=2,f=24,s=1,v=1,z=50;AP8A\033\\'
+printf '\033_Ga=a,i=1,q=2,r=1,z=100,s=3\033\\ready'
+read line; printf '\033_Ga=a,i=1,q=2,s=1\033\\stopped'
+read line; printf '\033_Ga=a,i=1,q=2,s=3\033\\\033[?2026h'
+read line"#;
+
+#[test]
+fn a_snapshot_shows_the_animated_images_at_their_frames_and_tells_the_next() {
+    let session = Session::spawn(&sh(ANIMATED), || {}).unwrap();
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    let mut snapshot = Snapshot::default();
+    let start = Instant::now();
+    let ms = Duration::from_millis;
+    // The first to show it starts it.
+    let copied = session.snapshot(&mut snapshot, start).unwrap();
+    assert!(copied.rows > 0);
+    assert_eq!(pixel(&snapshot), [255, 0, 0]);
+    assert_eq!(copied.images_due, Some(start + ms(100)));
+    // Before its time, the same frame of the same image.
+    let shown = Arc::clone(&snapshot.images()[0].image);
+    let copied = session.snapshot(&mut snapshot, start + ms(99)).unwrap();
+    assert_eq!((copied.rows, copied.images_due), (0, Some(start + ms(100))));
+    assert!(Arc::ptr_eq(&shown, &snapshot.images()[0].image));
+    // At its time, the next, of no row that changed.
+    let copied = session.snapshot(&mut snapshot, start + ms(100)).unwrap();
+    assert_eq!((copied.rows, copied.images_due), (0, Some(start + ms(150))));
+    assert_eq!(pixel(&snapshot), [0, 255, 0]);
+    // Stopped, it is at the frame that it was at, and none is due.
+    session.write("\n");
+    wait_for(&session, "the stop", |terminal| shows(terminal, "stopped"));
+    let copied = session.snapshot(&mut snapshot, start + ms(900)).unwrap();
+    assert_eq!(copied.images_due, None);
+    assert_eq!(pixel(&snapshot), [0, 255, 0]);
+}
+
+#[test]
+fn a_screen_held_by_an_update_moves_no_animated_image() {
+    let mut options = sh(ANIMATED);
+    options.sync_timeout = Duration::from_secs(60);
+    let session = Session::spawn(&options, || {}).unwrap();
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    let mut snapshot = Snapshot::default();
+    let start = Instant::now();
+    session.snapshot(&mut snapshot, start).unwrap();
+    session.write("\n\n");
+    wait_for(&session, "the update", Terminal::synchronized_output);
+    let shown = snapshot.images().to_vec();
+    let later = start + Duration::from_millis(100);
+    assert_eq!(session.snapshot(&mut snapshot, later), None);
+    assert_eq!(snapshot.images(), shown);
+}
+
 #[test]
 fn dropping_the_session_ends_its_threads() {
     let session = Session::spawn(&sh("echo ready; while :; do sleep 0.05; done"), || {}).unwrap();
@@ -675,7 +746,7 @@ fn slow_renderer(
         let mut snapshot = Snapshot::default();
         let mut seen: Vec<Vec<String>> = Vec::new();
         while seen.len() < frames && woken.recv_timeout(Duration::from_secs(10)).is_ok() {
-            if session.snapshot(&mut snapshot).is_some() {
+            if copied(&session, &mut snapshot).is_some() {
                 let rows = (0..snapshot.rows())
                     .map(|y| line_text(snapshot.line(y)))
                     .collect();
@@ -782,17 +853,17 @@ fn a_snapshot_waits_for_a_synchronized_update_and_copies_only_changes() {
     wait_for(&session, "before", |terminal| shows(terminal, "before"));
     let mut snapshot = Snapshot::default();
     assert_eq!(
-        session.snapshot(&mut snapshot),
+        copied(&session, &mut snapshot),
         Some(24),
         "every row, at first"
     );
-    assert_eq!(session.snapshot(&mut snapshot), Some(0), "nothing changed");
+    assert_eq!(copied(&session, &mut snapshot), Some(0), "nothing changed");
     session.write("\n");
     wait_for(&session, "the update", |terminal| {
         terminal.synchronized_output()
     });
     wait_for(&session, "hidden", |terminal| shows(terminal, "hidden"));
-    assert_eq!(session.snapshot(&mut snapshot), None, "held");
+    assert_eq!(copied(&session, &mut snapshot), None, "held");
     assert!((0..snapshot.rows()).all(|y| line_text(snapshot.line(y)) != "hidden"));
     session.write("\n");
     wait_for(&session, "the end of the update", |terminal| {
@@ -800,7 +871,7 @@ fn a_snapshot_waits_for_a_synchronized_update_and_copies_only_changes() {
     });
     // The echo of the line break only moved the cursor.
     assert_eq!(
-        session.snapshot(&mut snapshot),
+        copied(&session, &mut snapshot),
         Some(1),
         "the row that changed"
     );
@@ -856,7 +927,7 @@ fn a_snapshot_lets_the_next_change_wake_the_main_thread() {
     };
     wait_for(&session, "one", |terminal| shows(terminal, "one"));
     let mut snapshot = Snapshot::default();
-    session.snapshot(&mut snapshot);
+    copied(&session, &mut snapshot);
     assert_eq!(wakes.load(Ordering::SeqCst), 1);
     session.write("\n");
     let start = Instant::now();
@@ -2115,6 +2186,28 @@ fn written_until(written: &mpsc::Receiver<Vec<u8>>, wanted: &[u8]) -> Vec<u8> {
         }
     }
     taken
+}
+
+#[test]
+fn long_work_on_an_animation_hands_the_lock_over_within_a_slice() {
+    let (session, source, _written, _told) = of_source(&sh(""));
+    // An image of 128 by 128 pixels, and a second frame of it.
+    let pixels = "////".repeat(128 * 128);
+    let image = format!("\x1b_Ga=T,i=1,q=2,f=24,s=128,v=128,C=1;{pixels}\x1b\\");
+    assert!(source.push(image.as_bytes()));
+    assert!(source.push(b"\x1b_Ga=f,i=1,q=2,f=24,s=1,v=1,c=1;AAAA\x1b\\ready"));
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    // Each command goes over every pixel, and the lock is let go after 64
+    // of them at most, however few bytes they are.
+    let before = session.slices();
+    let mut output = b"\x1b_Ga=c,i=1,q=2,r=1,c=2\x1b\\".repeat(70);
+    output.extend_from_slice(b"done");
+    assert!(output.len() < SLICE);
+    assert!(source.push(&output));
+    wait_for(&session, "the text after", |terminal| {
+        shows(terminal, "readydone")
+    });
+    assert!(session.slices() - before >= 2);
 }
 
 #[test]

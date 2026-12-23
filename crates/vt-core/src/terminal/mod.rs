@@ -1816,7 +1816,7 @@ impl Handler for Terminal {
     }
 
     fn holds(&self) -> bool {
-        self.waits_for_image_file()
+        self.holds_after_graphics()
     }
 }
 

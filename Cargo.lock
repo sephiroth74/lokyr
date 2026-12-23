@@ -1432,6 +1432,7 @@ version = "0.1.2"
 dependencies = [
  "criterion",
  "miniz_oxide 0.9.1",
+ "png",
  "proptest",
  "pty-process",
  "thiserror",

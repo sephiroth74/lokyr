@@ -255,7 +255,7 @@ fn an_underline_color_names_the_placement() {
     terminal.feed(format!("{bare}\x1b[59m{bare}").as_bytes());
     assert_eq!(shown(&mut terminal).len(), 2);
     // Of none without a number, the lowest.
-    assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "OK");
+    assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "");
     for number in [9, 5] {
         let place = format!("a=p,U=1,i=42,p={number},c={number},r=1");
         assert_eq!(run(&mut terminal, &place), "OK");
@@ -416,7 +416,7 @@ fn either_screen_shows_a_virtual_placement_that_outlives_its_text() {
         assert_eq!(terminal.images_placed(), 2);
         let child = "a=p,i=42,p=2,P=42,Q=1";
         assert_eq!(run(&mut terminal, child), "OK");
-        assert_eq!(run(&mut terminal, "a=d,d=i,i=42,p=2"), "OK");
+        assert_eq!(run(&mut terminal, "a=d,d=i,i=42,p=2"), "");
     }
     // Its image goes, its placement with it.
     keep(&mut terminal, 42);
@@ -464,7 +464,7 @@ fn a_virtual_placement_takes_the_place_of_its_number() {
     assert_eq!(terminal.images_placed(), 1);
     assert_eq!(part(&mut terminal).unwrap().columns, 8);
     // One of a number, of the screen's placement of it, and back.
-    assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "OK");
+    assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "");
     assert_eq!(run(&mut terminal, "a=p,i=42,p=3,C=1"), "OK");
     assert_eq!(shown(&mut terminal), [(42, 1, 0, 4, 2, None)]);
     assert_eq!(run(&mut terminal, "a=p,U=1,i=42,p=3,c=2,r=1"), "OK");
@@ -531,7 +531,7 @@ fn an_image_relative_to_one_that_the_text_shows_follows_the_text() {
         terminal.feed(erase.as_bytes());
         assert_eq!(terminal.images_placed(), 3, "{erase:?}");
     }
-    assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "OK");
+    assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "");
     assert_eq!(terminal.images_placed(), 0);
 }
 
@@ -642,7 +642,7 @@ fn a_virtual_placement_counts_among_the_most() {
     // One that goes with its last placement, which makes the room, does
     // not place.
     let mut terminal = made();
-    assert_eq!(run(&mut terminal, "a=d,d=I,i=42"), "OK");
+    assert_eq!(run(&mut terminal, "a=d,d=I,i=42"), "");
     keep(&mut terminal, 1);
     let header = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAAA=";
     terminal.feed(format!("\x1b]1337;File=inline=1;doNotMoveCursor=1:{header}\x07").as_bytes());
@@ -722,9 +722,9 @@ fn a_program_asks_what_the_terminal_takes() {
         let told = told.strip_prefix("\x1b_Gi=31").unwrap();
         told.strip_suffix(";OK\x1b\\").unwrap().to_owned()
     };
-    // The protocol's examples: the second of an action not run.
+    // The protocol's examples.
     assert_eq!(asked("e=T,U=1,C=1"), ",e=T,C=1,U=1");
-    assert_eq!(asked("e=f,r=1,X=1"), "");
+    assert_eq!(asked("e=f,r=1,X=1"), ",e=f,X=1,r=1");
     // The keys taken, but of their defaults, of values out of range, and
     // of other actions'.
     assert_eq!(asked("e=t,f=32,t=d,o=z,s=0,v=9,U=1"), ",e=t,o=z,v=9");
@@ -737,8 +737,25 @@ fn a_program_asks_what_the_terminal_takes() {
     );
     assert_eq!(asked("e=p,c=2,r=x,x=1,U=2,p=007"), ",e=p,c=2,p=7,x=1");
     assert_eq!(asked("e=d,d=R,x=1,y=2,c=3"), ",e=d,d=R,x=1,y=2");
-    assert_eq!(asked("e=d,d=f"), ",e=d");
+    assert_eq!(asked("e=d,d=e"), ",e=d");
     assert_eq!(asked("e=q,v=1"), ",e=q,v=1");
+    // An animation's: a frame's, a composition's and a control's.
+    assert_eq!(
+        asked("e=f,c=1,x=1,y=2,s=1,v=1,X=2,Y=255,z=-3,r=2,w=1,C=1"),
+        ",e=f,Y=255,c=1,r=2,s=1,v=1,x=1,y=2,z=-3"
+    );
+    assert_eq!(asked("e=f,t=d,o=z,S=2,O=1,z=0"), ",e=f,O=1,S=2,o=z");
+    assert_eq!(
+        asked("e=c,r=1,c=2,x=1,y=1,X=1,Y=1,w=3,h=3,C=1,z=1,s=2"),
+        ",e=c,C=1,X=1,Y=1,c=2,h=3,r=1,w=3,x=1,y=1"
+    );
+    assert_eq!(
+        asked("e=a,s=3,v=1,r=1,z=4,c=2,x=1"),
+        ",e=a,c=2,r=1,s=3,v=1,z=4"
+    );
+    assert_eq!(asked("e=a,s=4,v=0"), ",e=a");
+    assert_eq!(asked("e=d,d=f"), ",e=d,d=f");
+    assert_eq!(asked("e=d,d=F"), ",e=d,d=F");
     // The key's last value, and an action of no letter.
     assert_eq!(asked("e=T,C=1,C=0"), ",e=T");
     assert_eq!(asked("e=Tp,C=1"), "");

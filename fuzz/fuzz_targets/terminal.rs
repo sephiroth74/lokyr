@@ -4,12 +4,15 @@
 //! differential target leaves out or cannot compare.
 //!
 //! The input's first byte picks the size, and the terminal is resized
-//! halfway, so that the reflow meets the input too.
+//! halfway, so that the reflow meets the input too. A snapshot is taken at
+//! each end, and the animations play between them.
 
 #![no_main]
 
+use std::time::{Duration, Instant};
+
 use lokyr_vt_core::parser::Parser;
-use lokyr_vt_core::terminal::{Options, Terminal};
+use lokyr_vt_core::terminal::{Options, Snapshot, Terminal};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
@@ -37,8 +40,14 @@ fuzz_target!(|data: &[u8]| {
     }
     terminal.take_replies();
     terminal.take_events();
+    let mut snapshot = Snapshot::default();
+    terminal.snapshot(&mut snapshot);
+    let start = Instant::now();
+    terminal.play_images(start);
     terminal.resize(cols + 5, rows + 3);
     parser.advance(&mut terminal, second);
+    terminal.play_images(start + Duration::from_millis(500));
+    terminal.snapshot(&mut snapshot);
     terminal.take_replies();
     terminal.take_events();
 });

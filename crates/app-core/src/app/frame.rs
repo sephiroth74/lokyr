@@ -32,6 +32,7 @@ use lokyr_vt_core::terminal::{MouseTracking, StickyWhileRunning};
 
 use super::access;
 use super::chrome;
+use super::input::REFRESH;
 use super::menus::menu_context;
 use super::pane_motion;
 use super::surfaces;
@@ -1067,6 +1068,9 @@ impl<B: Backend> App<B> {
             .tmux_room
             .take()
             .and_then(|(tab, cells)| self.workspace.tell_tmux_size(&tab, cells, now));
+        // When the first of the animated images that the panes show has
+        // another frame.
+        let mut images_due: Option<Instant> = None;
         let mut others = false;
         let mut split_output = false;
         // The panes other than the split pane and the one with the keyboard
@@ -1111,6 +1115,7 @@ impl<B: Backend> App<B> {
                 pane.set_sticky_while_running(while_running);
                 let share = pane.snapshot().fraction();
                 let updated = pane.update();
+                images_due = sooner(images_due, pane.images_due());
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
                 others |= updated;
                 split_output |= updated && Some(view.pane) == split;
@@ -1144,6 +1149,7 @@ impl<B: Backend> App<B> {
         pane.set_sticky_while_running(while_running);
         let share = pane.snapshot().fraction();
         let output = pane.update();
+        images_due = sooner(images_due, pane.images_due());
         self.pointer_shifted |= shifted_under(self.pointer_told, active, pane, share);
         viewports.extend(pane.viewport_changed().map(|now| (active, now)));
         if tells_viewports {
@@ -1721,6 +1727,7 @@ impl<B: Backend> App<B> {
                     &*platform,
                     snapshot.images(),
                     super::inline_images::Grid {
+                        pane: id.get(),
                         corner,
                         up: rows.up,
                         cell: cell_size,
@@ -2830,6 +2837,12 @@ impl<B: Backend> App<B> {
         if chrome::animating(&state.chrome, now) || bars.fading || state.pane_motions.moving() {
             platform.request_frame(window);
         }
+        // The next frame of the animated images at its own time, of no frame
+        // between, nor faster than the display shows them.
+        if let Some(due) = images_due {
+            let refresh = platform.refresh_interval(window).unwrap_or(REFRESH);
+            platform.request_frame_at(window, due.max(now + refresh));
+        }
         // The grid's size, at the content's centre, while the window
         // resizes.
         let labelled = state
@@ -3170,6 +3183,12 @@ fn note_shown(note: &str, width: f32, scale: f32) -> String {
     shown.truncate(shown.trim_end().len());
     shown.push('…');
     shown
+}
+
+/// The sooner of two times that a frame is due at, of which either may be
+/// none.
+fn sooner(due: Option<Instant>, other: Option<Instant>) -> Option<Instant> {
+    due.into_iter().chain(other).min()
 }
 
 /// The glyph of `shown`, of the terminal's font, for a text of the app's
