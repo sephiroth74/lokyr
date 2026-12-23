@@ -1,0 +1,28 @@
+# The cursor's trail's scenario, about 12 minutes: a key's latency of B of
+# the trail off against on, whose typed keys leave none, as the cursor
+# steps to the next cell: 100 keys a run, eight cycles. The keys are 400 ms
+# apart, longer than a trail lasts, so that one that shows would not be
+# taken for the next key's character. The budgets are the releases', of a
+# display at 60 Hz. Leave the Mac alone before the session starts.
+terminals = ["lokyr-b-cursor-trail-off", "lokyr-b-cursor-trail-on"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-b-cursor-trail-off", b = "lokyr-b-cursor-trail-on" }
+pause = 2
+cycles = 8
+min-cycles = 4
+season = 4
+folder = "/tmp/lokyr/ttybench/sessions/scenario-cursor-trail-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "100", "--spacing", "400"]
+rounds = 1
+
+[[budget]]
+metric = "latency_ms"
+at-most = 33.3
+
+[[budget]]
+metric = "latency_ms"
+stat = "p99"
+at-most = 75

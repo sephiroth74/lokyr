@@ -100,6 +100,7 @@ mod theme_catalog;
 mod theme_copies;
 mod theme_imports;
 mod tools;
+pub(crate) mod trail;
 mod triggers;
 
 use input::{show_selection, shown_number};
@@ -769,6 +770,11 @@ pub struct App<B: Backend> {
     /// animations, which turn this on.
     #[cfg(test)]
     pub(crate) animates: bool,
+    /// Whether every move of the cursor answers the user, or none does, as
+    /// a test has it, whatever the time since a key; `None` for as the pane
+    /// tells.
+    #[cfg(test)]
+    pub(crate) cursor_answers: Option<bool>,
     /// The timer of the next change of a blinking cursor, and its time.
     blink_timer: Option<(TimerId, Instant)>,
     /// The timer of the end of the first label of a grid's size that ends,
@@ -1294,6 +1300,8 @@ impl<B: Backend> App<B> {
             motion_clock: pane_motion::Clock::new(),
             #[cfg(test)]
             animates: false,
+            #[cfg(test)]
+            cursor_answers: None,
             blink_timer: None,
             label_timer: None,
             tooltip_timer: None,

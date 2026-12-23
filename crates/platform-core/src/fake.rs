@@ -13,7 +13,7 @@ use crate::{
     DoubleTap, DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Handler, Held, Layer,
     LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea, PointerShape, QuickPlace,
     SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target, TargetKind,
-    TimerId, Titlebar, ToolLink, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle,
+    TimerId, Titlebar, ToolLink, Trail, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle,
     WindowId, WindowSize,
 };
 
@@ -85,6 +85,9 @@ pub struct FakeWindow {
     pub layers: HashMap<Layer, LayerPlace>,
     /// How many times the app placed a layer, or hid it.
     pub layer_places: usize,
+    /// The cursor's trails that the app showed, in their order, and `None`
+    /// where it took one away.
+    pub trails: Vec<Option<Trail>>,
     /// The sweeps that the app showed last.
     pub sweeps: Vec<Sweep>,
     /// The fills that the app showed last.
@@ -1264,6 +1267,7 @@ impl Platform for Fake {
                 remember: attributes.remember,
                 layers: HashMap::new(),
                 layer_places: 0,
+                trails: Vec::new(),
                 sweeps: Vec::new(),
                 fills: Vec::new(),
                 fills_shown: 0,
@@ -1311,6 +1315,7 @@ impl Platform for Fake {
                 remember: false,
                 layers: HashMap::new(),
                 layer_places: 0,
+                trails: Vec::new(),
                 sweeps: Vec::new(),
                 fills: Vec::new(),
                 fills_shown: 0,
@@ -1467,6 +1472,12 @@ impl Platform for Fake {
                 None => state.layers.remove(&layer),
             };
             state.layer_places += 1;
+        }
+    }
+
+    fn show_trail(&mut self, window: WindowId, trail: Option<&Trail>) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.trails.push(trail.copied());
         }
     }
 

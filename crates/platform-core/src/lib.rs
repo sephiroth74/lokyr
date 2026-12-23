@@ -35,6 +35,7 @@ mod runs;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod trail;
 mod waker;
 
 pub use double_tap::{DoubleTap, DoubleTaps, Held, Modifier};
@@ -66,6 +67,7 @@ pub enum Awake {
 pub use raw_window_handle::WindowHandle;
 pub use runs::{RUNS, runs_by_itself};
 pub use tools::{LinkOutcome, ToolLink};
+pub use trail::Trail;
 pub use waker::Waker;
 
 /// What resolves a target, as [`Platform::resolve_target`] does, from any
@@ -652,6 +654,12 @@ pub trait Platform {
     /// Places `layer` of `window`, which shows what the renderer drew into
     /// it, blinking as the place says; `None` hides it.
     fn place_layer(&mut self, window: WindowId, layer: Layer, place: Option<&LayerPlace>);
+
+    /// Shows `trail` in `window`, under the cursor's layer and over its
+    /// other layers, from its start, in place of the one that it showed,
+    /// if any; it goes by itself at its end. `None` takes away the one
+    /// that shows.
+    fn show_trail(&mut self, window: WindowId, trail: Option<&Trail>);
 
     /// Shows `sweeps` over `window`'s content, under its layers, in place of
     /// those that it showed: none hides them. Those as they were go on

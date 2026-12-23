@@ -83,6 +83,7 @@ fade-out-curve = "ease-in"
 visible = 700                        # ms held visible, from 0 to 10000
 hidden = 200                         # ms held hidden
 movement = "snappy"                  # instant | snappy: how it moves to a new cell
+trail = true                         # true | false: a trail behind it as it jumps
 guide = true                         # true | false: a band across the cursor's row
 hdr = true                           # true | false: a cursor brighter than white, on an XDR display
 hdr-brightness = 3.0                 # 1 to 4: how much brighter than white, with hdr
@@ -699,6 +700,24 @@ Default: `"instant"`.
 - A burst of output moves it once, from where it shows to where it is at the next frame; a slide under way goes on from where the cursor is.
 - The window server slides it, as it blinks it: Lokyr draws no frame of its own for it, and wakes no more. What it costs: a key's echo shows a refresh later more often, about 2.6 ms of the latency's median at 60 Hz on an M5 Pro, as the window server shows the frame of a slide's start later; the tail is no longer, and at rest it costs nothing.
 - With Reduce motion on, in System Settings › Accessibility › Display on macOS, it moves at once.
+- It applies as you save the file.
+
+### `trail`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether the cursor leaves a trail, which fades, as it jumps to another place, so that your eye follows it there.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- The trail is a streak of the cursor's color and shape, over the text, which you read through it, and clear where the cursor was. Its tail follows the cursor, and it's gone in a quarter of a second.
+- A jump leaves one, such as `}` in vim, ⌃A in a long command line or a click that moves the cursor: more than two columns away, or more than a row. A step to the next cell leaves none, so that what you type shows as soon as with `false`.
+- It shows as your keys, a paste or a click have the cursor jump. A program that prints by itself, such as a build that redraws its progress, leaves none, nor does a scroll of the view or of the screen, such as Return on the last row.
+- With `movement = "snappy"`, the cursor slides ahead of it.
+- The window server draws it and fades it, as it blinks the cursor: Lokyr draws no frame of its own for it.
+- With Reduce motion on, in System Settings › Accessibility › Display on macOS, or with `animations = false` under `[window]`, it doesn't show.
 - It applies as you save the file.
 
 ### `guide`

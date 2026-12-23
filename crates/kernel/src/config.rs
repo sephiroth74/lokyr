@@ -4316,6 +4316,7 @@ long-command = 0
                 "fade-out-curve",
                 "hidden",
                 "movement",
+                "trail",
                 "guide",
                 "hdr",
                 "hdr-brightness",

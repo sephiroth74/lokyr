@@ -36,6 +36,7 @@ use super::input::REFRESH;
 use super::menus::menu_context;
 use super::pane_motion;
 use super::surfaces;
+use super::trail;
 use super::{App, FLASH_OPACITY, GLYPHS_BUDGET, PointerTold, UNDRAWN_CELL};
 use crate::drawing::{Backend, Drawing};
 use crate::output_bench::Phases;
@@ -3031,6 +3032,11 @@ impl<B: Backend> App<B> {
         // headroom: its layer of extended range, its color brighter.
         let hdr = (config.hdr && headroom > 1.0).then(|| config.hdr_brightness.encoded());
         state.cursor_layer.extend(hdr.is_some());
+        // Its shape, which a jump's trail takes, of white at most.
+        let cursor_shape = cursor_cells
+            .as_ref()
+            .and_then(|(_, _, cells)| cells.cursor)
+            .filter(|_| config.trail);
         let cursor_cells = cursor_cells.map(|(column, row, mut cells)| {
             if let (Some(factor), Some(cursor)) = (hdr, cells.cursor.as_mut()) {
                 cursor.color = brighter(cursor.color, factor);
@@ -3070,6 +3076,7 @@ impl<B: Backend> App<B> {
                 duration,
                 easing: easing_of(curve),
             });
+        let was = state.cursor_layer.place;
         show_layer(
             platform,
             drawing,
@@ -3079,6 +3086,32 @@ impl<B: Backend> App<B> {
             size.scale,
             (shown_cursor.and_then(|(_, blink)| blink), slide),
         );
+        // A jump of the cursor's own, as the user's keys have it go, leaves
+        // a trail, as the config says, but where nothing animates; what
+        // moves under a trail that shows takes it away.
+        let drawn_at = Instant::now();
+        let answers = pane.answers(drawn_at)
+            || self
+                .plugins
+                .holds_cursor(lokyr_kernel::plugins::host::PaneId(active.get()));
+        #[cfg(test)]
+        let answers = self.cursor_answers.unwrap_or(answers);
+        if !moved_alone {
+            trail::end(platform, window, &mut state.trail, drawn_at);
+        } else if let Some(shape) = &cursor_shape
+            && answers
+            && !reduced
+        {
+            let moved = trail::Move {
+                was,
+                is: state.cursor_layer.place,
+                shape,
+                cell: (cell.width, cell.height),
+                scale: size.scale,
+                slide,
+            };
+            trail::follow(platform, window, &mut state.trail, &moved, drawn_at);
+        }
         // The text that blinks, into its layer, over its rows, with a cell's
         // margin on each side, which glyphs that go past their cells take.
         let text_shown = text_cells.map(|(row, mut cells)| {
@@ -4250,7 +4283,7 @@ fn brighter(color: Color, factor: f32) -> Color {
 }
 
 /// The platform's curve of `curve`.
-fn easing_of(curve: cursor::Curve) -> Easing {
+pub(super) fn easing_of(curve: cursor::Curve) -> Easing {
     match curve {
         cursor::Curve::Linear => Easing::Linear,
         cursor::Curve::EaseIn => Easing::EaseIn,

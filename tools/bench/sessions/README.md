@@ -108,6 +108,7 @@ A feature that the release before lacks has no A/B of the two copies: its scenar
 - [`scenarios/animations.toml`](scenarios/animations.toml): B of the panes' animations off against on, while the scenario's plugin opens and closes a popup, then a split, in turn, a step every 300 ms, the same opens and closes for both: the frames on the GPU and on the display, the CPU and the GPU's time. What the config of the animations tells more is their cost; a frame's time on the CPU is the CPU that it takes more over the frames that it draws more.
 - [`scenarios/animations-rest.toml`](scenarios/animations-rest.toml): the window at rest after the plugin opened and closed a popup and a split twenty times each, of the animations off against on.
 - [`scenarios/animations-keys.toml`](scenarios/animations-keys.toml): a key's latency while the plugin splits the pane beside the one that takes the keys and closes the new pane, of the animations off against on; the measured pane keeps its room and the keyboard, as the measure watches its typed line, which a popup would cover.
+- [`scenarios/cursor-trail.toml`](scenarios/cursor-trail.toml): a key's latency of the cursor's trail off against on, the keys further apart than a trail lasts.
 
 ```sh
 just bench-session scenarios/broadcast
@@ -118,6 +119,7 @@ just bench-session scenarios/four-panes
 just bench-session scenarios/animations
 just bench-session scenarios/animations-rest
 just bench-session scenarios/animations-keys
+just bench-session scenarios/cursor-trail
 ```
 
 ## The terminals compared

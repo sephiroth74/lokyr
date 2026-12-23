@@ -71,6 +71,7 @@ mod tabs;
 mod themes;
 mod title_buttons;
 mod tools;
+mod trail;
 mod workers;
 
 /// The app of the tests, which draws with the tests' drawing, if at all.

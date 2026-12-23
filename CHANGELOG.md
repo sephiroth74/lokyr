@@ -15,6 +15,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Programs can place an image some cells from another through the graphics protocol: it moves with the other as the text scrolls or the pane changes size, and goes when the other is deleted.
 - Images show inside tmux, in plain `tmux` and in the tabs of `tmux -CC`, as `kitten icat`, `timg -pk` and `chafa -f kitty --passthrough tmux` place them there: the program writes placeholder characters, which Lokyr draws as the image's cells, so that the image scrolls, moves and is cut with tmux's text. Some need a line in `~/.tmux.conf`, which the tmux page tells. Copied text and VoiceOver have a space for each of these cells.
 - Animated images play in the pane, as `kitten icat` shows a GIF, inside tmux too: each frame for its own time, as many loops as the program asks. One that has ended, is scrolled out of view or is in a tab that doesn't show takes no processor time. An animation counts within `[terminal] image-memory`, and one that doesn't fit whole plays the frames that do.
+- `[cursor] trail`: set it to `true` and the cursor leaves a trail, which fades in a quarter of a second, as it jumps, such as with `}` in vim or ⌃A in a long command line. A step to the next cell, as when you type, leaves none; nor does a program that prints by itself.
 - Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
 
 ### Fixed

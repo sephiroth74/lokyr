@@ -683,6 +683,14 @@ impl Pane {
         self.printing
     }
 
+    /// Whether what its program prints at `now` answers the user's input,
+    /// or a new size, rather than being output of its own.
+    pub fn answers(&self, now: Instant) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.answers(now))
+    }
+
     /// Whether a program other than a shell runs in its foreground, as the
     /// app last found it.
     pub fn runs_program(&self) -> bool {

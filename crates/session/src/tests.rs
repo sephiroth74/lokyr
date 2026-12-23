@@ -394,6 +394,27 @@ fn the_echo_of_input_and_the_answer_to_a_new_size_are_not_the_program_s_own() {
     assert_eq!(session.printed_at(), Some(late));
 }
 
+#[test]
+fn what_comes_soon_after_input_or_a_new_size_answers_it() {
+    let session = Session::spawn(&sh("read line; sleep 30"), || {}).unwrap();
+    // Nothing asked yet.
+    let before = Instant::now();
+    assert!(!session.answers(before));
+    session.write("hello\n");
+    wait_for(&session, "the input's time", |_| session.answers(before));
+    // It went no sooner than that.
+    assert!(session.answers(before + ECHO - Duration::from_millis(1)));
+    assert!(!session.answers(before + Duration::from_secs(3600)));
+    // Until its time to the nanosecond, of a session that nothing asks
+    // meanwhile.
+    let quiet = Session::spawn(&sh("sleep 30"), || {}).unwrap();
+    quiet.shared.asked_now();
+    let asked = quiet.shared.asked.load(Ordering::SeqCst);
+    let asked = quiet.shared.instant(asked).unwrap();
+    assert!(quiet.answers(asked + ECHO - Duration::from_nanos(1)));
+    assert!(!quiet.answers(asked + ECHO));
+}
+
 /// A session whose program prints 60 lines, then `ready`, and waits for a
 /// line before it prints `more`; its terminal has 80 columns and 24 rows.
 fn scrolled_back(scroll_on_output: bool) -> Session {
