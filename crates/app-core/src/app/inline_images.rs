@@ -9,7 +9,9 @@
 //! placement draws over its cells, within its pane, as kitty's protocol
 //! orders them: under the cells' backgrounds of a z below
 //! [`UNDER_BACKGROUNDS`], over them and under the text of a negative one,
-//! over the text otherwise. A program's own pixels are made and drawn in
+//! over the text otherwise. One of a part of a larger rectangle, as text
+//! shows the cells of an image, draws the image of the whole rectangle, of
+//! one picture for all its parts, cut to its own cells. A program's own pixels are made and drawn in
 //! the frame that first shows them, up to [`MOST_AT_ONCE`], so that an
 //! animation's next image, or an image that text cuts, leaves no frame
 //! without it; another image draws nothing until its picture is made, the
@@ -32,10 +34,13 @@ const UNDER_BACKGROUNDS: i32 = -(1 << 30);
 /// backgrounds, those over them and under its text, and those over its
 /// text, each a list within its grid, empty of no placement.
 #[derive(Debug, Default)]
-pub(crate) struct Layers {
-    pub(crate) below: Vec<Item>,
-    pub(crate) under: Vec<Item>,
-    pub(crate) over: Vec<Item>,
+pub struct Layers {
+    /// Under the cells' backgrounds.
+    pub below: Vec<Item>,
+    /// Over the cells' backgrounds, under their text.
+    pub under: Vec<Item>,
+    /// Over the text.
+    pub over: Vec<Item>,
 }
 
 /// How long a picture stays after the last frame that drew it, once no
@@ -182,7 +187,7 @@ fn decoding(
 
 /// The pictures of the inline images that the frames draw.
 #[derive(Debug)]
-pub(crate) struct InlineImages {
+pub struct InlineImages {
     kept: HashMap<Key, Kept>,
     /// The pixels of the pictures held, and the most that they may be.
     held: u64,
@@ -211,18 +216,22 @@ impl Default for InlineImages {
 /// pixels, how many pixels up of their place its rows draw, as its view is
 /// scrolled a share of a row, its cells' size, and its columns and rows.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Grid {
-    pub(crate) corner: (i32, i32),
-    pub(crate) up: i32,
-    pub(crate) cell: (u32, u32),
-    pub(crate) size: (u16, u16),
+pub struct Grid {
+    /// Its top left corner, in pixels.
+    pub corner: (i32, i32),
+    /// How many pixels up of their place its rows draw.
+    pub up: i32,
+    /// Its cells' width and height, in pixels.
+    pub cell: (u32, u32),
+    /// Its columns and its rows.
+    pub size: (u16, u16),
 }
 
 impl InlineImages {
     /// The items that draw `placed`, a pane's placements as its view shows
     /// them, over `grid`, in their layers; nothing of no placement, nor of
     /// a picture still being made.
-    pub(crate) fn items<R: Renderer<Error: std::fmt::Display>>(
+    pub fn items<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
         platform: &dyn Platform,
@@ -234,14 +243,23 @@ impl InlineImages {
         let mut layers = Layers::default();
         for placement in placed {
             let rect = rect(placement, grid);
+            // Cells of the margin of an image that is fit to its rectangle
+            // show nothing of it.
+            let Some(cut) = cut(placement, rect, grid) else {
+                continue;
+            };
             let Some(picture) = self.picture(renderer, platform, placement, rect, now) else {
                 continue;
             };
+            let layer = match placement.z {
+                z if z < UNDER_BACKGROUNDS => &mut layers.below,
+                z if z < 0 => &mut layers.under,
+                _ => &mut layers.over,
+            };
             let item = Item::Picture { rect, picture };
-            match placement.z {
-                z if z < UNDER_BACKGROUNDS => layers.below.push(item),
-                z if z < 0 => layers.under.push(item),
-                _ => layers.over.push(item),
+            match cut {
+                Cut::Whole => layer.push(item),
+                Cut::To(cells) => layer.extend([Item::PushClip(cells), item, Item::PopClip]),
             }
         }
         let clip = Rect {
@@ -481,25 +499,60 @@ impl InlineImages {
     }
 }
 
-/// The rectangle of `placement` over `grid`: its cells', or, of an image
-/// that keeps its proportions, the largest of them within its cells, from
-/// their top left.
-fn rect(placement: &Placed, grid: Grid) -> Rect {
+/// The rectangle of `size` cells, its columns and its rows, whose top left
+/// is `right` cells and `down` cells from the top left of `grid`.
+fn cells((right, down): (i32, i32), size: (u16, u16), grid: Grid) -> Rect {
     let (cell_width, cell_height) = grid.cell;
-    let x = grid.corner.0 + i32::from(placement.column) * cell_width as i32;
-    let y = grid.corner.1 - grid.up + placement.row * cell_height as i32;
-    let (width, height) = (
-        u32::from(placement.columns) * cell_width,
-        u32::from(placement.rows) * cell_height,
-    );
-    if !placement.fit {
-        return Rect {
-            x,
-            y,
-            width,
-            height,
-        };
+    Rect {
+        x: grid.corner.0 + right * cell_width as i32,
+        y: grid.corner.1 - grid.up + down * cell_height as i32,
+        width: u32::from(size.0) * cell_width,
+        height: u32::from(size.1) * cell_height,
     }
+}
+
+/// What shows of the rectangle that a placement's image draws over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cut {
+    /// All of it.
+    Whole,
+    /// What a rectangle of cells holds of it.
+    To(Rect),
+}
+
+/// What shows of `placement`'s image, which draws over `rect`: its cells'
+/// alone where they are a part of a larger rectangle; none where they hold
+/// nothing of it.
+fn cut(placement: &Placed, rect: Rect, grid: Grid) -> Option<Cut> {
+    let size = (placement.columns, placement.rows);
+    let own = cells((i32::from(placement.column), placement.row), size, grid);
+    let ends = |rect: Rect| (rect.x + rect.width as i32, rect.y + rect.height as i32);
+    let ((right, bottom), (own_right, own_bottom)) = (ends(rect), ends(own));
+    if own.x >= right || own.y >= bottom || own_right <= rect.x || own_bottom <= rect.y {
+        return None;
+    }
+    let whole = own.x <= rect.x && own.y <= rect.y && own_right >= right && own_bottom >= bottom;
+    Some(if whole { Cut::Whole } else { Cut::To(own) })
+}
+
+/// The rectangle of `placement`'s image over `grid`: its cells', or, of an
+/// image that keeps its proportions, the largest of them within its cells,
+/// from their top left; of a part of a larger rectangle, the whole
+/// rectangle's, in its middle.
+fn rect(placement: &Placed, grid: Grid) -> Rect {
+    let (right, down) = (i32::from(placement.column), placement.row);
+    let whole = match placement.part {
+        Some(part) => cells(
+            (right - i32::from(part.column), down - i32::from(part.row)),
+            (part.columns, part.rows),
+            grid,
+        ),
+        None => cells((right, down), (placement.columns, placement.rows), grid),
+    };
+    if !placement.fit {
+        return whole;
+    }
+    let (width, height) = (whole.width, whole.height);
     let (own_width, own_height) = placement
         .source
         .map_or((placement.image.width, placement.image.height), |source| {
@@ -507,11 +560,18 @@ fn rect(placement: &Placed, grid: Grid) -> Rect {
         });
     let (own_width, own_height) = (f64::from(own_width.max(1)), f64::from(own_height.max(1)));
     let scale = (f64::from(width) / own_width).min(f64::from(height) / own_height);
-    Rect {
-        x,
-        y,
+    let fitted = Rect {
         width: ((own_width * scale).round() as u32).clamp(1, width.max(1)),
         height: ((own_height * scale).round() as u32).clamp(1, height.max(1)),
+        ..whole
+    };
+    if placement.part.is_none() {
+        return fitted;
+    }
+    Rect {
+        x: whole.x + ((width - fitted.width) / 2) as i32,
+        y: whole.y + ((height - fitted.height) / 2) as i32,
+        ..fitted
     }
 }
 
@@ -690,6 +750,8 @@ fn smaller(rgba: &[u8], (width, height): (u32, u32), most: (u32, u32)) -> Option
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use lokyr_vt_core::terminal::Part;
+
     use super::*;
     use crate::fakes::Renderer as FakeRenderer;
 
@@ -716,6 +778,7 @@ mod tests {
             z: -1,
             fit: false,
             source,
+            part: None,
         }
     }
 
@@ -1161,6 +1224,7 @@ mod tests {
             z: -1,
             fit: true,
             source: None,
+            part: None,
         };
         // A box of 100 by 200 pixels: the image's 100 by 50, at the top.
         assert_eq!(
@@ -1177,5 +1241,176 @@ mod tests {
             ..placed
         };
         assert_eq!(rect(&stretched, grid).height, 200);
+    }
+
+    /// The cells of `image` that a text shows from `at` of the grid, `size`
+    /// of them, from `from` of a rectangle of 7 columns by 4 rows, each a
+    /// column and a row.
+    fn shown(image: &Arc<Image>, at: (u16, i32), size: (u16, u16), from: (u16, u16)) -> Placed {
+        Placed {
+            column: at.0,
+            row: at.1,
+            columns: size.0,
+            rows: size.1,
+            fit: true,
+            part: Some(Part {
+                column: from.0,
+                row: from.1,
+                columns: 7,
+                rows: 4,
+            }),
+            ..placed(image, None)
+        }
+    }
+
+    #[test]
+    fn a_part_of_an_image_is_cut_of_the_whole_fit_in_the_middle_of_its_rectangle() {
+        let grid = Grid {
+            corner: (100, 50),
+            up: 5,
+            cell: (10, 20),
+            size: (80, 24),
+        };
+        let square = image(ImageFormat::Rgb, (1, 1), vec![0; 3]);
+        let area = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        // 7 by 4 cells, 70 by 80 pixels: an image of 70 by 70, 5 pixels
+        // down of the rectangle's top, wherever its cells are.
+        let whole = shown(&square, (3, 2), (7, 4), (0, 0));
+        assert_eq!(rect(&whole, grid), area(130, 90, 70, 70));
+        assert_eq!(
+            cut(&whole, rect(&whole, grid), grid),
+            Some(Cut::Whole),
+            "every cell"
+        );
+        let part = shown(&square, (3, -1), (2, 1), (5, 3));
+        assert_eq!(rect(&part, grid), area(80, -30, 70, 70));
+        assert_eq!(
+            cut(&part, rect(&part, grid), grid),
+            Some(Cut::To(area(130, 25, 20, 20)))
+        );
+        // Its middle columns and every row of it: cut at both sides.
+        let middle = shown(&square, (0, 0), (5, 4), (1, 0));
+        assert_eq!(rect(&middle, grid), area(90, 50, 70, 70));
+        assert_eq!(
+            cut(&middle, rect(&middle, grid), grid),
+            Some(Cut::To(area(100, 45, 50, 80)))
+        );
+        // An image of 20 by 80 in the middle, 25 pixels of a margin each
+        // side: the cells of the margins show nothing, the one that an edge
+        // crosses its share, and those that hold it all, uncut.
+        let tall = image(ImageFormat::Png, (1, 4), Vec::new());
+        for (from, columns, shows) in [
+            (0, 2, None),
+            (2, 1, Some(Cut::To(area(100, 45, 10, 80)))),
+            (2, 3, Some(Cut::Whole)),
+            (4, 1, Some(Cut::To(area(100, 45, 10, 80)))),
+            (5, 2, None),
+        ] {
+            let part = shown(&tall, (0, 0), (columns, 4), (from, 0));
+            let rect = rect(&part, grid);
+            assert_eq!(rect, area(125 - 10 * i32::from(from), 45, 20, 80));
+            assert_eq!(cut(&part, rect, grid), shows, "{from}");
+        }
+        // Margins of a cell each, which end at its edge.
+        let narrow = image(ImageFormat::Png, (5, 8), Vec::new());
+        for (from, shows) in [(0, false), (1, true), (5, true), (6, false)] {
+            let part = shown(&narrow, (0, 0), (1, 4), (from, 0));
+            let cut = cut(&part, rect(&part, grid), grid);
+            assert_eq!(cut.is_some(), shows, "column {from}");
+        }
+        let low = image(ImageFormat::Png, (7, 4), Vec::new());
+        for (from, shows) in [(0, false), (1, true), (2, true), (3, false)] {
+            let part = shown(&low, (0, 0), (7, 1), (0, from));
+            let cut = cut(&part, rect(&part, grid), grid);
+            assert_eq!(cut.is_some(), shows, "row {from}");
+        }
+        // An image of its rectangle's proportions, whose edges are its own.
+        let full = image(ImageFormat::Png, (7, 8), Vec::new());
+        let all = shown(&full, (0, 0), (7, 4), (0, 0));
+        assert_eq!(cut(&all, rect(&all, grid), grid), Some(Cut::Whole));
+        // And of one that leaves a margin above and below.
+        let wide = image(ImageFormat::Png, (7, 1), Vec::new());
+        for (from, shows) in [
+            (0, None),
+            (1, Some(Cut::To(area(100, 45, 70, 20)))),
+            (2, Some(Cut::To(area(100, 45, 70, 20)))),
+            (3, None),
+        ] {
+            let part = shown(&wide, (0, 0), (7, 1), (0, from));
+            let rect = rect(&part, grid);
+            assert_eq!(rect, area(100, 45 + 35 - 20 * i32::from(from), 70, 10));
+            assert_eq!(cut(&part, rect, grid), shows, "{from}");
+        }
+        // A placement of its own is cut to nothing, though its image takes
+        // a part of its cells.
+        let own = Placed {
+            part: None,
+            ..shown(&tall, (0, 0), (7, 4), (0, 0))
+        };
+        assert_eq!(cut(&own, rect(&own, grid), grid), Some(Cut::Whole));
+    }
+
+    #[test]
+    fn the_parts_of_an_image_draw_of_one_picture_each_in_its_own_cells() {
+        let platform = lokyr_platform_core::fake::Fake::default();
+        let mut images = InlineImages::default();
+        let mut renderer = FakeRenderer::default();
+        let tall = image(ImageFormat::Rgb, (1, 4), vec![0; 12]);
+        // Two of its parts, its margin's cells, and a whole one.
+        let placed = [
+            shown(&tall, (0, 0), (3, 1), (0, 0)),
+            shown(&tall, (9, 0), (2, 4), (0, 0)),
+            shown(&tall, (3, 1), (4, 1), (3, 1)),
+            shown(&tall, (20, 0), (7, 4), (0, 0)),
+        ];
+        let layers = images.items(
+            &mut renderer,
+            &platform,
+            &placed,
+            grid((10, 20)),
+            Instant::now(),
+        );
+        assert!(layers.below.is_empty() && layers.over.is_empty());
+        let told: Vec<_> = layers
+            .under
+            .iter()
+            .map(|item| match item {
+                Item::PushClip(rect) => format!("clip {},{}", rect.x, rect.y),
+                Item::PopClip => "end".to_owned(),
+                Item::Picture { rect, picture } => format!("{} {},{}", picture.0, rect.x, rect.y),
+                _ => "other".to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                // The pane's own.
+                "clip 0,0", //
+                "clip 0,0",
+                "1 25,0",
+                "end", //
+                "clip 30,20",
+                "1 25,0",
+                "end",     //
+                "1 225,0", //
+                "end",
+            ]
+        );
+        assert_eq!(images.held(), 1);
+        // The margin alone asks for no picture.
+        let mut images = InlineImages::default();
+        images.items(
+            &mut renderer,
+            &platform,
+            &placed[1..2],
+            grid((10, 20)),
+            Instant::now(),
+        );
+        assert!(images.kept.is_empty());
     }
 }

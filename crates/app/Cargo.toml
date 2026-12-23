@@ -51,6 +51,7 @@ lokyr-render-core.workspace = true
 lokyr-render-metal.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+lokyr-platform-core = { workspace = true, features = ["fake"] }
 lokyr-plugin-sdk = { workspace = true, features = ["unstable"] }
 lokyr-search-plugin.workspace = true
 lokyr-settings.workspace = true

@@ -354,7 +354,7 @@ const EXPLAINED: &[(&str, Cause, &str, u64)] = &[
     // cursor, past it.
     ("corpus-26", Sixel, "row 2, column 2: \"c\" against \" \"", 0x65f36f45169b90c4),
     ("corpus-27", Sixel, "row 0, column 1: \" \" against \"y\"", 0x375bb2e6bfb010ba),
-    ("corpus-all", Sixel, "row 0, column 2: \" \" against \"y\"", 0x6fe7c8034d2ea094),
+    ("corpus-all", Sixel, "row 0, column 2: \" \" against \"y\"", 0xd45984ac342772c2),
 ];
 
 fn recordings() -> PathBuf {

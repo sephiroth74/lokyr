@@ -17,7 +17,9 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use lokyr_app_core::{ImageGrid, InlineImages};
 use lokyr_font_coretext::CoreText;
+use lokyr_platform_core::fake::Fake;
 use lokyr_plugin_sdk::host::{Color, GroupId, GroupInfo, PaneId, TabId, TabInfo, WindowId};
 use lokyr_plugin_sdk::message::Data;
 use lokyr_plugin_sdk::view::{
@@ -39,8 +41,7 @@ use lokyr_ui_core::theme::Theme;
 use lokyr_ui_core::tree::{NodeId, Tree};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
-    ImageFormat, MatchCells, Options, Placed, Scroll, SelectionShape, SelectionUnit, Snapshot,
-    Terminal,
+    MatchCells, Options, Placed, Scroll, SelectionShape, SelectionUnit, Snapshot, Terminal,
 };
 
 /// The pixels around the cells, as a window's padding.
@@ -1875,47 +1876,19 @@ fn compare_images(
     placed: &[Placed],
 ) {
     let (cell_width, cell_height) = (batch.cell_width, batch.cell_height);
-    // Each placement's pixels, premultiplied, as the app makes its
-    // pictures.
-    let (mut under, mut over) = (Vec::new(), Vec::new());
-    for placed in placed {
-        let image = &placed.image;
-        let source = placed
-            .source
-            .map_or((0, 0, image.width, image.height), |it| {
-                (it.x, it.y, it.width, it.height)
-            });
-        let (left, top, wide, tall) = source;
-        let bytes = match image.format {
-            ImageFormat::Rgb => 3,
-            _ => 4,
-        };
-        let mut pixels = Vec::new();
-        for y in top..top + tall {
-            for x in left..left + wide {
-                let at = (y * image.width + x) as usize * bytes;
-                let pixel = &image.data[at..at + bytes];
-                let alpha = u16::from(*pixel.get(3).unwrap_or(&255));
-                let channel = |at: usize| ((u16::from(pixel[at]) * alpha + 127) / 255) as u8;
-                pixels.extend([channel(0), channel(1), channel(2), alpha as u8]);
-            }
-        }
-        let picture = drawing
-            .renderer
-            .picture_of_pixels(&pixels, wide, tall)
-            .unwrap()
-            .expect("a picture");
-        let pictures = if placed.z < 0 { &mut under } else { &mut over };
-        pictures.push(Item::Picture {
-            rect: Rect {
-                x: MARGIN as i32 + i32::from(placed.column) * cell_width as i32,
-                y: MARGIN as i32 + placed.row * cell_height as i32,
-                width: u32::from(placed.columns) * cell_width,
-                height: u32::from(placed.rows) * cell_height,
-            },
-            picture,
-        });
-    }
+    let mut layers = InlineImages::default().items(
+        &mut drawing.renderer,
+        &Fake::default(),
+        placed,
+        ImageGrid {
+            corner: (batch.x, batch.y),
+            up: 0,
+            cell: (cell_width, cell_height),
+            size: (scene.columns, scene.rows),
+        },
+        Instant::now(),
+    );
+    assert!(layers.below.is_empty());
     let backgrounds = lokyr_render_core::CellBatch {
         backgrounds: std::mem::take(&mut batch.backgrounds),
         glyphs: Vec::new(),
@@ -1926,9 +1899,9 @@ fn compare_images(
     let width = u32::from(scene.columns) * cell_width + 2 * MARGIN;
     let height = u32::from(scene.rows) * cell_height + 2 * MARGIN;
     let mut items = vec![Item::Cells(backgrounds)];
-    items.append(&mut under);
+    items.append(&mut layers.under);
     items.push(Item::Cells(batch));
-    items.append(&mut over);
+    items.append(&mut layers.over);
     let list = DisplayList {
         background,
         items,
@@ -2002,6 +1975,76 @@ fn an_image_beside_the_one_it_is_relative_to_draws_as_its_golden_images() {
                 .collect::<Vec<_>>(),
             [(2, 0, 4, 2), (5, 1, 2, 1), (0, 1, 2, 1)]
         );
+        compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
+    }
+}
+
+#[test]
+fn the_images_that_the_text_shows_draw_as_their_golden_images() {
+    // A cell of an image, of its row and its column in it.
+    let shown = |row: usize, column: usize| {
+        let number = [
+            '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}', '\u{33E}',
+        ];
+        format!("\u{10EEEE}{}{}", number[row], number[column])
+    };
+    let row = |row: usize, columns: std::ops::Range<usize>| -> String {
+        columns.map(|column| shown(row, column)).collect()
+    };
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let cell = (drawing.font.cell().width, drawing.font.cell().height);
+        // An image of 4 cells by 2, red and blue: its first row after `ab`,
+        // of a letter over a cell of it, and the second row's last three
+        // cells, elsewhere. Then one of 2 cells by 1, green and yellow,
+        // twice as large in the middle of 7 cells by 2 of a gray
+        // background, a cell and a half each side of it, and text over two
+        // cells of its second row.
+        let text = format!(
+            "{}{}\x1b_Ga=p,q=2,U=1,i=1,c=4,r=2\x1b\\\x1b_Ga=p,q=2,U=1,i=2,c=7,r=2\x1b\\\
+             \x1b[Hab\x1b[38;5;1m{}\x1b[0mx\x1b[38;5;1m{}\x1b[2;8H{}\
+             \x1b[3H\x1b[38;5;2;48;5;240m{}\x1b[4H{}\x1b[39mok\x1b[38;5;2m{}\x1b[0mend",
+            halves(1, (4, 2), cell, ["/wAA", "AAD/"]),
+            halves(2, (2, 1), cell, ["AP8A", "//8A"]),
+            row(0, 0..1),
+            row(0, 2..4),
+            row(1, 1..4),
+            row(0, 0..7),
+            row(1, 0..3),
+            row(1, 5..7),
+        );
+        let scene = Scene {
+            name: "text-images",
+            columns: 12,
+            rows: 4,
+            text,
+            cursor: None,
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background, placed) = drawing.batch_and_images(&scene, origin);
+        assert_eq!(
+            placed
+                .iter()
+                .map(|placed| (placed.column, placed.row, placed.columns, placed.rows))
+                .collect::<Vec<_>>(),
+            [
+                (2, 0, 1, 1),
+                (4, 0, 2, 1),
+                (7, 1, 3, 1),
+                (0, 2, 7, 1),
+                (0, 3, 3, 1),
+                (5, 3, 2, 1),
+            ]
+        );
+        // The placeholders' own glyphs are none.
+        assert_eq!(batch.glyphs.len(), "abxokend".len());
         compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
     }
 }

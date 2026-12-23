@@ -490,6 +490,11 @@ impl Line {
         self.prompt_start
     }
 
+    /// Whether every cell has the default style.
+    pub(super) fn is_plain(&self) -> bool {
+        self.styles.is_empty()
+    }
+
     /// Makes the line empty, of `cols` cells, as a fold's placeholder's.
     fn clear(&mut self, cols: u16) {
         self.cells.clear();
@@ -772,7 +777,7 @@ impl Terminal {
         self.drop_rewritten_matches(&map);
         snapshot.highlights = self.highlighted_view(&map);
         snapshot.matches_shown = self.matches_shown();
-        snapshot.images = self.images_view(&map);
+        snapshot.images = self.images_view(&map, &snapshot.lines);
         self.sticky_view(snapshot, &map);
         snapshot.view = view;
     }

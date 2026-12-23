@@ -1,6 +1,7 @@
 //! The cell: what one column of a row holds, packed in 64 bits.
 
 use super::{Rgb, StyleId};
+use crate::unicode::IMAGE_PLACEHOLDER;
 
 /// One column of a row, packed in 64 bits.
 ///
@@ -126,6 +127,14 @@ impl Cell {
             .with_field(CONTENT_SHIFT, 24, value)
     }
 
+    /// Whether the cell's character, alone or the first of a cluster, is
+    /// [`IMAGE_PLACEHOLDER`]: one comparison of the cell's word.
+    pub(crate) const fn is_image_placeholder(self) -> bool {
+        // The tag but its bit that tells a character from a cluster.
+        const MASK: u64 = (0b10 << TAG_SHIFT) | (0xff_ffff << CONTENT_SHIFT);
+        self.0 & MASK == (IMAGE_PLACEHOLDER as u64) << CONTENT_SHIFT
+    }
+
     /// Whether the cell has no character and no background of its own.
     pub const fn is_empty(self) -> bool {
         self.field(TAG_SHIFT, 26) == 0
@@ -244,6 +253,24 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn an_image_s_placeholder_is_a_character_or_a_cluster_s_first() {
+        let is = |content| {
+            Cell::EMPTY
+                .with_content(content)
+                .with_style(StyleId::new(u16::MAX))
+                .with_width(Width::SpacerHead)
+                .is_image_placeholder()
+        };
+        assert!(is(Content::Char(IMAGE_PLACEHOLDER)));
+        assert!(is(Content::Grapheme(IMAGE_PLACEHOLDER)));
+        assert!(!is(Content::Char('\u{10EEEF}')));
+        assert!(!is(Content::Char('\0')));
+        // A color of the character's bits is none.
+        assert!(!is(Content::BgRgb(Rgb::new(0x10, 0xee, 0xee))));
+        assert!(!Cell::EMPTY.is_image_placeholder());
+    }
 
     fn content() -> impl Strategy<Value = Content> {
         prop_oneof![

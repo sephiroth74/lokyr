@@ -72,7 +72,7 @@ pub(crate) mod frame;
 mod gateway;
 mod held_views;
 pub(crate) mod images;
-mod inline_images;
+pub(crate) mod inline_images;
 mod input;
 mod installed;
 mod installs;

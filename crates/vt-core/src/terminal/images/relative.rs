@@ -20,9 +20,11 @@ pub(super) enum Anchor {
     Cell(CellPin),
     /// Relative to another placement.
     Parent(Parent),
+    /// Nowhere: a virtual placement, which the text shows.
+    Virtual,
 }
 
-/// The placement that another is relative to, of the same screen.
+/// The placement that another is relative to.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parent {
     /// Its [`Placement::id`].
@@ -30,32 +32,22 @@ pub(super) struct Parent {
     /// The cells from its top left cell to the other's, right and down
     /// where positive.
     apart: (i32, i32),
-    /// Whether they are the alternate screen's.
-    alternate: bool,
 }
 
 impl Placement {
-    /// The pin of its top left cell, of one that is relative to none.
+    /// The pin of its top left cell, of one that has a cell of its own.
     pub(super) fn pin(&self) -> Option<&CellPin> {
         match &self.anchor {
             Anchor::Cell(pin) => Some(pin),
-            Anchor::Parent(_) => None,
+            Anchor::Parent(_) | Anchor::Virtual => None,
         }
     }
 
     /// The placement that it is relative to, if it is to one.
     pub(super) fn parent(&self) -> Option<Parent> {
         match self.anchor {
-            Anchor::Cell(_) => None,
+            Anchor::Cell(_) | Anchor::Virtual => None,
             Anchor::Parent(parent) => Some(parent),
-        }
-    }
-
-    /// Whether it is the alternate screen's.
-    pub(super) fn is_alternate(&self) -> bool {
-        match &self.anchor {
-            Anchor::Cell(pin) => pin.is_alternate(),
-            Anchor::Parent(parent) => parent.alternate,
         }
     }
 }
@@ -95,13 +87,14 @@ impl Places {
         std::iter::successors(parent(&placement), parent).take(MOST_ANCESTORS)
     }
 
-    /// The pin at the root of the chain of `placement` of `placements`, and
-    /// the cells from it to the placement's top left cell, right and down.
+    /// The root of the chain of `placement` of `placements`, itself of one
+    /// that is relative to none, and the cells from the root's top left cell
+    /// to the placement's, right and down.
     pub(super) fn root<'a>(
         &'a self,
         placements: &'a [Placement],
         placement: &'a Placement,
-    ) -> Option<(&'a CellPin, (i64, i64))> {
+    ) -> (&'a Placement, (i64, i64)) {
         let mut apart = (0, 0);
         let mut root = placement;
         for next in std::iter::once(placement).chain(self.ancestors(placements, placement)) {
@@ -111,7 +104,24 @@ impl Places {
                 apart.1 += i64::from(parent.apart.1);
             }
         }
-        Some((root.pin()?, apart))
+        (root, apart)
+    }
+
+    /// Whether `placement` of `placements` is on the alternate screen, if
+    /// `alternate`, or on the primary, as the root of its chain is: both,
+    /// of a virtual one, whose text either may show.
+    pub(super) fn is_on(
+        &self,
+        placements: &[Placement],
+        placement: &Placement,
+        alternate: bool,
+    ) -> bool {
+        match &self.root(placements, placement).0.anchor {
+            Anchor::Cell(pin) => pin.is_alternate() == alternate,
+            Anchor::Virtual => true,
+            // No root is relative to another.
+            Anchor::Parent(_) => false,
+        }
     }
 
     /// The placements of `placements` that go with those that `gone` tells,
@@ -147,7 +157,7 @@ impl Terminal {
     ) -> Result<(), &'static str> {
         const NO_PARENT: &str = "ENOPARENT:no such parent placement";
         let shape = self
-            .sized(id, &placing)
+            .sized(id, &placing, (self.cols, self.rows))
             .ok_or("EINVAL:the image does not place there")?;
         let images = &self.images;
         let alternate = self.alternate_active;
@@ -158,14 +168,13 @@ impl Terminal {
             .find(|placement| {
                 placement.image == parent.0
                     && parent.1.is_none_or(|number| placement.number == Some(number))
-                    && placement.is_alternate() == alternate
+                    && places.is_on(&images.placements, placement, alternate)
                     // One that text cuts is replaced by its pieces.
                     && !placement.carves
             })
             .filter(|above| {
-                places
-                    .root(&images.placements, above)
-                    .is_some_and(|(pin, _)| !self.is_lost(pin))
+                let (root, _) = places.root(&images.placements, above);
+                root.pin().is_none_or(|pin| !self.is_lost(pin))
             })
             .ok_or(NO_PARENT)?;
         let above_id = above.id;
@@ -195,7 +204,7 @@ impl Terminal {
         if depth > MOST_ANCESTORS {
             return Err("ETOODEEP:too many parents");
         }
-        let own = self.make_room(id, placing.number);
+        let own = self.make_room(self.numbered_placement(id, placing.number));
         // The oldest that went to make room may be the parent, or the last
         // that kept the image.
         if !self
@@ -212,7 +221,6 @@ impl Terminal {
         let anchor = Anchor::Parent(Parent {
             placement: above_id,
             apart,
-            alternate,
         });
         self.add_placed(id, &placing, shape, anchor, own, false);
         Ok(())

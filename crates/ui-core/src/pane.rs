@@ -10,7 +10,7 @@ use lokyr_render_core::{
 use lokyr_text_core::CellMetrics;
 use lokyr_vt_core::page::{self, Content, Rgb, Style, Width};
 use lokyr_vt_core::terminal::{Colors, Snapshot};
-use lokyr_vt_core::unicode::{Mode, Segmenter, Widths};
+use lokyr_vt_core::unicode::{IMAGE_PLACEHOLDER, Mode, Segmenter, Widths};
 
 use crate::paint;
 use crate::text::TextConfig;
@@ -909,7 +909,11 @@ fn cells_of(
             // A space draws nothing, and ends a run, as no ligature takes
             // one: most of a screen is spaces.
             let grapheme = line.grapheme(column);
-            let blank = character == '\0' || (character == ' ' && grapheme.is_empty());
+            // A cell of an image, which draws under the text, shows no
+            // character.
+            let blank = character == '\0'
+                || (character == ' ' && grapheme.is_empty())
+                || character == IMAGE_PLACEHOLDER;
             if blank || hidden || width == Width::SpacerHead {
                 run.flush(&mut batch, row, cell, glyphs);
                 continue;

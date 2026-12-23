@@ -368,7 +368,7 @@ fn no_commands_leave_a_placement_without_its_parent() {
         state % below
     };
     let mut terminal = made();
-    let (mut deepest, mut led, mut last) = (0, 0, (1, 0));
+    let (mut deepest, mut led, mut last, mut virtuals) = (0, 0, (1, 0), 0);
     for _ in 0..6000 {
         let (id, number) = (random(5) + 1, random(4));
         let relative = terminal.images.relative;
@@ -386,7 +386,11 @@ fn no_commands_leave_a_placement_without_its_parent() {
                 let (x, y) = (random(20) + 1, random(6) + 1);
                 _ = run(&mut terminal, &format!("a=d,d=p,x={x},y={y}"));
             }
-            11..=13 => {
+            11..=12 => {
+                _ = run(&mut terminal, &format!("a=p,U=1,i={id},p={number},c=2,r=1"));
+                terminal.feed(format!("\x1b[38;5;{id}m\u{10EEEE}\u{10EEEE}\x1b[39m").as_bytes());
+            }
+            13..=15 => {
                 let (x, y) = (random(20) + 1, random(6) + 1);
                 terminal.feed(format!("\x1b[{y};{x}H").as_bytes());
                 _ = run(&mut terminal, &format!("a=p,i={id},p={number}"));
@@ -410,6 +414,14 @@ fn no_commands_leave_a_placement_without_its_parent() {
             images.relative,
             images.placements.iter().filter_map(parents).count()
         );
+        let is_virtual = |placement: &&Placement| matches!(placement.anchor, Anchor::Virtual);
+        let kept = images.placements.iter().filter(is_virtual).count();
+        assert_eq!(images.virtuals, kept);
+        virtuals = virtuals.max(kept);
+        let places = Places::of(&images.placements, images.relative);
+        let screens = |placement: &Placement| {
+            [false, true].map(|screen| places.is_on(&images.placements, placement, screen))
+        };
         for placement in &images.placements {
             let mut depth = 0;
             let mut at = placement;
@@ -417,7 +429,7 @@ fn no_commands_leave_a_placement_without_its_parent() {
                 let mut found = images.placements.iter();
                 let found = found.find(|placement| placement.id == parent.placement);
                 at = found.expect("a parent");
-                assert_eq!(at.is_alternate(), placement.is_alternate());
+                assert_eq!(screens(at), screens(placement));
                 depth += 1;
                 assert!(depth <= MOST_ANCESTORS);
             }
@@ -431,4 +443,5 @@ fn no_commands_leave_a_placement_without_its_parent() {
     // The chains are as long as they can be, and some went whole.
     assert_eq!(deepest, MOST_ANCESTORS);
     assert!(led > 10, "{led}");
+    assert!(virtuals > 3, "{virtuals}");
 }

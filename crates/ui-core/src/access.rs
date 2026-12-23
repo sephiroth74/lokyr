@@ -22,6 +22,7 @@ use accesskit::{
 };
 use lokyr_vt_core::page::{Content, Width};
 use lokyr_vt_core::terminal::{Line, Snapshot};
+use lokyr_vt_core::unicode::IMAGE_PLACEHOLDER;
 
 /// The window's node.
 pub const WINDOW: NodeId = NodeId(1);
@@ -244,6 +245,10 @@ fn row(line: &Line, reach: Option<u16>) -> Vec<Character> {
             (width, Content::Char('\0') | Content::BgPalette(_) | Content::BgRgb(_)) => {
                 (" ".to_owned(), if width == Width::Wide { 2 } else { 1 })
             }
+            // A cell of an image, of no text.
+            (_, Content::Char(IMAGE_PLACEHOLDER) | Content::Grapheme(IMAGE_PLACEHOLDER)) => {
+                (" ".to_owned(), 1)
+            }
             (width, Content::Char(character)) => (
                 character.to_string(),
                 if width == Width::Wide { 2 } else { 1 },
@@ -420,6 +425,27 @@ mod tests {
         assert_eq!(run.value(), Some("e\u{301}\u{1F44D}\u{1F3FD}x\n"));
         assert_eq!(run.character_lengths(), [3, 8, 1, 1]);
         assert_eq!(run.character_widths().unwrap(), [8.0, 16.0, 8.0, 0.0]);
+    }
+
+    #[test]
+    fn a_cell_of_an_image_is_a_blank_character() {
+        let text = "a\u{10EEEE}\u{10EEEE}\u{305}\u{30D}b\u{10EEEE}";
+        let characters = row(snapshot(10, 1, text).line(0), None);
+        let told: Vec<_> = characters
+            .iter()
+            .map(|it| (it.text.as_str(), it.column, it.columns))
+            .collect();
+        // The one after the text's last character is no text.
+        assert_eq!(
+            told,
+            [
+                ("a", 0, 1),
+                (" ", 1, 1),
+                (" ", 2, 1),
+                ("b", 3, 1),
+                ("\n", 4, 0)
+            ]
+        );
     }
 
     #[test]

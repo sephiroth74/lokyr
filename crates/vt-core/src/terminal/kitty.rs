@@ -6,9 +6,11 @@
 //! `d`, `q`); placed by their ids and numbers, of a size in cells, a
 //! rectangle of their pixels, a z, the cursor moving past them or not
 //! (`C=1`), or some cells from another placement, which they move and go
-//! with (`P`, `Q`, `H`, `V`). The images take the terminal's store of
-//! inline images and its memory. Animation and Unicode placeholders show
-//! nothing.
+//! with (`P`, `Q`, `H`, `V`), or virtual, for the text to show them where
+//! it holds their placeholders (`U=1`). The images take the terminal's
+//! store of inline images and its memory. Animation shows nothing. A
+//! program asks which of a command's keys the terminal takes by a query of
+//! its action (`a=q`, `e`).
 //!
 //! The terminal reads no file itself: an image that a program names by a
 //! file, a temporary file or shared memory (`t=f`, `t`, `s`) is the
@@ -17,6 +19,8 @@
 //! program of another machine may name a file of this one, every failure
 //! past the command's own keys, whatever its reason, has one reply, which
 //! tells nothing of the file.
+
+use std::collections::BTreeMap;
 
 use super::Terminal;
 use super::images::{ImageFormat, MOST_PIXELS, Placing, Side, Source, base64, dimensions};
@@ -60,6 +64,10 @@ struct Control {
     /// of none, and the cells right and down of it.
     parent: (u32, u32),
     apart: (i32, i32),
+    /// Whether the placement is virtual, for the text to show.
+    placeholders: bool,
+    /// The action whose keys a query asks about.
+    feature: Option<u8>,
     /// Whether its keys are a chunk's alone, which go on with a transmission
     /// under way: `m`, `q`, and the action of a transmission, which the
     /// protocol asks of an animation's chunks and `kitten icat` writes in
@@ -92,6 +100,8 @@ impl Default for Control {
             offset: 0,
             parent: (0, 0),
             apart: (0, 0),
+            placeholders: false,
+            feature: None,
             chunk: true,
         }
     }
@@ -148,6 +158,8 @@ fn control(text: &[u8]) -> Control {
             b"Q" => unsigned(&mut control.parent.1),
             b"H" => signed(&mut control.apart.0),
             b"V" => signed(&mut control.apart.1),
+            b"U" => control.placeholders = value == b"1",
+            b"e" => control.feature = Some(letter().unwrap_or(0)),
             b"z" => signed(&mut control.z),
             b"d" => control.delete = letter().unwrap_or(0),
             _ => {}
@@ -294,7 +306,14 @@ impl Terminal {
             Some(at) => (&command[..at], &command[at + 1..]),
             None => (command, &[][..]),
         };
-        let keys = control(keys);
+        let text = keys;
+        let keys = control(text);
+        if keys.action == b'q'
+            && let Some(action) = keys.feature
+        {
+            self.reply_features(&keys, action, text);
+            return;
+        }
         if !keys.chunk {
             self.graphics.transmission = None;
         }
@@ -543,8 +562,8 @@ impl Terminal {
         id.ok_or("ENOENT:no such image")
     }
 
-    /// Places the image `id` as `control` asks, at the cursor or relative
-    /// to another placement.
+    /// Places the image `id` as `control` asks, at the cursor, relative to
+    /// another placement, or for the text to show.
     fn display(&mut self, control: &Control, id: u32) -> Result<(), Failure> {
         let cells = |count: u32| {
             if count > 0 {
@@ -568,6 +587,12 @@ impl Terminal {
             }),
             number: (control.placement > 0).then_some(control.placement),
         };
+        if control.placeholders {
+            if control.parent.0 > 0 {
+                return Err("EINVAL:a virtual placement is relative to none");
+            }
+            return self.place_virtual(id, placing);
+        }
         if control.parent.0 > 0 {
             let number = (control.parent.1 > 0).then_some(control.parent.1);
             return self.place_relative(id, placing, (control.parent.0, number), control.apart);
@@ -581,7 +606,9 @@ impl Terminal {
 
     /// Deletes what `control`'s `d` names, of the active screen: its
     /// placements, and, of an upper case letter, the images that they
-    /// leave of none, or the image named.
+    /// leave of none, or the images named. The virtual placements go with
+    /// their images' names alone, as they have no place, nor a z that
+    /// shows.
     fn delete(&mut self, control: &Control) {
         let free = control.delete.is_ascii_uppercase();
         let top = self.screen_top();
@@ -592,28 +619,26 @@ impl Terminal {
         let (x, y) = control.cell;
         match control.delete.to_ascii_lowercase() {
             b'a' => self.drop_placements(
-                |seen| seen.row < top + rows && seen.row + i64::from(seen.rows) > top,
+                |seen| {
+                    seen.cell.is_some_and(|(_, row)| {
+                        row < top + rows && row + i64::from(seen.rows) > top
+                    })
+                },
                 free,
             ),
             b'i' => {
-                let id = control.id;
-                let number = (control.placement > 0).then_some(control.placement);
-                self.drop_placements(
-                    |seen| {
-                        seen.image == id && number.is_none_or(|number| seen.number == Some(number))
-                    },
-                    free,
-                );
-                if free && number.is_none() {
-                    self.drop_image(id);
-                }
+                self.delete_image(control.id, control.placement, free);
             }
             b'n' => {
                 if let Some(id) = self.numbered_image(control.number) {
-                    self.drop_placements(|seen| seen.image == id, free);
-                    if free {
-                        self.drop_image(id);
-                    }
+                    self.delete_image(id, control.placement, free);
+                }
+            }
+            b'r' => {
+                let ids = x..=y;
+                self.drop_placements(|seen| ids.contains(&seen.image), free);
+                if free {
+                    self.drop_images(ids);
                 }
             }
             b'c' => self.drop_placements(|seen| seen.covers(Some(cursor.0), Some(cursor.1)), free),
@@ -621,14 +646,58 @@ impl Terminal {
                 |seen| seen.covers(Some(cell_column(x)), Some(cell_row(y))),
                 free,
             ),
+            b'q' => {
+                let (cell, z) = ((Some(cell_column(x)), Some(cell_row(y))), control.z);
+                self.drop_placements(|seen| seen.z == z && seen.covers(cell.0, cell.1), free);
+            }
             b'x' => self.drop_placements(|seen| seen.covers(Some(cell_column(x)), None), free),
             b'y' => self.drop_placements(|seen| seen.covers(None, Some(cell_row(y))), free),
             b'z' => {
                 let z = control.z;
-                self.drop_placements(|seen| seen.z == z, free);
+                self.drop_placements(|seen| seen.z == z && seen.cell.is_some(), free);
             }
             _ => {}
         }
+    }
+
+    /// Deletes the placements of the image `id`, or, of a `placement` other
+    /// than 0, the one of that number, and, `free`, the image that they
+    /// leave of none.
+    fn delete_image(&mut self, id: u32, placement: u32, free: bool) {
+        self.drop_placements(
+            |seen| seen.image == id && (placement == 0 || seen.number == Some(placement)),
+            free,
+        );
+        if free && placement == 0 {
+            self.drop_image(id);
+        }
+    }
+
+    /// Replies to `control`'s query of what the terminal takes of `action`,
+    /// as the protocol asks: the action, and each key of `keys`, the
+    /// query's, that the action takes with its value, but those of their
+    /// defaults; neither of an action that the terminal does not run.
+    fn reply_features(&mut self, control: &Control, action: u8, keys: &[u8]) {
+        if control.id == 0 || control.quiet >= 1 {
+            return;
+        }
+        let mut reply = format!("\x1b_Gi={}", control.id);
+        if self.images.limit() > 0 && matches!(action, b't' | b'T' | b'q' | b'p' | b'd') {
+            reply.push_str(&format!(",e={}", char::from(action)));
+            let mut told = BTreeMap::new();
+            for pair in keys.split(|&byte| byte == b',') {
+                if let [key, b'=', value @ ..] = pair {
+                    told.insert(*key, taken(action, *key, value, self.graphics.files));
+                }
+            }
+            for (key, value) in told {
+                if let Some(value) = value {
+                    reply.push_str(&format!(",{}={value}", char::from(key)));
+                }
+            }
+        }
+        reply.push_str(";OK\x1b\\");
+        self.reply(reply.as_bytes());
     }
 
     /// Replies to `control`'s command, of how it ended, as the protocol
@@ -664,6 +733,39 @@ impl Terminal {
         reply.push_str(done.err().unwrap_or("OK"));
         reply.push_str("\x1b\\");
         self.reply(reply.as_bytes());
+    }
+}
+
+/// The `value` of `key`, as a reply writes it, if the terminal takes it in a
+/// command of `action`, and it is not the key's default: of files where
+/// `files` tells that the embedder reads them.
+fn taken(action: u8, key: u8, value: &[u8], files: bool) -> Option<String> {
+    let text = std::str::from_utf8(value).ok()?;
+    let sends = matches!(action, b't' | b'T' | b'q');
+    let shows = matches!(action, b'T' | b'p');
+    let deletes = action == b'd';
+    let letter =
+        |taken: &[u8]| matches!(value, [letter] if taken.contains(letter)).then(|| text.to_owned());
+    let one = || (value == b"1").then(|| text.to_owned());
+    let number = || text.parse::<u32>().ok().filter(|&number| number > 0);
+    let signed = || text.parse::<i32>().ok().filter(|&number| number != 0);
+    match key {
+        b'f' if sends => number()
+            .filter(|format| matches!(format, 24 | 100))
+            .map(|format| format.to_string()),
+        b't' if sends && files => letter(b"fts"),
+        b'o' if sends => letter(b"z"),
+        b's' | b'v' | b'S' | b'O' if sends => number().map(|number| number.to_string()),
+        b'x' | b'y' if shows || deletes => number().map(|number| number.to_string()),
+        b'w' | b'h' | b'c' | b'r' | b'P' | b'Q' if shows => {
+            number().map(|number| number.to_string())
+        }
+        b'p' if shows || deletes => number().map(|number| number.to_string()),
+        b'C' | b'U' if shows => one(),
+        b'H' | b'V' if shows => signed().map(|number| number.to_string()),
+        b'z' if shows || deletes => signed().map(|number| number.to_string()),
+        b'd' if deletes => letter(b"AiInNcCpPqQrRxXyYzZ"),
+        _ => None,
     }
 }
 

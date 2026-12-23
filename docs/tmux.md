@@ -61,6 +61,35 @@ A tab or a pane of tmux's stays in tmux's window, and your own tabs and panes do
 - **From the menu**: in a window of tmux's tabs, Shell › tmux › Detach detaches tmux, and Shell › tmux › Show Gateway brings forward the pane where you ran tmux.
 - **An older tmux**: Lokyr needs tmux 3.2 or later. With an older one, Lokyr detaches at once, no tab opens, and the pane tells tmux's version, such as `[tmux 3.1 is older than 3.2, which Lokyr needs; its session runs on in tmux]`.
 
+## Show images
+
+Programs that can show images inside tmux show them in tmux's tabs, and in plain `tmux` in a pane of your own too · not released yet. Run any of these inside tmux:
+
+```sh
+kitten icat picture.png
+timg -pk picture.png
+chafa -f kitty --passthrough tmux picture.png
+```
+
+The program sends the image to Lokyr and fills its place in tmux's pane with [placeholder characters](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders), which Lokyr draws as the image's cells. Without those options, `timg` and `chafa` choose sixel instead when tmux supports it, which shows too. To tmux the placeholders are text, so the image scrolls and moves with the pane's text, and a split or tmux's copy mode shows the part that fits.
+
+What tmux needs depends on where it runs:
+
+- **In tmux's tabs**, nothing.
+- **In plain tmux**, tmux passes the image on only when `allow-passthrough` is on, in tmux 3.3 and later. `kitten icat` turns it on for its own pane. For `timg` and `chafa`, add this line to `~/.tmux.conf`:
+
+  ```sh
+  set -g allow-passthrough on
+  ```
+
+- **In plain tmux on a server**, tmux also has to keep 24-bit colors, because an image's color tells Lokyr which image it is, and `ssh` doesn't tell tmux that Lokyr shows them. Add this line to `~/.tmux.conf` on the server too:
+
+  ```sh
+  set -as terminal-features ',xterm*:RGB'
+  ```
+
+Lokyr's pane keeps the image, not tmux. When you attach a session in another pane, or after Lokyr or its tab closed, the image's place stays blank until the program shows it again.
+
 ## Quit and start again
 
 When you quit Lokyr while tmux's tabs show, Lokyr detaches tmux and asks nothing about the programs in tmux's panes, which run on in tmux's session.
@@ -85,6 +114,8 @@ The next `tmux -CC` is detached as it starts: no tab opens, tmux's session keeps
 ## How it works
 
 `tmux -CC` speaks tmux's [control mode](https://github.com/tmux/tmux/wiki/Control-Mode): it starts with the escape sequence DCS `1000p`, then writes lines of its own protocol, which Lokyr reads rather than showing. Lokyr writes nothing to tmux until tmux answers the command that started it, with the block `%begin` … `%end` that tmux writes first, so a program that only prints the escape sequence, such as `cat` of a file that holds it, is sent no command. Lokyr then asks tmux for its version, with `display -p '#{version}'`, and shows nothing of a tmux older than 3.2. It asks tmux for its windows and panes, with `list-windows` and `list-panes`, and follows the notifications that tmux sends as they change, such as `%layout-change` for a window's splits. Each pane's output comes in `%output` lines, which go straight to that pane's terminal. What you type in a pane goes to tmux as `send-keys` commands, the keys typed together in one command. A program that asks its terminal something, such as the cursor's place or the background's color, gets tmux's answer: tmux is that program's terminal, and Lokyr adds none of its own.
+
+A program that wraps an escape sequence for the terminal around tmux, in DCS `tmux;`, as the programs that show images do, reaches Lokyr's pane as it wrote it, whatever tmux's `allow-passthrough` says: Lokyr reads the sequence inside · not released yet.
 
 The window of tmux's tabs opens at the size of tmux's window. Until you resize it, it grows or shrinks to hold that window past the panes' padding, dividers and headers and the bars around them, and tells tmux its own size, so the size stays the same from one attach to the next. A window that can't grow that far, such as one larger than the screen or in full screen, tells tmux the room that it has. Once you resize the window, as a tab's room changes, Lokyr tells tmux how many columns and rows it holds, after the panes' padding, dividers and headers, with `refresh-client -C @<window>:<columns>x<rows>`, at most 40 times a second through a live resize. tmux lays the window out at that size and resizes its panes, whose programs then draw again. tmux never makes the window larger than that room, but another client attached to the same session can keep it smaller: the panes then show at tmux's size, and the rest of the tab stays empty. Each pane's terminal takes the size that tmux gives that pane, which Lokyr asks with `list-panes` after each layout change: smaller than the pane's place in the tab where tmux keeps room of its own, such as a row of `pane-border-status` or a column of `pane-scrollbars`, so that a program draws exactly the rows and columns that tmux shows.
 
@@ -127,6 +158,14 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 **Fix**: install a newer tmux where it runs, such as on the server you reach over ssh. For the integration, set [`tmux-integration`](CONFIGURATION.md#tmux-integration) to `true`.
 
 **Check**: `tmux -V` shows 3.2 or later, and `tmux -CC` shows the band `tmux: … attached`.
+
+### An image's place stays blank in plain tmux
+
+**Why**: tmux didn't pass the image on, or changed the color that names it to one of 256.
+
+**Fix**: add the lines of [Show images](#show-images) to `~/.tmux.conf` where tmux runs, then run `tmux kill-server`, which ends its sessions, and start tmux again. To keep the sessions, run `tmux source ~/.tmux.conf`, then detach and attach again.
+
+**Check**: in tmux, `tmux show -Apv allow-passthrough` shows `on`, and `tmux display -p '#{client_termfeatures}'` lists `RGB`.
 
 ## See also
 

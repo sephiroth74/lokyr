@@ -18,6 +18,13 @@ pub use tables::UNICODE_VERSION;
 pub use width::{Mode, Tables, Widths};
 
 unstable! {
+/// The character that stands for a cell of an image in the text, as kitty's
+/// graphics protocol has it: private use, of one cell whatever the others
+/// of its width take, as the programs that write it count it.
+pub const IMAGE_PLACEHOLDER: char = '\u{10EEEE}';
+}
+
+unstable! {
 /// How wide a character is in East Asian typography (UAX #11), as far as
 /// the grid cares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

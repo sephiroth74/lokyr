@@ -71,7 +71,8 @@ impl Terminal {
                 .iter()
                 .enumerate()
                 .filter(|&(at, placement)| {
-                    placement.carves && placement.is_alternate() == alternate && spare != Some(at)
+                    let pin = placement.pin().filter(|_| placement.carves);
+                    pin.is_some_and(|pin| pin.is_alternate() == alternate) && spare != Some(at)
                 })
                 .filter_map(|(at, placement)| {
                     let (column, row) = self.pinned_cell_by(placement.pin()?, &index)?;
@@ -167,9 +168,12 @@ impl Terminal {
             self.images
                 .placements
                 .iter()
-                .filter(|placement| placement.carves && placement.is_alternate() == alternate)
+                .filter(|placement| placement.carves)
                 .filter_map(|placement| {
-                    let (_, row) = self.pinned_cell_by(placement.pin()?, &index)?;
+                    let pin = placement
+                        .pin()
+                        .filter(|pin| pin.is_alternate() == alternate)?;
+                    let (_, row) = self.pinned_cell_by(pin, &index)?;
                     Some((row, placement.rows))
                 })
                 .collect()

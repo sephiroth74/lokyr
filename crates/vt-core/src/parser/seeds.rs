@@ -10,9 +10,9 @@ use super::reference::{CORPUS, PREFIXES, PROBE};
 const KUHN: &[u8] = include_bytes!("../../testdata/UTF-8-test.txt");
 
 /// Inline images' sequences, iTerm2's of headers of PNG, GIF and JPEG, and
-/// kitty's of chunks, compression, placements, a query and deletions,
-/// which arbitrary bytes would hardly make.
-const IMAGES: [&[u8]; 7] = [
+/// kitty's of chunks, compression, placements, those that the text shows,
+/// queries and deletions, which arbitrary bytes would hardly make.
+const IMAGES: [&[u8]; 8] = [
     b"\x1b]1337;File=inline=1;width=3;height=2:iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAAA=\x07",
     b"\x1b]1337;File=inline=1;doNotMoveCursor=1;preserveAspectRatio=0;width=50%;height=40px:R0lGODlhCgAKAA==\x1b\\",
     b"\x1b]1337;File=name=eA==;size=20;inline=1:/9j/4AAEAAD/wAARCAAKAAw=\x07",
@@ -20,6 +20,7 @@ const IMAGES: [&[u8]; 7] = [
     b"\x1b_Ga=t,f=24,s=4,v=4,o=z,I=7,q=1;eJzj4iINAAAuIAHh\x1b\\\x1b_Ga=p,I=7,c=3,r=2,C=1,z=-1,x=1,y=1,w=2,h=2\x1b\\",
     b"\x1b_Ga=T,f=32,s=1,v=1,i=1,p=1;AAAAAA==\x1b\\\x1b_Ga=T,f=32,s=1,v=1,i=2,p=1,P=1,Q=1,H=-1,V=2;AAAAAA==\x1b\\\x1b_Ga=p,i=1,P=2\x1b\\\x1b_Ga=d,d=i,i=1\x1b\\",
     b"\x1b_Ga=q,f=32,s=1,v=1,i=31;AAAAAA==\x1b\\\x1b_Ga=d,d=A\x1b\\\x1b_Ga=t,t=f,i=2;L3RtcC94\x1b\\",
+    b"\x1b_Ga=T,U=1,f=32,s=1,v=1,i=42,p=1,c=2,r=2;AAAAAA==\x1b\\\x1b[38;5;42;58;5;1m\xf4\x8e\xbb\xae\xcc\x85\xcc\x85\xf4\x8e\xbb\xae\r\n\xf4\x8e\xbb\xae\xcc\x8d\xf4\x8e\xbb\xae\x1b_Ga=p,i=42,P=42,Q=1,H=1\x1b\\\x1b_Ga=q,i=1,e=T,U=1\x1b\\\x1b_Ga=d,d=r,x=1,y=50\x1b\\",
 ];
 
 /// Sixel images: the outputs of two encoders that the decoder's tests
