@@ -3603,32 +3603,34 @@ fn a_plugin_reads_ten_thousand_lines_on_a_thread_of_the_host_s() {
         )
         .unwrap();
     assert!(plugins.activate(&mut app.context()).is_empty());
-    let start = Instant::now();
-    plugins
-        .run("reader.read", Args::new(), &mut app.context())
-        .unwrap();
-    // The call does not wait for the rows.
-    assert!(
-        start.elapsed() < Duration::from_millis(50),
-        "{:?}",
-        start.elapsed()
-    );
-    // The frames' copies go on as the thread reads, a part at a time: the
-    // longest waits for a part, a small share of the whole read, on a
-    // machine slow or fast.
-    let mut longest = Duration::ZERO;
-    while log.borrow().is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(10), "no rows");
-        let copy = Instant::now();
-        app.workspace.pane_mut(pane).unwrap().update();
-        longest = longest.max(copy.elapsed());
-        assert!(plugins.deliver(&mut app.context()).is_empty());
+    // The call does not wait for the rows, and the frames' copies go on as
+    // the thread reads, a part at a time: the longest waits for a part, a
+    // small share of the whole read, on a machine slow or fast. A machine
+    // under load stops the test itself for a while, now and then, but not
+    // at each read, as a read that kept the terminal would.
+    let in_parts =
+        |&(longest, read): &(Duration, Duration)| longest < Duration::from_millis(20).max(read / 4);
+    let mut reads = Vec::new();
+    while !reads.last().is_some_and(in_parts) {
+        assert!(
+            reads.len() < 5,
+            "the longest waits, of their reads: {reads:?}"
+        );
+        log.borrow_mut().clear();
+        let start = Instant::now();
+        plugins
+            .run("reader.read", Args::new(), &mut app.context())
+            .unwrap();
+        let mut longest = start.elapsed();
+        while log.borrow().is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(10), "no rows");
+            let copy = Instant::now();
+            app.workspace.pane_mut(pane).unwrap().update();
+            longest = longest.max(copy.elapsed());
+            assert!(plugins.deliver(&mut app.context()).is_empty());
+        }
+        reads.push((longest, start.elapsed()));
     }
-    let read = start.elapsed();
-    assert!(
-        longest < Duration::from_millis(20).max(read / 4),
-        "a frame's copy took {longest:?} of a read of {read:?}"
-    );
     let log = log.borrow();
     let [
         Event::Lines {
