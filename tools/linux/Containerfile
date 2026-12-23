@@ -7,7 +7,7 @@
 # tests of its control mode, which fail rather than skip without it, the
 # cross compilers for x86_64 of `just check-linux`,
 # the toolchain of rust-toolchain.toml and the tools of CI's versions.
-FROM docker.io/library/ubuntu:24.04
+FROM docker.io/library/ubuntu:26.04
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
@@ -34,6 +34,11 @@ RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rust
         | sh -s -- -y --profile minimal --default-toolchain "$TOOLCHAIN" \
     && rustup component add rustfmt clippy \
     && rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin
+
+# LLVM's linker, as the toolchain brings it, by the name that `-fuse-ld=lld`
+# looks for: Ubuntu has it in no package of the release's own.
+RUN ln -s "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/gcc-ld/ld.lld" \
+        /usr/local/bin/ld.lld
 
 # The versions of CI's install-action.
 RUN cargo install --locked just@1.59.0 cargo-deny@0.22.3 \
