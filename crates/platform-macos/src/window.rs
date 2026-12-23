@@ -1,7 +1,7 @@
 //! Windows, their content view, and the delegate that tells what happens
 //! to them.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
@@ -9,7 +9,7 @@ use std::rc::{Rc, Weak};
 use lokyr_platform_core::{
     Backdrop, ContentRect, Dropped, Fill, Ime, Layer, LayerPlace, MouseButton, PixelSize, Point,
     PointerArea, PointerShape, QuickPlace, ScreenPoint, ScreenRect, ScrollDelta, ScrollPhase, Size,
-    Sweep, Titlebar, WindowAttributes, WindowEvent, WindowId, WindowSize,
+    Sweep, Titlebar, Trail, WindowAttributes, WindowEvent, WindowId, WindowSize,
 };
 use std::path::PathBuf;
 
@@ -45,6 +45,7 @@ use crate::screens;
 use crate::shared::{Pending, Shared};
 use crate::sweep::SweepsView;
 use crate::text_input::{self, Handled, Step, TextInput};
+use crate::trail::TrailView;
 
 /// A window that the app opened.
 pub(crate) struct Window {
@@ -58,6 +59,9 @@ pub(crate) struct Window {
     fills: Retained<FillsView>,
     blinking_text: Retained<LayerView>,
     cursor: Retained<LayerView>,
+    /// The view of the cursor's trail, right under the cursor's, once the
+    /// cursor left one.
+    trail: OnceCell<Retained<TrailView>>,
     pacer: Pacer,
     /// Whether the window is hidden or covered, as its delegate tells, and
     /// whether it asked for a frame meanwhile.
@@ -197,6 +201,7 @@ impl Window {
             fills,
             blinking_text,
             cursor,
+            trail: OnceCell::new(),
             pacer,
             occluded,
             frame_held: Cell::new(false),
@@ -238,6 +243,17 @@ impl Window {
     pub(crate) fn place_layer(&self, layer: Layer, place: Option<&LayerPlace>) {
         self.layer(layer)
             .place(place, self.view.bounds().size.height);
+    }
+
+    /// Shows `trail`, under the cursor's layer, in place of the one that it
+    /// showed; `None` takes that away. The first makes the view that shows
+    /// it: a window whose cursor leaves none has none.
+    pub(crate) fn show_trail(&self, trail: Option<&Trail>) {
+        if trail.is_some() || self.trail.get().is_some() {
+            self.trail
+                .get_or_init(|| TrailView::new(self.ns_window.mtm(), &self.view, &self.cursor))
+                .show(trail);
+        }
     }
 
     /// Shows `sweeps`, in place of those that it showed.

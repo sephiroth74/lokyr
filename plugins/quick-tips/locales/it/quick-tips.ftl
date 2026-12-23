@@ -81,6 +81,7 @@ tip-smooth-scroll = Imposta smooth-scroll = true in [window] nella config, e il 
 tip-animations = I pannelli degli split scorrono al loro posto, e i pannelli flottanti e i popup entrano ed escono in dissolvenza. Imposta animations = false in [window] nella config, e compaiono e scompaiono subito, come allora la barra dei tab, la barra di ricerca e gli avvisi.
 tip-press-and-hold = Imposta press-and-hold = false in [keyboard] nella config, e una lettera tenuta premuta si ripete, come vogliono h, j, k e l di vim, invece di mostrarne gli accenti.
 tip-cursor-guide = Premi { $keys }, o Vista › Mostra la guida del cursore, per una banda sulla riga del cursore che mostra dov'è.
+tip-cursor-trail = Imposta trail = true in [cursor] nella config, e il cursore lascia una scia che svanisce quando salta, per esempio da un paragrafo all'altro in vim.
 tip-password-lock = A una richiesta di password, come quella di sudo, il cursore mostra un lucchetto: ciò che scrivi resta nascosto, e le altre app non leggono i tuoi tasti finché la richiesta non è finita.
 tip-transparency = Premi { $keys }, o Vista › Usa la trasparenza, per mostrare opaca una finestra traslucida mentre leggi, e di nuovo per vederci attraverso; la config resta com'è.
 tip-sleip = I plugin vengono dal registro: `sleip search` li elenca, e `sleip add` ne installa uno.

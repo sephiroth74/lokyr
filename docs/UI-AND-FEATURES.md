@@ -557,6 +557,7 @@ fade-out-curve = "ease-in-out"
 hidden = 500
 blink-timeout = 15        # seconds without keys or output before blinking stops; 0 never stops
 movement = "instant"      # instant | snappy
+trail = false             # true: a trail behind it as it jumps
 ```
 
 - **Shape**: a block, a vertical bar, an underline, or a hollow block, of its edges alone. Programs change the shape and the blinking with DECSCUSR, as vim does in insert mode, among the first three. The options are the default, which `CSI 0 SP q` and a reset bring back.
@@ -568,8 +569,13 @@ movement = "instant"      # instant | snappy
   - Each frame animates from where the cursor was drawn to where it is now, so a burst of output, or a synchronized update (mode 2026), moves it once rather than once per sequence.
   - The window server slides the cursor's layer, as it blinks it, from where it shows, in the middle of a slide too, so that a movement takes no frame of the app's and no display link: the frame tells the layer its new place with the slide.
   - It slides for a move of the cursor's own alone, in the pane that showed it, of the same view, cells and grid's place, of rows that did not scroll; a scroll of the view or of the screen, a new size, another pane, and a cursor shown again after it was hidden go at once. Where the cursor has no layer of its own, it moves at once.
+- **Trail** · not released yet: `trail = true` has the cursor leave a trail as it jumps, a streak of its color and shape, clear at the place that it left, whose tail follows it as it all fades, in 250 ms.
+  - The window server draws it, on a layer under the cursor's and over the text: a gradient cut to the outline between the tail and the cursor, each animated, so that a trail takes no frame of the app's. The view that holds it is made with the first trail, so that a window without one has nothing more.
+  - A jump leaves one, of more than two columns or more than a row. A step to a cell beside, as a typed key's echo makes, leaves none, and costs nothing.
+  - The jump answers the user: input reached the program within half a second, or a plugin holds the cursor, as the copy mode does. A program that prints of its own, such as a build that redraws its progress, leaves none. Nor does what moves the cursor at once with `snappy`: a scroll, a new size, another pane, a cursor shown again.
+  - A trail that starts while another shows goes on from where that one's tail is, so that a held key leaves one trail behind the cursor.
 - **Focus**: only the focused pane's cursor blinks. An unfocused pane, or a window in the background, shows a hollow block.
 - **A password's lock**: while the pane with the keyboard hides what is typed, as a password's prompt does, the terminal echoing nothing in canonical mode, which Secure Keyboard Entry and the tab's lock follow, its cursor shows a lock in its cell in place of its shape: the host's `lock` icon, of the cursor's color, on the cursor's layer, blinking and sliding as the cursor does, sized to the cell at the display's scale, the cell's text and lines left out under it. It shows while the window has the focus, as Secure Keyboard Entry does; a window in the background keeps its hollow block, a plugin's cursor, as the copy mode's, its own shape, and a program that hides its cursor, none. The frame that draws the cursor looks at the terminal's settings, and the look at the protected input, after an output's frame and before each key, asks for a frame where the lock changed and no output told it, as after a silent `stty -echo`: no timer, and no frame at rest.
 - **Power**: blinking stops after `blink-timeout` without keys or output, and the cursor stays on. The blinking and its fades take no frame of the app's, as the window server animates the cursor's layer; a movement takes no frame of the app's either, as the window server slides the layer.
 - **Blinking text**, of SGR 5 and 6, blinks on the cursor's clock, switched at `blink-interval`, and stops shown with it. It goes on a layer of its own, under the cursor's, over the rows that hold it, which the window server switches as the grid draws that text hidden, so that it takes no frame of the app's either.
-- **Accessibility**: with the system's "Reduce motion" setting, the movement is instant and blinking does not fade.
+- **Accessibility**: with the system's "Reduce motion" setting, the movement is instant, blinking does not fade, and the cursor leaves no trail, as with `[window] animations = false`.

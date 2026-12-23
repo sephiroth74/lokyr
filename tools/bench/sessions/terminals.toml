@@ -161,3 +161,13 @@ env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-off", H
 app = "/tmp/lokyr/ttybench/b/Lokyr.app"
 launch = "open"
 env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/animations-beside-on", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-cursor-trail-off]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/cursor-trail-off", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }
+
+[terminals.lokyr-b-cursor-trail-on]
+app = "/tmp/lokyr/ttybench/b/Lokyr.app"
+launch = "open"
+env = { XDG_CONFIG_HOME = "/tmp/lokyr/ttybench/configs/cursor-trail-on", HOME = "/tmp/lokyr/ttybench/home/b", LOKYR_DATA_HOME = "/tmp/lokyr/ttybench/data/b" }

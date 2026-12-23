@@ -397,6 +397,16 @@
           "x-example": "\"snappy\"",
           "x-example-comment": "instant | snappy: how it moves to a new cell"
         },
+        "trail": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the cursor leaves a trail, which fades, as it jumps to another place.",
+          "x-platforms": ["macos"],
+          "x-since": "next",
+          "x-guide": "Whether the cursor leaves a trail, which fades, as it jumps to another place, so that your eye follows it there.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `false` |\n\n- The trail is a streak of the cursor's color and shape, over the text, which you read through it, and clear where the cursor was. Its tail follows the cursor, and it's gone in a quarter of a second.\n- A jump leaves one, such as `}` in vim, ⌃A in a long command line or a click that moves the cursor: more than two columns away, or more than a row. A step to the next cell leaves none, so that what you type shows as soon as with `false`.\n- It shows as your keys, a paste or a click have the cursor jump. A program that prints by itself, such as a build that redraws its progress, leaves none, nor does a scroll of the view or of the screen, such as Return on the last row.\n- With `movement = \"snappy\"`, the cursor slides ahead of it.\n- The window server draws it and fades it, as it blinks the cursor: Lokyr draws no frame of its own for it.\n- With Reduce motion on, in System Settings › Accessibility › Display on macOS, or with `animations = false` under `[window]`, it doesn't show.\n- It applies as you save the file.",
+          "x-example": "true",
+          "x-example-comment": "true | false: a trail behind it as it jumps"
+        },
         "guide": {
           "type": "boolean",
           "default": false,

@@ -17,7 +17,7 @@ mod probe {
 
     use lokyr_platform_core::{
         AppEvent, Blink, Easing, Fill, FillShape, Handler, Layer, LayerPlace, Platform, Point,
-        Size, Slide, Sweep, SweepShape, WindowAttributes, WindowEvent, WindowId,
+        Size, Slide, Sweep, SweepShape, Trail, WindowAttributes, WindowEvent, WindowId,
     };
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
@@ -67,6 +67,10 @@ mod probe {
         /// whether their group pulses, and the frames a second that each
         /// of their animations prefers.
         dots: Option<Dots>,
+        /// The content's views before a trail and once one shows, whether
+        /// its view is right under the cursor's, whether its layer runs its
+        /// animations, and how many layers show once it is taken away.
+        trail: Option<(usize, usize, bool, bool, usize)>,
     }
 
     /// The dots' centers, how many light of their own, whether their
@@ -385,6 +389,43 @@ mod probe {
             seen.refilled = Some((again == first, moved.bounds().size.width, slides));
             platform.set_fills(window, &[Fill { id: 8, ..fill }]);
             seen.replaced = fill_layers(&content).map_or(0, |layers| layers.count());
+            // A trail, whose view comes with it, under the cursor's.
+            let (content, _, cursor) = views();
+            let count = |content: &NSView| content.subviews().count();
+            platform.show_trail(window, None);
+            let before = count(&content);
+            platform.show_trail(
+                window,
+                Some(&Trail {
+                    tail: Point { x: 20.0, y: 50.0 },
+                    head: Point { x: 20.0, y: 50.0 },
+                    to: Point { x: 120.0, y: 90.0 },
+                    size: Size {
+                        width: 8.0,
+                        height: 16.0,
+                    },
+                    color: [0.0, 0.5, 1.0, 0.5],
+                    duration: millis(250),
+                    easing: Easing::EaseOut,
+                    slide: None,
+                }),
+            );
+            let subviews = content.subviews();
+            let under = subviews.objectAtIndex(4) == cursor;
+            let layer = subviews.objectAtIndex(3).layer().expect("its layer");
+            // SAFETY: the layer's sublayers, its trail's.
+            let trails = || unsafe { layer.sublayers() }.map_or(0, |layers| layers.count());
+            // SAFETY: as above.
+            let shown = unsafe { layer.sublayers() }
+                .expect("the trail's layer")
+                .objectAtIndex(0);
+            let runs = shown.animationKeys().is_some_and(|keys| keys.count() == 2)
+                && shown
+                    .mask()
+                    .and_then(|mask| mask.animationKeys())
+                    .is_some_and(|keys| keys.count() == 1);
+            platform.show_trail(window, None);
+            seen.trail = Some((before, count(&content), under, runs, trails()));
             common::wake_after(platform.waker(), 100);
         }
 
@@ -478,6 +519,7 @@ mod probe {
         assert_eq!(seen.filled, Some(25.0), "{seen:?}");
         assert_eq!(seen.refilled, Some((true, 50.0, !reduced)), "{seen:?}");
         assert_eq!(seen.replaced, 1, "{seen:?}");
+        assert_eq!(seen.trail, Some((4, 5, true, true, 0)), "{seen:?}");
         // The dots at their centers, each lit of its own animation, or all
         // pulsing together where the system reduces motion, at 12 frames
         // a second rather than the display's.

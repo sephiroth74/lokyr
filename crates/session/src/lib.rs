@@ -732,6 +732,15 @@ impl Session {
             .instant(self.shared.printed.load(Ordering::SeqCst))
     }
 
+    /// Whether what the program prints at `now` answers its owner: input
+    /// reached it within [`ECHO`], or a new size, rather than output of
+    /// its own.
+    pub fn answers(&self, now: Instant) -> bool {
+        self.shared
+            .instant(self.shared.asked.load(Ordering::SeqCst))
+            .is_some_and(|asked| now.saturating_duration_since(asked) < ECHO)
+    }
+
     /// Lets the program's next slice of its own call `wake` again, as the
     /// owner, having found it quiet, waits for it to print: it calls it
     /// before it looks at [`Session::printed_at`], so that a slice that

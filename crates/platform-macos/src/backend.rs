@@ -10,7 +10,7 @@ use lokyr_platform_core::{
     DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Layer, LayerPlace, MainMenu,
     MenuItem, MenuRole, Modifier, Platform, Point, PointerArea, PointerShape, PopUpButton,
     QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target,
-    TimerId, Titlebar, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle, WindowId,
+    TimerId, Titlebar, Trail, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle, WindowId,
     WindowSize,
 };
 use objc2::rc::Retained;
@@ -745,6 +745,12 @@ impl Platform for Backend {
     fn place_layer(&mut self, window: WindowId, layer: Layer, place: Option<&LayerPlace>) {
         if let Some(window) = self.windows.get(&window) {
             window.place_layer(layer, place);
+        }
+    }
+
+    fn show_trail(&mut self, window: WindowId, trail: Option<&Trail>) {
+        if let Some(window) = self.windows.get(&window) {
+            window.show_trail(trail);
         }
     }
 

@@ -296,6 +296,8 @@ pub(crate) struct Window<B: Backend> {
     /// The cursor's pane, its grid's corner, its cells' size and its view's
     /// offset at the last frame, of which a move of the cursor's own slides.
     pub(crate) cursor_steady: Option<CursorSteady>,
+    /// The trail that its cursor left last.
+    pub(crate) trail: crate::app::trail::Shown,
     /// The title of the man page that it shows, as `man ls`, when it shows
     /// one: it takes the man page's colors, and keeps the page once `man`
     /// has ended.
@@ -568,6 +570,7 @@ impl<B: Backend> Window<B> {
             bar_paging: None,
             bar_due: None,
             cursor_steady: None,
+            trail: None,
             page: None,
             place: (String::new(), String::new()),
             remote: false,

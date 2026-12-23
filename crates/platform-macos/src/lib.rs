@@ -45,6 +45,7 @@ mod sweep;
 mod text_input;
 mod timer;
 mod tools;
+mod trail;
 mod updates;
 mod wake;
 mod window;
