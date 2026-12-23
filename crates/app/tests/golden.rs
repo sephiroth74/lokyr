@@ -39,7 +39,8 @@ use lokyr_ui_core::theme::Theme;
 use lokyr_ui_core::tree::{NodeId, Tree};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
-    MatchCells, Options, Placed, Scroll, SelectionShape, SelectionUnit, Snapshot, Terminal,
+    ImageFormat, MatchCells, Options, Placed, Scroll, SelectionShape, SelectionUnit, Snapshot,
+    Terminal,
 };
 
 /// The pixels around the cells, as a window's padding.
@@ -1849,8 +1850,7 @@ fn a_sixel_image_draws_under_the_text_that_carves_it_as_its_golden_images() {
             highlights: None,
         };
         let origin = (MARGIN as i32, MARGIN as i32);
-        let (mut batch, background, placed) = drawing.batch_and_images(&scene, origin);
-        let (cell_width, cell_height) = (batch.cell_width, batch.cell_height);
+        let (batch, background, placed) = drawing.batch_and_images(&scene, origin);
         // The image, and the pieces around the two cells that the text
         // took out of it.
         assert_eq!(
@@ -1860,63 +1860,149 @@ fn a_sixel_image_draws_under_the_text_that_carves_it_as_its_golden_images() {
                 .collect::<Vec<_>>(),
             [(2, 0, 8, 1), (2, 1, 2, 1), (6, 1, 4, 1)]
         );
-        // Each placement's pixels, premultiplied, as the app makes its
-        // pictures, under the text and over the cells' backgrounds.
-        let mut pictures = Vec::new();
-        for placed in &placed {
-            let image = &placed.image;
-            let source = placed.source.expect("a sixel's pixels");
-            let mut pixels = Vec::new();
-            for y in source.y..source.y + source.height {
-                let start = ((y * image.width + source.x) * 4) as usize;
-                pixels.extend_from_slice(&image.data[start..start + source.width as usize * 4]);
-            }
-            for pixel in pixels.as_chunks_mut::<4>().0 {
-                let alpha = u16::from(pixel[3]);
-                for channel in &mut pixel[..3] {
-                    *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
-                }
-            }
-            let picture = drawing
-                .renderer
-                .picture_of_pixels(&pixels, source.width, source.height)
-                .unwrap()
-                .expect("a picture");
-            pictures.push(Item::Picture {
-                rect: lokyr_render_core::Rect {
-                    x: origin.0 + i32::from(placed.column) * cell_width as i32,
-                    y: origin.1 + placed.row * cell_height as i32,
-                    width: u32::from(placed.columns) * cell_width,
-                    height: u32::from(placed.rows) * cell_height,
-                },
-                picture,
+        compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
+    }
+}
+
+/// Compares `scene`, of its `batch` and its background, with its golden
+/// image at `scale`, its images as `placed` tells them drawn as the app
+/// draws them: over the cells' backgrounds, and under the text or over it.
+fn compare_images(
+    drawing: &mut Drawing,
+    scene: &Scene,
+    scale: u32,
+    (mut batch, background): (CellBatch, lokyr_render_core::Color),
+    placed: &[Placed],
+) {
+    let (cell_width, cell_height) = (batch.cell_width, batch.cell_height);
+    // Each placement's pixels, premultiplied, as the app makes its
+    // pictures.
+    let (mut under, mut over) = (Vec::new(), Vec::new());
+    for placed in placed {
+        let image = &placed.image;
+        let source = placed
+            .source
+            .map_or((0, 0, image.width, image.height), |it| {
+                (it.x, it.y, it.width, it.height)
             });
+        let (left, top, wide, tall) = source;
+        let bytes = match image.format {
+            ImageFormat::Rgb => 3,
+            _ => 4,
+        };
+        let mut pixels = Vec::new();
+        for y in top..top + tall {
+            for x in left..left + wide {
+                let at = (y * image.width + x) as usize * bytes;
+                let pixel = &image.data[at..at + bytes];
+                let alpha = u16::from(*pixel.get(3).unwrap_or(&255));
+                let channel = |at: usize| ((u16::from(pixel[at]) * alpha + 127) / 255) as u8;
+                pixels.extend([channel(0), channel(1), channel(2), alpha as u8]);
+            }
         }
-        let backgrounds = lokyr_render_core::CellBatch {
-            backgrounds: std::mem::take(&mut batch.backgrounds),
-            glyphs: Vec::new(),
-            lines: Vec::new(),
-            cursor: None,
-            ..batch
-        };
-        let width = u32::from(scene.columns) * cell_width + 2 * MARGIN;
-        let height = u32::from(scene.rows) * cell_height + 2 * MARGIN;
-        let mut items = vec![Item::Cells(backgrounds)];
-        items.extend(pictures);
-        items.push(Item::Cells(batch));
-        let list = DisplayList {
-            background,
-            items,
-            frame: drawing.font.atlas_frame(),
-        };
-        let updates = drawing.font.texture_updates();
-        drawing.renderer.update_textures(&updates).unwrap();
-        let pixels = drawing
+        let picture = drawing
             .renderer
-            .draw_offscreen(&list, width, height)
-            .unwrap();
-        let most = (f64::from(width * height) * SHARE) as usize;
-        compare(&format!("sixel-{scale}x"), (width, height, &pixels), most);
+            .picture_of_pixels(&pixels, wide, tall)
+            .unwrap()
+            .expect("a picture");
+        let pictures = if placed.z < 0 { &mut under } else { &mut over };
+        pictures.push(Item::Picture {
+            rect: Rect {
+                x: MARGIN as i32 + i32::from(placed.column) * cell_width as i32,
+                y: MARGIN as i32 + placed.row * cell_height as i32,
+                width: u32::from(placed.columns) * cell_width,
+                height: u32::from(placed.rows) * cell_height,
+            },
+            picture,
+        });
+    }
+    let backgrounds = lokyr_render_core::CellBatch {
+        backgrounds: std::mem::take(&mut batch.backgrounds),
+        glyphs: Vec::new(),
+        lines: Vec::new(),
+        cursor: None,
+        ..batch
+    };
+    let width = u32::from(scene.columns) * cell_width + 2 * MARGIN;
+    let height = u32::from(scene.rows) * cell_height + 2 * MARGIN;
+    let mut items = vec![Item::Cells(backgrounds)];
+    items.append(&mut under);
+    items.push(Item::Cells(batch));
+    items.append(&mut over);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let name = format!("{}-{scale}x", scene.name);
+    compare(&name, (width, height, &pixels), most);
+}
+
+/// kitty's command that keeps the image `id`, of `columns` by `rows` cells
+/// of `cell` pixels, each half of its columns of a color, in base64.
+fn halves(id: u32, (columns, rows): (u32, u32), cell: (u32, u32), colors: [&str; 2]) -> String {
+    let (width, height) = (columns * cell.0, rows * cell.1);
+    let half = width as usize / 2;
+    let row = format!(
+        "{}{}",
+        colors[0].repeat(half),
+        colors[1].repeat(width as usize - half)
+    );
+    format!(
+        "\x1b_Ga=t,q=2,f=24,i={id},s={width},v={height};{}\x1b\\",
+        row.repeat(height as usize)
+    )
+}
+
+#[test]
+fn an_image_beside_the_one_it_is_relative_to_draws_as_its_golden_images() {
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let cell = (drawing.font.cell().width, drawing.font.cell().height);
+        // An image of 4 cells by 2, red and blue, under the text; a green
+        // and yellow one on its lower right corner, over the text; and one
+        // whose left half is left of the screen, of which the right, cyan,
+        // shows.
+        let text = format!(
+            "{}{}{}\x1b[1;3H\x1b_Ga=p,q=2,i=1,z=-1,C=1\x1b\\\
+             \x1b_Ga=p,q=2,i=2,P=1,H=3,V=1\x1b\\\
+             \x1b_Ga=p,q=2,i=3,P=1,H=-4,V=1\x1b\\\
+             \x1b[Hrelative\x1b[2Hto another\x1b[3Hafter",
+            halves(1, (4, 2), cell, ["/wAA", "AAD/"]),
+            halves(2, (2, 1), cell, ["AP8A", "//8A"]),
+            halves(3, (4, 1), cell, ["/wD/", "AP//"]),
+        );
+        let scene = Scene {
+            name: "relative-images",
+            columns: 12,
+            rows: 3,
+            text,
+            cursor: None,
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background, placed) = drawing.batch_and_images(&scene, origin);
+        assert_eq!(
+            placed
+                .iter()
+                .map(|placed| (placed.column, placed.row, placed.columns, placed.rows))
+                .collect::<Vec<_>>(),
+            [(2, 0, 4, 2), (5, 1, 2, 1), (0, 1, 2, 1)]
+        );
+        compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
     }
 }
 

@@ -12,6 +12,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - Sixel images show in the pane, as `img2sixel`, `chafa -f sixel` and `lsix` print them, and through tmux too: each at the cursor, under the text, over the cells that its pixels cover. Text and erases written over one, as a program that clears its preview of spaces writes them, take those cells out of it, and a new image over an older one takes its place, so that an animation's frames don't pile up. Programs that ask whether the terminal shows sixel, through its primary attributes, are told that it does while `[terminal] image-memory` is above 0.
 - Programs on this Mac can send an image through the graphics protocol by the path of a PNG file, by a temporary file, which Lokyr removes once read, or by shared memory, rather than in the output, as `kitten icat` does by itself. Lokyr refuses them while a program of the pane, such as `ssh`, `docker` or `tmux`, may show what another machine, a container or another terminal prints, and `kitten icat` sends the image in the output there.
+- Programs can place an image some cells from another through the graphics protocol: it moves with the other as the text scrolls or the pane changes size, and goes when the other is deleted.
 
 ### Fixed
 

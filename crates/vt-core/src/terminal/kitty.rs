@@ -5,8 +5,9 @@
 //! (`m=1`); transmitted, displayed, deleted and queried (`a=t`, `T`, `p`,
 //! `d`, `q`); placed by their ids and numbers, of a size in cells, a
 //! rectangle of their pixels, a z, the cursor moving past them or not
-//! (`C=1`). The images take the terminal's store of inline images and its
-//! memory. Animation, relative placements and Unicode placeholders show
+//! (`C=1`), or some cells from another placement, which they move and go
+//! with (`P`, `Q`, `H`, `V`). The images take the terminal's store of
+//! inline images and its memory. Animation and Unicode placeholders show
 //! nothing.
 //!
 //! The terminal reads no file itself: an image that a program names by a
@@ -55,6 +56,10 @@ struct Control {
     /// The bytes of a file to read, 0 of none, and from where.
     size: u32,
     offset: u32,
+    /// The image and the number of the placement that it is relative to, 0
+    /// of none, and the cells right and down of it.
+    parent: (u32, u32),
+    apart: (i32, i32),
     /// Whether its keys are a chunk's alone, which go on with a transmission
     /// under way: `m`, `q`, and the action of a transmission, which the
     /// protocol asks of an animation's chunks and `kitten icat` writes in
@@ -85,6 +90,8 @@ impl Default for Control {
             cell: (0, 0),
             size: 0,
             offset: 0,
+            parent: (0, 0),
+            apart: (0, 0),
             chunk: true,
         }
     }
@@ -111,6 +118,11 @@ fn control(text: &[u8]) -> Control {
                 *field = number;
             }
         };
+        let signed = |field: &mut i32| {
+            if let Some(number) = std::str::from_utf8(value).ok().and_then(|n| n.parse().ok()) {
+                *field = number;
+            }
+        };
         match key {
             b"a" => control.action = letter().unwrap_or(0),
             b"q" => control.quiet = number().map_or(0, |quiet| quiet.min(2) as u8),
@@ -132,11 +144,11 @@ fn control(text: &[u8]) -> Control {
             b"w" => unsigned(&mut control.source.2),
             b"h" => unsigned(&mut control.source.3),
             b"C" => control.cursor_stays = value == b"1",
-            b"z" => {
-                if let Some(z) = std::str::from_utf8(value).ok().and_then(|z| z.parse().ok()) {
-                    control.z = z;
-                }
-            }
+            b"P" => unsigned(&mut control.parent.0),
+            b"Q" => unsigned(&mut control.parent.1),
+            b"H" => signed(&mut control.apart.0),
+            b"V" => signed(&mut control.apart.1),
+            b"z" => signed(&mut control.z),
             b"d" => control.delete = letter().unwrap_or(0),
             _ => {}
         }
@@ -531,7 +543,8 @@ impl Terminal {
         id.ok_or("ENOENT:no such image")
     }
 
-    /// Places the image `id` at the cursor as `control` asks.
+    /// Places the image `id` as `control` asks, at the cursor or relative
+    /// to another placement.
     fn display(&mut self, control: &Control, id: u32) -> Result<(), Failure> {
         let cells = |count: u32| {
             if count > 0 {
@@ -555,6 +568,10 @@ impl Terminal {
             }),
             number: (control.placement > 0).then_some(control.placement),
         };
+        if control.parent.0 > 0 {
+            let number = (control.parent.1 > 0).then_some(control.parent.1);
+            return self.place_relative(id, placing, (control.parent.0, number), control.apart);
+        }
         if self.place_image(id, placing) {
             Ok(())
         } else {
