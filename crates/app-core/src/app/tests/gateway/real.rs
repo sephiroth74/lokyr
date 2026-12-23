@@ -254,6 +254,141 @@ fn grid_of(app: &App, pane: PaneId) -> Option<(u16, u16)> {
         .map(|terminal| (terminal.cols(), terminal.rows()))
 }
 
+/// A file in `folder` of what a program writes to show an image of 4 cells
+/// by 2 in tmux, its number 42: the image, of a pixel, wrapped for the
+/// terminal around tmux, whose cells the text shows, one more to the left
+/// of its second row.
+fn wrapped_image(folder: &Path) -> PathBuf {
+    let cells = |marks: [char; 2], columns: usize| {
+        let first = format!("\u{10EEEE}{}{}", marks[0], marks[1]);
+        first + &"\u{10EEEE}".repeat(columns - 1)
+    };
+    let text = format!(
+        "\x1bPtmux;\x1b\x1b_Ga=T,q=2,f=24,s=1,v=1,i=42,U=1,c=4,r=2;/wAA\x1b\x1b\\\x1b\\\
+         \x1b[H\x1b[J\x1b[38;5;42m{}\r\n{}\x1b[0m\r\nimage-shown\r\n",
+        cells(['\u{305}', '\u{305}'], 4),
+        cells(['\u{30D}', '\u{30D}'], 3),
+    );
+    let file = folder.join("image");
+    std::fs::write(&file, text).unwrap();
+    file
+}
+
+/// The images that `pane` shows, each its id, its column and row, its
+/// columns and rows, and its column and row in its whole.
+#[expect(clippy::type_complexity, reason = "a tuple to compare")]
+fn images_of(app: &App, pane: PaneId) -> Vec<(u32, (u16, i32), (u16, u16), Option<(u16, u16)>)> {
+    let snapshot = app.workspace.pane(pane).unwrap().snapshot();
+    snapshot
+        .images()
+        .iter()
+        .map(|it| {
+            let part = it.part.map(|part| (part.column, part.row));
+            (
+                it.image.id,
+                (it.column, it.row),
+                (it.columns, it.rows),
+                part,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_real_tmux_pane_of_the_control_mode_shows_an_image_wrapped_for_its_terminal() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-image");
+    let image = wrapped_image(&server.folder);
+    let (tmux, socket) = (quoted(&tmux), quoted(&server.socket()));
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         unset TMUX\n\
+         {tmux} -S {socket} -f {config} -CC new-session -s image\n\
+         exec sleep 60",
+        config = quoted(&server.config()),
+    )));
+    run_until(&mut fake, &mut app, |fake, app| {
+        tmux_window(fake, window).is_some_and(|tmux| tabs(app, tmux).0.len() == 1)
+    });
+    let shown = tmux_window(&fake, window).unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    fake.send(&mut app, shown, WindowEvent::Focused(true));
+    let pane = layout(&app, shown, 0).first_pane();
+    app.workspace
+        .pane(pane)
+        .unwrap()
+        .send_text(&format!("cat {}\r", quoted(&image)));
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_shows(app, pane, "image-shown")
+    });
+    assert_eq!(
+        images_of(&app, pane),
+        [
+            (42, (0, 0), (4, 1), Some((0, 0))),
+            (42, (0, 1), (3, 1), Some((1, 1))),
+        ]
+    );
+}
+
+#[test]
+fn a_real_tmux_in_a_pane_draws_the_cells_of_an_image_where_its_own_pane_is() {
+    let Some(tmux) = real_tmux() else {
+        return;
+    };
+    let server = Server::new(tmux.clone(), "tmux-real-cells");
+    let image = wrapped_image(&server.folder);
+    // Of 3.3 on, tmux passes nothing on unless it is told to.
+    let mut config = std::fs::read_to_string(server.config()).unwrap();
+    config.push_str("set -gq allow-passthrough on\n");
+    std::fs::write(server.config(), config).unwrap();
+    let (mut fake, mut app, window) = started_with(shell(&format!(
+        "echo ready\n\
+         read go\n\
+         unset TMUX\n\
+         exec {tmux} -u -S {socket} -f {config} new-session -s cells \\\n\
+         \"cat {image}; exec sleep 60\"",
+        tmux = quoted(&tmux),
+        socket = quoted(&server.socket()),
+        config = quoted(&server.config()),
+        image = quoted(&image),
+    )));
+    // tmux takes the whole screen, once the window has started.
+    let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    let whole = [
+        (42, (0, 0), (4, 1), Some((0, 0))),
+        (42, (0, 1), (3, 1), Some((1, 1))),
+    ];
+    let shows = |fake: &mut Fake, app: &mut App, expected: &[_]| {
+        run_until_or(
+            fake,
+            app,
+            |_, app| pane_shows(app, pane, "image-shown") && images_of(app, pane) == expected,
+            |app| format!("{:?}", images_of(app, pane)),
+        );
+    };
+    shows(&mut fake, &mut app, &whole);
+    // A pane of tmux's before it, of 10 columns and a border: the image
+    // goes with its text.
+    server.ask(&[
+        "split-window",
+        "-h",
+        "-b",
+        "-l",
+        "10",
+        "-t",
+        "=cells:",
+        "sleep 60",
+    ]);
+    shows(
+        &mut fake,
+        &mut app,
+        &whole.map(|(id, (column, row), size, part)| (id, (column + 11, row), size, part)),
+    );
+}
+
 #[test]
 fn a_real_tmux_pane_s_terminal_is_of_tmux_s_size_less_than_its_cell() {
     let Some(tmux) = real_tmux() else {

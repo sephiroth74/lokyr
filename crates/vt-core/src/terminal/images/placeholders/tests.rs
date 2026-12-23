@@ -658,6 +658,25 @@ fn a_virtual_placement_counts_among_the_most() {
 }
 
 #[test]
+fn a_command_wrapped_for_the_terminal_around_tmux_is_taken_as_its_own() {
+    // As tmux's control mode passes a pane's output on, each escape of the
+    // command doubled: the first ends the string that wraps it, wherever
+    // the output is cut.
+    let command = "a=T,q=2,f=32,s=1,v=1,i=7,U=1,c=2,r=1;/wAA/w==";
+    let wrapped = format!("\x1bPtmux;\x1b\x1b_G{command}\x1b\x1b\\\x1b\\");
+    let text = format!("a{wrapped}\x1b[38;5;7m{}\x1b[0mb", cell(&[]).repeat(2));
+    let bytes = text.as_bytes();
+    for cut in 0..bytes.len() {
+        let mut terminal = terminal(20, Options::default());
+        terminal.feed(&bytes[..cut]);
+        terminal.feed(&bytes[cut..]);
+        let image = [(7, 1, 0, 2, 1, Some((0, 0)))];
+        assert_eq!(shown(&mut terminal), image, "{cut}");
+        assert_eq!(terminal.row_text(0).chars().count(), 4, "{cut}");
+    }
+}
+
+#[test]
 fn a_placeholder_takes_one_cell_whatever_the_widths() {
     let mut options = Options::default();
     options.widths.ambiguous_wide = true;

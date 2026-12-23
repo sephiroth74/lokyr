@@ -34,6 +34,7 @@ mod watch;
 mod window;
 
 pub use app::images::ImagePainter;
+pub use app::inline_images::{Grid as ImageGrid, InlineImages, Layers as ImageLayers};
 pub use app::notice_card::{NoticeLook, notice_card, notice_heading_lines, notice_text_lines};
 pub use app::{App, check, command_line_texts};
 pub use drawing::{Backend, Drawing};
