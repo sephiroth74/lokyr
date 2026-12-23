@@ -161,9 +161,10 @@ linux +recipes:
         || container volume create -s 8G lokyr-linux-registry >/dev/null
     container volume inspect lokyr-linux-target >/dev/null 2>&1 \
         || container volume create -s 64G lokyr-linux-target >/dev/null
-    # Linked by gold: GNU ld for arm64 runs out of memory linking some test
-    # binaries (ui-core's past 14 GB), which gold links within a few. Of the
-    # arm64 target alone, so that the cross check for x86_64 keeps its own.
+    # Linked by LLVM's linker, as Rust links for x86_64 by itself: GNU ld for
+    # arm64 runs out of memory linking some test binaries (ui-core's past
+    # 14 GB), which this one links within a few. Of the arm64 target alone,
+    # so that the cross check for x86_64 keeps its own.
     # Four builds at once: three take nearly 8 GB at their peak, as the
     # tests' builds are of their whole debug information; the tests run on
     # every core still.
@@ -171,7 +172,7 @@ linux +recipes:
         --volume "$PWD:/lokyr" --workdir /lokyr \
         --volume lokyr-linux-registry:/usr/local/cargo/registry \
         --volume lokyr-linux-target:/target --env CARGO_TARGET_DIR=/target \
-        --env "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=gold" \
+        --env "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" \
         --env CARGO_BUILD_JOBS=4 \
         {{ linux_image }} just {{ recipes }}
 

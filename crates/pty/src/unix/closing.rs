@@ -132,6 +132,8 @@ mod tests {
     fn a_fork_does_not_inherit_it() {
         let (closed, _closing) = closing().unwrap();
         let fd = closed.as_raw_fd();
+        // Before the fork, as `spawn` does.
+        super::super::Account::current();
         // SAFETY: the child calls only `fcntl` and `_exit`, which are
         // async-signal-safe.
         let pid = unsafe { libc::fork() };

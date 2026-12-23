@@ -90,6 +90,8 @@ impl Found {
 /// Opens a pseudo-terminal and starts the program of `options` in it.
 pub fn spawn(options: &Options) -> Result<Pty, Error> {
     let (master, slave, tty) = open(options.size).map_err(Error::Open)?;
+    // The account, read before the fork below, which must stay so on macOS:
+    // see `Account::read`.
     let account = Account::current();
     let mut env = environment(options, std::env::vars_os());
     // A shell of the user's, which loads the shells' integration.
@@ -1736,6 +1738,12 @@ impl Account {
     }
 
     /// The account of the process's user, from the user database.
+    ///
+    /// On macOS it also leaves the system's notifications set up, which the
+    /// process's first use of them does, as this one: a fork while another
+    /// thread sets them up gives a child that the system stops before its
+    /// exec, as it finds them half set up. A thread that reads the account
+    /// before it forks has them whole.
     fn read() -> Option<Self> {
         let mut buffer = vec![0 as libc::c_char; 4096];
         loop {
@@ -2676,6 +2684,8 @@ mod tests {
     /// Whether `sh` kept a descriptor without the mark, at 100 or above,
     /// after `marking` ran in the child between fork and exec.
     fn kept_after(mut marking: impl FnMut() + Send + Sync + 'static) -> bool {
+        // Before the fork, as `spawn` does.
+        Account::current();
         let file = std::fs::File::open("/dev/null").unwrap();
         // SAFETY: `fcntl` duplicates the file's descriptor, which stays
         // open, and the copy has no mark.
@@ -2700,7 +2710,7 @@ mod tests {
         match String::from_utf8_lossy(&output.stdout).trim() {
             "kept" => true,
             "closed" => false,
-            other => panic!("{other:?}"),
+            other => panic!("{other:?}, {output:?}"),
         }
     }
 
