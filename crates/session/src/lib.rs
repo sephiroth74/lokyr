@@ -288,6 +288,17 @@ impl Shared {
     }
 }
 
+/// What [`Session::snapshot`] tells of the screen that it copied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Copied {
+    /// How many of its rows changed.
+    pub rows: usize,
+    /// When the first of the animated images that it shows has another
+    /// frame, which another snapshot then carries; `None` of none that
+    /// moves by itself.
+    pub images_due: Option<Instant>,
+}
+
 /// A handle on a session's terminal for a thread of its owner's, as
 /// [`Session::reader`] gives it, which outlives neither the terminal's
 /// state nor its program: the session that it came from hangs the program
@@ -646,21 +657,28 @@ impl Session {
         self.shared.locks.load(Ordering::Relaxed)
     }
 
-    /// Brings `snapshot` up to date with the terminal, under the lock, and
-    /// returns how many rows it copied, as [`Terminal::snapshot`] does; or
-    /// `None`, leaving it as it was, while a synchronized update holds the
-    /// screen. Either way, the next change calls `wake` again.
+    /// Brings `snapshot` up to date with the terminal, under the lock, its
+    /// animated images at their frames of `now`, and returns how many rows
+    /// it copied, as [`Terminal::snapshot`] does, and when the images that
+    /// it shows have another frame; or `None`, leaving it as it was, while
+    /// a synchronized update holds the screen. Either way, the next change
+    /// calls `wake` again.
     ///
     /// The I/O thread waits for the copy only, never for the drawing that
     /// follows it, and a renderer that falls behind copies the latest
     /// state.
-    pub fn snapshot(&self, snapshot: &mut Snapshot) -> Option<usize> {
+    pub fn snapshot(&self, snapshot: &mut Snapshot, now: Instant) -> Option<Copied> {
         let mut terminal = self.lock();
         self.clear_wake();
         if terminal.synchronized_output() {
             return None;
         }
-        Some(terminal.snapshot(snapshot))
+        // The frames of `now` first, of the images that the last snapshot
+        // showed; then when the next is due, of those that this one shows.
+        terminal.play_images(now);
+        let rows = terminal.snapshot(snapshot);
+        let images_due = terminal.play_images(now);
+        Some(Copied { rows, images_due })
     }
 
     /// Lets the next change call `wake` again. The main thread calls it

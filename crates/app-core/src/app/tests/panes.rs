@@ -8,7 +8,7 @@ use lokyr_kernel::workspace::{Direction, Environment, Side};
 use super::*;
 
 /// The text of every row of `pane`'s screen, a line each.
-fn screen_of(app: &App, pane: PaneId) -> String {
+pub(super) fn screen_of(app: &App, pane: PaneId) -> String {
     let snapshot = app.workspace.pane(pane).unwrap().snapshot();
     (0..snapshot.rows())
         .map(|row| {
@@ -30,7 +30,7 @@ fn screen_of(app: &App, pane: PaneId) -> String {
 
 /// A program that tells it is ready, echoes a line after its `name`, and
 /// ends after the next.
-fn echoing(name: &str) -> Program {
+pub(super) fn echoing(name: &str) -> Program {
     shell(&format!(
         "echo ready-{name}; read line; echo \"{name}:$line\"; read line"
     ))
@@ -53,7 +53,7 @@ fn middle_of(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Point {
 }
 
 /// A click in the middle of `pane`'s room.
-fn click_in(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId) {
+pub(super) fn click_in(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId) {
     let at = middle_of(fake, app, window, pane);
     fake.send(app, window, click(true, at, Modifiers::NONE, 1));
     fake.send(app, window, click(false, at, Modifiers::NONE, 1));
@@ -68,7 +68,7 @@ pub(super) fn two_panes(first: Program, second: &Program) -> (Fake, App, WindowI
 
 /// [`two_panes`] of `config`, whose frames draw, of a surface that counts
 /// them, while `drawn`.
-fn two_panes_of(
+pub(super) fn two_panes_of(
     config: Config,
     first: Program,
     second: &Program,

@@ -1881,6 +1881,7 @@ fn compare_images(
         &Fake::default(),
         placed,
         ImageGrid {
+            pane: 1,
             corner: (batch.x, batch.y),
             up: 0,
             cell: (cell_width, cell_height),

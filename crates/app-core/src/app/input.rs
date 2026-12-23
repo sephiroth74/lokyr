@@ -31,9 +31,9 @@ use crate::{keys, mouse};
 /// the shares that a view rounds: past them, the view met the oldest row.
 const STOPPED: f64 = 0.01;
 
-/// The refresh of a display that tells none, which a trackpad's ease takes:
-/// a sixtieth of a second.
-const REFRESH: Duration = Duration::from_nanos(16_666_667);
+/// The refresh of a display that tells none, which a trackpad's ease and
+/// an image's frames take: a sixtieth of a second.
+pub(super) const REFRESH: Duration = Duration::from_nanos(16_666_667);
 
 impl<B: Backend> App<B> {
     /// A key of `window`: the press that the latency's bench waits for;

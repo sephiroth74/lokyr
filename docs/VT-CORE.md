@@ -370,6 +370,6 @@ normalization = "none"    # none | nfc | nfd | hfs+
 
 ## Supported protocols
 
-The sequences that the core reads, each with the version that brought it and its specification, are in [Escape codes](escape-codes.md), with how a program finds Lokyr and the exact replies to its queries. Still to come: kitty's graphics' animation, in F5c; OSC 1337's `SetUserVar`, `CurrentDir`, `RemoteHost` and `ShellIntegrationVersion`, through a plugin.
+The sequences that the core reads, each with the version that brought it and its specification, are in [Escape codes](escape-codes.md), with how a program finds Lokyr and the exact replies to its queries. Still to come: OSC 1337's `SetUserVar`, `CurrentDir`, `RemoteHost` and `ShellIntegrationVersion`, through a plugin.
 
 Sequences that the core doesn't read are ignored. Debug builds also log them, so the list of missing sequences comes from real sessions.

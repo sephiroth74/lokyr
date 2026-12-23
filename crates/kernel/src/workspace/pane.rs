@@ -213,6 +213,9 @@ pub struct Pane {
     /// [`ANSWER_WAIT`] after the first of the sizes that the program has
     /// not answered; `None` once it does.
     answer: Option<(u64, Instant)>,
+    /// When the animated images that the screen shows have another frame,
+    /// as the last update told.
+    images_due: Option<Instant>,
     /// Whether the terminal's grid changed since the program was told,
     /// though it may be back at the grid told: a resize there and back
     /// changes the screen, as it clears the prompt and cuts the alternate
@@ -572,6 +575,7 @@ impl Pane {
             told: (grid, None),
             held: None,
             answer: None,
+            images_due: None,
             changed: false,
             ended: None,
             exit: None,
@@ -927,8 +931,11 @@ impl Pane {
     /// Brings the screen up to date with the session's, unless a
     /// synchronized update holds it, or the program has not answered a new
     /// size that it learnt of within [`ANSWER_WAIT`], when it stays as it
-    /// was. Returns whether the screen changed.
+    /// was. Returns whether the screen changed, but its images' frames,
+    /// which come at their times, as [`Pane::images_due`] tells.
     pub fn update(&mut self) -> bool {
+        // A screen that waits brings its images' frames with it.
+        self.images_due = None;
         // As its program draws again at a new size, the screen waits for its
         // drawing, as a synchronized update would.
         if let Some((slices, until)) = self.answer {
@@ -944,11 +951,12 @@ impl Pane {
         let copied = self
             .session
             .as_ref()
-            .and_then(|session| session.snapshot(&mut self.snapshot));
-        if copied.is_some() {
+            .and_then(|session| session.snapshot(&mut self.snapshot, Instant::now()));
+        if let Some(copied) = copied {
             self.selection_touched.store(false, Ordering::Relaxed);
+            self.images_due = copied.images_due;
         }
-        let updated = copied.is_some_and(|copied| copied > 0);
+        let updated = copied.is_some_and(|copied| copied.rows > 0);
         // Output may follow a change of the settings of a terminal
         // elsewhere, as a password's prompt follows its echo turned off.
         if updated {
@@ -1080,6 +1088,13 @@ impl Pane {
             eprintln!("lokyr: the terminal cannot take its new size: {error}");
         }
         None
+    }
+
+    /// When the first of the animated images that the screen shows has
+    /// another frame, which a frame then shows; `None` of none that moves,
+    /// and while the screen waits, whose own frame tells it anew.
+    pub fn images_due(&self) -> Option<Instant> {
+        self.images_due
     }
 
     /// When the screen stops waiting for the program's drawing at the size
