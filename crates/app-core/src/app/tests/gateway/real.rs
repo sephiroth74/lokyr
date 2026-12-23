@@ -348,7 +348,7 @@ fn a_real_tmux_in_a_pane_draws_the_cells_of_an_image_where_its_own_pane_is() {
          read go\n\
          unset TMUX\n\
          exec {tmux} -u -S {socket} -f {config} new-session -s cells \\\n\
-         \"cat {image}; exec sleep 60\"",
+         \"echo inside; read go; cat {image}; exec sleep 60\"",
         tmux = quoted(&tmux),
         socket = quoted(&server.socket()),
         config = quoted(&server.config()),
@@ -356,6 +356,12 @@ fn a_real_tmux_in_a_pane_draws_the_cells_of_an_image_where_its_own_pane_is() {
     )));
     // tmux takes the whole screen, once the window has started.
     let pane = app.focused(window).unwrap();
+    app.workspace.pane(pane).unwrap().send_text("\n");
+    // It drops what a program wraps for the terminal around it while none
+    // is attached yet.
+    run_until(&mut fake, &mut app, |_, app| {
+        pane_shows(app, pane, "inside")
+    });
     app.workspace.pane(pane).unwrap().send_text("\n");
     let whole = [
         (42, (0, 0), (4, 1), Some((0, 0))),

@@ -524,9 +524,6 @@ enum Cut {
 /// alone where they are a part of a larger rectangle; none where they hold
 /// nothing of it.
 fn cut(placement: &Placed, rect: Rect, grid: Grid) -> Option<Cut> {
-    if placement.part.is_none() {
-        return Some(Cut::Whole);
-    }
     let size = (placement.columns, placement.rows);
     let own = cells((i32::from(placement.column), placement.row), size, grid);
     let ends = |rect: Rect| (rect.x + rect.width as i32, rect.y + rect.height as i32);
@@ -1319,6 +1316,23 @@ mod tests {
             assert_eq!(rect, area(125 - 10 * i32::from(from), 45, 20, 80));
             assert_eq!(cut(&part, rect, grid), shows, "{from}");
         }
+        // Margins of a cell each, which end at its edge.
+        let narrow = image(ImageFormat::Png, (5, 8), Vec::new());
+        for (from, shows) in [(0, false), (1, true), (5, true), (6, false)] {
+            let part = shown(&narrow, (0, 0), (1, 4), (from, 0));
+            let cut = cut(&part, rect(&part, grid), grid);
+            assert_eq!(cut.is_some(), shows, "column {from}");
+        }
+        let low = image(ImageFormat::Png, (7, 4), Vec::new());
+        for (from, shows) in [(0, false), (1, true), (2, true), (3, false)] {
+            let part = shown(&low, (0, 0), (7, 1), (0, from));
+            let cut = cut(&part, rect(&part, grid), grid);
+            assert_eq!(cut.is_some(), shows, "row {from}");
+        }
+        // An image of its rectangle's proportions, whose edges are its own.
+        let full = image(ImageFormat::Png, (7, 8), Vec::new());
+        let all = shown(&full, (0, 0), (7, 4), (0, 0));
+        assert_eq!(cut(&all, rect(&all, grid), grid), Some(Cut::Whole));
         // And of one that leaves a margin above and below.
         let wide = image(ImageFormat::Png, (7, 1), Vec::new());
         for (from, shows) in [
