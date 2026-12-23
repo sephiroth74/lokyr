@@ -523,7 +523,8 @@ pub(super) fn cells_text(rows: &PageList, (start, end): (At, At)) -> String {
 }
 
 /// Appends the text of the cells of `row` in `columns` to `text`: a cell
-/// without a character as a space, a cluster whole, a wide character once,
+/// without a character, or that shows a cell of an image, as a space, a
+/// cluster whole, a wide character once,
 /// and nothing of the spacer head that a wide character that went on in the
 /// next row left at the row's end.
 fn push_cells(text: &mut String, row: ListRow<'_>, columns: Range<u16>) {
@@ -534,6 +535,10 @@ fn push_cells(text: &mut String, row: ListRow<'_>, columns: Range<u16>) {
             Width::SpacerTail => continue,
             Width::SpacerHead if x == last => continue,
             _ => {}
+        }
+        if cell.is_image_placeholder() {
+            text.push(' ');
+            continue;
         }
         match cell.content() {
             Content::Char('\0') | Content::BgPalette(_) | Content::BgRgb(_) => text.push(' '),

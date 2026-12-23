@@ -1,6 +1,7 @@
 //! The cell: what one column of a row holds, packed in 64 bits.
 
 use super::{Rgb, StyleId};
+use crate::unicode::IMAGE_PLACEHOLDER;
 
 /// One column of a row, packed in 64 bits.
 ///
@@ -124,6 +125,14 @@ impl Cell {
         };
         self.with_field(TAG_SHIFT, 2, tag)
             .with_field(CONTENT_SHIFT, 24, value)
+    }
+
+    /// Whether the cell's character, alone or the first of a cluster, is
+    /// [`IMAGE_PLACEHOLDER`]: one comparison of the cell's word.
+    pub(crate) const fn is_image_placeholder(self) -> bool {
+        // The tag but its bit that tells a character from a cluster.
+        const MASK: u64 = (0b10 << TAG_SHIFT) | (0xff_ffff << CONTENT_SHIFT);
+        self.0 & MASK == (IMAGE_PLACEHOLDER as u64) << CONTENT_SHIFT
     }
 
     /// Whether the cell has no character and no background of its own.

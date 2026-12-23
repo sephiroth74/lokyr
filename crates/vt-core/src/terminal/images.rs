@@ -9,16 +9,21 @@
 //! cell, so that it keeps its text as output scrolls it into the
 //! scrollback and a resize reflows it, and goes as the scrollback's limit
 //! or a clearing takes its row; one relative to another moves and goes with
-//! it. The snapshot carries the placements that the view shows.
+//! it; a virtual one shows where the text holds its placeholders. The
+//! snapshot carries the placements that the view shows.
 
 mod carve;
+mod placeholders;
 mod relative;
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use super::folds::ViewMap;
+use super::snapshot::Line;
 use super::{RegionScroll, Terminal};
+use placeholders::Tops;
 use relative::{Anchor, Places};
 
 /// The memory that a terminal's images take at most, of their bytes as
@@ -116,6 +121,25 @@ pub struct Placed {
     pub fit: bool,
     /// The rectangle of the image's pixels that shows, of none the whole.
     pub source: Option<Source>,
+    /// The larger rectangle that its cells are a part of, as text shows the
+    /// cells of an image; of none, the image is the rectangle's alone.
+    pub part: Option<Part>,
+}
+
+/// The place of a placement's cells in the rectangle of cells that the
+/// image is fit to, in its middle: they show the image as the rectangle
+/// would, cut to them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(any(docsrs, not(feature = "unstable")), non_exhaustive)]
+pub struct Part {
+    /// The column in the rectangle of their top left cell.
+    pub column: u16,
+    /// The row in the rectangle of their top left cell.
+    pub row: u16,
+    /// The rectangle's columns.
+    pub columns: u16,
+    /// The rectangle's rows.
+    pub rows: u16,
 }
 
 /// A rectangle of an image's pixels: its left, its top, its width and its
@@ -184,15 +208,15 @@ impl Default for Placing {
     }
 }
 
-/// A placement as a deletion looks at it: its image, its number, its
-/// cells, from its top left column, which may be left of the first, and
-/// row's number, and its z.
+/// A placement as a deletion looks at it: its image, its number, its top
+/// left cell, its column, which may be left of the first, and its row's
+/// number, none of a virtual one, nor of one that shows nowhere, its
+/// columns, its rows, and its z.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Seen {
     pub(super) image: u32,
     pub(super) number: Option<u32>,
-    pub(super) column: i64,
-    pub(super) row: i64,
+    pub(super) cell: Option<(i64, i64)>,
     pub(super) columns: u16,
     pub(super) rows: u16,
     pub(super) z: i32,
@@ -202,11 +226,27 @@ impl Seen {
     /// Whether it covers the cell of `column` and the row numbered `row`;
     /// either alone of none of the other.
     pub(super) fn covers(&self, column: Option<u16>, row: Option<i64>) -> bool {
-        let columns = self.column..self.column + i64::from(self.columns);
-        let rows = self.row..self.row + i64::from(self.rows);
+        let Some((left, top)) = self.cell else {
+            return false;
+        };
+        let columns = left..left + i64::from(self.columns);
+        let rows = top..top + i64::from(self.rows);
         column.is_none_or(|column| columns.contains(&i64::from(column)))
             && row.is_none_or(|row| rows.contains(&row))
     }
+}
+
+/// Where a placement is, as the active screen has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// At a top left cell, its column, which may be left of the first, and
+    /// its row's number.
+    At((i64, i64)),
+    /// At none that is known: virtual, or relative to a virtual one that no
+    /// text shows.
+    Nowhere,
+    /// On the other screen, or of text that left.
+    Away,
 }
 
 /// The part of an image that a placement shows, of none the whole, and the
@@ -263,6 +303,8 @@ pub(super) struct Images {
     carving: usize,
     /// The placements that are relative to another, of both screens.
     relative: usize,
+    /// The virtual placements, which the text shows.
+    virtuals: usize,
     /// The bytes that the kept images take.
     bytes: usize,
     /// What they count against the memory, each [`LEAST_CHARGE`] at least.
@@ -288,6 +330,7 @@ impl Images {
             last: 0,
             carving: 0,
             relative: 0,
+            virtuals: 0,
             bytes: 0,
             charged: 0,
             limit,
@@ -349,6 +392,7 @@ impl Images {
     fn count_placement(&mut self, placement: &Placement) {
         self.carving += usize::from(placement.carves);
         self.relative += usize::from(placement.parent().is_some());
+        self.virtuals += usize::from(matches!(placement.anchor, Anchor::Virtual));
         if let Some(kept) = self.kept.get_mut(&placement.image) {
             kept.placed += 1;
             if kept.placed == 1 {
@@ -362,6 +406,7 @@ impl Images {
     fn removed_placement(&mut self, placement: &Placement) {
         self.carving -= usize::from(placement.carves);
         self.relative -= usize::from(placement.parent().is_some());
+        self.virtuals -= usize::from(matches!(placement.anchor, Anchor::Virtual));
         let id = placement.image;
         if let Some(kept) = self.kept.get_mut(&id) {
             kept.placed = kept.placed.saturating_sub(1);
@@ -734,6 +779,17 @@ impl Terminal {
     }
     }
 
+    /// Lets the images of `ids` go, with their placements.
+    pub(super) fn drop_images(&mut self, ids: RangeInclusive<u32>) {
+        if ids.is_empty() {
+            return;
+        }
+        let kept: Vec<_> = self.images.kept.range(ids).map(|(&id, _)| id).collect();
+        for id in kept {
+            self.drop_image(id);
+        }
+    }
+
     /// Lets the placements go that `gone` tells, by their places, and those
     /// relative to them; then the images that they leave of no placement:
     /// every one if `free`, else those that go with their last, and those
@@ -807,7 +863,8 @@ impl Terminal {
     /// [`Terminal::place_image`], of a placement that text and erases carve
     /// if `carves`.
     pub(super) fn place(&mut self, id: u32, placing: Placing, carves: bool) -> bool {
-        let Some((mut source, (columns, mut rows))) = self.sized(id, &placing) else {
+        let screen = (self.cols, self.rows);
+        let Some((mut source, (columns, mut rows))) = self.sized(id, &placing, screen) else {
             return false;
         };
         let start = self.cursor();
@@ -868,7 +925,7 @@ impl Terminal {
         let Some(pin) = self.pin_cell((start.x, number)) else {
             return false;
         };
-        let own = self.make_room(id, placing.number);
+        let own = self.make_room(self.numbered_placement(id, placing.number));
         // The oldest that went to make room may have been the last that
         // kept the image.
         if !self.keeps_image(id) {
@@ -893,9 +950,9 @@ impl Terminal {
     }
 
     /// The part of the kept image `id` that `placing` shows, of none the
-    /// whole, and the columns and the rows that it takes; none of an image
-    /// that is not kept, or of a part of no pixels.
-    fn sized(&self, id: u32, placing: &Placing) -> Option<Shape> {
+    /// whole, and the columns and the rows that it takes within `screen`;
+    /// none of an image that is not kept, or of a part of no pixels.
+    fn sized(&self, id: u32, placing: &Placing, screen: (u16, u16)) -> Option<Shape> {
         let image = &self.images.kept.get(&id)?.image;
         let own = (image.width, image.height);
         let source = placing.source.map(|source| clipped(source, own));
@@ -904,7 +961,7 @@ impl Terminal {
             return None;
         }
         let cell = self.image_cell();
-        Some((source, cells(placing, shown, cell, (self.cols, self.rows))))
+        Some((source, cells(placing, shown, cell, screen)))
     }
 
     /// The whole of the kept image `id`, as a source.
@@ -923,19 +980,21 @@ impl Terminal {
     /// program's `number`, of none of no number.
     fn numbered_placement(&self, id: u32, number: Option<u32>) -> Option<usize> {
         number?;
-        self.images.placements.iter().position(|placement| {
+        let placements = &self.images.placements;
+        let places = Places::of(placements, self.images.relative);
+        placements.iter().position(|placement| {
             placement.image == id
                 && placement.number == number
-                && placement.is_alternate() == self.alternate_active
+                && places.is_on(placements, placement, self.alternate_active)
         })
     }
 
-    /// Makes room for a placement of the image `id` of the program's
-    /// `number`: takes away its image's placement of that number, whose id
-    /// it gives for the new one to take, so that those relative to it stay
-    /// with it, or, of none, lets the oldest go past [`MOST_PLACEMENTS`].
-    fn make_room(&mut self, id: u32, number: Option<u32>) -> Option<u64> {
-        let Some(at) = self.numbered_placement(id, number) else {
+    /// Makes room for a placement in place of the one at `old` of the
+    /// placements: takes it away, and gives its id for the new one to take,
+    /// so that those relative to it stay with it, or, of none, lets the
+    /// oldest go past [`MOST_PLACEMENTS`].
+    fn make_room(&mut self, old: Option<usize>) -> Option<u64> {
+        let Some(at) = old else {
             self.keep_placements(MOST_PLACEMENTS - 1);
             return None;
         };
@@ -974,19 +1033,28 @@ impl Terminal {
         });
     }
 
-    /// The top left cell of each placement of the active screen's, its
-    /// column, which may be left of the first, and its row's number; none
-    /// of the other screen's, and of one whose text left.
-    fn placement_cells(&self) -> Vec<Option<(i64, i64)>> {
+    /// Where each placement is, as the active screen has it, of the virtual
+    /// placements' text where `tops` tells it.
+    fn places(&self, tops: &Tops) -> Vec<Place> {
         let images = &self.images;
         let places = Places::of(&images.placements, images.relative);
         images
             .placements
             .iter()
             .map(|placement| {
-                let (pin, (right, down)) = places.root(&images.placements, placement)?;
-                let (column, row) = self.pinned_cell(pin)?;
-                Some((i64::from(column) + right, row + down))
+                let (root, (right, down)) = places.root(&images.placements, placement);
+                let top = match &root.anchor {
+                    Anchor::Cell(pin) => match self.pinned_cell(pin) {
+                        Some((column, row)) => (i64::from(column), row),
+                        None => return Place::Away,
+                    },
+                    // A virtual placement has no place itself.
+                    _ => match tops.of(root.id).filter(|_| root.id != placement.id) {
+                        Some(top) => top,
+                        None => return Place::Nowhere,
+                    },
+                };
+                Place::At((top.0 + right, top.1 + down))
             })
             .collect()
     }
@@ -1031,13 +1099,19 @@ impl Terminal {
     }
 
     /// Lets the placements of the alternate screen go, as it is erased or
-    /// left, with the images that went with them.
+    /// left, with the images that went with them; the virtual ones stay,
+    /// with those relative to them, for the text that a program that comes
+    /// back writes anew.
     pub(super) fn drop_alternate_images(&mut self) {
         let placements = &self.images.placements;
         if placements.is_empty() {
             return;
         }
-        let gone: Vec<_> = placements.iter().map(Placement::is_alternate).collect();
+        let places = Places::of(placements, self.images.relative);
+        let gone: Vec<_> = placements
+            .iter()
+            .map(|placement| !places.is_on(placements, placement, false))
+            .collect();
         self.let_go(&gone, false);
     }
 
@@ -1068,30 +1142,36 @@ impl Terminal {
     }
 
     /// Lets the active screen's placements go that `which` takes, as their
-    /// cells are now, and, `free`, the images that they leave of no
-    /// placement; the placements whose text left go too.
+    /// cells are now, and the virtual ones, and, `free`, the images that
+    /// they leave of no placement; the placements whose text left go too.
     pub(super) fn drop_placements(&mut self, which: impl Fn(&Seen) -> bool, free: bool) {
         if self.images.placements.is_empty() {
             return;
         }
+        self.drop_placed(&self.places(&self.screen_tops()), which, free);
+    }
+
+    /// [`Terminal::drop_placements`], of where each placement is.
+    fn drop_placed(&mut self, places: &[Place], which: impl Fn(&Seen) -> bool, free: bool) {
         let gone: Vec<_> = self
             .images
             .placements
             .iter()
-            .zip(self.placement_cells())
-            .map(|(placement, cell)| {
-                let taken = cell.is_some_and(|(column, row)| {
-                    which(&Seen {
-                        image: placement.image,
-                        number: placement.number,
-                        column,
-                        row,
-                        columns: placement.columns,
-                        rows: placement.rows,
-                        z: placement.z,
-                    })
-                });
-                taken || placement.pin().is_some_and(|pin| self.is_lost(pin))
+            .zip(places)
+            .map(|(placement, place)| {
+                let cell = match *place {
+                    Place::At(cell) => Some(cell),
+                    Place::Nowhere => None,
+                    Place::Away => return placement.pin().is_some_and(|pin| self.is_lost(pin)),
+                };
+                which(&Seen {
+                    image: placement.image,
+                    number: placement.number,
+                    cell,
+                    columns: placement.columns,
+                    rows: placement.rows,
+                    z: placement.z,
+                })
             })
             .collect();
         self.let_go(&gone, free);
@@ -1108,9 +1188,12 @@ impl Terminal {
         self.images
             .placements
             .iter()
-            .zip(self.placement_cells())
-            .filter_map(|(placement, cell)| {
-                let end = cell?.1 - top + i64::from(placement.rows);
+            .zip(self.places(&Tops::default()))
+            .filter_map(|(placement, place)| {
+                let Place::At((_, row)) = place else {
+                    return None;
+                };
+                let end = row - top + i64::from(placement.rows);
                 (end > 0).then(|| end.min(last) as u16)
             })
             .max()
@@ -1118,11 +1201,19 @@ impl Terminal {
     }
 
     /// Lets the placements go that start on the active screen, as an
-    /// erase of it in place takes their text.
+    /// erase of it in place takes their text; those relative to a virtual
+    /// one stay, as it does, for the text that the program writes anew.
     pub(super) fn drop_screen_images(&mut self) {
+        if self.images.placements.is_empty() {
+            return;
+        }
         let top = self.screen_top();
         let bottom = top + i64::from(self.rows);
-        self.drop_placements(|seen| (top..bottom).contains(&seen.row), false);
+        let starts = |seen: &Seen| {
+            seen.cell
+                .is_some_and(|(_, row)| (top..bottom).contains(&row))
+        };
+        self.drop_placed(&self.places(&Tops::default()), starts, false);
     }
 
     /// The kept image `id`.
@@ -1149,12 +1240,12 @@ impl Terminal {
     }
     }
 
-    /// The placements that the view `map` shows of the active screen's
-    /// images, the lowest first, in the order that they came of the same,
-    /// none whose first row a fold takes; the placements whose text left
-    /// go, with the images that went with them. Nothing, and no cost,
-    /// without placements.
-    pub(super) fn images_view(&mut self, map: &ViewMap) -> Vec<Placed> {
+    /// The placements that the view `map`, of `lines`, shows of the active
+    /// screen's images, the lowest first, in the order that they came of the
+    /// same, after the images that the text shows, none whose first row a
+    /// fold takes; the placements whose text left go, with the images that
+    /// went with them. Nothing, and no cost, without placements.
+    pub(super) fn images_view(&mut self, map: &ViewMap, lines: &[Line]) -> Vec<Placed> {
         if self.images.placements.is_empty() {
             return Vec::new();
         }
@@ -1166,49 +1257,55 @@ impl Terminal {
         // The view's rows, of the row below its last while it has one.
         // The view has at most `u16::MAX` rows, and one below.
         let shown = map.height() as i64;
+        let (mut placed, tops) = self.text_images(lines);
         let images = &self.images;
         let places = Places::of(&images.placements, images.relative);
-        let mut placed: Vec<Placed> = images
-            .placements
-            .iter()
-            .filter_map(|placement| {
-                let (pin, (right, down)) = places.root(&images.placements, placement)?;
-                let (column, row) = self.pinned_cell(pin)?;
-                // An image whose first row a fold takes shows nothing, nor
-                // one relative to it.
-                if map.showing(row).is_some() && map.own(row).is_none() {
-                    return None;
+        placed.extend(images.placements.iter().filter_map(|placement| {
+            let (root, (right, down)) = places.root(&images.placements, placement);
+            let (column, row) = match &root.anchor {
+                Anchor::Cell(pin) => {
+                    let (column, row) = self.pinned_cell(pin)?;
+                    // An image whose first row a fold takes shows
+                    // nothing, nor one relative to it.
+                    if map.showing(row).is_some() && map.own(row).is_none() {
+                        return None;
+                    }
+                    (i64::from(column), map.place(row))
                 }
-                let row = map.place(row) + down;
-                if row >= shown || row + i64::from(placement.rows) <= 0 {
-                    return None;
-                }
-                let image = Arc::clone(&images.kept.get(&placement.image)?.image);
-                let (mut columns, mut source) = (placement.columns, placement.source);
-                let mut column = i64::from(column) + right;
-                if column >= i64::from(self.cols) {
-                    return None;
-                }
-                if column < 0 {
-                    let whole = source.unwrap_or_else(|| self.whole(placement.image));
-                    let size = (columns, placement.rows);
-                    let shown = (whole, placement.fit);
-                    let (left, part) = relative::cut_left(-column, size, shown, self.image_cell())?;
-                    (column, columns, source) = (0, left, Some(part));
-                }
-                Some(Placed {
-                    image,
-                    // Within the screen's columns, which a `u16` holds.
-                    column: column as u16,
-                    row: i32::try_from(row).ok()?,
-                    columns,
-                    rows: placement.rows,
-                    z: placement.z,
-                    fit: placement.fit,
-                    source,
-                })
+                // A virtual placement shows nothing itself.
+                _ if root.id == placement.id => return None,
+                _ => tops.of(root.id)?,
+            };
+            let row = row + down;
+            if row >= shown || row + i64::from(placement.rows) <= 0 {
+                return None;
+            }
+            let image = Arc::clone(&images.kept.get(&placement.image)?.image);
+            let (mut columns, mut source) = (placement.columns, placement.source);
+            let mut column = column + right;
+            if column >= i64::from(self.cols) {
+                return None;
+            }
+            if column < 0 {
+                let whole = source.unwrap_or_else(|| self.whole(placement.image));
+                let size = (columns, placement.rows);
+                let shown = (whole, placement.fit);
+                let (left, part) = relative::cut_left(-column, size, shown, self.image_cell())?;
+                (column, columns, source) = (0, left, Some(part));
+            }
+            Some(Placed {
+                image,
+                // Within the screen's columns, which a `u16` holds.
+                column: column as u16,
+                row: i32::try_from(row).ok()?,
+                columns,
+                rows: placement.rows,
+                z: placement.z,
+                fit: placement.fit,
+                source,
+                part: None,
             })
-            .collect();
+        }));
         placed.sort_by_key(|placed| placed.z);
         placed
     }

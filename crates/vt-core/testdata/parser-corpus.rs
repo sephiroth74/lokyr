@@ -43,8 +43,9 @@ pub const CORPUS: &[&[u8]] = &[
     b"ab\x1bPq\"1;1;20;40#1~~~~-~~\x1b\\cd\x1b[1;1Hx\x1b[K",
     b"\x1b[?80h\x1bPq#1~~\x1b\\x\x1b[?80l\x1b[?8452h\x1bPq#1~~\x1b\\y\x1b[?8452l",
     b"\x1b[?1;1;0S\x1b[?2;1;0S\x1b[?1;3;16S\x1b[?1;2;0S\x1b[?1;4;0S\x1b[?2;4;0S",
-    // APC: kitty graphics.
+    // APC: kitty graphics, and the text that shows an image's cells.
     b"\x1b_Gf=100,a=T;iVBORw0KGgo=\x1b\\after",
+    b"\x1b[38;5;42;58;5;1m\xf4\x8e\xbb\xae\xcc\x85\xcc\x85\xf4\x8e\xbb\xae\x1b[59m\xf4\x8e\xbb\xae\xcc\x8d\xcc\x8e\xcc\x8d\x1b[39mx\r\n",
     // SOS and PM.
     b"\x1bXsos\x1b\\\x1b^pm\x1b\\after",
     // Interrupted and malformed sequences.

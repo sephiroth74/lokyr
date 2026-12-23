@@ -56,7 +56,7 @@ unstable! {
 unstable! {
     pub use gutter::{BlockMark, GutterKind, GutterMark, MOST_GUTTER_MARKS};
 }
-pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Placed, Side, Source};
+pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Part, Placed, Side, Source};
 unstable! {
     pub use images::{MOST_PLACEMENTS, Placing, dimensions};
 }

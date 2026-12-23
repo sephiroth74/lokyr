@@ -716,6 +716,7 @@ mod tests {
             z: -1,
             fit: false,
             source,
+            part: None,
         }
     }
 
@@ -1161,6 +1162,7 @@ mod tests {
             z: -1,
             fit: true,
             source: None,
+            part: None,
         };
         // A box of 100 by 200 pixels: the image's 100 by 50, at the top.
         assert_eq!(
