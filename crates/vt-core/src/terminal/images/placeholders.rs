@@ -227,11 +227,12 @@ impl Tops {
         self.0.get(&id).copied()
     }
 
-    /// Takes a cell of the virtual placement `id`.
+    /// Takes a cell of the virtual placement `id`, of a row not above those
+    /// of the cells before it.
     fn add(&mut self, id: u64, (column, row): (u16, i64)) {
-        let cell = (i64::from(column), row);
-        let top = self.0.entry(id).or_insert(cell);
-        *top = (top.0.min(cell.0), top.1.min(cell.1));
+        let column = i64::from(column);
+        let top = self.0.entry(id).or_insert((column, row));
+        top.0 = top.0.min(column);
     }
 }
 

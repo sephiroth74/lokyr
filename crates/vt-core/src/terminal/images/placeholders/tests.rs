@@ -2,7 +2,7 @@
 //! moves the text, and what takes them away.
 
 use super::*;
-use crate::terminal::{Options, Snapshot, Source};
+use crate::terminal::{MOST_PLACEMENTS, Options, Snapshot, Source};
 use crate::unicode::{IMAGE_PLACEHOLDER, Normalization, Tables};
 
 /// A terminal of `cols` by 6 cells of 10 by 20 pixels, of `options`.
@@ -220,15 +220,15 @@ fn colors_and_a_third_diacritic_name_the_image() {
         assert_eq!(found, Vec::from_iter(image), "{color:?} {text:?}");
     }
     // The byte goes on from the cell before, and another starts anew.
-    assert_eq!(
-        run(&mut terminal, &format!("a=p,U=1,i={},c=9,r=1", ids[2])),
-        "OK"
-    );
+    for id in [ids[2], ids[3]] {
+        let place = format!("a=p,U=1,i={id},c=9,r=1");
+        assert_eq!(run(&mut terminal, &place), "OK");
+    }
     let run_of = format!("{}{}{}", cell(&[0, 0, 2]), cell(&[]), cell(&[0, 2]));
-    terminal.feed(format!("\x1b[H\x1b[38;5;42m{run_of}{}", cell(&[0, 0, 255])).as_bytes());
+    terminal.feed(format!("\x1b[H\x1b[38;5;42m{run_of}{}", cell(&[0, 3, 255])).as_bytes());
     let images = [
         (ids[2], 0, 0, 3, 1, Some((0, 0))),
-        (ids[3], 3, 0, 1, 1, Some((0, 0))),
+        (ids[3], 3, 0, 1, 1, Some((3, 0))),
     ];
     assert_eq!(shown(&mut terminal), images);
 }
@@ -312,7 +312,8 @@ fn text_over_an_image_and_a_part_of_it_show_the_rest_in_its_place() {
     // cells past the image's.
     terminal.feed(b"\x1b[H\x1b[J");
     let line = |row| cell(&[row, 2]) + &cell(&[]).repeat(5);
-    terminal.feed(format!("{}\r\n{}\r\n{}", line(1), line(2), line(3)).as_bytes());
+    let past = cell(&[0, 4]) + &cell(&[]);
+    terminal.feed(format!("{}\r\n{}\r\n{}\r\n{past}", line(1), line(2), line(3)).as_bytes());
     assert_eq!(shown(&mut terminal), [(42, 0, 0, 2, 2, Some((2, 1)))]);
     // Two images side by side, and the same one twice, one under the
     // other, are rectangles of their own.
@@ -330,6 +331,15 @@ fn text_over_an_image_and_a_part_of_it_show_the_rest_in_its_place() {
         (43, 2, 2, 1, 2, Some((0, 0))),
     ];
     assert_eq!(shown(&mut terminal), beside);
+    // The rows of two images of one size are no image's.
+    assert_eq!(run(&mut terminal, "a=p,U=1,i=43,c=4,r=3"), "OK");
+    terminal.feed(format!("\x1b[H\x1b[J\x1b[38;5;42m{}\r\n", cell(&[0])).as_bytes());
+    terminal.feed(format!("\x1b[38;5;43m{}", cell(&[1])).as_bytes());
+    let two = [
+        (42, 0, 0, 1, 1, Some((0, 0))),
+        (43, 0, 1, 1, 1, Some((0, 1))),
+    ];
+    assert_eq!(shown(&mut terminal), two);
 }
 
 #[test]
@@ -399,6 +409,15 @@ fn either_screen_shows_a_virtual_placement_that_outlives_its_text() {
     terminal.feed(b"\x1b[?1049l\x1b[H");
     terminal.feed(text.as_bytes());
     assert_eq!(shown(&mut terminal), whole);
+    // The one of a number, whichever screen asks, and relative to it.
+    for screen in ["\x1b[?1049h", "\x1b[?1049l", "\x1b[?1049h"] {
+        terminal.feed(screen.as_bytes());
+        assert_eq!(run(&mut terminal, "a=p,U=1,i=42,p=1,c=4,r=3"), "OK");
+        assert_eq!(terminal.images_placed(), 2);
+        let child = "a=p,i=42,p=2,P=42,Q=1";
+        assert_eq!(run(&mut terminal, child), "OK");
+        assert_eq!(run(&mut terminal, "a=d,d=i,i=42,p=2"), "OK");
+    }
     // Its image goes, its placement with it.
     keep(&mut terminal, 42);
     assert_eq!(shown(&mut terminal), []);
@@ -506,9 +525,12 @@ fn an_image_relative_to_one_that_the_text_shows_follows_the_text() {
     assert_eq!(of(shown(&mut terminal)), placed);
     terminal.feed(b"\x1b[?1049l");
     assert_eq!(of(shown(&mut terminal)).split_off(2), children);
-    // It goes with the placement, not with its text.
-    terminal.feed(b"\x1b[2J");
-    assert_eq!(terminal.images_placed(), 3);
+    // It goes with the placement, not with its text, however it goes.
+    for erase in ["\x1b[2J", "\x1b[?2J", "\x1b[3J"] {
+        draw(&mut terminal, 1, 2);
+        terminal.feed(erase.as_bytes());
+        assert_eq!(terminal.images_placed(), 3, "{erase:?}");
+    }
     assert_eq!(run(&mut terminal, "a=d,d=i,i=42"), "OK");
     assert_eq!(terminal.images_placed(), 0);
 }
@@ -517,6 +539,8 @@ fn an_image_relative_to_one_that_the_text_shows_follows_the_text() {
 fn deletions_by_place_spare_what_the_text_shows() {
     let mut terminal = made();
     keep(&mut terminal, 1);
+    // Rows above the screen, which the text's places are past.
+    terminal.feed(b"\n\n\n\n\n\n\n\n\x1b[H");
     terminal.feed(b"\x1b[38;5;42m");
     terminal.feed(cells(4, 3).as_bytes());
     let place = "a=p,i=1,P=42,H=1,c=1,r=1,z=5";
@@ -565,6 +589,8 @@ fn deletions_by_name_take_what_the_text_shows() {
             let place = format!("a=p,U=1,I=9,p={number},c=1,r=1");
             assert_eq!(run(&mut terminal, &place), "OK");
         }
+        // One of no placement.
+        keep(&mut terminal, 41);
         assert_eq!(terminal.images.virtuals, 3);
         (terminal, id.parse::<u32>().unwrap())
     };
@@ -594,7 +620,41 @@ fn deletions_by_name_take_what_the_text_shows() {
         assert_eq!(terminal.images_placed(), left, "{keys}");
         let keeps = (terminal.keeps_image(42), terminal.keeps_image(id));
         assert_eq!(keeps, kept, "{keys}");
+        let ranged = matches!(&keys[..], "d=R,x=1,y=42");
+        assert_eq!(terminal.keeps_image(41), !ranged, "{keys}");
     }
+}
+
+#[test]
+fn a_virtual_placement_counts_among_the_most() {
+    let mut terminal = made();
+    keep(&mut terminal, 1);
+    for number in 1..=MOST_PLACEMENTS {
+        let place = format!("a=p,U=1,i=1,p={number},c=1,r=1");
+        assert_eq!(run(&mut terminal, &place), "OK");
+    }
+    // The oldest went, and its image, of a program that numbers it, stays.
+    assert_eq!(terminal.images_placed(), MOST_PLACEMENTS);
+    assert_eq!(terminal.images.virtuals, MOST_PLACEMENTS);
+    terminal.feed(format!("\x1b[38;5;42m{}", cell(&[])).as_bytes());
+    assert_eq!(shown(&mut terminal), []);
+    assert!(terminal.keeps_image(42));
+    // One that goes with its last placement, which makes the room, does
+    // not place.
+    let mut terminal = made();
+    assert_eq!(run(&mut terminal, "a=d,d=I,i=42"), "OK");
+    keep(&mut terminal, 1);
+    let header = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAAA=";
+    terminal.feed(format!("\x1b]1337;File=inline=1;doNotMoveCursor=1:{header}\x07").as_bytes());
+    let [_, own] = terminal.kept_images().0[..] else {
+        panic!("{:?}", terminal.kept_images());
+    };
+    for number in 1..MOST_PLACEMENTS {
+        run(&mut terminal, &format!("a=p,U=1,i=1,p={number},c=1,r=1"));
+    }
+    let place = format!("a=p,U=1,i={own}");
+    assert_eq!(run(&mut terminal, &place), "ENOENT:no such image");
+    assert_eq!(terminal.images_placed(), MOST_PLACEMENTS - 1);
 }
 
 #[test]

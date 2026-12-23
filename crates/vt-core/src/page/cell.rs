@@ -254,6 +254,24 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn an_image_s_placeholder_is_a_character_or_a_cluster_s_first() {
+        let is = |content| {
+            Cell::EMPTY
+                .with_content(content)
+                .with_style(StyleId::new(u16::MAX))
+                .with_width(Width::SpacerHead)
+                .is_image_placeholder()
+        };
+        assert!(is(Content::Char(IMAGE_PLACEHOLDER)));
+        assert!(is(Content::Grapheme(IMAGE_PLACEHOLDER)));
+        assert!(!is(Content::Char('\u{10EEEF}')));
+        assert!(!is(Content::Char('\0')));
+        // A color of the character's bits is none.
+        assert!(!is(Content::BgRgb(Rgb::new(0x10, 0xee, 0xee))));
+        assert!(!Cell::EMPTY.is_image_placeholder());
+    }
+
     fn content() -> impl Strategy<Value = Content> {
         prop_oneof![
             any::<char>().prop_map(Content::Char),
