@@ -3871,6 +3871,75 @@ fn check_image(name: &str, image: &lokyr_plugin_sdk::image::ImageSpec, dark: boo
 }
 
 #[test]
+fn an_icon_and_a_text_draw_in_the_middle_of_their_card() {
+    use lokyr_plugin_sdk::image::{CellRow, ImageBackground, ImageSpec};
+    let Ok(mut drawing) = lokyr_app_core::Drawing::<Images>::new(FontConfig::default()) else {
+        eprintln!("no Metal device: the card is not looked at");
+        return;
+    };
+    let theme = Theme::builtin();
+    let window = lokyr_kernel::config::WindowConfig::default();
+    // A file's icon and a folder's, a letter, a wide character, a name.
+    for (text, scale, alone) in [
+        ("\u{f0219}", 4.0, true),
+        ("\u{f115}", 8.0, true),
+        ("A", 4.0, true),
+        ("漢", 4.0, true),
+        ("una nota.txt", 3.0, false),
+    ] {
+        let (mut kept, mut last) = (std::collections::BTreeMap::new(), 0);
+        let mut painter = lokyr_app_core::ImagePainter {
+            drawing: Some(&mut drawing),
+            kept: (&mut kept, &mut last),
+            colors: &theme.variant(true).colors,
+            widths: lokyr_vt_core::unicode::Widths::default(),
+            look: TextLook::default(),
+            padding: (window.padding_x, window.padding_y),
+            scale,
+        };
+        let card = ImageSpec {
+            rows: vec![CellRow {
+                text: text.to_owned(),
+                runs: Vec::new(),
+            }],
+            background: ImageBackground::Clear,
+            ..ImageSpec::default()
+        };
+        let pixels = painter.draw_centered(&card).unwrap().pixels;
+        let (width, height) = (pixels.width as usize, pixels.height as usize);
+        // Within the card's border, what is not of its color.
+        let inset = (scale as usize) * 2;
+        let rgba = pixels.rgba.as_chunks::<4>().0;
+        let card = rgba[inset * width + inset];
+        let shows = |x: usize, y: usize| {
+            let pixel = rgba[y * width + x];
+            pixel.iter().zip(card).any(|(&a, b)| a.abs_diff(b) > 16)
+        };
+        let (across, down) = (inset..width - inset, inset..height - inset);
+        let columns: Vec<_> = across
+            .clone()
+            .filter(|&x| down.clone().any(|y| shows(x, y)))
+            .collect();
+        let rows: Vec<_> = down
+            .clone()
+            .filter(|&y| across.clone().any(|x| shows(x, y)))
+            .collect();
+        let sides = |shown: &[usize], size: usize| {
+            let (first, last) = (shown[0], shown[shown.len() - 1]);
+            (first, size - 1 - last)
+        };
+        // Of a pixel or two, as a glyph's edges fade.
+        let (left, right) = sides(&columns, width);
+        assert!(left.abs_diff(right) <= 3, "{text:?}: {left} and {right}");
+        let (over, under) = sides(&rows, height);
+        assert!(
+            !alone || over.abs_diff(under) <= 3,
+            "{text:?}: {over} over and {under} under"
+        );
+    }
+}
+
+#[test]
 fn an_image_of_cells_renders_to_a_png_as_its_golden_images() {
     use lokyr_plugin_sdk::image::{ImageBackground, ImageSpec};
     for scale in [1.0, 2.0] {

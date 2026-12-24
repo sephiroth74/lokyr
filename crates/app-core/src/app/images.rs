@@ -12,7 +12,7 @@ use lokyr_kernel::plugins::image::{
 use lokyr_kernel::plugins::{self, Image, ImageSpec};
 use lokyr_platform_core::Pixels;
 use lokyr_render_core::Renderer;
-use lokyr_ui_core::image::{Composed, bound, compose, terminal};
+use lokyr_ui_core::image::{Composed, bound, center, compose, terminal};
 use lokyr_ui_core::paint::{Picture, Pictures};
 use lokyr_ui_core::pane::TextLook;
 use lokyr_vt_core::terminal::{Colors, Snapshot};
@@ -81,6 +81,21 @@ impl<'a, B: Backend> ImagePainter<'a, B> {
 
     /// Draws `image`, or tells why it does not.
     pub fn draw(&mut self, image: &ImageSpec) -> Result<Drawn, String> {
+        self.draw_with(image, |_| {})
+    }
+
+    /// Draws `image`, a card of its cells alone, with what shows of them in
+    /// its middle, or tells why it does not.
+    pub fn draw_centered(&mut self, image: &ImageSpec) -> Result<Drawn, String> {
+        self.draw_with(image, center)
+    }
+
+    /// Draws `image`, as `arrange` changes it once it is laid out.
+    fn draw_with(
+        &mut self,
+        image: &ImageSpec,
+        arrange: impl FnOnce(&mut Composed),
+    ) -> Result<Drawn, String> {
         let drawing = self
             .drawing
             .as_deref_mut()
@@ -111,7 +126,7 @@ impl<'a, B: Backend> ImagePainter<'a, B> {
             self.padding.0.pixels(f64::from(scale)),
             self.padding.1.pixels(f64::from(scale)),
         );
-        let composed = compose(
+        let mut composed = compose(
             image,
             &snapshot,
             self.look,
@@ -119,6 +134,7 @@ impl<'a, B: Backend> ImagePainter<'a, B> {
             scale,
             &mut drawing.font,
         );
+        arrange(&mut composed);
         let (width, height) = (composed.width, composed.height);
         within(u64::from(width), u64::from(height))?;
         let updates = drawing.font.texture_updates();

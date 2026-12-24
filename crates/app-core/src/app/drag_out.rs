@@ -274,8 +274,9 @@ impl<B: Backend> App<B> {
     }
 
     /// The pixels of `picture`, as it shows at the pointer over `window`:
-    /// a text drawn in the terminal's font on a card of its colors; none of
-    /// one that does not read, or where the app draws nothing.
+    /// a text, as an icon's character, drawn in the terminal's font in the
+    /// middle of a card of its colors; none of one that does not read, or
+    /// where the app draws nothing.
     fn drag_picture(
         &mut self,
         platform: &dyn Platform,
@@ -315,7 +316,8 @@ impl<B: Backend> App<B> {
                     &self.config,
                     scale,
                 );
-                painter.draw(&card).ok().map(|drawn| drawn.pixels)
+                let drawn = painter.draw_centered(&card);
+                drawn.ok().map(|drawn| drawn.pixels)
             }
         }
     }

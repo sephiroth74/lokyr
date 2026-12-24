@@ -421,7 +421,6 @@ pub fn compose<B: FontBackend>(
     let window_height = bar + cells_height + 2 * padding_y;
     let outer = whole(image.padding);
     let (width, height) = (window_width + 2 * outer, window_height + 2 * outer);
-    let at = |pixels: u32| i32::try_from(pixels).unwrap_or(i32::MAX);
     let window = Rect {
         x: at(outer),
         y: at(outer),
@@ -507,6 +506,38 @@ pub fn compose<B: FontBackend>(
     }
 }
 
+/// Moves the cells of `composed`, an image of cells alone, so that what
+/// shows of their glyphs is in its middle: across, as an icon may be wider
+/// than its cell, or a text narrower than the image; and down too of a
+/// glyph alone, as a text's line keeps its place whatever its letters.
+pub fn center(composed: &mut Composed) {
+    let (width, height) = (at(composed.width), at(composed.height));
+    for item in &mut composed.list.items {
+        let Item::Cells(cells) = item else {
+            continue;
+        };
+        let across = cells.glyphs.iter().map(|glyph| {
+            let left = i32::from(glyph.column) * at(cells.cell_width) + glyph.x;
+            (left, left + at(glyph.region.width))
+        });
+        let Some((left, right)) =
+            across.reduce(|(left, right), (from, to)| (left.min(from), right.max(to)))
+        else {
+            continue;
+        };
+        cells.x = (width - left - right) / 2;
+        if let [glyph] = &cells.glyphs[..] {
+            let top = i32::from(glyph.row) * at(cells.cell_height) + glyph.y;
+            cells.y = (height - 2 * top - at(glyph.region.height)) / 2;
+        }
+    }
+}
+
+/// `pixels`, as a place.
+fn at(pixels: u32) -> i32 {
+    i32::try_from(pixels).unwrap_or(i32::MAX)
+}
+
 /// The relative luminance of `color`, of its components as they are, which
 /// tells the darker of two colors.
 fn luminance(color: Color) -> f32 {
@@ -552,6 +583,76 @@ mod tests {
             .find(|(first, last, _)| (*first..=*last).contains(&column))
             .unwrap()
             .2
+    }
+
+    /// A glyph's column and row, its place in its cell and its size.
+    type Glyph = ((u16, u16), (i32, i32), (u32, u32));
+
+    /// An image of 100 by 60 pixels, whose cells of 20 by 30 hold `glyphs`.
+    fn card(glyphs: &[Glyph]) -> Composed {
+        let glyphs = glyphs
+            .iter()
+            .map(
+                |&((column, row), (x, y), (width, height))| lokyr_render_core::CellGlyph {
+                    column,
+                    row,
+                    region: lokyr_render_core::AtlasRegion {
+                        texture: lokyr_render_core::Texture::Coverage,
+                        x: 0,
+                        y: 0,
+                        width,
+                        height,
+                    },
+                    x,
+                    y,
+                    color: Color::BLACK,
+                    smoothed: false,
+                },
+            );
+        let cells = lokyr_render_core::CellBatch {
+            x: 30,
+            y: 15,
+            columns: 2,
+            rows: 2,
+            cell_width: 20,
+            cell_height: 30,
+            backgrounds: vec![Color::CLEAR; 4],
+            glyphs: glyphs.collect(),
+            lines: Vec::new(),
+            cursor: None,
+            system_weight: false,
+        };
+        Composed {
+            list: DisplayList {
+                background: Color::CLEAR,
+                items: vec![Item::Shapes(Vec::new()), Item::Cells(cells)],
+                frame: 0,
+            },
+            width: 100,
+            height: 60,
+        }
+    }
+
+    #[test]
+    fn what_shows_of_an_image_s_cells_is_in_its_middle() {
+        let centered = |glyphs: &[Glyph]| {
+            let mut card = card(glyphs);
+            center(&mut card);
+            let Some(Item::Cells(cells)) = card.list.items.pop() else {
+                panic!("no cells");
+            };
+            (cells.x, cells.y)
+        };
+        // An icon wider than its cell, from 38 to 62 and from 24 to 36.
+        assert_eq!(centered(&[((0, 0), (2, 4), (24, 12))]), (36, 20));
+        // One of the second column and row.
+        assert_eq!(centered(&[((1, 1), (-3, 0), (10, 30))]), (28, -15));
+        // A text across alone, whatever the order of its glyphs: from 34
+        // to 66.
+        let text = [((1, 0), (0, 9), (13, 8)), ((0, 0), (1, 5), (4, 20))];
+        assert_eq!(centered(&text), (33, 15));
+        // Nothing shows.
+        assert_eq!(centered(&[]), (30, 15));
     }
 
     #[test]
