@@ -1426,6 +1426,20 @@ fn a_line_is_matched_as_a_line_feed_ends_it_again_of_other_text_alone() {
 }
 
 #[test]
+fn the_first_lines_of_a_take_are_matched_whatever_the_time() {
+    let taken = |start: Instant| {
+        let mut budget = RowsBudget::from(start);
+        (0..200).take_while(|_| budget.takes_one()).count()
+    };
+    // A take whose time is over as it starts, as of a thread set aside.
+    let over = Instant::now().checked_sub(ROWS_MATCHING * 2).unwrap();
+    assert_eq!(taken(over), LEAST_ROWS_MATCHED);
+    // One whose time is not over: of an hour from now, whatever the load.
+    let ahead = Instant::now() + Duration::from_secs(3600);
+    assert_eq!(taken(ahead), 200);
+}
+
+#[test]
 fn the_lines_of_a_scroll_region_and_after_a_clear_are_matched() {
     // A region of the screen's top rows, as a program of a status line at
     // the bottom keeps: its lines end at the region's bottom, each, as long

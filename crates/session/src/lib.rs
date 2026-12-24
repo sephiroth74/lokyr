@@ -41,9 +41,15 @@ const SLICE: usize = 64 * 1024;
 
 /// The most time that the I/O thread spends a take matching the triggers
 /// of the lines that it reads of their cells, under the terminal's lock,
-/// which the frames wait for; the rest of the take's such lines go
-/// unmatched, as a flood of them would hold the lock.
+/// which the frames wait for; the rest of the take's such lines, past the
+/// first [`LEAST_ROWS_MATCHED`], go unmatched, as a flood of them would
+/// hold the lock.
 const ROWS_MATCHING: Duration = Duration::from_millis(4);
+
+/// The lines of a take that the I/O thread matches whatever the time, about
+/// a screen's: a busy system may set the thread aside for longer than
+/// [`ROWS_MATCHING`] before it matched them, whose work is little.
+const LEAST_ROWS_MATCHED: usize = 64;
 
 /// The most batches of completed lines that wait for the triggers' thread,
 /// each a slice's lines at most: past them, a batch goes unmatched.
@@ -1724,7 +1730,7 @@ impl Matching {
         // The rows matched under the terminal's lock, each line once a
         // take, within a time's budget, as the I/O thread holds the lock
         // that the frames wait for.
-        let start = Instant::now();
+        let mut budget = RowsBudget::from(Instant::now());
         let mut seen = std::collections::HashSet::new();
         for end in taken.ends {
             let LineEnd::Row { alternate, index } = end else {
@@ -1732,7 +1738,7 @@ impl Matching {
                 continue;
             };
             let left = room.saturating_sub(found.len());
-            if left == 0 || start.elapsed() > ROWS_MATCHING {
+            if left == 0 || !budget.takes_one() {
                 continue;
             }
             let screen = Screen::of(terminal, alternate);
@@ -1803,6 +1809,26 @@ impl Matching {
             }
             Err(error) => eprintln!("lokyr: the triggers' thread does not start: {error}"),
         }
+    }
+}
+
+/// How many of a take's lines the I/O thread matches of their cells: the
+/// first [`LEAST_ROWS_MATCHED`], and the others within [`ROWS_MATCHING`].
+struct RowsBudget {
+    start: Instant,
+    rows: usize,
+}
+
+impl RowsBudget {
+    /// The budget of a take whose lines are matched from `start`.
+    fn from(start: Instant) -> Self {
+        Self { start, rows: 0 }
+    }
+
+    /// Whether one more line is matched.
+    fn takes_one(&mut self) -> bool {
+        self.rows += 1;
+        self.rows <= LEAST_ROWS_MATCHED || self.start.elapsed() <= ROWS_MATCHING
     }
 }
 
