@@ -31,7 +31,7 @@ use lokyr_plugin_sdk::host::{
     MouseButton, MouseDoes, MouseInput, Packages, PaneId, PluginInfo, PluginState, QuickLength,
     QuickPlace, ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionFolders,
     SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, Underline,
-    Viewport, WindowId, WindowInfo, check_file_name, check_start_folder,
+    Viewport, WindowId, WindowInfo, check_extensions, check_file_name, check_start_folder,
 };
 use lokyr_plugin_sdk::image::{
     CellRow, IMAGES_BOUND, Image, ImageBackground, ImageSpec, MOST_IMAGES,
@@ -711,9 +711,10 @@ fn automation(allowed: bool) -> Scenario {
 /// selection's cells, of none, and the view's, of `terminal-read`; a PNG on
 /// the clipboard in place of its text, of `clipboard-write`, and what is no
 /// PNG refused; a save of no capability, on the focused window, a second on
-/// it while the first's panel shows refused, a folder's choice too, a name
-/// that is none, a first folder of no path and a window not there refused,
-/// and the save's end, to the plugin alone.
+/// it while the first's panel shows refused, a folder's and a file's choice
+/// too, a name that is none, a first folder of no path, an extension of a
+/// dot and a window not there refused, and the save's end, to the plugin
+/// alone.
 fn cells_and_saves(world: &World) -> Scenario {
     let png = || Bytes(Image::blank(1.0).png.0);
     let save = |window: Option<WindowId>, name: &str| Request::SaveFile {
@@ -784,6 +785,26 @@ fn cells_and_saves(world: &World) -> Scenario {
                     failed(
                         Code::Failed,
                         &check_start_folder("src").unwrap_err().message,
+                    ),
+                ),
+                // A file's choice alike; an extension of a dot refused.
+                (
+                    Request::ChooseFile {
+                        window: Some(world.window),
+                        start: None,
+                        extensions: vec!["png".to_owned()],
+                    },
+                    failed(Code::Failed, SAVING),
+                ),
+                (
+                    Request::ChooseFile {
+                        window: None,
+                        start: None,
+                        extensions: vec![".png".to_owned()],
+                    },
+                    failed(
+                        Code::Failed,
+                        &check_extensions(&[".png".to_owned()]).unwrap_err().message,
                     ),
                 ),
                 (

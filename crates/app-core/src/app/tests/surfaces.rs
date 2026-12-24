@@ -31,9 +31,9 @@ struct Heard {
 
 /// A plugin of a tab bar of a button `go`, of a tooltip and the pointing
 /// hand, and of two fields, `name` and `other`, and of a status bar of a
-/// list `rows`, a box `area` and a field `note`; `widgets.set` sets the text of `name`,
-/// `widgets.select` the list's fourth item, `widgets.hide` hides the bar,
-/// `widgets.close` takes its button away.
+/// list `rows`, a box `area`, a field `note` and a slider `level`;
+/// `widgets.set` sets the text of `name`, `widgets.select` the list's fourth
+/// item, `widgets.hide` hides the bar, `widgets.close` takes its button away.
 struct Widgets {
     heard: Rc<RefCell<Heard>>,
     views: Vec<ViewId>,
@@ -161,6 +161,7 @@ impl plugins::Plugin for Widgets {
                     sized(rows, 60.0, 20.0).key("rows"),
                     sized(Node::container(Vec::new()), 60.0, 20.0).key("area"),
                     sized(Node::field("Note"), 60.0, 20.0).key("note"),
+                    sized(Node::slider(0.5, (0.0, 1.0), 0.1), 120.0, 20.0).key("level"),
                 ]);
                 row.layout.direction = Direction::Row;
                 Some(row)
@@ -311,6 +312,49 @@ fn a_slot_s_view_takes_the_pointer_s_clicks_drags_and_scrolls_before_the_program
     type_key(&mut fake, &mut app, window, KeyCode::KeyX, "x");
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "x"));
     assert!(!shows(&app, window, "^["), "{:?}", screen(&app, window));
+}
+
+#[test]
+fn a_slider_s_knob_dragged_tells_its_plugin_each_value_and_holds_the_pointer_s_shape() {
+    let (mut fake, mut app, window, heard) = widgets(reader(""));
+    let at = middle(&fake, &app, window, "level");
+    let none = Modifiers::NONE;
+    let told = || heard_of(&heard, "level");
+    let held = |fake: &Fake| fake.window(window).unwrap().held_pointer;
+    let slide = |value: f64, ended: bool| UiEventKind::Slide { value, ended };
+    let to = |x: f64| Point { x: at.x + x, ..at };
+    // The knob taken at its middle tells nothing, and shows the arrow,
+    // which stays as the pointer goes over the panes and a field.
+    fake.send(&mut app, window, click(true, at, none, 1));
+    assert_eq!(told(), []);
+    assert_eq!(held(&fake), Some(lokyr_platform_core::PointerShape::Arrow));
+    // Its knob, 20 wide, has 100 of room: 10 a step of 0.1.
+    fake.send(&mut app, window, moved(to(-20.0), none));
+    let over_pane = Point {
+        x: at.x + 20.0,
+        y: at.y - 100.0,
+    };
+    fake.send(&mut app, window, moved(over_pane, none));
+    assert_eq!(held(&fake), Some(lokyr_platform_core::PointerShape::Arrow));
+    assert_eq!(told(), [slide(0.3, false), slide(0.7, false)]);
+    // What the frame draws is the value under the pointer, as the plugin
+    // renders 0.5 whatever it hears.
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let shown = |app: &App| {
+        let surface = surface_of(app, window, "level");
+        let node = surface.tree.by_key(&"level".into()).unwrap();
+        surface.sliders.value(&surface.tree, node)
+    };
+    assert_eq!(shown(&app), Some(0.7));
+    fake.send(&mut app, window, click(false, over_pane, none, 1));
+    assert_eq!(told().last(), Some(&slide(0.7, true)));
+    assert_eq!(held(&fake), None);
+    // As the window loses the focus, the drag ends where it is.
+    fake.send(&mut app, window, click(true, to(-40.0), none, 1));
+    assert!(held(&fake).is_some());
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    assert_eq!(told().last(), Some(&slide(0.1, true)));
+    assert_eq!(held(&fake), None);
 }
 
 #[test]

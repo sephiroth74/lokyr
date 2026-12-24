@@ -64,6 +64,7 @@ export type Cx = {
     keep_awake: (awake: Awake) -> (true?, string?, number?),
     save_file: (window: WindowId?, name: string, bytes: string | buffer) -> (number?, string?, number?),
     choose_folder: (window: WindowId?, start: string?) -> (number?, string?, number?),
+    choose_file: (window: WindowId?, start: string?, extensions: { string }) -> (number?, string?, number?),
     notify: (text: string, level: NoticeLevel?, title: string?) -> (true?, string?, number?),
     packages: (call: Packages) -> (number?, string?, number?),
     show_page: (page: string) -> (true?, string?, number?),
@@ -236,6 +237,7 @@ export type Event =
     | { kind: "color-panel-closed" }
     | { kind: "saved", id: number, path: string?, error: string? }
     | { kind: "folder-chosen", id: number, path: string?, error: string? }
+    | { kind: "file-chosen", id: number, path: string?, error: string? }
     | { kind: "popup-closed", pane: PaneId, status: number? }
     | { kind: "package", id: number, line: Data }
     | { kind: "automation", id: number, client: AutomationClient, request: AutomationRequest, front: WindowId? }
@@ -278,9 +280,10 @@ export type UiEvent =
     | { view: ViewId, key: string, kind: "step", up: boolean }
     | { view: ViewId, key: string, kind: "recorded", keys: any? }
     | { view: ViewId, key: string, kind: "highlight", item: any? }
+    | { view: ViewId, key: string, kind: "slide", value: number, ended: boolean }
 
 export type Node = {
-    kind: "container" | "text" | "icon" | "keys" | "spacer" | "field" | "button" | "toggle" | "switch" | "checkbox" | "radios" | "pop-up" | "separator" | "group" | "list" | "scroll" | "progress" | "tabs" | "image" | "theme-preview" | "terminal-specimen" | "themed",
+    kind: "container" | "text" | "icon" | "keys" | "spacer" | "field" | "button" | "toggle" | "switch" | "checkbox" | "radios" | "pop-up" | "slider" | "separator" | "group" | "list" | "scroll" | "progress" | "tabs" | "image" | "theme-preview" | "terminal-specimen" | "themed",
     key: Key?,
     layout: NodeLayout?,
     style: Style?,
@@ -309,6 +312,10 @@ export type Node = {
     chosen: number?,
     across: boolean?,
     choices: { string }?,
+    value: number?,
+    min: number?,
+    max: number?,
+    step: number?,
     row: Node?,
     count: number?,
     first: number?,
@@ -403,6 +410,13 @@ export type TestHost = {
     -- Closes the panel of the folder's choice `id` as the user chose the
     -- folder `path`, or cancelled, of none; the plugin hears of it.
     answer_folder: (id: number, path: string?) -> (),
+    -- The files' choices whose panels show, in the order of their ids, each
+    -- of the folder that it shows first and of the extensions of the files
+    -- that can be chosen.
+    file_choices: () -> { { id: number, start: string?, extensions: { string } } },
+    -- Closes the panel of the file's choice `id` as the user chose the file
+    -- `path`, or cancelled, of none; the plugin hears of it.
+    answer_file: (id: number, path: string?) -> (),
     -- The bytes of the file that a save wrote at `path`, if one did.
     saved_file: (path: string) -> string?,
     -- The bytes of the plugin's temporary file `name`, as it wrote them

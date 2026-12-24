@@ -789,6 +789,15 @@ fn a_render_s_tree_stays_and_its_snapshot_tells_its_content() {
             size: ControlSize::Small,
         }))
         .key("live"),
+        Node::slider(0.35, (0.0, 1.0), 0.05).key("opacity"),
+        Node::new(Kind::Slider(crate::view::Slider {
+            value: 12.0,
+            min: 10.0,
+            max: 20.0,
+            disabled: true,
+            ..crate::view::Slider::default()
+        }))
+        .key("size"),
         Node::button("Next").key("next").label("Next match"),
         Node::icon_button("gear").key("settings"),
         Node::spacer(),
@@ -851,6 +860,8 @@ fn a_render_s_tree_stays_and_its_snapshot_tells_its_content() {
             "  pop-up \"SF Mono\" | \"Menlo\" chosen 1 key=family\n",
             "  pop-up \"Bold\" placeholder=\"Unset\" disabled key=style\n",
             "  switch \"Live\" on small disabled key=live\n",
+            "  slider 0.35 from 0 to 1 step 0.05 key=opacity\n",
+            "  slider 12 from 10 to 20 disabled key=size\n",
             "  button \"Next\" key=next label=\"Next match\"\n",
             "  button \"\" icon=\"gear\" key=settings\n",
             "  spacer\n",
@@ -2205,6 +2216,62 @@ fn a_folder_s_choice_shows_its_panel_one_of_a_window_with_a_save_s_and_its_end_i
     let mut wrong = Probe::new(|cx, _| cx.choose_folder(None, Some("src")).map(drop));
     assert!(host.command(&mut wrong, "probe.go", Args::new()).is_err());
     assert!(host.folder_choices().is_empty());
+}
+
+#[test]
+fn a_file_s_choice_shows_its_panel_of_its_extensions_one_of_a_window_and_its_end_is_heard() {
+    let mut host = FakeHost::new("acme/probe").with_capabilities(Vec::new());
+    host.focus(Some(PaneId(1)));
+    let window = host.pane(PaneId(1)).window;
+    let ids = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&ids);
+    let mut probe = Probe::new(move |cx, _| {
+        let id = cx.choose_file(None, Some("~/Pictures"), &["png", "jpg"]);
+        let again = cx.choose_folder(Some(window), None);
+        kept.borrow_mut()
+            .push((id, again.map_err(|error| error.message)));
+        Ok(())
+    });
+    host.activate(&mut probe).unwrap();
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let (id, again) = ids.borrow_mut().remove(0);
+    let id = id.unwrap();
+    // A window shows one panel, a file's too.
+    assert_eq!(again, Err(crate::message::SAVING.to_owned()));
+    let shown = BTreeMap::from([(
+        id,
+        FileChoice {
+            window,
+            start: Some("~/Pictures".to_owned()),
+            extensions: vec!["png".to_owned(), "jpg".to_owned()],
+        },
+    )]);
+    assert_eq!(*host.file_choices(), shown);
+    // An id that shows no panel ends nothing.
+    host.answer_file(id + 1, Some("/tmp/a.png"));
+    assert_eq!(*host.file_choices(), shown);
+    host.answer_file(id, Some("/Users/me/a.png"));
+    assert!(host.file_choices().is_empty());
+    host.deliver(&mut probe).unwrap();
+    assert_eq!(probe.heard.last().unwrap(), &["file-chosen".to_owned()]);
+    // Of a panel over, another shows on the window; again after a call that
+    // failed, which shows none.
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let (next, _) = ids.borrow_mut().remove(0);
+    host.answer_file(next.unwrap(), None);
+    let mut failing = Probe::new(|cx, _| {
+        cx.choose_file(None, None, &[])?;
+        Err(Error::new(Code::Failed, "on purpose"))
+    });
+    assert!(host.command(&mut failing, "probe.go", Args::new()).is_err());
+    assert!(host.file_choices().is_empty());
+    // A first folder that is no path, or an extension of a dot, refused.
+    for (start, extension) in [("Pictures", "png"), ("~", ".png")] {
+        let mut wrong =
+            Probe::new(move |cx, _| cx.choose_file(None, Some(start), &[extension]).map(drop));
+        assert!(host.command(&mut wrong, "probe.go", Args::new()).is_err());
+        assert!(host.file_choices().is_empty(), "{start} {extension}");
+    }
 }
 
 #[test]

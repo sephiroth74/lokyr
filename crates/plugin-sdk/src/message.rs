@@ -96,24 +96,25 @@ pub const TIMERS_BOUND: &str = "a plugin has 64 timers at most, until one fires 
 
 pub use crate::image::IMAGES_BOUND;
 
-/// The message of the error of [`Request::SaveFile`] and
-/// [`Request::ChooseFolder`] on a window that shows a save or open panel, or
-/// that the call asked one of already, which every host gives alike.
+/// The message of the error of [`Request::SaveFile`],
+/// [`Request::ChooseFolder`] and [`Request::ChooseFile`] on a window that
+/// shows a save or open panel, or that the call asked one of already, which
+/// every host gives alike.
 pub const SAVING: &str = "a window shows one save or open panel at a time";
 
 /// The message of the error of [`Request::Notify`] within a second of the
 /// plugin's last notice.
 pub const NOTICE_PAUSED: &str = "a plugin shows a notice a second at most";
 
-/// The message of the error of [`Request::SaveFile`] and
-/// [`Request::ChooseFolder`] of no window given and none focused, which
-/// every host gives alike.
+/// The message of the error of [`Request::SaveFile`],
+/// [`Request::ChooseFolder`] and [`Request::ChooseFile`] of no window given
+/// and none focused, which every host gives alike.
 pub const NO_WINDOW: &str = "a save or open panel shows on a window, and none has the focus";
 
-/// The message of the error of [`Request::SaveFile`] and
-/// [`Request::ChooseFolder`] of a call that no act of the user's began, or
-/// that began long before, or of an act that showed its panel, which every
-/// host gives alike.
+/// The message of the error of [`Request::SaveFile`],
+/// [`Request::ChooseFolder`] and [`Request::ChooseFile`] of a call that no
+/// act of the user's began, or that began long before, or of an act that
+/// showed its panel, which every host gives alike.
 pub const SAVE_UNASKED: &str = "a save or open panel shows once of each act of the user's, a command run by hand, a click in a view or an answer to a question, soon after it";
 
 /// What a plugin asks of the host.
@@ -415,6 +416,24 @@ pub enum Request {
         /// The folder shown first, from `/` or `~`,
         /// [`MOST_PATH`](crate::host::MOST_PATH) bytes at most.
         start: Option<String>,
+    },
+    /// Asks the user to choose a file, in the platform's open panel, as
+    /// [`Request::ChooseFolder`] asks for a folder: of the extensions
+    /// `extensions`, or of any where it names none, the folder `start` shown
+    /// first. The host answers with the question's id and tells the file's
+    /// path, or none as the user cancelled, as an [`Event::FileChosen`] of
+    /// that id, to the plugin alone. No capability, as the user chooses the
+    /// file, whose path alone the plugin learns, never what it holds.
+    ChooseFile {
+        /// The window, or the focused one.
+        window: Option<WindowId>,
+        /// The folder shown first, from `/` or `~`,
+        /// [`MOST_PATH`](crate::host::MOST_PATH) bytes at most.
+        start: Option<String>,
+        /// The extensions of the files that can be chosen, without their
+        /// dots, as `png`, [`MOST_EXTENSIONS`](crate::host::MOST_EXTENSIONS)
+        /// at most; none, of any file.
+        extensions: Vec<String>,
     },
     /// Shows `text` in the host's notice card, at the panes' top right, of
     /// the icon and the color of its level and of its title, the plugin's
@@ -1782,6 +1801,7 @@ impl Request {
             | Self::CloseColorPanel
             | Self::SaveFile { .. }
             | Self::ChooseFolder { .. }
+            | Self::ChooseFile { .. }
             | Self::Notify { .. }
             | Self::AddMenuItem(_)
             | Self::StartTimer { .. }
@@ -1955,6 +1975,7 @@ impl Request {
             | Self::CloseColorPanel
             | Self::SaveFile { .. }
             | Self::ChooseFolder { .. }
+            | Self::ChooseFile { .. }
             | Self::Notify { .. }
             | Self::PressKey { .. }
             | Self::AnswerAutomation { .. }
@@ -2364,6 +2385,17 @@ pub enum Event {
         /// What failed, if the panel could not show.
         error: Option<String>,
     },
+    /// The end of a file's choice that the plugin asked, to it alone: the
+    /// path of the file that the user chose; none as the user cancelled, or
+    /// the panel's window closed; or what kept the panel from showing.
+    FileChosen {
+        /// The question's id.
+        id: u64,
+        /// The file's path, absolute.
+        path: Option<String>,
+        /// What failed, if the panel could not show.
+        error: Option<String>,
+    },
     /// A popup that the plugin opened closed, to it alone: as its command
     /// ended, a key after it failed, or the user or a plugin closed it, its
     /// tab or its window. The status of its command, of 128 and a signal's
@@ -2508,6 +2540,7 @@ impl Event {
             Self::ColorPanelClosed => "color-panel-closed",
             Self::Saved { .. } => "saved",
             Self::FolderChosen { .. } => "folder-chosen",
+            Self::FileChosen { .. } => "file-chosen",
             Self::PopupClosed { .. } => "popup-closed",
             Self::Package { .. } => "package",
             Self::PackagesEnded { .. } => "packages-ended",
@@ -2763,6 +2796,7 @@ impl Request {
             | Self::ConvertTheme { .. }
             | Self::SaveFile { .. }
             | Self::ChooseFolder { .. }
+            | Self::ChooseFile { .. }
             | Self::Packages { .. } => "asking",
             Self::StartTimer { .. } => "timer",
             Self::PaneGrid { .. } => "grid",
@@ -3348,6 +3382,22 @@ mod tests {
             }
             .name(),
             "folder-chosen"
+        );
+        let choose = Request::ChooseFile {
+            window: None,
+            start: None,
+            extensions: vec!["png".to_owned()],
+        };
+        assert!(choose.capabilities().is_empty());
+        assert_eq!((choose.effect(), choose.answer()), (Effect::App, "asking"));
+        assert_eq!(
+            Event::FileChosen {
+                id: 1,
+                path: None,
+                error: None
+            }
+            .name(),
+            "file-chosen"
         );
         // A temporary file of the plugin's own, a read of none, its path
         // the answer; a folder's branch, of `process-read`.

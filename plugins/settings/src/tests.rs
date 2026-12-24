@@ -2311,6 +2311,262 @@ fn a_list_of_folders_chooses_a_row_s_folder_in_the_open_panel() {
     );
 }
 
+/// A host of the settings of [`settings`], its `window` section of a share
+/// of `opacity` from 0.1 to 1, of a slider, and of an image's file `picture`,
+/// each of its value; and the plugin, that section chosen.
+fn host_of_a_picture(opacity: Option<Data>, picture: Option<&str>) -> (FakeHost, SettingsPage) {
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.focus(Some(PaneId(1)));
+    let mut all = settings();
+    let share = SettingKind::Number {
+        minimum: Some(0.1),
+        maximum: Some(1.0),
+        step: Some(0.05),
+        integer: false,
+    };
+    let window = all
+        .sections
+        .iter_mut()
+        .find(|section| section.name == "window")
+        .unwrap();
+    window.keys.push(SettingKey {
+        control: Some("slider".to_owned()),
+        ..key("opacity", opacity, Some(Data::Number(0.3)), share)
+    });
+    window
+        .keys
+        .push(controlled("picture", picture, "image-file"));
+    host.set_settings(all);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    choose(&mut host, &mut plugin, "window");
+    let _ = written(&mut host);
+    (host, plugin)
+}
+
+/// The one file's choice whose panel shows, and its id.
+fn asked_file(host: &FakeHost) -> (u64, lokyr_plugin_sdk::fake::FileChoice) {
+    let choices = host.file_choices();
+    assert_eq!(choices.len(), 1);
+    let (id, choice) = choices.first_key_value().expect("a panel");
+    (*id, choice.clone())
+}
+
+/// The slider of `key` in `tree`.
+fn slider_of(tree: &Node, key: &str) -> Option<lokyr_plugin_sdk::view::Slider> {
+    match &find_node(tree, key)?.kind {
+        Kind::Slider(slider) => Some(slider.clone()),
+        _ => None,
+    }
+}
+
+/// The value of the slider of `key` in the page rendered anew, and the text
+/// that the field beside it holds.
+fn slid_to(host: &mut FakeHost, plugin: &mut SettingsPage, key: &str) -> (f64, Option<String>) {
+    let tree = rendered(host, plugin);
+    let slider = slider_of(&tree, &format!("slide:{key}")).expect("its slider");
+    let (text, _) = held(&tree, &format!("field:{key}")).expect("its field");
+    (slider.value, text)
+}
+
+#[test]
+fn a_share_has_a_slider_beside_its_field_of_its_range_and_of_the_value_shown() {
+    let (mut host, mut plugin) = host_of_a_picture(Some(Data::Number(0.45)), None);
+    let tree = rendered(&mut host, &mut plugin);
+    let slider = slider_of(&tree, "slide:opacity").expect("a slider");
+    assert_eq!((slider.min, slider.max, slider.step), (0.1, 1.0, 0.05));
+    assert_eq!((slider.value, slider.disabled), (0.45, false));
+    assert_eq!(
+        find_node(&tree, "slide:opacity").unwrap().label.as_deref(),
+        Some("opacity"),
+        "what accessibility calls it"
+    );
+    // A number of no such control has its field alone.
+    choose(&mut host, &mut plugin, "font");
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, "field:size").is_some());
+    assert!(find_node(&tree, "slide:size").is_none());
+    choose(&mut host, &mut plugin, "window");
+    // Its knob follows the number typed, within its range, and stays where
+    // the value in force is while the text is no number.
+    let mut typed = |text: &str| {
+        let kind = UiEventKind::InputChanged {
+            text: text.to_owned(),
+            revision: 1,
+        };
+        host.ui_event(&mut plugin, &on("field:opacity", kind))
+            .unwrap();
+        slid_to(&mut host, &mut plugin, "opacity").0
+    };
+    assert_eq!(typed(" 0.8"), 0.8);
+    assert_eq!(typed("7"), 1.0);
+    assert_eq!(typed("-3"), 0.1);
+    assert_eq!(typed("0.x"), 0.45);
+    assert_eq!(typed("nan"), 0.45);
+    // Whole, as the config may write it; and unset, at its start.
+    let (mut host, mut plugin) = host_of_a_picture(Some(Data::Integer(1)), None);
+    assert_eq!(slid_to(&mut host, &mut plugin, "opacity").0, 1.0);
+    let (mut host, mut plugin) = host_of_a_picture(None, None);
+    assert_eq!(slid_to(&mut host, &mut plugin, "opacity").0, 0.1);
+}
+
+#[test]
+fn a_drag_of_a_slider_shows_in_its_field_and_is_written_as_it_rests_or_ends() {
+    let (mut host, mut plugin) = host_of_a_picture(Some(Data::Number(0.3)), None);
+    let slide = |value: f64, ended: bool| on("slide:opacity", UiEventKind::Slide { value, ended });
+    let opacity = |value: Data| app_key("window", "opacity", Some(value));
+    let wait = |host: &mut FakeHost, plugin: &mut SettingsPage, millis: u64| {
+        host.advance(std::time::Duration::from_millis(millis));
+        host.deliver(plugin).unwrap();
+    };
+    // On the way: the page renders its values, and nothing is written.
+    for value in [0.35, 0.4, 0.45] {
+        host.ui_event(&mut plugin, &slide(value, false)).unwrap();
+        assert!(host.take_done().contains(&Request::RequestRender(page())));
+        wait(&mut host, &mut plugin, 100);
+        assert!(written(&mut host).is_empty(), "{value}");
+        assert_eq!(
+            slid_to(&mut host, &mut plugin, "opacity"),
+            (value, Some(value.to_string()))
+        );
+    }
+    // At rest while the knob is still held: written, once, sooner than a
+    // field typed into.
+    wait(&mut host, &mut plugin, 60);
+    assert_eq!(written(&mut host), [opacity(Data::Number(0.45))]);
+    // Let go there: the value in force, written no more.
+    host.ui_event(&mut plugin, &slide(0.45, true)).unwrap();
+    assert!(written(&mut host).is_empty());
+    // Let go elsewhere: at once, and its pause writes nothing after.
+    host.ui_event(&mut plugin, &slide(0.95, false)).unwrap();
+    host.ui_event(&mut plugin, &slide(1.0, false)).unwrap();
+    host.ui_event(&mut plugin, &slide(1.0, true)).unwrap();
+    assert_eq!(written(&mut host), [opacity(Data::Integer(1))]);
+    wait(&mut host, &mut plugin, 1000);
+    assert!(written(&mut host).is_empty());
+    // A key's step, written as it comes.
+    host.ui_event(&mut plugin, &slide(0.95, true)).unwrap();
+    assert_eq!(written(&mut host), [opacity(Data::Number(0.95))]);
+    assert_eq!(slid_to(&mut host, &mut plugin, "opacity").0, 0.95);
+}
+
+#[test]
+fn an_image_s_button_chooses_its_file_in_the_open_panel_from_its_folder() {
+    let home = std::env::home_dir().map_or_else(
+        || "/Users/me".to_owned(),
+        |home| home.to_string_lossy().trim_end_matches('/').to_owned(),
+    );
+    let (mut host, mut plugin) = host_of_a_picture(None, Some("~/Pictures/sea.png"));
+    let window = host.pane(PaneId(1)).window;
+    let click = |key: &str| on(key, UiEventKind::Click);
+    let tree = rendered(&mut host, &mut plugin);
+    let button = find_node(&tree, "image:picture").expect("its button");
+    assert_eq!(button.label.as_deref(), Some("setting-image"));
+    assert!(
+        find_node(&tree, "image:opacity").is_none(),
+        "an image's alone"
+    );
+    // The panel of its file's folder, of images alone.
+    host.ui_event(&mut plugin, &click("image:picture")).unwrap();
+    let (id, choice) = asked_file(&host);
+    assert_eq!(choice.window, window);
+    assert_eq!(choice.start.as_deref(), Some("~/Pictures"));
+    for extension in ["png", "jpg", "heic"] {
+        assert!(choice.extensions.iter().any(|own| own == extension));
+    }
+    // Chosen: written, from `~` in the home folder.
+    host.answer_file(id, Some(&format!("{home}/Pictures/hills.heic")));
+    host.deliver(&mut plugin).unwrap();
+    let picture = |path: &str| {
+        app_key(
+            "window",
+            "picture",
+            Some(Data::Text(lokyr_plugin_sdk::host::home_abbreviated(path))),
+        )
+    };
+    assert_eq!(
+        written(&mut host),
+        [picture(&format!("{home}/Pictures/hills.heic"))]
+    );
+    // From the folder of the text typed, which a cancel leaves.
+    let typed = |text: &str| {
+        let kind = UiEventKind::InputChanged {
+            text: text.to_owned(),
+            revision: 1,
+        };
+        on("field:picture", kind)
+    };
+    host.ui_event(&mut plugin, &typed("/opt/art/x.png"))
+        .unwrap();
+    host.ui_event(&mut plugin, &click("image:picture")).unwrap();
+    let (id, choice) = asked_file(&host);
+    assert_eq!(choice.start.as_deref(), Some("/opt/art"));
+    host.answer_file(id, None);
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        held(&tree, "field:picture").and_then(|(text, _)| text),
+        Some("/opt/art/x.png".to_owned())
+    );
+    // Chosen, in place of the text typed, which its pause writes no more.
+    host.ui_event(&mut plugin, &click("image:picture")).unwrap();
+    let (id, _) = asked_file(&host);
+    host.answer_file(id, Some("/opt/art/y.png"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(written(&mut host), [picture("/opt/art/y.png")]);
+    host.advance(std::time::Duration::from_secs(1));
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        held(&tree, "field:picture").and_then(|(text, _)| text),
+        Some("/opt/art/y.png".to_owned())
+    );
+}
+
+#[test]
+fn an_image_s_panel_starts_where_the_system_likes_of_no_folder_and_of_a_key_gone_writes_nothing() {
+    let (mut host, mut plugin) = host_of_a_picture(None, None);
+    let click = on("image:picture", UiEventKind::Click);
+    host.ui_event(&mut plugin, &click).unwrap();
+    let (id, choice) = asked_file(&host);
+    assert_eq!(choice.start, None);
+    // The key goes while the panel shows, as its section does.
+    host.set_settings(settings());
+    host.answer_file(id, Some("/opt/art/y.png"));
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    // A file's folder: of a path alone.
+    for (text, folder) in [
+        ("", None),
+        ("sea.png", None),
+        ("Pictures/sea.png", None),
+        ("/sea.png", Some("/")),
+        ("~/sea.png", Some("~")),
+        (" /a/b/sea.png ", Some("/a/b")),
+    ] {
+        assert_eq!(folder_of(text).as_deref(), folder, "{text:?}");
+    }
+}
+
+#[test]
+fn a_key_that_does_not_apply_dims_its_slider_and_its_image_s_button() {
+    let tree = super::dimmed(row_of(
+        vec![
+            Node::slider(0.5, (0.0, 1.0), 0.0).key("slide:x"),
+            icon_button("folder", "image:x", "x".to_owned(), (24.0, 24.0)),
+        ],
+        4.0,
+    ));
+    for key in ["slide:x", "image:x"] {
+        assert!(find_node(&tree, key).unwrap().kind.disabled(), "{key}");
+    }
+}
+
 #[test]
 fn a_table_keeps_its_height_and_scrolls_its_rows_past_five() {
     let (mut host, mut plugin) = host();

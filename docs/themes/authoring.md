@@ -186,9 +186,9 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `button.destructive.fg` | A destructive button's label, as Remove's · Since 1.4 | `readable(red, on: panel.bg)` |
 | `toggle.on.bg` | A toggle that is on | light `accent / 12%`, dark `accent / 20%` |
 | `toggle.on.fg` | The mark of a toggle that is on | `accent` |
-| `switch.off.bg` | A switch's track that is off · Since 1.4 | `text / 10%` |
-| `switch.on.bg` | A switch's track that is on · Since 1.4 | `accent` |
-| `switch.knob.bg` | A switch's knob · Since 1.4 | `#ffffff` |
+| `switch.off.bg` | A switch's track that is off, and a slider's bar · Since 1.4 | `text / 10%` |
+| `switch.on.bg` | A switch's track that is on, and a slider's bar as far as its knob · Since 1.4 | `accent` |
+| `switch.knob.bg` | A switch's and a slider's knob · Since 1.4 | `#ffffff` |
 | `check.off.bg` | A checkbox's box, and a radio button's circle, that is off · Since 1.4 | `text / 10%` |
 | `check.off.pressed.bg` | A checkbox's box pressed while it is off · Since 1.4 | `text / 19%` |
 | `check.on.bg` | A checkbox's box, and a radio button's circle, that is on, of the default button's fill · Since 1.4 | `button.default.bg` |
@@ -206,7 +206,7 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `callout.warning.fg` | A callout's icon and a tag's text, of something to look at · Since 1.4 | `text.warning` |
 | `callout.error.bg` | A callout's and a tag's fill, of something that failed · Since 1.4 | `progress.error / 12%` |
 | `callout.error.fg` | A callout's icon and a tag's text, of something that failed · Since 1.4 | `progress.error` |
-| `switch.knob.shadow` | The shadow under a switch's knob · Since 1.4 | light `#0000001f`, dark `transparent` |
+| `switch.knob.shadow` | The shadow under a switch's and a slider's knob · Since 1.4 | light `#0000001f`, dark `transparent` |
 | `tooltip.bg` | The tooltips' background | light `mix(background, foreground, 3%)`, dark `mix(background, foreground, 10%)` |
 | `tooltip.fg` | The tooltips' text | `text` |
 | `tooltip.border` | The tooltips' border | `text / 15%` |

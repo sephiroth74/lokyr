@@ -181,6 +181,11 @@ fn every() -> Vec<Event> {
             path: Some("/Users/me/src".to_owned()),
             error: None,
         },
+        Event::FileChosen {
+            id: 15,
+            path: Some("/Users/me/sea.png".to_owned()),
+            error: None,
+        },
         Event::Automation {
             front: Default::default(),
             id: 13,
@@ -313,7 +318,7 @@ fn an_event_of_another_shape_is_refused() {
 }
 
 /// The number of `UiEventKind`'s kinds.
-const UI_KINDS: usize = 28;
+const UI_KINDS: usize = 29;
 
 /// The place of `kind`'s among `UiEventKind`'s kinds, from 0.
 fn ui_index(kind: &UiEventKind) -> usize {
@@ -346,6 +351,7 @@ fn ui_index(kind: &UiEventKind) -> usize {
         UiEventKind::Step { .. } => 25,
         UiEventKind::Recorded { .. } => 26,
         UiEventKind::Highlight { .. } => 27,
+        UiEventKind::Slide { .. } => 28,
     }
 }
 
@@ -401,6 +407,10 @@ fn a_view_s_event_is_a_flat_table_of_its_view_its_key_its_kind_and_its_fields() 
         },
         UiEventKind::Highlight { item: Some(2) },
         UiEventKind::Highlight { item: None },
+        UiEventKind::Slide {
+            value: 0.35,
+            ended: true,
+        },
     ];
     let mut seen = [false; UI_KINDS];
     for kind in kinds {

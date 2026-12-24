@@ -1288,11 +1288,12 @@ fn kind(request: &Request) -> usize {
         Request::OpensRemote(_) => 174,
         Request::OpenRemoteAt { .. } => 175,
         Request::ChooseFolder { .. } => 176,
+        Request::ChooseFile { .. } => 177,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 177;
+const KINDS: usize = 178;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

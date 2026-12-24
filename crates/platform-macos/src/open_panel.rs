@@ -1,6 +1,6 @@
 //! The open panel, a sheet on a window, of files of some extensions,
 //! several chosen at once, which tells the files that the user chose, or
-//! none; or of a folder, which tells the folder, or none.
+//! none; or of a folder or a file, one, which tells it, or none.
 
 use std::path::{Path, PathBuf};
 use std::rc::Weak;
@@ -29,13 +29,7 @@ pub(crate) fn begin(
     panel.setCanChooseFiles(true);
     panel.setCanChooseDirectories(false);
     panel.setAllowsMultipleSelection(true);
-    let kinds: Vec<_> = extensions
-        .iter()
-        .filter_map(|extension| UTType::typeWithFilenameExtension(&NSString::from_str(extension)))
-        .collect();
-    if !kinds.is_empty() {
-        panel.setAllowedContentTypes(&NSArray::from_retained_slice(&kinds));
-    }
+    allow(&panel, extensions.iter().copied());
     let shown = panel.clone();
     let completion = RcBlock::new(move |response: NSModalResponse| {
         let paths: Vec<PathBuf> = if response == NSModalResponseOK {
@@ -54,23 +48,35 @@ pub(crate) fn begin(
     panel.beginSheetModalForWindow_completionHandler(window, &completion);
 }
 
-/// Opens the open panel of a folder on `window`, one chosen, which shows
-/// `start` first, of `message` over it, whose end posts
+/// Lets `panel` choose the files of `extensions` alone, or any of none.
+fn allow<'a>(panel: &NSOpenPanel, extensions: impl Iterator<Item = &'a str>) {
+    let kinds: Vec<_> = extensions
+        .filter_map(|extension| UTType::typeWithFilenameExtension(&NSString::from_str(extension)))
+        .collect();
+    if !kinds.is_empty() {
+        panel.setAllowedContentTypes(&NSArray::from_retained_slice(&kinds));
+    }
+}
+
+/// Opens the open panel of a folder on `window`, or of a file of the
+/// extensions `files` where given, of any file where it names none, one
+/// chosen, which shows `start` first, of `message` over it, whose end posts
 /// [`AppEvent::SavePanelClosed`] of `id`; returns the panel, a save panel
 /// to AppKit, which ends its sheet alike.
-pub(crate) fn begin_folder(
+pub(crate) fn begin_one(
     mtm: MainThreadMarker,
     window: &NSWindow,
-    (start, message): (Option<&Path>, &str),
+    (files, start, message): (Option<&[String]>, Option<&Path>, &str),
     shared: Weak<Shared>,
     id: SavePanelId,
 ) -> Retained<NSSavePanel> {
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setMessage(Some(&NSString::from_str(message)));
-    panel.setCanChooseFiles(false);
-    panel.setCanChooseDirectories(true);
+    panel.setCanChooseFiles(files.is_some());
+    panel.setCanChooseDirectories(files.is_none());
     panel.setAllowsMultipleSelection(false);
-    panel.setCanCreateDirectories(true);
+    panel.setCanCreateDirectories(files.is_none());
+    allow(&panel, files.unwrap_or_default().iter().map(String::as_str));
     if let Some(start) = start.and_then(Path::to_str) {
         let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(start), true);
         panel.setDirectoryURL(Some(&url));

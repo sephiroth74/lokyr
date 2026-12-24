@@ -113,6 +113,7 @@ fn measure(count: usize) -> (Duration, Duration, Duration) {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &lists,
                 motion: None,
                 fills: Fills::All,

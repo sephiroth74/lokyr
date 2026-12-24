@@ -403,6 +403,32 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Asks the user to choose a file, in the open panel, a sheet on
+    /// `window` or on the focused one, of the folder `start` shown first
+    /// and of the extensions `extensions`, or of any where it names none,
+    /// which shows once this call returns: returns the question's id, whose
+    /// end comes as
+    /// [`Event::FileChosen`](crate::message::Event::FileChosen). Of a call
+    /// that the user's act began alone, as [`Cx::save_file`] has it.
+    pub fn choose_file(
+        &mut self,
+        window: Option<WindowId>,
+        start: Option<&str>,
+        extensions: &[&str],
+    ) -> Result<u64, Error> {
+        match self.request(Request::ChooseFile {
+            window,
+            start: start.map(str::to_owned),
+            extensions: extensions
+                .iter()
+                .map(|&extension| extension.to_owned())
+                .collect(),
+        }) {
+            Response::Asking(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
     /// Runs `call` of the packages' service, Sleip's command, which starts
     /// once this call returns: returns the job's id, whose lines come as
     /// [`Event::Package`](crate::message::Event::Package) and whose end as

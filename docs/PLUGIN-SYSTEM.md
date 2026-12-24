@@ -407,7 +407,7 @@ type Hover = { background: Color?, color: Color?, border: { color: Color, width:
 type Node = {
     key: string?,
     kind: "container" | "text" | "icon" | "field" | "button" | "toggle" | "switch" | "checkbox" | "radios"
-        | "pop-up" | "separator" | "group" | "keys" | "list" | "scroll" | "progress" | "spacer" | "tabs" | "image"
+        | "pop-up" | "slider" | "separator" | "group" | "keys" | "list" | "scroll" | "progress" | "spacer" | "tabs" | "image"
         | "theme-preview" | "terminal-specimen" | "themed",
     -- A group node: a group box, as macOS 27's grouped rows of a form, a container of its rows, whose box the host
     -- draws where its style gives none, a rounded fill of `group.bg`, and a hairline of `group.separator` between each
@@ -427,7 +427,7 @@ type Node = {
     on: boolean?, -- for toggle, switch and checkbox nodes, the plugin's state
     mixed: boolean?, -- for checkbox nodes: neither on nor off, a dash in place of its check, as a checkbox over
     -- others of which some are on; its click asks for on
-    disabled: boolean?, -- for button, toggle, switch, checkbox, radios, pop-up and field nodes: dimmed, and takes neither a click nor the focus, a field nor a value of accessibility's (a field's · Since 1.4)
+    disabled: boolean?, -- for button, toggle, switch, checkbox, radios, pop-up, slider and field nodes: dimmed, and takes neither a click nor the focus, a field nor a value of accessibility's (a field's · Since 1.4)
     -- For radios nodes, a group of radio buttons of one choice: its options, each of its label and whether it is
     -- disabled; the option chosen, from 0, nil of none; whether they go across a row rather than down a column.
     -- A click on an option, or an arrow while the group has the focus, tells a "select" of its index.
@@ -440,9 +440,19 @@ type Node = {
     -- chosen ticked; the menu tells a "highlight" of the choice under the pointer or the arrows, nil as it closes, and
     -- a "select" of the choice made, which the next render gives.
     choices: { string }?,
-    -- For button, toggle, switch, checkbox, radios, pop-up, field and tabs nodes, the control's size, as macOS 27's: "large", 28 points high,
+    -- For slider nodes, a slider, as macOS's: its value, from `min`, 0 by default, at its left end, to `max`, 1 by
+    -- default, at its right, and the step between two values that it takes, nil for any; as wide as its layout says,
+    -- 120 points otherwise. A drag of its knob, a press on its bar, or, while it has the focus, an arrow, Home or End
+    -- tells a "slide" of each value on the way, and of the last as the move ends, which the next render gives: it
+    -- shows the value asked until then · not released yet.
+    value: number?,
+    min: number?,
+    max: number?,
+    step: number?,
+    -- For button, toggle, switch, checkbox, radios, pop-up, slider, field and tabs nodes, the control's size, as macOS 27's: "large", 28 points high,
     -- "regular", 24, by default, "small", 20, of the small text, or "mini", 16, of the mini text; a switch 64 by 28,
-    -- 54 by 24, 44 by 20 or 36 by 16; a checkbox's box and a radio button's circle 18, 16, 14 or 12.
+    -- 54 by 24, 44 by 20 or 36 by 16; a checkbox's box and a radio button's circle 18, 16, 14 or 12; a slider's knob
+    -- 24 by 20, 20 by 16, 18 by 14 or 16 by 12.
     size: ("large" | "regular" | "small" | "mini")?,
     placeholder: string?, -- for field nodes, shown while the field is empty; for pop-up nodes, while no choice is chosen
     -- For field nodes, `text` is the text that it holds, which the host takes as the field first shows and as a
@@ -685,6 +695,8 @@ type Event =
     -- The end of a folder's choice of `choose_folder`, to it alone: the folder's path, absolute; none as the panel was
     -- cancelled or its window closed; or what kept the panel from showing · Since 1.9.
     | { kind: "folder-chosen", id: number, path: string?, error: string? }
+    -- The end of a file's choice of `choose_file`, alike, of the file's path · not released yet.
+    | { kind: "file-chosen", id: number, path: string?, error: string? }
     -- A popup that the plugin opened closed, to it alone, as its command ended, at a key after it failed, or as it,
     -- its tab or its window was closed: its command's status, 128 and a signal's number for a signal, as shells give
     -- it, or nil while the command still ran · Since 1.5.
@@ -767,7 +779,7 @@ type UiEvent = {
         | "input-changed" | "submit" | "focus" | "blur" | "scroll"
         | "drag-start" | "drag-move" | "drag-end" | "drag-cancel" | "reorder" | "drop-on-bar"
         | "drop-on-pane" | "drop-outside" | "set-value" | "toggle" | "select" | "highlight" | "activate"
-        | "list-range" | "cut" | "step" | "recorded",
+        | "list-range" | "cut" | "step" | "recorded" | "slide",
     text: string?, -- a field's text, as the host holds it: at each change, "input-changed", and as Return goes to it, "submit"
     revision: number?, -- an "input-changed" text's, one more at each edit, which `set_text` gives back
     shift: boolean?, -- a "submit"'s, whether Shift was held, as Shift-Return goes the other way
@@ -780,7 +792,8 @@ type UiEvent = {
     index: number?, -- a "reorder"'s, the node's new index among its reorderable siblings, before its "drag-end"; a "drop-on-bar"'s, the tab's index among the window's
     window: number?, -- a "drop-on-bar"'s, the window whose bar took the tab
     pane: PaneId?, edge: ("left" | "right" | "top" | "bottom")?, -- a "drop-on-pane"'s, the pane and its edge nearest the pointer
-    value: string?, -- set by accessibility, as VoiceOver's; its press comes as a click, its focus as a focus
+    value: (string | number)?, -- a text set by accessibility, as VoiceOver's; its press comes as a click, its focus as a focus; a "slide"'s, the slider's value, a number · not released yet
+    ended: boolean?, -- a "slide"'s, whether the move ended, as the button went up, or as a key or accessibility moved it, rather than a drag under way · not released yet
     on: boolean?, -- a toggle's or a switch's state asked, the other than its render's, which the next render gives
     cut: boolean?, -- a text of lines', whether it is cut, of more lines than its layout's or of a word wider than it, as a tip's More button shows
 }
@@ -1222,6 +1235,11 @@ type Cx = {
     -- began shows it, once of each act. A first folder of 1024 bytes at most and of no control character; the
     -- settings window takes Lokyr's own plugins' · Since 1.9.
     choose_folder: (window: WindowId?, start: string?) -> (number?, Error?),
+    -- Asks for a file in the platform's open panel, as `choose_folder` asks for a folder, which comes as a
+    -- "file-chosen" event: one of the extensions `extensions`, without their dots, as "png", or of any where it names
+    -- none; 32 at most, each of 1 to 16 letters and digits. No capability, as the plugin learns the file's path alone,
+    -- not what it holds · not released yet.
+    choose_file: (window: WindowId?, start: string?, extensions: { string }) -> (number?, Error?),
     -- Shows `text` in Lokyr's notice card, at the panes' top right, as the app's own notices: of the icon and the
     -- color of `level`, "info" by default (the accent's info), "success" (a green check), "warning" (a yellow
     -- warning) or "error" (a red error), and of `title` beside the plugin's namespace, or the namespace alone, with
@@ -1549,7 +1567,7 @@ type Plugin = {
 | `user-commands` | Running any command as if run by hand, without declaring it, as the palette does; reading the whole registry, with each command's plugin, keys and context, the plugins installed, and the menu bar's items, `menu_bar_items`; a key pressed as the user presses it, `press_key`, with `pty-write` · Since 1.6 | Very high: `pane.send-text` types into the shell |
 | `appearance-write` | Previewing a theme, a monospaced font family and a face's style, and naming the ones chosen in the config's `[theme]` and `[font] family`, edited in place, `preview_theme`, `set_theme`, `preview_font`, `preview_font_style` and `set_font`, as the palette's theme picker and a font picker do | Medium: the config changes, visibly and reversibly; no text of a pane, no command, no file but the config's two keys |
 
-A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and the host writes it, nor a folder chosen through the open panel, whose path alone the plugin learns, nor an image of the plugin's own cells.
+A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and the host writes it, nor a folder, or a file · not released yet, chosen through the open panel, whose path alone the plugin learns, nor an image of the plugin's own cells.
 
 - **Commands**: each has a category, `app`, `windows`, `tabs`, `panes`, `input`, `clipboard`, `edit`, `find` or `view` to start with, and the capabilities that its action needs, as `pane.paste` needs `clipboard-read` and `pty-write`. A plugin declares in its manifest the commands that it runs, `[uses] commands`, by name or by namespace, as `tabs.*`: one that it did not declare fails with `denied`, 301, and one whose capabilities it lacks with `denied`, 302. The commands run by hand, through the keys, the menus or a plugin with `user-commands`, as the palette, and the plugin's own need no declaration. Without `user-commands`, a plugin reads the commands' names, titles, categories and parameters, not their plugins. Each command of Lokyr's own, the app's and its plugins', takes the capabilities of what it does: `tabs.close`, `splits.split`, `window.new` and `app.quit` take `workspace-write`, `tabs.rename` and `window.set-title` `pane-view`, the find bar's and the copy mode's commands what they read and draw, `pane.search-web` `open` and `terminal-read`, and `window.open-layout`, `pane.popup` and the broadcast's commands `pty-write` too; the commands of the system and the integrations, such as Make Lokyr the Default Terminal, run of `user-commands` alone · Since 1.5.
 - **Declaration and consent**:

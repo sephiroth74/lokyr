@@ -157,6 +157,10 @@ save-panel-message = { $name } saves this file.
 folder-panel-message = { $name } asks for a folder.
 # The message over the open panel of a folder that the settings window shows.
 folder-panel-message-settings = Choose a folder.
+# The message over the open panel of a file that a plugin shows, which names the plugin that asks.
+file-panel-message = { $name } asks for a file.
+# The message over the open panel of a file that the settings window shows.
+file-panel-message-settings = Choose a file.
 # A notice: a file that a plugin saved could not be written where the user chose.
 save-failed = { $path } could not be saved: { $error }
 # The context menu's Look Up, which names the selection, shortened.

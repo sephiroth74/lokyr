@@ -101,6 +101,8 @@ pub struct Gallery {
     radio: Option<usize>,
     /// The choices made of the pop-up buttons, by their keys.
     pop_ups: BTreeMap<String, usize>,
+    /// The values of the sliders moved, by their keys.
+    sliders: BTreeMap<String, f64>,
     /// The tab bar's tabs, the one chosen, and whether the bar goes in
     /// the titlebar, or below a titlebar of the window's title.
     tabs: usize,
@@ -171,6 +173,7 @@ impl Gallery {
             slow: false,
             radio: Some(0),
             pop_ups: BTreeMap::new(),
+            sliders: BTreeMap::new(),
             tabs: 3,
             chosen: 0,
             in_titlebar: true,
@@ -421,6 +424,11 @@ impl Gallery {
             UiEventKind::Select { item } if key.contains("pop-up") => {
                 self.pop_ups.insert(key.to_owned(), item);
                 self.pressed = format!("`{key}` chose {item}");
+            }
+            UiEventKind::Slide { value, ended } => {
+                self.sliders.insert(key.to_owned(), value);
+                let how = if ended { "ended at" } else { "slides to" };
+                self.pressed = format!("`{key}` {how} {value}");
             }
             UiEventKind::Highlight { item } => {
                 self.pressed = match item {
@@ -1573,6 +1581,19 @@ impl Gallery {
             }))
             .key(key)
         };
+        let slider = |key: &str, step: f64, disabled: bool| {
+            let mut node = Node::slider(self.slid(key), (0.0, 1.0), step).key(key);
+            if let Kind::Slider(slider) = &mut node.kind {
+                slider.disabled = disabled;
+            }
+            node
+        };
+        let sliders = row(vec![
+            secondary("Opacity"),
+            slider("slider", 0.0, false).label("Opacity"),
+            slider("slider-steps", 0.25, false).label("Opacity in steps"),
+            slider("slider-off", 0.0, true).label("A disabled slider"),
+        ]);
         let pop_ups = row(vec![
             secondary("Every"),
             pop_up(
@@ -1611,6 +1632,7 @@ impl Gallery {
                 checks,
                 radios,
                 pop_ups,
+                sliders,
                 Node::separator(),
                 secondary(&format!("last: {}", self.pressed)),
                 secondary(&format!("on: {}", on.join(", "))),
@@ -1620,9 +1642,14 @@ impl Gallery {
         )
     }
 
+    /// The value of the slider of `key`: half of its range until it moves.
+    fn slid(&self, key: &str) -> f64 {
+        self.sliders.get(key).copied().unwrap_or(0.5)
+    }
+
     /// A row of each size, large, regular, small and mini, as macOS 27's: a
-    /// button, a button of an icon, a toggle of a label, a field and a
-    /// switch.
+    /// button, a button of an icon, a toggle of a label, a field, a switch,
+    /// a pop-up button and a slider.
     fn sizes(&self) -> Node {
         let rows = [
             ("large", ControlSize::Large),
@@ -1686,6 +1713,13 @@ impl Gallery {
                 }))
                 .key(key("pop-up").as_str())
                 .label(format!("A {name} pop-up button").as_str()),
+                Node::new(Kind::Slider(view::Slider {
+                    value: self.slid(&key("slider")),
+                    size,
+                    ..view::Slider::default()
+                }))
+                .key(key("slider").as_str())
+                .label(format!("A {name} slider").as_str()),
             ])
             .layout(Layout {
                 gap: 8.0,
@@ -2264,14 +2298,16 @@ mod tests {
         };
         let owned = |keys: &[&str]| keys.iter().map(|&key| key.to_owned()).collect::<Vec<_>>();
         // The four sizes' rows, each of a button, one of an icon, a
-        // toggle, a field and a switch; of their fields alone without the
-        // system's keyboard navigation.
+        // toggle, a field, a switch, a pop-up button and a slider; of their
+        // fields alone without the system's keyboard navigation.
         let sized = |every: bool| -> Vec<String> {
             ["large", "regular", "small", "mini"]
                 .iter()
                 .flat_map(|name| {
                     let parts: &[&str] = if every {
-                        &["replace", "add", "wrap", "find", "switch", "pop-up"]
+                        &[
+                            "replace", "add", "wrap", "find", "switch", "pop-up", "slider",
+                        ]
                     } else {
                         &["find"]
                     };
@@ -2306,6 +2342,8 @@ mod tests {
             "every",
             "pop-up",
             "pop-up-small",
+            "slider",
+            "slider-steps",
             "less",
             "more",
             "spin",

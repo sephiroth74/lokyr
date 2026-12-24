@@ -184,6 +184,7 @@ setting-table-new-label = Un nuovo valore di { $key }
 setting-table-add = Aggiungi un valore a { $key }
 setting-table-remove = Rimuovi il valore selezionato di { $key }
 setting-table-folder = Scegli una cartella per { $key }
+setting-image = Scegli un'immagine per { $key }
 setting-table-taken = { $text } è già nell'elenco.
 # L'editor di una mappa, come i pattern degli hint: il nome di ogni voce,
 # i suoi campi, Rimuovi, e i campi della nuova voce e Aggiungi; i nomi che

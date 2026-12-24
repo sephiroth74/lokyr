@@ -604,6 +604,32 @@ fn functions(lua: &Lua, hosted: &Arc<Mutex<Hosted>>) -> mlua::Result<Table> {
     )?;
     let hosted = of();
     table.raw_set(
+        "file_choices",
+        lua.create_function(move |lua, ()| {
+            let choices = with(&hosted, |Hosted { host, .. }| host.file_choices().clone());
+            let list = lua.create_table()?;
+            for (id, asked) in choices {
+                let choice = lua.create_table()?;
+                choice.raw_set("id", id)?;
+                choice.raw_set("start", asked.start)?;
+                choice.raw_set("extensions", asked.extensions)?;
+                list.raw_push(choice)?;
+            }
+            Ok(list)
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
+        "answer_file",
+        lua.create_function(move |_, (id, path): (u64, Option<String>)| {
+            with(&hosted, |Hosted { host, plugin }| {
+                host.answer_file(id, path.as_deref());
+                host.deliver(plugin).map_err(|error| failed(&error))
+            })
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
         "saved_file",
         lua.create_function(move |lua, path: String| {
             let bytes = with(&hosted, |Hosted { host, .. }| {
