@@ -1,8 +1,8 @@
 //! The input of the windows: their keys, the input method's composition,
-//! the mouse's buttons, moves and wheel, the selection that it makes, and
-//! what is dropped on them, each routed to its window's pane, or to its
-//! slots' views, which take the pointer over them and the keys while one of
-//! their nodes has the keyboard's focus.
+//! the mouse's buttons, moves and wheel, and the selection that it makes,
+//! each routed to its window's pane, or to its slots' views, which take the
+//! pointer over them and the keys while one of their nodes has the
+//! keyboard's focus.
 
 use std::time::{Duration, Instant};
 
@@ -12,8 +12,8 @@ use lokyr_kernel::keymap::{Invocation, Pressed, Resolved, Resolver};
 use lokyr_kernel::plugins;
 use lokyr_kernel::workspace::{Pane, PaneId};
 use lokyr_platform_core::{
-    Dropped, Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point,
-    ScrollDelta, ScrollPhase, WindowId,
+    Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point, ScrollDelta,
+    ScrollPhase, WindowId,
 };
 use lokyr_ui_core::pane::{Preedit, rows_up};
 use lokyr_vt_core::input::{Key, KeyOptions, Keypad, MouseAction, MouseEvent, Wheel};
@@ -511,25 +511,6 @@ impl<B: Backend> App<B> {
             }
         }
         platform.request_frame(window);
-    }
-
-    /// A drop on `window`: files paste their paths, as a shell's
-    /// arguments, or, on a pane whose shell runs on a tailnet host, offer
-    /// to go there with Taildrop; text pastes as a paste does.
-    pub(super) fn dropped(
-        &mut self,
-        platform: &mut dyn Platform,
-        window: WindowId,
-        dropped: Dropped,
-    ) {
-        match dropped {
-            Dropped::Files(files) => {
-                if !self.offer_taildrop(platform, window, &files) {
-                    self.paste_dropped(platform, window, &files);
-                }
-            }
-            Dropped::Text(text) => self.paste_into(platform, window, text),
-        }
     }
 
     /// What the keymap does with `key`, in `window`: runs a command, holds
@@ -2125,7 +2106,7 @@ pub(super) fn shown_row(pane: &Pane, y: u16) -> ShownRow {
 /// counts, as [`mouse::on_screen`] finds it, of the drawn view: over a view
 /// of folds, at its row's place on the screen, a fold's placeholder's first
 /// row's; `None` above the screen.
-fn on_screen(pane: &Pane, pointer: Pointer) -> Option<Pointer> {
+pub(super) fn on_screen(pane: &Pane, pointer: Pointer) -> Option<Pointer> {
     let snapshot = pane.snapshot();
     let cell_height = pane.grid().cell_height;
     if snapshot.view().is_empty() {

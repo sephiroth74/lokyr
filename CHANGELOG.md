@@ -16,6 +16,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Images show inside tmux, in plain `tmux` and in the tabs of `tmux -CC`, as `kitten icat`, `timg -pk` and `chafa -f kitty --passthrough tmux` place them there: the program writes placeholder characters, which Lokyr draws as the image's cells, so that the image scrolls, moves and is cut with tmux's text. Some need a line in `~/.tmux.conf`, which the tmux page tells. Copied text and VoiceOver have a space for each of these cells.
 - Animated images play in the pane, as `kitten icat` shows a GIF, inside tmux too: each frame for its own time, as many loops as the program asks. One that has ended, is scrolled out of view or is in a tab that doesn't show takes no processor time. An animation counts within `[terminal] image-memory`, and one that doesn't fit whole plays the frames that do.
 - `[cursor] trail`: set it to `true` and the cursor leaves a trail, which fades in a quarter of a second, as it jumps, such as with `}` in vim or ⌃A in a long command line. A step to the next cell, as when you type, leaves none; nor does a program that prints by itself.
+- A program can take the files, the text or the images that you drop on it, as `yazi` and `kitten dnd` ask: it gets the files rather than their paths typed, the pointer shows whether it takes them, and the drop goes to the pane under the pointer. Over ssh, `kitten dnd` receives the files' contents through the terminal, and never learns where they are on your Mac. Hold ⇧ to paste the paths, as before.
 - Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
 
 ### Fixed
@@ -25,6 +26,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - An image that takes the place of another of its number and size, as the frames that a program sends one after another as PNG files or of more than some 2.5 million pixels, no longer leaves the place empty while Lokyr prepares it: the one before shows until then.
 - An image that `kitten icat` sends in chunks through the pane, as it does with any image past some 100 KB, shows, rather than nothing: each chunk that names its action again ended the image before it.
 - A program that deletes an image through the graphics protocol by its id gets no reply when that is done, as it expects none, rather than an `OK` that the shell could show as stray text at its prompt.
+- A click no longer rings the bell and types characters such as `0;1458;473M` at the prompt after `kitten dnd` quits: Lokyr brings back the modes of a program that saves and restores them all at once, the mouse's among them.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
 
 ### Security

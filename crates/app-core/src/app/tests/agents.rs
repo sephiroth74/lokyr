@@ -185,12 +185,20 @@ fn an_agent_that_a_shell_s_exec_starts_counts_its_first_request() {
     // The agent started and asked, between two looks.
     std::fs::write(&go, "").unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
-    let asked = |app: &App| {
-        let line = app.workspace.pane(agent).unwrap().line_text(0, 0);
-        line.is_some_and(|(text, _)| text.contains("asked"))
+    // On any row, as perl may warn of the locale first, read of the
+    // terminal, as the app does not look again yet.
+    let shown = |app: &App| {
+        let pane = app.workspace.pane(agent).unwrap();
+        let rows = (0..24).filter_map(|row| pane.line_text(row, 0));
+        rows.map(|(text, _)| text).collect::<Vec<String>>()
     };
+    let asked = |app: &App| shown(app).iter().any(|row| row.contains("asked"));
     while !asked(&app) {
-        assert!(Instant::now() < deadline, "the agent does not ask");
+        assert!(
+            Instant::now() < deadline,
+            "the agent does not ask: {:?}",
+            shown(&app)
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     std::fs::remove_file(&go).unwrap();

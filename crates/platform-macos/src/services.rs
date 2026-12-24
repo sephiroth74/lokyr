@@ -10,8 +10,8 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
 
+use crate::drops;
 use crate::shared::{Pending, Shared};
-use crate::window;
 
 define_class!(
     // SAFETY: `NSObject` has no requirement of its subclasses, and the
@@ -60,7 +60,7 @@ impl ServicesProvider {
 
     /// Asks the app for a window, or a tab, at each folder of `pasteboard`.
     fn open(&self, pasteboard: &NSPasteboard, tabs: bool) {
-        let Some(Dropped::Files(folders)) = window::dropped(pasteboard) else {
+        let Some(Dropped::Files(folders)) = drops::dropped(pasteboard) else {
             return;
         };
         if let Some(shared) = self.ivars().upgrade() {

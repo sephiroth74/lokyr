@@ -492,7 +492,7 @@ Lokyr › Install Command Line Tools… links `lokyr` and `sleip`, the binaries 
 ## Basic actions
 
 The `core-actions` plugin:
-- **Clipboard and scrollback**: copy, paste (with the rules in [SECURITY.md](SECURITY.md)), select all, clear the scrollback. A drop of files pastes their paths, quoted for the shell; a drop of text pastes it, as a paste does.
+- **Clipboard and scrollback**: copy, paste (with the rules in [SECURITY.md](SECURITY.md)), select all, clear the scrollback. A drop of files pastes their paths, quoted for the shell; a drop of text pastes it, as a paste does. Over a pane whose program asked for drops (OSC 72), the drag is the program's, told of its place, its types and what its source lets, `WindowEvent::DragOver`, and the app answers the system what the program says it would do, `Platform::answer_drag`; the drop goes to that program, the data of the types that it takes read from the drag's pasteboard as it lands, `Platform::dragged_data`; ⇧, a view of the window's own over the pane, as a panel's, and a read-only pane keep it from the program · not released yet.
 - **Font and scrolling**: font size (+, −, reset); scroll by line or page, to the top or bottom.
 - **Windows**: new window, close window, quit.
 - **Mouse selection**:

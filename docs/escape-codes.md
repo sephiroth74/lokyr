@@ -96,7 +96,7 @@ xterm's [control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.h
 |---|---|---|
 | Identity and state | DA1, DA2, DA3, DECID, DSR (5n and 6n), DECDSR (?6n, ?15n, ?25n, ?26n, ?53n, ?55n, ?56n, ?62n, ?63n, ?75n, ?85n), DECRQM, DECRQSS, XTVERSION, XTGETTCAP | 0.2 |
 | Graphics | XTSMGRAPHICS (`CSI ? Pi ; Pa ; Pv S`): sixel's color registers read, set from 2 to 1024 and reset, and the largest image read | · not released yet |
-| XTWINOPS | 14t, 16t and 18t (the sizes), 22t and 23t (the title's stack); the title modes (`CSI > Ps t` and `T`); XTSAVE and XTRESTORE (`CSI ? Pm s` and `r`). A program can't move, resize or minimize the window, nor read its title (21t) or a rectangle's checksum (DECRQCRA) | 0.2 |
+| XTWINOPS | 14t, 16t and 18t (the sizes), 22t and 23t (the title's stack); the title modes (`CSI > Ps t` and `T`); XTSAVE and XTRESTORE (`CSI ? Pm s` and `r`), of every mode at once where the program names none · not released yet. A program can't move, resize or minimize the window, nor read its title (21t) or a rectangle's checksum (DECRQCRA) | 0.2 |
 
 ### OSC
 
@@ -117,6 +117,7 @@ xterm's [control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.h
 | OSC 133 `cl=`, `click_events=` and `P;k=r` | A click in the command line, and a right prompt's mark | 1.3 | [Semantic prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md), and [Shell integration](shell-integration.md#for-shell-authors) |
 | OSC 133 `lokyr_spaced`, `lokyr_started=` and `lokyr_ended=` | Lokyr's own options, which a pane's restored scrollback holds: the blank row before a prompt that is there already, and a command's start and end times, in milliseconds since the Unix epoch | 1.5 | [Semantic prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md) |
 | OSC 1337 `File=` | Inline images, whole or in parts (`MultipartFile=`, `FilePart=`, `FileEnd`) | 1.0 | [Inline images](https://iterm2.com/documentation-images.html) |
+| OSC 72 | [Drops onto a program](mouse-and-selection.md#drop-onto-a-program): a program asks for what is dragged over it (`t=a` and `t=A`), accepts it or not (`t=m`), and reads what was dropped, its files too where it runs on another machine (`t=r`). A drag out of a program (`t=o`) isn't supported | · not released yet | [Drag and drop protocol](https://sw.kovidgoyal.net/kitty/dnd-protocol/) |
 | [OSC 99](escape-codes/notifications.md#osc-99-a-notification-in-parts) | Desktop notifications with a title and a body, in parts, and the query of what the terminal supports | 1.3 | [Desktop notifications](https://sw.kovidgoyal.net/kitty/desktop-notifications/) |
 | [OSC 7501](escape-codes/progress-and-status.md#osc-7501-a-programs-status) | A program's status, such as working, waiting or done | 1.3 | [Program Status Protocol](https://control-codes.page/proposals/osc-7501/) |
 | [OSC 21337](escape-codes/progress-and-status.md#osc-21337-a-sessions-status) | A session's status, shown on its tab | 1.3 | [Session status](https://iterm2.com/documentation-session-status.html) |

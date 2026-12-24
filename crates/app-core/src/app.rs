@@ -66,6 +66,7 @@ pub(crate) mod chrome;
 mod claude_code;
 mod consent;
 pub(crate) mod dividers;
+pub(crate) mod drops;
 mod floating;
 mod folders;
 pub(crate) mod frame;
@@ -6653,6 +6654,7 @@ impl<B: Backend> App<B> {
                 | WindowEvent::Ime(_)
                 | WindowEvent::MouseButton { .. }
                 | WindowEvent::Scroll { .. }
+                | WindowEvent::DragOver(_)
                 | WindowEvent::Dropped(_)
         );
         if input
@@ -6827,6 +6829,8 @@ impl<B: Backend> App<B> {
             WindowEvent::AccessibilityAction(request) => {
                 self.accessibility_action(platform, window, &request);
             }
+            WindowEvent::DragOver(dragged) => self.dragged_over(platform, window, dragged),
+            WindowEvent::DragLeft => self.drag_left(window),
             WindowEvent::Dropped(dropped) => self.dropped(platform, window, dropped),
             // A choice of a native menu of a plugin's panel, or of the
             // window's own.

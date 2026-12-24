@@ -24,7 +24,7 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 - **Annotations**: a note on the text that you select, which shows when the pointer rests over it. · Since 1.8
 - **Scrolling** through the scrollback with the wheel or the trackpad, by pixels with [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) · Since 1.4.
 - **Programs that take the mouse**, such as vim or htop, get your clicks, and ⇧ keeps them for the selection.
-- **Files dropped** from the Finder paste their paths, ready for a command.
+- **Files dropped** from the Finder paste their paths, ready for a command, or go to a program that asks for them, such as `yazi` · not released yet.
 
 ## Select text
 
@@ -145,6 +145,21 @@ Drag files from the Finder onto a pane: their paths paste at the cursor, each qu
 **Try it**: type `ls -l ` at the prompt, drag a file from the Finder onto the pane, and press Return: `ls` lists the file.
 
 On a pane whose `ssh` session runs on a host of your tailnet, a drop of files opens a menu instead: Paste Paths, or [Send with Taildrop](shell-integration.md#send-files-with-taildrop), which sends the files to the host. · Since 1.8
+
+### Drop onto a program
+
+Some programs ask for what you drop on them, such as the file manager `yazi`, and `kitten dnd`. Lokyr then gives them the files, and types no path · not released yet:
+
+- **The program decides**: the pointer shows a plus sign over a place where it copies what you drop. Where it takes nothing, the files slide back as you let go of them, and nothing is pasted.
+- **The pane under the pointer** gets the drop, whichever pane has the keyboard.
+- **Images, web links and other data** go to a program that asks for their type. Lokyr takes such a drag over no other pane, unless it holds text too, which pastes.
+- **Hold ⇧** as you drop to paste the paths, as if the program had not asked.
+- **Over ssh**, a program such as `kitten dnd` receives the files themselves through the terminal: their names and their contents, folders and links too, but not where they are on your Mac. The transfer goes on while you type.
+
+**Try it**: run `yazi`, and drag a file from the Finder over its middle column. Two boxes appear, Drop to copy here and Drop to move here. Drop the file on the first: `yazi` copies it into the folder that it shows.
+
+- **`yazi` over ssh finds no file**: it asks for the files' paths alone, and those of your Mac mean nothing on the server. Drop onto `kitten dnd` there instead.
+- **Inside tmux, the paths paste**: tmux doesn't pass the programs' request on. In the tabs of [`tmux -CC`](tmux.md), it reaches Lokyr.
 
 ## Settings
 

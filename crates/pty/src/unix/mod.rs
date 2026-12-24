@@ -2202,16 +2202,19 @@ impl Foreground {
     /// of no process that can be read counts as one too. A look at the
     /// processes and at their children, some hundreds of microseconds.
     pub fn may_relay(&self) -> bool {
-        let processes = terminal_processes(&self.tty);
-        if processes.is_empty() {
-            return true;
-        }
-        let ids: Vec<u32> = processes.iter().map(|process| process.id).collect();
-        processes.iter().any(|process| is_relay(&process.name))
-            || descendants(&ids)
-                .into_iter()
-                .filter_map(program_name)
-                .any(|name| is_relay(&name))
+        any_relays(&terminal_processes(&self.tty))
+    }
+
+    /// Whether [`Foreground::may_relay`] tells so of the programs of the
+    /// terminal's foreground alone, and of those that they started: an
+    /// `ssh` that the shell runs in the background is none of the program
+    /// in front. A process of another user's, whose group cannot be read,
+    /// counts among them.
+    pub fn foreground_may_relay(&self) -> bool {
+        let group = self.group();
+        let mut processes = terminal_processes(&self.tty);
+        processes.retain(|process| Some(process.group) == group || process.group == 0);
+        any_relays(&processes)
     }
 
     /// The shell that `login` started, as [`shell_of`] finds it among the
@@ -2223,6 +2226,21 @@ impl Foreground {
         }
         self.shell
     }
+}
+
+/// Whether one of `processes`, or one that they started, passes on the
+/// output of programs that run elsewhere, as [`is_relay`] tells of its
+/// name; of none, as none can be read, it may.
+fn any_relays(processes: &[Process]) -> bool {
+    if processes.is_empty() {
+        return true;
+    }
+    let ids: Vec<u32> = processes.iter().map(|process| process.id).collect();
+    processes.iter().any(|process| is_relay(&process.name))
+        || descendants(&ids)
+            .into_iter()
+            .filter_map(program_name)
+            .any(|name| is_relay(&name))
 }
 
 /// Whether `program`, by its name, is a shell that may be at its prompt:
@@ -2340,17 +2358,61 @@ pub fn host_name() -> String {
 /// one that became so meanwhile, which is opened without a wait, and closed
 /// unread.
 pub fn open_regular(path: &Path) -> Option<std::fs::File> {
+    open_regular_file(path).ok()
+}
+
+/// Opens the regular file at `path` as [`open_regular`] does, telling why
+/// where it does not: an invalid input for one that is not regular.
+pub fn open_regular_file(path: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
 
-    if !std::fs::symlink_metadata(path).ok()?.is_file() {
-        return None;
-    }
+    let regular = |metadata: std::fs::Metadata| {
+        if metadata.is_file() {
+            Ok(())
+        } else {
+            Err(std::io::ErrorKind::InvalidInput.into())
+        }
+    };
+    regular(std::fs::symlink_metadata(path)?)?;
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(path)
-        .ok()?;
-    file.metadata().ok()?.is_file().then_some(file)
+        .open(path)?;
+    regular(file.metadata()?).map(|()| file)
+}
+
+/// The id that the system gives this machine, as programs read it: on
+/// macOS, the hardware's UUID, in capitals; elsewhere, `/etc/machine-id`.
+/// None where the system tells none.
+pub fn machine_id() -> Option<String> {
+    #[cfg(target_vendor = "apple")]
+    {
+        use std::fmt::Write as _;
+
+        let mut id = [0u8; 16];
+        let wait = libc::timespec {
+            tv_sec: 1,
+            tv_nsec: 0,
+        };
+        // SAFETY: the buffer is as long as a UUID, which the call writes,
+        // and the time that it waits at most outlives it.
+        if unsafe { libc::gethostuuid(id.as_mut_ptr(), &wait) } != 0 {
+            return None;
+        }
+        let mut text = String::with_capacity(36);
+        for (at, byte) in id.iter().enumerate() {
+            if matches!(at, 4 | 6 | 8 | 10) {
+                text.push('-');
+            }
+            let _ = write!(text, "{byte:02X}");
+        }
+        Some(text)
+    }
+    #[cfg(not(target_vendor = "apple"))]
+    {
+        let id = std::fs::read_to_string("/etc/machine-id").ok()?;
+        Some(id.trim_end().to_owned()).filter(|id| !id.is_empty())
+    }
 }
 
 /// Stops the process group `group` at once, of SIGKILL, as a program that

@@ -40,7 +40,18 @@ pub enum WindowEvent {
     /// [`WindowEvent::ContextCommand`] where one was chosen, or without a
     /// choice.
     ContextMenuClosed,
-    /// Files or text were dropped on the window's content.
+    /// Something is dragged over the window's content, as it comes and at
+    /// each of its moves, and now and then while it stays: the app answers
+    /// what a drop there would do, with
+    /// [`Platform::answer_drag`](crate::Platform::answer_drag).
+    DragOver(Dragged),
+    /// What was dragged over the window's content left it, or its drag
+    /// ended with no drop.
+    DragLeft,
+    /// What was dragged over the window's content was dropped there, after
+    /// a [`WindowEvent::DragOver`] of its last place. What it holds is read
+    /// with [`Platform::dragged_data`](crate::Platform::dragged_data) as
+    /// the event is handled.
     Dropped(Dropped),
     /// The window is ready for the frame that the app asked for, with
     /// [`Platform::request_frame`](crate::Platform::request_frame): the app
@@ -225,6 +236,50 @@ pub enum Dropped {
     Files(Vec<std::path::PathBuf>),
     /// Text.
     Text(String),
+    /// Neither: what a program that asked for its type alone takes.
+    Other,
+}
+
+/// The type of plain text, of those of a [`Dragged`].
+pub const PLAIN_TEXT: &str = "text/plain";
+
+/// What is dragged over a window's content.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dragged {
+    /// Where it is, in points from the content's top left corner.
+    pub position: Point,
+    /// The modifiers held.
+    pub mods: Modifiers,
+    /// Whether it holds files.
+    pub files: bool,
+    /// The types of what it holds beside the files, as MIME types, from the
+    /// one that its source likes most: `text/uri-list` of the URLs that are
+    /// no file's.
+    pub types: Vec<String>,
+    /// Whether its source lets it be copied.
+    pub copies: bool,
+    /// Whether its source lets it be moved.
+    pub moves: bool,
+}
+
+impl Dragged {
+    /// Whether a drop of it is files or text, which any window takes, as a
+    /// paste of them.
+    pub fn pastes(&self) -> bool {
+        self.files || self.types.iter().any(|kind| kind == PLAIN_TEXT)
+    }
+}
+
+/// What a drop of what is dragged over a window would do, as the app
+/// answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragAnswer {
+    /// Nothing: there it is not taken.
+    Refuse,
+    /// It copies it.
+    Copy,
+    /// It moves it.
+    Move,
 }
 
 /// The system's appearance.

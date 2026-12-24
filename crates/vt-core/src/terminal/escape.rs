@@ -222,6 +222,10 @@ impl Terminal {
         let (shell_token, shell_told_token) = (self.shell_token.take(), self.shell_told_token);
         let noting_line_ends = self.noting_line_ends;
         let next_annotation = self.next_annotation;
+        // The program's ask for the drags goes, and the embedder still gives
+        // them.
+        self.forget_drops();
+        let drops = std::mem::take(&mut self.drops);
         let working_directory = self.working_directory.take();
         // The commands go, and the next one's id follows the last's, the
         // embedder's look at the new ones where it was.
@@ -260,6 +264,7 @@ impl Terminal {
         (self.shell_token, self.shell_told_token) = (shell_token, shell_told_token);
         self.noting_line_ends = noting_line_ends;
         self.next_annotation = next_annotation;
+        self.drops = drops;
         self.synchronized_updates = updates;
         self.working_directory = working_directory;
         (self.commands.last, self.commands.checked) = (last_command, checked);

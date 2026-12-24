@@ -38,6 +38,15 @@ const SIXELS: [&[u8]; 8] = [
     b"\x1bP;2;q#3;2;50;50;50~~@@vv@@~~@@~~$#2??}}GG}}??}}??-\x18ok",
 ];
 
+/// What a program says of drops: its ask, of types and a machine, in parts
+/// too, its answers, its requests of a type, a file and a folder's entry,
+/// a drop's end, a query and the ask's end.
+const DROPS: [&[u8]; 3] = [
+    b"\x1b]72;t=a:i=3;text/uri-list text/plain\x1b\\\x1b]72;t=a:x=1;2:abc\x1b\\\x1b]72;t=m:o=1;text/plain\x1b\\\x1b]72;t=A\x1b\\",
+    b"\x1b]72;t=a:m=1;text/uri\x1b\\\x1b]72;m=0;-list\x1b\\\x1b]72;t=r:x=1\x1b\\\x1b]72;t=r:x=1:y=2\x1b\\\x1b]72;t=r:Y=2:x=1\x1b\\\x1b]72;t=r:Y=2\x1b\\\x1b]72;t=r:o=1\x1b\\",
+    b"\x1b]72;t=q:i=7\x1b\\\x1b]72;t=a;*/*\x07\x1b]72;t=m:o=2\x07\x1b]72;t=o:x=1;\x1b\\\x1bc",
+];
+
 /// Every seed.
 fn seeds() -> Vec<Vec<u8>> {
     let corpus = CORPUS.iter().map(|input| input.to_vec());
@@ -46,7 +55,11 @@ fn seeds() -> Vec<Vec<u8>> {
         .split(|&byte| byte == b'\n')
         .filter(|line| !line.is_ascii())
         .map(<[u8]>::to_vec);
-    let images = IMAGES.iter().chain(&SIXELS).map(|input| input.to_vec());
+    let images = IMAGES
+        .iter()
+        .chain(&SIXELS)
+        .chain(&DROPS)
+        .map(|input| input.to_vec());
     corpus.chain(prefixes).chain(kuhn).chain(images).collect()
 }
 

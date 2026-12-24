@@ -230,6 +230,8 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) backdrop: Option<Backdrop>,
     /// The mouse over it.
     pub(crate) mouse: Mouse,
+    /// What another application drags over it, while it does.
+    pub(crate) dragged: Option<crate::app::drops::Dragging>,
     /// Whether the platform tells the pointer's moves without a button, as
     /// a program asked for them.
     pub(crate) mouse_moves: bool,
@@ -545,6 +547,7 @@ impl<B: Backend> Window<B> {
             opaque: false,
             backdrop: None,
             mouse: Mouse::default(),
+            dragged: None,
             mouse_moves: false,
             pointer: PointerShape::Arrow,
             pointer_held: None,

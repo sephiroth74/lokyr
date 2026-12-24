@@ -176,6 +176,7 @@ impl Terminal {
             b"11" => self.set_dynamic_colors(11, rest, end),
             b"12" => self.set_dynamic_colors(12, rest, end),
             b"52" => self.clipboard(rest, end),
+            b"72" => self.drag_and_drop(rest, end),
             b"104" => self.reset_palette(rest, false),
             b"105" => self.reset_palette(rest, true),
             b"110" => self.reset_dynamic_color(10),
@@ -368,6 +369,11 @@ impl Terminal {
         // where the shell's token does not tell it.
         if nested && origin.is_none() && !self.alternate_active {
             self.mark_last_foreign();
+        }
+        // The program that asked for the drags went with its command, one
+        // that did not tell it too.
+        if matches!(kind, b"A" | b"D") && self.command_running {
+            self.forget_drops();
         }
         match kind {
             b"C" => self.command_running = true,

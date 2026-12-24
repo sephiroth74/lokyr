@@ -31,6 +31,7 @@ fuzz_target!(|data: &[u8]| {
     let mut terminal = Terminal::new(cols, rows, options);
     terminal.set_cell_size(8, 16);
     terminal.set_display_size(800, 480);
+    terminal.set_takes_drops(true);
     let mut parser = Parser::new();
     let (first, second) = rest.split_at(rest.len() / 2);
     parser.advance(&mut terminal, first);
@@ -40,6 +41,7 @@ fuzz_target!(|data: &[u8]| {
     }
     terminal.take_replies();
     terminal.take_events();
+    terminal.take_drop_requests();
     let mut snapshot = Snapshot::default();
     terminal.snapshot(&mut snapshot);
     let start = Instant::now();
@@ -50,4 +52,6 @@ fuzz_target!(|data: &[u8]| {
     terminal.snapshot(&mut snapshot);
     terminal.take_replies();
     terminal.take_events();
+    terminal.take_drop_requests();
+    terminal.forget_drops();
 });

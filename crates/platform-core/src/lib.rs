@@ -39,7 +39,7 @@ mod trail;
 mod waker;
 
 pub use double_tap::{DoubleTap, DoubleTaps, Held, Modifier};
-pub use event::{AppEvent, Appearance, Dropped, WindowEvent};
+pub use event::{AppEvent, Appearance, DragAnswer, Dragged, Dropped, PLAIN_TEXT, WindowEvent};
 pub use geometry::{
     ContentRect, PixelSize, Point, ScreenPoint, ScreenRect, Size, Titlebar, WindowSize,
 };
@@ -727,6 +727,17 @@ pub trait Platform {
     /// points from the content's top left corner, as a press of a modifier
     /// asks without a move; `None` for a window that is not open.
     fn pointer_position(&self, window: WindowId) -> Option<Point>;
+
+    /// Answers what a drop of what is dragged over `window` would do, as
+    /// its [`WindowEvent::DragOver`] asks: the system shows it at the
+    /// pointer, and gives the drop, or takes it back. Of a drag that the
+    /// app does not answer, files and text copy, and nothing else is taken.
+    fn answer_drag(&mut self, window: WindowId, answer: DragAnswer);
+
+    /// The data of the type `kind`, of the [`Dragged::types`] of what is
+    /// dropped on `window`, while its [`WindowEvent::Dropped`] is handled;
+    /// none of a type that it has not, or of more than `most` bytes.
+    fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>>;
 
     /// The frame of `window`'s content on the screens, the part under its
     /// titlebar too, where the content runs under it; `None` for a window
