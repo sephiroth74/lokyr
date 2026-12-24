@@ -1,9 +1,10 @@
-//! The keys of the standard input, one at a time, and the size of the
-//! standard output's terminal, for a command that asks its user something
-//! in the terminal that runs it.
+//! The keys of the standard input, one at a time, the size of the standard
+//! output's terminal, and what that terminal replies to a question, for a
+//! command that shows or asks something in the terminal that runs it.
 
 use std::fmt;
-use std::io;
+use std::io::{self, IsTerminal, Write};
+use std::time::{Duration, Instant};
 
 /// The standard input, read a key at a time. Of a terminal, each key comes
 /// as it is typed, of no echo, the keys of the signals as any other, and
@@ -26,6 +27,13 @@ impl fmt::Debug for Keys {
 impl Keys {
     /// The keys of the standard input, from now on.
     pub fn of_input() -> Self {
+        Self::of_bytes((1, 0), libc::TCSAFLUSH)
+    }
+
+    /// The bytes of the standard input from now on, a read of which waits
+    /// for `minimum` of them, or for `tenths` of a second of none, the
+    /// settings changed as `when` tells.
+    fn of_bytes((minimum, tenths): (u8, u8), when: libc::c_int) -> Self {
         // SAFETY: the struct is plain data, which zeros make valid.
         let mut settings: libc::termios = unsafe { std::mem::zeroed() };
         // SAFETY: the standard input's descriptor, and a struct that
@@ -35,15 +43,27 @@ impl Keys {
         }
         let saved = settings;
         settings.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
-        settings.c_cc[libc::VMIN] = 1;
-        settings.c_cc[libc::VTIME] = 0;
+        settings.c_cc[libc::VMIN] = minimum;
+        settings.c_cc[libc::VTIME] = tenths;
         // SAFETY: the same descriptor, and settings that `tcgetattr` gave,
-        // of other flags; the input typed so far goes with the change.
-        let set =
-            unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &raw const settings) };
+        // of other flags; the input typed so far goes with a change that
+        // flushes it.
+        let set = unsafe { libc::tcsetattr(libc::STDIN_FILENO, when, &raw const settings) };
         Self {
             saved: (set == 0).then_some(saved),
         }
+    }
+
+    /// The next byte of those typed already, without a wait; none of none.
+    pub fn waiting(&mut self) -> Option<u8> {
+        let mut count: libc::c_int = 0;
+        // SAFETY: the standard input's descriptor, and a number that the
+        // request fills in.
+        let told = unsafe { libc::ioctl(libc::STDIN_FILENO, libc::FIONREAD, &raw mut count) };
+        if told != 0 || count < 1 {
+            return None;
+        }
+        self.next()
     }
 }
 
@@ -66,6 +86,53 @@ impl Iterator for Keys {
         }
     }
 }
+
+/// What the terminal of the standard output replies to `question`, control
+/// sequences that ask it about itself: its bytes, up to where `whole` tells
+/// that they hold every reply, or as many as came `within` that time, of no
+/// echo. None where the standard input or output is no terminal, or where
+/// the terminal is another job's, as of a command run in the background,
+/// which a change of its settings stops. What the user types meanwhile
+/// comes among the replies; [`INTERRUPT`] ends the wait at once.
+pub fn ask_terminal(
+    question: &str,
+    within: Duration,
+    mut whole: impl FnMut(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
+    let mut out = io::stdout();
+    if !out.is_terminal() {
+        return None;
+    }
+    // SAFETY: calls that take a descriptor or nothing, and tell a number:
+    // -1, no group's, of an input that is no terminal.
+    let front = unsafe { libc::tcgetpgrp(libc::STDIN_FILENO) == libc::getpgrp() };
+    if !front {
+        return None;
+    }
+    // A read waits a tenth of a second at most.
+    let keys = Keys::of_bytes((0, 1), libc::TCSADRAIN);
+    keys.saved?;
+    let deadline = Instant::now() + within;
+    out.write_all(question.as_bytes()).ok()?;
+    out.flush().ok()?;
+    let mut replies = Vec::new();
+    while !whole(&replies) && !replies.contains(&INTERRUPT) && Instant::now() < deadline {
+        let mut bytes = [0_u8; 256];
+        // SAFETY: a read into the array, of its length at most, of the
+        // standard input's descriptor.
+        let read =
+            unsafe { libc::read(libc::STDIN_FILENO, bytes.as_mut_ptr().cast(), bytes.len()) };
+        match usize::try_from(read) {
+            Ok(read) => replies.extend_from_slice(&bytes[..read]),
+            Err(_) if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    Some(replies)
+}
+
+/// The byte of ⌃C, which the user interrupts a command with.
+pub const INTERRUPT: u8 = 0x03;
 
 /// The size of the terminal that the standard output writes to, its
 /// columns and its rows, as a command that asks its user something

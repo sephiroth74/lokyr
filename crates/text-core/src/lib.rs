@@ -2,10 +2,11 @@
 //!
 //! Defines the [`FontBackend`] trait (discovery, fallback, shaping and
 //! rasterization), the `[font]` section of the configuration, the choice
-//! of the faces that the styles of text take, and the list of the families
-//! that the system has; and holds the parts that do not depend on the
-//! platform: the shaping cache, the glyph atlas, the procedurally drawn
-//! box-drawing and powerline sprites, and the Unicode width tables.
+//! of the faces that the styles of text take, the list of the families that
+//! the system has, and a sample of a face's text, drawn; and holds the parts
+//! that do not depend on the platform: the shaping cache, the glyph atlas,
+//! the procedurally drawn box-drawing and powerline sprites, and the Unicode
+//! width tables.
 
 #![forbid(unsafe_code)]
 
@@ -16,6 +17,7 @@ mod cell;
 mod config;
 mod faces;
 mod hash;
+pub mod sample;
 pub mod sprite;
 
 pub use atlas::{Atlas, COLOR_MAX, Change, GRAY_MAX, Placement, START};

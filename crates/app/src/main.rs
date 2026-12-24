@@ -5,8 +5,11 @@
 
 #![forbid(unsafe_code)]
 
+mod list_fonts;
 #[cfg(target_os = "macos")]
 mod mac;
+mod pager;
+mod pictures;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -15,7 +18,6 @@ use std::sync::atomic::Ordering;
 
 use lokyr_kernel::config::{self, Config};
 use lokyr_kernel::l10n::{Arg, Texts};
-use lokyr_text_core::catalog::{self, Filter};
 
 /// Lokyr's version: the crate's, with the date of the commit that it was
 /// built from, as `0.2.0-20261101`.
@@ -29,7 +31,7 @@ Usage: lokyr [--version | --api-version]
        lokyr --bench output [--window <width>x<height>] -- <program> [args]
        lokyr +show-config [--default] [--docs]
        lokyr +validate-config [path]
-       lokyr +list-fonts [--monospace] [--styles] [--family <name>]
+       lokyr +list-fonts [--monospace] [--styles] [--text] [--family <name>]
        lokyr +ssh-term -- <ssh's arguments>
        lokyr +ssh-install [--ask] [--remove] [--ssh <program>] -- <ssh's arguments>";
 
@@ -73,8 +75,8 @@ fn main() -> ExitCode {
         ["+validate-config", path] if !path.starts_with('-') => {
             validate_config(Some(PathBuf::from(path)))
         }
-        ["+list-fonts", options @ ..] => match list_fonts_options(options) {
-            Some((filter, styles)) => list_fonts(&filter, styles),
+        ["+list-fonts", options @ ..] => match list_fonts::Options::of(options) {
+            Some(options) => list_fonts::run(&options),
             None => {
                 eprintln!("{USAGE}");
                 ExitCode::FAILURE
@@ -788,78 +790,6 @@ fn validate_config(path: Option<PathBuf>) -> ExitCode {
     }
 }
 
-/// The list of fonts' options, `--monospace`, `--styles` and `--family
-/// <name>`: the families that it keeps, and whether it shows their styles,
-/// as it does of a family named.
-fn list_fonts_options<'a>(options: &[&'a str]) -> Option<(Filter<'a>, bool)> {
-    let (mut filter, mut styles) = (Filter::default(), false);
-    let mut options = options.iter();
-    while let Some(option) = options.next() {
-        match *option {
-            "--monospace" => filter.monospaced = true,
-            "--styles" => styles = true,
-            "--family" => filter.family = Some(options.next()?),
-            _ => return None,
-        }
-    }
-    Some((filter, styles || filter.family.is_some()))
-}
-
-/// Prints the families of fonts that the system has, by the names that the
-/// config's `family` takes, those that `filter` keeps, the config's marked;
-/// with `styles`, each with its styles, by the names that `style` takes.
-fn list_fonts(filter: &Filter<'_>, styles: bool) -> ExitCode {
-    // A config that does not read leaves its family unmarked.
-    let configured =
-        config::path()
-            .filter(|path| path.exists())
-            .and_then(|path| match Config::read(&path) {
-                Ok(config) => config.font.family.map(|name| name.as_str().to_owned()),
-                Err(error) => {
-                    eprintln!("lokyr: {error}; the list does not mark the config's family");
-                    None
-                }
-            });
-    let Some(families) = fonts(configured.as_deref(), filter) else {
-        eprintln!("lokyr: this platform has no font backend yet");
-        return ExitCode::FAILURE;
-    };
-    if let Some(family) = filter.family
-        && families.is_empty()
-    {
-        let kind = if filter.monospaced {
-            "monospaced family"
-        } else {
-            "family"
-        };
-        eprintln!(
-            "lokyr: no {kind} `{family}` is installed; `lokyr +list-fonts` lists those that are"
-        );
-        return ExitCode::FAILURE;
-    }
-    match catalog::write(&families, styles, &mut std::io::stdout().lock()) {
-        // A reader that stops early, as `head` does, ends the list.
-        Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => {
-            eprintln!("lokyr: the list does not write, {error}");
-            ExitCode::FAILURE
-        }
-        _ => ExitCode::SUCCESS,
-    }
-}
-
-/// The families that CoreText finds, which `filter` keeps.
-#[cfg(target_os = "macos")]
-fn fonts(configured: Option<&str>, filter: &Filter<'_>) -> Option<Vec<catalog::Family>> {
-    let mut backend = lokyr_font_coretext::CoreText::new();
-    Some(catalog::list(&mut backend, configured, filter))
-}
-
-/// No families, without a font backend.
-#[cfg(not(target_os = "macos"))]
-fn fonts(_: Option<&str>, _: &Filter<'_>) -> Option<Vec<catalog::Family>> {
-    None
-}
-
 /// Checks `config` as the app takes it.
 #[cfg(target_os = "macos")]
 fn check(config: &Config) -> Result<(), String> {
@@ -1038,29 +968,6 @@ mod tests {
             &["yes"],
         ] {
             assert_eq!(output_options(options), None, "{options:?}");
-        }
-    }
-
-    #[test]
-    fn the_list_of_fonts_takes_the_monospaced_ones_and_a_family() {
-        let filter = |options: &[&str]| {
-            list_fonts_options(options).map(|(filter, styles)| {
-                (filter.monospaced, filter.family.map(str::to_owned), styles)
-            })
-        };
-        // The families' names alone, but with `--styles` or of one family.
-        assert_eq!(filter(&[]), Some((false, None, false)));
-        assert_eq!(filter(&["--monospace"]), Some((true, None, false)));
-        assert_eq!(
-            filter(&["--styles", "--monospace"]),
-            Some((true, None, true))
-        );
-        assert_eq!(
-            filter(&["--family", "SF Mono", "--monospace"]),
-            Some((true, Some("SF Mono".to_owned()), true))
-        );
-        for options in [&["--family"][..], &["--mono"], &["Menlo"]] {
-            assert_eq!(filter(options), None, "{options:?}");
         }
     }
 }

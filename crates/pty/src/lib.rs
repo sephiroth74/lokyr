@@ -23,9 +23,9 @@ pub use volumes::{Volumes, may_wait};
 
 #[cfg(unix)]
 pub use unix::{
-    Batch, Foreground, Keys, Next, Pty, PtyReader, PtyWriter, Pusher, ReadAhead, Waker, host_name,
-    is_shell, machine_id, open_regular, open_regular_file, output_size, process_group, spawn,
-    stop_group, terminal_hides_input,
+    Batch, Foreground, INTERRUPT, Keys, Next, Pty, PtyReader, PtyWriter, Pusher, ReadAhead, Waker,
+    ask_terminal, host_name, is_shell, machine_id, open_regular, open_regular_file, output_size,
+    process_group, spawn, stop_group, terminal_hides_input,
 };
 
 /// The size of a terminal, in cells and in pixels.

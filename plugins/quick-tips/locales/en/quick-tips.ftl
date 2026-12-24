@@ -90,6 +90,7 @@ tip-press-and-hold = Set press-and-hold = false under [keyboard] in the config, 
 tip-cursor-guide = Press { $keys }, or View › Show Cursor Guide, for a band across the cursor's row that shows where it is.
 tip-cursor-trail = Set trail = true under [cursor] in the config, and the cursor leaves a trail that fades as it jumps, such as from paragraph to paragraph in vim.
 tip-background-image = In the settings window's Window section, the folder button of background-image chooses a photo to show behind the text, and background-image-opacity's slider says how much of it shows.
+tip-list-fonts = Run lokyr +list-fonts --monospace to see a line of text in each monospaced font you have, then write the name of the one you like as family under [font] in the config.
 tip-password-lock = At a password's prompt, such as sudo's, the cursor shows a lock: what you type stays hidden, and other apps can't read your keys until the prompt is done.
 tip-transparency = Press { $keys }, or View › Use Transparency, to show a translucent window opaque while you read, and again to see through it; your config stays as it is.
 tip-sleip = Plugins come from the registry: `sleip search` lists them, and `sleip add` installs one.

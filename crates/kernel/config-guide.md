@@ -30,7 +30,9 @@ Under each key's name, a small line tells the platforms where the key applies: m
   - A file with an error prints nothing but the error.
 - **The fonts**: `lokyr +list-fonts` lists the font families that macOS has, by the names that [`family`](#family) takes, in the order of their names; it marks the monospaced families, the default one and the config's.
   - `--styles` lists each family's styles under it, by the names that [`style`](#style) takes; `--monospace` lists the monospaced families alone; and `--family <name>` one family, with its styles, by its name or a name of some of its faces, as `family` takes it, where a name of no family installed exits with 1.
-  - It draws nothing, so that it runs in any terminal and in a pipe, as `lokyr +list-fonts --monospace | less`.
+  - In Lokyr, and in any terminal that shows images, it draws under each family's name a line of text in that font, with the characters that code is full of; with `--styles` or `--family`, each style's line is beside its name · not released yet.
+  - A drawn list longer than the window stops at each screen · not released yet: press Space for the next screen, Return for one font more, `a` for all the rest, or `q` to stop. The screens before stay in the scrollback.
+  - `--text` lists the names alone · not released yet, as in a pipe, such as `lokyr +list-fonts --monospace | less`, and in a terminal that shows no images.
 - **Checking a file**: `lokyr +validate-config` checks the config file, or the one that you name, as `lokyr +validate-config ~/dotfiles/lokyr.toml`, as Lokyr takes it, without applying it: its font's styles too.
   - It exits with 0 when Lokyr takes the file, and with 1 and the error, at its line and column, when it does not. A family that is not installed, or a language or an icon that Lokyr lacks, only warns, as Lokyr takes the file with its default in their place.
   - Without a config file, the defaults apply, and the check passes; a file that you name must exist.

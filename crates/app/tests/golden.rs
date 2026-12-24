@@ -28,7 +28,7 @@ use lokyr_plugin_sdk::view::{
 };
 use lokyr_render_core::{CellBatch, CursorShape, DisplayList, Item, Rect, Renderer};
 use lokyr_render_metal::{Gpu, MetalRenderer};
-use lokyr_text_core::{FontConfig, Size};
+use lokyr_text_core::{FontBackend, FontConfig, Size, sample};
 use lokyr_ui_core::animation::Animations;
 use lokyr_ui_core::field::Fields;
 use lokyr_ui_core::font::Font;
@@ -5081,5 +5081,53 @@ fn floating_panes_bars_draw_within_their_boxes_as_their_golden_images() {
         for scale in [1, 2] {
             check_floating_bars(dark, scale);
         }
+    }
+}
+
+#[test]
+fn a_font_s_samples_draw_as_their_golden_images() {
+    // A line of each face that the system has on every Mac: of a fixed
+    // width, bold and slanted, of a proportional one, of one whose ink goes
+    // far past its line, smaller, and of another script's letters.
+    const FACES: &[(&str, &str)] = &[
+        ("Menlo", "Regular"),
+        ("Menlo", "Bold Italic"),
+        ("Times New Roman", "Regular"),
+        ("Zapfino", "Regular"),
+        ("Geeza Pro", "Regular"),
+    ];
+    for scale in [1, 2] {
+        let mut fonts = CoreText::with_font_smoothing(true);
+        let (width, height) = (560 * scale, 32 * scale);
+        let mut pixels = Vec::new();
+        for &(family, style) in FACES {
+            let faces = fonts.family(family).unwrap();
+            let face = faces.iter().find(|face| face.style == style).unwrap().id;
+            let text = sample::text_of(&mut fonts, face);
+            let color = [0x20, 0x40, 0x80];
+            let size = 20.0 * scale as f32;
+            let line =
+                sample::draw(&mut fonts, face, (&text, size), color, (width, height)).unwrap();
+            assert_eq!(line.height, height);
+            assert!(line.width <= width, "{family}: {}", line.width);
+            // On white, as a terminal's background shows through it.
+            for row in line.pixels.chunks_exact(line.width as usize) {
+                for &[red, green, blue, alpha] in row {
+                    let over = |part: u8| {
+                        let alpha = u32::from(alpha);
+                        ((u32::from(part) * alpha + 255 * (255 - alpha)) / 255) as u8
+                    };
+                    pixels.extend([over(red), over(green), over(blue), 255]);
+                }
+                pixels.resize(pixels.len() + 4 * (width - line.width) as usize, 255);
+            }
+        }
+        let height = height * FACES.len() as u32;
+        let most = (f64::from(width * height) * SHARE) as usize;
+        compare(
+            &format!("font-samples-{scale}x"),
+            (width, height, &pixels),
+            most,
+        );
     }
 }
