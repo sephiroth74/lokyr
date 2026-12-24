@@ -96,7 +96,7 @@ xterm's [control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.h
 |---|---|---|
 | Identity and state | DA1, DA2, DA3, DECID, DSR (5n and 6n), DECDSR (?6n, ?15n, ?25n, ?26n, ?53n, ?55n, ?56n, ?62n, ?63n, ?75n, ?85n), DECRQM, DECRQSS, XTVERSION, XTGETTCAP | 0.2 |
 | Graphics | XTSMGRAPHICS (`CSI ? Pi ; Pa ; Pv S`): sixel's color registers read, set from 2 to 1024 and reset, and the largest image read | · not released yet |
-| XTWINOPS | 14t, 16t and 18t (the sizes), 22t and 23t (the title's stack); the title modes (`CSI > Ps t` and `T`); XTSAVE and XTRESTORE (`CSI ? Pm s` and `r`). A program can't move, resize or minimize the window, nor read its title (21t) or a rectangle's checksum (DECRQCRA) | 0.2 |
+| XTWINOPS | 14t, 16t and 18t (the sizes), 22t and 23t (the title's stack); the title modes (`CSI > Ps t` and `T`); XTSAVE and XTRESTORE (`CSI ? Pm s` and `r`), of every mode at once where the program names none · not released yet. A program can't move, resize or minimize the window, nor read its title (21t) or a rectangle's checksum (DECRQCRA) | 0.2 |
 
 ### OSC
 

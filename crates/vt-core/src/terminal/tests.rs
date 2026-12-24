@@ -6555,6 +6555,64 @@ fn xtsave_and_xtrestore_save_and_bring_back_private_modes() {
 }
 
 #[test]
+fn a_mouse_mode_saved_as_on_comes_back_though_others_were_off() {
+    let mut term = Term::new(10, 2);
+    term.feed("\x1b[?1000;1006h\x1b[?1000;1002;1003;1006;1016s");
+    term.feed("\x1b[?1003;1016h\x1b[?1000;1002;1003;1006;1016r");
+    let asked = "\x1b[?1000$p\x1b[?1003$p\x1b[?1006$p\x1b[?1016$p";
+    let told = "\x1b[?1000;1$y\x1b[?1003;2$y\x1b[?1006;1$y\x1b[?1016;2$y";
+    term.feed(asked);
+    assert_eq!(replies(&mut term), told);
+    // Those of the saved state alone, of no list too.
+    term.feed("\x1b[?s\x1b[?1002;1016h\x1b[?r");
+    term.feed(asked);
+    assert_eq!(replies(&mut term), told);
+}
+
+#[test]
+fn xtsave_and_xtrestore_of_no_mode_take_all_but_those_of_other_effects() {
+    let every = [
+        1, 4, 5, 7, 9, 12, 25, 40, 41, 45, 66, 67, 80, 95, 1000, 1002, 1003, 1004, 1006, 1007,
+        1016, 1036, 1045, 1070, 2004, 2027, 2031, 8452,
+    ];
+    let mut term = Term::new(10, 3);
+    let state = |term: &mut Term, mode: u16| {
+        term.feed(format!("\x1b[?{mode}$p"));
+        replies(term)
+    };
+    // None saved, nothing changes.
+    term.feed("\x1b[?2004h\x1b[?r");
+    assert_eq!(state(&mut term, 2004), "\x1b[?2004;1$y");
+    term.feed("\x1b[?2004l");
+    // Nor of the mode 0, which is none.
+    term.feed("\x1b[?0s\x1b[?2004h\x1b[?r");
+    assert_eq!(state(&mut term, 2004), "\x1b[?2004;1$y");
+    term.feed("\x1b[?2004l");
+    for mode in every {
+        // Off and on, each brought back as the other one.
+        for (saved, value, turned) in [('l', 2, 'h'), ('h', 1, 'l')] {
+            term.feed(format!("\x1b[?{mode}{saved}\x1b[?s\x1b[?{mode}{turned}"));
+            let before = format!("\x1b[?{mode};{value}$y");
+            assert_ne!(state(&mut term, mode), before);
+            term.feed("\x1b[?r");
+            assert_eq!(state(&mut term, mode), before);
+        }
+        term.feed(format!("\x1b[?{mode}l"));
+    }
+    // One mode named, after an omitted one, is that one alone.
+    term.feed("\x1b[?2004;7l\x1b[?s\x1b[?2004;7h\x1b[?;7s\x1b[?r");
+    assert_eq!(state(&mut term, 2004), "\x1b[?2004;2$y");
+    assert_eq!(state(&mut term, 7), "\x1b[?7;1$y");
+    // The origin mode, the margins', the alternate screen and an update
+    // stay as the program has them, and the cursor where it is.
+    term.feed("\x1b[?s\x1b[?6;69;1049;2026h\x1b[2;4H\x1b[?r");
+    assert_eq!(term.cursor(), (3, 1, false));
+    for mode in [6, 69, 1049, 2026] {
+        assert_eq!(state(&mut term, mode), format!("\x1b[?{mode};1$y"));
+    }
+}
+
+#[test]
 fn programs_resize_the_terminal_in_cells_when_the_window_operations_are_allowed() {
     let mut term = Term::new(10, 4);
     term.feed("\x1b[8;6;20t\x1b[30t\x1b[5*|");

@@ -122,9 +122,10 @@ impl Terminal {
     }
 
     /// XTSAVE, `CSI ? Pm s`: saves the state of each DEC private mode of
-    /// `params` that the terminal knows, for XTRESTORE.
+    /// `params` that the terminal knows, for XTRESTORE; of none, that of
+    /// each of [`FREE_MODES`], as kitty's extension has it.
     pub(super) fn save_private_modes(&mut self, params: &Params) {
-        for mode in params.iter().map(|group| group[0]) {
+        for mode in listed(params) {
             if let Some(on) = self.private_mode(mode) {
                 self.saved_modes.retain(|&(saved, _)| saved != mode);
                 self.saved_modes.push((mode, on));
@@ -133,13 +134,19 @@ impl Terminal {
     }
 
     /// XTRESTORE, `CSI ? Pm r`: sets each DEC private mode of `params` back
-    /// as XTSAVE saved it, if it did.
+    /// as XTSAVE saved it, if it did; of none, each of [`FREE_MODES`].
     pub(super) fn restore_private_modes(&mut self, params: &Params) {
-        for mode in params.iter().map(|group| group[0]) {
-            let saved = self.saved_modes.iter().find(|&&(saved, _)| saved == mode);
-            if let Some(&(_, on)) = saved {
-                self.set_private_mode(mode, on);
-            }
+        let saved = |mode| self.saved_modes.iter().find(|&&(saved, _)| saved == mode);
+        let mut modes: Vec<(u16, bool)> = listed(params)
+            .into_iter()
+            .filter_map(saved)
+            .copied()
+            .collect();
+        // Those that were off first: a mode of the mouse's that goes off
+        // takes with it the one that was on.
+        modes.sort_by_key(|&(_, on)| on);
+        for (mode, on) in modes {
+            self.set_private_mode(mode, on);
         }
     }
 
@@ -262,6 +269,25 @@ impl Terminal {
         for y in 0..self.rows {
             self.erase_in_row(y, 0..self.cols, false);
         }
+    }
+}
+
+/// The DEC private modes that XTSAVE and XTRESTORE of no parameter save and
+/// set back: all that the terminal knows but those whose change moves the
+/// cursor, the margins or the screen (DECCOLM, DECOM, DECLRMM and the
+/// alternate screen's), and the synchronized output, which is of a frame.
+const FREE_MODES: [u16; 28] = [
+    1, 4, 5, 7, 9, 12, 25, 40, 41, 45, 66, 67, 80, 95, 1000, 1002, 1003, 1004, 1006, 1007, 1016,
+    1036, 1045, 1070, 2004, 2027, 2031, 8452,
+];
+
+/// The modes that XTSAVE or XTRESTORE of `params` names, or all of
+/// [`FREE_MODES`] where it names none.
+fn listed(params: &Params) -> Vec<u16> {
+    if params.len() <= 1 && !params.has_value(0) {
+        FREE_MODES.to_vec()
+    } else {
+        params.iter().map(|group| group[0]).collect()
     }
 }
 
