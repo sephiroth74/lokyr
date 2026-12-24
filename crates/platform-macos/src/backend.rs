@@ -7,11 +7,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use lokyr_platform_core::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTaps, DragAnswer, DragImage, DragMotion, Error, Fill, GlobalKey, Layer, LayerPlace,
-    MainMenu, MenuItem, MenuRole, Modifier, Platform, Point, PointerArea, PointerShape,
-    PopUpButton, QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size,
-    Sweep, Target, TimerId, Titlebar, Trail, Usage, Waker, WindowAttributes, WindowEvent,
-    WindowHandle, WindowId, WindowSize,
+    DoubleTaps, DragAnswer, DragImage, DragMotion, DragOut, Error, Fill, GlobalKey, Layer,
+    LayerPlace, MainMenu, MenuItem, MenuRole, Modifier, Pixels, Platform, Point, PointerArea,
+    PointerShape, PopUpButton, QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers,
+    Shortcut, Size, Sweep, Target, TimerId, Titlebar, Trail, Usage, Waker, WindowAttributes,
+    WindowEvent, WindowHandle, WindowId, WindowSize,
 };
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
@@ -1225,6 +1225,24 @@ impl Platform for Backend {
 
     fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>> {
         self.windows.get(&window)?.dragged_data(kind, most)
+    }
+
+    fn start_drag_out(&mut self, window: WindowId, drag: DragOut) -> bool {
+        self.windows
+            .get(&window)
+            .is_some_and(|window| window.start_drag_out(&drag))
+    }
+
+    fn show_drag_out(&mut self, window: WindowId, picture: Option<Pixels>) {
+        if let Some(window) = self.windows.get(&window) {
+            window.show_drag_out(picture.as_ref());
+        }
+    }
+
+    fn cancel_drag_out(&mut self, window: WindowId) {
+        if let Some(window) = self.windows.get(&window) {
+            window.cancel_drag_out();
+        }
     }
 
     fn set_pointer_shape(&mut self, window: WindowId, shape: PointerShape) {

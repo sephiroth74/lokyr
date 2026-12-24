@@ -53,6 +53,11 @@ pub enum WindowEvent {
     /// with [`Platform::dragged_data`](crate::Platform::dragged_data) as
     /// the event is handled.
     Dropped(Dropped),
+    /// What the app dragged out of the window, with
+    /// [`Platform::start_drag_out`](crate::Platform::start_drag_out), was
+    /// let go: what became of it. The window learnt of no release of the
+    /// mouse's button.
+    DragOutEnded(DragOutEnd),
     /// The window is ready for the frame that the app asked for, with
     /// [`Platform::request_frame`](crate::Platform::request_frame): the app
     /// draws it now.
@@ -280,6 +285,19 @@ pub enum DragAnswer {
     Copy,
     /// It moves it.
     Move,
+}
+
+/// What became of what the app dragged out of a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragOutEnd {
+    /// Nothing: it was let go where nothing takes it, or cancelled.
+    Nothing,
+    /// It was copied, or linked to.
+    Copied,
+    /// It was moved.
+    Moved,
+    /// It was taken, and the system tells no more.
+    Taken,
 }
 
 /// The system's appearance.

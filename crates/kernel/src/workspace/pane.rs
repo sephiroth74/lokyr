@@ -10,7 +10,7 @@ use lokyr_pty::{Exit, Program, Size};
 use lokyr_search::Triggers;
 pub use lokyr_session::Restored;
 use lokyr_session::{
-    ControlEvent, Drag, Dropped, Options, Reader, Session, Source, TmuxInput, TriggerMatch,
+    ControlEvent, Drag, DragAsk, Dropped, Options, Reader, Session, Source, TmuxInput, TriggerMatch,
 };
 use lokyr_vt_core::input::{KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::page::Style;
@@ -466,6 +466,8 @@ pub(super) struct Happened {
     pub(super) triggered: Vec<TriggerMatch>,
     /// What tmux's control mode told, in order.
     pub(super) control: Vec<ControlEvent>,
+    /// Whether the program asked something of the drag that it starts.
+    pub(super) drags: bool,
 }
 
 impl Pane {
@@ -808,6 +810,7 @@ impl Pane {
             session: session_status,
             triggered,
             control,
+            drags: session.has_drag_asks(),
         })
     }
 
@@ -1231,6 +1234,63 @@ impl Pane {
     pub fn drop_on(&self, drag: &Drag<'_>, dropped: Dropped) -> std::io::Result<bool> {
         self.drops()
             .map_or(Ok(false), |session| session.drop_on(drag, dropped))
+    }
+
+    /// Whether the program has something to drag out of the pane, as it
+    /// told: never a read-only pane's, nor one that a program that ended
+    /// left, nor while the program hides what is typed, as a password.
+    pub fn offers_drags(&self) -> bool {
+        self.writable()
+            .is_some_and(|session| !self.is_kept() && session.offers_drags())
+            && !self.hides_input()
+    }
+
+    /// Tells the program that the user drags from the pane, from `cell`, by
+    /// its column and row on the screen, and from `pixel`, from the screen's
+    /// top left: whether it has something to drag, and learned of it.
+    pub fn pull_drag(&self, cell: (u16, u16), pixel: (u32, u32)) -> bool {
+        self.offers_drags()
+            && self
+                .session
+                .as_ref()
+                .is_some_and(|session| session.pull_drag(cell, pixel))
+    }
+
+    /// The user let go before the program asked for its drag to start.
+    pub fn let_drag_go(&self) {
+        if let Some(session) = &self.session {
+            session.let_drag_go();
+        }
+    }
+
+    /// Takes what the program asked of its drag since the last call.
+    pub fn take_drag_asks(&self) -> Vec<DragAsk> {
+        self.session
+            .as_ref()
+            .map_or_default(Session::take_drag_asks)
+    }
+
+    /// Tells the program that the drag that it asked for starts: whether it
+    /// asks for it still.
+    pub fn start_drag(&self) -> bool {
+        self.session.as_ref().is_some_and(Session::start_drag)
+    }
+
+    /// Tells the program that the drag that it asked for does not start, of
+    /// `error`, a POSIX name, and `text`.
+    pub fn refuse_drag(&self, error: &'static str, text: &'static str) {
+        if let Some(session) = &self.session {
+            session.refuse_drag(error, text);
+        }
+    }
+
+    /// Tells the program that its drag ended: `taken` where it was dropped
+    /// on something that took it, which did `action` with it, where the
+    /// system tells.
+    pub fn end_drag(&self, taken: bool, action: Option<terminal::DropAction>) {
+        if let Some(session) = &self.session {
+            session.end_drag(taken, action);
+        }
     }
 
     /// The modes that the program set of what the keys, the mouse and a

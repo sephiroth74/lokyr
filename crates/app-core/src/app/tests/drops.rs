@@ -27,7 +27,7 @@ fn says(app: &App, pane: PaneId, message: &str) {
 }
 
 /// Two files dragged at `position`.
-fn files_at(position: Point) -> Dragged {
+pub(super) fn files_at(position: Point) -> Dragged {
     Dragged {
         position,
         mods: Modifiers::NONE,
@@ -50,19 +50,24 @@ fn image_at(position: Point) -> Dragged {
 }
 
 /// What the app answers of `dragged` over `window`.
-fn answered(fake: &mut Fake, app: &mut App, window: WindowId, dragged: Dragged) -> DragAnswer {
+pub(super) fn answered(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    dragged: Dragged,
+) -> DragAnswer {
     fake.send(app, window, WindowEvent::DragOver(dragged));
     fake.window(window).unwrap().drag_answer.unwrap()
 }
 
 /// Everything on `pane`'s screen, its rows joined.
-fn told(app: &App, pane: PaneId) -> String {
+pub(super) fn told(app: &App, pane: PaneId) -> String {
     screen_of(app.workspace.pane(pane).unwrap()).concat()
 }
 
 /// Waits until `pane`'s screen holds `text`.
 #[track_caller]
-fn until_told(fake: &mut Fake, app: &mut App, pane: PaneId, text: &str) {
+pub(super) fn until_told(fake: &mut Fake, app: &mut App, pane: PaneId, text: &str) {
     run_until_or(
         fake,
         app,
@@ -73,7 +78,7 @@ fn until_told(fake: &mut Fake, app: &mut App, pane: PaneId, text: &str) {
 
 const PATHS: [&str; 2] = ["/tmp/a file.txt", "/usr/bin"];
 
-fn dropped_files() -> WindowEvent {
+pub(super) fn dropped_files() -> WindowEvent {
     WindowEvent::Dropped(Dropped::Files(PATHS.map(PathBuf::from).to_vec()))
 }
 
@@ -365,4 +370,68 @@ fn a_program_that_goes_takes_what_it_asked_with_it() {
     assert_eq!(answer, DragAnswer::Copy);
     fake.send(&mut app, window, dropped_files());
     until_told(&mut fake, &mut app, pane, "'/tmp/a file.txt' /usr/bin");
+}
+
+#[test]
+fn a_drop_that_no_program_asked_for_goes_to_the_pane_under_it() {
+    let (mut fake, mut app, window, a, b) = two_panes(reader("ready-a "), &reader("ready-b "));
+    assert!(app.workspace.focus_pane(a));
+    let over = middle_of(&fake, &app, window, b);
+    let answer = answered(&mut fake, &mut app, window, files_at(over));
+    assert_eq!(answer, DragAnswer::Copy);
+    assert_eq!(app.focused(window), Some(a));
+    fake.send(&mut app, window, dropped_files());
+    until_told(&mut fake, &mut app, b, "'/tmp/a file.txt' /usr/bin");
+    assert_eq!(app.focused(window), Some(b));
+    assert!(!told(&app, a).contains("/usr/bin"));
+    // One of no drag, to the pane with the keyboard, and text as files.
+    assert!(app.workspace.focus_pane(a));
+    let text = Dropped::Text("a text".to_owned());
+    fake.send(&mut app, window, WindowEvent::Dropped(text.clone()));
+    until_told(&mut fake, &mut app, a, "a text");
+    let dragged = Dragged {
+        types: vec!["text/plain".to_owned()],
+        ..image_at(over)
+    };
+    answered(&mut fake, &mut app, window, dragged);
+    fake.send(&mut app, window, WindowEvent::Dropped(text));
+    until_told(&mut fake, &mut app, b, "a text");
+}
+
+#[test]
+fn a_drop_on_a_panel_goes_to_the_pane_with_the_keyboard() {
+    let (mut fake, mut app, window, _) = with_taker(false, reader(""));
+    let a = app.focused(window).unwrap();
+    let pane = app.spawn_pane(
+        &fake,
+        &reader(""),
+        &lokyr_kernel::workspace::Environment::default(),
+        app.pane(window).grid(),
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let (across, second) = (
+        lokyr_kernel::workspace::Direction::Horizontal,
+        lokyr_kernel::workspace::Side::Second,
+    );
+    let b = app.workspace.split(a, across, pane, second).unwrap();
+    assert!(app.workspace.focus_pane(a));
+    frames(&mut fake, &mut app, window);
+    asked(&mut fake, &mut app, window, "taker.dialog");
+    let frame = app.windows[&window]
+        .chrome
+        .iter()
+        .filter_map(|view| view.frame)
+        .next_back()
+        .unwrap();
+    // In the panel, over the other pane.
+    let scale = lokyr_platform_core::fake::DEFAULT_SCALE;
+    let at = Point {
+        x: f64::from(frame.x + frame.width - 2.0) / scale,
+        y: f64::from(frame.y + frame.height / 2.0) / scale,
+    };
+    assert_eq!(app.pane_at(&fake, window, at), Some(b));
+    answered(&mut fake, &mut app, window, files_at(at));
+    fake.send(&mut app, window, dropped_files());
+    until_told(&mut fake, &mut app, a, "'/tmp/a file.txt' /usr/bin");
+    assert!(!told(&app, b).contains("/usr/bin"));
 }

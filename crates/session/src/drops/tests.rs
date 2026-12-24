@@ -14,7 +14,7 @@ use super::*;
 use crate::{Options, Source};
 
 /// How long a test waits for what comes at once.
-const SOON: Duration = Duration::from_secs(20);
+pub(crate) const SOON: Duration = Duration::from_secs(20);
 
 /// What the terminal wrote to its program, and whether the program reads
 /// it.
@@ -54,15 +54,15 @@ struct Message {
 }
 
 /// A program of the test's, in a terminal of its own.
-struct Program {
-    session: Session,
+pub(crate) struct Program {
+    pub(crate) session: Session,
     source: Source,
     inbox: Arc<Inbox>,
 }
 
 impl Program {
     /// One that asked for the drags as `ask` tells.
-    fn that(ask: &str) -> Self {
+    pub(crate) fn that(ask: &str) -> Self {
         let inbox = Arc::new(Inbox::default());
         let options = Options::new(lokyr_pty::Options::new(
             Command::command("none", [""; 0]),
@@ -100,7 +100,7 @@ impl Program {
 
     /// Writes `fields` of OSC 72 to the terminal, which reads them before
     /// this returns.
-    fn say(&self, fields: &str) {
+    pub(crate) fn say(&self, fields: &str) {
         let slices = self.session.slices();
         assert!(
             self.source
@@ -148,7 +148,7 @@ impl Program {
     }
 
     /// The keys and the payload of the next message, whole.
-    fn heard(&self) -> (String, String) {
+    pub(crate) fn heard(&self) -> (String, String) {
         let Message {
             keys,
             more,
@@ -220,7 +220,7 @@ impl Program {
     }
 }
 
-fn names(names: &[&str]) -> Vec<String> {
+pub(crate) fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|&name| name.to_owned()).collect()
 }
 

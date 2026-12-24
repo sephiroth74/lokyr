@@ -188,14 +188,14 @@ fn a_message_of_another_kind_ends_one_left_in_chunks() {
 }
 
 #[test]
-fn what_a_program_drags_itself_is_read_and_ignored() {
+fn what_a_program_drags_itself_asks_for_no_drop() {
     let mut terminal = terminal();
     // Chunks of no kind are of the kind of the first, not of `a`.
     say(&mut terminal, "t=p:x=1:m=1;AAAA");
     say(&mut terminal, "m=1;AAAA");
     say(&mut terminal, "m=0;AAAA");
     say(&mut terminal, "t=o:x=1;");
-    say(&mut terminal, "t=P:x=-1");
+    say(&mut terminal, "t=P:x=0");
     assert_eq!(terminal.drop_target(), None);
     assert_eq!(terminal.take_drop_requests(), []);
     assert_eq!(terminal.take_replies(), b"");

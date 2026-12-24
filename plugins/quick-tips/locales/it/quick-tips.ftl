@@ -39,6 +39,7 @@ tip-copy-output = Premi { $keys } per copiare l'output dell'ultimo comando, senz
 tip-editor-line = Imposta editor in [links] a "vscode", "cursor" o "zed", e ⌘-clic su src/main.rs:42 apre il tuo editor alla riga 42.
 tip-remote-editor-line = In un pannello via ssh, ⌘-clic su src/main.rs:42 apre il file dell'host alla riga 42 in VS Code, Cursor o Zed, se editor in [links] lo nomina.
 tip-connect-to-host = Premi { $keys } per connetterti a un host della tua tailnet o del tuo ~/.ssh/config in un nuovo tab: Opzione-Invio lo apre in uno split, Maiuscole-Invio in una nuova finestra.
+tip-program-drag = Trascina un file fuori da yazi con il mouse, e rilascialo nel Finder o in un'altra app. Tieni premuto Maiuscole per selezionare invece il testo.
 tip-program-drop = Rilascia dei file dal Finder sulla colonna centrale di yazi per copiarli o spostarli nella sua cartella. Tieni premuto Maiuscole mentre li rilasci per incollarne invece i percorsi.
 tip-taildrop = Trascina dei file dal Finder su un pannello via ssh verso un host della tua tailnet e scegli Invia con Taildrop: una notifica dice a che punto è l'invio.
 tip-ssh-terminfo = Imposta term in [terminal] a "xterm-lokyr" per le sottolineature ondulate e i colori a 24 bit nei programmi che leggono terminfo. Via ssh, un host deve prima avere la voce terminfo di Lokyr: con una sessione aperta, scegli Shell › Installa l'integrazione di Lokyr sull'host….

@@ -17,7 +17,12 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Animated images play in the pane, as `kitten icat` shows a GIF, inside tmux too: each frame for its own time, as many loops as the program asks. One that has ended, is scrolled out of view or is in a tab that doesn't show takes no processor time. An animation counts within `[terminal] image-memory`, and one that doesn't fit whole plays the frames that do.
 - `[cursor] trail`: set it to `true` and the cursor leaves a trail, which fades in a quarter of a second, as it jumps, such as with `}` in vim or ⌃A in a long command line. A step to the next cell, as when you type, leaves none; nor does a program that prints by itself.
 - A program can take the files, the text or the images that you drop on it, as `yazi` and `kitten dnd` ask: it gets the files rather than their paths typed, the pointer shows whether it takes them, and the drop goes to the pane under the pointer. Over ssh, `kitten dnd` receives the files' contents through the terminal, and never learns where they are on your Mac. Hold ⇧ to paste the paths, as before.
+- Drag what a program shows out of its pane, where the program offers it, as `yazi` offers its files: press on it and move, and drop it in the Finder, in another app or on another pane. Hold ⇧ to select text instead. A drag starts only as you press and move, never by a program itself, and a program that runs on another machine, such as over ssh, can drag text and links, but no files.
 - Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
+
+### Changed
+
+- Files and text that you drop on a pane go to the pane under the pointer, which takes the keyboard, rather than to the pane that has it.
 
 ### Fixed
 
