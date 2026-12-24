@@ -895,7 +895,12 @@ fn a_block_runs_again_at_the_prompt_of_zsh_s_bash_s_and_fish_s_marks_and_is_refu
 
 /// Draws `window`'s frames until `done` holds of its last, for a while at
 /// most.
-fn framed_until(fake: &mut Fake, app: &mut App, window: WindowId, done: impl Fn(&App) -> bool) {
+pub(super) fn framed_until(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    done: impl Fn(&App) -> bool,
+) {
     for _ in 0..500 {
         fake.send(app, window, WindowEvent::Frame);
         if done(app) {

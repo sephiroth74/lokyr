@@ -1796,6 +1796,106 @@ fn an_image_under_the_text_draws_over_the_cells_backgrounds_as_its_golden_images
     }
 }
 
+/// A picture as a photo's: a sky that fades down to a sea, a sun and two
+/// hills, of 96 by 60 pixels.
+fn landscape() -> (u32, u32, Vec<u8>) {
+    let (width, height) = (96, 60);
+    let mut pixels = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let (across, down) = (x as f32, y as f32);
+            let hill = |top: f32, middle: f32, steep: f32| {
+                down > top + (across - middle).powi(2) * steep && down < 42.0
+            };
+            let sun = (across - 70.0).hypot(down - 14.0) < 8.0;
+            let color = if down >= 42.0 {
+                [30, 90, 140 + (y as u8 - 42) * 3]
+            } else if hill(20.0, 24.0, 0.03) {
+                [60, 120, 70]
+            } else if hill(28.0, 58.0, 0.02) {
+                [90, 150, 90]
+            } else if sun {
+                [255, 210, 90]
+            } else {
+                [120 + y as u8 * 3, 170 + y as u8, 230]
+            };
+            pixels.extend(color);
+            pixels.push(255);
+        }
+    }
+    (width, height, pixels)
+}
+
+#[test]
+fn a_background_image_draws_under_the_cells_as_its_golden_images_of_each_fit() {
+    use lokyr_ui_core::wallpaper::{Fit, Wallpaper};
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let scene = Scene {
+            name: "background-image",
+            columns: 34,
+            rows: 9,
+            text: "$ ls\r\n\x1b[34mcrates\x1b[0m  Cargo.toml  README.md\r\n$ \x1b[7m git log \x1b[0m\r\n\x1b[33m264eb2a\x1b[0m A budget\r\n\x1b[33m579feca\x1b[0m A check\r\n\x1b[42;30m done \x1b[0m\r\n$ ".to_owned(),
+            cursor: Some(CursorShape::Block),
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background) = drawing.batch(&scene, origin);
+        let width = u32::from(scene.columns) * batch.cell_width + 2 * MARGIN;
+        let height = u32::from(scene.rows) * batch.cell_height + 2 * MARGIN;
+        let (own_width, own_height, pixels) = landscape();
+        let picture = drawing
+            .renderer
+            .picture_of_pixels(&pixels, own_width, own_height)
+            .unwrap()
+            .expect("a picture");
+        let updates = drawing.font.texture_updates();
+        drawing.renderer.update_textures(&updates).unwrap();
+        for (name, fit) in [
+            ("cover", Fit::Cover),
+            ("contain", Fit::Contain),
+            ("tile", Fit::Tile),
+            ("center", Fit::Center),
+        ] {
+            let image = Wallpaper {
+                picture,
+                copy: fit
+                    .copy((own_width, own_height), (width, height), f64::from(scale))
+                    .unwrap(),
+                repeats: fit == Fit::Tile,
+                opacity: 0.3,
+            };
+            let window = lokyr_render_core::Rect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            };
+            let list = DisplayList {
+                background,
+                items: vec![image.over(window).unwrap(), Item::Cells(batch.clone())],
+                frame: drawing.font.atlas_frame(),
+            };
+            let pixels = drawing
+                .renderer
+                .draw_offscreen(&list, width, height)
+                .unwrap();
+            let most = (f64::from(width * height) * SHARE) as usize;
+            compare(
+                &format!("{}-{name}-{scale}x", scene.name),
+                (width, height, &pixels),
+                most,
+            );
+        }
+    }
+}
+
 /// A sixel string of an image of `cell`'s 8 columns by a row and a half,
 /// of a transparent background: bands of two columns each, red, green and
 /// blue of RGB registers, and yellow of an HLS register drawn on every

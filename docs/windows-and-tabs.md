@@ -25,6 +25,7 @@ Press ⌘T: the tab bar shows two tabs, the new one in front. Press ⌘1 to show
 - **[Floating panes](floating-panes.md)** over a tab's splits, such as a scratch shell you show and hide with a key. · Since 1.5
 - **[Popups](floating-panes.md#run-a-command-in-a-popup)**: a key of your own runs a command, such as `lazygit` or `fzf`, in a floating pane that closes as the command ends. · Since 1.5
 - **A window that floats** above other apps, or one that you see through.
+- **An image behind the text**, such as a photo or a pattern of your own. · not released yet
 - **The [quick terminal](plugins/quick-terminal.md)**, a window that slides in from an edge of the screen over any app, at a key's press.
 
 ## Open and close windows
@@ -77,6 +78,27 @@ Only the background lets things show through: the text, the cursor, the selectio
 Press ⌘U, or choose View › Use Transparency, to show a translucent window opaque while you read, and again to see through it once more. Each window keeps its own choice, and your config stays as it is. · Since 1.3
 
 **Try it**: add the lines above to your config file, which Lokyr › Settings… (⌘,) opens, and save it: the window shows what's behind it, blurred.
+
+## Show an image behind the text
+
+Name an image's file, and it shows in the background of every window, behind the text · not released yet:
+
+```toml
+[window]
+background-image = "~/Pictures/hills.jpg"   # any image that macOS opens
+background-image-fit = "cover"              # cover, contain, tile or center
+background-image-opacity = 0.3              # 0 is the background alone, 1 the image alone
+```
+
+One image fills the window behind all its panes, and stays still while the text scrolls. The colors that programs give their text's background, the selection and the cursor go over it, and floating panes keep a background of their own, so that they stand out.
+
+[`background-image-fit`](CONFIGURATION.md#background-image-fit) says how the image fits the window: `"cover"` fills it, `"contain"` shows the image whole, `"tile"` repeats a pattern at its own size, and `"center"` shows the image once at its own size. [`background-image-opacity`](CONFIGURATION.md#background-image-opacity) says how much of it shows over your theme's background: at `0.3`, the default, text stays easy to read over most photos. [`minimum-contrast`](CONFIGURATION.md#minimum-contrast) looks at your theme's background, not at the image, so lower the opacity when some text is hard to read.
+
+An image and a translucent window work together: the image is as translucent as the background.
+
+When you save the file again, such as from an image editor, every window shows the new image. If the file isn't there or isn't an image, a notice tells you why, and the windows show your theme's background. The image costs no work while nothing changes, and about 30 MB of memory for a window that fills a MacBook's screen.
+
+**Try it**: add `background-image` with the path of a photo of yours to your config file, and save it: the photo shows behind the text. Then set `background-image-opacity = 0.6`, and more of it shows.
 
 ## Open your windows again when Lokyr starts
 

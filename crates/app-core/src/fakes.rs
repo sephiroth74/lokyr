@@ -62,7 +62,10 @@ pub(crate) struct Renderer {
 impl Renderer {
     /// How many of the pictures that `list` draws it let go already.
     fn stale_of(&self, list: &DisplayList) -> usize {
-        let gone = |item: &&Item| matches!(item, Item::Picture { picture, .. } if self.dropped.contains(picture));
+        let gone = |item: &&Item| {
+            matches!(item, Item::Picture { picture, .. } | Item::Wallpaper { picture, .. }
+                if self.dropped.contains(picture))
+        };
         list.items.iter().filter(gone).count()
     }
 }

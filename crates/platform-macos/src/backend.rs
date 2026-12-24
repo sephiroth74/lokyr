@@ -1424,6 +1424,14 @@ impl Platform for Backend {
         }))
     }
 
+    fn image_sizer(&self) -> Option<lokyr_platform_core::ImageSizer> {
+        Some(std::sync::Arc::new(
+            |data: &[u8], wanted: &dyn Fn((u32, u32)) -> (u32, u32)| {
+                objc2::rc::autoreleasepool(|_| crate::image_files::sized(data, wanted))
+            },
+        ))
+    }
+
     fn set_app_icon(&mut self, icon: Option<&Path>) -> Result<(), Error> {
         let image = match icon {
             Some(path) => {
@@ -1631,46 +1639,14 @@ const MOST_DECODED: usize = 16_000_000;
 /// premultiplied RGBA; none of data that does not decode, or of an image
 /// of more pixels than [`MOST_DECODED`].
 fn decoded(data: &[u8]) -> Option<lokyr_platform_core::Pixels> {
-    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-    use objc2_core_graphics::{
-        CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo,
-        CGImageByteOrderInfo, kCGColorSpaceSRGB,
-    };
     let data = NSData::with_bytes(data);
     let rep = objc2_app_kit::NSBitmapImageRep::imageRepWithData(&data)?;
     let image = rep.CGImage()?;
-    let (width, height) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
-    if width == 0 || height == 0 || width.saturating_mul(height) > MOST_DECODED {
+    let (width, height) = crate::image_files::size_of(&image);
+    if width.saturating_mul(height) > MOST_DECODED {
         return None;
     }
-    let mut rgba = vec![0_u8; width * height * 4];
-    // SAFETY: the framework's constant, a name that it keeps.
-    let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
-    let info = CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0;
-    // SAFETY: the buffer holds `height` rows of `width` pixels of four
-    // bytes, which the context writes while it lives, within this function.
-    let context = unsafe {
-        CGBitmapContextCreate(
-            rgba.as_mut_ptr().cast(),
-            width,
-            height,
-            8,
-            width * 4,
-            Some(&space),
-            info,
-        )
-    }?;
-    let whole = CGRect::new(
-        CGPoint::new(0.0, 0.0),
-        CGSize::new(width as f64, height as f64),
-    );
-    CGContext::draw_image(Some(&context), whole, Some(&image));
-    drop(context);
-    Some(lokyr_platform_core::Pixels {
-        width: u32::try_from(width).ok()?,
-        height: u32::try_from(height).ok()?,
-        rgba,
-    })
+    crate::image_files::pixels_of(&image)
 }
 
 #[cfg(test)]

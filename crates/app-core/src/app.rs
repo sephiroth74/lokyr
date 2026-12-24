@@ -104,6 +104,7 @@ mod theme_imports;
 mod tools;
 pub(crate) mod trail;
 mod triggers;
+mod wallpaper;
 
 use input::{show_selection, shown_number};
 
@@ -805,6 +806,8 @@ pub struct App<B: Backend> {
     tools_places: tools::Places,
     /// The pictures of the panes' inline images.
     inline_images: inline_images::InlineImages,
+    /// The windows' background image.
+    wallpaper: wallpaper::WindowsImage,
     /// The home whose Claude Code's settings take the hooks; the user's
     /// where none.
     claude_home: Option<PathBuf>,
@@ -1334,6 +1337,7 @@ impl<B: Backend> App<B> {
             tools_ask: None,
             tools_places: tools::Places::default(),
             inline_images: inline_images::InlineImages::default(),
+            wallpaper: wallpaper::WindowsImage::default(),
             claude_home: None,
             claude_install: None,
             told_timer: None,
@@ -2412,6 +2416,7 @@ impl<B: Backend> App<B> {
             }
             self.resolve(platform, &About::Config);
             self.settle_update_checks(platform, check);
+            self.settle_wallpaper(platform);
             return;
         }
         let font_changed = config.font != self.config.font;
@@ -2528,6 +2533,7 @@ impl<B: Backend> App<B> {
         if themes_changed {
             self.load_themes(platform);
         }
+        self.settle_wallpaper(platform);
         // The open windows keep their frames, or not, as the user moves or
         // resizes them from now; a man page's never does.
         if remember_changed {
@@ -6207,6 +6213,7 @@ impl<B: Backend> App<B> {
         self.activate_plugins(platform);
         // The themes before the first window, whose panes take their colors.
         self.load_themes(platform);
+        self.settle_wallpaper(platform);
         // The plugins hear of the keys before the first frame, which the
         // tabs show; the menu bar waits for the launch's end.
         self.tell_keys_changed();
@@ -6246,6 +6253,7 @@ impl<B: Backend> App<B> {
         if let Some(paths) = self.theme_files.waiting.take() {
             self.theme_files.watch(platform, paths);
         }
+        self.watch_wallpaper(platform);
         self.watch_installed_at_launch(platform);
         self.show_icon(platform);
         // The benches leave the user's global keys to the user's Lokyr.
@@ -6350,6 +6358,7 @@ impl<B: Backend> App<B> {
                 if self.inline_images.has_made() {
                     self.request_frames(platform);
                 }
+                self.take_wallpaper(platform);
             }
             AppEvent::Timer(timer)
                 if self
@@ -6436,6 +6445,9 @@ impl<B: Backend> App<B> {
             AppEvent::Timer(timer) if self.told_timer.is_some_and(|(told, _)| told == timer) => {
                 self.told_timer = None;
                 self.collect(platform, &[]);
+            }
+            AppEvent::Timer(timer) if self.wallpaper.takes_timer(timer) => {
+                self.reload_wallpaper(platform);
             }
             AppEvent::Timer(timer) if self.theme_files.reading == Some(timer) => {
                 self.theme_files.reading = None;

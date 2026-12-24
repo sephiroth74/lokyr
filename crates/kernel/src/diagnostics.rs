@@ -29,6 +29,9 @@ pub enum About {
     Term,
     /// The themes of `[theme]`, which themes that resolve fix.
     Theme,
+    /// The windows' background image, which a file that shows one, or a
+    /// config of none, fixes.
+    BackgroundImage,
     /// The config's `[keys]`, of two entries of the same keys written two
     /// ways, which a config of none fixes.
     Keys,

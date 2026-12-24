@@ -2115,6 +2115,8 @@ fn moved(item: &mut Item, (dx, dy): (i32, i32), opacity: f32) {
             rect.x = rect.x.saturating_add(dx);
             rect.y = rect.y.saturating_add(dy);
         }
+        // A window's own, which no view draws.
+        Item::Wallpaper { .. } => {}
         // A group's drawings fade each of its own.
         Item::PushGroup { from, to, .. } => {
             for rect in [from, to] {

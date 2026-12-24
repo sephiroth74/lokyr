@@ -694,6 +694,8 @@ impl<B: Backend> App<B> {
         let size = platform.window_size(window)?;
         let room = self.windows.get(&window)?.panes_room?;
         let (width, height) = self.cell_pixels(size.scale);
+        let pixels = (size.pixels.width, size.pixels.height);
+        let wallpaper = self.wallpaper_of(platform, window, pixels, size.scale);
         // The picture of the panes alone, of no cards.
         let gap = self.gap(platform, size.scale, false);
         let variant = self.variant(platform, window);
@@ -710,6 +712,15 @@ impl<B: Backend> App<B> {
             None,
         );
         let background = cells::background(self.workspace.pane(shown.active_pane())?.snapshot());
+        // The background's image, its part behind the room.
+        let room_shown = Rect {
+            x: 0,
+            y: 0,
+            width: room.width,
+            height: room.height,
+        };
+        let image =
+            wallpaper.and_then(|image| image.from_corner((room.x, room.y)).over(room_shown));
         let drawing = self.drawing.as_mut()?;
         let oldest = drawing.renderer.drawing_from();
         drawing.font.set_drawing(oldest);
@@ -742,7 +753,10 @@ impl<B: Backend> App<B> {
         }
         let list = DisplayList {
             background,
-            items: batches.into_iter().map(Item::Cells).collect(),
+            items: image
+                .into_iter()
+                .chain(batches.into_iter().map(Item::Cells))
+                .collect(),
             frame: drawing.font.atlas_frame(),
         };
         let updates = drawing.font.texture_updates();
@@ -1299,6 +1313,9 @@ impl<B: Backend> App<B> {
                 state.backdrop = backdrop;
             }
         }
+        // The image over that background, once its file is read.
+        let pixels = (size.pixels.width, size.pixels.height);
+        let wallpaper = self.wallpaper_of(&*platform, window, pixels, size.scale);
         // The title reads over the background, as the window takes the
         // appearance of its background where it is not the app's.
         let own = appearance_over(background, platform.appearance());
@@ -1827,12 +1844,26 @@ impl<B: Backend> App<B> {
             .filter(|(pane, _)| !slides(*pane))
             .map(|&(_, card)| card)
             .collect();
+        // The background's image over the window's background, or over each
+        // card's, under all that the panes draw and under an opaque
+        // titlebar.
+        let mut beneath: Vec<Item> = Vec::new();
         if !resting.is_empty() {
-            items.insert(
-                0,
-                lokyr_ui_core::cards::boxes(&resting, card_look, size.scale),
-            );
+            beneath.push(lokyr_ui_core::cards::boxes(&resting, card_look, size.scale));
         }
+        if let Some(image) = &wallpaper {
+            if cards.is_empty() {
+                beneath.extend(image.over(Rect {
+                    x: 0,
+                    y: 0,
+                    width: size.pixels.width,
+                    height: size.pixels.height,
+                }));
+            } else {
+                beneath.extend(resting.iter().filter_map(|card| image.over(card.room)));
+            }
+        }
+        items.splice(0..0, beneath);
         // The commands' blocks as the plugins ask: a failed one's tint and
         // their dividers across each pane, its paddings too, then the marks
         // of the panes' gutters, in their paddings at the cells' left, along
@@ -1975,7 +2006,13 @@ impl<B: Backend> App<B> {
                 .find(|&&(of, _)| of == pane)
                 .and_then(|&(_, room)| cards.iter().find(|card| card.room == room))
                 .map_or(background.with_alpha(opacity), |card| card.fill);
-            pinned.push(Item::Shapes(vec![band(at.1, height, under, true)]));
+            let under = band(at.1, height, under, true);
+            // Of the background's image as the rows show it, which a
+            // floating pane has none of.
+            let image = wallpaper.as_ref().filter(|_| !floating_ids.contains(&pane));
+            let image = image.and_then(|image| image.over(under.rect));
+            pinned.push(Item::Shapes(vec![under]));
+            pinned.extend(image);
             let mut batch = cells::cells_with(sticky, &cell, at, None, None, look, font);
             cells::fade(&mut batch, background, dim);
             pinned.push(Item::Cells(batch));
@@ -2500,6 +2537,7 @@ impl<B: Backend> App<B> {
                     }]));
                 }
             }
+            strata.extend(wallpaper.as_ref().and_then(|image| image.over(slide.tile)));
             let rings = [
                 (&broadcasting, "broadcast.ring"),
                 (&waiting, "progress.paused"),

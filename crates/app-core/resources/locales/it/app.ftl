@@ -247,6 +247,7 @@ notice-global-keys = Un tasto globale non funziona
 notice-double-taps = Un doppio tocco non funziona
 notice-term = Il tipo di terminale è sconosciuto
 notice-theme = Un tema non si applica
+notice-background-image = L'immagine di sfondo non si vede
 notice-keys = Scorciatoie scritte due volte
 notice-triggers = Un trigger è ignorato
 notice-plugin-config = La sezione di un plugin nella configurazione non si applica
