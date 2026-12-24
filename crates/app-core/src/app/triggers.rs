@@ -32,13 +32,8 @@ pub(super) const PACE: Duration = Duration::from_millis(20);
 /// How many runs of its command within [`BURST_WINDOW`] pause a trigger.
 pub(super) const BURST: usize = 10;
 
-/// The while within which [`BURST`] runs pause a trigger; in the tests,
-/// as many paces as the runs that a loop through a program's echo makes,
-/// of the workspace's own pace of taking a session's news.
-#[cfg(not(test))]
+/// The while within which [`BURST`] runs pause a trigger.
 pub(super) const BURST_WINDOW: Duration = Duration::from_secs(10);
-#[cfg(test)]
-pub(super) const BURST_WINDOW: Duration = Duration::from_secs(2);
 
 /// The most highlights, and marks, that the triggers keep of a pane, past
 /// which the oldest go, as the terminal keeps a few thousand of either for
