@@ -168,6 +168,15 @@ fn every() -> Node {
         .key("family"),
         Node::group(vec![Node::text("row")]),
         Node::keys("⇧⌘P"),
+        Node::new(Kind::Slider(Slider {
+            value: 12.5,
+            min: 10.0,
+            max: 20.0,
+            step: 0.5,
+            disabled: true,
+            size: ControlSize::Small,
+        }))
+        .key("opacity"),
     ];
     root
 }
@@ -210,6 +219,8 @@ const EVERY: &str = r#"{
         { kind = "group", layout = { direction = "column", width = { fraction = 1 } },
           children = { { kind = "text", text = "row" } } },
         { kind = "keys", keys = "⇧⌘P" },
+        { kind = "slider", key = "opacity", value = 12.5, min = 10, max = 20, step = 0.5,
+          disabled = true, size = "small" },
     },
 }"#;
 
@@ -249,6 +260,10 @@ fn a_view_s_nodes_are_flat_tables_of_their_kinds_fields_both_ways() {
         local rows = view.children[20]
         assert(rows.kind == "group" and rows.children[1].text == "row")
         assert(view.children[21].kind == "keys" and view.children[21].keys == "⇧⌘P")
+        local slider = view.children[22]
+        assert(slider.kind == "slider" and slider.value == 12.5 and slider.step == 0.5)
+        assert(slider.min == 10 and slider.max == 20 and slider.size == "small")
+        assert(slider.disabled == true)
         -- A field of its default left out.
         assert(view.children[3].layout == nil and view.children[3].focusable == nil)
         "#,
@@ -257,6 +272,20 @@ fn a_view_s_nodes_are_flat_tables_of_their_kinds_fields_both_ways() {
     .unwrap();
     // A tree of no children nor row.
     view_through_luau(&Node::text("x")).unwrap();
+}
+
+#[test]
+fn a_slider_of_a_value_alone_goes_from_0_to_1() {
+    let slider = take(r#"{ kind = "slider", key = "opacity", value = 0.25 }"#);
+    assert_eq!(
+        slider,
+        Ok(Node::slider(0.25, (0.0, 1.0), 0.0).key("opacity"))
+    );
+    // Of none, an error that names it.
+    let missing = refused(r#"{ kind = "slider", key = "opacity" }"#);
+    assert!(missing.contains("`value`"), "{missing}");
+    let wrong = refused(r#"{ kind = "slider", key = "opacity", value = 0.5, max = "wide" }"#);
+    assert!(wrong.contains("`max`"), "{wrong}");
 }
 
 #[test]

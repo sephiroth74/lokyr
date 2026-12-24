@@ -4592,7 +4592,17 @@ impl<B: Backend> App<B> {
                     id,
                     window,
                     start,
-                } => self.ask_folder(platform, (plugin, id), window, start.as_deref()),
+                } => self.ask_panel(platform, (plugin, id), window, (start.as_deref(), None)),
+                Request::ChooseFile {
+                    plugin,
+                    id,
+                    window,
+                    start,
+                    extensions,
+                } => {
+                    let shown = (start.as_deref(), Some(extensions.as_slice()));
+                    self.ask_panel(platform, (plugin, id), window, shown);
+                }
                 Request::Notify { plugin, notice } => {
                     self.diagnostics.tell(&plugin, notice);
                     self.request_frames(platform);

@@ -149,6 +149,8 @@ title-buttons-more = Altro
 save-panel-message = { $name } salva questo file.
 folder-panel-message = { $name } chiede una cartella.
 folder-panel-message-settings = Scegli una cartella.
+file-panel-message = { $name } chiede un file.
+file-panel-message-settings = Scegli un file.
 save-failed = Impossibile salvare { $path }: { $error }
 menu-look-up = Cerca info su “{ $word }”
 # Il menu contestuale di un campo di testo.

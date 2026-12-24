@@ -949,6 +949,25 @@ fn widgets_tree() -> Node {
         pop_up("unset", &["Menlo"], None, ControlSize::Small),
         held,
     ]);
+    let slider = |key: &str, value: f64, size: ControlSize, disabled: bool| {
+        Node::new(Kind::Slider(view::Slider {
+            value,
+            size,
+            disabled,
+            ..view::Slider::default()
+        }))
+        .key(key)
+        .layout(Box {
+            width: Length::Points(90.0),
+            ..Box::default()
+        })
+    };
+    let sliders = row(vec![
+        slider("large", 0.3, ControlSize::Large, false),
+        slider("regular", 0.0, ControlSize::Regular, false),
+        slider("small", 1.0, ControlSize::Small, false),
+        slider("dimmed", 0.6, ControlSize::Mini, true),
+    ]);
     let panel = Node::container(vec![
         buttons,
         actions,
@@ -956,6 +975,7 @@ fn widgets_tree() -> Node {
         checks,
         row(vec![every]),
         pop_ups,
+        sliders,
         searches,
         toggles,
         Node::separator(),
@@ -1272,6 +1292,7 @@ fn check_tree_of(
             fields: &fields,
             hovered,
             pressed,
+            slid: None,
             lists: &lists,
             motion: None,
             fills: Fills::All,
@@ -3708,6 +3729,7 @@ fn check_tab_bar((name, style, position, (width, height), shown): Bar, (dark, sc
             fields: &Fields::new(),
             hovered: tree.by_key(&hovered),
             pressed: None,
+            slid: None,
             lists: &Lists::new(),
             motion: Some((&animations, now)),
             fills: Fills::All,

@@ -379,6 +379,21 @@ pub enum Request {
         /// The folder that the panel shows first, from `/` or `~`.
         start: Option<String>,
     },
+    /// Ask the user to choose a file, in the open panel, whose end
+    /// [`Plugins::file_chosen`] tells the plugin.
+    ChooseFile {
+        /// The plugin.
+        plugin: String,
+        /// The question's id.
+        id: u64,
+        /// The window that the panel shows on, as a folder's choice.
+        window: WindowId,
+        /// The folder that the panel shows first, from `/` or `~`.
+        start: Option<String>,
+        /// The extensions of the files that can be chosen, without their
+        /// dots; none, of any file.
+        extensions: Vec<String>,
+    },
     /// Run a call of the packages' service, Sleip's command, whose lines
     /// and end [`Plugins::package_line`] and [`Plugins::packages_ended`]
     /// tell the plugin.
@@ -3308,6 +3323,22 @@ impl Plugins {
         self.out.events.push((
             Some(plugin.to_owned()),
             Event::FolderChosen { id, path, error },
+        ));
+    }
+
+    /// Tells `plugin` the end of its file's choice `id`: the file that the
+    /// user chose, none as the user cancelled, or what kept its panel from
+    /// showing; for the next delivery, to it alone.
+    pub fn file_chosen(
+        &mut self,
+        plugin: &str,
+        id: u64,
+        path: Option<String>,
+        error: Option<String>,
+    ) {
+        self.out.events.push((
+            Some(plugin.to_owned()),
+            Event::FileChosen { id, path, error },
         ));
     }
 
@@ -6699,7 +6730,9 @@ impl Host<'_, '_> {
         let queued = self.out.requests.iter().any(|request| {
             matches!(
                 request,
-                Request::SaveFile { window: asked, .. } | Request::ChooseFolder { window: asked, .. }
+                Request::SaveFile { window: asked, .. }
+                    | Request::ChooseFolder { window: asked, .. }
+                    | Request::ChooseFile { window: asked, .. }
                     if *asked == window
             )
         });
@@ -6713,6 +6746,41 @@ impl Host<'_, '_> {
             ));
         }
         Ok(act)
+    }
+
+    /// The window that an open panel shows on, as the plugin gives it,
+    /// `window`, or the focused one: of the terminals', or the settings' of
+    /// a plugin of `config`; why not otherwise.
+    fn panel_window(&self, window: Option<host::WindowId>) -> Result<WindowId, Error> {
+        let settings = self.holds_config();
+        let workspace = &self.context.workspace;
+        match window {
+            Some(window) => {
+                let window = WindowId::of(window.0);
+                if workspace.window(window).is_none() {
+                    return Err(Error::new(
+                        Code::NotFound,
+                        format!("there is no window {}", window.get()),
+                    ));
+                }
+                if !settings {
+                    self.not_settings_window(window)?;
+                }
+                Ok(window)
+            }
+            None => self
+                .context
+                .focused
+                .or_else(|| {
+                    workspace.settings_window().filter(|&window| {
+                        settings
+                            && workspace
+                                .window(window)
+                                .is_some_and(crate::workspace::Window::is_focused)
+                    })
+                })
+                .ok_or_else(|| Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)),
+        }
     }
 
     /// Whether the window `window` is not the settings' window of their
@@ -8275,37 +8343,7 @@ impl Host<'_, '_> {
                 if let Some(start) = &start {
                     host::check_start_folder(start)?;
                 }
-                let settings = self.holds_config();
-                let window = match window {
-                    Some(window) => {
-                        let window = WindowId::of(window.0);
-                        if self.context.workspace.window(window).is_none() {
-                            return Err(Error::new(
-                                Code::NotFound,
-                                format!("there is no window {}", window.get()),
-                            ));
-                        }
-                        if !settings {
-                            self.not_settings_window(window)?;
-                        }
-                        window
-                    }
-                    None => self
-                        .context
-                        .focused
-                        .or_else(|| {
-                            let workspace = &self.context.workspace;
-                            workspace.settings_window().filter(|&window| {
-                                settings
-                                    && workspace
-                                        .window(window)
-                                        .is_some_and(crate::workspace::Window::is_focused)
-                            })
-                        })
-                        .ok_or_else(|| {
-                            Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
-                        })?,
-                };
+                let window = self.panel_window(window)?;
                 self.state.saved_of = Some(self.panel_act(window)?);
                 let id = new_id();
                 self.out.requests.push(Request::ChooseFolder {
@@ -8313,6 +8351,28 @@ impl Host<'_, '_> {
                     id,
                     window,
                     start,
+                });
+                return Ok(Response::Asking(id));
+            }
+            // A file that the user chooses, on a window alike.
+            Asked::ChooseFile {
+                window,
+                start,
+                extensions,
+            } => {
+                if let Some(start) = &start {
+                    host::check_start_folder(start)?;
+                }
+                host::check_extensions(&extensions)?;
+                let window = self.panel_window(window)?;
+                self.state.saved_of = Some(self.panel_act(window)?);
+                let id = new_id();
+                self.out.requests.push(Request::ChooseFile {
+                    plugin: self.state.name.clone(),
+                    id,
+                    window,
+                    start,
+                    extensions,
                 });
                 return Ok(Response::Asking(id));
             }

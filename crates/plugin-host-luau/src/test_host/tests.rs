@@ -458,6 +458,7 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
     return {
         activate = function(cx)
             assert(cx.register_command({ name = "picker.go", title = "Go", category = "view" }))
+            assert(cx.register_command({ name = "picker.file", title = "File", category = "view" }))
             assert(cx.register_command({ name = "picker.tell", title = "Tell", category = "view" }))
         end,
         on_command = function(cx, name, args)
@@ -465,11 +466,15 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
                 assert(chosen == "/tmp/work", tostring(chosen))
                 return
             end
+            if name == "picker.file" then
+                assert(cx.choose_file(nil, "~/Pictures", { "png", "jpg" }))
+                return
+            end
             assert(cx.choose_folder(nil, "~/src"))
         end,
         on_event = function(cx, events)
             for _, event in events do
-                if event.kind == "folder-chosen" then
+                if event.kind == "folder-chosen" or event.kind == "file-chosen" then
                     chosen = event.path
                 end
             end
@@ -485,6 +490,16 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
             assert(#choices == 1 and choices[1].start == "~/src")
             host.answer_folder(choices[1].id, "/tmp/work")
             assert(#host.folder_choices() == 0)
+            host.command("picker.tell")
+        end,
+        chooses_a_file = function(host)
+            host.activate()
+            host.command("picker.file")
+            local choices = host.file_choices()
+            assert(#choices == 1 and choices[1].start == "~/Pictures")
+            assert(table.concat(choices[1].extensions, " ") == "png jpg")
+            host.answer_file(choices[1].id, "/tmp/work")
+            assert(#host.file_choices() == 0)
             host.command("picker.tell")
         end,
     }
@@ -505,8 +520,8 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
         },
         DEADLINE,
     );
-    assert_eq!(ran.len(), 1, "{ran:?}");
-    assert_eq!(ran[0].failure, None, "{ran:?}");
+    assert_eq!(ran.len(), 2, "{ran:?}");
+    assert!(ran.iter().all(|test| test.failure.is_none()), "{ran:?}");
 }
 
 #[test]

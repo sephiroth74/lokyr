@@ -372,15 +372,19 @@ impl Pointer {
                 kind: UiEventKind::ContextMenu,
             }),
             // A field selects of its own drags, which its plugin learns
-            // nothing of, as a list does of its clicks; a button, a toggle
-            // and a switch take no drag, and click as the button goes up
-            // over them.
+            // nothing of, as a list does of its clicks, and a slider moves
+            // its knob of its own; a button, a toggle and a switch take no
+            // drag, and click as the button goes up over them.
             (Button::Primary, Some((node, _)))
                 if tree.kind(node).is_some_and(|kind| {
                     kind.presses()
                         || matches!(
                             kind,
-                            Kind::Field(_) | Kind::List(_) | Kind::Radios(_) | Kind::PopUp(_)
+                            Kind::Field(_)
+                                | Kind::List(_)
+                                | Kind::Radios(_)
+                                | Kind::PopUp(_)
+                                | Kind::Slider(_)
                         )
                 }) => {}
             (Button::Primary, Some((node, key))) => {
@@ -442,8 +446,10 @@ impl Pointer {
             return events;
         }
         // A pop-up button opened its menu at the press, which takes the
-        // release.
-        if button == Button::Primary && matches!(tree.kind(node), Some(Kind::PopUp(_))) {
+        // release, and a slider moved its knob.
+        if button == Button::Primary
+            && matches!(tree.kind(node), Some(Kind::PopUp(_) | Kind::Slider(_)))
+        {
             return events;
         }
         // A group of radio buttons chooses the option under the release.

@@ -36,7 +36,7 @@ const RING: f32 = 3.0;
 /// dims one.
 const DISABLED: f32 = 0.5;
 
-/// The shadow of a switch's knob, in points: how far down, and how far its
+/// The shadow of a switch's or a slider's knob, in points: how far down, and how far its
 /// edge blurs.
 const KNOB_SHADOW: (f32, f32) = (1.0, 2.0);
 
@@ -60,6 +60,9 @@ pub struct Shown<'a> {
     /// The node that the primary button went down over, while the pointer
     /// is still over it, if one.
     pub pressed: Option<NodeId>,
+    /// The slider that shows a value of its own rather than its render's,
+    /// and the value, as while the pointer drags its knob, if one.
+    pub slid: Option<(NodeId, f64)>,
     /// The tree's lists, their rows that show laid out.
     pub lists: &'a Lists,
     /// The transitions of its nodes, and the time to draw them at; `None`
@@ -233,6 +236,7 @@ fn paint_of<B: FontBackend>(
         fields: shown.fields,
         hovered: shown.hovered,
         pressed: shown.pressed,
+        slid: shown.slid,
         lists: shown.lists,
         motion: shown.motion,
         fills: shown.fills,
@@ -373,6 +377,7 @@ struct Painter<'a, B> {
     fields: &'a Fields,
     hovered: Option<NodeId>,
     pressed: Option<NodeId>,
+    slid: Option<(NodeId, f64)>,
     lists: &'a Lists,
     motion: Option<(&'a Animations, Instant)>,
     fills: Fills<'a>,
@@ -565,6 +570,11 @@ impl<'a, B: FontBackend> Painter<'a, B> {
                     self.check_box(frame, checkbox.size),
                     widget::check_side(checkbox.size) * widget::CHECK_ROUNDING,
                 )),
+                // A slider's round its knob.
+                Kind::Slider(slider) => {
+                    let (_, knob) = self.slider_parts(id, slider, frame);
+                    Some((knob, widget::slider_knob(slider.size).1 / 2.0))
+                }
                 Kind::Radios(radios) => {
                     let at = radios
                         .chosen
@@ -660,6 +670,7 @@ impl<'a, B: FontBackend> Painter<'a, B> {
             Kind::Checkbox(checkbox) => self.checkbox(id, checkbox, frame, color),
             Kind::Radios(radios) => self.radios(id, radios, color),
             Kind::PopUp(pop_up) => self.pop_up(pop_up, frame, color),
+            Kind::Slider(slider) => self.slider(id, slider, frame),
             Kind::List(list) => self.list(id, list, (frame, style), color),
             Kind::Progress(progress) => self.progress(id, progress, frame, given),
             Kind::Tabs(view) => self.tabs(id, view, frame, color),
@@ -921,6 +932,7 @@ impl<'a, B: FontBackend> Painter<'a, B> {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &lists,
                     motion: None,
                     fills: self.fills,
@@ -1873,31 +1885,15 @@ impl<'a, B: FontBackend> Painter<'a, B> {
             scale,
             amount,
         );
-        if let Some(knob) = self.tokens.get("switch.knob.bg") {
-            let shadow = self
-                .tokens
-                .get("switch.knob.shadow")
-                .filter(|shadow| shadow.alpha > 0.0)
-                .map(|shadow| Shadow {
-                    x: 0.0,
-                    y: KNOB_SHADOW.0 * scale,
-                    blur: KNOB_SHADOW.1 * scale,
-                    color: shadow,
-                });
-            self.push_shape(Shape {
-                radius: height / 2.0,
-                shadow,
-                ..Shape::filled(
-                    rect(Frame {
-                        x,
-                        y,
-                        width,
-                        height,
-                    }),
-                    knob,
-                )
-            });
-        }
+        self.knob(
+            Frame {
+                x,
+                y,
+                width,
+                height,
+            },
+            scale,
+        );
         if !switch.label.is_empty() {
             let natural = Measure::text(&mut *self.font, &switch.label).0;
             let left = track.x + track.width + widget::SWITCH_GAP * scale;
@@ -1908,6 +1904,61 @@ impl<'a, B: FontBackend> Painter<'a, B> {
             };
             self.text(&switch.label, at, Some(natural), color);
         }
+    }
+
+    /// The bar and the knob of the slider `id`, of `slider`, within its
+    /// node's `frame`, in pixels, the knob at the value that it shows.
+    fn slider_parts(&self, id: NodeId, slider: &view::Slider, frame: Frame) -> (Frame, Frame) {
+        let value = self
+            .slid
+            .filter(|(slid, _)| *slid == id)
+            .map_or(slider.value, |(_, value)| value);
+        let share = slider.share(value) as f32;
+        crate::slider::parts(frame, slider.size, self.layout.scale(), share)
+    }
+
+    /// The slider `id`, of `slider`, at `frame`, as macOS's: its bar, of a
+    /// switch's track that is off, over it as far as its knob's middle one
+    /// that is on, and its knob, a switch's, of its shadow; a disabled one
+    /// dims whole, as its node does.
+    fn slider(&mut self, id: NodeId, slider: &view::Slider, frame: Frame) {
+        let scale = self.layout.scale();
+        let (bar, knob) = self.slider_parts(id, slider, frame);
+        let filled = Frame {
+            width: knob.x + knob.width / 2.0 - bar.x,
+            ..bar
+        };
+        for (part, token) in [(bar, "switch.off.bg"), (filled, "switch.on.bg")] {
+            if let Some(fill) = self.tokens.get(token) {
+                self.push_shape(Shape {
+                    radius: part.height / 2.0,
+                    ..Shape::filled(rect(part), fill)
+                });
+            }
+        }
+        self.knob(knob, scale);
+    }
+
+    /// A switch's or a slider's knob at `frame`, of its shadow.
+    fn knob(&mut self, frame: Frame, scale: f32) {
+        let Some(knob) = self.tokens.get("switch.knob.bg") else {
+            return;
+        };
+        let shadow = self
+            .tokens
+            .get("switch.knob.shadow")
+            .filter(|shadow| shadow.alpha > 0.0)
+            .map(|shadow| Shadow {
+                x: 0.0,
+                y: KNOB_SHADOW.0 * scale,
+                blur: KNOB_SHADOW.1 * scale,
+                color: shadow,
+            });
+        self.push_shape(Shape {
+            radius: frame.height / 2.0,
+            shadow,
+            ..Shape::filled(rect(frame), knob)
+        });
     }
 
     /// The box of a checkbox, or a radio button's circle, of `size` within
@@ -2338,6 +2389,7 @@ mod tests {
             hovered: None,
             pressed: None,
             // A tree of no lists: nothing to keep, as the test ends.
+            slid: None,
             lists: Box::leak(Box::new(Lists::new())),
             motion: None,
             fills: Fills::All,
@@ -3579,6 +3631,7 @@ mod tests {
                     fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: None,
                     fills: Fills::All,
@@ -3747,6 +3800,7 @@ mod tests {
                     fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: None,
                     fills: Fills::All,
@@ -3827,6 +3881,7 @@ mod tests {
                     fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: None,
                     fills: Fills::All,
@@ -3930,6 +3985,7 @@ mod tests {
                     fields: &fields,
                     hovered,
                     pressed,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: None,
                     fills: Fills::All,
@@ -4089,6 +4145,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: None,
                     fills: Fills::All,
@@ -4217,6 +4274,7 @@ mod tests {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &Lists::new(),
                 motion: None,
                 fills: Fills::All,
@@ -4278,6 +4336,130 @@ mod tests {
         let mut dimmed = token("check.off.bg");
         dimmed.alpha *= 0.5;
         assert_eq!(shape(at(second, 4, 16)).fill, dimmed);
+    }
+
+    #[test]
+    fn a_slider_paints_its_bar_filled_to_its_knob_which_the_focus_s_ring_goes_round() {
+        use lokyr_plugin_sdk::view::{Align, ControlSize, Direction, Kind, Layout as Box, Slider};
+        let mut font = Font::new(Blocks, FontConfig::default(), 1.0).unwrap();
+        let of = |value: f64, size: ControlSize, disabled: bool| {
+            Node::new(Kind::Slider(Slider {
+                value,
+                size,
+                disabled,
+                ..Slider::default()
+            }))
+        };
+        let root = Node::container(vec![
+            of(0.25, ControlSize::Regular, false).key("on"),
+            of(1.0, ControlSize::Mini, true).key("off"),
+        ])
+        .layout(Box {
+            direction: Direction::Column,
+            align: Align::Start,
+            ..Box::default()
+        });
+        let mut tree = Tree::new();
+        let changes = tree.update(&root).unwrap();
+        let mut layout = Layout::new(1.0);
+        layout.update(&tree, &changes);
+        layout.compute(&tree, Some(400.0), None, &mut font);
+        let node = |index: usize| tree.children(tree.root().unwrap())[index];
+        let [on, off] = [0, 1].map(node);
+        assert_eq!(layout.frame(&tree, off).unwrap().y, 24.0);
+        assert_eq!(layout.frame(&tree, off).unwrap().height, 16.0);
+        let mut painted = |tokens: &Tokens, slid: Option<(NodeId, f64)>| {
+            let fields = Fields::new();
+            paint(
+                &tree,
+                &layout,
+                &mut font,
+                tokens,
+                (0.0, 0.0),
+                Shown {
+                    dark: true,
+                    focused: Some(on),
+                    fields: &fields,
+                    hovered: None,
+                    pressed: None,
+                    slid,
+                    lists: &Lists::new(),
+                    motion: None,
+                    fills: Fills::All,
+                    pictures: &crate::paint::NO_PICTURES,
+                    previews: &crate::paint::NO_PREVIEWS,
+                },
+            )
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Shapes(shapes) => Some(shapes),
+                _ => None,
+            })
+            .flatten()
+            .collect::<Vec<Shape>>()
+        };
+        let at = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let theme = Theme::builtin();
+        let shapes = painted(&theme.dark.tokens, None);
+        let fills: Vec<(Rect, Color)> = shapes
+            .iter()
+            .filter(|shape| shape.border == 0.0)
+            .map(|shape| (shape.rect, shape.fill))
+            .collect();
+        let dimmed = |name: &str| {
+            let mut color = token(name);
+            color.alpha *= 0.5;
+            color
+        };
+        // Its bar of 6 the switch's off track's, filled as far as the
+        // knob's middle, a quarter of its room of 100 along; the knob, 20 by
+        // 16, over them. The other's, of 4, at half their opacity, its knob
+        // of 16 by 12 at its end.
+        assert_eq!(
+            fills,
+            [
+                (at(0, 9, 120, 6), token("switch.off.bg")),
+                (at(0, 9, 35, 6), token("switch.on.bg")),
+                (at(25, 4, 20, 16), token("switch.knob.bg")),
+                (at(0, 30, 120, 4), dimmed("switch.off.bg")),
+                (at(0, 30, 112, 4), dimmed("switch.on.bg")),
+                (at(104, 26, 16, 12), dimmed("switch.knob.bg")),
+            ]
+        );
+        let round: Vec<f32> = shapes
+            .iter()
+            .filter(|shape| shape.border == 0.0)
+            .map(|shape| shape.radius)
+            .collect();
+        assert_eq!(round, [3.0, 3.0, 8.0, 2.0, 2.0, 6.0]);
+        // The focus's ring round its knob, a capsule as it is.
+        let ring = shapes
+            .iter()
+            .find(|shape| shape.border_color == token("focus.ring"))
+            .expect("the ring");
+        assert_eq!(ring.rect, at(22, 1, 26, 22));
+        assert_eq!(ring.radius, 11.0);
+        // Dragged: at the value shown, not at its render's, alone.
+        let shapes = painted(&theme.dark.tokens, Some((on, 0.5)));
+        let knobs: Vec<i32> = shapes
+            .iter()
+            .filter(|shape| shape.rect.height == 16 || shape.rect.height == 12)
+            .map(|shape| shape.rect.x)
+            .collect();
+        assert_eq!(knobs, [50, 104]);
+        // In the light, its knob casts its shadow, a point down, as a
+        // switch's.
+        let shapes = painted(&theme.light.tokens, None);
+        let knob = shapes
+            .iter()
+            .find(|shape| shape.rect == at(25, 4, 20, 16))
+            .expect("the knob");
+        assert!(knob.shadow.is_some_and(|shadow| shadow.y == 1.0));
     }
 
     #[test]
@@ -4622,6 +4804,7 @@ mod tests {
                 fields: &fields,
                 hovered: Some(first),
                 pressed: Some(first),
+                slid: None,
                 lists: &Lists::new(),
                 motion: None,
                 fills: Fills::All,
@@ -4737,6 +4920,7 @@ mod tests {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &lists,
                 motion: None,
                 fills: Fills::All,
@@ -4815,6 +4999,7 @@ mod tests {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &lists,
                 motion: None,
                 fills: Fills::All,
@@ -4896,6 +5081,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists,
                     motion: None,
                     fills: Fills::All,
@@ -4997,6 +5183,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &lists,
                     motion: Some((animations, now)),
                     fills: Fills::All,
@@ -5100,6 +5287,7 @@ mod tests {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &lists,
                 motion: None,
                 fills: Fills::All,
@@ -5185,6 +5373,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &lists,
                     motion: None,
                     fills: Fills::All,
@@ -5629,6 +5818,7 @@ mod tests {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &Lists::new(),
                 motion: Some((&animations, now)),
                 fills: Fills::All,
@@ -5711,6 +5901,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: Some((&animations, now)),
                     fills: Fills::All,
@@ -5815,6 +6006,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: Some((animations, start + Duration::from_millis(ms))),
                     fills: Fills::All,
@@ -5971,6 +6163,7 @@ mod tests {
                     fields: &fields,
                     hovered: None,
                     pressed: None,
+                    slid: None,
                     lists: &Lists::new(),
                     motion: Some((animations, start + Duration::from_millis(ms))),
                     fills: Fills::All,
@@ -6080,6 +6273,7 @@ mod tests {
                 fields: &fields,
                 hovered: None,
                 pressed: None,
+                slid: None,
                 lists: &lists,
                 motion: None,
                 fills: Fills::All,

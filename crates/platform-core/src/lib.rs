@@ -974,9 +974,20 @@ pub trait Platform {
         message: &str,
     ) -> SavePanelId;
 
+    /// Opens the open panel of a file, a sheet on `window`, as
+    /// [`Platform::show_folder_panel`] opens a folder's: one file chosen, of
+    /// the extensions `extensions`, or of any where it names none.
+    fn show_file_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        extensions: &[String],
+        message: &str,
+    ) -> SavePanelId;
+
     /// Withdraws the open save panel `panel`, or the open panel of a
-    /// folder, as who asked is gone: no [`AppEvent::SavePanelClosed`] comes
-    /// of it, and nothing is written.
+    /// folder or of a file, as who asked is gone: no
+    /// [`AppEvent::SavePanelClosed`] comes of it, and nothing is written.
     fn dismiss_save_panel(&mut self, panel: SavePanelId);
 
     /// Opens the open panel, a sheet on `window`, of the files of the

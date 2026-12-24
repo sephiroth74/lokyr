@@ -98,7 +98,9 @@ An image and a translucent window work together: the image is as translucent as 
 
 When you save the file again, such as from an image editor, every window shows the new image. If the file isn't there or isn't an image, a notice tells you why, and the windows show your theme's background. The image costs no work while nothing changes, and about 40 MB of memory for a window that fills a MacBook's screen. The [measurement](bench/background-image-F5c-13.md) tells more.
 
-**Try it**: add `background-image` with the path of a photo of yours to your config file, and save it: the photo shows behind the text. Then set `background-image-opacity = 0.6`, and more of it shows.
+The settings window sets all three without the file: choose Lokyr › Open Settings Window, then **Window** in its sidebar. The folder button of `background-image` opens a panel to choose the image, and the slider of `background-image-opacity` changes how much of it shows: your windows follow each time its knob rests.
+
+**Try it**: on that page, choose a photo of yours with the folder button: it shows behind the text of your terminals. Then drag the slider to the right, and more of it shows.
 
 ## Open your windows again when Lokyr starts
 

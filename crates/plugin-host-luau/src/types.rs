@@ -614,7 +614,7 @@ fn variant_of(request: &Request) -> String {
 }
 
 /// The number of the views' events' kinds.
-const UI_KINDS: usize = 28;
+const UI_KINDS: usize = 29;
 
 /// A value of each kind of the views' events, which serde serializes
 /// tagged inside, as no deserializer traces.
@@ -698,6 +698,10 @@ fn ui_kinds() -> Vec<UiEventKind> {
         UiEventKind::Step { up: false },
         UiEventKind::Recorded { keys: None },
         UiEventKind::Highlight { item: None },
+        UiEventKind::Slide {
+            value: 0.0,
+            ended: false,
+        },
     ];
     let mut seen = [false; UI_KINDS];
     for kind in &kinds {
@@ -739,6 +743,7 @@ fn ui_index(kind: &UiEventKind) -> usize {
         UiEventKind::Step { .. } => 25,
         UiEventKind::Recorded { .. } => 26,
         UiEventKind::Highlight { .. } => 27,
+        UiEventKind::Slide { .. } => 28,
     }
 }
 
@@ -815,6 +820,13 @@ export type TestHost = {
     -- Closes the panel of the folder's choice `id` as the user chose the
     -- folder `path`, or cancelled, of none; the plugin hears of it.
     answer_folder: (id: number, path: string?) -> (),
+    -- The files' choices whose panels show, in the order of their ids, each
+    -- of the folder that it shows first and of the extensions of the files
+    -- that can be chosen.
+    file_choices: () -> { { id: number, start: string?, extensions: { string } } },
+    -- Closes the panel of the file's choice `id` as the user chose the file
+    -- `path`, or cancelled, of none; the plugin hears of it.
+    answer_file: (id: number, path: string?) -> (),
     -- The bytes of the file that a save wrote at `path`, if one did.
     saved_file: (path: string) -> string?,
     -- The bytes of the plugin's temporary file `name`, as it wrote them

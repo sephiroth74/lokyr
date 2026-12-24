@@ -327,6 +327,12 @@ pub enum Kind {
     /// that the menu highlights by `highlight`, of none as it closes, and
     /// of the choice made by `select`, which it gives in its next render.
     PopUp(PopUp),
+    /// A slider, as macOS's: a bar of round ends, of the accent's as far as
+    /// its knob, which a drag, a press on the bar, or an arrow, Home or End
+    /// while it has the focus moves along its range: its plugin learns of
+    /// each value as a `slide`, which it gives in its next render, the host
+    /// showing the value asked until then.
+    Slider(Slider),
     /// A group box, as macOS 27's grouped rows of a form, as System
     /// Settings shows them: a container of its rows, down a column, whose
     /// box the host draws where its style gives none, a rounded fill of
@@ -765,6 +771,107 @@ impl PopUp {
     }
 }
 
+/// A slider's own properties.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Slider {
+    /// Its value, from `min` to `max`.
+    pub value: f64,
+    /// Its value at its left end.
+    pub min: f64,
+    /// Its value at its right end, above `min`.
+    pub max: f64,
+    /// The step between two values that it takes, from `min`, the length of
+    /// its range at most; 0, as by default, for any value.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub step: f64,
+    /// Whether it is dimmed, and takes neither a press nor the focus.
+    pub disabled: bool,
+    /// Its size.
+    #[serde(skip_serializing_if = "ControlSize::is_regular")]
+    pub size: ControlSize,
+}
+
+impl Default for Slider {
+    fn default() -> Self {
+        Self {
+            value: 0.0,
+            min: 0.0,
+            max: 1.0,
+            step: 0.0,
+            disabled: false,
+            size: ControlSize::Regular,
+        }
+    }
+}
+
+/// Whether `value` is 0, which a node leaves out where it is the default.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde gives the field by reference"
+)]
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
+/// The decimals that `value` is written of, as 2 of 0.05.
+fn decimals(value: f64) -> usize {
+    value
+        .to_string()
+        .split_once('.')
+        .map_or(0, |(_, decimals)| decimals.len())
+}
+
+impl Slider {
+    /// The share of its steps of a key where it has no `step`: a twentieth
+    /// of its range.
+    const KEY_STEPS: f64 = 20.0;
+
+    /// The value that it takes nearest `value`: one of its steps, or an end
+    /// of its range, written of no more decimals than its step and its
+    /// start are, as 0.3 rather than 0.30000000000000004.
+    #[must_use]
+    pub fn nearest(&self, value: f64) -> f64 {
+        let value = value.clamp(self.min, self.max);
+        if self.step <= 0.0 {
+            return value;
+        }
+        let stop = self.min + ((value - self.min) / self.step).round() * self.step;
+        // The last of its steps may fall short of its end, or past it.
+        if stop >= self.max || self.max - value < (value - stop).abs() {
+            return self.max;
+        }
+        let places = decimals(self.step).max(decimals(self.min));
+        format!("{stop:.places$}").parse().unwrap_or(stop)
+    }
+
+    /// The value that it takes as far along its range as `share`, from 0,
+    /// at its left end, to 1, at its right.
+    #[must_use]
+    pub fn at(&self, share: f64) -> f64 {
+        self.nearest(self.min + (self.max - self.min) * share)
+    }
+
+    /// How far along its range `value` is, from 0, at its left end, to 1,
+    /// at its right.
+    #[must_use]
+    pub fn share(&self, value: f64) -> f64 {
+        ((value - self.min) / (self.max - self.min)).clamp(0.0, 1.0)
+    }
+
+    /// The value a step above `value`, or below it unless `up`, within its
+    /// range: a twentieth of its range where it has no `step`.
+    #[must_use]
+    pub fn stepped(&self, value: f64, up: bool) -> f64 {
+        let step = if self.step > 0.0 {
+            self.step
+        } else {
+            (self.max - self.min) / Self::KEY_STEPS
+        };
+        self.nearest(if up { value + step } else { value - step })
+    }
+}
+
 /// An option of a group of radio buttons.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -876,6 +983,7 @@ impl Kind {
             | Self::Checkbox(_)
             | Self::Radios(_)
             | Self::PopUp(_)
+            | Self::Slider(_)
             | Self::List(_)
             | Self::Scroll
             | Self::Tabs(_) => true,
@@ -895,6 +1003,7 @@ impl Kind {
             Self::Switch(switch) => !switch.disabled,
             Self::Checkbox(checkbox) => !checkbox.disabled,
             Self::PopUp(pop_up) => !pop_up.disabled,
+            Self::Slider(slider) => !slider.disabled,
             Self::Radios(radios) => {
                 !radios.disabled && radios.options.iter().any(|option| !option.disabled)
             }
@@ -904,7 +1013,7 @@ impl Kind {
     }
 
     /// Whether a node of the kind is a control, as macOS has them, a button,
-    /// a toggle, a switch or a view of tabs: a click gives it no focus,
+    /// a toggle, a switch, a slider or a view of tabs: a click gives it no focus,
     /// which stays where it was, and Tab reaches it only as the system's
     /// keyboard navigation reaches every control.
     pub fn is_control(&self) -> bool {
@@ -916,6 +1025,7 @@ impl Kind {
                 | Self::Checkbox(_)
                 | Self::Radios(_)
                 | Self::PopUp(_)
+                | Self::Slider(_)
                 | Self::Tabs(_)
         )
     }
@@ -940,6 +1050,7 @@ impl Kind {
             Self::Checkbox(checkbox) => Some(checkbox.size),
             Self::Radios(radios) => Some(radios.size),
             Self::PopUp(pop_up) => Some(pop_up.size),
+            Self::Slider(slider) => Some(slider.size),
             Self::Field(field) => Some(field.size),
             Self::Tabs(tabs) => Some(tabs.size),
             _ => None,
@@ -956,6 +1067,7 @@ impl Kind {
             Self::Checkbox(checkbox) => checkbox.disabled,
             Self::Radios(radios) => radios.disabled,
             Self::PopUp(pop_up) => pop_up.disabled,
+            Self::Slider(slider) => slider.disabled,
             Self::Field(field) => field.disabled,
             _ => false,
         }
@@ -1381,6 +1493,16 @@ pub enum UiEventKind {
         /// Whether it is a step up.
         up: bool,
     },
+    /// A slider's knob moved, by a drag, a press on its bar, a key or
+    /// accessibility: each value that it takes on the way, and the last
+    /// once more as the button goes up.
+    Slide {
+        /// The value, one of its steps or an end of its range.
+        value: f64,
+        /// Whether the move ended there, as the button went up, or a key
+        /// moved it, rather than a drag under way.
+        ended: bool,
+    },
     /// A field that records a shortcut recorded one, as a config writes
     /// keys, as `cmd+shift+y`, or none as Delete took it away.
     Recorded {
@@ -1443,6 +1565,7 @@ impl UiEventKind {
                 | Self::Submit { .. }
                 | Self::Toggle { .. }
                 | Self::Step { .. }
+                | Self::Slide { ended: true, .. }
                 | Self::Select { .. }
                 | Self::Activate { .. }
                 | Self::SetValue { .. }
@@ -1935,6 +2058,18 @@ impl Node {
         }))
     }
 
+    /// A slider of `value`, along the range from `min` to `max`, of `step`,
+    /// 0 for any value; its key, which it needs, follows.
+    pub fn slider(value: f64, (min, max): (f64, f64), step: f64) -> Self {
+        Self::new(Kind::Slider(Slider {
+            value,
+            min,
+            max,
+            step,
+            ..Slider::default()
+        }))
+    }
+
     /// A group box of `rows`, down a column, as wide as its parent gives
     /// it room: its box, a rounded fill, and the hairlines between its
     /// rows, the host's.
@@ -2110,6 +2245,101 @@ mod tests {
     /// without recursion.
     fn chain(depth: usize) -> Node {
         (1..depth).fold(Node::text("leaf"), |inner, _| Node::container(vec![inner]))
+    }
+
+    /// A slider of `value` from `min` to `max`, of `step`.
+    fn slider(value: f64, (min, max): (f64, f64), step: f64) -> Slider {
+        match Node::slider(value, (min, max), step).kind {
+            Kind::Slider(slider) => slider,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_slider_takes_its_steps_and_its_ends_of_no_more_decimals_than_they_are_written_of() {
+        let share = slider(0.3, (0.0, 1.0), 0.05);
+        // 6 steps of 0.05 are 0.30000000000000004.
+        for (asked, value) in [
+            (0.31, 0.3),
+            (0.324, 0.3),
+            (0.326, 0.35),
+            (0.7, 0.7),
+            (0.99, 1.0),
+            (-3.0, 0.0),
+            (7.0, 1.0),
+        ] {
+            assert_eq!(share.nearest(asked), value, "{asked}");
+        }
+        // Its steps from its start, of its start's decimals too.
+        let off = slider(0.1, (0.125, 1.0), 0.25);
+        assert_eq!(off.nearest(0.4), 0.375);
+        assert_eq!(off.nearest(0.2), 0.125);
+        // A range that no whole number of steps fills ends at its end, not
+        // at its last step.
+        let uneven = slider(0.0, (0.0, 1.0), 0.3);
+        assert_eq!(uneven.nearest(0.92), 0.9);
+        assert_eq!(uneven.nearest(0.96), 1.0);
+        assert_eq!(uneven.stepped(0.9, true), 1.0);
+        assert_eq!(uneven.stepped(1.0, true), 1.0);
+        // Of no step, any value within its range.
+        let any = slider(0.0, (-1.0, 1.0), 0.0);
+        assert_eq!(any.nearest(0.123_456), 0.123_456);
+        assert_eq!(any.nearest(-2.0), -1.0);
+    }
+
+    #[test]
+    fn a_slider_tells_a_value_s_place_along_its_range_and_the_value_of_a_place() {
+        let slider = slider(10.0, (10.0, 30.0), 5.0);
+        assert_eq!(slider.share(10.0), 0.0);
+        assert_eq!(slider.share(15.0), 0.25);
+        assert_eq!(slider.share(99.0), 1.0);
+        assert_eq!(slider.share(-99.0), 0.0);
+        assert_eq!(slider.at(0.0), 10.0);
+        assert_eq!(slider.at(0.3), 15.0);
+        assert_eq!(slider.at(0.4), 20.0);
+        assert_eq!(slider.at(1.0), 30.0);
+        // A key's step, which its ends hold.
+        assert_eq!(slider.stepped(15.0, true), 20.0);
+        assert_eq!(slider.stepped(15.0, false), 10.0);
+        assert_eq!(slider.stepped(10.0, false), 10.0);
+    }
+
+    #[test]
+    fn a_slider_is_a_control_of_its_defaults_which_its_json_leaves_out() {
+        let node = Node::slider(0.5, (0.0, 1.0), 0.0).key("opacity");
+        assert!(node.kind.is_control() && node.kind.takes_focus() && node.kind.holds_state());
+        assert_eq!(node.kind.control_size(), Some(ControlSize::Regular));
+        let mut disabled = node.kind.clone();
+        if let Kind::Slider(slider) = &mut disabled {
+            slider.disabled = true;
+            slider.size = ControlSize::Mini;
+        }
+        assert!(disabled.disabled() && !disabled.takes_focus());
+        assert_eq!(disabled.control_size(), Some(ControlSize::Mini));
+        let json = |slider: &Slider| serde_json::to_value(slider).unwrap();
+        let own = slider(0.5, (0.0, 1.0), 0.0);
+        assert_eq!(
+            json(&own),
+            serde_json::json!({"value": 0.5, "min": 0.0, "max": 1.0, "disabled": false})
+        );
+        let full = Slider {
+            step: 0.25,
+            size: ControlSize::Small,
+            disabled: true,
+            ..own
+        };
+        assert_eq!(json(&full)["step"], 0.25);
+        assert_eq!(json(&full)["size"], "small");
+        for slider in [Slider::default(), full] {
+            let read: Slider = serde_json::from_value(json(&slider)).unwrap();
+            assert_eq!(read, slider);
+        }
+        let read: Slider = serde_json::from_str("{}").unwrap();
+        assert_eq!(read, Slider::default());
+        assert_eq!(
+            (read.value, read.min, read.max, read.step),
+            (0.0, 0.0, 1.0, 0.0)
+        );
     }
 
     #[test]
@@ -2504,6 +2734,10 @@ mod tests {
                 alt: false,
             },
             UiEventKind::Toggle { on: true },
+            UiEventKind::Slide {
+                value: 0.35,
+                ended: false,
+            },
             UiEventKind::Select { item: 3 },
             UiEventKind::Highlight { item: Some(2) },
             UiEventKind::Highlight { item: None },
@@ -2525,6 +2759,7 @@ mod tests {
                 r#"{"kind":"drop-outside","x":640.0,"y":-20.5},"#,
                 r#"{"kind":"set-value","value":"main"},{"kind":"input-changed","text":"ma","revision":2},"#,
                 r#"{"kind":"submit","text":"main","shift":true,"alt":false},{"kind":"toggle","on":true},"#,
+                r#"{"kind":"slide","value":0.35,"ended":false},"#,
                 r#"{"kind":"select","item":3},{"kind":"highlight","item":2},"#,
                 r#"{"kind":"highlight","item":null},{"kind":"activate","item":3},"#,
                 r#"{"kind":"list-range","first":10,"count":105},{"kind":"cut","cut":true}]"#

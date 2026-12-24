@@ -28,6 +28,7 @@
       "x-example-comment": "a program's name, and its icon in the cards' headers"
     },
     "dim-inactive": {
+      "x-control": "slider",
       "description": "How much the panes that have not the keyboard fade into their background, from 0, not at all, to 1.",
       "type": "number",
       "minimum": 0,

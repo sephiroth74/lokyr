@@ -641,6 +641,17 @@ fn screen_top(pane: &FakePane) -> i64 {
     (pane.held.end - i64::from(pane.grid.1)).max(pane.held.start)
 }
 
+/// A file's choice that the plugin asked, whose panel shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileChoice {
+    /// The window that shows it.
+    pub window: WindowId,
+    /// The folder that it shows first.
+    pub start: Option<String>,
+    /// The extensions of the files that can be chosen; none, of any file.
+    pub extensions: Vec<String>,
+}
+
 /// The host of a plugin's unit tests.
 #[derive(Debug)]
 pub struct FakeHost {
@@ -794,6 +805,9 @@ pub struct FakeHost {
     /// The folders' choices that the plugin asked, whose panels show, by
     /// their ids: each its window and the folder that it shows first.
     folders: BTreeMap<u64, (WindowId, Option<String>)>,
+    /// The files' choices that the plugin asked, whose panels show, by
+    /// their ids.
+    files: BTreeMap<u64, FileChoice>,
     /// The jobs of the packages' service that the plugin started, which
     /// run, by their ids.
     jobs: BTreeMap<u64, host::Packages>,
@@ -982,6 +996,7 @@ impl FakeHost {
             clipboard_image: None,
             saves: BTreeMap::new(),
             folders: BTreeMap::new(),
+            files: BTreeMap::new(),
             jobs: BTreeMap::new(),
             automations: BTreeSet::new(),
             automation_answers: Vec::new(),
@@ -1780,6 +1795,26 @@ impl FakeHost {
         });
     }
 
+    /// The files' choices that the plugin asked whose panels show, by their
+    /// ids.
+    pub fn file_choices(&self) -> &BTreeMap<u64, FileChoice> {
+        &self.files
+    }
+
+    /// Closes the panel of the file's choice `id`, as the user chose
+    /// `path`, or cancelled, of none: the plugin hears of it at the next
+    /// delivery. A choice that shows no panel takes nothing.
+    pub fn answer_file(&mut self, id: u64, path: Option<&str>) {
+        if self.files.remove(&id).is_none() {
+            return;
+        }
+        self.owed.push(Event::FileChosen {
+            id,
+            path: path.map(str::to_owned),
+            error: None,
+        });
+    }
+
     /// The jobs of the packages' service that the plugin started, which
     /// run, by their ids.
     pub fn packages_jobs(&self) -> &BTreeMap<u64, host::Packages> {
@@ -2195,6 +2230,7 @@ impl FakeHost {
                     | Event::ColorPanelClosed
                     | Event::Saved { .. }
                     | Event::FolderChosen { .. }
+                    | Event::FileChosen { .. }
                     | Event::PopupClosed { .. }
                     | Event::Package { .. }
                     | Event::PackagesEnded { .. }
@@ -2315,6 +2351,7 @@ impl FakeHost {
             opened: 0,
             saving: Vec::new(),
             choosing: Vec::new(),
+            choosing_files: Vec::new(),
             jobs: Vec::new(),
             cancelled: Vec::new(),
             answered: Vec::new(),
@@ -2322,7 +2359,7 @@ impl FakeHost {
         let result = call(&mut Cx::new(&mut calling, &caller));
         let (writes, asked, closed) = (calling.writes, calling.asked, calling.closed);
         let (saving, jobs, cancelled) = (calling.saving, calling.jobs, calling.cancelled);
-        let choosing = calling.choosing;
+        let (choosing, choosing_files) = (calling.choosing, calling.choosing_files);
         let answered = calling.answered;
         // A look, or a call that failed, leaves things as they were, as the
         // app's host leaves them: its writes and what it asked of the app
@@ -2472,6 +2509,7 @@ impl FakeHost {
         for (id, window, start) in choosing {
             self.folders.insert(id, (window, start));
         }
+        self.files.extend(choosing_files);
         // The jobs of the packages' service start, and those cancelled end
         // of no success, as the app's do once the call returns.
         self.jobs.extend(jobs);
@@ -4799,6 +4837,8 @@ struct Calling<'h> {
     /// The folders' choices that the call asked, which show their panels as
     /// it returns: each its id, its window and the folder shown first.
     choosing: Vec<(u64, WindowId, Option<String>)>,
+    /// The files' choices that the call asked, alike.
+    choosing_files: Vec<(u64, FileChoice)>,
     /// The jobs of the packages' service that the call started, which
     /// start as it returns, and those that it cancelled.
     jobs: Vec<(u64, host::Packages)>,
@@ -4828,6 +4868,8 @@ impl Calling<'_> {
             .chain(self.host.folders.values().map(|(shown, _)| *shown))
             .chain(self.saving.iter().map(|(_, shown, _, _)| *shown))
             .chain(self.choosing.iter().map(|(_, shown, _)| *shown))
+            .chain(self.host.files.values().map(|choice| choice.window))
+            .chain(self.choosing_files.iter().map(|(_, choice)| choice.window))
             .any(|shown| shown == window);
         if showing {
             return Err(Error::new(Code::Failed, crate::message::SAVING));
@@ -5851,6 +5893,32 @@ impl Calling<'_> {
                 self.host.saved_of = Some(act);
                 let id = self.host.next_id();
                 self.choosing.push((id, window, start.clone()));
+                Response::Asking(id)
+            }
+            Request::ChooseFile {
+                window,
+                start,
+                extensions,
+            } => {
+                if let Some(start) = start {
+                    host::check_start_folder(start)?;
+                }
+                host::check_extensions(extensions)?;
+                if let Some(window) = window {
+                    self.known_window(*window)?;
+                }
+                let Some(window) = window.or_else(|| self.host.focused_window()) else {
+                    return Err(Error::new(Code::Unavailable, crate::message::NO_WINDOW));
+                };
+                let act = self.panel_shows(window)?;
+                self.host.saved_of = Some(act);
+                let id = self.host.next_id();
+                let choice = FileChoice {
+                    window,
+                    start: start.clone(),
+                    extensions: extensions.clone(),
+                };
+                self.choosing_files.push((id, choice));
                 Response::Asking(id)
             }
             // A notice of its bounds, a second at least after the last.
@@ -6958,6 +7026,19 @@ fn write_node(out: &mut String, node: &Node, depth: usize) {
                 let _ = write!(out, " placeholder={}", quoted(&pop_up.placeholder));
             }
             if pop_up.disabled {
+                out.push_str(" disabled");
+            }
+        }
+        Kind::Slider(slider) => {
+            let _ = write!(
+                out,
+                "slider {} from {} to {}",
+                slider.value, slider.min, slider.max
+            );
+            if slider.step > 0.0 {
+                let _ = write!(out, " step {}", slider.step);
+            }
+            if slider.disabled {
                 out.push_str(" disabled");
             }
         }

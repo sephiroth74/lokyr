@@ -164,6 +164,21 @@ impl FakeWindow {
     }
 }
 
+/// An open panel of a file, which shows until a test closes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FakeFilePanel {
+    /// The panel.
+    pub id: SavePanelId,
+    /// Its window.
+    pub window: WindowId,
+    /// The folder that it shows first.
+    pub start: Option<PathBuf>,
+    /// The extensions of the files that can be chosen; none, of any file.
+    pub extensions: Vec<String>,
+    /// Its message.
+    pub message: String,
+}
+
 /// An alert that is open, until a test answers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FakeAlert {
@@ -290,6 +305,8 @@ pub struct Fake {
     /// The open panels of a folder that are open: each its id, its window,
     /// the folder that it showed first and its message.
     folder_panels: Vec<(SavePanelId, WindowId, Option<PathBuf>, String)>,
+    /// The open panels of a file shown, from the first.
+    file_panels: Vec<FakeFilePanel>,
     /// Whether the resolutions of targets off the main thread wait, as of
     /// a file system that does not answer, and what lets them go.
     held_targets: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
@@ -429,6 +446,7 @@ impl Fake {
             clipboard_image: None,
             save_panels: Vec::new(),
             folder_panels: Vec::new(),
+            file_panels: Vec::new(),
             held_targets: Arc::default(),
             ended_saves: Vec::new(),
             open_panels: Vec::new(),
@@ -702,6 +720,11 @@ impl Fake {
         &self.folder_panels
     }
 
+    /// The open panels of a file shown, from the first.
+    pub fn file_panels(&self) -> &[FakeFilePanel] {
+        &self.file_panels
+    }
+
     /// Holds the resolutions of targets off the main thread, as a file
     /// system that does not answer would, of `true`, or lets them go.
     pub fn hold_targets(&self, held: bool) {
@@ -733,10 +756,14 @@ impl Fake {
         panel: SavePanelId,
         path: Option<PathBuf>,
     ) -> bool {
-        let (saves, folders) = (self.save_panels.len(), self.folder_panels.len());
+        let shown = |fake: &Self| {
+            fake.save_panels.len() + fake.folder_panels.len() + fake.file_panels.len()
+        };
+        let before = shown(self);
         self.save_panels.retain(|open| open.0 != panel);
         self.folder_panels.retain(|open| open.0 != panel);
-        if (saves, folders) == (self.save_panels.len(), self.folder_panels.len()) {
+        self.file_panels.retain(|open| open.id != panel);
+        if before == shown(self) {
             return false;
         }
         self.send_app(handler, AppEvent::SavePanelClosed { panel, path })
@@ -1480,6 +1507,12 @@ impl Platform for Fake {
         self.folder_panels = kept;
         self.ended_saves
             .extend(ended.into_iter().map(|open| open.0));
+        let (ended, kept) = std::mem::take(&mut self.file_panels)
+            .into_iter()
+            .partition::<Vec<_>, _>(|open| open.window == window);
+        self.file_panels = kept;
+        self.ended_saves
+            .extend(ended.into_iter().map(|open| open.id));
     }
 
     fn set_title(&mut self, window: WindowId, title: &str) {
@@ -1776,9 +1809,28 @@ impl Platform for Fake {
         id
     }
 
+    fn show_file_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        extensions: &[String],
+        message: &str,
+    ) -> SavePanelId {
+        let id = SavePanelId::new(self.next_id());
+        self.file_panels.push(FakeFilePanel {
+            id,
+            window,
+            start: start.map(std::path::Path::to_path_buf),
+            extensions: extensions.to_vec(),
+            message: message.to_owned(),
+        });
+        id
+    }
+
     fn dismiss_save_panel(&mut self, panel: SavePanelId) {
         self.save_panels.retain(|open| open.0 != panel);
         self.folder_panels.retain(|open| open.0 != panel);
+        self.file_panels.retain(|open| open.id != panel);
         self.ended_saves.retain(|&ended| ended != panel);
     }
 

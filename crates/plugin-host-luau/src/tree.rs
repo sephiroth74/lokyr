@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use lokyr_plugin_sdk::view::{
-    Button, Checkbox, Field, Kind, List, Node, PopUp, Radios, Switch, Tabs, Toggle,
+    Button, Checkbox, Field, Kind, List, Node, PopUp, Radios, Slider, Switch, Tabs, Toggle,
 };
 use mlua::Value;
 use serde::de::DeserializeOwned;
@@ -42,7 +42,7 @@ pub(crate) const NODE: [&str; 11] = [
 ];
 
 /// The kinds of node, by their names in Luau.
-pub(crate) const KINDS: [&str; 22] = [
+pub(crate) const KINDS: [&str; 23] = [
     "container",
     "text",
     "icon",
@@ -55,6 +55,7 @@ pub(crate) const KINDS: [&str; 22] = [
     "checkbox",
     "radios",
     "pop-up",
+    "slider",
     "separator",
     "group",
     "list",
@@ -92,6 +93,7 @@ pub(crate) fn own(kind: &str) -> Option<&'static [&'static str]> {
         "checkbox" => &["text", "on", "mixed", "disabled", "size"],
         "radios" => &["options", "chosen", "across", "disabled", "size"],
         "pop-up" => &["choices", "chosen", "placeholder", "disabled", "size"],
+        "slider" => &["value", "min", "max", "step", "disabled", "size"],
         "list" => &["row", "count", "first", "items", "row_height", "menu"],
         "progress" => &["progress"],
         "tabs" => &["tabs", "chosen", "distribution", "size"],
@@ -215,6 +217,20 @@ fn or_default<T: DeserializeOwned + Default>(
 ) -> Result<T, ShapeError> {
     if value.is_nil() {
         Ok(T::default())
+    } else {
+        field(value, name, budget)
+    }
+}
+
+/// The value of `T` of `value`, a node's field `name`, `own` of `nil`.
+fn or<T: DeserializeOwned>(
+    value: Value,
+    name: &str,
+    own: T,
+    budget: &Budget,
+) -> Result<T, ShapeError> {
+    if value.is_nil() {
+        Ok(own)
     } else {
         field(value, name, budget)
     }
@@ -349,6 +365,17 @@ fn one(value: Value, budget: &Budget) -> Result<(Node, Vec<Value>, Option<Value>
             disabled: or_default(take("disabled"), "disabled", budget)?,
             size: or_default(take("size"), "size", budget)?,
         }),
+        "slider" => {
+            let own = Slider::default();
+            Kind::Slider(Slider {
+                value: field(take("value"), "value", budget)?,
+                min: or(take("min"), "min", own.min, budget)?,
+                max: or(take("max"), "max", own.max, budget)?,
+                step: or(take("step"), "step", own.step, budget)?,
+                disabled: or_default(take("disabled"), "disabled", budget)?,
+                size: or_default(take("size"), "size", budget)?,
+            })
+        }
         "separator" => Kind::Separator,
         "group" => Kind::Group,
         "list" => {
@@ -422,8 +449,8 @@ pub(crate) use giving::to_lua;
 #[cfg(any(test, feature = "testing", feature = "test-host"))]
 mod giving {
     use lokyr_plugin_sdk::view::{
-        Button, Checkbox, Field, Kind, Layout, List, Node, PopUp, Radios, Style, Switch, Tabs,
-        Toggle,
+        Button, Checkbox, Field, Kind, Layout, List, Node, PopUp, Radios, Slider, Style, Switch,
+        Tabs, Toggle,
     };
     use mlua::{Lua, Table};
     use serde::Serialize;
@@ -444,6 +471,7 @@ mod giving {
             Kind::Checkbox(_) => "checkbox",
             Kind::Radios(_) => "radios",
             Kind::PopUp(_) => "pop-up",
+            Kind::Slider(_) => "slider",
             Kind::Separator => "separator",
             Kind::Group => "group",
             Kind::List(_) => "list",
@@ -595,6 +623,21 @@ mod giving {
                     set(lua, &table, "choices", choices)?;
                     set(lua, &table, "chosen", chosen)?;
                     table.raw_set("placeholder", placeholder.as_str())?;
+                    table.raw_set("disabled", *disabled)?;
+                    set(lua, &table, "size", size)?;
+                }
+                Kind::Slider(Slider {
+                    value,
+                    min,
+                    max,
+                    step,
+                    disabled,
+                    size,
+                }) => {
+                    table.raw_set("value", *value)?;
+                    table.raw_set("min", *min)?;
+                    table.raw_set("max", *max)?;
+                    table.raw_set("step", *step)?;
                     table.raw_set("disabled", *disabled)?;
                     set(lua, &table, "size", size)?;
                 }

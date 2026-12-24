@@ -41,6 +41,7 @@ pub mod progress;
 pub mod radios;
 pub mod reorder;
 pub mod scrollbar;
+pub mod slider;
 pub mod specimen;
 pub mod surface;
 pub mod tabs;

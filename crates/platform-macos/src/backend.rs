@@ -416,6 +416,40 @@ impl Backend {
         self.last_id += 1;
         self.last_id
     }
+
+    /// Opens the open panel of a folder on `window`, or of a file of the
+    /// extensions `files` where given, which shows `start` first, of
+    /// `message` over it.
+    fn show_open_panel(
+        &mut self,
+        window: WindowId,
+        (files, start, message): (Option<&[String]>, Option<&std::path::Path>, &str),
+    ) -> SavePanelId {
+        let id = SavePanelId::new(self.next_id());
+        match self.windows.get(&window) {
+            Some(shown) => {
+                let panel = crate::open_panel::begin_one(
+                    self.mtm,
+                    shown.ns_window(),
+                    (files, start, message),
+                    self.shared.clone(),
+                    id,
+                );
+                self.save_panels.insert(id, Some((panel, window)));
+            }
+            // Of a window not there, a panel that the user never saw.
+            None => {
+                self.save_panels.insert(id, None);
+                if let Some(shared) = self.shared.upgrade() {
+                    shared.enqueue(Pending::App(AppEvent::SavePanelClosed {
+                        panel: id,
+                        path: None,
+                    }));
+                }
+            }
+        }
+        id
+    }
 }
 
 impl Platform for Backend {
@@ -1054,30 +1088,17 @@ impl Platform for Backend {
         start: Option<&std::path::Path>,
         message: &str,
     ) -> SavePanelId {
-        let id = SavePanelId::new(self.next_id());
-        match self.windows.get(&window) {
-            Some(shown) => {
-                let panel = crate::open_panel::begin_folder(
-                    self.mtm,
-                    shown.ns_window(),
-                    (start, message),
-                    self.shared.clone(),
-                    id,
-                );
-                self.save_panels.insert(id, Some((panel, window)));
-            }
-            // Of a window not there, a panel that the user never saw.
-            None => {
-                self.save_panels.insert(id, None);
-                if let Some(shared) = self.shared.upgrade() {
-                    shared.enqueue(Pending::App(AppEvent::SavePanelClosed {
-                        panel: id,
-                        path: None,
-                    }));
-                }
-            }
-        }
-        id
+        self.show_open_panel(window, (None, start, message))
+    }
+
+    fn show_file_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        extensions: &[String],
+        message: &str,
+    ) -> SavePanelId {
+        self.show_open_panel(window, (Some(extensions), start, message))
     }
 
     fn choose_files(&mut self, window: WindowId, extensions: &[&str], message: &str) {

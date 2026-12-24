@@ -3102,6 +3102,34 @@ pub fn check_start_folder(start: &str) -> Result<(), crate::command::Error> {
     Ok(())
 }
 
+/// The most extensions of the files that an open panel lets the user choose.
+pub const MOST_EXTENSIONS: usize = 32;
+
+/// The most characters of such an extension.
+pub const LONGEST_EXTENSION: usize = 16;
+
+/// Checks `extensions`, of the files that an open panel lets the user
+/// choose, as a host takes them: [`MOST_EXTENSIONS`] at most, each of 1 to
+/// [`LONGEST_EXTENSION`] letters and digits of ASCII, without its dot;
+/// `failed` otherwise.
+pub fn check_extensions(extensions: &[String]) -> Result<(), crate::command::Error> {
+    let fine = extensions.len() <= MOST_EXTENSIONS
+        && extensions.iter().all(|extension| {
+            (1..=LONGEST_EXTENSION).contains(&extension.len())
+                && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        });
+    if fine {
+        return Ok(());
+    }
+    Err(crate::command::Error::new(
+        crate::command::Code::Failed,
+        format!(
+            "an open panel takes {MOST_EXTENSIONS} extensions at most, each of 1 to \
+             {LONGEST_EXTENSION} letters and digits, without its dot"
+        ),
+    ))
+}
+
 /// Where a plugin's view goes along the status bar, as the interface reads,
 /// from left to right in every language that Lokyr has: from the bar's
 /// start edge, the plugins' first nearest it; together in its middle; or
@@ -3340,6 +3368,35 @@ mod tests {
         }
         let long = format!("/{}", "x".repeat(MOST_PATH));
         assert!(check_start_folder(&long).is_err());
+    }
+
+    #[test]
+    fn an_open_panel_s_extensions_are_few_short_words_without_their_dots() {
+        let check = |extensions: &[&str]| {
+            let extensions: Vec<String> = extensions.iter().map(|&own| own.to_owned()).collect();
+            check_extensions(&extensions).is_ok()
+        };
+        // None is any file.
+        assert!(check(&[]));
+        assert!(check(&[
+            "png",
+            "JPG",
+            "jp2",
+            &"x".repeat(LONGEST_EXTENSION)
+        ]));
+        for wrong in [
+            "",
+            ".png",
+            "tar.gz",
+            "p g",
+            "pñg",
+            "a/b",
+            &"x".repeat(LONGEST_EXTENSION + 1),
+        ] {
+            assert!(!check(&["png", wrong]), "{wrong:?}");
+        }
+        assert!(check(&["png"; MOST_EXTENSIONS]));
+        assert!(!check(&["png"; MOST_EXTENSIONS + 1]));
     }
 
     #[test]

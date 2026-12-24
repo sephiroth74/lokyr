@@ -124,6 +124,19 @@ const CHOOSE: &str = "choose:";
 /// The prefix of the key of a number's or a text's field.
 const FIELD: &str = "field:";
 
+/// The prefix of the key of a number's slider, beside its field.
+const SLIDE: &str = "slide:";
+
+/// The prefix of the key of the button that chooses a text's image in the
+/// open panel, beside its field.
+const IMAGE: &str = "image:";
+
+/// The extensions of the images that the open panel of an image's file
+/// lets choose, of the formats that people have, which macOS reads.
+const IMAGES: [&str; 13] = [
+    "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "gif", "bmp", "webp", "avif", "jxl", "jp2",
+];
+
 /// The prefix of the key of a key's button back to its default.
 const RESET: &str = "reset:";
 
@@ -249,6 +262,10 @@ const PLATFORMS: &[&str] = &["macos"];
 /// How long typing pauses before a field's value is written.
 const PAUSE: std::time::Duration = std::time::Duration::from_millis(600);
 
+/// How long a slider's knob rests, while it is held, before its value is
+/// written: the windows follow the knob, of few writes of the file.
+const REST: std::time::Duration = std::time::Duration::from_millis(150);
+
 /// How long a menu's highlighted item rests before its font shows in the
 /// panes, so that the arrows held, or a pointer that passes, show none of
 /// the items that they go through.
@@ -332,6 +349,8 @@ pub struct SettingsPage {
     preview_timer: Option<u64>,
     typed: BTreeMap<String, Typed>,
     pause: Option<u64>,
+    /// The open panel asked for a key's image, while it shows.
+    choosing_image: Option<ChoosingImage>,
     /// The texts typed into the fields of each map's new entry, by the
     /// map's name, each by its field's, its name's of an empty one, which
     /// its fields hold.
@@ -367,6 +386,16 @@ struct Choosing {
     table: String,
     row: Option<usize>,
     texts: Vec<String>,
+}
+
+/// The open panel asked for a key's image: the ask's id, and the key, by
+/// its section's name, its plugin and its name.
+#[derive(Debug)]
+struct ChoosingImage {
+    asked: u64,
+    section: String,
+    plugin: Option<String>,
+    key: String,
 }
 
 /// The height of a table's row, in points.
@@ -435,6 +464,18 @@ struct Typed {
     plugin: Option<String>,
     text: String,
     entry: Option<EntryAt>,
+}
+
+impl Typed {
+    /// `text`, typed into the field of a key of `section`.
+    fn of(section: &SettingsSection, text: String) -> Self {
+        Self {
+            section: section.name.clone(),
+            plugin: section.plugin.clone(),
+            text,
+            entry: None,
+        }
+    }
 }
 
 /// A field of an entry of a map: the map's key, the entry's name, and the
@@ -817,6 +858,19 @@ impl Plugin for SettingsPage {
                         self.folder_chosen(cx, &choosing, path)?;
                     }
                 }
+                // A key's image chosen, written; none, as the user
+                // cancelled, changes nothing.
+                Event::FileChosen { id, path, .. }
+                    if self
+                        .choosing_image
+                        .as_ref()
+                        .is_some_and(|choosing| choosing.asked == *id) =>
+                {
+                    let choosing = self.choosing_image.take();
+                    if let (Some(choosing), Some(path)) = (choosing, path) {
+                        self.image_chosen(cx, &choosing, path)?;
+                    }
+                }
                 // Typing paused: what it typed is written, of a value whole.
                 Event::Timer { id } if self.pause == Some(*id) => {
                     self.pause = None;
@@ -1080,32 +1134,37 @@ impl Plugin for SettingsPage {
             // Typed: written as typing pauses, as Return is pressed, or as
             // the field is left.
             (UiEventKind::InputChanged { text, .. }, FIELD) => {
-                self.typed.insert(
-                    name.to_owned(),
-                    Typed {
-                        section: section.name.clone(),
-                        plugin: section.plugin.clone(),
-                        text: text.clone(),
-                        entry: None,
-                    },
-                );
-                if let Some(pause) = self.pause.take() {
-                    cx.cancel_timer(pause)?;
-                }
-                self.pause = Some(cx.start_timer(PAUSE, false)?);
-                Ok(())
+                self.typed
+                    .insert(name.to_owned(), Typed::of(section, text.clone()));
+                self.restart_pause(cx, PAUSE)
             }
             (UiEventKind::Submit { text, .. }, FIELD) => {
-                self.typed.insert(
-                    name.to_owned(),
-                    Typed {
-                        section: section.name.clone(),
-                        plugin: section.plugin.clone(),
-                        text: text.clone(),
-                        entry: None,
-                    },
-                );
+                self.typed
+                    .insert(name.to_owned(), Typed::of(section, text.clone()));
                 self.write_typed(cx, Some(name))
+            }
+            // Slid: its field shows the value under the knob, written as
+            // the knob rests, or is let go.
+            (UiEventKind::Slide { value, ended }, SLIDE) => {
+                let text = plain(&number(*value));
+                self.typed.insert(name.to_owned(), Typed::of(section, text));
+                if *ended {
+                    return self.write_typed(cx, Some(name));
+                }
+                self.restart_pause(cx, REST)?;
+                self.render_page(cx)
+            }
+            (UiEventKind::Click, IMAGE) => {
+                let typed = self.typed.get(name).map(|typed| typed.text.clone());
+                let text = typed.unwrap_or_else(|| setting.value.as_ref().map_or_default(plain));
+                let asked = cx.choose_file(None, folder_of(&text).as_deref(), &IMAGES)?;
+                self.choosing_image = Some(ChoosingImage {
+                    asked,
+                    section: section.name.clone(),
+                    plugin: section.plugin.clone(),
+                    key: name.to_owned(),
+                });
+                Ok(())
             }
             (UiEventKind::Blur, FIELD) => self.write_typed(cx, Some(name)),
             (UiEventKind::Step { up }, FIELD) => {
@@ -2014,6 +2073,39 @@ impl SettingsPage {
         }
     }
 
+    /// Starts the wait of `pause` anew, as a field or a slider changed,
+    /// after which its value is written.
+    fn restart_pause(&mut self, cx: &mut Cx<'_>, pause: std::time::Duration) -> Result<(), Error> {
+        if let Some(timer) = self.pause.take() {
+            cx.cancel_timer(timer)?;
+        }
+        self.pause = Some(cx.start_timer(pause, false)?);
+        Ok(())
+    }
+
+    /// Writes `path`, the image that the open panel chose for `choosing`,
+    /// from `~` where it is in the home folder, in place of what its field
+    /// holds; nothing of a key that is gone.
+    fn image_chosen(
+        &mut self,
+        cx: &mut Cx<'_>,
+        choosing: &ChoosingImage,
+        path: &str,
+    ) -> Result<(), Error> {
+        let settings = page_settings(cx)?;
+        let found = settings
+            .sections
+            .iter()
+            .find(|section| section.name == choosing.section && section.plugin == choosing.plugin)
+            .and_then(|section| Some((section, find(section, &choosing.key)?)));
+        let Some((section, setting)) = found else {
+            return Ok(());
+        };
+        self.typed.remove(&choosing.key);
+        let text = lokyr_plugin_sdk::host::home_abbreviated(path);
+        self.write(cx, section, setting, Some(Data::Text(text)))
+    }
+
     /// Asks the open panel for the folder of the row `row` of the table
     /// `at` of `setting`, or of its new row of none, which shows the
     /// row's folder first: of what its field holds as it is edited, past
@@ -2613,13 +2705,10 @@ fn value_of(cx: &mut Cx<'_>, kind: &SettingKind, text: &str) -> Result<Option<Da
             if !number.is_finite() {
                 return Err(message(cx, "setting-not-a-number", &[]));
             }
-            if number.fract() == 0.0 && number.abs() < 9.0e15 {
-                return Ok(Some(Data::Integer(number as i64)));
+            match self::number(number) {
+                Data::Number(_) if *integer => Err(message(cx, "setting-not-whole", &[])),
+                number => Ok(Some(number)),
             }
-            if *integer {
-                return Err(message(cx, "setting-not-whole", &[]));
-            }
-            Ok(Some(Data::Number(number)))
         }
         _ => Ok(Some(Data::Text(text.to_owned()))),
     }
@@ -2671,12 +2760,16 @@ fn step_of(setting: &SettingKey, toward: f64) -> Option<Data> {
     if let Some(most) = maximum {
         next = next.min(most);
     }
-    // A whole number as an integer, as the settings tell it.
-    Some(if next.fract() == 0.0 && next.abs() < 9.0e15 {
-        Data::Integer(next as i64)
+    Some(number(next))
+}
+
+/// `value` as the settings tell a number: an integer where it is whole.
+fn number(value: f64) -> Data {
+    if value.fract() == 0.0 && value.abs() < 9.0e15 {
+        Data::Integer(value as i64)
     } else {
-        Data::Number(next)
-    })
+        Data::Number(value)
+    }
 }
 
 /// The page's tree of `settings`, of the section `chosen`, its keys'
@@ -3321,6 +3414,7 @@ fn dimmed(mut row: Node) -> Node {
             Kind::Checkbox(checkbox) => checkbox.disabled = true,
             Kind::Radios(radios) => radios.disabled = true,
             Kind::PopUp(pop_up) => pop_up.disabled = true,
+            Kind::Slider(slider) => slider.disabled = true,
             Kind::Field(field) => field.disabled = true,
             Kind::Text(_) => node.style.color = Some(Token::from("text.disabled")),
             _ => {}
@@ -3378,12 +3472,50 @@ fn start_folder(text: &str) -> Option<String> {
         .then(|| folder.to_owned())
 }
 
+/// The folder of the file that `text`, a path from `/` or `~`, names, which
+/// the open panel shows first.
+fn folder_of(text: &str) -> Option<String> {
+    let (folder, _) = text.trim().rsplit_once('/')?;
+    start_folder(if folder.is_empty() { "/" } else { folder })
+}
+
 /// The texts of a list's value, `value`; none of another.
 fn list_texts(value: Option<&Data>) -> Vec<String> {
     match value {
         Some(Data::List(items)) => items.iter().map(plain).collect(),
         _ => Vec::new(),
     }
+}
+
+/// A button of the icon `icon` alone, of the key `key`, of no box at rest,
+/// as the find bar's, `width` and `height` points large: `tip` is its
+/// tooltip, and what accessibility calls it.
+fn icon_button(icon: &str, key: &str, tip: String, (width, height): (f32, f32)) -> Node {
+    Node::icon_button(icon)
+        .key(key)
+        .label(tip.clone())
+        .tooltip(tip)
+        .layout(Layout {
+            width: Length::Points(width),
+            min_width: Length::Points(width),
+            height: Length::Points(height),
+            justify: Justify::Center,
+            align: Align::Center,
+            ..Layout::default()
+        })
+        .style(Style {
+            background: Some(Token::from("transparent")),
+            radius: 4.0,
+            hover: Some(Hover {
+                background: Some(Token::from("button.hover.bg")),
+                ..Hover::default()
+            }),
+            pressed: Some(Hover {
+                background: Some(Token::from("button.pressed.bg")),
+                ..Hover::default()
+            }),
+            ..Style::default()
+        })
 }
 
 /// A table of a list's texts, `items`, of `at`: each a row of its text,
@@ -3433,34 +3565,6 @@ fn list_table(
         })),
         ..Style::default()
     };
-    // A button of an icon alone, of no box at rest, as the find bar's.
-    let button = |icon: &str, key: String, tip: String, (width, height): (f32, f32)| {
-        Node::icon_button(icon)
-            .key(key.as_str())
-            .label(tip.clone())
-            .tooltip(tip)
-            .layout(Layout {
-                width: Length::Points(width),
-                min_width: Length::Points(width),
-                height: Length::Points(height),
-                justify: Justify::Center,
-                align: Align::Center,
-                ..Layout::default()
-            })
-            .style(Style {
-                background: Some(Token::from("transparent")),
-                radius: 4.0,
-                hover: Some(Hover {
-                    background: Some(Token::from("button.hover.bg")),
-                    ..Hover::default()
-                }),
-                pressed: Some(Hover {
-                    background: Some(Token::from("button.pressed.bg")),
-                    ..Hover::default()
-                }),
-                ..Style::default()
-            })
-    };
     // The folder's button of a row, `row`, or of the new row of none.
     let folder_tip = message(cx, "setting-table-folder", &[("key", label.to_owned())]);
     let folder = |row: Option<usize>| {
@@ -3468,7 +3572,7 @@ fn list_table(
             Some(row) => format!("{TABLE_FOLDER}{id}{PART}{row}"),
             None => format!("{TABLE_FOLDER_NEW}{id}"),
         };
-        button("folder", key, folder_tip.clone(), (20.0, 18.0))
+        icon_button("folder", &key, folder_tip.clone(), (20.0, 18.0))
     };
     // A row's field, within the row: a box of its own, of no ring, which
     // would go past the table's edges.
@@ -3593,9 +3697,9 @@ fn list_table(
     });
     let add = message(cx, "setting-table-add", &[("key", label.to_owned())]);
     let remove = message(cx, "setting-table-remove", &[("key", label.to_owned())]);
-    let mut remove = button(
+    let mut remove = icon_button(
         "remove",
-        format!("{TABLE_REMOVE}{id}"),
+        &format!("{TABLE_REMOVE}{id}"),
         remove,
         (24.0, 20.0),
     );
@@ -3603,7 +3707,7 @@ fn list_table(
         own.disabled = selected.is_none();
     }
     let footer = Node::container(vec![
-        button("add", format!("{TABLE_ADD}{id}"), add, (24.0, 20.0)),
+        icon_button("add", &format!("{TABLE_ADD}{id}"), add, (24.0, 20.0)),
         remove,
     ])
     .layout(Layout {
@@ -4079,8 +4183,10 @@ fn map_editor(
 
 /// The control of `key`'s value, of `section`: a switch of a boolean, of
 /// the key's name to accessibility, the pop-up button of a menu of its
-/// values, a field of a number or of a text; another value's text, as the
-/// config writes it; none of a list, whose values show under what it does.
+/// values, a field of a number, after a slider where its control asks for
+/// one, or of a text, before the button that chooses an image's file;
+/// another value's text, as the config writes it; none of a list, whose
+/// values show under what it does.
 fn control(
     cx: &mut Cx<'_>,
     (section, key): (&SettingsSection, &SettingKey),
@@ -4128,10 +4234,15 @@ fn control(
                 _ => button,
             }
         }
-        SettingKind::Number { .. } => {
+        SettingKind::Number {
+            minimum,
+            maximum,
+            step,
+            ..
+        } => {
             let text =
                 typed.map_or_else(|| key.value.as_ref().map_or_default(plain), str::to_owned);
-            Node::field(message(cx, "setting-unset", &[]))
+            let field = Node::field(message(cx, "setting-unset", &[]))
                 .key(format!("{FIELD}{name}").as_str())
                 .label(name.clone())
                 .holding(text)
@@ -4140,7 +4251,27 @@ fn control(
                 .layout(Layout {
                     width: Length::Points(64.0),
                     ..Layout::default()
-                })
+                });
+            match (key.control.as_deref(), *minimum, *maximum) {
+                (Some("slider"), Some(least), Some(most)) if least < most => {
+                    // Of the number typed, while it is one.
+                    let value = typed
+                        .and_then(|typed| typed.trim().parse().ok())
+                        .filter(|typed: &f64| typed.is_finite())
+                        .or(match key.value {
+                            Some(Data::Integer(value)) => Some(value as f64),
+                            Some(Data::Number(value)) => Some(value),
+                            _ => None,
+                        })
+                        .unwrap_or(least)
+                        .clamp(least, most);
+                    let slider = Node::slider(value, (least, most), step.unwrap_or(0.0))
+                        .key(format!("{SLIDE}{name}").as_str())
+                        .label(name.clone());
+                    row_of(vec![slider, field], 8.0)
+                }
+                _ => field,
+            }
         }
         SettingKind::Text { examples, .. } => {
             let text =
@@ -4149,7 +4280,7 @@ fn control(
                 .first()
                 .cloned()
                 .unwrap_or_else(|| message(cx, "setting-unset", &[]));
-            Node::field(placeholder)
+            let field = Node::field(placeholder)
                 .key(format!("{FIELD}{name}").as_str())
                 .label(name.clone())
                 .holding(text)
@@ -4157,7 +4288,14 @@ fn control(
                 .layout(Layout {
                     width: Length::Points(180.0),
                     ..Layout::default()
-                })
+                });
+            if key.control.as_deref() == Some("image-file") {
+                let tip = message(cx, "setting-image", &[("key", name.clone())]);
+                let choose = icon_button("folder", &format!("{IMAGE}{name}"), tip, (24.0, 24.0));
+                row_of(vec![field, choose], 4.0)
+            } else {
+                field
+            }
         }
         // A list's values, and a map's entries, show under what it does.
         SettingKind::List { .. } | SettingKind::Map { .. } => return None,

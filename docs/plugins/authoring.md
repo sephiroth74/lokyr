@@ -257,7 +257,7 @@ A new version is a new `version` in the manifest, a new tag, and `sleip publish`
 | Drawing over a pane | `decorate`, `undecorate`, `mark_gutter`, `unmark_gutter`, `set_block_looks`, `select_block`, `selected_block` · Since 1.4 |
 | Windows, tabs and panes | `windows`, `tabs`, `agents`, `layout`, `pane_grid`, `pane_title`, `open_window`, `close_window`, `new_tab`, `close_tab`, `split`, `close_pane`, `activate_tab`, `focus_pane`, `move_tab`, `swap_panes`, `zoom`, `resize_pane`, `set_ratio`, `equalize`, `set_tab_title`, `set_tab_color`, and the rest of their family |
 | Views and panels | `open_panel`, `close_panel`, `request_render`, `set_text`, `select`, `reveal`, `focus_node`, `set_status_bar_side` · Since 1.4 |
-| Questions, opening and texts | `notify`, `ask_text`, `save_file`, `choose_folder` · Since 1.9, `temp_file` · Since 1.4, `open`, `open_at`, `opens`, `opens_remote` · Since 1.8, `open_remote_at` · Since 1.8, `message`, `keys_of`, `notice_shows` |
+| Questions, opening and texts | `notify`, `ask_text`, `save_file`, `choose_folder` · Since 1.9, `choose_file` · not released yet, `temp_file` · Since 1.4, `open`, `open_at`, `opens`, `opens_remote` · Since 1.8, `open_remote_at` · Since 1.8, `message`, `keys_of`, `notice_shows` |
 | The clipboard | `clipboard_text`, `set_clipboard_text`, `set_clipboard_image` |
 | Images | `render_image`, `drop_image` |
 | Settings and state | `config`, `state`, `set_state`, `keeps_state` |

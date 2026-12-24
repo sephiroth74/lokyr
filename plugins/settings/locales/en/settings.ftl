@@ -191,6 +191,7 @@ setting-table-new-label = A new value of { $key }
 setting-table-add = Add a value to { $key }
 setting-table-remove = Remove the selected value of { $key }
 setting-table-folder = Choose a folder for { $key }
+setting-image = Choose an image for { $key }
 setting-table-taken = { $text } is in the list already.
 # A map's editor, such as the hints' patterns: each entry's name, its
 # fields, Remove, and the new entry's fields and Add; the names that

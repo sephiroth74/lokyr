@@ -94,14 +94,34 @@ fn reaches_files(target: &str) -> bool {
             .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
 }
 
-/// A save that a plugin asked, or a folder's choice, whose panel shows:
-/// the window of the workspace that shows it, the plugin, the question's
-/// id and the file's bytes, none of a folder's choice.
+/// A save that a plugin asked, or a folder's or a file's choice, whose
+/// panel shows: the window of the workspace that shows it, the plugin, the
+/// question's id and what it asks for.
 pub(super) struct Save {
     pub(super) window: workspace::WindowId,
     pub(super) plugin: String,
     id: u64,
-    bytes: Option<Vec<u8>>,
+    asked: AskedFor,
+}
+
+/// What a plugin's save or open panel asks for.
+enum AskedFor {
+    /// Where to write a file, of these bytes.
+    Save(Vec<u8>),
+    /// A folder.
+    Folder,
+    /// A file.
+    File,
+}
+
+impl std::fmt::Debug for AskedFor {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Save(bytes) => write!(formatter, "Save({} bytes)", bytes.len()),
+            Self::Folder => formatter.write_str("Folder"),
+            Self::File => formatter.write_str("File"),
+        }
+    }
 }
 
 /// A save's file that its thread wrote where the user chose, or failed to:
@@ -122,7 +142,7 @@ impl std::fmt::Debug for Save {
             .field("window", &self.window)
             .field("plugin", &self.plugin)
             .field("id", &self.id)
-            .field("bytes", &self.bytes.as_ref().map(Vec::len))
+            .field("asked", &self.asked)
             .finish()
     }
 }
@@ -1085,57 +1105,74 @@ impl<B: Backend> App<B> {
                 window,
                 plugin,
                 id,
-                bytes: Some(bytes),
+                asked: AskedFor::Save(bytes),
             },
         );
     }
 
-    /// Shows the open panel of a folder of `plugin`'s choice `id` on the
-    /// platform's window that shows `window`, the settings' one too, as the
-    /// host let it, of the folder `start` shown first, or the nearest of
-    /// its parents that is there: without one, the choice ends of none, as
-    /// a panel that the user cancelled.
-    pub(super) fn ask_folder(
+    /// Shows the open panel of `plugin`'s choice `id`, of a folder, or of a
+    /// file of the extensions `files` where given, on the platform's window
+    /// that shows `window`, the settings' one too, as the host let it, of
+    /// the folder `start` shown first, or the nearest of its parents that is
+    /// there: without one, the choice ends of none, as a panel that the user
+    /// cancelled.
+    pub(super) fn ask_panel(
         &mut self,
         platform: &mut dyn Platform,
         (plugin, id): (String, u64),
         window: workspace::WindowId,
-        start: Option<&str>,
+        (start, files): (Option<&str>, Option<&[String]>),
     ) {
         let shown = self
             .windows
             .iter()
             .find(|(_, state)| state.window == window)
             .map(|(&shown, _)| shown);
+        let chosen = |plugins: &mut lokyr_kernel::plugins::Plugins, error| match files {
+            Some(_) => plugins.file_chosen(&plugin, id, None, error),
+            None => plugins.folder_chosen(&plugin, id, None, error),
+        };
         let Some(shown) = shown else {
-            self.plugins.folder_chosen(&plugin, id, None, None);
+            chosen(&mut self.plugins, None);
             return;
         };
         // A window shows one panel at a time, though two plugins' threads
         // asked for one each in a turn.
         if self.saves.values().any(|save| save.window == window) {
             let error = lokyr_kernel::plugins::SAVING.to_owned();
-            self.plugins.folder_chosen(&plugin, id, None, Some(error));
+            chosen(&mut self.plugins, Some(error));
             return;
         }
         // The settings' window is Lokyr's own, whose panel needs no name.
+        let (own, named) = match files {
+            Some(_) => ("file-panel-message-settings", "file-panel-message"),
+            None => ("folder-panel-message-settings", "folder-panel-message"),
+        };
         let message = if self.shows_settings(shown) {
-            self.texts.text("folder-panel-message-settings")
+            self.texts.text(own)
         } else {
-            self.texts
-                .text_with("folder-panel-message", &[("name", Arg::Text(&plugin))])
+            self.texts.text_with(named, &[("name", Arg::Text(&plugin))])
         };
         // The system's mounts as it tells them without asking any.
         let volumes = lokyr_pty::Volumes::now();
         let start = start.and_then(|start| first_folder(start, |path| volumes.may_wait(path)));
-        let panel = platform.show_folder_panel(shown, start.as_deref(), &message);
+        let (panel, asked) = match files {
+            Some(files) => (
+                platform.show_file_panel(shown, start.as_deref(), files, &message),
+                AskedFor::File,
+            ),
+            None => (
+                platform.show_folder_panel(shown, start.as_deref(), &message),
+                AskedFor::Folder,
+            ),
+        };
         self.saves.insert(
             panel,
             Save {
                 window,
                 plugin,
                 id,
-                bytes: None,
+                asked,
             },
         );
     }
@@ -1155,12 +1192,21 @@ impl<B: Backend> App<B> {
         let Some(save) = self.saves.remove(&panel) else {
             return;
         };
-        // A folder's choice tells the folder alone.
-        let Some(bytes) = save.bytes else {
-            let path = path.map(|path| path.to_string_lossy().into_owned());
-            self.plugins
-                .folder_chosen(&save.plugin, save.id, path, None);
-            return;
+        // A folder's or a file's choice tells its path alone.
+        let text =
+            |path: Option<std::path::PathBuf>| path.map(|path| path.to_string_lossy().into_owned());
+        let bytes = match save.asked {
+            AskedFor::Save(bytes) => bytes,
+            AskedFor::Folder => {
+                self.plugins
+                    .folder_chosen(&save.plugin, save.id, text(path), None);
+                return;
+            }
+            AskedFor::File => {
+                self.plugins
+                    .file_chosen(&save.plugin, save.id, text(path), None);
+                return;
+            }
         };
         let Some(path) = path else {
             self.plugins.saved(&save.plugin, save.id, None, None);

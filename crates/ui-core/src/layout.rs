@@ -226,6 +226,7 @@ enum Content {
         texts: Vec<String>,
         size: ControlSize,
     },
+    Slider(ControlSize),
     /// A group of radio buttons, of each option's label, of its size, and
     /// whether its options go across a row.
     Radios {
@@ -961,6 +962,7 @@ fn leaf(kind: &Kind, layout: &view::Layout, typeset: Typeset) -> Option<Leaf> {
                 .collect(),
             size: pop_up.size,
         },
+        Kind::Slider(slider) => Content::Slider(slider.size),
         Kind::Separator => Content::Separator,
         Kind::Progress(progress) => Content::Progress(progress.shape),
         Kind::TerminalSpecimen => Content::Specimen,
@@ -1049,6 +1051,7 @@ fn measured(content: &Content, measure: &mut impl Measure) -> ((f32, f32), Vec<f
         Content::Switch { label, size } => measure.switch(label, *size),
         Content::Checkbox { label, size } => measure.checkbox(label, *size),
         Content::PopUp { texts, size } => measure.pop_up(texts, *size),
+        Content::Slider(size) => (widget::SLIDER_WIDTH, widget::height(*size)),
         Content::Radios {
             options,
             size,
