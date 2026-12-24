@@ -27,6 +27,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - An image that `kitten icat` sends in chunks through the pane, as it does with any image past some 100 KB, shows, rather than nothing: each chunk that names its action again ended the image before it.
 - A program that deletes an image through the graphics protocol by its id gets no reply when that is done, as it expects none, rather than an `OK` that the shell could show as stray text at its prompt.
 - A click no longer rings the bell and types characters such as `0;1458;473M` at the prompt after `kitten dnd` quits: Lokyr brings back the modes of a program that saves and restores them all at once, the mouse's among them.
+- A trigger no longer misses a line now and then while the Mac is busy, such as one that a program prints above its status line as a build keeps every core at work.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
 
 ### Security
