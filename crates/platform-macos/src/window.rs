@@ -7,32 +7,37 @@ use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use lokyr_platform_core::{
-    Backdrop, ContentRect, DragAnswer, Dragged, Dropped, Fill, Ime, Layer, LayerPlace, MouseButton,
-    PixelSize, Point, PointerArea, PointerShape, QuickPlace, ScreenPoint, ScreenRect, ScrollDelta,
-    ScrollPhase, Size, Sweep, Titlebar, Trail, WindowAttributes, WindowEvent, WindowId, WindowSize,
+    Backdrop, ContentRect, DragAnswer, DragOut, Dragged, Dropped, Fill, Ime, Layer, LayerPlace,
+    MouseButton, PixelSize, Pixels, Point, PointerArea, PointerShape, QuickPlace, ScreenPoint,
+    ScreenRect, ScrollDelta, ScrollPhase, Size, Sweep, Titlebar, Trail, WindowAttributes,
+    WindowEvent, WindowId, WindowSize,
 };
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{
+    AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+};
 use objc2_app_kit::{
     NSApplicationPresentationOptions, NSBackingStoreType, NSColor, NSCursor, NSDragOperation,
-    NSDraggingDestination, NSDraggingInfo, NSEvent, NSEventPhase, NSEventType,
-    NSFloatingWindowLevel, NSNormalWindowLevel, NSPasteboard, NSResponder, NSScreen,
-    NSTextInputClient, NSTitlebarSeparatorStyle, NSToolbar, NSTrackingArea, NSTrackingAreaOptions,
-    NSView, NSViewLayerContentsPlacement, NSWindow, NSWindowButton, NSWindowDelegate,
-    NSWindowOcclusionState, NSWindowStyleMask, NSWindowTabbingMode, NSWindowTitleVisibility,
-    NSWindowToolbarStyle,
+    NSDraggingContext, NSDraggingDestination, NSDraggingInfo, NSDraggingItem,
+    NSDraggingItemEnumerationOptions, NSDraggingSession, NSDraggingSource, NSEvent, NSEventPhase,
+    NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSPasteboard, NSPasteboardItem,
+    NSResponder, NSScreen, NSTextInputClient, NSTitlebarSeparatorStyle, NSToolbar, NSTrackingArea,
+    NSTrackingAreaOptions, NSView, NSViewLayerContentsPlacement, NSWindow, NSWindowButton,
+    NSWindowDelegate, NSWindowOcclusionState, NSWindowStyleMask, NSWindowTabbingMode,
+    NSWindowTitleVisibility, NSWindowToolbarStyle,
 };
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSAttributedStringKey, NSNotFound, NSNotification, NSObject,
-    NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger,
-    NSUserDefaults,
+    NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSInteger, NSNotFound,
+    NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize,
+    NSString, NSUInteger, NSUserDefaults,
 };
 
 use objc2_quartz_core::{CALayer, CAMetalLayer};
 
 use crate::access::Access;
 use crate::accessory::{TitleAccessory, TitleRoom};
+use crate::drag_out;
 use crate::drops;
 use crate::fill::FillsView;
 use crate::frame::Pacer;
@@ -699,6 +704,21 @@ impl Window {
         drops::data(&pasteboard, kind, most)
     }
 
+    /// Starts to drag `drag` out of the content, whether it does.
+    pub(crate) fn start_drag_out(&self, drag: &DragOut) -> bool {
+        self.view.start_drag_out(drag)
+    }
+
+    /// Shows `picture` of what is dragged out of the content, or nothing.
+    pub(crate) fn show_drag_out(&self, picture: Option<&Pixels>) {
+        self.view.show_drag_out(picture);
+    }
+
+    /// Gives up what is dragged out of the content.
+    pub(crate) fn cancel_drag_out(&self) {
+        self.view.cancel_drag_out();
+    }
+
     /// Gives the pointer over the content `shape`, through the view's
     /// cursor rectangle, which AppKit asks for again.
     pub(crate) fn set_pointer_shape(&self, shape: PointerShape) {
@@ -1055,6 +1075,22 @@ pub(crate) struct ContentViewIvars {
     access: RefCell<Option<Access>>,
     /// What was dragged over the view last.
     drag: RefCell<Option<Drag>>,
+    /// The last event of the left button's press, or of its drag, over the
+    /// content, while it is down: what a drag out of the view starts from.
+    held_down: RefCell<Option<Retained<NSEvent>>>,
+    /// What is dragged out of the view, until it ends.
+    out: RefCell<Option<Out>>,
+}
+
+/// What is dragged out of a view.
+struct Out {
+    /// Its session, once it started.
+    session: Option<Retained<NSDraggingSession>>,
+    /// What the source lets what it is dropped on do; none once the app
+    /// gave it up.
+    operations: NSDragOperation,
+    /// What provides its data.
+    _provider: Option<Retained<drag_out::Provider>>,
 }
 
 /// What is dragged over a view, or was, as its drop's data is read after.
@@ -1375,6 +1411,35 @@ define_class!(
         }
     }
 
+    // SAFETY: `NSDraggingSource` has no requirement; each method has
+    // AppKit's signature.
+    unsafe impl NSDraggingSource for ContentView {
+        #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+        fn operations_out(
+            &self,
+            _session: &NSDraggingSession,
+            _context: NSDraggingContext,
+        ) -> NSDragOperation {
+            let out = self.ivars().out.borrow();
+            out.as_ref()
+                .map_or(NSDragOperation::None, |out| out.operations)
+        }
+
+        #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+        fn drag_out_ended(
+            &self,
+            _session: &NSDraggingSession,
+            _at: NSPoint,
+            operation: NSDragOperation,
+        ) {
+            // Let go before the app learns of it, which may drag again.
+            let out = self.ivars().out.take();
+            if out.is_some() {
+                self.post(WindowEvent::DragOutEnded(drag_out::ended(operation)));
+            }
+        }
+    }
+
     // SAFETY: `NSTextInputClient` has no requirement; each method has
     // AppKit's signature, and those that take a pointer check it.
     unsafe impl NSTextInputClient for ContentView {
@@ -1512,6 +1577,8 @@ impl ContentView {
             move_areas: RefCell::new((Vec::new(), Vec::new())),
             access: RefCell::new(None),
             drag: RefCell::new(None),
+            held_down: RefCell::new(None),
+            out: RefCell::new(None),
         });
         // SAFETY: `NSView`'s `initWithFrame:` has this signature.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
@@ -1607,6 +1674,134 @@ impl ContentView {
         let drag = self.ivars().drag.borrow();
         let answer = drag.as_ref().and_then(|drag| drag.answer);
         drops::operation(answer.unwrap_or(unanswered), mask)
+    }
+
+    /// Keeps `event`, of the left button over the content, for a drag that
+    /// starts from it.
+    fn hold_down(&self, event: &NSEvent) {
+        let left = [NSEventType::LeftMouseDown, NSEventType::LeftMouseDragged];
+        if left.contains(&event.r#type()) {
+            self.ivars()
+                .held_down
+                .replace(Some(objc2::Message::retain(event)));
+        }
+    }
+
+    /// Starts to drag `drag` out of the view, from where the pointer is, as
+    /// the left button is held: whether it does.
+    fn start_drag_out(&self, drag: &DragOut) -> bool {
+        let ivars = self.ivars();
+        let Some(event) = ivars.held_down.borrow().clone() else {
+            return false;
+        };
+        if ivars.out.borrow().is_some() || NSEvent::pressedMouseButtons() & 1 == 0 {
+            return false;
+        }
+        let (items, provider) = drag_out::items(drag);
+        if items.is_empty() {
+            return false;
+        }
+        let at = self.convertPoint_fromView(event.locationInWindow(), None);
+        let picture = drag
+            .picture
+            .as_ref()
+            .and_then(|picture| drag_out::image(picture, self.scale()))
+            .unwrap_or_else(|| drag_out::icon(drag));
+        let items: Vec<Retained<NSDraggingItem>> = items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let item = NSDraggingItem::initWithPasteboardWriter(
+                    NSDraggingItem::alloc(),
+                    ProtocolObject::from_ref(&**item),
+                );
+                // One picture stands for all of them.
+                if index == 0 {
+                    let frame = drag_out::beside(at, picture.size());
+                    // SAFETY: an image is of the contents that an item takes.
+                    unsafe { item.setDraggingFrame_contents(frame, Some(&picture)) };
+                } else {
+                    let frame = NSRect::new(at, NSSize::new(1.0, 1.0));
+                    // SAFETY: an item takes no contents, and shows none.
+                    unsafe { item.setDraggingFrame_contents(frame, None) };
+                }
+                item
+            })
+            .collect();
+        // AppKit asks what it lets do as it starts.
+        ivars.out.replace(Some(Out {
+            session: None,
+            operations: drag_out::operations(drag.copies, drag.moves),
+            _provider: provider,
+        }));
+        let session = self.beginDraggingSessionWithItems_event_source(
+            &NSArray::from_retained_slice(&items),
+            &event,
+            ProtocolObject::from_ref(self),
+        );
+        // The system has the button from now on.
+        ivars.held_down.replace(None);
+        if let Some(out) = ivars.out.borrow_mut().as_mut() {
+            out.session = Some(session);
+        }
+        true
+    }
+
+    /// Shows `picture` of what is dragged out of the view, or nothing, where
+    /// the one before it was.
+    fn show_drag_out(&self, picture: Option<&Pixels>) {
+        let out = self.ivars().out.borrow();
+        let Some(session) = out.as_ref().and_then(|out| out.session.clone()) else {
+            return;
+        };
+        drop(out);
+        let image = picture.and_then(|picture| drag_out::image(picture, self.scale()));
+        let show = block2::RcBlock::new(
+            move |item: NonNull<NSDraggingItem>, index: NSInteger, stop: NonNull<Bool>| {
+                // SAFETY: AppKit gives an item, alive for the call.
+                let item = unsafe { item.as_ref() };
+                if index == 0 {
+                    let frame = item.draggingFrame();
+                    let frame = image
+                        .as_ref()
+                        .map_or(frame, |image| drag_out::beside_as(frame, image.size()));
+                    let image = image.as_ref().map(|image| &***image as &AnyObject);
+                    // SAFETY: an image is of the contents that an item takes.
+                    unsafe { item.setDraggingFrame_contents(frame, image) };
+                }
+                // SAFETY: AppKit gives where to say that it may stop.
+                unsafe { stop.write(Bool::YES) };
+            },
+        );
+        // SAFETY: the class is of objects that read from a pasteboard, and
+        // no option is given.
+        unsafe {
+            session.enumerateDraggingItemsWithOptions_forView_classes_searchOptions_usingBlock(
+                NSDraggingItemEnumerationOptions(0),
+                Some(self),
+                &NSArray::from_slice(&[NSPasteboardItem::class()]),
+                &NSDictionary::new(),
+                &show,
+            );
+        }
+    }
+
+    /// Gives up what is dragged out of the view, which AppKit ends as the
+    /// user lets go alone: nothing is left of it to drop, nor lets a drop.
+    fn cancel_drag_out(&self) {
+        let session = self.ivars().out.borrow_mut().as_mut().and_then(|out| {
+            out.operations = NSDragOperation::None;
+            out.session.clone()
+        });
+        if let Some(session) = session {
+            session.draggingPasteboard().clearContents();
+        }
+    }
+
+    /// The scale of the display that the view's window is on.
+    fn scale(&self) -> f64 {
+        self.window()
+            .map_or(1.0, |window| window.backingScaleFactor())
     }
 
     /// Tells the app that what was dragged over the view left it, if it was
@@ -1728,6 +1923,7 @@ impl ContentView {
         let over = self.is_over_bar(event) && !self.is_over_titlebar_area(event);
         self.ivars().over_bar.set(over);
         if !over {
+            self.hold_down(event);
             self.post_button(event, true);
             return;
         }
@@ -1753,6 +1949,9 @@ impl ContentView {
     /// the titlebar, which they no longer are once every one is up.
     fn release(&self, event: &NSEvent) {
         let ivars = self.ivars();
+        if event.r#type() == NSEventType::LeftMouseUp {
+            ivars.held_down.replace(None);
+        }
         if ivars.over_bar.get() {
             if NSEvent::pressedMouseButtons() == 0 {
                 ivars.over_bar.set(false);
@@ -1766,6 +1965,7 @@ impl ContentView {
     /// down over the titlebar.
     fn drag(&self, event: &NSEvent) {
         if !self.ivars().over_bar.get() {
+            self.hold_down(event);
             self.post_moved(event);
         }
     }

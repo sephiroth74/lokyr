@@ -721,7 +721,7 @@ impl<B: Backend> App<B> {
     /// to: the one under it, or the one whose scroll bar is, in its room
     /// past the pane's grid where the bars show always, or the one whose
     /// card it is in; over none, the one with the keyboard.
-    fn pane_under(
+    pub(super) fn pane_under(
         &self,
         platform: &dyn Platform,
         window: WindowId,
@@ -772,6 +772,10 @@ impl<B: Backend> App<B> {
         // A press hides an annotation's note.
         if pressed {
             self.dismiss_note_tip(platform, window);
+        }
+        // The left button's release lets a drag that did not start go.
+        if button == lokyr_vt_core::input::MouseButton::Left && !pressed {
+            self.let_drag_out_go(window);
         }
         // A press at a column's edge drags it, which takes its release, as
         // a divider's drag takes its own.
@@ -888,6 +892,12 @@ impl<B: Backend> App<B> {
             self.context_menu(platform, window, position);
             return;
         }
+        // A program that has something to drag may, once the pointer moves;
+        // until it does, the press goes on as any other, and with Shift it
+        // stays the terminal's alone.
+        if button == lokyr_vt_core::input::MouseButton::Left && pressed && !mods.shift {
+            self.arm_drag_out(platform, window, position);
+        }
         if button == lokyr_vt_core::input::MouseButton::Left && self.selects(window, pressed, mods)
         {
             if pressed {
@@ -954,7 +964,6 @@ impl<B: Backend> App<B> {
             platform.hold_pointer(window, None);
             platform.request_frame(window);
         }
-        let buttons = state.mouse.let_go();
         // A release's own ends, of no place: the left button's, which each
         // drag takes.
         let (up, nowhere) = ((Button::Left, false), Point::default());
@@ -962,6 +971,22 @@ impl<B: Backend> App<B> {
         self.divider_button(platform, window, (Button::Left, false, 0), nowhere);
         self.floating_button(platform, window, up, nowhere);
         self.bar_button(platform, window, up, (nowhere, Modifiers::NONE));
+        // What the program drags goes on over the other applications, one of
+        // which may take the focus: it learns of the release after the
+        // drag's end.
+        if !self.drags_out(window) {
+            self.let_drag_out_go(window);
+            self.let_buttons_go(window);
+        }
+    }
+
+    /// The program of the pane that holds the mouse over `window` learns
+    /// of each button's release, where it last learned the pointer was.
+    pub(super) fn let_buttons_go(&mut self, window: WindowId) {
+        let buttons = self
+            .windows
+            .get_mut(&window)
+            .and_then(|state| state.mouse.let_go());
         if let Some((pane, buttons, Some(pointer))) = buttons
             && let Some(pane) = self.workspace.pane(pane).filter(|pane| !pane.is_kept())
         {
@@ -1392,6 +1417,7 @@ impl<B: Backend> App<B> {
         position: Point,
         mods: Modifiers,
     ) {
+        self.pull_drag_out(window, position);
         // A divider that a drag holds moves its split, and a floating pane
         // that one holds moves or resizes.
         if self.divider_moved(platform, window, position)

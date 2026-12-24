@@ -39,7 +39,9 @@ mod trail;
 mod waker;
 
 pub use double_tap::{DoubleTap, DoubleTaps, Held, Modifier};
-pub use event::{AppEvent, Appearance, DragAnswer, Dragged, Dropped, PLAIN_TEXT, WindowEvent};
+pub use event::{
+    AppEvent, Appearance, DragAnswer, DragOutEnd, Dragged, Dropped, PLAIN_TEXT, WindowEvent,
+};
 pub use geometry::{
     ContentRect, PixelSize, Point, ScreenPoint, ScreenRect, Size, Titlebar, WindowSize,
 };
@@ -420,6 +422,60 @@ pub struct Pixels {
 /// pixels.
 pub type ImageDecoder = std::sync::Arc<dyn Fn(&[u8]) -> Option<Pixels> + Send + Sync>;
 
+/// What the app drags out of a window, onto any application, as
+/// [`Platform::start_drag_out`] gives it to the system.
+#[derive(Clone, Default)]
+pub struct DragOut {
+    /// Whether it may be copied.
+    pub copies: bool,
+    /// Whether it may be moved.
+    pub moves: bool,
+    /// Its files, by their absolute paths.
+    pub files: Vec<std::path::PathBuf>,
+    /// Its links, as they are written.
+    pub links: Vec<String>,
+    /// Its data, by its MIME types, from the one that the app likes most:
+    /// text of [`PLAIN_TEXT`].
+    pub data: Vec<(String, DragOutData)>,
+    /// What shows of it at the pointer, of the window's pixels; the icon of
+    /// what it holds where there is none.
+    pub picture: Option<Pixels>,
+}
+
+/// The data of a type that the app drags out of a window, read as what it
+/// is dropped on asks for it: it may take a while to come, and calls
+/// nothing of the platform's.
+pub type DragOutData = std::sync::Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>;
+
+/// Of the same data, which is not read.
+impl PartialEq for DragOut {
+    fn eq(&self, other: &Self) -> bool {
+        let same = |((name, data), (other, others)): (&(_, DragOutData), &(_, DragOutData))| {
+            let (name, other): (&String, &String) = (name, other);
+            name == other && std::sync::Arc::ptr_eq(data, others)
+        };
+        (self.copies, self.moves) == (other.copies, other.moves)
+            && (&self.files, &self.links) == (&other.files, &other.links)
+            && self.picture == other.picture
+            && self.data.len() == other.data.len()
+            && self.data.iter().zip(&other.data).all(same)
+    }
+}
+
+impl std::fmt::Debug for DragOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let types: Vec<&str> = self.data.iter().map(|(kind, _)| kind.as_str()).collect();
+        f.debug_struct("DragOut")
+            .field("copies", &self.copies)
+            .field("moves", &self.moves)
+            .field("files", &self.files)
+            .field("links", &self.links)
+            .field("data", &types)
+            .field("picture", &self.picture.is_some())
+            .finish()
+    }
+}
+
 /// A target that opens, as [`Platform::resolve_target`] tells it: what it
 /// is, by which the app decides what to do, and where it leads, which is
 /// what opens.
@@ -738,6 +794,22 @@ pub trait Platform {
     /// dropped on `window`, while its [`WindowEvent::Dropped`] is handled;
     /// none of a type that it has not, or of more than `most` bytes.
     fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>>;
+
+    /// Starts to drag `drag` out of `window`, whose left button went down
+    /// and is held, as the pointer goes: whether it does, as it does not of
+    /// a button let go already. The system has the pointer from then on,
+    /// and tells the window of no move and of no release, until its
+    /// [`WindowEvent::DragOutEnded`]; the app's own windows are told of the
+    /// drag over them as of any other.
+    fn start_drag_out(&mut self, window: WindowId, drag: DragOut) -> bool;
+
+    /// Shows `picture` at the pointer of what `window` drags out, or
+    /// nothing.
+    fn show_drag_out(&mut self, window: WindowId, picture: Option<Pixels>);
+
+    /// Gives up what `window` drags out: nothing takes it any more, though
+    /// it ends as the user lets go.
+    fn cancel_drag_out(&mut self, window: WindowId);
 
     /// The frame of `window`'s content on the screens, the part under its
     /// titlebar too, where the content runs under it; `None` for a window

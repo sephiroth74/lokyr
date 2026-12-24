@@ -114,7 +114,7 @@ Lokyr against Ghostty, kitty, iTerm2, Warp and Terminal.app, under the same cond
 - ✔ Input methods, Secure Keyboard Entry, Option as Meta, chords and leaders in the keys.
 - ✔ Inline images, of iTerm2's protocol and of kitty's graphics protocol, as `imgcat`, `kitten icat`, `chafa`, `timg` and `yazi` send them, within 64 MiB a pane; sixel's too, as `img2sixel`, `chafa -f sixel` and `lsix` print them, and animated ones, as a GIF that `kitten icat` shows, all inside tmux too · not released yet.
 - ✔ AI agents on their tabs, working, waiting for you or done, Claude Code's of its hooks, and ⌘-click on a path's line in your editor.
-- ✔ Selection, copy on select, a copy mode of vi's keys through the scrollback, paste with a check of what it holds, drag and drop of files, onto the programs that ask for them too, such as `yazi` · not released yet.
+- ✔ Selection, copy on select, a copy mode of vi's keys through the scrollback, paste with a check of what it holds, drag and drop of files, onto the programs that ask for them too, and out of those that offer them, such as `yazi` · not released yet.
 - ✔ A quick terminal on a global key, from any edge of the screen.
 - ✔ Windows, tabs and splits that open again as Lokyr starts, each pane in its folder; New Lokyr Window Here and New Lokyr Tab Here in the Finder, and a folder dropped on the Dock's icon; Lokyr as the default terminal of scripts, `ssh` and man pages' links.
 - ✔ Notifications, the bell, smooth cursor blinking that the window server draws.

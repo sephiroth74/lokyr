@@ -448,20 +448,22 @@ fn charge(bytes: usize) -> usize {
     bytes.max(LEAST_CHARGE)
 }
 
+/// What each byte stands for in base64, of the standard alphabet; more than
+/// 63 of a byte that it has not.
+pub(super) const BASE64: [u8; 256] = {
+    let mut table = [0xff; 256];
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut at = 0;
+    while at < alphabet.len() {
+        table[alphabet[at] as usize] = at as u8;
+        at += 1;
+    }
+    table
+};
+
 /// The bytes that `text`, base64 of the standard alphabet, stands for, its
 /// spaces and line breaks skipped, up to its padding; none of another byte.
 pub(super) fn base64(text: &[u8]) -> Option<Vec<u8>> {
-    const INVALID: u8 = 0xff;
-    const TABLE: [u8; 256] = {
-        let mut table = [INVALID; 256];
-        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut at = 0;
-        while at < alphabet.len() {
-            table[alphabet[at] as usize] = at as u8;
-            at += 1;
-        }
-        table
-    };
     let mut data = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut count) = (0_u32, 0_u32);
     for &byte in text {
@@ -471,8 +473,8 @@ pub(super) fn base64(text: &[u8]) -> Option<Vec<u8>> {
         if byte.is_ascii_whitespace() {
             continue;
         }
-        let value = TABLE[usize::from(byte)];
-        if value == INVALID {
+        let value = BASE64[usize::from(byte)];
+        if value > 63 {
             return None;
         }
         bits = (bits << 6) | u32::from(value);

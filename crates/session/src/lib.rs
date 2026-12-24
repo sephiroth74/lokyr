@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod control;
+mod drags;
 mod drops;
 mod image_files;
 mod lock;
@@ -30,6 +31,8 @@ use lokyr_vt_core::terminal::{
 
 use control::Control;
 pub use control::{ControlEvent, MOST_HELD_OUTPUT};
+use drags::Drags;
+pub use drags::{DragAsk, DragData, DragOut};
 use drops::Drops;
 pub use drops::{Drag, Dropped, FILES};
 use image_files::ImageFiles;
@@ -250,6 +253,8 @@ struct Shared {
     control: Control,
     /// The drags over the terminal, and what is dropped there.
     drops: Drops,
+    /// What the program drags out of it.
+    drags: Drags,
     /// Whether the terminal answers its program's questions, such as its
     /// attributes or the cursor's place: a source's program runs under
     /// another terminal, which answers them already.
@@ -621,6 +626,7 @@ impl Session {
             recent: Mutex::new(std::collections::VecDeque::new()),
             control: Control::default(),
             drops: Drops::default(),
+            drags: Drags::default(),
             answers,
             closed: AtomicBool::new(false),
         });
@@ -1311,6 +1317,7 @@ impl Drop for Session {
         // here, whatever its source gives after.
         self.shared.queue.close();
         self.shared.drops.close(&self.shared.queue);
+        self.shared.drags.close();
         if let Process::Source(_) = self.process {
             self.shared.closed.store(true, Ordering::Release);
             self.waker.wake();
@@ -1601,6 +1608,11 @@ impl Reading<'_> {
         }
         let replies = terminal.take_replies();
         let requests = terminal.take_drop_requests();
+        let drags = terminal.take_drag_requests();
+        let source = (!drags.is_empty())
+            .then(|| terminal.drag_source().cloned())
+            .flatten()
+            .unwrap_or_default();
         let target = terminal
             .drop_target()
             .map(|target| (target.before, target.client));
@@ -1615,6 +1627,9 @@ impl Reading<'_> {
             shared.queue.push_replies(replies);
         }
         shared.drops.asked(requests, target, &shared.queue);
+        let foreground = self.foreground.as_ref();
+        let here = || foreground.is_some_and(|foreground| !foreground.may_relay());
+        let told = shared.drags.asked(drags, &source, here, shared) || told;
         if control {
             shared.control.start(&shared.queue);
         }

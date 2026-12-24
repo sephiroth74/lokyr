@@ -1,11 +1,12 @@
 //! What is dragged over the windows from other applications, and dropped
 //! on them: the program of the pane under the pointer takes it where it
-//! asked for it, as it would the mouse; else files paste their paths, or
-//! offer to go to a tailnet host, and text pastes as a paste does.
+//! asked for it, as it would the mouse; else files paste their paths there,
+//! or offer to go to a tailnet host, and text pastes as a paste does. The
+//! pane that it is dragged out of takes none of it.
 
 use lokyr_kernel::workspace::drops::{Drag, Dropped as Given, FILES};
 use lokyr_kernel::workspace::{Pane, PaneId};
-use lokyr_platform_core::{DragAnswer, Dragged, Dropped, Platform, WindowId};
+use lokyr_platform_core::{DragAnswer, Dragged, Dropped, Platform, Point, WindowId};
 use lokyr_vt_core::terminal::DropAction;
 
 use super::App;
@@ -22,6 +23,8 @@ const MOST_DATA: usize = if cfg!(test) { 64 } else { 64 << 20 };
 pub(crate) struct Dragging {
     /// The pane whose program is told of it.
     pane: Option<PaneId>,
+    /// The pane that a drop goes to otherwise: none where it takes none.
+    onto: Option<PaneId>,
     dragged: Dragged,
 }
 
@@ -35,12 +38,19 @@ impl<B: Backend> App<B> {
         window: WindowId,
         dragged: Dragged,
     ) {
-        let pastes = dragged.pastes();
+        let onto = self
+            .drop_place(platform, window, dragged.position)
+            .filter(|&pane| !self.drags_out_of(pane));
+        let pastes = onto.is_some() && dragged.pastes();
         let pane = self.program_under(platform, window, &dragged);
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
-        let before = state.dragged.replace(Dragging { pane, dragged });
+        let before = state.dragged.replace(Dragging {
+            pane,
+            onto,
+            dragged,
+        });
         if let Some(left) = before.and_then(|before| before.pane)
             && Some(left) != pane
             && let Some(left) = self.workspace.pane(left)
@@ -75,15 +85,31 @@ impl<B: Backend> App<B> {
     /// A drop on `window`: the program under it that asked for it takes it;
     /// else files paste their paths, as a shell's arguments, or, on a pane
     /// whose shell runs on a tailnet host, offer to go there with Taildrop;
-    /// text pastes as a paste does.
+    /// text pastes as a paste does: into the pane under it, which takes the
+    /// keyboard, as a click there would give it.
     pub(super) fn dropped(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
         dropped: Dropped,
     ) {
+        // One that comes of no drag goes to the pane with the keyboard.
+        let onto = match self
+            .windows
+            .get(&window)
+            .and_then(|state| state.dragged.as_ref())
+        {
+            Some(dragging) => dragging.onto,
+            None => self.focused(window),
+        };
         if self.dropped_on_program(platform, window, &dropped) {
             return;
+        }
+        let Some(onto) = onto else {
+            return;
+        };
+        if self.focused(window) != Some(onto) {
+            self.focus_pane(platform, window, onto);
         }
         match dropped {
             Dropped::Files(files) => {
@@ -141,10 +167,26 @@ impl<B: Backend> App<B> {
         }
     }
 
+    /// The pane that a drop at `position` over `window` goes to: the one
+    /// there, by its text, its scroll bar or its padding, or the one with
+    /// the keyboard, over none or over a view of the window's own, as a
+    /// panel's.
+    fn drop_place(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> Option<PaneId> {
+        if self.over_view(platform, window, position) {
+            return self.focused(window);
+        }
+        self.pane_under(platform, window, position)
+    }
+
     /// The pane under `dragged`, over `window`, whose program asked for
     /// what is dragged there: none while Shift is down, which keeps the
     /// mouse from the programs too, nor under a view of the window's own,
-    /// as a panel's.
+    /// as a panel's, nor of what the program drags out of it itself.
     fn program_under(
         &self,
         platform: &dyn Platform,
@@ -158,6 +200,7 @@ impl<B: Backend> App<B> {
         self.pane_at(platform, window, position)
             .or_else(|| self.bar_pane_at(platform, window, position))
             .or_else(|| self.card_at(platform, window, position))
+            .filter(|&pane| !self.drags_out_of(pane))
             .filter(|&pane| self.workspace.pane(pane).is_some_and(Pane::takes_drops))
     }
 
@@ -170,7 +213,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         act: impl FnOnce(&Pane, &Drag<'_>) -> T,
     ) -> Option<T> {
-        let Dragging { pane, dragged } = self.windows.get(&window)?.dragged.as_ref()?;
+        let Dragging { pane, dragged, .. } = self.windows.get(&window)?.dragged.as_ref()?;
         let id = (*pane)?;
         let pointer = self.pointer_in(platform, window, id, dragged.position)?;
         let pane = self.workspace.pane(id)?;

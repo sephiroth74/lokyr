@@ -66,6 +66,7 @@ pub(crate) mod chrome;
 mod claude_code;
 mod consent;
 pub(crate) mod dividers;
+mod drag_out;
 pub(crate) mod drops;
 mod floating;
 mod folders;
@@ -1086,6 +1087,9 @@ pub struct App<B: Backend> {
     /// started, which open as it first shows, their shells starting then,
     /// and which the app keeps again as it quits.
     pending_windows: BTreeMap<workspace::SessionId, Vec<lokyr_kernel::state::windows::Window>>,
+    /// The drag that a pane's program may start, or started, from the left
+    /// button's press over it.
+    drag_out: Option<drag_out::Pull>,
     /// The tabs and the panes, of their windows, that plugins close, whose
     /// closing the user is asked to confirm, by their alerts.
     part_asks: BTreeMap<AlertId, (WindowId, plugins::Closing)>,
@@ -1405,6 +1409,7 @@ impl<B: Backend> App<B> {
             session_fronts: BTreeMap::new(),
             shown_session: None,
             pending_windows: BTreeMap::new(),
+            drag_out: None,
             part_asks: BTreeMap::new(),
             text_asks: BTreeMap::new(),
             choice_asks: BTreeMap::new(),
@@ -3456,6 +3461,7 @@ impl<B: Backend> App<B> {
         if self.tab_dragged_of(window) {
             self.end_tab_drag(platform, true);
         }
+        self.leave_drag_out(window);
         self.keep_directory(window);
         if self.front == Some(window) {
             self.front = None;
@@ -4327,21 +4333,13 @@ impl<B: Backend> App<B> {
                 )
             })
         };
-        let mut images = images::ImagePainter {
-            drawing: self.drawing.as_mut(),
-            kept: (&mut self.pictures, &mut self.last_image),
-            colors: &self.theme.variant(dark).colors,
-            widths: self.config.terminal.widths(),
-            look: TextLook {
-                config: self.config.text,
-                blink_shown: true,
-                minimum_contrast: self.config.theme.minimum_contrast.value(),
-                cursor_guide: None,
-                annotation: None,
-            },
-            padding: (self.config.window.padding_x, self.config.window.padding_y),
-            scale: scale as f32,
-        };
+        let mut images = images::ImagePainter::new(
+            self.drawing.as_mut(),
+            (&mut self.pictures, &mut self.last_image),
+            &self.theme.variant(dark).colors,
+            &self.config,
+            scale as f32,
+        );
         let mut clipboard = PlatformClipboard(platform);
         // The plugins, as a read of them tells, the same list until one of
         // them changes.
@@ -5031,7 +5029,7 @@ impl<B: Backend> App<B> {
         let held = self.windows.get(&window).is_some_and(|state| {
             !state.pane_has_focus() || state.pressing() || state.preedit.is_some()
         });
-        held || self.asks_on(window)
+        held || self.drags_out(window) || self.asks_on(window)
     }
 
     /// Does `act`, a command's run or a key's press that `plugin` asked of
@@ -5435,12 +5433,14 @@ impl<B: Backend> App<B> {
                 Event::Reopened(panes) => self.reopened(platform, &panes),
                 Event::Triggered { pane, matches } => self.triggered(platform, pane, &matches),
                 Event::Gateway(pane) => self.gateway_changed(platform, pane),
+                Event::DragAsked(pane) => self.drag_out_asked(platform, pane),
                 Event::Ended(_) | Event::Terminal { .. } => {}
             }
         }
         if !self.part_asks.is_empty() {
             self.drop_gone_part_asks(platform);
         }
+        self.give_up_gone_drag_out(platform);
     }
 
     /// Follows `change`, of the workspace, as a plugin's write made it,
@@ -6832,6 +6832,7 @@ impl<B: Backend> App<B> {
             WindowEvent::DragOver(dragged) => self.dragged_over(platform, window, dragged),
             WindowEvent::DragLeft => self.drag_left(window),
             WindowEvent::Dropped(dropped) => self.dropped(platform, window, dropped),
+            WindowEvent::DragOutEnded(end) => self.drag_out_ended(window, end),
             // A choice of a native menu of a plugin's panel, or of the
             // window's own.
             WindowEvent::ContextCommand(command) => {

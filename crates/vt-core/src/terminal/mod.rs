@@ -11,6 +11,7 @@ mod csi;
 mod cursor;
 mod decorations;
 mod desktop_notifications;
+mod drags;
 mod drops;
 mod edit;
 mod erase;
@@ -50,6 +51,18 @@ pub use clipboard::{ClipboardRequest, ClipboardTarget};
 pub use colors::{ColorScheme, Colors, SPECIAL_COLORS};
 unstable! {
     pub use decorations::{Decorated, Label, Look, MOST_DECORATIONS};
+}
+unstable! {
+    pub use drags::{
+        DragMessage,
+        DragOffer,
+        DragPicture,
+        DragRequest,
+        DragSource,
+        Listed,
+        MOST_DRAG_DATA,
+        uri_list,
+    };
 }
 unstable! {
     pub use drops::{
@@ -670,6 +683,8 @@ pub struct Terminal {
     session_status: SessionStatus,
     /// What the program asked of the drags over it, as OSC 72 told.
     drops: drops::Drops,
+    /// What it offers to drag from it, as OSC 72 told.
+    drags: drags::Drags,
     /// How the shell's line editor takes a click in its command line, as
     /// its last prompt announced it.
     prompt_clicks: Option<PromptClicks>,
@@ -898,6 +913,7 @@ impl Terminal {
             statuses: Vec::new(),
             session_status: SessionStatus::default(),
             drops: drops::Drops::default(),
+            drags: drags::Drags::default(),
             prompt_clicks: None,
             right_prompt: None,
             held_notifications: Vec::new(),

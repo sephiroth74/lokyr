@@ -22,6 +22,7 @@ mod default_terminal;
 mod definition;
 mod double_taps;
 mod drag_image;
+mod drag_out;
 mod drops;
 mod fill;
 mod frame;

@@ -29,6 +29,7 @@ mod chrome;
 mod configs;
 mod consent;
 mod copy;
+mod drags_out;
 mod drops;
 mod floating;
 mod folders;

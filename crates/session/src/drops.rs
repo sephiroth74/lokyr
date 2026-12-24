@@ -270,11 +270,12 @@ impl Session {
         })
     }
 
-    /// Forgets that the program asked for the drags, as it goes, and ends
-    /// what was dropped for it.
+    /// Forgets that the program asked for the drags, as it goes, ends what
+    /// was dropped for it, and gives up what it drags.
     pub fn forget_drops(&self) {
         self.lock().forget_drops();
         self.shared.drops.close(&self.shared.queue);
+        self.forget_drags();
     }
 
     /// Tells the program that the drag left its terminal, if one was over
@@ -422,7 +423,7 @@ impl Over {
 
 /// This machine, as the programs tell theirs: the hash of its id. None
 /// where the system tells no id.
-fn this_machine() -> Option<&'static str> {
+pub(crate) fn this_machine() -> Option<&'static str> {
     static MACHINE: OnceLock<Option<String>> = OnceLock::new();
     MACHINE
         .get_or_init(|| lokyr_pty::machine_id().map(|id| machine_of(&id)))
@@ -725,4 +726,4 @@ fn percent_encoded(bytes: &[u8], url: &mut String) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

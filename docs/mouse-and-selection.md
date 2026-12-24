@@ -25,6 +25,7 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 - **Scrolling** through the scrollback with the wheel or the trackpad, by pixels with [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) · Since 1.4.
 - **Programs that take the mouse**, such as vim or htop, get your clicks, and ⇧ keeps them for the selection.
 - **Files dropped** from the Finder paste their paths, ready for a command, or go to a program that asks for them, such as `yazi` · not released yet.
+- **Files dragged out** of a program that offers them, such as `yazi`, to the Finder, another app or another pane · not released yet.
 
 ## Select text
 
@@ -142,6 +143,8 @@ A swipe on the trackpad keeps to the direction that it starts in, up and down or
 
 Drag files from the Finder onto a pane: their paths paste at the cursor, each quoted for the shell where it needs it, such as `'/Users/me/My Notes.txt'`, and followed by a space. Dropped text pastes as a paste would, asking first as [`confirm-paste`](CONFIGURATION.md#confirm-paste) says.
 
+The drop goes to the pane under the pointer, which takes the keyboard · not released yet. Before, it went to the pane that had the keyboard, wherever you dropped.
+
 **Try it**: type `ls -l ` at the prompt, drag a file from the Finder onto the pane, and press Return: `ls` lists the file.
 
 On a pane whose `ssh` session runs on a host of your tailnet, a drop of files opens a menu instead: Paste Paths, or [Send with Taildrop](shell-integration.md#send-files-with-taildrop), which sends the files to the host. · Since 1.8
@@ -160,6 +163,22 @@ Some programs ask for what you drop on them, such as the file manager `yazi`, an
 
 - **`yazi` over ssh finds no file**: it asks for the files' paths alone, and those of your Mac mean nothing on the server. Drop onto `kitten dnd` there instead.
 - **Inside tmux, the paths paste**: tmux doesn't pass the programs' request on. In the tabs of [`tmux -CC`](tmux.md), it reaches Lokyr.
+
+### Drag out of a program
+
+Some programs let you drag what they show out of the pane, such as a file of `yazi` · not released yet. Press on it and move the pointer: Lokyr drags it as the Finder would, with the picture that the program gives. Drop it in the Finder, in another app, or on another pane.
+
+- **Only you start a drag**, with the left button held down over the program. A program can't start one by itself.
+- **Hold ⇧** as you press to select the text instead.
+- **Press Esc** as you drag to cancel.
+- **A copy or a move**: the program says which it allows, and the app that you drop on chooses. Where the program allows both, as `yazi` does, the Finder moves a file within the same disk and copies it to another. Hold ⌥ to copy.
+- **The program's own pane** takes nothing of what you drag from it.
+
+**Try it**: run `yazi`, press on a file in its middle column, and drag it onto the desktop with ⌥ held: the Finder copies it there.
+
+- **Over ssh, files stay where they are**: Lokyr refuses to drag the files of a program that runs on another machine, or that may, as inside `ssh`, `docker` or the tabs of [`tmux -CC`](tmux.md). Their paths mean nothing on your Mac, or name another file there. Text and links go out from everywhere.
+- **At a password prompt**, and in a read-only pane, nothing is dragged.
+- **Inside tmux, the text is selected**: tmux doesn't pass the programs' offer on.
 
 ## Settings
 

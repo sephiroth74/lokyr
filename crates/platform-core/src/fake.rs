@@ -10,11 +10,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTap, DoubleTaps, DragAnswer, DragImage, DragMotion, Error, Fill, GlobalKey, Handler,
-    Held, Layer, LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea, PointerShape,
-    QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target,
-    TargetKind, TimerId, Titlebar, ToolLink, Trail, Usage, Waker, WindowAttributes, WindowEvent,
-    WindowHandle, WindowId, WindowSize,
+    DoubleTap, DoubleTaps, DragAnswer, DragImage, DragMotion, DragOut, Error, Fill, GlobalKey,
+    Handler, Held, Layer, LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea,
+    PointerShape, QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size,
+    Sweep, Target, TargetKind, TimerId, Titlebar, ToolLink, Trail, Usage, Waker, WindowAttributes,
+    WindowEvent, WindowHandle, WindowId, WindowSize,
 };
 
 /// The scale of the fake's display when a test sets none: a Retina one.
@@ -95,6 +95,14 @@ pub struct FakeWindow {
     /// The data of the types of what is dragged over it, beside its files
     /// and its text, as a test gave it.
     pub dragged_data: Vec<(String, Vec<u8>)>,
+    /// What the app dragged out of it, from the first.
+    pub drags_out: Vec<DragOut>,
+    /// The pictures that the app showed of it since.
+    pub drag_out_pictures: Vec<Option<crate::Pixels>>,
+    /// How many times the app gave a drag out of it up.
+    pub drags_out_cancelled: usize,
+    /// Whether it starts no drag, as of a button let go already.
+    pub refuses_drags_out: bool,
     /// The fills that the app showed last.
     pub fills: Vec<Fill>,
     /// How many times the app showed fills.
@@ -790,6 +798,13 @@ impl Fake {
         }
     }
 
+    /// Has `window` start no drag that the app asks for, or start them.
+    pub fn refuse_drags_out(&mut self, window: WindowId, refuses: bool) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.refuses_drags_out = refuses;
+        }
+    }
+
     /// An accessibility client asks for the tree of `window`, as a
     /// platform tells it: from then on, the updates of its tree come; and
     /// whether `handler` was told.
@@ -1286,6 +1301,10 @@ impl Platform for Fake {
                 sweeps: Vec::new(),
                 drag_answer: None,
                 dragged_data: Vec::new(),
+                drags_out: Vec::new(),
+                drag_out_pictures: Vec::new(),
+                drags_out_cancelled: 0,
+                refuses_drags_out: false,
                 fills: Vec::new(),
                 fills_shown: 0,
                 restore: attributes.restore,
@@ -1336,6 +1355,10 @@ impl Platform for Fake {
                 sweeps: Vec::new(),
                 drag_answer: None,
                 dragged_data: Vec::new(),
+                drags_out: Vec::new(),
+                drag_out_pictures: Vec::new(),
+                drags_out_cancelled: 0,
+                refuses_drags_out: false,
                 fills: Vec::new(),
                 fills_shown: 0,
                 restore: false,
@@ -1898,6 +1921,26 @@ impl Platform for Fake {
         let state = self.windows.get(&window)?;
         let (_, data) = state.dragged_data.iter().find(|(name, _)| name == kind)?;
         (data.len() <= most).then(|| data.clone())
+    }
+
+    fn start_drag_out(&mut self, window: WindowId, drag: DragOut) -> bool {
+        self.windows
+            .get_mut(&window)
+            .filter(|state| !state.refuses_drags_out)
+            .map(|state| state.drags_out.push(drag))
+            .is_some()
+    }
+
+    fn show_drag_out(&mut self, window: WindowId, picture: Option<crate::Pixels>) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.drag_out_pictures.push(picture);
+        }
+    }
+
+    fn cancel_drag_out(&mut self, window: WindowId) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.drags_out_cancelled += 1;
+        }
     }
 
     fn set_pointer_shape(&mut self, window: WindowId, shape: PointerShape) {

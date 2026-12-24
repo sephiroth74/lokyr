@@ -15,8 +15,8 @@ mod probe {
     use std::rc::Rc;
 
     use lokyr_platform_core::{
-        AppEvent, Handler, Modifiers, MouseButton, Platform, Point, ScrollDelta, ScrollPhase, Size,
-        WindowAttributes, WindowEvent, WindowId,
+        AppEvent, DragOut, Handler, Modifiers, MouseButton, Platform, Point, ScrollDelta,
+        ScrollPhase, Size, WindowAttributes, WindowEvent, WindowId,
     };
     use objc2::encode::{Encoding, RefEncode};
     use objc2::rc::Retained;
@@ -202,6 +202,14 @@ mod probe {
                 1,
                 none,
             );
+            // The button of the test's own events is not down for the
+            // system, whose drag would have no release to end it.
+            let drag = DragOut {
+                copies: true,
+                files: vec!["/tmp/none".into()],
+                ..DragOut::default()
+            };
+            assert!(!platform.start_drag_out(window, drag));
             send("mouseUp:", NSEventType::LeftMouseUp, (30.0, 90.0), 1, none);
             send(
                 "rightMouseDown:",

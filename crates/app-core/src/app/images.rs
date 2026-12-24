@@ -4,14 +4,15 @@
 
 use std::collections::BTreeMap;
 
-use lokyr_kernel::config::Padding;
+use lokyr_kernel::config::{Config, Padding};
 use lokyr_kernel::plugins::host::Bytes;
 use lokyr_kernel::plugins::image::{
     LEAST_FITTED_SCALE, MOST_KEPT, MOST_KEPT_PIXELS, MOST_PIXELS, MOST_SIDE,
 };
 use lokyr_kernel::plugins::{self, Image, ImageSpec};
+use lokyr_platform_core::Pixels;
 use lokyr_render_core::Renderer;
-use lokyr_ui_core::image::{bound, compose, terminal};
+use lokyr_ui_core::image::{Composed, bound, center, compose, terminal};
 use lokyr_ui_core::paint::{Picture, Pictures};
 use lokyr_ui_core::pane::TextLook;
 use lokyr_vt_core::terminal::{Colors, Snapshot};
@@ -40,8 +41,61 @@ pub struct ImagePainter<'a, B: Backend> {
     pub scale: f32,
 }
 
-impl<B: Backend> plugins::Images for ImagePainter<'_, B> {
-    fn render(&mut self, plugin: &str, image: &ImageSpec) -> Result<Image, String> {
+/// An image that an [`ImagePainter`] drew.
+pub struct Drawn {
+    /// Its pixels, of their opacity premultiplied.
+    pub pixels: Pixels,
+    /// What drew it.
+    composed: Composed,
+    /// The pixels of a point.
+    scale: f32,
+}
+
+impl<'a, B: Backend> ImagePainter<'a, B> {
+    /// What draws in `colors` and as `config` tells, of `drawing`, at
+    /// `scale` where an image asks for none, and keeps what a plugin has
+    /// it keep in `kept`.
+    pub fn new(
+        drawing: Option<&'a mut Drawing<B>>,
+        kept: (&'a mut BTreeMap<String, Pictures>, &'a mut u64),
+        colors: &'a Colors,
+        config: &Config,
+        scale: f32,
+    ) -> Self {
+        Self {
+            drawing,
+            kept,
+            colors,
+            widths: config.terminal.widths(),
+            look: TextLook {
+                config: config.text,
+                blink_shown: true,
+                minimum_contrast: config.theme.minimum_contrast.value(),
+                cursor_guide: None,
+                annotation: None,
+            },
+            padding: (config.window.padding_x, config.window.padding_y),
+            scale,
+        }
+    }
+
+    /// Draws `image`, or tells why it does not.
+    pub fn draw(&mut self, image: &ImageSpec) -> Result<Drawn, String> {
+        self.draw_with(image, |_| {})
+    }
+
+    /// Draws `image`, a card of its cells alone, with what shows of them in
+    /// its middle, or tells why it does not.
+    pub fn draw_centered(&mut self, image: &ImageSpec) -> Result<Drawn, String> {
+        self.draw_with(image, center)
+    }
+
+    /// Draws `image`, as `arrange` changes it once it is laid out.
+    fn draw_with(
+        &mut self,
+        image: &ImageSpec,
+        arrange: impl FnOnce(&mut Composed),
+    ) -> Result<Drawn, String> {
         let drawing = self
             .drawing
             .as_deref_mut()
@@ -72,7 +126,7 @@ impl<B: Backend> plugins::Images for ImagePainter<'_, B> {
             self.padding.0.pixels(f64::from(scale)),
             self.padding.1.pixels(f64::from(scale)),
         );
-        let composed = compose(
+        let mut composed = compose(
             image,
             &snapshot,
             self.look,
@@ -80,6 +134,7 @@ impl<B: Backend> plugins::Images for ImagePainter<'_, B> {
             scale,
             &mut drawing.font,
         );
+        arrange(&mut composed);
         let (width, height) = (composed.width, composed.height);
         within(u64::from(width), u64::from(height))?;
         let updates = drawing.font.texture_updates();
@@ -87,10 +142,35 @@ impl<B: Backend> plugins::Images for ImagePainter<'_, B> {
         renderer
             .update_textures(&updates)
             .map_err(|error| error.to_string())?;
-        let pixels = renderer
+        let rgba = renderer
             .read_back(&composed.list, width, height)
             .map_err(|error| error.to_string())?
             .ok_or("the renderer reads no image back")?;
+        Ok(Drawn {
+            pixels: Pixels {
+                width,
+                height,
+                rgba,
+            },
+            composed,
+            scale,
+        })
+    }
+}
+
+impl<B: Backend> plugins::Images for ImagePainter<'_, B> {
+    fn render(&mut self, plugin: &str, image: &ImageSpec) -> Result<Image, String> {
+        let Drawn {
+            pixels,
+            composed,
+            scale,
+        } = self.draw(image)?;
+        let (width, height) = (composed.width, composed.height);
+        let renderer = &mut self
+            .drawing
+            .as_deref_mut()
+            .ok_or("the app draws no image, as it has no GPU")?
+            .renderer;
         // A picture of it that the renderer keeps, for its plugin's views,
         // the oldest of the plugin's let go past the most, in number and in
         // pixels together.
@@ -127,7 +207,7 @@ impl<B: Backend> plugins::Images for ImagePainter<'_, B> {
             None
         };
         Ok(Image {
-            png: Bytes(png(pixels, (width, height), scale)?),
+            png: Bytes(png(pixels.rgba, (width, height), scale)?),
             width,
             height,
             scale,

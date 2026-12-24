@@ -6,8 +6,7 @@
 //! it the data, as [`DropMessage`] writes them:
 //! <https://sw.kovidgoyal.net/kitty/dnd-protocol/>.
 //!
-//! The drags that a program starts are read as the chunks that they come
-//! in, and ignored.
+//! The drags that a program starts are [`super::drags`]'s.
 
 use std::fmt::Write as _;
 
@@ -16,7 +15,7 @@ use crate::parser::StringEnd;
 
 /// The most bytes of a list of types, past which the whole of it is
 /// ignored.
-const MOST_LIST: usize = 64 * 1024;
+pub(super) const MOST_LIST: usize = 64 * 1024;
 
 /// The most bytes of a machine's id, past which it is no machine's.
 const MOST_MACHINE: usize = 256;
@@ -82,6 +81,15 @@ impl DropAction {
             1 => Self::Copy,
             2 => Self::Move,
             _ => Self::Refuse,
+        }
+    }
+
+    /// The protocol's number of the action.
+    pub(super) fn number(self) -> u8 {
+        match self {
+            Self::Refuse => 0,
+            Self::Copy => 1,
+            Self::Move => 2,
         }
     }
 }
@@ -296,7 +304,7 @@ fn answers(head: &mut String, kind: char, request: DropRequest, data: Option<Dro
 }
 
 /// Writes a message of `head` and of no payload.
-fn ended(head: &str, client: u32, out: &mut Vec<u8>) {
+pub(super) fn ended(head: &str, client: u32, out: &mut Vec<u8>) {
     out.extend_from_slice(head.as_bytes());
     if client != 0 {
         out.extend_from_slice(format!(":i={client}").as_bytes());
@@ -365,19 +373,23 @@ impl Chunks {
 /// The keys of a message, each as the protocol has it where it is not
 /// told.
 #[derive(Clone, Copy, Debug, Default)]
-struct Keys {
+pub(super) struct Keys {
     /// `t`; none where it is not told, for `a`.
     kind: Option<u8>,
     /// `m`: whether more of the message follows.
     more: bool,
     /// `i`.
-    client: u32,
+    pub(super) client: u32,
     /// `o`.
-    action: i64,
-    x: i64,
-    y: i64,
+    pub(super) action: i64,
+    pub(super) x: i64,
+    pub(super) y: i64,
+    /// Whether `y` is told.
+    pub(super) told_y: bool,
+    /// `X`.
+    pub(super) across: i64,
     /// `Y`.
-    folder: i64,
+    pub(super) folder: i64,
 }
 
 impl Keys {
@@ -403,7 +415,8 @@ impl Keys {
                 b'i' => keys.client = u32::try_from(number(value)?).ok()?,
                 b'o' => keys.action = number(value)?,
                 b'x' => keys.x = number(value)?,
-                b'y' => keys.y = number(value)?,
+                b'y' => (keys.y, keys.told_y) = (number(value)?, true),
+                b'X' => keys.across = number(value)?,
                 b'Y' => keys.folder = number(value)?,
                 _ => {}
             }
@@ -412,7 +425,7 @@ impl Keys {
     }
 
     /// `t`, or its default.
-    fn kind(&self) -> u8 {
+    pub(super) fn kind(&self) -> u8 {
         self.kind.unwrap_or(b'a')
     }
 }
@@ -465,9 +478,16 @@ impl Terminal {
             Some(chunks) if keys.kind.is_none_or(|kind| kind == chunks.keys.kind()) => chunks,
             _ => Chunks {
                 keys,
-                payload: matches!(keys.kind(), b'a' | b'm').then(Vec::new),
+                payload: matches!(keys.kind(), b'a' | b'm' | b'o').then(Vec::new),
             },
         };
+        // The data of a drag is taken as it comes, each chunk.
+        if matches!(chunks.keys.kind(), b'p' | b'e') {
+            let first = chunks.keys;
+            self.drops.chunks = keys.more.then_some(chunks);
+            self.drag_data(first, payload, keys.more);
+            return;
+        }
         chunks.take(payload);
         if keys.more {
             self.drops.chunks = Some(chunks);
@@ -475,6 +495,9 @@ impl Terminal {
         }
         let Chunks { keys, payload } = chunks;
         match (keys.kind(), payload) {
+            (b'o' | b'P' | b'E', payload) => {
+                self.drag_source_says(keys, payload.as_deref());
+            }
             (b'a', Some(payload)) if keys.x == 1 => {
                 self.drops.target.machine = machine(&payload);
             }
@@ -488,7 +511,7 @@ impl Terminal {
                 };
             }
             (b'A', _) => {
-                self.forget_drops();
+                self.forget_drop_target();
             }
             (b'm', Some(payload)) => {
                 let types = types(&payload);
@@ -556,9 +579,16 @@ impl Terminal {
     }
 
     unstable! {
-    /// Forgets that the program asked for the drags, as it goes: whether it
-    /// had.
+    /// Forgets that the program asked for the drags, as it goes, and what
+    /// it offered to drag: whether it had asked for them.
     pub fn forget_drops(&mut self) -> bool {
+        self.forget_drags();
+        self.forget_drop_target()
+    }
+    }
+
+    /// Forgets that the program asked for the drags: whether it had.
+    fn forget_drop_target(&mut self) -> bool {
         let Drops {
             taken,
             wanted,
@@ -575,12 +605,11 @@ impl Terminal {
         };
         wanted
     }
-    }
 }
 
 /// The machine that a program told as `payload`: none of an empty one, and
 /// one that is no machine's, of no name, where it does not read as an id.
-fn machine(payload: &[u8]) -> Option<String> {
+pub(super) fn machine(payload: &[u8]) -> Option<String> {
     if payload.is_empty() {
         return None;
     }
