@@ -1426,7 +1426,7 @@ impl Platform for Backend {
 
     fn image_sizer(&self) -> Option<lokyr_platform_core::ImageSizer> {
         Some(std::sync::Arc::new(
-            |data: &[u8], wanted: &dyn Fn((u32, u32)) -> (u32, u32)| {
+            |data: memmap2::MmapMut, wanted: &dyn Fn((u32, u32)) -> (u32, u32)| {
                 objc2::rc::autoreleasepool(|_| crate::image_files::sized(data, wanted))
             },
         ))

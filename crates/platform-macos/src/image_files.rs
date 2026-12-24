@@ -2,13 +2,16 @@
 //! show at, upright, so that one of tens of megapixels takes the memory of
 //! what shows of it alone.
 
+use std::ffi::c_void;
+use std::ptr::NonNull;
+
 use lokyr_platform_core::{Pixels, SizedImage};
+use memmap2::MmapMut;
 use objc2_core_foundation::{
-    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect,
-    CGSize,
+    CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
-    CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo,
+    CGBitmapContextCreate, CGColorSpace, CGContext, CGDataProvider, CGImage, CGImageAlphaInfo,
     CGImageByteOrderInfo, kCGColorSpaceSRGB,
 };
 use objc2_image_io::{
@@ -25,10 +28,18 @@ const ON_THEIR_SIDE: std::ops::RangeInclusive<u32> = 5..=8;
 /// upright, as its orientation says, at the size that `wanted` gives of
 /// its own, or of its own where that is smaller; none of data that does
 /// not decode.
-pub(crate) fn sized(data: &[u8], wanted: &dyn Fn((u32, u32)) -> (u32, u32)) -> Option<SizedImage> {
-    let data = CFData::from_bytes(data);
-    // SAFETY: the data is ImageIO's to read, and no option is given.
-    let source = unsafe { CGImageSource::with_data(&data, None) }?;
+///
+/// Its pixels and the file's bytes lie in pages of their own: ImageIO keeps
+/// the bitmap of an image that it decoded for a while, in memory that the
+/// system takes back as it needs it, unless the allocator gives it a large
+/// block that was freed, which it does not.
+pub(crate) fn sized(
+    data: MmapMut,
+    wanted: &dyn Fn((u32, u32)) -> (u32, u32),
+) -> Option<SizedImage> {
+    let provider = provider_of(data)?;
+    // SAFETY: no option is given.
+    let source = unsafe { CGImageSource::with_data_provider(&provider, None) }?;
     let own = own_size(&source)?;
     let (width, height) = wanted(own);
     let side = i64::from(width.max(height).max(1));
@@ -47,10 +58,39 @@ pub(crate) fn sized(data: &[u8], wanted: &dyn Fn((u32, u32)) -> (u32, u32)) -> O
     // SAFETY: a dictionary of the options' names and of the values of the
     // types that they take, two booleans and a number.
     let image = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }?;
+    let (width, height) = size_of(&image);
+    let mut rgba = MmapMut::map_anon(bytes_of(width, height)?).ok()?;
+    draw(&image, &mut rgba)?;
     Some(SizedImage {
         own,
-        pixels: pixels_of(&image)?,
+        width: u32::try_from(width).ok()?,
+        height: u32::try_from(height).ok()?,
+        rgba,
     })
+}
+
+/// A provider of `data` to ImageIO, which lets go of it once nothing reads
+/// it, whenever that is, on any thread.
+fn provider_of<T: AsRef<[u8]> + Send + 'static>(data: T) -> Option<CFRetained<CGDataProvider>> {
+    /// Lets go of the bytes that `info` holds.
+    unsafe extern "C-unwind" fn release<T>(info: *mut c_void, _: NonNull<c_void>, _: usize) {
+        // SAFETY: the box that the provider was made with, which it gives
+        // back once.
+        drop(unsafe { Box::from_raw(info.cast::<T>()) });
+    }
+    let held = Box::into_raw(Box::new(data));
+    // SAFETY: the box made above, which lives until `release` drops it.
+    let bytes = unsafe { &*held }.as_ref();
+    let (start, size) = (bytes.as_ptr().cast(), bytes.len());
+    // SAFETY: the bytes stay where they are and as they are until `release`
+    // drops the box that holds them, which no one else has.
+    let provider =
+        unsafe { CGDataProvider::with_data(held.cast(), start, size, Some(release::<T>)) };
+    if provider.is_none() {
+        // SAFETY: the box made above, which no provider took.
+        drop(unsafe { Box::from_raw(held) });
+    }
+    provider
 }
 
 /// The size of `source`'s first image, in pixels, upright, read of its
@@ -89,10 +129,28 @@ pub(crate) fn size_of(image: &CGImage) -> (usize, usize) {
 /// RGBA; none of an image of no size.
 pub(crate) fn pixels_of(image: &CGImage) -> Option<Pixels> {
     let (width, height) = size_of(image);
-    if width == 0 || height == 0 {
+    let mut rgba = vec![0_u8; bytes_of(width, height)?];
+    draw(image, &mut rgba)?;
+    Some(Pixels {
+        width: u32::try_from(width).ok()?,
+        height: u32::try_from(height).ok()?,
+        rgba,
+    })
+}
+
+/// The bytes that `width` by `height` pixels of RGBA take; none of no pixel.
+fn bytes_of(width: usize, height: usize) -> Option<usize> {
+    let bytes = width.checked_mul(height)?.checked_mul(4)?;
+    (bytes > 0).then_some(bytes)
+}
+
+/// Draws `image` over `rgba`, of [`bytes_of`] its size, zeros, as a bitmap
+/// of sRGB of premultiplied RGBA; none where the system makes none.
+fn draw(image: &CGImage, rgba: &mut [u8]) -> Option<()> {
+    let (width, height) = size_of(image);
+    if bytes_of(width, height) != Some(rgba.len()) {
         return None;
     }
-    let mut rgba = vec![0_u8; width.checked_mul(height)?.checked_mul(4)?];
     // SAFETY: the framework's constant, a name that it keeps.
     let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
     let info = CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0;
@@ -114,12 +172,7 @@ pub(crate) fn pixels_of(image: &CGImage) -> Option<Pixels> {
         CGSize::new(width as f64, height as f64),
     );
     CGContext::draw_image(Some(&context), whole, Some(image));
-    drop(context);
-    Some(Pixels {
-        width: u32::try_from(width).ok()?,
-        height: u32::try_from(height).ok()?,
-        rgba,
-    })
+    Some(())
 }
 
 #[cfg(test)]
@@ -171,10 +224,16 @@ mod tests {
         file
     }
 
+    /// The image of the bytes of `file`, at the size that `wanted` gives.
+    fn sized(file: &[u8], wanted: &dyn Fn((u32, u32)) -> (u32, u32)) -> Option<SizedImage> {
+        let mut data = MmapMut::map_anon(file.len()).unwrap();
+        data.copy_from_slice(file);
+        super::sized(data, wanted)
+    }
+
     /// The color of `image`'s pixel at `x` and `y`.
     fn at(image: &SizedImage, x: u32, y: u32) -> [u8; 4] {
-        let pixels = &image.pixels;
-        pixels.rgba.as_chunks::<4>().0[(y * pixels.width + x) as usize]
+        image.rgba.as_chunks::<4>().0[(y * image.width + x) as usize]
     }
 
     /// Whether `color` is `of`, within what a conversion of colors moves.
@@ -195,18 +254,18 @@ mod tests {
         let file = tiff((80, 40), 1, halves(80));
         let whole = sized(&file, &|own| own).unwrap();
         assert_eq!(whole.own, (80, 40));
-        assert_eq!((whole.pixels.width, whole.pixels.height), (80, 40));
-        assert_eq!(whole.pixels.rgba.len(), 80 * 40 * 4);
+        assert_eq!((whole.width, whole.height), (80, 40));
+        assert_eq!(whole.rgba.len(), 80 * 40 * 4);
         assert!(near(at(&whole, 10, 20), RED) && near(at(&whole, 70, 20), BLUE));
         let half = sized(&file, &|(width, height)| (width / 2, height / 2)).unwrap();
         assert_eq!(half.own, (80, 40));
-        assert_eq!((half.pixels.width, half.pixels.height), (40, 20));
+        assert_eq!((half.width, half.height), (40, 20));
         assert!(near(at(&half, 5, 10), RED) && near(at(&half, 35, 10), BLUE));
         let twice = sized(&file, &|(width, height)| (width * 2, height * 2)).unwrap();
-        assert_eq!((twice.pixels.width, twice.pixels.height), (80, 40));
+        assert_eq!((twice.width, twice.height), (80, 40));
         // Of no size, the least that there is.
         let least = sized(&file, &|_| (0, 0)).unwrap();
-        assert_eq!((least.pixels.width, least.pixels.height), (1, 1));
+        assert_eq!((least.width, least.height), (1, 1));
     }
 
     #[test]
@@ -221,7 +280,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!((asked.get(), image.own), (Some((40, 80)), (40, 80)));
-        assert_eq!((image.pixels.width, image.pixels.height), (40, 80));
+        assert_eq!((image.width, image.height), (40, 80));
         assert!(near(at(&image, 20, 10), RED) && near(at(&image, 20, 70), BLUE));
         // Upside down, its size is as it is.
         let file = tiff((80, 40), 3, halves(80));
@@ -233,9 +292,40 @@ mod tests {
     #[test]
     fn what_is_no_image_decodes_to_none() {
         let own = |own| own;
-        assert_eq!(sized(b"", &own), None);
-        assert_eq!(sized(b"Not an image, but a text.", &own), None);
+        assert!(sized(b"", &own).is_none());
+        assert!(sized(b"Not an image, but a text.", &own).is_none());
         let file = tiff((80, 40), 1, halves(80));
-        assert_eq!(sized(&file[..20], &own), None);
+        assert!(sized(&file[..20], &own).is_none());
+    }
+
+    #[test]
+    fn a_provider_gives_the_bytes_and_lets_go_of_them_once_nothing_reads_them() {
+        struct Held(Vec<u8>, std::sync::mpsc::Sender<()>);
+        impl AsRef<[u8]> for Held {
+            fn as_ref(&self) -> &[u8] {
+                &self.0
+            }
+        }
+        impl Drop for Held {
+            fn drop(&mut self) {
+                self.1.send(()).unwrap();
+            }
+        }
+        let (gone, goes) = std::sync::mpsc::channel();
+        let file = tiff((80, 40), 1, halves(80));
+        let provider = provider_of(Held(file.clone(), gone)).unwrap();
+        // SAFETY: no option is given.
+        let source = unsafe { CGImageSource::with_data_provider(&provider, None) }.unwrap();
+        drop(provider);
+        assert_eq!(own_size(&source), Some((80, 40)));
+        assert!(goes.try_recv().is_err());
+        drop(source);
+        // Once alone, whichever thread lets go of them.
+        goes.recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap();
+        assert!(
+            goes.recv_timeout(std::time::Duration::from_secs(30))
+                .is_err()
+        );
     }
 }

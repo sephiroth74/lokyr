@@ -85,6 +85,10 @@ serde_json = "1.0.154"
 thiserror = "2.0.21"
 taffy = { version = "0.17.0", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree"] }
 toml = "1.1.8"
+# The files' images and their pixels, in pages of their own, which go back to
+# the system once shown: macOS's allocator keeps the large blocks that are
+# freed.
+memmap2 = "0.9.12"
 # The config's watcher, on FSEvents on macOS and inotify on Linux. 9.0.1
 # at least, whose FSEvents run loop sleeps until an event or a stop, where
 # 9.0.0's woke twice a second to look at its stop flag.

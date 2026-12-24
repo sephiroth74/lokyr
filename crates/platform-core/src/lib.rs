@@ -20,6 +20,8 @@ use std::path::Path;
 pub type Quarantine = fn(&Path) -> std::io::Result<()>;
 use std::time::{Duration, Instant, SystemTime};
 
+use memmap2::MmapMut;
+
 pub mod automation;
 #[cfg(any(test, feature = "conformance"))]
 pub mod conformance;
@@ -424,19 +426,26 @@ pub type ImageDecoder = std::sync::Arc<dyn Fn(&[u8]) -> Option<Pixels> + Send + 
 
 /// An image of a file, decoded at the size that it shows at, as an
 /// [`ImageSizer`] gives it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct SizedImage {
     /// The image's own size, in pixels, upright.
     pub own: (u32, u32),
-    /// Its pixels, of the size asked, or of its own where that is smaller.
-    pub pixels: Pixels,
+    /// The width of its pixels: of the size asked, or of its own where that
+    /// is smaller.
+    pub width: u32,
+    /// Their height.
+    pub height: u32,
+    /// Its pixels, as [`Pixels::rgba`], in pages of their own, which go back
+    /// to the system as they drop, as an allocator may keep blocks of tens
+    /// of megabytes.
+    pub rgba: MmapMut,
 }
 
 /// A decoder of the images of files, as photos, at the size that they show
-/// at, which any thread calls: of the file's bytes, and of the size to
-/// decode it at, given its own.
+/// at, which any thread calls: of the file's bytes, in pages of their own as
+/// the image's, and of the size to decode it at, given its own.
 pub type ImageSizer = std::sync::Arc<
-    dyn Fn(&[u8], &dyn Fn((u32, u32)) -> (u32, u32)) -> Option<SizedImage> + Send + Sync,
+    dyn Fn(MmapMut, &dyn Fn((u32, u32)) -> (u32, u32)) -> Option<SizedImage> + Send + Sync,
 >;
 
 /// What the app drags out of a window, onto any application, as

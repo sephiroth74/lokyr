@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use lokyr_kernel::workspace::Direction;
-use lokyr_platform_core::{ImageSizer, Pixels, SizedImage};
+use lokyr_platform_core::{ImageSizer, SizedImage};
 use lokyr_render_core::{PictureId, Rect};
 
 use super::motion::{at_rest, box_of, frame_at, split, two_at_rest, until_shown, within};
@@ -24,19 +24,17 @@ const WAIT: Duration = Duration::from_secs(30);
 fn sizer(asked: &Asked) -> ImageSizer {
     let asked = Arc::clone(asked);
     Arc::new(move |data, size| {
-        let text = std::str::from_utf8(data).ok()?;
+        let text = std::str::from_utf8(&data).ok()?;
         let (width, height) = text.trim().split_once('x')?;
         let own = (width.parse().ok()?, height.parse().ok()?);
         let (width, height) = size(own);
         asked.lock().unwrap().push((width, height));
-        let rgba = vec![0; width as usize * height as usize * 4];
+        let bytes = width as usize * height as usize * 4;
         Some(SizedImage {
             own,
-            pixels: Pixels {
-                width,
-                height,
-                rgba,
-            },
+            width,
+            height,
+            rgba: memmap2::MmapMut::map_anon(bytes).unwrap(),
         })
     })
 }
@@ -231,6 +229,12 @@ fn a_window_larger_than_any_before_decodes_it_larger_and_shows_it_meanwhile() {
     fake.send(&mut app, window, WindowEvent::Resized(points(400.0, 300.0)));
     frames_until_drawn(&mut fake, &mut app, window);
     assert!(!app.wallpaper.is_loading());
+    // And a file that changed meanwhile is decoded for the largest window
+    // so far, as another may be as large, which it asks a frame for.
+    app.reload_wallpaper(&mut fake);
+    assert!(fake.window(window).unwrap().frame_requested);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    run_until(&mut fake, &mut app, |_, app| !app.wallpaper.is_loading());
     // And of any size, some 16 million pixels at most.
     let large = WindowEvent::Resized(points(4000.0, 900.0));
     fake.send(&mut app, window, large);
@@ -239,7 +243,7 @@ fn a_window_larger_than_any_before_decodes_it_larger_and_shows_it_meanwhile() {
     frames_until_drawn(&mut fake, &mut app, window);
     assert_eq!(
         *asked.lock().unwrap(),
-        [(2048, 1536), (3072, 2304), (4730, 3547)]
+        [(2048, 1536), (3072, 2304), (3072, 2304), (4730, 3547)]
     );
 }
 
@@ -359,6 +363,10 @@ fn a_changed_file_shows_anew_through_its_watch() {
     until(&mut fake, &mut app, window, true);
     let first = shown(&app, window)[0].1.1;
     assert!(app.wallpaper.is_watching());
+    // As an app that starts with it does once it is up.
+    let config = of_image(unpadded(), &folder, "hills", "");
+    let (_, other, _) = super::scrollbars::drawn(config, quiet());
+    assert!(other.wallpaper.is_watching());
     std::fs::write(folder.join("hills"), "300x400").unwrap();
     run_until(&mut fake, &mut app, |_, app| {
         shown(app, window)[0].1.1 != first && !app.wallpaper.is_loading()
@@ -369,42 +377,74 @@ fn a_changed_file_shows_anew_through_its_watch() {
     assert!(let_go(&app).contains(&first));
 }
 
+/// Waits, as the main thread does something else, until `left` readings of
+/// the image's file are under way.
+#[track_caller]
+fn readings_left(app: &App, left: usize) {
+    let deadline = Instant::now() + WAIT;
+    while app.wallpaper.readings() > left {
+        assert!(Instant::now() < deadline, "the readings not over in time");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
-fn a_file_changed_again_as_it_is_read_shows_what_its_last_change_left() {
-    let folder = folder("again", &[("hills", "400x300")]);
+fn a_file_changed_again_as_it_is_read_shows_what_its_last_change_left_whichever_reading_ends_first()
+{
+    let folder = folder("again", &[]);
     let config = of_image(unpadded(), &folder, "hills", "");
-    let (mut fake, mut app, window, _) = drawn(unpadded());
-    // A decoder that waits for the test at each image, in turn.
-    let (go, wait) = mpsc::channel::<()>();
-    let (began, begins) = mpsc::channel::<()>();
-    let (wait, inner) = (Mutex::new(wait), sizer(&Asked::default()));
-    fake.set_image_sizer(Arc::new(move |data, size| {
-        began.send(()).ok();
-        let held = wait.lock().unwrap();
-        held.recv_timeout(WAIT).ok()?;
-        drop(held);
-        inner(data, size)
-    }));
-    app.apply(&mut fake, config);
-    fake.send(&mut app, window, WindowEvent::Frame);
-    begins.recv_timeout(WAIT).unwrap();
-    app.wallpaper.stop_watch();
-    // Read, not decoded yet, as the file changes: its next reading starts,
-    // and the first one's end shows nothing.
-    std::fs::write(folder.join("hills"), "300x300").unwrap();
-    app.reload_wallpaper(&mut fake);
-    app.wallpaper.stop_watch();
-    fake.send(&mut app, window, WindowEvent::Frame);
-    assert!(app.wallpaper.is_loading());
-    go.send(()).unwrap();
-    begins.recv_timeout(WAIT).unwrap();
-    fake.deliver_wake(&mut app);
-    fake.send(&mut app, window, WindowEvent::Frame);
-    assert_eq!(shown(&app, window), []);
-    go.send(()).unwrap();
-    until(&mut fake, &mut app, window, true);
-    let (.., copy, _, _) = shown(&app, window)[0].1;
-    assert_eq!((copy.width, copy.height), (1600, 1600));
+    // The first reading ends before the change is told, before the second
+    // starts, before it ends, or after.
+    for (order, first) in [("told", 0), ("before", 0), ("within", 0), ("after", 1)] {
+        std::fs::write(folder.join("hills"), "400x300").unwrap();
+        let (mut fake, mut app, window, _) = drawn(unpadded());
+        // A decoder that waits for the test at each image, each its own way.
+        let (gates, waits): (Vec<_>, Vec<_>) = (0..2).map(|_| mpsc::channel::<()>()).unzip();
+        let (began, begins) = mpsc::channel::<()>();
+        let (waits, inner) = (Mutex::new(waits.into_iter()), sizer(&Asked::default()));
+        fake.set_image_sizer(Arc::new(move |data, size| {
+            let wait = waits.lock().unwrap().next()?;
+            began.send(()).ok()?;
+            wait.recv_timeout(WAIT).ok()?;
+            inner(data, size)
+        }));
+        app.apply(&mut fake, config.clone());
+        app.wallpaper.stop_watch();
+        fake.send(&mut app, window, WindowEvent::Frame);
+        begins.recv_timeout(WAIT).unwrap();
+        // Read, not decoded yet, as the file changes: the next frame starts
+        // its next reading.
+        std::fs::write(folder.join("hills"), "300x300").unwrap();
+        if order == "told" {
+            gates[0].send(()).unwrap();
+            readings_left(&app, 0);
+        }
+        app.reload_wallpaper(&mut fake);
+        app.wallpaper.stop_watch();
+        if order == "before" {
+            gates[0].send(()).unwrap();
+            readings_left(&app, 0);
+        }
+        fake.deliver_wake(&mut app);
+        fake.send(&mut app, window, WindowEvent::Frame);
+        begins.recv_timeout(WAIT).unwrap();
+        assert!(app.wallpaper.is_loading(), "{order}");
+        if ["within", "after"].contains(&order) {
+            gates[first].send(()).unwrap();
+            readings_left(&app, 1);
+        }
+        if order == "within" {
+            fake.deliver_wake(&mut app);
+            fake.send(&mut app, window, WindowEvent::Frame);
+        }
+        assert_eq!(shown(&app, window), [], "{order}");
+        gates[1 - first].send(()).unwrap();
+        readings_left(&app, 0);
+        until(&mut fake, &mut app, window, true);
+        let (.., copy, _, _) = shown(&app, window)[0].1;
+        assert_eq!((copy.width, copy.height), (1600, 1600), "{order}");
+        assert_eq!(told(&app), None);
+    }
 }
 
 #[test]

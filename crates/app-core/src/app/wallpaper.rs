@@ -17,6 +17,7 @@ use lokyr_kernel::diagnostics::{About, Diagnostic};
 use lokyr_platform_core::{ImageSizer, Platform, SizedImage, TimerId, Waker, WindowId};
 use lokyr_render_core::{PictureId, Renderer as _};
 use lokyr_ui_core::wallpaper::{Fit, Wallpaper};
+use memmap2::MmapMut;
 
 use super::{App, SETTLE};
 use crate::drawing::Backend;
@@ -136,6 +137,13 @@ impl WindowsImage {
         self.loading
     }
 
+    /// How many readings of its file are under way, the last one and those
+    /// that it took the place of.
+    #[cfg(test)]
+    pub(super) fn readings(&self) -> usize {
+        Arc::strong_count(&self.loads) - 1
+    }
+
     /// Whether its file is watched.
     #[cfg(test)]
     pub(super) fn is_watching(&self) -> bool {
@@ -143,10 +151,12 @@ impl WindowsImage {
     }
 
     /// Watches its file no more, for the tests that tell of its changes
-    /// themselves.
+    /// themselves: what the watch told already, as of a write right before
+    /// it started, or tells yet as it ends, goes nowhere.
     #[cfg(test)]
     pub(super) fn stop_watch(&mut self) {
         self.watcher = None;
+        self.changed = Arc::default();
     }
 
     /// Reads its file at the next frame, whatever it holds: the load under
@@ -180,7 +190,7 @@ impl WindowsImage {
             .name("lokyr-wallpaper".to_owned())
             .spawn(move || {
                 let image = read(&file).and_then(|data| {
-                    let image = sizer(&data, &|own| room.size_of(own, fit))
+                    let image = sizer(data, &|own| room.size_of(own, fit))
                         .ok_or_else(|| "it is no image that the system opens".to_owned())?;
                     let asked = room.size_of(image.own, fit);
                     Ok((image, asked))
@@ -209,22 +219,32 @@ impl WindowsImage {
     }
 }
 
-/// The bytes of the image's file at `path`; why it has none, of one that is
+/// The bytes of the image's file at `path`, in pages of their own, which go
+/// back to the system once it is decoded; why it has none, of one that is
 /// not there, that is no file, as a pipe that no one writes to, or that is
-/// larger than [`MOST_FILE`].
-fn read(path: &Path) -> Result<Vec<u8>, String> {
+/// larger than [`MOST_FILE`]. Of a file that changes meanwhile, which is
+/// read again, as many bytes as it held at first, zeros where it lost some.
+fn read(path: &Path) -> Result<MmapMut, String> {
     let told = |error: std::io::Error| error.to_string();
     let found = std::fs::metadata(path).map_err(told)?;
     if !found.is_file() {
         return Err("it is no file".to_owned());
     }
-    let mut data = Vec::new();
-    let file = std::fs::File::open(path).map_err(told)?;
-    file.take(MOST_FILE + 1)
-        .read_to_end(&mut data)
-        .map_err(told)?;
-    if data.len() as u64 > MOST_FILE {
+    let mut file = std::fs::File::open(path).map_err(told)?;
+    let size = file.metadata().map_err(told)?.len();
+    if size > MOST_FILE {
         return Err(format!("it is larger than {} MiB", MOST_FILE >> 20));
+    }
+    // Casts between widths of integers, of a size within the bound.
+    let mut data = MmapMut::map_anon(size as usize).map_err(told)?;
+    let mut filled = 0;
+    while filled < data.len() {
+        match file.read(&mut data[filled..]) {
+            Ok(0) => break,
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(told(error)),
+        }
     }
     Ok(data)
 }
@@ -338,11 +358,10 @@ impl<B: Backend> App<B> {
         };
         self.wallpaper.loading = false;
         let held = image.and_then(|(image, asked)| {
-            let pixels = &image.pixels;
             let picture = match &mut self.drawing {
                 Some(drawing) => drawing
                     .renderer
-                    .picture_of_pixels(&pixels.rgba, pixels.width, pixels.height)
+                    .picture_of_pixels(&image.rgba, image.width, image.height)
                     .map_err(|error| error.to_string())?,
                 None => None,
             };
