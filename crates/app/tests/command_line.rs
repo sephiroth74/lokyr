@@ -2064,6 +2064,215 @@ fn the_asked_removal_shows_its_command_and_tells_what_a_session_that_is_open_doe
     fs::remove_dir_all(home).unwrap();
 }
 
+/// Runs `lokyr +list-fonts` with `args`, its config in `home`, in a
+/// terminal of 100 columns and `rows` that takes each of `typed` once the
+/// app has shown the text before it, by a shell of `script`, which has the
+/// app and its arguments as `"$@"`; and tells all that the terminal took:
+/// what the app showed and its code, then the terminal's settings after it.
+#[cfg(target_os = "macos")]
+fn listed(
+    home: &Path,
+    args: &[&str],
+    rows: u16,
+    typed: &[(&str, &[u8])],
+    script: &str,
+) -> [String; 3] {
+    use lokyr_pty::{Options, Program, Size, spawn};
+    let script = format!("{script}; printf '\\036%s\\036' \"$?\"; stty -a; printf '\\037'");
+    let mut words = vec![
+        "-c",
+        &script,
+        "sh",
+        env!("CARGO_BIN_EXE_lokyr"),
+        "+list-fonts",
+    ];
+    words.extend_from_slice(args);
+    let mut options = Options::new(Program::command("/bin/sh", words), "xterm-256color");
+    options.size = Size {
+        cols: 100,
+        rows,
+        width: 800,
+        height: 16 * rows,
+    };
+    options.env = vec![
+        ("XDG_CONFIG_HOME".into(), home.into()),
+        ("LC_ALL".into(), "C".into()),
+        // In no tmux, though the tests run in one.
+        ("TMUX".into(), "".into()),
+    ];
+    let mut pty = spawn(&options).unwrap();
+    let mut screen = Screen::new(pty.reader().unwrap());
+    for (shown, keys) in typed {
+        screen.until(shown);
+        pty.writer().unwrap().write_all(keys).unwrap();
+    }
+    let told = screen.until("\u{1f}").replace("\r\n", "\n");
+    let _ = ended(&mut pty);
+    let mut parts = told.trim_end_matches('\u{1f}').split('\u{1e}');
+    [(); 3].map(|()| parts.next().unwrap().to_owned())
+}
+
+/// What a terminal of cells of 8 by 16 pixels replies as the app asks it
+/// about itself, up to the pictures that it shows.
+#[cfg(target_os = "macos")]
+const TOLD: &str = "\x1b]10;rgb:0000/0000/0000\x1b\\\x1b]11;rgb:ffff/ffff/ffff\x1b\\\
+                    \x1b[6;16;8t";
+
+/// Checks that `settings` are a terminal's as a shell leaves it: lines,
+/// their echo and the keys of the signals.
+#[cfg(target_os = "macos")]
+fn check_settings(settings: &str) {
+    for mode in ["icanon", "echo", "isig"] {
+        let set = settings
+            .split([' ', ';', '\n', '\t'])
+            .any(|word| word == mode);
+        assert!(set, "{mode}: {settings}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_list_of_fonts_longer_than_the_screen_waits_for_a_key_at_its_end() {
+    let home = directory("list-fonts-pages");
+    let reply = format!("{TOLD}\x1b_Gi=31;OK\x1b\\\x1b[?62;4c");
+    let (home, reply) = (&home, reply.as_bytes());
+    // Menlo's name and its four styles, of a row each, in a terminal of
+    // `rows`: the styles shown, how many had shown at each pause, the
+    // app's code.
+    let list = |rows: u16, keys: &[(&str, &[u8])]| {
+        let mut typed = vec![("\x1b[c", reply)];
+        typed.extend_from_slice(keys);
+        let args = ["--family", "Menlo"];
+        let [shown, code, settings] = listed(home, &args, rows, &typed, "\"$@\"");
+        check_settings(&settings);
+        let pauses: Vec<String> = shown
+            .split("\x1b[7m")
+            .skip(1)
+            .map(|line| line.split(" of ").next().unwrap().to_owned())
+            .collect();
+        assert_eq!(shown.matches("q: stop\x1b[m\r\x1b[K").count(), pauses.len());
+        (shown.matches("\x1b_Ga=T").count(), pauses.join(" "), code)
+    };
+    let told =
+        |styles: usize, pauses: &str, code: &str| (styles, pauses.to_owned(), code.to_owned());
+    thread::scope(|scope| {
+        // A list that leaves a row free for the shell shows whole.
+        scope.spawn(|| assert_eq!(list(6, &[]), told(4, "", "0")));
+        scope.spawn(|| assert_eq!(list(5, &[("3 of 4", b" ")]), told(4, "3", "0")));
+        scope.spawn(|| assert_eq!(list(4, &[("2 of 4", b"a")]), told(4, "2", "0")));
+        // The down arrow, of three bytes, is a key: one more style. Escape,
+        // its first byte alone, ends the list.
+        scope.spawn(|| {
+            let keys: [(&str, &[u8]); 2] = [("2 of 4", b"\x1b[B"), ("3 of 4", b"\x1b")];
+            assert_eq!(list(4, &keys), told(3, "2 3", "0"));
+        });
+        scope.spawn(|| assert_eq!(list(4, &[("2 of 4", b"\x03")]), told(2, "2", "130")));
+    });
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_list_of_fonts_draws_each_in_a_terminal_that_shows_pictures() {
+    let home = directory("list-fonts");
+    let plain = lokyr(&home, &["+list-fonts", "--family", "Menlo"]);
+    let plain = text(&plain.stdout).to_owned();
+    assert_eq!(
+        plain,
+        "Menlo  (monospaced)\n  Regular\n  Italic\n  Bold\n  Bold Italic\n"
+    );
+    // The question, and the cursor back at its start.
+    const QUESTION: (&str, &str) = ("\x1b7\x1b]10;?", "\x1b[c\x1b8\x1b[K");
+    let kitty = format!("{TOLD}\x1b_Gi=31;OK\x1b\\\x1b[?62;4c");
+    let sixel = format!("{TOLD}\x1b[?62;4c");
+    let neither = format!("{TOLD}\x1b[?62c");
+    let small = "\x1b[?62;4c".to_owned();
+    let (silence, interrupted) = (String::new(), "\x03".to_owned());
+    let (home, plain) = (&home, &plain);
+    let run = |args: &[&str], reply: Option<&str>, script: &str| {
+        let typed: Vec<(&str, &[u8])> = reply
+            .iter()
+            .map(|reply| ("\x1b[c", reply.as_bytes()))
+            .collect();
+        let [shown, code, settings] = listed(home, args, 30, &typed, script);
+        check_settings(&settings);
+        // It echoed no reply.
+        assert!(!shown.contains("^["), "{shown:?}");
+        (shown, code)
+    };
+    let menlo = ["--family", "Menlo"];
+    // Each run reads the system's fonts, which takes it a second or more.
+    thread::scope(|scope| {
+        for (reply, start, script) in [
+            (&kitty, "\x1b_Ga=T,f=100,", "\"$@\""),
+            (&sixel, "\x1bP0;1;0q", "TMUX=/tmp/tmux,1,0 \"$@\""),
+        ] {
+            scope.spawn(move || {
+                let (shown, code) = run(&menlo, Some(reply), script);
+                assert_eq!(code, "0");
+                // tmux would take the question of kitty's for a title.
+                assert_eq!(shown.contains("\x1b_G"), !script.contains("TMUX"));
+                let list = shown
+                    .strip_prefix(QUESTION.0)
+                    .and_then(|shown| shown.split_once(QUESTION.1))
+                    .unwrap()
+                    .1;
+                // The family's name, then each style's, and its picture.
+                let mut parts = list.split(start);
+                assert_eq!(
+                    parts.next(),
+                    Some("\x1b[1mMenlo  (monospaced)\x1b[m\n\n\x1b[1A  Regular      \x1b7")
+                );
+                for next in ["Italic     ", "Bold       ", "Bold Italic"] {
+                    let part = parts.next().unwrap();
+                    let end = format!("\x1b\\\x1b8\n\n\x1b[1A  {next}  \x1b7");
+                    assert!(part.ends_with(&end), "{next}: {part:?}");
+                }
+                assert!(parts.next().unwrap().ends_with("\x1b\\\x1b8\n"));
+                assert_eq!(parts.next(), None);
+            });
+        }
+        // Text as in a pipe, in a terminal that shows no pictures, one that
+        // tells too little of itself, and one that replies nothing.
+        for reply in [&neither, &small, &silence] {
+            scope.spawn(move || {
+                let (shown, code) = run(&menlo, Some(reply), "\"$@\"");
+                assert_eq!(code, "0");
+                let (_, list) = shown.split_once(QUESTION.1).unwrap();
+                assert_eq!(list, plain, "{reply:?}");
+            });
+        }
+        // ⌃C ends it before it lists anything.
+        scope.spawn(move || {
+            let (shown, code) = run(&menlo, Some(&interrupted), "\"$@\"");
+            assert_eq!(code, "130");
+            assert!(shown.ends_with(QUESTION.1), "{shown:?}");
+        });
+        // It asks nothing for text alone, of an input or an output that is
+        // no terminal, or in the background, where a job that changes its terminal's
+        // settings stops; the shell tells of its jobs in its errors.
+        for (args, script) in [
+            (&["--family", "Menlo", "--text"][..], "\"$@\""),
+            (&menlo, "\"$@\" < /dev/null"),
+            (&menlo, "\"$@\" | cat"),
+            (
+                &menlo,
+                "set -m; { \"$@\" < /dev/tty & wait $!; } 2> /dev/null",
+            ),
+        ] {
+            scope.spawn(move || {
+                let (shown, code) = run(args, None, script);
+                assert_eq!(
+                    (shown.as_str(), code.as_str()),
+                    (plain.as_str(), "0"),
+                    "{script}"
+                );
+            });
+        }
+    });
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn a_wrong_command_line_tells_the_usage() {
     let home = directory("usage");
@@ -2073,6 +2282,8 @@ fn a_wrong_command_line_tells_the_usage() {
         &["+validate-config", "--help"],
         &["--version", "x"],
         &["+other"],
+        &["+list-fonts", "--draw"],
+        &["+list-fonts", "--family"],
         // The install on a host: ssh's arguments past `--`, its own
         // options before it, each of its value.
         &["+ssh-install"],

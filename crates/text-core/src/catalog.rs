@@ -5,7 +5,8 @@ use std::cmp::Ordering;
 use std::io;
 
 use crate::backend::{FaceId, FaceInfo, FontBackend};
-use crate::faces::width;
+use crate::config::FontConfig;
+use crate::faces::{choose, width};
 
 /// A family of fonts that the system has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +17,10 @@ pub struct Family {
     /// the widest, and of a width from the lightest to the heaviest, the
     /// upright one before the italic.
     pub styles: Vec<String>,
+    /// The face of each of its styles.
+    pub faces: Vec<FaceId>,
+    /// The face of its text where no style is named: its regular one.
+    pub regular: FaceId,
     /// Whether the glyphs of each of its faces take one advance.
     pub monospaced: bool,
     /// Whether it is the family that the text takes when the configuration
@@ -23,6 +28,25 @@ pub struct Family {
     pub default: bool,
     /// Whether it is the family that the configuration names.
     pub configured: bool,
+}
+
+impl Family {
+    /// Its line in a list: its name, with what it is in brackets.
+    pub fn line(&self) -> String {
+        let marks: Vec<&str> = [
+            (self.monospaced, "monospaced"),
+            (self.default, "the default"),
+            (self.configured, "the config's"),
+        ]
+        .into_iter()
+        .filter_map(|(marked, mark)| marked.then_some(mark))
+        .collect();
+        if marks.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{}  ({})", self.name, marks.join(", "))
+        }
+    }
 }
 
 /// Which families a list keeps: all of them by default.
@@ -81,17 +105,24 @@ pub fn list(
             continue;
         }
         let configured = of(&configured_ids);
+        // Of faces, one is always the regular one.
+        let Ok(chosen) = choose(&name, &faces, &FontConfig::default()) else {
+            continue;
+        };
         faces.sort_by(by_look);
-        let mut styles: Vec<String> = Vec::new();
+        let (mut styles, mut ids) = (Vec::new(), Vec::new());
         for face in faces {
             if !styles.contains(&face.style) {
                 styles.push(face.style);
+                ids.push(face.id);
             }
         }
         families.push(Family {
             default: name.eq_ignore_ascii_case(&default),
             name,
             styles,
+            faces: ids,
+            regular: chosen.regular.id,
             monospaced,
             configured,
         });
@@ -104,19 +135,7 @@ pub fn list(
 /// indented.
 pub fn write(families: &[Family], styles: bool, out: &mut dyn io::Write) -> io::Result<()> {
     for family in families {
-        let marks: Vec<&str> = [
-            (family.monospaced, "monospaced"),
-            (family.default, "the default"),
-            (family.configured, "the config's"),
-        ]
-        .into_iter()
-        .filter_map(|(marked, mark)| marked.then_some(mark))
-        .collect();
-        if marks.is_empty() {
-            writeln!(out, "{}", family.name)?;
-        } else {
-            writeln!(out, "{}  ({})", family.name, marks.join(", "))?;
-        }
+        writeln!(out, "{}", family.line())?;
         if styles {
             for style in &family.styles {
                 writeln!(out, "  {style}")?;
@@ -316,6 +335,16 @@ mod tests {
         assert_eq!(families[3].styles, ["Roman", "Bold"]);
         // Faces of one weight go as their names tell.
         assert_eq!(families[2].styles, ["Thin", "ExtraLight", "Regular"]);
+    }
+
+    #[test]
+    fn a_family_tells_the_face_of_each_style_and_its_regular_one() {
+        let families = list(&mut System, None, &Filter::default());
+        let ids = |family: &Family| family.faces.iter().map(|face| face.0).collect::<Vec<_>>();
+        assert_eq!(ids(&families[0]), [21, 23, 22, 20, 24]);
+        assert_eq!(ids(&families[1]), [1, 2, 3, 0]);
+        let regular: Vec<u32> = families.iter().map(|family| family.regular.0).collect();
+        assert_eq!(regular, [22, 1, 30, 11]);
     }
 
     #[test]
