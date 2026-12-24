@@ -968,6 +968,13 @@ mod tests {
         assert_eq!(kinds(&far.0), [slide(1.0, false)]);
         let back = surface.moved(at(40.0), &mut Fixed, Instant::now());
         assert_eq!(kinds(&back.0), [slide(0.3, false)]);
+        // Another button's press and release meanwhile leave it held.
+        let _ = surface.pressed(at(40.0), (Button::Middle, 1, false), &mut Fixed);
+        let other = surface.released(at(40.0), (Button::Middle, 1), Instant::now());
+        assert!(!kinds(&other).contains(&slide(0.3, true)));
+        let on = surface.moved(at(50.0), &mut Fixed, Instant::now());
+        assert_eq!(kinds(&on.0), [slide(0.4, false)]);
+        let _ = surface.moved(at(40.0), &mut Fixed, Instant::now());
         let up = surface.released(at(40.0), (Button::Primary, 1), Instant::now());
         assert_eq!(kinds(&up), [slide(0.3, true)]);
         let after = surface.moved(at(90.0), &mut Fixed, Instant::now());

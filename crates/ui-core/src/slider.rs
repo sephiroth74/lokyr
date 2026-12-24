@@ -401,8 +401,10 @@ mod tests {
         assert_eq!(still.press((&off, &layout), node, (118.0, 12.0)), None);
         assert_eq!(still.release(&off), None);
         // Beside the knob, whose edge is at 120, it comes to the pointer.
+        // A click on it tells nothing, though its plugin has yet to render
+        // the last value that it learned of.
         assert_eq!(press(&mut sliders, 119.9), None);
-        let _ = sliders.release(&tree);
+        assert_eq!(told(sliders.release(&tree)), None);
         assert_eq!(press(&mut sliders, 126.0), Some((0.6, false)));
     }
 
@@ -416,6 +418,16 @@ mod tests {
         tree.update(&view(0.2)).unwrap();
         sliders.updated(&tree);
         assert_eq!(sliders.shown(&tree), Some((node, 0.5)));
+        // And of a range that the value asked is past: the range's end.
+        let mut narrower = view(0.2);
+        if let Kind::Slider(slider) = &mut narrower.children[0].kind {
+            slider.max = 0.4;
+        }
+        tree.update(&narrower).unwrap();
+        sliders.updated(&tree);
+        assert_eq!(sliders.shown(&tree), Some((node, 0.4)));
+        tree.update(&view(0.2)).unwrap();
+        sliders.updated(&tree);
         assert_eq!(told(sliders.release(&tree)), Some((0.5, true)));
         assert_eq!(sliders.value(&tree, node), Some(0.5));
         // The next render's, whatever it gives.
@@ -436,6 +448,19 @@ mod tests {
             sliders.updated(&tree);
             assert_eq!(sliders.release(&tree), None);
         }
+    }
+
+    #[test]
+    fn a_value_asked_of_a_slider_leaves_the_others_theirs() {
+        let mut two = view(0.2);
+        two.children
+            .push(Node::slider(0.7, (0.0, 1.0), 0.05).key("length"));
+        let (tree, _, node) = laid(&two, 1.0);
+        let other = tree.by_key(&"length".into()).unwrap();
+        let mut sliders = Sliders::new();
+        assert_eq!(told(sliders.set(&tree, node, 0.4)), Some((0.4, true)));
+        assert_eq!(sliders.value(&tree, node), Some(0.4));
+        assert_eq!(sliders.value(&tree, other), Some(0.7));
     }
 
     #[test]

@@ -420,6 +420,30 @@ fn a_second_panel_on_a_window_in_one_turn_ends_of_an_error() {
         [Event::Saved { id: 2, path: None, error: Some(error) }]
             if error == lokyr_kernel::plugins::SAVING
     ));
+    // A file's choice alike, or a folder's, each of its own end.
+    heard.borrow_mut().saved.clear();
+    let files = ["png".to_owned()];
+    for (id, files) in [(3, Some(&files[..])), (4, None)] {
+        let asked = ("lokyr/saver".to_owned(), id);
+        app.ask_panel(&mut fake, asked, shown, (None, files));
+    }
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(fake.file_panels().is_empty() && fake.folder_panels().is_empty());
+    assert!(matches!(
+        &heard.borrow().saved[..],
+        [
+            Event::FileChosen {
+                id: 3,
+                path: None,
+                error: Some(_)
+            },
+            Event::FolderChosen {
+                id: 4,
+                path: None,
+                error: Some(_)
+            },
+        ]
+    ));
 }
 
 #[test]

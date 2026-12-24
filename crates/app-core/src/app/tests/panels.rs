@@ -1834,7 +1834,7 @@ fn the_command_palette_opens_at_the_window_s_top_ranks_as_it_is_typed_and_runs_i
 }
 
 /// The shapes that `window`'s last frame drew.
-fn drawn_shapes(app: &App, window: WindowId) -> Vec<lokyr_render_core::Shape> {
+pub(super) fn drawn_shapes(app: &App, window: WindowId) -> Vec<lokyr_render_core::Shape> {
     app.windows[&window]
         .shown
         .as_ref()

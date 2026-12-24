@@ -2465,10 +2465,12 @@ fn an_image_s_button_chooses_its_file_in_the_open_panel_from_its_folder() {
     let tree = rendered(&mut host, &mut plugin);
     let button = find_node(&tree, "image:picture").expect("its button");
     assert_eq!(button.label.as_deref(), Some("setting-image"));
-    assert!(
-        find_node(&tree, "image:opacity").is_none(),
-        "an image's alone"
-    );
+    // An image's alone.
+    choose(&mut host, &mut plugin, "font");
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, "field:family").is_some());
+    assert!(find_node(&tree, "image:family").is_none());
+    choose(&mut host, &mut plugin, "window");
     // The panel of its file's folder, of images alone.
     host.ui_event(&mut plugin, &click("image:picture")).unwrap();
     let (id, choice) = asked_file(&host);
@@ -2477,6 +2479,14 @@ fn an_image_s_button_chooses_its_file_in_the_open_panel_from_its_folder() {
     for extension in ["png", "jpg", "heic"] {
         assert!(choice.extensions.iter().any(|own| own == extension));
     }
+    // The end of a panel that is not its own.
+    let other = Event::FileChosen {
+        id: id + 100,
+        path: Some("/opt/art/z.png".to_owned()),
+        error: None,
+    };
+    host.events(&mut plugin, &[other]).unwrap();
+    assert!(written(&mut host).is_empty());
     // Chosen: written, from `~` in the home folder.
     host.answer_file(id, Some(&format!("{home}/Pictures/hills.heic")));
     host.deliver(&mut plugin).unwrap();
@@ -2525,6 +2535,33 @@ fn an_image_s_button_chooses_its_file_in_the_open_panel_from_its_folder() {
     assert_eq!(
         held(&tree, "field:picture").and_then(|(text, _)| text),
         Some("/opt/art/y.png".to_owned())
+    );
+}
+
+#[test]
+fn a_plugin_s_image_goes_to_its_section_though_the_app_has_one_of_its_name() {
+    let (mut host, mut plugin) = host_of_a_picture(None, Some("/opt/art/x.png"));
+    let mut all = host.settings().clone();
+    let mut theirs = all.sections[1].clone();
+    assert_eq!(theirs.name, "window");
+    theirs.plugin = Some("lokyr/window".to_owned());
+    all.sections.push(theirs);
+    host.set_settings(all);
+    host.deliver(&mut plugin).unwrap();
+    choose_under(&mut host, &mut plugin, Some("sidebar-built-in"), "window");
+    let click = on("image:picture", UiEventKind::Click);
+    host.ui_event(&mut plugin, &click).unwrap();
+    let (id, _) = asked_file(&host);
+    host.answer_file(id, Some("/opt/art/y.png"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(
+        written(&mut host),
+        [(
+            "window".to_owned(),
+            Some("lokyr/window".to_owned()),
+            "picture".to_owned(),
+            Some(Data::Text("/opt/art/y.png".to_owned()))
+        )]
     );
 }
 

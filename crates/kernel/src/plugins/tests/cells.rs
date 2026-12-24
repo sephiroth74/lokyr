@@ -541,6 +541,20 @@ fn a_file_s_choice_shows_of_its_folder_and_its_extensions_and_its_plugin_alone_h
     assert_eq!((plugin.as_str(), *own, *window), ("taker", id, shown));
     assert_eq!(start.as_deref(), Some("~/Pictures"));
     assert_eq!(*extensions, ["png", "heic"]);
+    // Its panel gone, another of the same act of the person's is refused.
+    plugins
+        .run("taker.go", Args::new(), &mut app.context())
+        .unwrap();
+    let again: Vec<Response> = got.borrow_mut().drain(..).collect();
+    for refused in &again[2..] {
+        assert_eq!(
+            *refused,
+            Response::Failed(Error::new(
+                Code::Unavailable,
+                lokyr_plugin_sdk::message::SAVE_UNASKED
+            ))
+        );
+    }
     // Its end, or why it showed none, to its plugin alone.
     for (path, error) in [
         (Some("/tmp/sea.png".to_owned()), None),

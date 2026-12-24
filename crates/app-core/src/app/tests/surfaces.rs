@@ -346,6 +346,14 @@ fn a_slider_s_knob_dragged_tells_its_plugin_each_value_and_holds_the_pointer_s_s
         surface.sliders.value(&surface.tree, node)
     };
     assert_eq!(shown(&app), Some(0.7));
+    let scale = fake.window(window).unwrap().size.scale;
+    let knobs: Vec<f64> = super::panels::drawn_shapes(&app, window)
+        .into_iter()
+        .map(|shape| (shape.shadow, shape.rect))
+        .filter(|(shadow, rect)| shadow.is_some() && f64::from(rect.width) == 20.0 * scale)
+        .map(|(_, rect)| (f64::from(rect.x) + f64::from(rect.width) / 2.0) / scale)
+        .collect();
+    assert_eq!(knobs, [at.x + 20.0]);
     fake.send(&mut app, window, click(false, over_pane, none, 1));
     assert_eq!(told().last(), Some(&slide(0.7, true)));
     assert_eq!(held(&fake), None);
