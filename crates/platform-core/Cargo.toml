@@ -18,6 +18,7 @@ conformance = []
 
 [dependencies]
 accesskit.workspace = true
+memmap2.workspace = true
 raw-window-handle.workspace = true
 thiserror.workspace = true
 

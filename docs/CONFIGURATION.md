@@ -104,6 +104,9 @@ smooth-scroll = true                 # true | false: scroll by pixels
 animations = false                   # true | false: the panes' and the views' slides and fades
 background-opacity = 0.9             # from 0 to 1
 background-blur = 20                 # points, from 0 to 100
+background-image = "~/Pictures/hills.jpg"   # a file: an image behind the text
+background-image-fit = "contain"     # cover | contain | tile | center
+background-image-opacity = 0.5       # from 0 to 1
 title-size = false                   # true | false: the grid's size in the title
 title-shortcut = false               # true | false: ⌥⌘1 at the titlebar's right
 opaque-titlebar = true               # true | false: the titlebar opaque over a translucent window
@@ -983,6 +986,53 @@ The radius of the blur of what shows through the background, in points.
 - The blur shows only below a `background-opacity` of 1.
 - macOS has no public way to blur what is behind a window: Lokyr asks the window server through a private call, which takes whole points, so that the radius is rounded. A larger radius asks more of the window server.
 - What it costs: over a video that plays behind the window, a blur of 20 took about 4 % more of a core of the window server, measured on an M5 Pro; translucency without blur, nothing measurable. Over what does not change, the window server blurs it once.
+
+### `background-image`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+The image that shows in the windows' background, behind the text: a file's path, from `/` or `~/`.
+
+- **Default**: none.
+- PNG, JPEG, HEIC, TIFF, GIF, WebP and the other formats that macOS opens; the first image of an animated one.
+- One image fills the window, behind all its panes, and stays still as the text scrolls. The text, the selection and the backgrounds that programs color go over it; the tab bar, the status bar, the gaps between the panes, the floating panes and the panels keep their own.
+- [`background-image-fit`](#background-image-fit) says how it fits the window, and [`background-image-opacity`](#background-image-opacity) how much of it shows over the theme's background.
+- In a window that [`background-opacity`](#background-opacity) makes translucent, the image is as translucent as the background.
+- A file that isn't there, or that isn't an image, shows none, and a notice tells you. When you save the file again, the windows show the new image.
+- Lokyr reads the image away from the text, so a window opens as fast as without one, and shows the image a moment later. It keeps the image as large as your largest window shows it: some 5 bytes for each pixel, 30 MB for a window that fills a MacBook's screen.
+- The settings window and the windows of man pages show none.
+- It applies as you save the file.
+
+### `background-image-fit`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+How the background image fits the window.
+
+| Value | Meaning |
+|---|---|
+| `"cover"` | It covers the whole window, cut at its sides, or at its top and bottom, where its shape differs from the window's |
+| `"contain"` | It shows whole in the middle, with the background's color around it |
+| `"tile"` | It repeats at its own size, from the window's top left corner |
+| `"center"` | It shows once at its own size, in the middle |
+
+Default: `"cover"`.
+
+- At its own size, each of its pixels takes a point, as on a web page, so that it looks as large on every display: an image of 200 pixels takes 400 of a Retina display's.
+- It applies as you save the file.
+
+### `background-image-opacity`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+How much of the background image shows over the theme's background, from 0, nothing, to 1, the image alone.
+
+| Values | Default |
+|---|---|
+| from `0` to `1` | `0.3` |
+
+- The default keeps the text easy to read over a photo, in a light theme or a dark one. Raise it for an image made to go behind text, such as a dark pattern in a dark theme.
+- It applies as you save the file.
 
 ### `title-size`
 

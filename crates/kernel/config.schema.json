@@ -607,6 +607,41 @@
           "x-example": "20",
           "x-example-comment": "points, from 0 to 100"
         },
+        "background-image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The image that shows in the windows' background, behind the text: a file's path, from `/` or `~/`.",
+          "x-platforms": ["macos"],
+          "x-since": "next",
+          "x-guide": "The image that shows in the windows' background, behind the text: a file's path, from `/` or `~/`.\n\n- **Default**: none.\n- PNG, JPEG, HEIC, TIFF, GIF, WebP and the other formats that macOS opens; the first image of an animated one.\n- One image fills the window, behind all its panes, and stays still as the text scrolls. The text, the selection and the backgrounds that programs color go over it; the tab bar, the status bar, the gaps between the panes, the floating panes and the panels keep their own.\n- [`background-image-fit`](#background-image-fit) says how it fits the window, and [`background-image-opacity`](#background-image-opacity) how much of it shows over the theme's background.\n- In a window that [`background-opacity`](#background-opacity) makes translucent, the image is as translucent as the background.\n- A file that isn't there, or that isn't an image, shows none, and a notice tells you. When you save the file again, the windows show the new image.\n- Lokyr reads the image away from the text, so a window opens as fast as without one, and shows the image a moment later. It keeps the image as large as your largest window shows it: some 5 bytes for each pixel, 30 MB for a window that fills a MacBook's screen.\n- The settings window and the windows of man pages show none.\n- It applies as you save the file.",
+          "x-example": "\"~/Pictures/hills.jpg\"",
+          "x-example-comment": "a file: an image behind the text"
+        },
+        "background-image-fit": {
+          "type": "string",
+          "enum": ["cover", "contain", "tile", "center"],
+          "default": "cover",
+          "description": "How the background image fits the window.",
+          "x-platforms": ["macos"],
+          "x-since": "next",
+          "x-guide": "How the background image fits the window.\n\n| Value | Meaning |\n|---|---|\n| `\"cover\"` | It covers the whole window, cut at its sides, or at its top and bottom, where its shape differs from the window's |\n| `\"contain\"` | It shows whole in the middle, with the background's color around it |\n| `\"tile\"` | It repeats at its own size, from the window's top left corner |\n| `\"center\"` | It shows once at its own size, in the middle |\n\nDefault: `\"cover\"`.\n\n- At its own size, each of its pixels takes a point, as on a web page, so that it looks as large on every display: an image of 200 pixels takes 400 of a Retina display's.\n- It applies as you save the file.",
+          "x-example": "\"contain\"",
+          "x-example-comment": "cover | contain | tile | center"
+        },
+        "background-image-opacity": {
+          "type": "number",
+          "default": 0.3,
+          "minimum": 0,
+          "maximum": 1,
+          "x-step": 0.05,
+          "description": "How much of the background image shows over the theme's background, from 0, nothing, to 1, the image alone.",
+          "x-platforms": ["macos"],
+          "x-since": "next",
+          "x-guide": "How much of the background image shows over the theme's background, from 0, nothing, to 1, the image alone.\n\n| Values | Default |\n|---|---|\n| from `0` to `1` | `0.3` |\n\n- The default keeps the text easy to read over a photo, in a light theme or a dark one. Raise it for an image made to go behind text, such as a dark pattern in a dark theme.\n- It applies as you save the file.",
+          "x-example": "0.5",
+          "x-example-comment": "from 0 to 1"
+        },
         "title-size": {
           "type": "boolean",
           "default": true,

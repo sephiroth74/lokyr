@@ -20,6 +20,8 @@ use std::path::Path;
 pub type Quarantine = fn(&Path) -> std::io::Result<()>;
 use std::time::{Duration, Instant, SystemTime};
 
+use memmap2::MmapMut;
+
 pub mod automation;
 #[cfg(any(test, feature = "conformance"))]
 pub mod conformance;
@@ -421,6 +423,30 @@ pub struct Pixels {
 /// [`Platform::image_decoder`] gives it, of [`Platform::decode_image`]'s
 /// pixels.
 pub type ImageDecoder = std::sync::Arc<dyn Fn(&[u8]) -> Option<Pixels> + Send + Sync>;
+
+/// An image of a file, decoded at the size that it shows at, as an
+/// [`ImageSizer`] gives it.
+#[derive(Debug)]
+pub struct SizedImage {
+    /// The image's own size, in pixels, upright.
+    pub own: (u32, u32),
+    /// The width of its pixels: of the size asked, or of its own where that
+    /// is smaller.
+    pub width: u32,
+    /// Their height.
+    pub height: u32,
+    /// Its pixels, as [`Pixels::rgba`], in pages of their own, which go back
+    /// to the system as they drop, as an allocator may keep blocks of tens
+    /// of megabytes.
+    pub rgba: MmapMut,
+}
+
+/// A decoder of the images of files, as photos, at the size that they show
+/// at, which any thread calls: of the file's bytes, in pages of their own as
+/// the image's, and of the size to decode it at, given its own.
+pub type ImageSizer = std::sync::Arc<
+    dyn Fn(MmapMut, &dyn Fn((u32, u32)) -> (u32, u32)) -> Option<SizedImage> + Send + Sync,
+>;
 
 /// What the app drags out of a window, onto any application, as
 /// [`Platform::start_drag_out`] gives it to the system.
@@ -1140,6 +1166,15 @@ pub trait Platform {
     /// the main thread; none of a platform that decodes on the main thread
     /// alone, through `decode_image`.
     fn image_decoder(&self) -> Option<ImageDecoder> {
+        None
+    }
+
+    /// A decoder of the images of files at the size that they show at, for
+    /// any thread: of every format that the system opens, its first image,
+    /// upright as its orientation says, its size no more than its own, the
+    /// shape of the asked size being its own; none of a platform that
+    /// decodes none.
+    fn image_sizer(&self) -> Option<ImageSizer> {
         None
     }
 

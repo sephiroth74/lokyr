@@ -530,3 +530,44 @@ fragment float4 picture_fragment(PictureFragment in [[stage_in]],
     constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);
     return picture.sample(smooth, in.at) * in.opacity;
 }
+
+// A wallpaper: the part of a picture's copies, side by side, that a
+// rectangle shows, in pixels.
+struct Wallpaper {
+    float2 position;
+    float2 size;
+    // Where a copy goes.
+    float2 copy_position;
+    float2 copy_size;
+    float opacity;
+    // 1 for copies side by side, 0 for one.
+    float repeats;
+};
+
+struct WallpaperFragment {
+    float4 position [[position]];
+    float opacity [[flat]];
+    float repeats [[flat]];
+    // Where in the copy, from 0 to 1, and past it in the ones beside.
+    float2 at;
+};
+
+vertex WallpaperFragment wallpaper_vertex(uint vertex_id [[vertex_id]],
+                                          constant Wallpaper &wallpaper [[buffer(0)]],
+                                          constant Viewport &viewport [[buffer(1)]]) {
+    float2 place = wallpaper.position + corner(vertex_id) * wallpaper.size;
+    WallpaperFragment out;
+    out.position = clip_space(place, viewport);
+    out.at = (place - wallpaper.copy_position) / wallpaper.copy_size;
+    out.opacity = wallpaper.opacity;
+    out.repeats = wallpaper.repeats;
+    return out;
+}
+
+fragment float4 wallpaper_fragment(WallpaperFragment in [[stage_in]],
+                                   texture2d<float> picture [[texture(0)]]) {
+    constexpr sampler one(filter::linear, mip_filter::linear, address::clamp_to_edge);
+    constexpr sampler many(filter::linear, mip_filter::linear, address::repeat);
+    float4 color = in.repeats > 0 ? picture.sample(many, in.at) : picture.sample(one, in.at);
+    return color * in.opacity;
+}

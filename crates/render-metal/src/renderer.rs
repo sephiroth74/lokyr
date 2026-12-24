@@ -1,7 +1,7 @@
 //! The renderer of Metal: the atlas's textures, the pipelines of the shaders,
 //! and a frame drawn from a display list.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -105,6 +105,18 @@ struct PictureInstance {
     size: [f32; 2],
     opacity: f32,
     unused: f32,
+}
+
+/// A wallpaper, as the shaders take it.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WallpaperInstance {
+    position: [f32; 2],
+    size: [f32; 2],
+    copy_position: [f32; 2],
+    copy_size: [f32; 2],
+    opacity: f32,
+    repeats: f32,
 }
 
 /// A grid, as the shaders take it.
@@ -691,6 +703,13 @@ impl MetalRenderer {
             (Some(pipelines), true) => pipelines,
             _ => &self.pipelines,
         };
+        if list
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Wallpaper { .. }))
+        {
+            pipelines.hold_wallpapers(&self.device, &self.library, format)?;
+        }
         for ((items, from), texture) in groups.iter().zip(&textures) {
             let Some(texture) = texture else {
                 continue;
@@ -1059,6 +1078,13 @@ impl Frame<'_> {
             }
             Item::Cells(batch) => self.cells(batch),
             Item::Picture { rect, picture } => self.picture(rect, *picture),
+            Item::Wallpaper {
+                rect,
+                picture,
+                copy,
+                repeats,
+                opacity,
+            } => self.wallpaper(rect, *picture, (copy, *repeats), *opacity),
             Item::Shapes(shapes) => {
                 // Each run of the instances of one pipeline, in their order.
                 let instances: Vec<(Blend, ShapeInstance)> =
@@ -1111,6 +1137,52 @@ impl Frame<'_> {
         }
     }
 
+    /// Draws `picture` over what is under `rect`, of its opacity: of a copy
+    /// of the picture in its place, or of copies side by side; nothing of a
+    /// picture that the renderer does not hold.
+    fn wallpaper(
+        &self,
+        rect: &Rect,
+        picture: PictureId,
+        (copy, repeats): (&Rect, bool),
+        opacity: f32,
+    ) {
+        let (Some(texture), Some(pipeline)) = (
+            self.renderer.held.get(&picture.0),
+            self.pipelines.wallpapers.get(),
+        ) else {
+            return;
+        };
+        if copy.width == 0 || copy.height == 0 {
+            return;
+        }
+        let instance = WallpaperInstance {
+            position: [rect.x as f32, rect.y as f32],
+            size: [rect.width as f32, rect.height as f32],
+            copy_position: [copy.x as f32, copy.y as f32],
+            copy_size: [copy.width as f32, copy.height as f32],
+            opacity: opacity.clamp(0.0, 1.0),
+            repeats: f32::from(u8::from(repeats)),
+        };
+        self.encoder.setRenderPipelineState(pipeline);
+        // SAFETY: the bytes and the texture that the wallpaper's shaders
+        // take, at their indices.
+        unsafe {
+            self.encoder.setVertexBytes_length_atIndex(
+                NonNull::from(&instance).cast(),
+                size_of::<WallpaperInstance>(),
+                0,
+            );
+            self.set_viewport();
+            self.encoder.setFragmentTexture_atIndex(Some(texture), 0);
+            self.encoder.drawPrimitives_vertexStart_vertexCount(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                QUAD,
+            );
+        }
+    }
+
     /// Draws `texture` into `rect`, scaled to it smoothly, of `opacity`.
     fn texture(&self, rect: &Rect, texture: &MetalTexture, opacity: f32) {
         let instance = PictureInstance {
@@ -1144,7 +1216,7 @@ impl Frame<'_> {
             return;
         };
         let pipeline = match blend {
-            Blend::Over => &self.pipelines.shapes,
+            Blend::Over | Blend::Atop => &self.pipelines.shapes,
             Blend::Knockout => &self.pipelines.knockouts,
         };
         self.encoder.setRenderPipelineState(pipeline);
@@ -1560,6 +1632,8 @@ enum Blend {
     /// In its place, by the part of the pixel that they cover, which their
     /// second source gives.
     Knockout,
+    /// Over what is under them, and as opaque as it is.
+    Atop,
 }
 
 /// The pipelines of the shaders, of a target's pixel format.
@@ -1573,6 +1647,9 @@ struct Pipelines {
     /// The shapes' fills that take the place of what is under them.
     knockouts: Pipeline,
     pictures: Pipeline,
+    /// The wallpapers', made as the first list of one is drawn, as most
+    /// windows have none.
+    wallpapers: OnceCell<Pipeline>,
 }
 
 impl Pipelines {
@@ -1594,7 +1671,24 @@ impl Pipelines {
             shapes: pipeline("shape_vertex", "shape_fragment", Blend::Over)?,
             knockouts: pipeline("shape_vertex", "shape_knockout_fragment", Blend::Knockout)?,
             pictures: pipeline("picture_vertex", "picture_fragment", Blend::Over)?,
+            wallpapers: OnceCell::new(),
         })
+    }
+
+    /// Makes the wallpapers' pipeline, of targets of `format`, if it is not
+    /// made yet.
+    fn hold_wallpapers(
+        &self,
+        device: &ProtocolObject<dyn MTLDevice>,
+        library: &ProtocolObject<dyn MTLLibrary>,
+        format: MTLPixelFormat,
+    ) -> Result<(), Error> {
+        if self.wallpapers.get().is_none() {
+            let shaders = ("wallpaper_vertex", "wallpaper_fragment");
+            let pipeline = make_pipeline(device, library, shaders, (Blend::Atop, format))?;
+            self.wallpapers.get_or_init(|| pipeline);
+        }
+        Ok(())
     }
 }
 
@@ -1630,6 +1724,14 @@ fn make_pipeline(
             MTLBlendFactor::OneMinusSource1Color,
             MTLBlendFactor::OneMinusSource1Alpha,
         ),
+        Blend::Atop => {
+            attachment.setSourceRGBBlendFactor(MTLBlendFactor::DestinationAlpha);
+            attachment.setSourceAlphaBlendFactor(MTLBlendFactor::DestinationAlpha);
+            (
+                MTLBlendFactor::OneMinusSourceAlpha,
+                MTLBlendFactor::OneMinusSourceAlpha,
+            )
+        }
     };
     attachment.setDestinationRGBBlendFactor(rgb);
     attachment.setDestinationAlphaBlendFactor(alpha);
@@ -2495,6 +2597,131 @@ mod tests {
         assert!(near(pixel(43, 6)[3], 128));
         // Past it, the background.
         assert!(near(pixel(19, 10)[3], 128));
+    }
+
+    /// A wallpaper of `picture` over `rect`, a copy of it at `copy`.
+    fn wallpaper(rect: Rect, picture: PictureId, copy: Rect, opacity: f32) -> Item {
+        Item::Wallpaper {
+            rect,
+            picture,
+            copy,
+            repeats: false,
+            opacity,
+        }
+    }
+
+    #[test]
+    fn a_wallpaper_takes_the_opacity_of_what_is_under_it_and_shows_nothing_over_nothing() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        let white = renderer.picture_of_pixels(&[255; 4], 1, 1).unwrap();
+        let white = white.expect("a picture of Metal's");
+        let place = rect(2, 2, 16, 16);
+        let near = |got: &[u8], wanted: [u8; 4]| {
+            let same = got.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 2);
+            assert!(same, "{got:?} rather than {wanted:?}");
+        };
+        // Over a black background, opaque, half through and clear: a
+        // quarter of its white of the background's opacity, which stays.
+        for (alpha, wanted) in [
+            (1.0, [64, 64, 64, 255]),
+            (0.5, [32, 32, 32, 128]),
+            (0.0, [0, 0, 0, 0]),
+        ] {
+            let list = DisplayList {
+                frame: 1,
+                background: Color::from_rgb8(0, 0, 0).with_alpha(alpha),
+                items: vec![wallpaper(place, white, place, 0.25)],
+            };
+            let rows = drawn(&mut renderer, &list, 20, 20);
+            near(&rows[10][10 * 4..][..4], wanted);
+            // Past it, the background alone.
+            near(&rows[10][..4], [0, 0, 0, wanted[3]]);
+        }
+        // In a group half faded, over a box of its own there: the group's.
+        let list = DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 0),
+            items: vec![
+                Item::PushGroup {
+                    from: place,
+                    to: place,
+                    opacity: 0.5,
+                },
+                Item::Shapes(vec![Shape::filled(place, Color::from_rgb8(0, 0, 0))]),
+                wallpaper(place, white, place, 1.0),
+                Item::PopGroup,
+            ],
+        };
+        let rows = drawn(&mut renderer, &list, 20, 20);
+        near(&rows[10][10 * 4..][..4], [128, 128, 128, 255]);
+        // Within a clip alone, and nothing of a picture let go.
+        let clipped = |picture| DisplayList {
+            frame: 1,
+            background: Color::from_rgb8(0, 0, 0),
+            items: vec![
+                Item::PushClip(rect(2, 2, 8, 16)),
+                wallpaper(place, picture, place, 1.0),
+                Item::PopClip,
+            ],
+        };
+        let rows = drawn(&mut renderer, &clipped(white), 20, 20);
+        near(&rows[10][8 * 4..][..4], [255; 4]);
+        near(&rows[10][11 * 4..][..4], [0, 0, 0, 255]);
+        renderer.drop_picture(white);
+        let rows = drawn(&mut renderer, &clipped(white), 20, 20);
+        near(&rows[10][8 * 4..][..4], [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_wallpaper_shows_its_part_of_one_copy_or_of_copies_side_by_side() {
+        let Some((_, mut renderer)) = renderer() else {
+            return;
+        };
+        // Red on the left, blue on the right.
+        let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+        let halves = [[red; 4], [blue; 4]].concat().concat();
+        let halves = renderer.picture_of_pixels(&halves, 8, 1).unwrap();
+        let halves = halves.expect("a picture of Metal's");
+        let shown = |renderer: &mut MetalRenderer, place, repeats| {
+            let list = DisplayList {
+                frame: 1,
+                background: Color::from_rgb8(0, 0, 0),
+                items: vec![Item::Wallpaper {
+                    rect: place,
+                    picture: halves,
+                    copy: rect(-8, 0, 16, 4),
+                    repeats,
+                    opacity: 1.0,
+                }],
+            };
+            let rows = drawn(renderer, &list, 32, 4);
+            // The colors at the middles of eight pixels each, away from the
+            // colors' blends at their meetings.
+            let at = |x: usize| rows[2][x * 4..][..4].to_vec();
+            [at(3), at(11), at(19), at(27)].map(|pixel| match pixel[..] {
+                [255, 0, 0, _] => 'r',
+                [0, 0, 255, _] => 'b',
+                [0, 0, 0, _] => '.',
+                _ => '?',
+            })
+        };
+        // One copy, whose left half is past the frame's left edge, and its
+        // edge's color where its place goes on past it.
+        let whole = rect(0, 0, 32, 4);
+        assert_eq!(
+            shown(&mut renderer, rect(0, 0, 8, 4), false),
+            ['b', '.', '.', '.']
+        );
+        assert_eq!(shown(&mut renderer, whole, false), ['b', 'b', 'b', 'b']);
+        // Copies side by side, from where the first one is, and the same of
+        // a place that shows a part of them.
+        assert_eq!(shown(&mut renderer, whole, true), ['b', 'r', 'b', 'r']);
+        assert_eq!(
+            shown(&mut renderer, rect(8, 0, 16, 4), true),
+            ['.', 'r', 'b', '.']
+        );
     }
 
     #[test]

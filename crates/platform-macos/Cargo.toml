@@ -18,6 +18,7 @@ accesskit.workspace = true
 accesskit_macos.workspace = true
 block2.workspace = true
 libc.workspace = true
+memmap2.workspace = true
 objc2 = { workspace = true, features = ["exception"] }
 objc2-app-kit = { workspace = true, features = [
     "std",
@@ -83,7 +84,7 @@ objc2-app-kit = { workspace = true, features = [
     "NSWindow",
     "NSWorkspace",
 ] }
-objc2-core-foundation = { workspace = true, features = ["std", "block2", "CFRunLoop"] }
+objc2-core-foundation = { workspace = true, features = ["std", "block2", "CFNumber", "CFRunLoop"] }
 objc2-quartz-core = { workspace = true, features = [
     "std",
     "objc2-core-foundation",
@@ -107,6 +108,7 @@ objc2-core-graphics = { workspace = true, features = [
     "CGColor",
     "CGColorSpace",
     "CGContext",
+    "CGDataProvider",
     "CGImage",
     "CGPath",
 ] }
@@ -142,6 +144,12 @@ objc2-foundation = { workspace = true, features = [
     "NSUserDefaults",
     "NSValue",
     "NSURL",
+] }
+objc2-image-io = { workspace = true, features = [
+    "std",
+    "objc2-core-graphics",
+    "CGImageProperties",
+    "CGImageSource",
 ] }
 objc2-uniform-type-identifiers = { workspace = true, features = ["std", "UTType", "UTCoreTypes"] }
 objc2-user-notifications = { workspace = true, features = [

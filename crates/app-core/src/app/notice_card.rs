@@ -159,6 +159,7 @@ fn title_of(diagnostic: &Diagnostic) -> &'static str {
         (About::DoubleTaps, _) => "notice-double-taps",
         (About::Term, _) => "notice-term",
         (About::Theme, _) => "notice-theme",
+        (About::BackgroundImage, _) => "notice-background-image",
         (About::Keys, _) => "notice-keys",
         (About::Triggers, _) => "notice-triggers",
         (About::PluginConfig(_), _) => "notice-plugin-config",

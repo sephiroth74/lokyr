@@ -25,6 +25,9 @@
 //! scrollbar = "system"      # system | always | never
 //! background-opacity = 1    # from 0 to 1
 //! background-blur = 0       # points
+//! background-image = "~/Pictures/hills.jpg" # none when absent
+//! background-image-fit = "cover" # cover | contain | tile | center
+//! background-image-opacity = 0.3 # from 0 to 1
 //! title-size = true         # the grid's size in the title
 //! title-shortcut = true     # ⌥⌘1 at the titlebar's right
 //! opaque-titlebar = false   # the titlebar opaque over a translucent window
@@ -1440,6 +1443,14 @@ pub struct WindowConfig {
     pub background_opacity: Opacity,
     /// The blur of what shows through the default background.
     pub background_blur: Blur,
+    /// The file of the image that shows over the window's background,
+    /// under the cells; none by default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_image: Option<ImagePath>,
+    /// How the image fits the window.
+    pub background_image_fit: ImageFit,
+    /// How much of the image shows over the background.
+    pub background_image_opacity: ImageOpacity,
     /// Whether the title ends with the grid's size, as `100×33`.
     pub title_size: bool,
     /// Whether the titlebar shows the keys that bring the window forward,
@@ -1467,6 +1478,9 @@ impl Default for WindowConfig {
             animations: true,
             background_opacity: Opacity::default(),
             background_blur: Blur::default(),
+            background_image: None,
+            background_image_fit: ImageFit::default(),
+            background_image_opacity: ImageOpacity::default(),
             title_size: true,
             title_shortcut: true,
             opaque_titlebar: false,
@@ -1515,6 +1529,102 @@ impl TryFrom<f64> for Opacity {
         } else {
             Err(format!(
                 "the window's background opacity is from 0 to 1, not {opacity}"
+            ))
+        }
+    }
+}
+
+/// The path of an image's file, as the config writes it, from `/` or from
+/// `~`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ImagePath(String);
+
+impl ImagePath {
+    /// The path as the config writes it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The path of the file, of the home directory `home`; `None` from `~`
+    /// without one.
+    pub fn file(&self, home: Option<&Path>) -> Option<PathBuf> {
+        expanded(&self.0, home)
+    }
+}
+
+impl From<ImagePath> for String {
+    fn from(path: ImagePath) -> Self {
+        path.0
+    }
+}
+
+impl TryFrom<String> for ImagePath {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text.starts_with('/') || text.starts_with("~/") {
+            Ok(Self(text))
+        } else {
+            Err(format!(
+                "`{text}` is no image's file: a path from `/` or `~/`"
+            ))
+        }
+    }
+}
+
+/// How the window's background image fits the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ImageFit {
+    /// As small as it covers the whole window, its sides or its top and
+    /// bottom cut alike.
+    #[default]
+    Cover,
+    /// As large as it shows whole, in the middle.
+    Contain,
+    /// Of its own size, again and again from the top left corner.
+    Tile,
+    /// Of its own size, once, in the middle.
+    Center,
+}
+
+/// How much of the window's background image shows over the background's
+/// color, from 0, none, to 1, the image alone.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct ImageOpacity(f32);
+
+impl From<ImageOpacity> for f64 {
+    fn from(value: ImageOpacity) -> Self {
+        as_written(value.0)
+    }
+}
+
+impl ImageOpacity {
+    /// The opacity, from 0 to 1.
+    pub fn value(self) -> f32 {
+        self.0
+    }
+}
+
+impl Default for ImageOpacity {
+    fn default() -> Self {
+        // Faint enough for the text of any theme to read over a photo.
+        Self(0.3)
+    }
+}
+
+impl TryFrom<f64> for ImageOpacity {
+    type Error = String;
+
+    fn try_from(opacity: f64) -> Result<Self, Self::Error> {
+        if (0.0..=1.0).contains(&opacity) {
+            // Within the range, the value fits an `f32`.
+            Ok(Self(opacity as f32))
+        } else {
+            Err(format!(
+                "the background image's opacity is from 0 to 1, not {opacity}"
             ))
         }
     }
@@ -3400,6 +3510,9 @@ mod tests {
             scrollbar = "never"
             background-opacity = 0.85
             background-blur = 20
+            background-image = "~/Pictures/hills.jpg"
+            background-image-fit = "tile"
+            background-image-opacity = 0.75
             title-size = false
             title-shortcut = false
             opaque-titlebar = true
@@ -3546,6 +3659,10 @@ long-command = 0
         assert_eq!(config.window.padding_y.points(), 2.5);
         assert_eq!(config.window.background_opacity.value(), 0.85);
         assert_eq!(config.window.background_blur.points(), 20.0);
+        let image = config.window.background_image.as_ref().unwrap();
+        assert_eq!(image.as_str(), "~/Pictures/hills.jpg");
+        assert_eq!(config.window.background_image_fit, ImageFit::Tile);
+        assert_eq!(config.window.background_image_opacity.value(), 0.75);
         assert!(!config.window.title_size && config.window.opaque_titlebar);
         assert!(!config.window.title_shortcut && !config.window.gutter);
         assert_eq!(config.window.scrollbar, Scrollbar::Never);
@@ -3912,6 +4029,44 @@ long-command = 0
         );
         assert!(Opacity::try_from(f64::NAN).is_err());
         assert!(Blur::try_from(f64::NAN).is_err());
+    }
+
+    #[test]
+    fn the_background_s_image_is_a_file_of_its_fit_and_opacity() {
+        let window = Config::default().window;
+        assert_eq!(window.background_image, None);
+        assert_eq!(window.background_image_fit, ImageFit::Cover);
+        assert_eq!(window.background_image_opacity.value(), 0.3);
+        for (name, fit) in [
+            ("cover", ImageFit::Cover),
+            ("contain", ImageFit::Contain),
+            ("tile", ImageFit::Tile),
+            ("center", ImageFit::Center),
+        ] {
+            let config = parse(&format!("[window]\nbackground-image-fit = \"{name}\"\n"));
+            assert_eq!(config.unwrap().window.background_image_fit, fit);
+        }
+        let home = Path::new("/Users/me");
+        for (path, file) in [
+            ("/tmp/a.png", Some("/tmp/a.png")),
+            ("~/a b.png", Some("/Users/me/a b.png")),
+        ] {
+            let config = parse(&format!("[window]\nbackground-image = \"{path}\"\n")).unwrap();
+            let image = config.window.background_image.unwrap();
+            assert_eq!(image.file(Some(home)), file.map(PathBuf::from));
+        }
+        assert_eq!(ImagePath("~/a.png".to_owned()).file(None), None);
+        for path in ["", "a.png", "./a.png", "~", "~me/a.png", "file:///a.png"] {
+            assert_eq!(
+                error(&format!("[window]\nbackground-image = \"{path}\"\n")).1,
+                format!("`{path}` is no image's file: a path from `/` or `~/`")
+            );
+        }
+        assert_eq!(
+            error("[window]\nbackground-image-opacity = 1.5\n").1,
+            "the background image's opacity is from 0 to 1, not 1.5"
+        );
+        assert!(ImageOpacity::try_from(f64::NAN).is_err());
     }
 
     #[test]
@@ -4294,6 +4449,9 @@ long-command = 0
                 "animations",
                 "background-opacity",
                 "background-blur",
+                "background-image",
+                "background-image-fit",
+                "background-image-opacity",
                 "title-size",
                 "title-shortcut",
                 "opaque-titlebar"

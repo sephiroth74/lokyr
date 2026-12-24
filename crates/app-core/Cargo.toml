@@ -52,6 +52,7 @@ lokyr-text-core.workspace = true
 lokyr-ui-core.workspace = true
 lokyr-vt-core.workspace = true
 libc.workspace = true
+memmap2.workspace = true
 notify.workspace = true
 png.workspace = true
 # The distributions' plugins.

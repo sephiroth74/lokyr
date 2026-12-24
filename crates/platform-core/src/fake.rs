@@ -201,6 +201,16 @@ pub struct FakeDefinition {
     pub font: Option<(String, f64)>,
 }
 
+/// The decoder of the files' images that a test gives, if it does.
+#[derive(Clone, Default)]
+struct Sizer(Option<crate::ImageSizer>);
+
+impl std::fmt::Debug for Sizer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Sizer").field(&self.0.is_some()).finish()
+    }
+}
+
 /// The fake platform. Its focus moves only with the
 /// [`WindowEvent::Focused`] events that a test sends, as a backend tells
 /// the focus through them.
@@ -225,6 +235,7 @@ pub struct Fake {
     keeps_windows: bool,
     /// Whether the system started the app of its own.
     default_launch: bool,
+    image_sizer: Sizer,
     /// The files that came from the internet, as a test says.
     downloaded: Vec<PathBuf>,
     /// Whether the app is the system's default terminal, and how many
@@ -391,6 +402,7 @@ impl Fake {
             scrollers: Scrollers::default(),
             keeps_windows: false,
             default_launch: true,
+            image_sizer: Sizer::default(),
             downloaded: Vec::new(),
             default_terminal: false,
             default_terminal_asks: 0,
@@ -496,6 +508,11 @@ impl Fake {
     /// open files or for a service.
     pub fn set_default_launch(&mut self, default: bool) {
         self.default_launch = default;
+    }
+
+    /// Gives the decoder of the files' images.
+    pub fn set_image_sizer(&mut self, sizer: crate::ImageSizer) {
+        self.image_sizer = Sizer(Some(sizer));
     }
 
     /// Marks the file at `path` as one that came from the internet.
@@ -1956,6 +1973,11 @@ impl Platform for Fake {
             height: 2,
             rgba: vec![255; 16],
         })
+    }
+
+    /// The one that a test gave, if any.
+    fn image_sizer(&self) -> Option<crate::ImageSizer> {
+        self.image_sizer.0.clone()
     }
 
     /// Fails for a file that does not exist, as a backend fails to read it.

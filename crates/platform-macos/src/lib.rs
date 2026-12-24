@@ -28,6 +28,7 @@ mod fill;
 mod frame;
 mod full_screen;
 mod global_keys;
+mod image_files;
 mod intents;
 mod keys;
 mod layer;

@@ -287,6 +287,7 @@ notice-global-keys = A global key does not work
 notice-double-taps = A double tap does not work
 notice-term = The terminal type is unknown
 notice-theme = A theme does not apply
+notice-background-image = The background image does not show
 notice-keys = Keys written twice
 notice-triggers = A trigger is ignored
 notice-plugin-config = A plugin's section of the config does not apply
