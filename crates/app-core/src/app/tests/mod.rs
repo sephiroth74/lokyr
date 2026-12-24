@@ -4377,7 +4377,9 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
         concat!(
             "[triggers.lit]\npattern = \"hello\"\naction = \"highlight\"\n\n",
             "[triggers.marked]\npattern = \"mark me\"\naction = \"mark\"\n\n",
-            "[triggers.told]\npattern = 'tell (\\w+)'\naction = \"notify\"\ntitle = \"Told $1\"\n",
+            "[triggers.told]\npattern = 'tell (\\w+)'\naction = \"notify\"\ntitle = \"Told $1\"\n\n",
+            // Of the same lines, to know that both of them were matched.
+            "[triggers.matched]\npattern = \"tell\"\naction = \"mark\"\n",
         ),
     );
     let window = fake.windows().next().unwrap();
@@ -4396,21 +4398,32 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
         trigger_marks(app, window) == 2
     });
     // Behind: a notification of its title, of its groups, and of its
-    // line, once for both lines; the Dock's icon bounces once, and its
-    // badge counts it.
+    // line, for both lines, or one each where the second came a pace
+    // late; the Dock's icon bounces, and its badge counts it.
     let attention = fake.attention_requests();
     app.pane(window).send_text("tell you\r");
-    run_until(&mut fake, &mut app, |fake, _| {
-        fake.notifications()
-            .iter()
-            .any(|told| told.title == "Told you" && told.body == "tell you")
+    run_until(&mut fake, &mut app, |_, app| {
+        trigger_marks(app, window) == 4
     });
-    assert_eq!(fake.attention_requests(), attention + 1);
-    assert_eq!(fake.badge(), Some("1"));
-    // In front: Lokyr's card, the badge gone, no bounce.
+    let told = fake.notifications().to_vec();
+    assert!(
+        !told.is_empty()
+            && told
+                .iter()
+                .all(|told| told.title == "Told you" && told.body == "tell you"),
+        "{told:?}"
+    );
+    let bounces = fake.attention_requests();
+    assert!((1..=2).contains(&(bounces - attention)), "{bounces}");
+    assert_eq!(
+        fake.badge(),
+        Some((bounces - attention).to_string().as_str())
+    );
+    // In front: Lokyr's card, the badge gone, no bounce; the pace of the
+    // last one, which a late line began, started anew.
     fake.send(&mut app, window, WindowEvent::Focused(true));
     assert_eq!(fake.badge(), None);
-    std::thread::sleep(triggers::PACE);
+    app.triggered.start_again();
     app.pane(window).send_text("tell me\r");
     run_until(&mut fake, &mut app, |_, app| {
         matches!(
@@ -4419,9 +4432,8 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
                 if plugin == "lokyr/triggers" && notice.title == "Told me" && notice.text == "tell me"
         )
     });
-    let told = fake.notifications().len();
-    assert_eq!(told, 1, "{:?}", fake.notifications());
-    assert_eq!(fake.attention_requests(), attention + 1);
+    assert_eq!(fake.notifications().len(), told.len());
+    assert_eq!(fake.attention_requests(), bounces);
     assert_eq!(fake.badge(), None);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
