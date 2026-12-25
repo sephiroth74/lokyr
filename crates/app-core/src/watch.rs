@@ -487,7 +487,7 @@ mod tests {
         fs::write(&path, "one").unwrap();
         let (watcher, receiver) = watch_of_home(&path, &home);
         let expected = if FSEVENTS { &path } else { &home };
-        assert_eq!(watcher.targets.watched, [expected.clone()]);
+        assert_eq!(&watcher.targets.watched[..], std::slice::from_ref(expected));
         drained(&receiver);
         fs::write(home.join("Library").join("x"), "").unwrap();
         fs::write(users.join("photo.jpg"), "").unwrap();
