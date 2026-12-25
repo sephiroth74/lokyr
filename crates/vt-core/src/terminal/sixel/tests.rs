@@ -100,7 +100,10 @@ impl Handler for Decoding {
 
     fn dcs_end(&mut self, _: StringEnd) {
         let (picture, _) = self.decoder.take().unwrap().end((1, 1));
-        self.pictures.push(picture);
+        self.pictures.push(picture.map(|(picture, padding)| {
+            assert_eq!(padding, 0);
+            picture
+        }));
     }
 }
 
@@ -339,6 +342,9 @@ fn a_picture_past_4096_pixels_of_a_side_is_refused_whole() {
     // Of a ratio's pixels.
     assert_eq!(size(&format!("\"10;1{}~", "-".repeat(69))), None);
     assert_eq!(size("\"1;10;410;1?"), None);
+    // However absurd.
+    assert_eq!(size("\"1;1;4294967295;4294967295?"), None);
+    assert_eq!(size("\"10;1;99999999999;99999999999?"), None);
 }
 
 #[test]
@@ -421,6 +427,33 @@ fn a_terminal_keeps_the_picture_of_a_sixel_string_within_the_images_memory() {
     assert!(kept(&terminal).is_empty());
     assert_eq!(terminal.row_text(0).trim_end(), "ok");
     assert!(terminal.take_replies().is_empty());
+}
+
+#[test]
+fn an_image_as_large_as_the_memory_shows_in_cells_that_it_does_not_fill() {
+    // 60 by 55 pixels, in 6 by 3 cells of 10 by 20.
+    let options = Options {
+        image_memory: 60 * 55 * 4,
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(20, 5, options);
+    terminal.set_cell_size(10, 20);
+    terminal.feed(&image(60, 55));
+    let whole = [(0, 0, 6, 3, (0, 0, 60, 60))];
+    assert_eq!(shown(&mut terminal), whole);
+    // Its own pixels count, not those that pad it.
+    assert_eq!(terminal.kept_images().1, 60 * 55 * 4);
+    // Another takes its place, and one a row larger is none.
+    terminal.feed(b"\x1b[H\x1b[2J");
+    terminal.feed(&image(60, 55));
+    assert_eq!(terminal.kept_images().0.len(), 1);
+    assert_eq!(terminal.kept_images().1, 60 * 55 * 4);
+    terminal.feed(b"\x1b[H");
+    terminal.feed(&image(60, 56));
+    assert_eq!(terminal.kept_images().0.len(), 1);
+    assert_eq!(cursor(&terminal), (0, 0, false));
+    terminal.feed(b"\x1bc");
+    assert_eq!(terminal.kept_images(), (vec![], 0));
 }
 
 #[test]

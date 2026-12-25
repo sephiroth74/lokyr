@@ -221,9 +221,9 @@ impl Decoder {
 
     /// The image that the string drew, none of one that passed a limit or
     /// drew no sixel, its sides rounded up to whole cells of `cell` pixels,
-    /// transparent past what it drew; and the registers, as the string left
-    /// them.
-    pub(super) fn end(mut self, cell: (u32, u32)) -> (Option<Picture>, Registers) {
+    /// transparent past what it drew, with the bytes of its pixels past it;
+    /// and the registers, as the string left them.
+    pub(super) fn end(mut self, cell: (u32, u32)) -> (Option<(Picture, usize)>, Registers) {
         self.end_command();
         let picture = self.picture(cell);
         (picture, self.registers)
@@ -237,8 +237,9 @@ impl Decoder {
     }
 
     /// The image that the string drew, of the raster's size at least, its
-    /// sides rounded up to whole cells of `cell` pixels.
-    fn picture(&mut self, (cell_width, cell_height): (u32, u32)) -> Option<Picture> {
+    /// sides rounded up to whole cells of `cell` pixels, and the bytes of
+    /// the pixels that round it.
+    fn picture(&mut self, (cell_width, cell_height): (u32, u32)) -> Option<(Picture, usize)> {
         if self.refused || !self.begun {
             return None;
         }
@@ -259,7 +260,9 @@ impl Decoder {
         }
         let whole = |pixels: u32, cell: u32| pixels.div_ceil(cell.max(1)) * cell.max(1);
         let padded = (whole(width, cell_width), whole(height, cell_height));
-        Some(self.canvas.take((width, height), padded))
+        let picture = self.canvas.take((width, height), padded);
+        let padding = picture.pixels.len() - width as usize * height as usize * 4;
+        Some((picture, padding))
     }
 
     /// Starts `command`, after the one under way.
@@ -467,23 +470,27 @@ impl Terminal {
         let cell = self.image_cell();
         let (picture, registers) = decoder.end((u32::from(cell.0), u32::from(cell.1)));
         self.give_back(registers);
-        if let Some(picture) = picture {
+        if let Some((picture, padding)) = picture {
             let pixels = u64::from(picture.width) * u64::from(picture.height);
             // Those of its background, of its whole cells, and as they are
             // kept.
             self.images.work(3 * pixels);
-            self.show_sixel(picture, cell);
+            self.show_sixel((picture, padding), cell);
         }
     }
 
-    /// Shows `picture`, of whole cells of `cell` pixels, under the text, as
-    /// xterm places it: at the cursor, the screen scrolling to make room
+    /// Shows `picture`, of whole cells of `cell` pixels, of `padding` bytes
+    /// past its own, under the text, as xterm places it: at the cursor, the screen scrolling to make room
     /// for its rows, and the cursor on its last row, at its first column,
     /// or past its last of mode 8452; or, in sixel display mode (DECSDM),
     /// at the screen's top left, of the rows that the screen has, the
     /// cursor where it was. It shows within the screen's width, and the
     /// sixel images under it go there.
-    fn show_sixel(&mut self, picture: Picture, (cell_width, cell_height): (u16, u16)) {
+    fn show_sixel(
+        &mut self,
+        (picture, padding): (Picture, usize),
+        (cell_width, cell_height): (u16, u16),
+    ) {
         let Picture {
             width,
             height,
@@ -494,7 +501,7 @@ impl Terminal {
         // A picture of the decoder's sides at most, and of the cells' past
         // them.
         let found = (ImageFormat::Rgba, width, height);
-        let Some(id) = self.keep_pixels(None, found, pixels, false, u64::MAX) else {
+        let Some(id) = self.keep_pixels(None, found, (pixels, padding), false) else {
             return;
         };
         let scrolls = !self.sixel_display;
