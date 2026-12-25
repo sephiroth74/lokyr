@@ -71,6 +71,7 @@ fn a_held_key_s_repeats_go_to_the_pane_that_took_its_press_and_to_no_other() {
     // nothing there: its press went to the first.
     let e = down(KeyCode::KeyE, "e");
     fake.send(&mut app, window, e.clone());
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     app.run(&mut fake, POPUP, popup_of("echo ready; cat", &[]));
     let popup = app.focused(window).unwrap();
     assert_ne!(popup, first);
@@ -99,6 +100,13 @@ fn a_held_key_s_repeats_go_to_the_pane_that_took_its_press_and_to_no_other() {
         &mut fake,
         &mut app,
         |_, app| pane_rows(app, popup) == ["ready", "ee"],
+        told,
+    );
+    // The first pane's echo of its press may come after the popup's.
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| typed(app).ends_with('e'),
         told,
     );
     assert_eq!(typed(&app), "aaabcd=fe");
@@ -145,6 +153,7 @@ fn a_pane_kept_at_its_program_s_end_closes_of_a_key_s_press_and_of_no_repeat() {
     // A popup whose command fails as Return ends its read, the key held
     // still: it keeps its screen under the key's repeats, which would
     // close what the user has not read.
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     app.run(&mut fake, POPUP, popup_of("read line; exit 3", &[]));
     let failed = app.focused(window).unwrap();
     assert_ne!(failed, first);

@@ -320,6 +320,7 @@ fn a_password_s_prompt_lets_nothing_be_dragged() {
 fn a_kept_pane_s_program_drags_nothing() {
     let (mut fake, mut app, window) = focused_with(reader(""));
     let offers = format!("printf '{OFFERS}'; read line; exit 3");
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     let popup = super::floating::popup_of(&offers, &[]);
     app.run(&mut fake, crate::app::POPUP, popup);
     let popup = app.focused(window).unwrap();
