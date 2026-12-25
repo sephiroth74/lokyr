@@ -59,7 +59,7 @@ Click four times in a row to select the whole thing under the pointer, ready to 
 - **Text between quotes**, when the pointer is over none of these.
 - **Text of your own patterns**, as [below](#add-patterns-to-the-four-clicks).
 
-Make Smart Selection in the [context menu](#use-the-context-menu) selects the same thing.
+Make Smart Selection in the [context menu](#use-the-context-menu) selects the same thing, and [`copy-on-select`](CONFIGURATION.md#copy-on-select) copies it too.
 
 When more than one fits, the longest wins. When nothing does, the line that the third click selected stays selected.
 
@@ -110,7 +110,7 @@ Four clicks are a binding of [`[keys]`](CONFIGURATION.md#bindings), `quadruple-c
 
 ## Copy what you select
 
-Press ⌘C to copy the selection, as in other Mac apps. With [`copy-on-select`](CONFIGURATION.md#copy-on-select) on, letting go of the button copies it, and a double click on a word copies the word.
+Press ⌘C to copy the selection, as in other Mac apps. With [`copy-on-select`](CONFIGURATION.md#copy-on-select) on, letting go of the button copies it, and a double click on a word copies the word. What an item of the [context menu](#use-the-context-menu) selects, such as Make Smart Selection or Select Command Output, is copied too · not released yet; the word that the right click itself selects is not, so that Paste still has what you copied before.
 
 ```toml
 [clipboard]

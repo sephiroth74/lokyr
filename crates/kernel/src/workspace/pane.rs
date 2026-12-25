@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Program, Size};
@@ -242,6 +242,9 @@ pub struct Pane {
     /// Whether the app changed the selection since the last frame copied
     /// the screen, which the contexts read from the terminal until then.
     selection_touched: AtomicBool,
+    /// How many times something selected in it, as [`Pane::selections`]
+    /// tells it.
+    selections: AtomicU64,
     /// Whether the workspace told that the program's output ended.
     ended_told: bool,
     /// The title that its program set last, which its tab takes while it
@@ -598,6 +601,7 @@ impl Pane {
             header: None,
             label: lokyr_plugin_sdk::host::PaneLabel::default(),
             selection_touched: AtomicBool::new(false),
+            selections: AtomicU64::new(0),
             title: String::new(),
             tab_color: None,
             progress: None,
@@ -1385,7 +1389,15 @@ impl Pane {
                 .lock()
                 .select(from, to, shape, unit, WORD_SEPARATORS);
             self.touch_selection();
+            self.selections.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// How many times the mouse or a command selected in the pane, which
+    /// tells one that selected from one that did not, where it takes the
+    /// cells that were selected already too.
+    pub fn selections(&self) -> u64 {
+        self.selections.load(Ordering::Relaxed)
     }
 
     /// The row of the view `y` now, by the numbers of the rows that it
@@ -2159,6 +2171,7 @@ impl Pane {
         if let Some(session) = &self.session {
             session.lock().select_all();
             self.touch_selection();
+            self.selections.fetch_add(1, Ordering::Relaxed);
         }
     }
 

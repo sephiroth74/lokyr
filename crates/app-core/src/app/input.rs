@@ -18,8 +18,7 @@ use lokyr_platform_core::{
 use lokyr_ui_core::pane::{Preedit, rows_up};
 use lokyr_vt_core::input::{Key, KeyOptions, Keypad, MouseAction, MouseEvent, Wheel};
 use lokyr_vt_core::terminal::{
-    MouseEncoding, MouseTracking, Scroll, SelectedCells, SelectionShape, SelectionUnit, ShownRow,
-    Snapshot,
+    MouseEncoding, MouseTracking, Scroll, SelectionShape, SelectionUnit, ShownRow, Snapshot,
 };
 
 use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context};
@@ -76,8 +75,10 @@ impl<B: Backend> App<B> {
         // front, takes no key.
         self.keys_from_hidden(platform, window);
         let pressed = key.state != KeyState::Released;
-        // A key hides the slots' tooltips.
+        // A key hides the slots' tooltips, and what it selects is no context
+        // menu's.
         if pressed {
+            self.menu_selects = None;
             self.dismiss_tooltips(platform, window);
         }
         let options = keys::options(self.config.keyboard.option_as_meta);
@@ -840,6 +841,9 @@ impl<B: Backend> App<B> {
             .windows
             .get(&window)
             .and_then(|state| state.mouse.holder());
+        if pressed {
+            self.menu_selects = None;
+        }
         if pressed
             && holder.is_none()
             && let Some(under) = self
@@ -1148,7 +1152,11 @@ impl<B: Backend> App<B> {
         // the terminal, and no part of the binding.
         let shift = mods.shift && self.keeps_click(window, Modifiers::NONE);
         let mods = Modifiers { shift, ..mods };
-        let before = self.selected_cells(window);
+        let selections = |app: &Self| {
+            let state = app.windows.get(&window)?;
+            app.workspace.focused(state.window).map(Pane::selections)
+        };
+        let before = selections(self);
         if !self.click(
             platform,
             window,
@@ -1160,31 +1168,24 @@ impl<B: Backend> App<B> {
         if let Some(state) = self.windows.get_mut(&window) {
             state.smart_held = true;
         }
-        self.take_selection(window, before);
+        if selections(self) != before {
+            self.take_selection(window);
+        }
         platform.request_frame(window);
         true
     }
 
-    /// The cells that `window`'s pane with the keyboard selects, if any:
-    /// their shape, the first and the last.
-    pub(super) fn selected_cells(&self, window: WindowId) -> Option<SelectedCells> {
-        let state = self.windows.get(&window)?;
-        self.workspace.focused(state.window)?.selected_cells()
-    }
-
-    /// Makes what `window`'s pane with the keyboard selects, once a command
-    /// of a cell ran, the mouse's selection, as if a drag had made it, of the
-    /// cells that it took; one that is still `before`, as the command
-    /// selected nothing, stays as it was made.
-    pub(super) fn take_selection(&mut self, window: WindowId, before: Option<SelectedCells>) {
-        let after = self.selected_cells(window);
-        let Some((shape, first, last)) = after.filter(|_| after != before) else {
-            return;
-        };
+    /// Makes what a command of a cell selected in `window`'s pane with the
+    /// keyboard the mouse's selection, as if a drag had made it, of the cells
+    /// that it took.
+    pub(super) fn take_selection(&mut self, window: WindowId) {
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
         let Some(pane) = self.workspace.focused(state.window) else {
+            return;
+        };
+        let Some((shape, first, last)) = pane.selected_cells() else {
             return;
         };
         pane.anchor_selection(first);
@@ -1396,7 +1397,7 @@ impl<B: Backend> App<B> {
 
     /// Copies the text selected in `window`'s pane with the keyboard, if
     /// there is any, as `copy-on-select` says.
-    fn copy_selected(&self, platform: &mut dyn Platform, window: WindowId) {
+    pub(super) fn copy_selected(&self, platform: &mut dyn Platform, window: WindowId) {
         if self.config.clipboard.copy_on_select
             && let Some(state) = self.windows.get(&window)
             && let Some(text) = self

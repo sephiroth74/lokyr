@@ -503,7 +503,7 @@ The `core-actions` plugin:
 - **Mouse selection**:
   - double-click selects a word, triple-click a line, and ⌥ (Alt on Linux) makes a rectangular selection;
   - four clicks run the command bound to `quadruple-click`, `links.smart-select` by default, where the terminal keeps the clicks; what it selects is then the mouse's selection, which ⇧ extends, a key at the prompt replaces and the release copies with copy-on-select · not released yet;
-  - copy-on-select is optional.
+  - copy-on-select is optional: it copies as the button goes up, and what an item of the context menu selects, never the word that the menu's click selects · not released yet.
 
 The app's own, of no plugin: Window › Float on Top, `window.toggle-float-on-top`, keeps a window above the other applications' windows, at AppKit's floating level, each window of its own, its item ticked as the window in front floats and dimmed for the quick terminal, which floats of its own; a window in full screen takes the normal level there, and floats again as it leaves it.
 

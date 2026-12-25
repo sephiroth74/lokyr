@@ -511,7 +511,8 @@ impl<B: Backend> App<B> {
     /// though the window had the focus: a command of a cell takes the cell
     /// that the menu opened on, wherever output moved its text, does not run
     /// once its text left the scrollback, and what it selects is the mouse's
-    /// selection, as the word that the menu's click selects is.
+    /// selection, as the word that the menu's click selects is. What any
+    /// command selects is copied, as `copy-on-select` says, as a drag's is.
     pub(super) fn context_command(
         &mut self,
         platform: &mut dyn Platform,
@@ -554,18 +555,51 @@ impl<B: Backend> App<B> {
             },
         };
         if let Some(invocation) = invocation {
-            let of_cell = self.commands.get(&invocation.command).is_some_and(of_cell);
-            let before = self.selected_cells(window);
+            let command = self.commands.get(&invocation.command);
+            let of_cell = command.is_some_and(of_cell);
+            // One of a cell that edits may read the pane's text first, and
+            // select once it has it.
+            let later = of_cell && command.is_some_and(|of| of.category == Category::Edit);
+            let selections = |app: &Self| app.workspace.pane(id).map_or(0, Pane::selections);
+            let before = selections(self);
             self.acting = Some(window);
             self.workspace.commanded();
             self.run(platform, &invocation.command, invocation.args);
             self.acting = None;
-            if of_cell {
-                self.take_selection(window, before);
+            if selections(self) != before {
+                if of_cell {
+                    self.take_selection(window);
+                }
+                self.copy_selected(platform, window);
+            } else if later {
+                self.menu_selects = Some((window, id, before));
             }
         }
         if let Some(pane) = self.workspace.pane(id) {
             pane.unmark_cell();
+        }
+    }
+
+    /// Takes what a context menu's choice selected after it was made, if it
+    /// did by now, as [`Self::context_command`] takes what a command selects
+    /// at once.
+    pub(super) fn settle_menu_selection(&mut self, platform: &mut dyn Platform) {
+        let Some((window, id, before)) = self.menu_selects else {
+            return;
+        };
+        let shown = self
+            .windows
+            .get(&window)
+            .and_then(|state| self.workspace.focused(state.window))
+            .filter(|pane| pane.id() == id);
+        let Some(pane) = shown else {
+            self.menu_selects = None;
+            return;
+        };
+        if pane.selections() != before {
+            self.menu_selects = None;
+            self.take_selection(window);
+            self.copy_selected(platform, window);
         }
     }
 

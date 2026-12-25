@@ -31,6 +31,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Changed
 
 - Files and text that you drop on a pane go to the pane under the pointer, which takes the keyboard, rather than to the pane that has it.
+- With `[clipboard] copy-on-select`, what an item of the context menu selects is copied too, as with Select Command Output, Select Block and Select All.
 
 ### Fixed
 

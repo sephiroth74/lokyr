@@ -1041,6 +1041,11 @@ pub struct App<B: Backend> {
     /// The window that the last context menu opened on, whose pane marks
     /// the cell that it opened on, which its commands of a cell take.
     context_window: Option<WindowId>,
+    /// The window and the pane of what a context menu chose, which may
+    /// select once its plugin has heard of it or has read the pane's text,
+    /// as a command's output, with the pane's selections before: until it
+    /// does, or a press, a key or another command.
+    menu_selects: Option<(WindowId, PaneId, u64)>,
     /// The window whose pane the commands run in, in place of the focused
     /// one, while a context menu's do.
     acting: Option<WindowId>,
@@ -1405,6 +1410,7 @@ impl<B: Backend> App<B> {
             keys_told: None,
             launching: true,
             context_window: None,
+            menu_selects: None,
             acting: None,
             close_asks: BTreeMap::new(),
             title_asks: BTreeMap::new(),
@@ -3772,6 +3778,7 @@ impl<B: Backend> App<B> {
     /// once the registry took them: in the plugin that registered it, or
     /// in the app; an error goes to the log.
     fn run(&mut self, platform: &mut dyn Platform, name: &str, args: Args) {
+        self.menu_selects = None;
         // Copy, paste and select all, of the Edit menu or of their keys, are
         // the field's that has the keyboard's focus.
         if self.field_command(platform, name) {
@@ -5362,6 +5369,7 @@ impl<B: Backend> App<B> {
             }
         }
         self.after_plugins(platform);
+        self.settle_menu_selection(platform);
         // What the calls' writes changed of the workspace shows now, and
         // waits for the next delivery, which a turn of its own brings, as
         // no event of the platform's may come soon.

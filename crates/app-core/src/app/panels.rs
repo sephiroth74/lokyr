@@ -501,6 +501,8 @@ impl<B: Backend> App<B> {
         };
         match state.native.front() {
             Some(NativeMenu::Panel(id, choices)) => {
+                let pane = self.workspace.focused(state.window);
+                self.menu_selects = pane.map(|pane| (window, pane.id(), pane.selections()));
                 let view = state.chrome.iter().find(|shown| shown.id == *id);
                 if let (Some((key, kind)), Some(view)) = (choices.get(command), view) {
                     let event = UiEvent {
