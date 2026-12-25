@@ -6434,6 +6434,10 @@ impl Calling<'_> {
                 opening_at(target, *line).map_err(|message| Error::new(Code::Failed, message))?;
                 Response::Done
             }
+            Request::RevealFile(target) => {
+                revealing(target).map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
             Request::OpenRemoteAt {
                 pane, path, line, ..
             } => {
@@ -6913,14 +6917,19 @@ fn opening(target: &str) -> Result<(), String> {
 /// Whether a plugin may open `target` at `line`, as the app's host checks
 /// it: a file of this machine, a path or a `file` URL, at a line from 1.
 fn opening_at(target: &str, line: u32) -> Result<(), String> {
-    let file = target.starts_with('/')
-        || target == "~"
-        || target.starts_with("~/")
-        || crate::host::file_host(target).is_some();
-    if !file || line == 0 {
+    if !crate::host::is_file_target(target) || line == 0 {
         return Err(format!(
             "`{target}` at line {line} is no file's line, which counts from 1"
         ));
+    }
+    opening(target)
+}
+
+/// Whether a plugin may show `target` in the file manager, as the app's host
+/// checks it: a file of this machine, a path or a `file` URL.
+fn revealing(target: &str) -> Result<(), String> {
+    if !crate::host::is_file_target(target) {
+        return Err(format!("`{target}` is no file"));
     }
     opening(target)
 }

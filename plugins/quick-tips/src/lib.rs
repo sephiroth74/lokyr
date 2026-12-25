@@ -138,7 +138,7 @@ struct Curated {
 
 /// The curated tips, the most useful first: a new action, feature or
 /// shortcut of the app adds its own, its message in every catalog.
-const CURATED: [Curated; 89] = [
+const CURATED: [Curated; 91] = [
     command("palette", "tip-palette", PALETTE, Arg::None),
     plain("agents", "tip-agents"),
     plain("agent-status", "tip-agent-status"),
@@ -179,6 +179,11 @@ const CURATED: [Curated; 89] = [
     needing(
         "links.smart-select",
         plain("smart-select", "tip-smart-select"),
+    ),
+    plain("pattern-links", "tip-pattern-links"),
+    needing(
+        "links.reveal",
+        plain("show-in-finder", "tip-show-in-finder"),
     ),
     plain("prompt-click", "tip-prompt-click"),
     plain("editor-line", "tip-editor-line"),

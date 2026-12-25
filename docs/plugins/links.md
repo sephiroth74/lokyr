@@ -19,6 +19,8 @@ A ⌘-click on text opens what the text points to: the link that the program gav
 |---|---|---|
 | `links.open` | ⌘-click | Opens the link, the URL or the path at the cell clicked, as above |
 | `links.copy` | | Copies what `links.open` would open at the cell: the link, the URL, or the path from `/` |
+| `links.smart-copy` | | Copies what `links.smart-select` would select at the cell · not released yet |
+| `links.reveal` | | Shows the file or the folder of the path at the cell in the Finder, selected · not released yet |
 | `links.new-window` | | Opens a window whose shell starts in the folder of the path at the cell, or in the folder that holds its file |
 | `links.new-tab` | | Opens a tab, after the others, as `links.new-window` does a window |
 | `links.hints` | ⇧⌘E | Shows the hints of the pane, a pick doing its `action`: `"open"` by default, `"copy"`, `"type"` or `"select"` · Since 1.3 |
@@ -27,7 +29,7 @@ A ⌘-click on text opens what the text points to: the link that the program gav
 
 <!-- commands end -->
 
-The first four and `links.smart-select` take the cell's `column` and `row`; the pane's context menu lists them, as Open Link, Copy Link Address, New Window at Folder, New Tab at Folder and Smart Select, each dimmed where the cell holds nothing that it takes: a URL of the web has no folder. A link's `file:` URL of this Mac, of no host, of `localhost` or of the Mac's name, as `ls --hyperlink`, ripgrep and `fd` write it, opens and has its folder; one of another machine opens not.
+The first six and `links.smart-select` take the cell's `column` and `row`; the pane's context menu lists the first six, as Open Link, Copy Link Address, Copy Smart Selection, Show in Finder, New Window at Folder and New Tab at Folder, each dimmed where the cell holds nothing that it takes: a URL of the web has no folder. A match of your patterns with a `url` opens as a link does, unless a longer URL or path holds it · not released yet. A link's `file:` URL of this Mac, of no host, of `localhost` or of the Mac's name, as `ls --hyperlink`, ripgrep and `fd` write it, opens and has its folder; one of another machine opens not.
 
 ## Configuration
 

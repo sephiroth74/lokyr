@@ -2607,6 +2607,24 @@ fn links(world: &World) -> Scenario {
                         "`/` at line 0 is no file's line, which counts from 1",
                     ),
                 ),
+                // A file shown in the file manager; none of a URL, of a
+                // relative path, nor of another machine's.
+                (Request::RevealFile("/".to_owned()), Response::Done),
+                (
+                    Request::RevealFile("https://lokyr.dev".to_owned()),
+                    failed(Code::Failed, "`https://lokyr.dev` is no file"),
+                ),
+                (
+                    Request::RevealFile("src/a.rs".to_owned()),
+                    failed(Code::Failed, "`src/a.rs` is no file"),
+                ),
+                (
+                    Request::RevealFile("file://elsewhere.invalid/tmp".to_owned()),
+                    failed(
+                        Code::Failed,
+                        "a `file:` URL of another machine, `elsewhere.invalid`, does not open",
+                    ),
+                ),
                 (
                     Request::Opens("https://lokyr.dev/x".to_owned()),
                     Response::Boolean(true),

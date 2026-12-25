@@ -4556,6 +4556,7 @@ impl<B: Backend> App<B> {
                     line,
                     column,
                 } => self.open_target_at(platform, target, Some((line, column))),
+                Request::RevealFile(target) => self.reveal_target(platform, target),
                 // A plugin's panel over its window; one that its plugin
                 // closed, the plugins' host forgot already.
                 Request::OpenPanel {

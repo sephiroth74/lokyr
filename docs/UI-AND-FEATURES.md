@@ -521,7 +521,7 @@ The actions come with the features that they belong to, from Terminal's (T), iTe
 | F3, with the tabs, the splits and the plugins' items | Split Right, Left, Down and Up, Close Split (G, i); New Window and New Tab at the folder under the pointer (T); move the pane to a tab or a window (i); rename the tab (G); Search man Page Index (T); Search the Web, with the engine in the config (T, i); Copy Link Address (i) |
 | F5a, with the OSC 133 marks and the blocks | mark a line, as a bookmark too (T); the command's details, run it again, select its output, fold it (i) |
 | F5b, with the broadcast and the floating panes | leave the window's broadcast and join it again (i), float a pane or move a floating one into the splits · Since 1.5; make a pane read-only (i, G), annotate the selection, edit or remove an annotation (i), install Lokyr's integration on the host of the pane's ssh session and remove it · Since 1.8; save the selection as a snippet (i), of the registry's plugin `sephiroth74/snippets` · Since 1.8 |
-| F5c, with the links' smart selection | open a `file:line` in the editor, Quick Look the link, the smart selection's own actions (i) |
+| F5c, with the links' smart selection | copy the smart selection, show the path in the Finder, open a match of the config's patterns that has a `url`, with Open Link (i) · not released yet; Quick Look the link |
 | Plugins, from F4 | the selection as pretty-printed JSON, Base64 decoded or encoded, the colors that it names (i) |
 | Tools, later | reset the terminal, the inspector, the terminal's modes (G, i) |
 

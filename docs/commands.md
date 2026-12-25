@@ -135,6 +135,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
 | [`links.copy`](plugins/links.md) | Copy Link Address | `column`, whole number; `row`, whole number |  |
+| [`links.smart-copy`](plugins/links.md) | Copy Smart Selection | `column`, whole number; `row`, whole number | · not released yet |
 | [`pane.copy`](plugins/core-actions.md) | Copy |  | ⌘C (`cmd+c`) |
 | [`pane.copy-output`](plugins/core-actions.md) | Copy Command Output | `column`, whole number, `-1` by default; `row`, whole number, `-1` by default | ⌥⇧⌘C (`cmd+alt+shift+c`) |
 | [`pane.paste`](plugins/core-actions.md) | Paste |  | ⌘V (`cmd+v`) |
@@ -188,6 +189,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | [`links.hints`](plugins/links.md) | Show Hints | `action`, text, `"open"` by default | ⇧⌘E (`cmd+shift+e`) |
 | [`links.hints-action`](plugins/links.md) | Next Hint Action | `delta`, whole number | Tab (`tab`), `delta = 1`, while `links.focused`; ⇧Tab (`shift+tab`), `delta = -1`, while `links.focused` |
 | [`links.open`](plugins/links.md) | Open Link | `column`, whole number; `row`, whole number | ⌘-click (`cmd+click`) |
+| [`links.reveal`](plugins/links.md) | Show in Finder | `column`, whole number; `row`, whole number | · not released yet |
 | [`pane.prompt-next`](plugins/core-actions.md) | Jump to Next Prompt |  | ⌘↓ (`cmd+down`) |
 | [`pane.prompt-previous`](plugins/core-actions.md) | Jump to Previous Prompt |  | ⌘↑ (`cmd+up`) |
 | [`pane.scroll-bottom`](plugins/core-actions.md) | Scroll to the Bottom |  | ⌘End (`cmd+end`) |

@@ -38,6 +38,10 @@ use crate::window::{NativeMenu, Selecting};
 /// themes' folder.
 const PICK_THEME: &str = "command-palette.theme";
 
+/// The selection of what a cell is part of, which clicks make: the context
+/// menu, whose own click selects, leaves it out.
+const SMART_SELECT: &str = "links.smart-select";
+
 impl<B: Backend> App<B> {
     /// Opens `window`'s context menu at `position`, over the cell there,
     /// once the click has selected, as macOS's Terminal does: the
@@ -134,7 +138,7 @@ impl<B: Backend> App<B> {
                 .filter(|command| {
                     of_cell(command)
                         && !command.params.iter().all(|param| param.default.is_some())
-                        && ![EDIT_NOTE, REMOVE_NOTE].contains(&command.name.as_str())
+                        && ![EDIT_NOTE, REMOVE_NOTE, SMART_SELECT].contains(&command.name.as_str())
                 })
                 .chain(self.commands.get(MAN_PAGE))
                 .chain(self.commands.get(MAN_SEARCH))

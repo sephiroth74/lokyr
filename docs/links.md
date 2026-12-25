@@ -112,6 +112,8 @@ Right-click a link, a URL or a path, or ⌃-click it, for these items:
 
 - **Open Link** opens it, as a ⌘-click does.
 - **Copy Link Address** copies the link, the URL, or the path from `/`.
+- **Copy Smart Selection** copies the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) would select it · not released yet.
+- **Show in Finder** shows the path's file or folder in the Finder, selected, and opens nothing, so that Lokyr doesn't ask first · not released yet.
 - **New Window at Folder** and **New Tab at Folder** open a shell in the path's folder, or in the folder that holds its file.
 
 An item that doesn't apply is dimmed: a URL of the web has no folder. For a selection of one line, the menu also has Search the Web, which opens the search engine that [`search-engine`](CONFIGURATION.md#search-engine) names.
@@ -155,7 +157,7 @@ url = "https://jira.example.com/browse/$0"
 
 - **The table's name**, `tickets` here, is yours to choose. Lokyr uses it in the notices about that pattern, and when two patterns match the same text, the one whose name comes first wins, capital letters before lowercase ones, so that `Zeta` comes before `alpha`.
 - **`pattern`** is a [regular expression](https://docs.rs/regex/latest/regex/#syntax). It is case-sensitive; start it with `(?i)` to ignore case. Write it between single quotes, as above, so that TOML keeps its backslashes as they are. Between double quotes, each backslash is doubled: `"PROJ-\\d+"`.
-- **`url`** is what picking the hint opens. In it, `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It must open an `http`, `https`, `mailto` or `file` URL, or a path from `/` or `~`. A `url` that starts with another scheme, such as `vscode:` or `jira:`, is left out, and a notice reports it.
+- **`url`** is what picking the hint opens, and ⌘-click on the match too, as below. In it, `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It must open an `http`, `https`, `mailto` or `file` URL, or a path from `/` or `~`. A `url` that starts with another scheme, such as `vscode:` or `jira:`, is left out, and a notice reports it.
 - **Without a `url`**, picking the hint copies its text.
 
 **Try it**: add the table above to your config and save it, then run this command and press ⇧⌘E:
@@ -166,6 +168,19 @@ echo "Fixed in PROJ-42, see PROJ-7 too"
 
 `PROJ-42` and `PROJ-7` get a label each, and typing a label opens `https://jira.example.com/browse/PROJ-42` or `https://jira.example.com/browse/PROJ-7`.
 
+### Open a match with a ⌘-click
+
+<sub>Platforms: macOS · not released yet</sub>
+
+A match of a pattern with a `url` is a link wherever it shows, with no need for the hints: hold ⌘ over it and it is underlined, ⌘-click opens the `url`, and the [context menu](#use-the-context-menu) has Open Link and Copy Link Address for it. The patterns of the [four clicks](mouse-and-selection.md#add-patterns-to-the-four-clicks) take a `url` too, for a match that opens and that no hint labels.
+
+- When a match is part of a longer URL, or of a longer path that is there, the longer one opens: ⌘-click on the `PROJ-42` of `https://jira.example.com/browse/PROJ-42` opens that address.
+- Lokyr looks for your patterns only while you hold ⌘ over the text, on a ⌘-click and as the context menu opens. An ordinary pattern takes a tenth of a millisecond.
+
+**Try it**: with the table above in your config, run its `echo` command again, then hold ⌘ over `PROJ-42` and click: its page opens.
+
+### More patterns
+
 When only part of the match goes into the URL, put that part between parentheses and use `$1`. The ticket's number alone, for example:
 
 ```toml
@@ -175,7 +190,7 @@ pattern = 'PROJ-(\d+)'
 url = "https://tracker.example.com/issue?id=$1"
 ```
 
-More patterns:
+A GitHub issue, and a UUID with no `url`:
 
 ```toml
 # A GitHub issue, such as #128, of one repository.

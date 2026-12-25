@@ -534,31 +534,62 @@ fn shift_s_click_extends_what_four_clicks_selected() {
 }
 
 #[test]
-fn the_context_menu_s_smart_select_selects_the_thing_that_it_opened_on() {
-    let (mut fake, mut app, window) = with_things("", "");
-    let none = Modifiers::NONE;
-    let chosen = WindowEvent::ContextCommand("links.smart-select".to_owned());
-    // On `42`, the word that the menu's click selects.
-    right_click(&mut fake, &mut app, window, cell(16, 0), none);
-    assert_eq!(selected_text(&app, window).as_deref(), Some("42"));
-    fake.send(&mut app, window, chosen.clone());
-    assert_eq!(
-        selected_text(&app, window).as_deref(),
-        Some("src/main.rs:42:7")
+fn what_the_context_menu_s_command_selects_is_the_mouse_s_selection() {
+    // A command's output of two rows, from the row 1, between its marks.
+    let (mut fake, mut app, window) = configured(
+        "",
+        shell(concat!(
+            "printf '\\033]133;A\\007$ \\033]133;B\\007ls\\r\\n\\033]133;C\\007one\\r\\ntwo\\r\\n",
+            "\\033]133;D;0\\007\\033]133;A\\007$ \\033]133;B\\007last\\r\\n'; echo ready; sleep 30"
+        )),
     );
-    // From its first cell, Shift's click extends it.
-    clicks_in_a_row(&mut fake, &mut app, window, (cell(2, 1), SHIFT), 1..=1);
-    assert_eq!(
-        selected_text(&app, window).as_deref(),
-        Some("src/main.rs:42:7 now\nto")
-    );
-    // Dimmed where nothing is; run all the same, the word of the menu's
-    // click stays.
-    right_click(&mut fake, &mut app, window, cell(8, 2), none);
-    let (_, _, dimmed) = context_menu(&fake, window);
-    assert!(dimmed.contains(&"links.smart-select".to_owned()));
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    right_click(&mut fake, &mut app, window, cell(1, 1), Modifiers::NONE);
+    assert_eq!(selected_text(&app, window).as_deref(), Some("one"));
+    let chosen = WindowEvent::ContextCommand("pane.select-output".to_owned());
     fake.send(&mut app, window, chosen);
-    assert_eq!(selected_text(&app, window).as_deref(), Some("words"));
+    // It selects once it has read the output's last row, off the main
+    // thread.
+    run_until(&mut fake, &mut app, |_, app| {
+        selected_text(app, window).is_some_and(|text| text.trim_end() == "one\ntwo")
+    });
+    // Shift's click extends it, by whole rows, as it selects them.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(3, 3), SHIFT), 1..=1);
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("one\ntwo\n$ last")
+    );
+}
+
+#[test]
+fn the_context_menu_copies_the_thing_that_it_opened_on_and_shows_its_file() {
+    let (mut fake, mut app, window) = with_things("", "");
+    let items = ["links.smart-copy", "links.reveal"].map(str::to_owned);
+    let chosen = |id: &str| WindowEvent::ContextCommand(id.to_owned());
+    let listed = |fake: &Fake| {
+        let (_, _, menu) = fake.context_menus().last().unwrap();
+        let ids: Vec<String> = commands_of(&menu.items)
+            .map(|(_, command)| command.clone())
+            .collect();
+        // The four clicks' own is none of them.
+        assert!(!ids.contains(&"links.smart-select".to_owned()));
+        assert!(items.iter().all(|item| ids.contains(item)));
+        context_menu(fake, window).2
+    };
+    // On `42`, the word that the menu's click selects, which stays: the
+    // path and its line whole, and no file there to show.
+    right_click(&mut fake, &mut app, window, cell(16, 0), Modifiers::NONE);
+    let dimmed = listed(&fake);
+    assert!(!dimmed.contains(&items[0]) && dimmed.contains(&items[1]));
+    fake.send(&mut app, window, chosen("links.smart-copy"));
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+    assert_eq!(selected_text(&app, window).as_deref(), Some("42"));
+    // Where nothing is, both dimmed.
+    right_click(&mut fake, &mut app, window, cell(8, 2), Modifiers::NONE);
+    let dimmed = listed(&fake);
+    assert!(items.iter().all(|item| dimmed.contains(item)));
+    fake.send(&mut app, window, chosen("links.smart-copy"));
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
 }
 
 #[test]

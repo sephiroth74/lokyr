@@ -2248,6 +2248,15 @@ pub fn file_host(target: &str) -> Option<&str> {
     )
 }
 
+/// Whether `target` names a file, or a folder: a path, absolute or from `~`,
+/// or a `file` URL, of whatever host.
+pub fn is_file_target(target: &str) -> bool {
+    target.starts_with('/')
+        || target == "~"
+        || target.starts_with("~/")
+        || file_host(target).is_some()
+}
+
 /// Checks `directory`, the folder that a new tab's or a new window's pane
 /// starts in, as a host takes it: a path, absolute or from `~`. As the pane
 /// starts, a file's path gives the folder that holds it, and a path that is
