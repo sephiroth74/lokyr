@@ -327,6 +327,10 @@ mod tests {
         let press = sliders.press((&tree, &layout), node, (150.0, y));
         assert_eq!(told(press), Some((0.7, false)));
         assert_eq!(told(sliders.release(&tree)), Some((0.7, true)));
+        // Taken again before its plugin renders: where it shows still.
+        let again = sliders.press((&tree, &layout), node, (150.0, y));
+        assert!(again.is_none() && sliders.release(&tree).is_none());
+        assert_eq!(sliders.value(&tree, node), Some(0.7));
         // Its plugin renders that value, then another, as a reset gives.
         for value in [0.7, 0.3] {
             let changes = tree.update(&view(value)).unwrap();

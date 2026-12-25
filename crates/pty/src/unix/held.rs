@@ -158,9 +158,11 @@ mod tests {
         ] {
             assert!(HeldFile::open(&folder.join(other)).is_none(), "{other}");
         }
-        for other in ["/", "", "Cargo.toml", "/dev/null"] {
+        for other in ["/", "", "/dev/null"] {
             assert!(HeldFile::open(Path::new(other)).is_none(), "{other}");
         }
+        // Of no root, though it names the file from there.
+        assert!(HeldFile::open(path.strip_prefix("/").unwrap()).is_none());
         assert!(held.remove());
         assert!(!path.exists());
         fs::remove_dir_all(folder).unwrap();

@@ -51,10 +51,10 @@ const NAME: usize = size_of::<OsString>();
 /// drop ends.
 const UNREAD: Duration = Duration::from_secs(90);
 
-/// How long after its last request, or that request's answer, a drop is
-/// still read, for a drag that comes over the pane not to end it: a program
-/// asks for the next file once it wrote the one before, over ssh a round
-/// trip later.
+/// How long after it was told, or after its last answer, a drop is still
+/// read, for a drag that comes over the pane not to end it: a program asks
+/// for the next file once it wrote the one before, over ssh a round trip
+/// later.
 const STILL_READ: Duration = Duration::from_secs(10);
 
 /// How long a program may ask for nothing, past which the drop ends, as one
@@ -142,8 +142,7 @@ struct Open {
 struct Progress {
     /// How many requests wait for their answer's end.
     waiting: AtomicUsize,
-    /// When the program was last told of the drop, asked something of it or
-    /// had an answer's end.
+    /// When the program was told of the drop, or last had an answer's end.
     last: Mutex<Instant>,
     /// Whether the drop ended, for its thread to stop where it is.
     ended: AtomicBool,
@@ -156,12 +155,6 @@ impl Progress {
             last: Mutex::new(Instant::now()),
             ended: AtomicBool::new(false),
         }
-    }
-
-    /// Counts a request that comes.
-    fn asked(&self) {
-        self.waiting.fetch_add(1, Ordering::AcqRel);
-        *lock(&self.last) = Instant::now();
     }
 
     /// Counts a request that has its whole answer.
@@ -235,7 +228,7 @@ impl Drops {
                 }
                 continue;
             }
-            open.progress.asked();
+            open.progress.waiting.fetch_add(1, Ordering::AcqRel);
             // A thread that ended meanwhile takes none, as the next look
             // finds.
             let _ = open.requests.send(request);

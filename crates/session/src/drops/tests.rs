@@ -826,7 +826,7 @@ fn another_drag_cuts_no_drop_that_is_read_and_ends_one_left() {
         let state = lock(&program.session.shared.drops.0);
         Arc::clone(&state.open.as_ref().unwrap().progress)
     };
-    let asked = *lock(&progress.last);
+    let told = *lock(&progress.last);
     // Refused, and the program is told nothing of it.
     assert_eq!(program.session.drag(&over), Some(DropAction::Refuse));
     assert_eq!(program.session.drop_types(), None);
@@ -843,7 +843,7 @@ fn another_drag_cuts_no_drop_that_is_read_and_ends_one_left() {
         }
     };
     answered();
-    assert!(*lock(&progress.last) > asked);
+    assert!(*lock(&progress.last) > told);
     // Between two requests the program still reads it, however long this
     // test waits for its turn, and asks on.
     *lock(&progress.last) = Instant::now() + SOON * 100;
