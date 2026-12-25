@@ -479,12 +479,12 @@ impl Terminal {
         }
     }
 
-    /// Shows `picture`, of whole cells of `cell` pixels, of `padding` bytes
-    /// past its own, under the text, as xterm places it: at the cursor, the screen scrolling to make room
-    /// for its rows, and the cursor on its last row, at its first column,
-    /// or past its last of mode 8452; or, in sixel display mode (DECSDM),
-    /// at the screen's top left, of the rows that the screen has, the
-    /// cursor where it was. It shows within the screen's width, and the
+    /// Shows `picture`, of whole cells of `cell` pixels, of `padding` bytes past
+    /// its own, under the text, as xterm places it: at the cursor, the screen
+    /// scrolling to make room for its rows, and the cursor on its last row, at
+    /// its first column, or past its last of mode 8452; or, in sixel display
+    /// mode (DECSDM), at the screen's top left, of the rows that the screen has,
+    /// the cursor where it was. It shows within the screen's width, and the
     /// sixel images under it go there.
     fn show_sixel(
         &mut self,
