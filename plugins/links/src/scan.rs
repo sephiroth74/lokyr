@@ -127,7 +127,7 @@ const PAIRS: [(char, char); 16] = [
 
 /// The characters that end a path, as text quotes, encloses or lists it
 /// with them, or gives it as an option's value, as `--file=x`.
-const PATH_ENDS: [char; 14] = [
+pub const PATH_ENDS: [char; 14] = [
     '"', '\'', '`', '(', ')', '[', ']', '{', '}', '<', '>', ',', ';', '|',
 ];
 
@@ -178,7 +178,7 @@ fn in_word(word: &[char], at: usize) -> Option<Found> {
 /// The text between the quotes, `"` or `'`, around `chars`' character `at`,
 /// when it has a space: from a quote after no letter nor digit to the
 /// next of the same, before none, with no other between.
-fn quoted(chars: &[char], at: usize) -> Option<(usize, usize)> {
+pub fn quoted(chars: &[char], at: usize) -> Option<(usize, usize)> {
     ['"', '\''].into_iter().find_map(|quote| {
         let open = (0..at)
             .rev()

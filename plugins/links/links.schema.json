@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "lokyr/links",
   "type": "object",
-  "description": "The links that a ⌘-click opens, and the hints that the keyboard picks.",
+  "description": "The links that a ⌘-click opens, the hints that the keyboard picks, and what four clicks select.",
   "properties": {
     "alphabet": {
       "description": "The letters of the hints' labels, the first for the hints nearest the cursor.",
@@ -44,6 +44,30 @@
       "x-guide": "Patterns of your own that View › Show Hints labels, beside the URLs, the paths, git's hashes and the IP addresses that it finds by itself, such as your issue tracker's ticket numbers, each opening a page of its own.\n\n| Values | Default |\n|---|---|\n| tables of a `pattern` and a `url` | none |\n\n```toml\n# A ticket number, such as PROJ-1234, opens the ticket's page.\n[plugins.links.hints.tickets]\npattern = 'PROJ-\\d+'\nurl = \"https://jira.example.com/browse/$0\"\n```\n\n- Each pattern is a table under `[plugins.links.hints]`, named as you like, `tickets` above: the name shows in the notices about it, and of two patterns that match the same text, the one whose name comes first wins, capitals before lowercase letters.\n- `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `\"PROJ-\\\\d+\"`.\n- `url` is what picking the hint opens: `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It opens only `http`, `https`, `mailto` and `file` URLs, or a path from `/` or `~`; a `url` that starts with another scheme, such as `vscode:`, is left out, and a notice reports it. Without a `url`, picking the hint copies its text.\n- A pattern that doesn't read is left out, and a notice reports why. A match of your patterns comes before what the hints find by themselves.\n- The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.\n- It applies as you save the file, to the next hints. [Links](links.md#add-your-own-patterns) shows more examples.",
       "x-example": "{ tickets = { pattern = 'PROJ-\\d+', url = \"https://jira.example.com/browse/$0\" } }",
       "x-example-comment": "your tracker's ticket numbers, each to its page"
+    },
+    "smart-selection": {
+      "description": "Patterns of your own that four clicks select whole, such as a Rust or C++ name with its modules: each a table of a name of your choice, of a regular expression, `pattern`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "description": "The regular expression that the clicks select a match of.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": ["pattern"],
+        "additionalProperties": false
+      },
+      "default": {},
+      "x-platforms": ["macos"],
+      "x-since": "next",
+      "x-docs": "mouse-and-selection.md#select-a-whole-url-path-or-address",
+      "x-guide": "Patterns of your own that [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) select whole, beside the URLs, the paths, the mail and IP addresses, the hashes and the text between quotes that they select by themselves, such as a Rust or C++ name with its modules.\n\n| Values | Default |\n|---|---|\n| tables of a `pattern` | none |\n\n```toml\n# A Rust or C++ name, such as std::fs::read_to_string, whole.\n[plugins.links.smart-selection.names]\npattern = '\\w+(::\\w+)+'\n```\n\n- Each pattern is a table under `[plugins.links.smart-selection]`, named as you like, `names` above: the name shows in the notice about it.\n- `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `\"\\\\d+\"`.\n- The longest match around the pointer wins, yours or Lokyr's. The patterns of [`hints`](#hints) count too, so write none of them twice.\n- A pattern looks at 1000 characters on each side of the pointer at most. One that doesn't read, or that is too large, is left out, and a notice reports why.\n- The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.\n- It applies as you save the file, to the next clicks. The gesture is the binding `quadruple-click` of [`[keys]`](#keys), which you can change or turn off.",
+      "x-example": "{ names = { pattern = '\\w+(::\\w+)+' } }",
+      "x-example-comment": "a Rust or C++ name with its modules, whole, of four clicks"
     }
   },
   "additionalProperties": false

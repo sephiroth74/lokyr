@@ -190,7 +190,7 @@ pattern = '(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
 A pattern that doesn't read is left out, and a notice reports why. A pick that fails, such as a `url` that starts with `$0` and turns into a URL that doesn't open, shows a notice too, and the labels go. The [`hints`](CONFIGURATION.md#hints) key of the configuration guide lists the same rules.
 
-You can also add, change and remove your patterns in the settings window, which Lokyr › Open Settings Window opens, under Hints in its Links section:
+You can also add, change and remove your patterns in the settings window, which Lokyr › Open Settings Window opens, under Hints and Smart Selection in its Links section:
 
 - **Add a pattern**: type its name, its `pattern` and its `url` in the fields of New entry, then click Add.
 - **Change a pattern**: edit its `pattern` or its `url`. Lokyr saves it when you stop typing, press Return or leave the field. Empty the `url` to make picking copy the text.
@@ -211,7 +211,7 @@ search-engine = "google"
 
 [`[links]`](CONFIGURATION.md#links) tells each key, and [`[plugins.links]`](CONFIGURATION.md#pluginslinks) the hints' [`alphabet`](CONFIGURATION.md#alphabet) and [`hints`](CONFIGURATION.md#hints).
 
-In the settings window, which Lokyr › Open Settings Window opens, the Links section holds these keys, and under Hints the hints' keys, your patterns among them. · Since 1.3
+In the settings window, which Lokyr › Open Settings Window opens, the Links section holds these keys, and under Hints and Smart Selection the hints' keys, your patterns among them. · Since 1.3
 
 ## Commands and keys
 
@@ -276,6 +276,6 @@ editor = "vscode"
 ## See also
 
 - [The `links` plugin](plugins/links.md), its commands and permissions
-- [Mouse and selection](mouse-and-selection.md)
+- [Mouse and selection](mouse-and-selection.md), whose four clicks [select a whole URL, path or address](mouse-and-selection.md#select-a-whole-url-path-or-address) · not released yet
 - [Escape codes](escape-codes.md), OSC 8 among them
 - [AI agents](agents.md), whose paths open at their lines

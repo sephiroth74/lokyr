@@ -917,7 +917,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
             "Tabs"
         ]
     );
-    assert!(!titles.contains(&"Hints"), "{titles:?}");
+    assert!(!titles.contains(&"Hints and Smart Selection"), "{titles:?}");
     assert!(!titles.contains(&"Keys"), "{titles:?}");
     assert_eq!(
         app.settings
@@ -1630,7 +1630,10 @@ fn a_map_s_entries_are_written_from_the_settings_page_each_a_table_of_the_file()
     let at = |parts: &[&str]| parts.join("\u{1f}");
     // The config's Links, then the links plugin's hints under their title.
     assert_eq!(page_text(&app, own, "title"), "Links");
-    assert_eq!(page_text(&app, own, "joined-title:links"), "Hints");
+    assert_eq!(
+        page_text(&app, own, "joined-title:links"),
+        "Hints and Smart Selection"
+    );
     assert_eq!(
         page_field(
             &app,

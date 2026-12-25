@@ -54,7 +54,7 @@ pub(crate) fn global_key(combo: Combo) -> Option<GlobalKey> {
             Named::Right => KeyCode::ArrowRight,
             Named::F(number) => KeyCode::F(number),
         },
-        Press::Wheel(_) | Press::Click => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => return None,
     };
     Some(GlobalKey {
         code,

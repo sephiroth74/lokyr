@@ -7,7 +7,8 @@
 //! `alt` or `opt`, and `shift`, and its key: the character that the key
 //! types without any modifier, Shift neither, as `]` in `cmd+shift+]`; a
 //! named key, as `enter` or `f5`; or a step of the wheel, `wheel-up`, or the
-//! left button's click, `click`, alone.
+//! left button's click, `click`, or its fourth in a row, `quadruple-click`,
+//! alone.
 //! A key matches a binding of its layout's character, or else of the US
 //! layout's character at its place, so that the bindings reach the keys of
 //! any layout. A binding of a character that the US layout types with
@@ -344,6 +345,16 @@ impl Pressed {
         Self {
             mods,
             press: Press::Click,
+            us: None,
+        }
+    }
+
+    /// The left button's fourth click in a row with `mods`, or one after
+    /// it.
+    pub fn quadruple_click(mods: Mods) -> Self {
+        Self {
+            mods,
+            press: Press::QuadrupleClick,
             us: None,
         }
     }

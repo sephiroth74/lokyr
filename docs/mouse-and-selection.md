@@ -1,6 +1,6 @@
 # Mouse and selection
 
-<sub>macOS · on by default · [`[clipboard] copy-on-select`](CONFIGURATION.md#copy-on-select), [`[cursor] click-to-move`](CONFIGURATION.md#click-to-move), [`[window] smooth-scroll`](CONFIGURATION.md#smooth-scroll)</sub>
+<sub>macOS · on by default · [`[clipboard] copy-on-select`](CONFIGURATION.md#copy-on-select), [`[cursor] click-to-move`](CONFIGURATION.md#click-to-move), [`[window] smooth-scroll`](CONFIGURATION.md#smooth-scroll), [`[plugins.links] smart-selection`](CONFIGURATION.md#smart-selection)</sub>
 
 Select text with the mouse as in any Mac app, by words, by lines or as a rectangle, and copy it. ⌘-click a link or a path to open it, click in the command line to move the cursor, scroll back through what programs printed, and drop files from the Finder to paste their paths.
 
@@ -17,6 +17,7 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 ## What it gives you
 
 - **Selection** by dragging, a word by a double click, a line by a triple click, and a rectangle with ⌥.
+- **Four clicks** select a whole URL, path, address or hash, or text that a pattern of yours matches · not released yet.
 - **Copy** with ⌘C, or as you let go of the button, as [`copy-on-select`](CONFIGURATION.md#copy-on-select) says.
 - **⌘-click** on a link, a URL or a path opens it, a path with a line at that line in your editor.
 - **A click in the command line** moves the shell's cursor there, with [shell integration](shell-integration.md). · Since 1.3
@@ -33,6 +34,7 @@ Drag across the text to select the cells between where you press and where the p
 
 - **A double click** selects a word. Spaces, tabs and these characters end a word: `'` `"` `│` `` ` `` `|` `:` `;` `,` `(` `)` `[` `]` `{` `}` `<` `>`. A path such as `src/main.rs` is one word.
 - **A triple click** selects a line, joined across the rows that it wraps over.
+- **Four clicks** select the whole thing under the pointer, such as a URL, as [Select a whole URL, path or address](#select-a-whole-url-path-or-address) describes · not released yet.
 - **Dragging after a double or a triple click** goes on by words or by lines.
 - **⌥ and a drag** selects a rectangle, such as a column of a table.
 - **⇧ and a click** extends the last selection to the click.
@@ -42,6 +44,60 @@ Drag across the text to select the cells between where you press and where the p
 Output that scrolls the text while you drag keeps the selection's start on its text. For a selection made with the keyboard, see [copy mode](plugins/copy-mode.md).
 
 **Try it**: run `seq 1 100`, then drag from `90` past the window's top: the view scrolls up while the selection grows.
+
+## Select a whole URL, path or address
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Click four times in a row to select the whole thing under the pointer, ready to copy, without the brackets, the quotes or the full stop around it:
+
+- **A URL**, such as `https://lokyr.dev/docs/`, and the whole text of a link that a program shows.
+- **A path** with its line and column, such as `src/main.rs:42:7`. A name with no slash, such as `Makefile`, or a quoted path with spaces is selected when the file is there.
+- **A mail address**, such as `me@example.com`, and a file on another machine as `git` and `scp` write it, such as `git@example.com:acme/app.git`.
+- **An IP address**, with its port or its network, such as `10.0.0.1:8080` or `2001:db8::/32`.
+- **A hash**, such as a git commit's or a SHA-256 checksum, and a UUID.
+- **Text between quotes**, when the pointer is over none of these.
+- **Text of your own patterns**, as [below](#add-patterns-to-the-four-clicks).
+
+Smart Select in the [context menu](#use-the-context-menu) does the same.
+
+When more than one fits, the longest wins. When nothing does, the line that the third click selected stays selected.
+
+What four clicks select is a selection like any other: ⌘C copies it, or letting go of the button does with [`copy-on-select`](CONFIGURATION.md#copy-on-select), and ⇧ and a click extend it. In a program that takes the mouse, such as vim, hold ⇧ as you click.
+
+**Try it**: run this command, then click four times on `main`: `src/main.rs:42:7` is selected, without the parentheses. Then click four times on `lokyr`: the whole URL is selected.
+
+```sh
+echo "See https://lokyr.dev/docs/ (src/main.rs:42:7), or write to me@example.com."
+```
+
+### Add patterns to the four clicks
+
+Add a table for each pattern under `[plugins.links.smart-selection]`, named as you like, with a [regular expression](https://docs.rs/regex/latest/regex/#syntax):
+
+```toml
+# A Rust or C++ name, such as std::fs::read_to_string.
+[plugins.links.smart-selection.names]
+pattern = '\w+(::\w+)+'
+
+# An Amazon Resource Name, such as arn:aws:s3:::my-bucket/logs.
+[plugins.links.smart-selection.arns]
+pattern = 'arn:[\w:/.*-]+'
+```
+
+It applies when you save the file. The patterns of the [hints](links.md#add-your-own-patterns) count too, so you don't need to write them twice. A pattern that doesn't read is left out, and a notice reports why. The [`smart-selection`](CONFIGURATION.md#smart-selection) key of the configuration guide lists the rules, and the settings window adds and changes the patterns too, under Hints and Smart Selection in its Links section.
+
+**Try it**: add the first table to your config and save it. Run `echo "use std::fs::read_to_string;"`, then click four times on `fs`: `std::fs::read_to_string` is selected.
+
+### Change the gesture
+
+Four clicks are a binding of [`[keys]`](CONFIGURATION.md#bindings), `quadruple-click`, so you can turn them off, or ask for a modifier:
+
+```toml
+[keys]
+"quadruple-click" = false                      # four clicks select the line, as three do
+"alt+quadruple-click" = "links.smart-select"   # four clicks with ⌥ held select the whole thing
+```
 
 ## Copy what you select
 
@@ -75,6 +131,7 @@ With [shell integration](shell-integration.md), a click in the command line move
 A right click, or a ⌃-click, opens a menu at the pointer:
 
 - **Open Link**, **Copy Link Address**, **New Window at Folder** and **New Tab at Folder**, for the link, the URL or the path under the pointer, as [Links](links.md#use-the-context-menu) describes.
+- **Smart Select** selects the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) do · not released yet.
 - **Open man Page for “ls”** opens a window of the man page that the selection names, such as `ls` or `ls(1)`, and **Search man Page Index** looks its words up among the man pages.
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.
@@ -196,12 +253,12 @@ focus-follows-mouse = false  # true gives the keyboard to the pane under the poi
 smooth-scroll = false        # true scrolls by pixels with the trackpad and the wheel
 ```
 
-[`[clipboard]`](CONFIGURATION.md#clipboard), [`click-to-move`](CONFIGURATION.md#click-to-move), [`focus-follows-mouse`](CONFIGURATION.md#focus-follows-mouse) and [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) tell more. [`[keys]`](CONFIGURATION.md#bindings) can bind the wheel and ⌘-click to other commands too.
+[`[clipboard]`](CONFIGURATION.md#clipboard), [`click-to-move`](CONFIGURATION.md#click-to-move), [`focus-follows-mouse`](CONFIGURATION.md#focus-follows-mouse) and [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) tell more. [`[keys]`](CONFIGURATION.md#bindings) can bind the wheel, ⌘-click and four clicks to other commands too.
 
 ## Limits
 
 - **No middle click paste**: macOS has no primary selection, so a middle click doesn't paste a selection.
-- **The word's separators** are fixed, with no setting to change them.
+- **The word's separators** are fixed, with no setting to change them. Four clicks with [a pattern of yours](#add-patterns-to-the-four-clicks) select what a double click splits · not released yet.
 - **A program that takes the mouse** gets the right button too: hold ⇧ for Lokyr's menu.
 - **No annotations on a program's own screen**, such as vim's or less's, which keeps no rows to mark. · Since 1.8
 - **Annotations don't overlap**: Annotate… is dimmed while the selection holds annotated text. · Since 1.8

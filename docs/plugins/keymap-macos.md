@@ -20,6 +20,7 @@ The keys that macOS's apps have taught you, bound to Lokyr's commands and to the
 | ⌘↑, ⌘↓ | the previous prompt and the next, of the commands that the shell marks; while [Blocks](../blocks.md) runs, the block of the prompt before or after, selected, `blocks.select-previous`, `blocks.select-next` · Since 1.4 |
 | ↑, ↓, Escape, while a block is selected | the block before or after, and none, `blocks.select-previous`, `blocks.select-next`, `blocks.deselect` · Since 1.4 |
 | ⌘-click | `links.open` |
+| Four clicks | `links.smart-select`: the whole URL, path or address under the pointer · not released yet |
 | ⌘F, ⌘G, ⇧⌘G | `search.open`, `search.next`, `search.previous` |
 | ⇧⌘P, and ↑ and ↓ in the palette | `command-palette.open`, `command-palette.move` |
 | ⌘T, ⌘W, ⇧⌘], ⇧⌘[, ⌃Tab, ⌃⇧Tab, ⌘1 to ⌘9, ⇧⌘← and ⇧⌘→ | the tabs: new, close, next, previous, by number, move |
@@ -38,7 +39,7 @@ Your `[keys]` come after these bindings, and win: bind a key to another command,
 "cmd+shift+t" = "tabs.new"            # a second key for a new tab
 ```
 
-A default of a command that is not there takes no key: with a plugin turned off, as `[plugins.links] enabled = false`, its keys go back to what they would do without it, and a ⌘-click selects, as a click does.
+A default of a command that is not there takes no key: with a plugin turned off, as `[plugins.links] enabled = false`, its keys go back to what they would do without it, a ⌘-click selects, as a click does, and four clicks select the line.
 
 ## Turning it off
 

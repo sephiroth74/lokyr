@@ -115,7 +115,7 @@ section-plugin-search = Trova
 section-plugin-command-header = Intestazione del comando
 section-plugin-blocks = Blocchi
 section-plugin-quick-tips = Suggerimenti rapidi
-section-plugin-links = Etichette
+section-plugin-links = Etichette e selezione intelligente
 
 # La sezione di un plugin sostituito, del plugin che lo sostituisce.
 settings-replaced = { $plugin } sostituisce questo plugin mentre è attivo: queste impostazioni valgono mentre è spento.
