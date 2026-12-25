@@ -1600,6 +1600,45 @@ mod tests {
     }
 
     #[test]
+    fn an_image_of_no_number_leaves_one_that_is_still_there_its_picture() {
+        let (mut images, go, _started) = held();
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        let of = |nth: u32| {
+            let image = Image {
+                id: (1 << 31) + nth,
+                format: ImageFormat::Png,
+                width: 10,
+                height: 10,
+                data: Arc::from([1]),
+            };
+            placed(&Arc::new(image), None)
+        };
+        let first = [of(0)];
+        assert!(drawn(&mut images, &mut renderer, &first, now).is_empty());
+        go.send(()).unwrap();
+        wait_for_made(&images);
+        assert_eq!(drawn(&mut images, &mut renderer, &first, now).len(), 1);
+        drop(first);
+        // The next shows the first's while its own is made, and one that
+        // comes over the same cells shows none, not that.
+        let next = of(1);
+        let one = drawn(&mut images, &mut renderer, std::slice::from_ref(&next), now);
+        assert_eq!(one, [PictureId(1)]);
+        let both = [next, of(2)];
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now), one);
+        for _ in 0..2 {
+            go.send(()).unwrap();
+            wait_for_made(&images);
+            drawn(&mut images, &mut renderer, &both, now);
+        }
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 2);
+        // Nor does one shown while they are not, as on the other screen.
+        assert!(drawn(&mut images, &mut renderer, &[of(3)], now).is_empty());
+        assert_eq!(drawn(&mut images, &mut renderer, &both, now).len(), 2);
+    }
+
+    #[test]
     fn images_that_go_before_their_pictures_are_made_show_those_of_the_ones_before() {
         // Of a number, and of none: each frame shows another image, whose
         // picture is made before the next one, but after its own.
