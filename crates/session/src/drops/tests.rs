@@ -822,6 +822,11 @@ fn another_drag_cuts_no_drop_that_is_read_and_ends_one_left() {
     program.say("t=r:x=1:y=1");
     let types = names(&["text/plain"]);
     let over = drag(&types);
+    let progress = {
+        let state = lock(&program.session.shared.drops.0);
+        Arc::clone(&state.open.as_ref().unwrap().progress)
+    };
+    let asked = *lock(&progress.last);
     // Refused, and the program is told nothing of it.
     assert_eq!(program.session.drag(&over), Some(DropAction::Refuse));
     assert_eq!(program.session.drop_types(), None);
@@ -829,20 +834,47 @@ fn another_drag_cuts_no_drop_that_is_read_and_ends_one_left() {
     program.session.drag_left();
     program.stops_reading(false);
     assert!(program.answer().1 == bytes);
-    // All is answered, once its thread counts it: the program left the
-    // drop without its end.
-    let start = Instant::now();
-    while lock(&program.session.shared.drops.0)
-        .open
-        .as_ref()
-        .is_some_and(Open::busy)
-    {
-        assert!(start.elapsed() < SOON);
-        thread::yield_now();
-    }
+    // All is answered, once its thread counts it.
+    let answered = || {
+        let start = Instant::now();
+        while progress.waiting.load(Ordering::Acquire) > 0 {
+            assert!(start.elapsed() < SOON);
+            thread::yield_now();
+        }
+    };
+    answered();
+    assert!(*lock(&progress.last) > asked);
+    // Between two requests the program still reads it, however long this
+    // test waits for its turn, and asks on.
+    *lock(&progress.last) = Instant::now() + SOON * 100;
+    assert_eq!(program.session.drag(&over), Some(DropAction::Refuse));
+    program.session.drag_left();
+    assert!(program.asks("t=r:x=1:y=1").1 == bytes);
+    // Long after, it left the drop without its end.
+    answered();
+    *lock(&progress.last) = Instant::now().checked_sub(STILL_READ).unwrap();
     assert_eq!(program.session.drag(&over), Some(DropAction::Refuse));
     assert_eq!(program.heard().1, "text/plain");
     assert_eq!(program.fails("t=r:x=1:y=1").1, "EPERM");
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_drag_after_a_drop_that_ended_is_told_at_once() {
+    let folder = folder("after");
+    let file = folder.join("file");
+    fs::write(&file, b"dropped").unwrap();
+    let program = Program::that("t=a|t=a:x=1;1:00ff");
+    program.takes(&[FILES], files(&[&file]));
+    let types = names(&["text/plain"]);
+    // Before the program asks for anything, another drag waits.
+    program.session.drag(&drag(&types));
+    assert!(program.drop_goes_on());
+    program.asks("t=r:x=1");
+    program.say("t=r:o=1");
+    program.session.drag(&drag(&types));
+    assert_eq!(program.heard().1, "text/plain");
+    fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

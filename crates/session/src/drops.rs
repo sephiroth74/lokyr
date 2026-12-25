@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use lokyr_vt_core::terminal::{
     DropAction, DropData, DropMessage, DropRequest, DropTarget, MOST_DROP_REQUESTS,
@@ -50,6 +50,12 @@ const NAME: usize = size_of::<OsString>();
 /// How long a program may leave what it asked for unread, past which the
 /// drop ends.
 const UNREAD: Duration = Duration::from_secs(90);
+
+/// How long after its last request, or that request's answer, a drop is
+/// still read, for a drag that comes over the pane not to end it: a program
+/// asks for the next file once it wrote the one before, over ssh a round
+/// trip later.
+const STILL_READ: Duration = Duration::from_secs(10);
 
 /// How long a program may ask for nothing, past which the drop ends, as one
 /// that went without a word leaves it.
@@ -132,18 +138,45 @@ struct Open {
 }
 
 /// What a drop's thread shares with what gives it the requests.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Progress {
     /// How many requests wait for their answer's end.
     waiting: AtomicUsize,
+    /// When the program was last told of the drop, asked something of it or
+    /// had an answer's end.
+    last: Mutex<Instant>,
     /// Whether the drop ended, for its thread to stop where it is.
     ended: AtomicBool,
 }
 
+impl Progress {
+    fn new() -> Self {
+        Self {
+            waiting: AtomicUsize::new(0),
+            last: Mutex::new(Instant::now()),
+            ended: AtomicBool::new(false),
+        }
+    }
+
+    /// Counts a request that comes.
+    fn asked(&self) {
+        self.waiting.fetch_add(1, Ordering::AcqRel);
+        *lock(&self.last) = Instant::now();
+    }
+
+    /// Counts a request that has its whole answer.
+    fn answered(&self) {
+        *lock(&self.last) = Instant::now();
+        self.waiting.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 impl Open {
-    /// Whether its thread answers a request.
-    fn busy(&self) -> bool {
+    /// Whether the program still reads it: it waits for an answer, or did a
+    /// moment ago.
+    fn is_read(&self) -> bool {
         self.progress.waiting.load(Ordering::Acquire) > 0
+            || lock(&self.progress.last).elapsed() < STILL_READ
     }
 
     /// Whether its thread goes on.
@@ -202,7 +235,7 @@ impl Drops {
                 }
                 continue;
             }
-            open.progress.waiting.fetch_add(1, Ordering::AcqRel);
+            open.progress.asked();
             // A thread that ended meanwhile takes none, as the next look
             // finds.
             let _ = open.requests.send(request);
@@ -244,7 +277,7 @@ impl Session {
             if state
                 .open
                 .as_ref()
-                .is_some_and(|open| open.goes_on() && open.busy())
+                .is_some_and(|open| open.goes_on() && open.is_read())
             {
                 return Some(DropAction::Refuse);
             }
@@ -323,7 +356,7 @@ impl Session {
             open.end(&self.shared.queue);
         }
         let (requests, asked) = mpsc::channel();
-        let progress = Arc::new(Progress::default());
+        let progress = Arc::new(Progress::new());
         over.offer(drag);
         let server = Server {
             shared: Arc::clone(&self.shared),
@@ -532,7 +565,7 @@ impl Server {
             {
                 break;
             }
-            self.progress.waiting.fetch_sub(1, Ordering::AcqRel);
+            self.progress.answered();
         }
         self.progress.ended.store(true, Ordering::Release);
     }
