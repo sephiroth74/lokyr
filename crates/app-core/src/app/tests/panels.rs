@@ -2595,27 +2595,30 @@ fn a_press_on_the_find_bar_after_its_menu_s_choice_copies_nothing() {
         fake.send(app, window, click(true, at, none, 1));
         fake.send(app, window, click(false, at, none, 1));
     };
-    let found = |app: &App| find_count(app, window).is_some_and(|count| count.ends_with("of 2"));
-    // A search that the bar keeps as it closes.
+    let found = |app: &App, of| find_count(app, window).is_some_and(|count| count.ends_with(of));
+    // Two searches that the bar keeps as it closes, of other counts, as the
+    // bar shows the last one's until the next one tells its own.
+    for (text, of) in [("needle", "of 2"), ("needle two", "of 1")] {
+        command(&mut fake, &mut app, window, "search.open");
+        let typed = Ime::Commit(text.to_owned());
+        fake.send(&mut app, window, WindowEvent::Ime(typed));
+        run_until(&mut fake, &mut app, |_, app| found(app, of));
+        press(&mut fake, &mut app, "close");
+        run_until(&mut fake, &mut app, |_, app| {
+            selected_text(app, window).as_deref() == Some(text)
+        });
+    }
+    // The first chosen again from the bar's menu, then the bar closed by
+    // its button, which selects the current match.
     command(&mut fake, &mut app, window, "search.open");
-    let typed = Ime::Commit("needle".to_owned());
-    fake.send(&mut app, window, WindowEvent::Ime(typed));
-    run_until(&mut fake, &mut app, |_, app| found(app));
-    press(&mut fake, &mut app, "close");
-    run_until(&mut fake, &mut app, |_, app| {
-        selected_text(app, window).is_some()
-    });
-    // Chosen again from the bar's menu, then the bar closed by its button,
-    // which selects the current match.
-    command(&mut fake, &mut app, window, "search.open");
-    run_until(&mut fake, &mut app, |_, app| found(app));
+    run_until(&mut fake, &mut app, |_, app| found(app, "of 1"));
     let focused = app.focused(window).unwrap();
     app.workspace.pane(focused).unwrap().clear_selection();
     press(&mut fake, &mut app, "recent");
     frames(&mut fake, &mut app, window);
-    let chosen = WindowEvent::ContextCommand("recent-0".to_owned());
+    let chosen = WindowEvent::ContextCommand("recent-1".to_owned());
     fake.send(&mut app, window, chosen);
-    run_until(&mut fake, &mut app, |_, app| found(app));
+    run_until(&mut fake, &mut app, |_, app| found(app, "of 2"));
     assert_eq!(selected_text(&app, window), None);
     press(&mut fake, &mut app, "close");
     run_until(&mut fake, &mut app, |_, app| {
