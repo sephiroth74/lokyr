@@ -99,6 +99,13 @@ pub struct Image {
 }
 
 impl Image {
+    /// Whether its id may be the terminal's, of an image that the program
+    /// did not number, of which each has another: false of one that a
+    /// program numbered, unless of an id as high.
+    pub fn is_anonymous(&self) -> bool {
+        self.id >= ANONYMOUS
+    }
+
     /// How many pixels it has.
     fn pixels(&self) -> u64 {
         u64::from(self.width) * u64::from(self.height)
