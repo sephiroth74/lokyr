@@ -59,7 +59,7 @@ Click four times in a row to select the whole thing under the pointer, ready to 
 - **Text between quotes**, when the pointer is over none of these.
 - **Text of your own patterns**, as [below](#add-patterns-to-the-four-clicks).
 
-Smart Select in the [context menu](#use-the-context-menu) does the same.
+Make Smart Selection in the [context menu](#use-the-context-menu) selects the same thing, and [`copy-on-select`](CONFIGURATION.md#copy-on-select) copies it too.
 
 When more than one fits, the longest wins. When nothing does, the line that the third click selected stays selected.
 
@@ -85,6 +85,15 @@ pattern = '\w+(::\w+)+'
 pattern = 'arn:[\w:/.*-]+'
 ```
 
+Add a `url`, and ⌘-click on a match opens it, `$0` standing for the whole match, as a [hint's `url`](links.md#add-your-own-patterns) does:
+
+```toml
+# A ticket number, such as PROJ-1234: four clicks select it, ⌘-click opens its page.
+[plugins.links.smart-selection.tickets]
+pattern = 'PROJ-\d+'
+url = "https://jira.example.com/browse/$0"
+```
+
 It applies when you save the file. The patterns of the [hints](links.md#add-your-own-patterns) count too, so you don't need to write them twice. A pattern that doesn't read is left out, and a notice reports why. The [`smart-selection`](CONFIGURATION.md#smart-selection) key of the configuration guide lists the rules, and the settings window adds and changes the patterns too, under Hints and Smart Selection in its Links section.
 
 **Try it**: add the first table to your config and save it. Run `echo "use std::fs::read_to_string;"`, then click four times on `fs`: `std::fs::read_to_string` is selected.
@@ -101,7 +110,7 @@ Four clicks are a binding of [`[keys]`](CONFIGURATION.md#bindings), `quadruple-c
 
 ## Copy what you select
 
-Press ⌘C to copy the selection, as in other Mac apps. With [`copy-on-select`](CONFIGURATION.md#copy-on-select) on, letting go of the button copies it, and a double click on a word copies the word.
+Press ⌘C to copy the selection, as in other Mac apps. With [`copy-on-select`](CONFIGURATION.md#copy-on-select) on, letting go of the button copies it, and a double click on a word copies the word. What an item of the [context menu](#use-the-context-menu) selects, such as Make Smart Selection or Select Command Output, is copied too · not released yet; the word that the right click itself selects is not, so that Paste still has what you copied before.
 
 ```toml
 [clipboard]
@@ -131,7 +140,7 @@ With [shell integration](shell-integration.md), a click in the command line move
 A right click, or a ⌃-click, opens a menu at the pointer:
 
 - **Open Link**, **Copy Link Address**, **New Window at Folder** and **New Tab at Folder**, for the link, the URL or the path under the pointer, as [Links](links.md#use-the-context-menu) describes.
-- **Smart Select** selects the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) do · not released yet.
+- **Make Smart Selection** selects the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) do, and **Show in Finder** shows a path's file or folder there · not released yet.
 - **Open man Page for “ls”** opens a window of the man page that the selection names, such as `ls` or `ls(1)`, and **Search man Page Index** looks its words up among the man pages.
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.

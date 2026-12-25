@@ -34,6 +34,7 @@ use lokyr_plugin_sdk::message::{Event, POINTER};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::{Anchor, Corner, PanelId, PanelOptions, Role, UiEvent, ViewId};
 use lokyr_plugin_sdk::view::{Edges, Layout, Length, Node, Style, Token, UiEventKind};
+use regex_automata::meta::Regex;
 
 pub use scan::{Found, Place, find};
 
@@ -57,6 +58,9 @@ const HINTS: &str = "links.hints";
 /// select, around, while the hints show.
 const HINTS_ACTION: &str = "links.hints-action";
 
+/// Shows the file or the folder of the path at the cell in the file
+/// manager, selected.
+const REVEAL: &str = "links.reveal";
 /// Selects what the cell of its `column` and `row` is part of, in the
 /// focused pane.
 const SMART_SELECT: &str = "links.smart-select";
@@ -82,7 +86,7 @@ static CATALOGS: [(&str, &str); 2] = [
 
 /// The English of the messages that the plugin shows, where the host gives
 /// none, as English's catalog has them.
-const ENGLISH: [(&str, &str); 11] = [
+const ENGLISH: [(&str, &str); 12] = [
     ("hints-placeholder", "Type a hint"),
     ("hints-action-open", "Open"),
     ("hints-action-copy", "Copy"),
@@ -103,6 +107,10 @@ const ENGLISH: [(&str, &str); 11] = [
     (
         "smart-pattern-refused",
         "The smart selection `{ $name }` has a pattern that doesn't read: { $error }",
+    ),
+    (
+        "smart-url-refused",
+        "The smart selection `{ $name }` has a URL that doesn't open, `{ $url }`: only { $schemes } URLs open",
     ),
     (
         "hints-pick-failed",
@@ -167,7 +175,7 @@ pub struct Links {
     /// events it skips, as the hints that show then are new ones.
     closing: usize,
     patterns: Vec<hints::Pattern>,
-    smart: Vec<regex_automata::meta::Regex>,
+    smart: Vec<hints::Pattern>,
     /// The letters of the labels, of the config's `alphabet`; the
     /// default's of none.
     alphabet: Option<String>,
@@ -276,6 +284,18 @@ impl Plugin for Links {
                 Category::Clipboard,
                 Some(Capability::ClipboardWrite),
             ),
+            (
+                SMART_SELECT,
+                "Make Smart Selection",
+                Category::Edit,
+                Some(Capability::PaneView),
+            ),
+            (
+                REVEAL,
+                "Show in Finder",
+                Category::View,
+                Some(Capability::Open),
+            ),
             (NEW_WINDOW, "New Window at Folder", Category::Windows, None),
             (NEW_TAB, "New Tab at Folder", Category::Tabs, None),
         ];
@@ -309,18 +329,6 @@ impl Plugin for Links {
             category: Category::View,
             capabilities: hints_capabilities(),
             params: vec![param("delta")],
-            when: None,
-        })?;
-        cx.register_command(Command {
-            name: SMART_SELECT.to_owned(),
-            title: "Smart Select".to_owned(),
-            category: Category::Edit,
-            capabilities: reads
-                .iter()
-                .cloned()
-                .chain([Capability::PaneView])
-                .collect(),
-            params: vec![param("column"), param("row")],
             when: None,
         })?;
         self.configure(cx);
@@ -364,7 +372,7 @@ impl Plugin for Links {
             return Ok(());
         };
         let wanted = match at {
-            Some(at) if mods.command => hovered(cx, pane, at)?.map(|span| (pane, span)),
+            Some(at) if mods.command => self.hovered(cx, pane, at)?.map(|span| (pane, span)),
             _ => None,
         };
         if self.underlined.map(|(pane, span, _)| (pane, span)) == wanted {
@@ -384,7 +392,7 @@ impl Plugin for Links {
     fn on_command(&mut self, cx: &mut Cx<'_>, name: &str, args: Args) -> Result<(), Error> {
         match name {
             // A path's line opens in the editor at it.
-            OPEN => match aimed(cx, &args)? {
+            OPEN => match self.aimed(cx, &args)? {
                 Aimed::Opens(target, Some(place)) => cx.open_at(&target, place.line, place.column),
                 Aimed::Opens(target, None) => cx.open(&target),
                 // A file's line of another machine's opens there, in an
@@ -400,16 +408,17 @@ impl Plugin for Links {
                 }
                 Aimed::Nothing => Ok(()),
             },
-            COPY => match opening(cx, &args)? {
+            COPY => match self.opening(cx, &args)? {
                 Some(target) => cx.set_clipboard_text(&target),
                 None => Ok(()),
             },
-            NEW_WINDOW => match folder(cx, &args)? {
+            NEW_WINDOW => match self.local(cx, &args)? {
                 Some(folder) => cx.open_window_in(&folder),
                 None => Ok(()),
             },
             NEW_TAB => {
-                let (Some(folder), Some(window)) = (folder(cx, &args)?, cx.focused_window()) else {
+                let (Some(folder), Some(window)) = (self.local(cx, &args)?, cx.focused_window())
+                else {
                     return Ok(());
                 };
                 let (tab, _) = cx.new_tab_in(window, None, &folder)?;
@@ -417,6 +426,10 @@ impl Plugin for Links {
             }
             SMART_SELECT => match self.around(cx, &args)? {
                 Some((pane, (first, last))) => cx.select_cells(pane, first, last),
+                None => Ok(()),
+            },
+            REVEAL => match self.local(cx, &args)? {
+                Some(path) => cx.reveal_file(&path),
                 None => Ok(()),
             },
             HINTS => {
@@ -449,18 +462,19 @@ impl Plugin for Links {
         }
     }
 
-    /// Whether the cell holds a link, a URL or a path that is there, which
-    /// opening and its copy take; and a path there, of a folder or of a
-    /// file, which a window or a tab opens in.
+    /// Whether the cell holds a link, a URL or a path that is there, or a
+    /// match that opens a URL, which opening and its copy take; a path
+    /// there, of a folder or of a file, which the file manager shows and a
+    /// window or a tab opens in; and what the smart selection takes.
     fn applies(&mut self, cx: &mut Cx<'_>, name: &str, args: &Args) -> bool {
         match name {
-            OPEN => match aimed(cx, args) {
+            OPEN => match self.aimed(cx, args) {
                 Ok(Aimed::Opens(target, _)) => cx.opens(&target).unwrap_or(false),
                 Ok(Aimed::Remote(..)) => true,
                 _ => false,
             },
-            COPY => opening(cx, args).ok().flatten().is_some(),
-            NEW_WINDOW | NEW_TAB => folder(cx, args).ok().flatten().is_some(),
+            COPY => self.opening(cx, args).ok().flatten().is_some(),
+            REVEAL | NEW_WINDOW | NEW_TAB => self.local(cx, args).ok().flatten().is_some(),
             SMART_SELECT => self.around(cx, args).ok().flatten().is_some(),
             HINTS => cx.focused_pane().is_some(),
             HINTS_ACTION => self.hints.is_some(),
@@ -702,11 +716,10 @@ impl Links {
             return Ok(None);
         };
         let chars: Vec<char> = line.text.chars().collect();
-        let patterns = self
-            .smart
-            .iter()
-            .chain(self.patterns.iter().map(|pattern| &pattern.regex));
-        let mut found = smart::matches(&line.text, index, patterns);
+        let mut found: Vec<smart::Range> = smart::matches(&line.text, index, self.every_pattern())
+            .into_iter()
+            .map(|(range, _)| range)
+            .collect();
         if let Some(link) = cx.link_at(pane, at.0, at.1)? {
             found.push(link_chars(cx, pane, &line.cells, index, &link)?);
         }
@@ -741,46 +754,41 @@ impl Links {
 }
 
 impl Links {
-    /// Takes the patterns of its config's `hints`, each a table of its name
-    /// of a `pattern` and a `url`, those of its `smart-selection`, each of a
-    /// `pattern`, and its `alphabet`; a pattern that does
-    /// not read, a URL of a scheme that does not open, and an alphabet of
-    /// another character or of a letter twice, are left out and told in a
-    /// notice, once while the config keeps them.
+    /// Takes the patterns of its config's `hints` and `smart-selection`,
+    /// each a table of its name of a `pattern` and a `url`, and its
+    /// `alphabet`; a pattern that does not read, a URL of a scheme that does
+    /// not open, and an alphabet of another character or of a letter twice,
+    /// are left out and told in a notice, once while the config keeps them.
     fn configure(&mut self, cx: &mut Cx<'_>) {
         let Ok(config) = cx.config() else {
             return;
         };
-        let (patterns, refused) = patterns_of(&config);
-        self.patterns = patterns;
         let mut problems = Vec::new();
-        for refusal in refused {
-            problems.push(match refusal {
-                Refusal::Pattern(name, error) => message(
-                    cx,
-                    "hints-pattern-refused",
-                    &[("name", &name), ("error", &error)],
-                ),
+        let mut take = |key: &str, compiled: Compile, messages: (&str, &str)| {
+            let (patterns, refused) = patterns_of(&config, key, compiled);
+            let schemes = OPEN_SCHEMES.join(", ");
+            problems.extend(refused.into_iter().map(|refusal| match refusal {
+                Refusal::Pattern(name, error) => {
+                    message(cx, messages.0, &[("name", &name), ("error", &error)])
+                }
                 Refusal::Url(name, url) => message(
                     cx,
-                    "hints-url-refused",
-                    &[
-                        ("name", &name),
-                        ("url", &url),
-                        ("schemes", &OPEN_SCHEMES.join(", ")),
-                    ],
+                    messages.1,
+                    &[("name", &name), ("url", &url), ("schemes", &schemes)],
                 ),
-            });
-        }
-        let (smart, refused) = smart_patterns_of(&config);
-        self.smart = smart;
-        for (name, error) in refused {
-            problems.push(message(
-                cx,
-                "smart-pattern-refused",
-                &[("name", &name), ("error", &error)],
-            ));
-        }
+            }));
+            patterns
+        };
+        self.patterns = take(
+            "hints",
+            |pattern| Regex::new(pattern).map_err(|error| smart::why(&error)),
+            ("hints-pattern-refused", "hints-url-refused"),
+        );
+        self.smart = take(
+            "smart-selection",
+            smart::compiled,
+            ("smart-pattern-refused", "smart-url-refused"),
+        );
         self.alphabet = None;
         if let Data::Map(config) = &config
             && let Some(Data::Text(alphabet)) = config.get("alphabet")
@@ -885,28 +893,32 @@ enum Refusal {
     Url(String, String),
 }
 
-/// The patterns of `config`'s `hints`, in the order of their names, and
-/// those left out, each of why: a pattern that does not read, or a URL
-/// whose template starts with a scheme that does not open, as its opening
-/// would fail. A template that starts with a match's text is left to its
-/// opening.
-fn patterns_of(config: &Data) -> (Vec<hints::Pattern>, Vec<Refusal>) {
+/// What makes the regular expression of a pattern of the config, or tells
+/// what is wrong with it.
+type Compile = fn(&str) -> Result<Regex, String>;
+
+/// The patterns of the tables of `config`'s `key`, in the order of their
+/// names, each made by `compiled`, and those left out, each of why: a
+/// pattern that does not read, or a URL whose template starts with a scheme
+/// that does not open, as its opening would fail. A template that starts
+/// with a match's text is left to its opening.
+fn patterns_of(config: &Data, key: &str, compiled: Compile) -> (Vec<hints::Pattern>, Vec<Refusal>) {
     let mut patterns = Vec::new();
     let mut refused = Vec::new();
     let Data::Map(config) = config else {
         return (patterns, refused);
     };
-    let Some(Data::Map(hints)) = config.get("hints") else {
+    let Some(Data::Map(tables)) = config.get(key) else {
         return (patterns, refused);
     };
-    for (name, hint) in hints {
-        let Data::Map(hint) = hint else {
+    for (name, table) in tables {
+        let Data::Map(table) = table else {
             continue;
         };
-        let Some(Data::Text(pattern)) = hint.get("pattern") else {
+        let Some(Data::Text(pattern)) = table.get("pattern") else {
             continue;
         };
-        let url = match hint.get("url") {
+        let url = match table.get("url") {
             Some(Data::Text(url)) if !url.is_empty() => Some(url.clone()),
             _ => None,
         };
@@ -918,32 +930,9 @@ fn patterns_of(config: &Data) -> (Vec<hints::Pattern>, Vec<Refusal>) {
             refused.push(Refusal::Url(name.clone(), url.unwrap_or_default()));
             continue;
         }
-        match regex_automata::meta::Regex::new(pattern) {
+        match compiled(pattern) {
             Ok(regex) => patterns.push(hints::Pattern { regex, url }),
-            Err(error) => refused.push(Refusal::Pattern(name.clone(), smart::why(&error))),
-        }
-    }
-    (patterns, refused)
-}
-
-/// The patterns of `config`'s `smart-selection`, in the order of their
-/// names, and those left out, which do not read, each of its name and its
-/// error.
-fn smart_patterns_of(config: &Data) -> (Vec<regex_automata::meta::Regex>, Vec<(String, String)>) {
-    let mut patterns = Vec::new();
-    let mut refused = Vec::new();
-    if let Data::Map(config) = config
-        && let Some(Data::Map(tables)) = config.get("smart-selection")
-    {
-        for (name, table) in tables {
-            if let Data::Map(table) = table
-                && let Some(Data::Text(pattern)) = table.get("pattern")
-            {
-                match smart::compiled(pattern) {
-                    Ok(regex) => patterns.push(regex),
-                    Err(error) => refused.push((name.clone(), error)),
-                }
-            }
+            Err(error) => refused.push(Refusal::Pattern(name.clone(), error)),
         }
     }
     (patterns, refused)
@@ -1096,19 +1085,7 @@ fn screen_hints(
     Ok(found)
 }
 
-/// What a click on the cell of `args`' `column` and `row` opens, in the
-/// focused pane: the cell's link, or the URL or the path around it, with
-/// the working directory before a relative one, and the line and the
-/// column after a path; of the text between quotes and the word around
-/// it, the first that is there, else the word's; `None` for nothing.
-fn target(cx: &mut Cx<'_>, args: &Args) -> Result<Option<(String, Option<Place>)>, Error> {
-    Ok(match aimed(cx, args)? {
-        Aimed::Opens(target, place) => Some((target, place)),
-        Aimed::Remote(..) | Aimed::Elsewhere(..) | Aimed::Nothing => None,
-    })
-}
-
-/// What a click on the cell of `args` aims at, as [`aimed`] finds it.
+/// What a click on a cell aims at, as [`Links::aimed`] finds it.
 enum Aimed {
     /// What it opens, a URL or a path, and the line and the column after
     /// a path.
@@ -1125,43 +1102,202 @@ enum Aimed {
     Nothing,
 }
 
-/// What a click on the cell of `args` aims at, as [`target`] tells what
-/// it opens: in a pane whose shell is on another machine, as over `ssh`,
-/// a path, or a `file:` URL, names a file there, which opens nothing
-/// here, unless a URL is there too; its line opens there, as
-/// [`remote_file`] finds it.
-fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
-    let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
-        return Ok(Aimed::Nothing);
-    };
-    let remote = remote_of(cx, pane);
-    let mut candidates = candidates(cx, pane, at, remote.is_some())?;
-    if let Some(remote) = remote {
-        let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
-            .into_iter()
-            .partition(|(target, ..)| names_file(target));
-        if others.is_empty() {
-            let Some((path, _, place)) = files.into_iter().next() else {
-                return Ok(Aimed::Nothing);
+impl Links {
+    /// What a click on the cell of `args`' `column` and `row` aims at, in the
+    /// focused pane, of what [`candidates`](Self::candidates) finds there:
+    /// the first that is there, else the last, which a click tries even when
+    /// it is not. In a pane whose shell is on another machine, as over
+    /// `ssh`, a path, or a `file:` URL, names a file there, which opens
+    /// nothing here, unless a URL is there too; its line opens there, as
+    /// [`remote_file`] finds it.
+    fn aimed(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
+        let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
+            return Ok(Aimed::Nothing);
+        };
+        let remote = remote_of(cx, pane);
+        let mut candidates = self.candidates(cx, pane, at, remote.is_some())?;
+        if let Some(remote) = remote {
+            let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
+                .into_iter()
+                .partition(|(target, ..)| names_file(target));
+            if others.is_empty() {
+                let Some((path, _, place)) = files.into_iter().next() else {
+                    return Ok(Aimed::Nothing);
+                };
+                return Ok(match remote_file(cx, pane, &remote, &path, place)? {
+                    Some((file, place)) => Aimed::Remote(pane, file, place),
+                    None => Aimed::Elsewhere(path, remote.host),
+                });
+            }
+            candidates = others;
+        }
+        // An OSC 8 link, alone; else the word's, the last, which a click tries
+        // even when it is not there.
+        let last = candidates.pop();
+        for (target, _, place) in candidates {
+            if cx.opens(&target).unwrap_or(false) {
+                return Ok(Aimed::Opens(target, place));
+            }
+        }
+        Ok(last.map_or(Aimed::Nothing, |(target, _, place)| {
+            Aimed::Opens(target, place)
+        }))
+    }
+
+    /// What the cell of `args` holds that opens, as [`aimed`](Self::aimed)
+    /// finds it, if it opens here.
+    fn opening(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
+        Ok(match self.aimed(cx, args)? {
+            Aimed::Opens(target, _) => Some(target),
+            Aimed::Remote(..) | Aimed::Elsewhere(..) | Aimed::Nothing => None,
+        }
+        .filter(|target| cx.opens(target).unwrap_or(false)))
+    }
+
+    /// The path at the cell of `args` that is there, of a file or of a
+    /// folder, which the file manager shows, and a window or a tab opens in:
+    /// a path, or an OSC 8 link of a local file's URL, whatever a match of
+    /// the config's patterns opens there; `None` for a URL of another place,
+    /// for nothing there, and in a pane whose shell is on another machine.
+    fn local(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
+        let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
+            return Ok(None);
+        };
+        if remote_of(cx, pane).is_some() {
+            return Ok(None);
+        }
+        for (target, ..) in self.candidates(cx, pane, at, false)? {
+            if let Some(path) = local_path(&target)
+                && cx.opens(&target).unwrap_or(false)
+            {
+                return Ok(Some(path));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The link that the cell `at` of `pane` holds and that opens, which
+    /// Command underlines: the cells of its text; `None` for none.
+    fn hovered(
+        &self,
+        cx: &mut Cx<'_>,
+        pane: PaneId,
+        at: (u16, i64),
+    ) -> Result<Option<Span>, Error> {
+        // A pane whose shell is on another machine underlines a path, which
+        // names a file there, where its line opens there.
+        let remote = remote_of(cx, pane);
+        for (target, span, place) in self.candidates(cx, pane, at, remote.is_some())? {
+            if let Some(remote) = &remote
+                && names_file(&target)
+            {
+                if remote_file(cx, pane, remote, &target, place)?.is_some() {
+                    return Ok(span);
+                }
+                continue;
+            }
+            if cx.opens(&target)? {
+                return Ok(span);
+            }
+        }
+        Ok(None)
+    }
+
+    /// What the cell `at` of `pane` holds that a click could open, each with
+    /// the cells of its text, where the line holds its text, its place's too,
+    /// and the line and the column after a path: the cell's OSC 8 link alone;
+    /// else the URLs and the paths around it, of the text between quotes and
+    /// of the word, the word's last, with the working directory before a
+    /// relative one, but of a pane whose shell is on another machine, of
+    /// `remote`, whose relative path is as the line holds it. The matches of
+    /// the config's patterns there, the hints' too, which open a URL, come
+    /// before those that are not longer.
+    fn candidates(
+        &self,
+        cx: &mut Cx<'_>,
+        pane: PaneId,
+        at: (u16, i64),
+        remote: bool,
+    ) -> Result<Vec<Candidate>, Error> {
+        let (column, row) = at;
+        let Some(line) = cx.line_text(pane, row, REACH)? else {
+            return Ok(Vec::new());
+        };
+        let Some(index) = index_at(&line.cells, at) else {
+            return Ok(Vec::new());
+        };
+        if let Some(link) = cx.link_at(pane, column, row)? {
+            let (first, end) = link_chars(cx, pane, &line.cells, index, &link)?;
+            return Ok(vec![(link, Some(cells_of(&line.cells, first, end)), None)]);
+        }
+        let found = find(&line.text, index);
+        let directory = if !remote
+            && found
+                .iter()
+                .any(|found| matches!(found, Found::Path(path, _) if is_relative(path)))
+        {
+            cx.working_directory(pane)?
+        } else {
+            None
+        };
+        let found = found.into_iter().filter_map(|found| {
+            let (text, target, place) = match found {
+                Found::Url(url) => (url.clone(), url, None),
+                Found::Path(path, place) if remote && is_relative(&path) => {
+                    (path.clone(), path, place)
+                }
+                Found::Path(path, place) if is_relative(&path) => {
+                    let directory = directory.as_ref()?;
+                    let target = normal(&format!("{directory}/{path}"));
+                    (path, target, place)
+                }
+                Found::Path(path, place) => {
+                    let target = normal(&path);
+                    (path, target, place)
+                }
             };
-            return Ok(match remote_file(cx, pane, &remote, &path, place)? {
-                Some((file, place)) => Aimed::Remote(pane, file, place),
-                None => Aimed::Elsewhere(path, remote.host),
-            });
+            // A path's place underlined with it; a path of escaped spaces,
+            // as a shell's completion writes it, is found without its
+            // backslashes, which the line holds.
+            let placed = place.as_ref().map(|place| format!("{text}{}", place.text));
+            let range = placed
+                .and_then(|placed| span_of(&line.text, &placed, index))
+                .or_else(|| span_of(&line.text, &text, index))
+                .or_else(|| span_of(&line.text, &text.replace(' ', "\\ "), index));
+            Some((target, range, place))
+        });
+        // The matches, the longest first.
+        let mut matched: Vec<(smart::Range, String)> =
+            smart::matches(&line.text, index, self.every_pattern())
+                .into_iter()
+                .filter_map(|(range, url)| Some((range, url?)))
+                .collect();
+        matched.sort_by_key(|&((first, end), _)| std::cmp::Reverse(end - first));
+        let mut matched = matched.into_iter().peekable();
+        let mut candidates: Vec<(String, Option<smart::Range>, Option<Place>)> = Vec::new();
+        for (target, range, place) in found {
+            let length = range.map_or(0, |(first, end)| end - first);
+            while let Some((range, url)) =
+                matched.next_if(|&((first, end), _)| end - first >= length)
+            {
+                candidates.push((url, Some(range), None));
+            }
+            candidates.push((target, range, place));
         }
-        candidates = others;
+        candidates.extend(matched.map(|(range, url)| (url, Some(range), None)));
+        Ok(candidates
+            .into_iter()
+            .map(|(target, range, place)| {
+                let span = range.map(|(first, end)| cells_of(&line.cells, first, end));
+                (target, span, place)
+            })
+            .collect())
     }
-    // An OSC 8 link, alone; else the word's, the last, which a click tries
-    // even when it is not there.
-    let last = candidates.pop();
-    for (target, _, place) in candidates {
-        if cx.opens(&target).unwrap_or(false) {
-            return Ok(Aimed::Opens(target, place));
-        }
+
+    /// The patterns of the config, the smart selection's, then the hints'.
+    fn every_pattern(&self) -> impl Iterator<Item = &hints::Pattern> {
+        self.smart.iter().chain(&self.patterns)
     }
-    Ok(last.map_or(Aimed::Nothing, |(target, _, place)| {
-        Aimed::Opens(target, place)
-    }))
 }
 
 /// The cell of `args`, of its `column` and its row's number, `row`. The
@@ -1262,20 +1398,6 @@ fn names_file(target: &str) -> bool {
     file_host(target).is_some() || url_scheme(target).is_none()
 }
 
-/// What the cell of `args` holds that opens, as [`target`] finds it, if
-/// it opens.
-fn opening(cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
-    let target = target(cx, args)?.map(|(target, _)| target);
-    Ok(target.filter(|target| cx.opens(target).unwrap_or(false)))
-}
-
-/// The path at the cell of `args` that is there, which a window or a tab
-/// opens in: a path, or an OSC 8 link of a local file's URL; `None` for a
-/// URL of another place, or nothing there.
-fn folder(cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
-    Ok(opening(cx, args)?.and_then(|target| local_path(&target)))
-}
-
 /// The path that `target`, which opens, names: itself, absolute or from
 /// `~`, or a `file:` URL's, its escapes decoded, of whatever host, as one
 /// that opens is this machine's, as `ls --hyperlink`, ripgrep and `fd`
@@ -1313,94 +1435,6 @@ fn decoded(text: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
-}
-
-/// The link that the cell `at` of `pane` holds and that opens, which
-/// Command underlines: the cells of its text; `None` for none.
-fn hovered(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Option<Span>, Error> {
-    // A pane whose shell is on another machine underlines a path, which
-    // names a file there, where its line opens there.
-    let remote = remote_of(cx, pane);
-    for (target, span, place) in candidates(cx, pane, at, remote.is_some())? {
-        if let Some(remote) = &remote
-            && names_file(&target)
-        {
-            if remote_file(cx, pane, remote, &target, place)?.is_some() {
-                return Ok(span);
-            }
-            continue;
-        }
-        if cx.opens(&target)? {
-            return Ok(span);
-        }
-    }
-    Ok(None)
-}
-
-/// What the cell `at` of `pane` holds that a click could open, each with
-/// the cells of its text, where the line holds its text, its place's too,
-/// and the line and the column after a path: the cell's OSC 8 link alone;
-/// else the URLs and the paths around it, of the text between quotes and
-/// of the word, the word's last, with the working directory before a
-/// relative one, but of a pane whose shell is on another machine, of
-/// `remote`, whose relative path is as the line holds it.
-fn candidates(
-    cx: &mut Cx<'_>,
-    pane: PaneId,
-    at: (u16, i64),
-    remote: bool,
-) -> Result<Vec<Candidate>, Error> {
-    let (column, row) = at;
-    let Some(line) = cx.line_text(pane, row, REACH)? else {
-        return Ok(Vec::new());
-    };
-    let Some(index) = index_at(&line.cells, at) else {
-        return Ok(Vec::new());
-    };
-    if let Some(link) = cx.link_at(pane, column, row)? {
-        let (first, end) = link_chars(cx, pane, &line.cells, index, &link)?;
-        return Ok(vec![(link, Some(cells_of(&line.cells, first, end)), None)]);
-    }
-    let found = find(&line.text, index);
-    let directory = if !remote
-        && found
-            .iter()
-            .any(|found| matches!(found, Found::Path(path, _) if is_relative(path)))
-    {
-        cx.working_directory(pane)?
-    } else {
-        None
-    };
-    Ok(found
-        .into_iter()
-        .filter_map(|found| {
-            let (text, target, place) = match found {
-                Found::Url(url) => (url.clone(), url, None),
-                Found::Path(path, place) if remote && is_relative(&path) => {
-                    (path.clone(), path, place)
-                }
-                Found::Path(path, place) if is_relative(&path) => {
-                    let directory = directory.as_ref()?;
-                    let target = normal(&format!("{directory}/{path}"));
-                    (path, target, place)
-                }
-                Found::Path(path, place) => {
-                    let target = normal(&path);
-                    (path, target, place)
-                }
-            };
-            // A path's place underlined with it; a path of escaped spaces,
-            // as a shell's completion writes it, is found without its
-            // backslashes, which the line holds.
-            let placed = place.as_ref().map(|place| format!("{text}{}", place.text));
-            let span = placed
-                .and_then(|placed| span_of(&line.text, &placed, index))
-                .or_else(|| span_of(&line.text, &text, index))
-                .or_else(|| span_of(&line.text, &text.replace(' ', "\\ "), index))
-                .map(|(first, end)| cells_of(&line.cells, first, end));
-            Some((target, span, place))
-        })
-        .collect())
 }
 
 /// The characters of the OSC 8 link `link`, from the first to the one

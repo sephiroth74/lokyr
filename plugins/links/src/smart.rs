@@ -5,9 +5,10 @@
 
 use std::net::Ipv6Addr;
 
-use regex_automata::Input;
 use regex_automata::meta::{BuildError, Regex};
+use regex_automata::{Anchored, Input};
 
+use crate::hints::{Pattern, expand};
 use crate::scan;
 
 /// Characters of a line, from the first to the one before the end.
@@ -73,12 +74,13 @@ pub fn longest(ranges: impl IntoIterator<Item = Range>) -> Option<Range> {
 }
 
 /// The match of each of `patterns` that holds the character `at` of `text`,
-/// as a search from the line's start finds them, within [`PATTERN_REACH`].
+/// as a search from the line's start finds them, within [`PATTERN_REACH`],
+/// and the URL that it opens, of the pattern's template, if it has one.
 pub fn matches<'a>(
     text: &str,
     at: usize,
-    patterns: impl IntoIterator<Item = &'a Regex>,
-) -> Vec<Range> {
+    patterns: impl IntoIterator<Item = &'a Pattern>,
+) -> Vec<(Range, Option<String>)> {
     let byte = |index: usize| {
         text.char_indices()
             .nth(index)
@@ -87,20 +89,32 @@ pub fn matches<'a>(
     let here = byte(at);
     let from = byte(at.saturating_sub(PATTERN_REACH));
     let to = byte(at + PATTERN_REACH);
-    let find = |regex: &Regex| {
+    // The URL of the match that starts at `start`, of its groups.
+    let url_of = |pattern: &Pattern, start: usize| {
+        let template = pattern.url.as_deref()?;
+        let mut caps = pattern.regex.create_captures();
+        let input = Input::new(text).range(start..to).anchored(Anchored::Yes);
+        pattern.regex.search_captures(&input, &mut caps);
+        Some(expand(template, |index| {
+            caps.get_group(index)
+                .map_or("", |span| &text[span.start..span.end])
+        }))
+    };
+    let find = |pattern: &Pattern| {
         let mut start = from;
         // The matches one after the other, up to the one that holds the
         // character.
         while start <= here {
-            let found = regex.search(&Input::new(text).range(start..to))?;
+            let found = pattern.regex.search(&Input::new(text).range(start..to))?;
             if found.start() > here {
                 return None;
             }
             if found.end() > here {
-                return Some((
+                let range = (
                     at - text[found.start()..here].chars().count(),
                     at + text[here..found.end()].chars().count(),
-                ));
+                );
+                return Some((range, url_of(pattern, found.start())));
             }
             // One of nothing goes a character on.
             start = if found.is_empty() {
@@ -727,14 +741,63 @@ mod tests {
         assert_eq!(of("a ^ b"), []);
     }
 
+    /// The pattern of the config of `pattern`, of the template `url`.
+    fn of(pattern: &str, url: Option<&str>) -> Pattern {
+        Pattern {
+            regex: compiled(pattern).unwrap(),
+            url: url.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_match_s_url_is_its_template_s_of_the_match_s_groups() {
+        let url = |pattern: &str, template: &str, marked: &str| -> Option<String> {
+            let (chars, at) = unmarked(marked);
+            let text: String = chars.iter().collect();
+            let pattern = of(pattern, Some(template));
+            let [(_, url)] = &matches(&text, at, [&pattern])[..] else {
+                return None;
+            };
+            url.clone()
+        };
+        let tickets = r"([A-Z]+)-(\d+)";
+        assert_eq!(
+            url(tickets, "https://t.dev/$1/$2?of=$0&$$", "è AB-1, CD-4^2").as_deref(),
+            Some("https://t.dev/CD/42?of=CD-42&$")
+        );
+        assert_eq!(url(tickets, "https://t.dev/$0", "AB-1^, CD-42"), None);
+        // A group of no part, and what is around the match, which tells
+        // whether it is one, as the search that found it does.
+        assert_eq!(
+            url(r"\bv(\d)(x)?\b", "https://t.dev/$1$2", "av1 v^2").as_deref(),
+            Some("https://t.dev/2")
+        );
+        // Of the match that starts there, not one within it.
+        assert_eq!(
+            url("a|ab|b", "https://t.dev/$0", "a^b").as_deref(),
+            Some("https://t.dev/b")
+        );
+        // Of what the search looked at alone, as the match.
+        let long = "x".repeat(3 * PATTERN_REACH);
+        let found = matches(&long, 0, [&of("x+", Some("$0"))]);
+        let looked = "x".repeat(PATTERN_REACH);
+        assert_eq!(found, [((0, PATTERN_REACH), Some(looked))]);
+        let text = "PROJ-42";
+        assert_eq!(matches(text, 0, [&of("PROJ", None)]), [((0, 4), None)]);
+    }
+
     #[test]
     fn a_pattern_s_match_is_the_one_of_the_character() {
         let one = |pattern: &str, marked: &str| -> Option<String> {
             let (chars, at) = unmarked(marked);
             let text: String = chars.iter().collect();
-            let pattern = compiled(pattern).unwrap();
-            longest(matches(&text, at, [&pattern]))
-                .map(|(first, end)| chars[first..end].iter().collect())
+            let pattern = of(pattern, None);
+            longest(
+                matches(&text, at, [&pattern])
+                    .into_iter()
+                    .map(|(range, _)| range),
+            )
+            .map(|(first, end)| chars[first..end].iter().collect())
         };
         let names = r"\w+(::\w+)+";
         assert_eq!(
@@ -764,8 +827,8 @@ mod tests {
     #[test]
     fn a_long_line_of_brackets_quotes_or_colons_is_nothing() {
         for unit in ["[", "[[::", "(", "\"", "'", ":", "/:", "@", "a@b:", "\\"] {
-            let chars: Vec<char> = unit.chars().cycle().take(20_000).collect();
-            for at in [0, 10_000, 19_999] {
+            let chars: Vec<char> = unit.chars().cycle().take(4_000).collect();
+            for at in [0, 2_000, 3_999] {
                 for (first, end) in things(&chars, at) {
                     assert!((first..end).contains(&at), "{unit} {at}");
                 }

@@ -1413,6 +1413,9 @@ type Cx = {
     -- Opens the file `target`, a path or a `file` URL, at its `line` and `column`, from 1, in the editor that the config's
     -- `[links] editor` names, of the editor's address, or as `open` does where it names none; of `open`.
     open_at: (target: string, line: number, column: number?) -> (boolean, Error?),
+    -- Shows the file or the folder `target`, a path or a `file` URL of this machine, in the Finder, selected; nothing
+    -- opens, so that Lokyr asks nothing first; of `open` · not released yet.
+    reveal_file: (target: string) -> (boolean, Error?),
     -- Whether `open_remote_at` would open a file of the pane's: an `ssh` runs in its foreground, of a destination of
     -- plain names, letters, digits and `.`, `_` and `-`, and the editor that `[links] editor` names opens a file on
     -- another machine, as VS Code, VS Code Insiders, Cursor and Zed do; of `open` and `process-read` · Since 1.8.

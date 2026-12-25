@@ -533,32 +533,140 @@ fn shift_s_click_extends_what_four_clicks_selected() {
     );
 }
 
+/// The app of the config `text`, its window of the focus on a command's
+/// output of two rows, from the row 1, between its marks.
+fn with_output(text: &str) -> (Fake, App, WindowId) {
+    let (mut fake, mut app, window) = configured(
+        text,
+        shell(concat!(
+            "printf '\\033]133;A\\007$ \\033]133;B\\007ls\\r\\n\\033]133;C\\007one\\r\\ntwo\\r\\n",
+            "\\033]133;D;0\\007\\033]133;A\\007$ \\033]133;B\\007last\\r\\n'; echo ready; sleep 30"
+        )),
+    );
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    (fake, app, window)
+}
+
 #[test]
-fn the_context_menu_s_smart_select_selects_the_thing_that_it_opened_on() {
-    let (mut fake, mut app, window) = with_things("", "");
-    let none = Modifiers::NONE;
-    let chosen = WindowEvent::ContextCommand("links.smart-select".to_owned());
-    // On `42`, the word that the menu's click selects.
-    right_click(&mut fake, &mut app, window, cell(16, 0), none);
+fn what_the_context_menu_s_command_selects_is_the_mouse_s_selection() {
+    let (mut fake, mut app, window) = with_output("");
+    right_click(&mut fake, &mut app, window, cell(1, 2), Modifiers::NONE);
+    assert_eq!(selected_text(&app, window).as_deref(), Some("two"));
+    let chosen = WindowEvent::ContextCommand("pane.select-output".to_owned());
+    fake.send(&mut app, window, chosen);
+    // It selects once it has read the output's last row, off the main
+    // thread.
+    run_until(&mut fake, &mut app, |_, app| {
+        selected_text(app, window).is_some_and(|text| text.trim_end() == "one\ntwo")
+    });
+    // Shift's click extends it from its first cell, not from the word that
+    // the menu's click selected.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(4, 3), SHIFT), 1..=1);
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("one\ntwo\n$ la")
+    );
+    // Nothing copied without `copy-on-select`.
+    assert_eq!(fake.clipboard_text(), None);
+}
+
+#[test]
+fn what_the_context_menu_s_command_selects_is_copied_with_copy_on_select() {
+    let chosen = |id: &str| WindowEvent::ContextCommand(id.to_owned());
+    let (mut fake, mut app, window) = with_output("[clipboard]\ncopy-on-select = true\n");
+    let all = "$ ls\none\ntwo\n$ last\nready";
+    for (command, copied) in [("pane.select-output", "one\ntwo"), ("pane.select-all", all)] {
+        // Not the word that the menu's click selects, which a paste from the
+        // menu would take.
+        fake.set_clipboard_text("before");
+        right_click(&mut fake, &mut app, window, cell(9, 0), Modifiers::NONE);
+        right_click(&mut fake, &mut app, window, cell(1, 1), Modifiers::NONE);
+        assert_eq!(selected_text(&app, window).as_deref(), Some("one"));
+        assert_eq!(fake.clipboard_text().as_deref(), Some("before"));
+        fake.send(&mut app, window, chosen(command));
+        run_until(&mut fake, &mut app, |fake, _| {
+            fake.clipboard_text()
+                .is_some_and(|text| text.trim_end() == copied)
+        });
+    }
+}
+
+#[test]
+fn what_a_key_or_a_press_selects_after_the_context_menu_is_not_copied() {
+    let (mut fake, mut app, window) = with_things("[clipboard]\ncopy-on-select = true\n", "");
+    // The menu's command finds nothing there to select.
+    let nothing = |fake: &mut Fake, app: &mut App| {
+        for x in [20, 8] {
+            right_click(fake, app, window, cell(x, 2), Modifiers::NONE);
+        }
+        let chosen = WindowEvent::ContextCommand("links.smart-select".to_owned());
+        fake.send(app, window, chosen);
+        assert!(app.menu_selects.is_some());
+    };
+    let whole = |app: &App| {
+        selected_text(app, window).is_some_and(|text| text.starts_with("in src/main.rs:42:7 now"))
+    };
+    // The menu bar's command then selects; or a key's; or a key goes to a
+    // panel or to the program, which may select after it; or a drag, which
+    // copies only as the button goes up.
+    nothing(&mut fake, &mut app);
+    app.run(&mut fake, "pane.select-all", Args::new());
+    assert!(whole(&app) && app.menu_selects.is_none());
+    nothing(&mut fake, &mut app);
+    fake.send(&mut app, window, command_key(KeyCode::KeyA, "a"));
+    assert!(whole(&app) && app.menu_selects.is_none());
+    nothing(&mut fake, &mut app);
+    fake.send(&mut app, window, key());
+    assert!(app.menu_selects.is_none());
+    nothing(&mut fake, &mut app);
+    fake.send(
+        &mut app,
+        window,
+        click(true, cell(0, 0), Modifiers::NONE, 1),
+    );
+    assert!(app.menu_selects.is_none());
+    assert_eq!(fake.clipboard_text(), None);
+}
+
+#[test]
+fn the_context_menu_selects_the_thing_that_it_opened_on_and_shows_its_file() {
+    let (mut fake, mut app, window) = with_things("[clipboard]\ncopy-on-select = true\n", "");
+    let items = ["links.smart-select", "links.reveal"].map(str::to_owned);
+    let chosen = |id: &str| WindowEvent::ContextCommand(id.to_owned());
+    let listed = |fake: &Fake| {
+        let (_, _, menu) = fake.context_menus().last().unwrap();
+        let ids: Vec<String> = commands_of(&menu.items)
+            .map(|(_, command)| command.clone())
+            .collect();
+        assert!(items.iter().all(|item| ids.contains(item)));
+        context_menu(fake, window).2
+    };
+    // On `42`, the word that the menu's click selects: the path and its line
+    // whole in its place, and no file there to show.
+    right_click(&mut fake, &mut app, window, cell(16, 0), Modifiers::NONE);
+    let dimmed = listed(&fake);
+    assert!(!dimmed.contains(&items[0]) && dimmed.contains(&items[1]));
     assert_eq!(selected_text(&app, window).as_deref(), Some("42"));
-    fake.send(&mut app, window, chosen.clone());
+    fake.send(&mut app, window, chosen("links.smart-select"));
     assert_eq!(
         selected_text(&app, window).as_deref(),
         Some("src/main.rs:42:7")
     );
-    // From its first cell, Shift's click extends it.
-    clicks_in_a_row(&mut fake, &mut app, window, (cell(2, 1), SHIFT), 1..=1);
-    assert_eq!(
-        selected_text(&app, window).as_deref(),
-        Some("src/main.rs:42:7 now\nto")
-    );
-    // Dimmed where nothing is; run all the same, the word of the menu's
-    // click stays.
-    right_click(&mut fake, &mut app, window, cell(8, 2), none);
-    let (_, _, dimmed) = context_menu(&fake, window);
-    assert!(dimmed.contains(&"links.smart-select".to_owned()));
-    fake.send(&mut app, window, chosen);
+    // Copied, as `copy-on-select` says; again too, of a menu opened on what
+    // is selected already, which it keeps.
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+    fake.set_clipboard_text("other");
+    right_click(&mut fake, &mut app, window, cell(5, 0), Modifiers::NONE);
+    assert_eq!(fake.clipboard_text().as_deref(), Some("other"));
+    fake.send(&mut app, window, chosen("links.smart-select"));
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+    // Where nothing is, both dimmed, and the word stays.
+    right_click(&mut fake, &mut app, window, cell(8, 2), Modifiers::NONE);
+    let dimmed = listed(&fake);
+    assert!(items.iter().all(|item| dimmed.contains(item)));
+    fake.send(&mut app, window, chosen("links.smart-select"));
     assert_eq!(selected_text(&app, window).as_deref(), Some("words"));
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
 }
 
 #[test]

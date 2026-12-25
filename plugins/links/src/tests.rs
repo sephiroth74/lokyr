@@ -159,6 +159,16 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
                 of(&["terminal-read", "process-read", "clipboard-write"])
             ),
             (
+                SMART_SELECT,
+                Category::Edit,
+                of(&["terminal-read", "process-read", "pane-view"])
+            ),
+            (
+                REVEAL,
+                Category::View,
+                of(&["terminal-read", "process-read", "open"])
+            ),
+            (
                 NEW_WINDOW,
                 Category::Windows,
                 of(&["terminal-read", "process-read"])
@@ -194,11 +204,6 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
                     "clipboard-write",
                     "pty-write"
                 ])
-            ),
-            (
-                SMART_SELECT,
-                Category::Edit,
-                of(&["terminal-read", "process-read", "pane-view"])
             ),
         ]
     );
@@ -273,6 +278,17 @@ fn smart(host: &mut FakeHost, links: &mut Links, (column, row): (u16, i64)) -> O
     };
     assert_eq!(applies, selected.is_some());
     selected
+}
+
+/// `config`, of the hints' tables, as the smart selection's.
+fn as_smart(config: lokyr_plugin_sdk::message::Data) -> lokyr_plugin_sdk::message::Data {
+    use lokyr_plugin_sdk::message::Data;
+
+    let Data::Map(mut config) = config else {
+        unreachable!()
+    };
+    let tables = config.remove("hints").unwrap();
+    Data::Map([("smart-selection".to_owned(), tables)].into())
 }
 
 /// The config of the smart selection's `patterns`, each of its name.
@@ -424,6 +440,218 @@ fn a_smart_selection_s_pattern_that_does_not_read_is_left_out_and_told() {
     );
 }
 
+/// The plugin, activated on `host` of the config `config`.
+fn configured(host: &mut FakeHost, config: lokyr_plugin_sdk::message::Data) -> Links {
+    host.set_config(config);
+    let mut links = Links::default();
+    host.activate(&mut links).unwrap();
+    host.take_done();
+    links
+}
+
+#[test]
+fn a_match_of_the_config_s_patterns_opens_its_url_as_a_link() {
+    let page = "https://t.dev/$1?of=$0";
+    let table = [("tickets", r"PROJ-(\d+)", Some(page))];
+    // Of the hints' patterns and of the smart selection's alike, over two
+    // rows.
+    for config in [hints_config(&table), as_smart(hints_config(&table))] {
+        let mut host = focused("fix (PROJ-42) now");
+        let links = &mut configured(&mut host, config);
+        let url = "https://t.dev/42?of=PROJ-42";
+        for (name, asks) in [
+            (OPEN, Request::Open(url.to_owned())),
+            (COPY, Request::SetClipboardText(url.to_owned())),
+            (
+                SMART_SELECT,
+                Request::SelectCells {
+                    pane: PANE,
+                    first: (5, 1),
+                    last: (1, 2),
+                    kind: SelectionKind::Cells,
+                },
+            ),
+        ] {
+            for at in [(5, 1), (9, 1), (1, 2)] {
+                let at = cell(at.0, at.1);
+                assert!(host.applies(links, name, &at), "{name}");
+                host.command(links, name, at).unwrap();
+                assert_eq!(host.take_done(), std::slice::from_ref(&asks), "{name}");
+            }
+        }
+        // Command underlines it, whole.
+        host.events(links, &[pointer(Some((6, 1)), true)]).unwrap();
+        assert_eq!(underlined(&host), [((5, 1), (1, 2))]);
+        host.events(links, &[pointer(Some((6, 1)), false)]).unwrap();
+        assert!(underlined(&host).is_empty());
+        assert!(host.notices().is_empty());
+    }
+    // One of no URL opens nothing: the word is no file there.
+    let mut host = focused("fix PROJ-42");
+    host.set_missing(&["/work/lokyr/PROJ-42"]);
+    let links = &mut configured(&mut host, smart_config(&[("tickets", r"PROJ-\d+")]));
+    assert!(!host.applies(links, OPEN, &cell(5, 1)));
+    assert!(host.applies(links, SMART_SELECT, &cell(5, 1)));
+}
+
+#[test]
+fn of_a_match_and_a_link_the_longest_that_is_there_opens() {
+    let config = || {
+        hints_config(&[
+            ("a-part", "ROJ", Some("https://t.dev/part")),
+            ("tickets", r"PROJ-\d+", Some("https://t.dev/$0")),
+        ])
+    };
+    let opens = |line: &str, missing: &[&str], column: i64| -> Vec<String> {
+        // Of one row, as wide as the line.
+        let cells: Vec<(u16, i64)> = (0..line.chars().count())
+            .map(|at| (u16::try_from(at).unwrap(), 1))
+            .collect();
+        let mut host = on_cells(line, &cells);
+        host.set_missing(missing);
+        let links = &mut configured(&mut host, config());
+        host.command(links, OPEN, cell(column, 1)).unwrap();
+        opened(&mut host)
+    };
+    // The longest of the patterns', not the first of their names.
+    assert_eq!(opens("PROJ-42", &[], 2), ["https://t.dev/PROJ-42"]);
+    // A URL and a path that hold it are longer; a path that is not there is
+    // none, and one of the same characters comes after the pattern.
+    let url = "https://lokyr.dev/PROJ-42";
+    assert_eq!(opens(url, &[], 20), [url]);
+    let path = "notes/PROJ-42.md:3";
+    assert_eq!(opens(path, &[], 8), ["/work/lokyr/notes/PROJ-42.md:3"]);
+    assert_eq!(
+        opens(path, &["/work/lokyr/notes/PROJ-42.md"], 8),
+        ["https://t.dev/PROJ-42"]
+    );
+    assert_eq!(opens("PROJ-42 b", &[], 2), ["https://t.dev/PROJ-42"]);
+    // Next to a match, the path.
+    assert_eq!(opens(path, &[], 2), ["/work/lokyr/notes/PROJ-42.md:3"]);
+    // Within quotes, a path of spaces that is there, before the match.
+    let quoted = "in \"my PROJ-42 plan\"";
+    assert_eq!(opens(quoted, &[], 9), ["/work/lokyr/my PROJ-42 plan"]);
+    assert_eq!(
+        opens(quoted, &["/work/lokyr/my PROJ-42 plan"], 9),
+        ["https://t.dev/PROJ-42"]
+    );
+    // Command underlines what opens, the match alone of a path that is not
+    // there.
+    let cells: Vec<(u16, i64)> = (0..18).map(|column| (column, 1)).collect();
+    for (missing, span) in [
+        (&[][..], ((0, 1), (17, 1))),
+        (&["/work/lokyr/notes/PROJ-42.md"], ((6, 1), (12, 1))),
+    ] {
+        let mut host = on_cells(path, &cells);
+        host.set_missing(missing);
+        let links = &mut configured(&mut host, config());
+        host.events(links, &[pointer(Some((8, 1)), true)]).unwrap();
+        assert_eq!(underlined(&host), [span]);
+    }
+}
+
+#[test]
+fn a_link_of_a_program_s_own_comes_before_a_match() {
+    let mut host = linked(focused("PROJ-42"), "https://lokyr.dev/osc8");
+    let config = hints_config(&[("tickets", r"PROJ-\d+", Some("https://t.dev/$0"))]);
+    let links = &mut configured(&mut host, config);
+    host.command(links, OPEN, cell(2, 1)).unwrap();
+    assert_eq!(opened(&mut host), ["https://lokyr.dev/osc8"]);
+}
+
+#[test]
+fn a_match_opens_its_url_in_a_pane_of_another_machine_s_shell_too() {
+    let mut host = focused("PROJ-42");
+    let pane = host.pane(PANE);
+    pane.program = Some("ssh".to_owned());
+    pane.host = Some("box".to_owned());
+    let config = hints_config(&[("tickets", r"PROJ-\d+", Some("https://t.dev/$0"))]);
+    let links = &mut configured(&mut host, config);
+    assert!(host.applies(links, OPEN, &cell(2, 1)));
+    host.command(links, OPEN, cell(2, 1)).unwrap();
+    assert_eq!(opened(&mut host), ["https://t.dev/PROJ-42"]);
+    host.events(links, &[pointer(Some((2, 1)), true)]).unwrap();
+    assert_eq!(underlined(&host), [((0, 1), (6, 1))]);
+    assert!(host.notices().is_empty());
+}
+
+#[test]
+fn show_in_finder_shows_the_path_that_is_there_and_no_url() {
+    let shown = |path: &str| vec![Request::RevealFile(path.to_owned())];
+    for (line, column, path) in [
+        ("cat /etc/hosts", 6, "/etc/hosts"),
+        ("--> src/main.rs:42:7", 8, "/work/lokyr/src/main.rs"),
+        ("cd ~/notes", 4, "~/notes"),
+        ("a Makefile", 4, "/work/lokyr/Makefile"),
+    ] {
+        let mut host = focused(line);
+        assert_eq!(
+            asked(&mut host, REVEAL, (column, 1)),
+            (true, shown(path)),
+            "{line}"
+        );
+    }
+    let mut host = linked(focused("the folder"), "file:///Users/me/My%20Work");
+    assert_eq!(
+        asked(&mut host, REVEAL, (1, 1)),
+        (true, shown("/Users/me/My Work"))
+    );
+    // A URL, a file of another machine's, by its URL or by its pane, and one
+    // that is not there.
+    let mut away = focused("cat /etc/hosts");
+    away.pane(PANE).program = Some("ssh".to_owned());
+    away.pane(PANE).host = Some("box".to_owned());
+    let mut missing = focused("cat /etc/hosts");
+    missing.set_missing(&["/etc/hosts"]);
+    for mut host in [
+        focused("see https://lokyr.dev/x"),
+        linked(focused("the folder"), "file://elsewhere/tmp"),
+        away,
+        missing,
+    ] {
+        assert_eq!(asked(&mut host, REVEAL, (6, 1)), (false, Vec::new()));
+    }
+}
+
+#[test]
+fn a_path_that_a_match_opens_shows_in_the_finder_all_the_same() {
+    let mut host = focused("docs/a.md");
+    let config = hints_config(&[("pages", r"docs/(\w+)\.md", Some("https://t.dev/$1"))]);
+    let links = &mut configured(&mut host, config);
+    host.command(links, OPEN, cell(2, 1)).unwrap();
+    assert_eq!(opened(&mut host), ["https://t.dev/a"]);
+    for name in [REVEAL, NEW_WINDOW, NEW_TAB] {
+        assert!(host.applies(links, name, &cell(2, 1)), "{name}");
+    }
+    host.command(links, REVEAL, cell(2, 1)).unwrap();
+    assert_eq!(
+        host.take_done(),
+        [Request::RevealFile("/work/lokyr/docs/a.md".to_owned())]
+    );
+}
+
+#[test]
+fn a_smart_selection_s_url_that_does_not_open_is_left_out_and_told() {
+    let mut host = focused("PROJ-42");
+    host.set_missing(&["/work/lokyr/PROJ-42"]);
+    let config = as_smart(hints_config(&[
+        ("script", r"PROJ-\d+", Some("javascript:x")),
+        ("tickets", "PROJ", Some("")),
+    ]));
+    let links = &mut configured(&mut host, config);
+    let told: Vec<&str> = host.notices().iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(
+        told,
+        [
+            "The smart selection `script` has a URL that doesn't open, `javascript:x`: \
+             only http, https, mailto, file URLs open"
+        ]
+    );
+    // The other one stays, of no URL.
+    assert_eq!(smart(&mut host, links, (2, 1)).as_deref(), Some("PROJ"));
+    assert!(!host.applies(links, OPEN, &cell(2, 1)));
+}
+
 #[test]
 fn copy_link_address_copies_what_would_open() {
     let copied = |text: &str| vec![Request::SetClipboardText(text.to_owned())];
@@ -568,7 +796,7 @@ fn a_path_in_a_pane_of_another_machine_s_shell_opens_nothing_here_and_is_told() 
     for (column, path) in [(6, "`/etc/hosts`"), (18, "`src/main.rs`")] {
         let mut host = remote();
         assert!(!applies(&mut host, column, 0));
-        for command in [COPY, NEW_WINDOW, NEW_TAB] {
+        for command in [COPY, REVEAL, NEW_WINDOW, NEW_TAB] {
             assert!(!host.applies(&mut Links::default(), command, &cell(column, 0)));
         }
         click(&mut host, column, 0).unwrap();

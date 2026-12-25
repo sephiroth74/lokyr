@@ -29,11 +29,12 @@ pub(super) type Asked = (String, TargetKind, Option<Place>);
 
 /// What a target's resolution off the main thread is for: an opening, of
 /// the place at which a file opens, or the answer to its question, of what
-/// the user chose.
+/// the user chose; or its show in the file manager.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Purpose {
     Open(Option<Place>),
     Answered(Chosen, Option<Place>),
+    Reveal,
 }
 
 /// A target's resolution: its number, and what the platform told of it.
@@ -484,6 +485,12 @@ impl<B: Backend> App<B> {
         self.resolve_then(platform, target, Purpose::Open(place));
     }
 
+    /// Shows `target`, a file or a folder, in the file manager, as a plugin
+    /// asked, once it resolves: nothing opens, so that it asks nothing.
+    pub(super) fn reveal_target(&mut self, platform: &mut dyn Platform, target: String) {
+        self.resolve_then(platform, target, Purpose::Reveal);
+    }
+
     /// Resolves `target`, then goes on with `purpose`: a path or a `file`
     /// URL on a thread of its own, whose answer comes as the main thread
     /// wakes, so that a file system that does not answer, as a network's
@@ -532,8 +539,8 @@ impl<B: Backend> App<B> {
     }
 
     /// Goes on with `purpose` of `target`, as it resolved, `resolved`: an
-    /// opening, as [`opening`] decides, its question on `window`, or the
-    /// answer to its question.
+    /// opening, as [`opening`] decides, its question on `window`, the
+    /// answer to its question, or its show in the file manager.
     fn target_resolved(
         &mut self,
         platform: &mut dyn Platform,
@@ -558,6 +565,12 @@ impl<B: Backend> App<B> {
                     self.open_resolved(platform, &resolved, place)
                 };
                 if let Err(error) = done {
+                    eprintln!("lokyr: {error}");
+                }
+                return;
+            }
+            Purpose::Reveal => {
+                if let Err(error) = platform.reveal(&resolved) {
                     eprintln!("lokyr: {error}");
                 }
                 return;

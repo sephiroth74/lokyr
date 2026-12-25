@@ -234,6 +234,9 @@ pub enum Request {
         /// Its column, from 1, if one is known.
         column: Option<u32>,
     },
+    /// Show the file or the folder `target`, an absolute path or a `file`
+    /// URL, selected in the system's file manager.
+    RevealFile(String),
     /// Ask the user to confirm a paste of `text` into `panes`, of which
     /// one's program at least takes its line breaks as Return: one question
     /// for all, the first pane's window showing it.
@@ -8150,11 +8153,7 @@ impl Host<'_, '_> {
                 line,
                 column,
             } => {
-                let file = target.starts_with('/')
-                    || target == "~"
-                    || target.starts_with("~/")
-                    || host::file_host(&target).is_some();
-                if !file || line == 0 {
+                if !host::is_file_target(&target) || line == 0 {
                     return Err(Error::new(
                         Code::Failed,
                         format!("`{target}` at line {line} is no file's line, which counts from 1"),
@@ -8166,6 +8165,14 @@ impl Host<'_, '_> {
                     line,
                     column,
                 }
+            }
+            Asked::RevealFile(target) => {
+                if !host::is_file_target(&target) {
+                    return Err(Error::new(Code::Failed, format!("`{target}` is no file")));
+                }
+                Request::RevealFile(
+                    opening(&target).map_err(|message| Error::new(Code::Failed, message))?,
+                )
             }
             Asked::OpenRemoteAt {
                 pane,

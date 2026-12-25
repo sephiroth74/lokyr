@@ -1259,7 +1259,8 @@ fn a_right_click_on_a_block_s_pinned_rows_opens_its_menu_which_acts_on_it() {
     ));
     let drawing = Drawing::new(FontConfig::default()).unwrap();
     let mut fake = Fake::default();
-    let mut app = App::new(Some(drawing), all_plugins(""), None).with_program(program);
+    let copies = "[clipboard]\ncopy-on-select = true\n";
+    let mut app = App::new(Some(drawing), all_plugins(copies), None).with_program(program);
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
     app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
@@ -1296,14 +1297,36 @@ fn a_right_click_on_a_block_s_pinned_rows_opens_its_menu_which_acts_on_it() {
     );
     assert!(dimmed.is_empty(), "{dimmed:?}");
     assert_eq!(selected_text(&app, window), None);
-    let (_, _, menu) = fake.context_menus().last().unwrap();
-    let item = commands_of(&menu.items)
-        .find_map(|(title, command)| (title == "Copy Command").then(|| command.clone()))
-        .unwrap();
-    fake.send(&mut app, window, WindowEvent::ContextCommand(item));
+    let item = |fake: &Fake, wanted: &str| {
+        let (_, _, menu) = fake.context_menus().last().unwrap();
+        commands_of(&menu.items)
+            .find_map(|(title, command)| (title == wanted).then(|| command.clone()))
+            .unwrap()
+    };
+    let chosen = WindowEvent::ContextCommand(item(&fake, "Copy Command"));
+    fake.send(&mut app, window, chosen);
+    fake.send(&mut app, window, WindowEvent::ContextMenuClosed);
     run_until(&mut fake, &mut app, |fake, _| {
         fake.clipboard_text().as_deref() == Some("seq 80")
     });
+    // What one selects is copied, as `copy-on-select` says.
+    for (title, first) in [
+        ("Select Command Output", "1\n2\n"),
+        ("Select Block", "user ~/dir\n$ seq 80\n1\n"),
+    ] {
+        let menus = fake.context_menus().len();
+        right_click(&mut fake, &mut app, window, cell(1, 0), Modifiers::NONE);
+        run_until(&mut fake, &mut app, |fake, _| {
+            fake.context_menus().len() > menus
+        });
+        let chosen = WindowEvent::ContextCommand(item(&fake, title));
+        fake.send(&mut app, window, chosen);
+        fake.send(&mut app, window, WindowEvent::ContextMenuClosed);
+        run_until(&mut fake, &mut app, |fake, _| {
+            fake.clipboard_text()
+                .is_some_and(|text| text.starts_with(first) && text.trim_end().ends_with("\n80"))
+        });
+    }
 }
 
 #[test]

@@ -705,6 +705,30 @@
     "capabilities": [
       "terminal-read",
       "process-read",
+      "open"
+    ],
+    "category": "view",
+    "name": "links.reveal",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": "lokyr/links",
+    "title": "Show in Finder",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "terminal-read",
+      "process-read",
       "pane-view"
     ],
     "category": "edit",
@@ -722,7 +746,7 @@
       }
     ],
     "plugin": "lokyr/links",
-    "title": "Smart Select",
+    "title": "Make Smart Selection",
     "when": null
   },
   {

@@ -1405,7 +1405,7 @@ Whether a selection that you make with the mouse copies its text to the clipboar
 
 - With `false`, ⌘C copies the selection, as other Mac apps do.
 - You select by dragging, the cells between where you press and where the pointer is; a double click takes a word, a triple click a line, and dragging after them goes on by words or lines; Option makes a rectangle; Shift's click extends the last selection, and Command's opens a link, as [`cmd+click`](#bindings) does; dragging past the window's top or bottom scrolls, the faster the farther; output that scrolls the text as you drag leaves the selection's start on its text. A click takes the selection away.
-- A right click, or a Control click, opens a menu at the pointer: Open Link; Open man Page, which opens a window of the man page that the selection names, as `ls` or `ls(1)`, through your login shell, as your `PATH` finds the pages: black on light yellow, which it keeps once `man` has printed it, whatever `close-on-exit` says, and where the arrows, Space, the page keys, Home and End scroll; Look Up, which shows the definition of the selection, of one line, in the dictionary's panel of macOS; Copy, Paste, Select All and Clear. An item is dimmed where it would do nothing, as Open Link where no link is, or one that leads nowhere, Open man Page where the selection is no page's name, and Copy and Look Up without a selection. As the menu opens, the click keeps the selection when it is on it; else it selects the word under the pointer, which it does not copy, or nothing on a blank cell.
+- A right click, or a Control click, opens a menu at the pointer: Open Link; Open man Page, which opens a window of the man page that the selection names, as `ls` or `ls(1)`, through your login shell, as your `PATH` finds the pages: black on light yellow, which it keeps once `man` has printed it, whatever `close-on-exit` says, and where the arrows, Space, the page keys, Home and End scroll; Look Up, which shows the definition of the selection, of one line, in the dictionary's panel of macOS; Copy, Paste, Select All and Clear. An item is dimmed where it would do nothing, as Open Link where no link is, or one that leads nowhere, Open man Page where the selection is no page's name, and Copy and Look Up without a selection. As the menu opens, the click keeps the selection when it is on it; else it selects the word under the pointer, which it does not copy, or nothing on a blank cell. What an item of the menu selects, as Make Smart Selection, Select Command Output or Select All, is copied too · not released yet.
 - A program that takes the mouse, as vim or htop can, has the clicks, the right button's too: Shift held keeps them for the selection, and for the menu. The pointer over the window is the text's I-beam, and the arrow while a program takes the clicks.
 - It applies as you save the file.
 
@@ -2899,7 +2899,7 @@ url = "https://jira.example.com/browse/$0"
 
 - Each pattern is a table under `[plugins.links.hints]`, named as you like, `tickets` above: the name shows in the notices about it, and of two patterns that match the same text, the one whose name comes first wins, capitals before lowercase letters.
 - `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `"PROJ-\\d+"`.
-- `url` is what picking the hint opens: `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It opens only `http`, `https`, `mailto` and `file` URLs, or a path from `/` or `~`; a `url` that starts with another scheme, such as `vscode:`, is left out, and a notice reports it. Without a `url`, picking the hint copies its text.
+- `url` is what picking the hint opens, and ⌘-click on the match too · not released yet: `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It opens only `http`, `https`, `mailto` and `file` URLs, or a path from `/` or `~`; a `url` that starts with another scheme, such as `vscode:`, is left out, and a notice reports it. Without a `url`, picking the hint copies its text.
 - A pattern that doesn't read is left out, and a notice reports why. A match of your patterns comes before what the hints find by themselves.
 - The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
 - It applies as you save the file, to the next hints. [Links](links.md#add-your-own-patterns) shows more examples.
@@ -2912,7 +2912,7 @@ Patterns of your own that [four clicks](mouse-and-selection.md#select-a-whole-ur
 
 | Values | Default |
 |---|---|
-| tables of a `pattern` | none |
+| tables of a `pattern` and a `url` | none |
 
 ```toml
 # A Rust or C++ name, such as std::fs::read_to_string, whole.
@@ -2922,6 +2922,7 @@ pattern = '\w+(::\w+)+'
 
 - Each pattern is a table under `[plugins.links.smart-selection]`, named as you like, `names` above: the name shows in the notice about it.
 - `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `"\\d+"`.
+- `url` is optional: with one, a match is a link too, which ⌘-click opens, of the same rules as the [hints' `url`](#hints): `$0` stands for the whole match, `$1` to `$9` for its parts between parentheses.
 - The longest match around the pointer wins, yours or Lokyr's. The patterns of [`hints`](#hints) count too, so write none of them twice.
 - A pattern looks at 1000 characters on each side of the pointer at most. One that doesn't read, or that is too large, is left out, and a notice reports why.
 - The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.

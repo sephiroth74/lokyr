@@ -21,9 +21,10 @@ config-schema = "links.schema.json"
 commands = [
     { name = "links.open", title = "Open Link" },
     { name = "links.copy", title = "Copy Link Address" },
+    { name = "links.smart-select", title = "Make Smart Selection" },
+    { name = "links.reveal", title = "Show in Finder" },
     { name = "links.new-window", title = "New Window at Folder" },
     { name = "links.new-tab", title = "New Tab at Folder" },
     { name = "links.hints", title = "Show Hints" },
     { name = "links.hints-action", title = "Next Hint Action" },
-    { name = "links.smart-select", title = "Smart Select" },
 ]
