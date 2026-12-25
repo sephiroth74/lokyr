@@ -18,7 +18,7 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use lokyr_pty::Foreground;
+use lokyr_pty::{Foreground, HeldFile};
 use lokyr_vt_core::terminal::{ImageFile, ImageFormat, ImageMedium};
 
 /// The most that the output waits for a read, as of a file on a volume
@@ -135,17 +135,17 @@ fn read(file: &ImageFile, temporary: &[PathBuf]) -> Option<Vec<u8>> {
     if is_the_system_s(&path) {
         return None;
     }
-    let removed = file.medium == ImageMedium::Temporary && is_temporary(&path, temporary);
+    if file.medium == ImageMedium::Temporary && is_temporary(&path, temporary) {
+        let opened = HeldFile::open(&path)?;
+        let bytes = part(opened.file(), file);
+        opened.remove();
+        return bytes;
+    }
     // Of another file, a PNG alone, so that nothing tells that it is there.
-    if !removed && file.format != ImageFormat::Png {
+    if file.format != ImageFormat::Png {
         return None;
     }
-    let opened = lokyr_pty::open_regular(&path)?;
-    let bytes = part(opened, file);
-    if removed {
-        let _ = fs::remove_file(&path);
-    }
-    bytes
+    part(&lokyr_pty::open_regular(&path)?, file)
 }
 
 /// Whether `path` is in one of [`SYSTEMS`], but in [`SHARED`].
@@ -170,7 +170,7 @@ fn is_temporary(path: &Path, temporary: &[PathBuf]) -> bool {
 
 /// The part of `opened`, a regular file, that `file` tells: none of one
 /// that ends before it, or of a PNG that starts as none.
-fn part(mut opened: File, file: &ImageFile) -> Option<Vec<u8>> {
+fn part(mut opened: &File, file: &ImageFile) -> Option<Vec<u8>> {
     let there = opened.metadata().ok()?.len().checked_sub(file.offset)?;
     let count = file.size.unwrap_or(there).min(file.most as u64);
     opened.seek(SeekFrom::Start(file.offset)).ok()?;
@@ -353,6 +353,26 @@ mod tests {
         symlink(&text, &own).unwrap();
         assert_eq!(of(&own, ImageFormat::Rgb), None);
         assert!(text.exists() && own.exists());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_temporary_file_goes_from_where_it_was_read_alone() {
+        let (folder, temporary) = folders("image-swapped");
+        let own = folder.join("temporary/tty-graphics-protocol");
+        let path = own.join("image");
+        fs::create_dir(&own).unwrap();
+        fs::create_dir(folder.join("elsewhere")).unwrap();
+        fs::write(&path, [1, 2, 3]).unwrap();
+        fs::write(folder.join("elsewhere/image"), b"another").unwrap();
+        // A link in the place of its folder, as one took it once the path
+        // was looked at: neither read nor removed.
+        fs::rename(&own, folder.join("aside")).unwrap();
+        symlink(folder.join("elsewhere"), &own).unwrap();
+        assert!(HeldFile::open(&path).is_none());
+        let file = named(&path, ImageMedium::Temporary, ImageFormat::Rgb);
+        assert_eq!(read(&file, &temporary), None);
+        assert!(path.exists() && folder.join("aside/image").exists());
         fs::remove_dir_all(folder).unwrap();
     }
 
