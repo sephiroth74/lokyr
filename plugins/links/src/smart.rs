@@ -531,6 +531,7 @@ mod tests {
             "^@example.com",
             "me@^.com",
             "me@example.^12",
+            "me@example.^c1",
             "me@example.^c",
             "me^@",
         ] {
@@ -545,6 +546,10 @@ mod tests {
         whole("From ", "git@example.com:acme/app.git", ".");
         whole("scp ", "pi@raspberry:/etc/hosts", " .");
         whole("scp ", "pi@raspberry:~", " .");
+        whole("scp ", "pi@b:/etc", " .");
+        // Of no host's name, none.
+        let (chars, sign) = unmarked("me^@:/etc");
+        assert_eq!(mail(&chars, sign), None);
         // What follows the host is no path: the address alone.
         assert_eq!(
             at("me^@example.com: hello").as_deref(),
@@ -562,12 +567,15 @@ mod tests {
         whole("on ", "10.0.0.1:8080", ",");
         whole("(", "10.0.0.0/8", ")");
         whole("inet ", "255.255.255.255", "");
+        whole("on ", "10.0.0.1:65535", ",");
         // A port or a prefix past the most is none of it.
+        assert_eq!(address_at("10.0.^0.1:65536").as_deref(), Some("10.0.0.1"));
         assert_eq!(address_at("10.0.^0.1:70000").as_deref(), Some("10.0.0.1"));
         assert_eq!(address_at("10.0.^0.1/33").as_deref(), Some("10.0.0.1"));
         for text in [
             "1^.2.3",
             "256.1.^1.1",
+            "1.1.^1.256",
             "1.2.3.^4.5",
             "v1.2.^3.4",
             "1.2.3.^4a",
@@ -589,6 +597,12 @@ mod tests {
         // A sign with no zone after it is none of it.
         whole("ping ", "fe80::1", "% done");
         assert_eq!(address_at("[2001:db8::^1]").as_deref(), Some("2001:db8::1"));
+        // Neither a prefix past the most, nor a port without brackets.
+        assert_eq!(address_at("fe80::^1/129").as_deref(), Some("fe80::1"));
+        assert_eq!(
+            address_at("fe80::^1%en0:22").as_deref(),
+            Some("fe80::1%en0")
+        );
         // A time, a C++ name and a lone `::` are none.
         for text in [
             "12:34^:56",
@@ -627,8 +641,14 @@ mod tests {
         ] {
             assert_eq!(at(text), None, "{text}");
         }
+        assert_eq!(at(&format!("^0{}", "0a".repeat(64))), None);
         assert_eq!(at(&format!("^{}", "0a".repeat(65))), None);
         assert_eq!(at(&format!("{}^0a", "0a".repeat(200))), None);
+        // Of another character, no UUID: its first part alone.
+        assert_eq!(
+            at("^123e4567-e89b-12d3-a456-42661417400z").as_deref(),
+            Some("123e4567")
+        );
         // A UUID one digit too long is its parts, none of seven digits but
         // the first and the last.
         assert_eq!(
@@ -658,7 +678,14 @@ mod tests {
         assert_eq!(at(r#"5" ^wide"#), None);
         assert_eq!(at(r#"a "" ^b"#), None);
         assert_eq!(at(r#"^"""#), None);
+        // One character, spaces at the ends, and quotes next to others.
+        assert_eq!(at(r#""^a""#).as_deref(), Some("a"));
+        assert_eq!(at(r#"" a ^b ""#).as_deref(), Some(" a b "));
+        assert_eq!(at(r#""a""^b""#).as_deref(), Some("b"));
+        assert_eq!(at(r#""" ^b """#), None);
+        assert_eq!(at(r#""a " ^b "c""#), None);
         // An apostrophe is no quote, and an escaped quote is text.
+        assert_eq!(at("don't say 'a ^b' now").as_deref(), Some("a b"));
         assert_eq!(at("it's what they're ^after"), None);
         assert_eq!(at("'it's ^here'").as_deref(), Some("it's here"));
         assert_eq!(at(r#""a \"^b\" c""#).as_deref(), Some(r#"a \"b\" c"#));

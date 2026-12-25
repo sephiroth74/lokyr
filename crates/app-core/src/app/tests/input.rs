@@ -505,6 +505,15 @@ fn what_four_clicks_select_is_copied_as_the_button_goes_up() {
     fake.send(&mut app, window, moved(cell(15, 1), none));
     fake.send(&mut app, window, click(false, cell(15, 1), none, 4));
     assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+    // A window that loses the focus before the button goes up copies it
+    // then, and waits for no release.
+    let mail = cell(9, 1);
+    clicks_in_a_row(&mut fake, &mut app, window, (mail, none), 1..=3);
+    fake.send(&mut app, window, click(true, mail, none, 4));
+    assert!(app.windows[&window].pressing());
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    assert!(!app.windows[&window].pressing());
+    assert_eq!(fake.clipboard_text().as_deref(), Some("me@example.com"));
 }
 
 #[test]
