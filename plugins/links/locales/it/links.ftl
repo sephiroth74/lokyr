@@ -5,8 +5,7 @@ command-links-new-window = Nuova finestra nella cartella
 command-links-new-tab = Nuovo tab nella cartella
 command-links-hints = Mostra le etichette dei link
 command-links-hints-action = Azione successiva delle etichette
-command-links-smart-select = Selezione intelligente
-command-links-smart-copy = Copia selezione intelligente
+command-links-smart-select = Esegui selezione intelligente
 command-links-reveal = Mostra nel Finder
 
 hints-placeholder = Scrivi un'etichetta

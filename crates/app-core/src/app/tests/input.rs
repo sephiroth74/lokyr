@@ -562,34 +562,41 @@ fn what_the_context_menu_s_command_selects_is_the_mouse_s_selection() {
 }
 
 #[test]
-fn the_context_menu_copies_the_thing_that_it_opened_on_and_shows_its_file() {
-    let (mut fake, mut app, window) = with_things("", "");
-    let items = ["links.smart-copy", "links.reveal"].map(str::to_owned);
+fn the_context_menu_selects_the_thing_that_it_opened_on_and_shows_its_file() {
+    let (mut fake, mut app, window) = with_things("[clipboard]\ncopy-on-select = true\n", "");
+    let items = ["links.smart-select", "links.reveal"].map(str::to_owned);
     let chosen = |id: &str| WindowEvent::ContextCommand(id.to_owned());
     let listed = |fake: &Fake| {
         let (_, _, menu) = fake.context_menus().last().unwrap();
         let ids: Vec<String> = commands_of(&menu.items)
             .map(|(_, command)| command.clone())
             .collect();
-        // The four clicks' own is none of them.
-        assert!(!ids.contains(&"links.smart-select".to_owned()));
         assert!(items.iter().all(|item| ids.contains(item)));
         context_menu(fake, window).2
     };
-    // On `42`, the word that the menu's click selects, which stays: the
-    // path and its line whole, and no file there to show.
+    // On `42`, the word that the menu's click selects: the path and its line
+    // whole in its place, and no file there to show.
     right_click(&mut fake, &mut app, window, cell(16, 0), Modifiers::NONE);
     let dimmed = listed(&fake);
     assert!(!dimmed.contains(&items[0]) && dimmed.contains(&items[1]));
-    fake.send(&mut app, window, chosen("links.smart-copy"));
-    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
     assert_eq!(selected_text(&app, window).as_deref(), Some("42"));
-    // Where nothing is, both dimmed.
+    fake.send(&mut app, window, chosen("links.smart-select"));
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("src/main.rs:42:7")
+    );
+    // Copied by its command alone, as no button goes up over it; a menu
+    // opened on it keeps it.
+    assert_eq!(fake.clipboard_text(), None);
+    right_click(&mut fake, &mut app, window, cell(5, 0), Modifiers::NONE);
+    fake.send(&mut app, window, chosen("pane.copy"));
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+    // Where nothing is, both dimmed, and the word stays.
     right_click(&mut fake, &mut app, window, cell(8, 2), Modifiers::NONE);
     let dimmed = listed(&fake);
     assert!(items.iter().all(|item| dimmed.contains(item)));
-    fake.send(&mut app, window, chosen("links.smart-copy"));
-    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+    fake.send(&mut app, window, chosen("links.smart-select"));
+    assert_eq!(selected_text(&app, window).as_deref(), Some("words"));
 }
 
 #[test]

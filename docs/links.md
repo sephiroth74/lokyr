@@ -112,7 +112,7 @@ Right-click a link, a URL or a path, or ⌃-click it, for these items:
 
 - **Open Link** opens it, as a ⌘-click does.
 - **Copy Link Address** copies the link, the URL, or the path from `/`.
-- **Copy Smart Selection** copies the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) would select it · not released yet.
+- **Make Smart Selection** selects the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) do, ready to copy · not released yet.
 - **Show in Finder** shows the path's file or folder in the Finder, selected, and opens nothing, so that Lokyr doesn't ask first · not released yet.
 - **New Window at Folder** and **New Tab at Folder** open a shell in the path's folder, or in the folder that holds its file.
 

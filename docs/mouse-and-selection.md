@@ -59,7 +59,7 @@ Click four times in a row to select the whole thing under the pointer, ready to 
 - **Text between quotes**, when the pointer is over none of these.
 - **Text of your own patterns**, as [below](#add-patterns-to-the-four-clicks).
 
-Copy Smart Selection in the [context menu](#use-the-context-menu) copies the same thing in one step, without selecting it.
+Make Smart Selection in the [context menu](#use-the-context-menu) selects the same thing.
 
 When more than one fits, the longest wins. When nothing does, the line that the third click selected stays selected.
 
@@ -140,7 +140,7 @@ With [shell integration](shell-integration.md), a click in the command line move
 A right click, or a ⌃-click, opens a menu at the pointer:
 
 - **Open Link**, **Copy Link Address**, **New Window at Folder** and **New Tab at Folder**, for the link, the URL or the path under the pointer, as [Links](links.md#use-the-context-menu) describes.
-- **Copy Smart Selection** copies the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) would select it, and **Show in Finder** shows a path's file or folder there · not released yet.
+- **Make Smart Selection** selects the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) do, and **Show in Finder** shows a path's file or folder there · not released yet.
 - **Open man Page for “ls”** opens a window of the man page that the selection names, such as `ls` or `ls(1)`, and **Search man Page Index** looks its words up among the man pages.
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.

@@ -729,30 +729,6 @@
     "capabilities": [
       "terminal-read",
       "process-read",
-      "clipboard-write"
-    ],
-    "category": "clipboard",
-    "name": "links.smart-copy",
-    "params": [
-      {
-        "default": null,
-        "kind": "integer",
-        "name": "column"
-      },
-      {
-        "default": null,
-        "kind": "integer",
-        "name": "row"
-      }
-    ],
-    "plugin": "lokyr/links",
-    "title": "Copy Smart Selection",
-    "when": null
-  },
-  {
-    "capabilities": [
-      "terminal-read",
-      "process-read",
       "pane-view"
     ],
     "category": "edit",
@@ -770,7 +746,7 @@
       }
     ],
     "plugin": "lokyr/links",
-    "title": "Smart Select",
+    "title": "Make Smart Selection",
     "when": null
   },
   {

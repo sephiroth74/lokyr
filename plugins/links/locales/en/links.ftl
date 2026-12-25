@@ -6,8 +6,7 @@ command-links-new-window = New Window at Folder
 command-links-new-tab = New Tab at Folder
 command-links-hints = Show Hints
 command-links-hints-action = Next Hint Action
-command-links-smart-select = Smart Select
-command-links-smart-copy = Copy Smart Selection
+command-links-smart-select = Make Smart Selection
 command-links-reveal = Show in Finder
 
 # The placeholder of the hints' field, which takes the letters typed.

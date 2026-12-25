@@ -64,8 +64,6 @@ const REVEAL: &str = "links.reveal";
 /// Selects what the cell of its `column` and `row` is part of, in the
 /// focused pane.
 const SMART_SELECT: &str = "links.smart-select";
-/// Copies what [`SMART_SELECT`] would select at the cell.
-const SMART_COPY: &str = "links.smart-copy";
 
 /// The panel of the hints, whose field takes the letters typed, and its
 /// field's key.
@@ -287,10 +285,10 @@ impl Plugin for Links {
                 Some(Capability::ClipboardWrite),
             ),
             (
-                SMART_COPY,
-                "Copy Smart Selection",
-                Category::Clipboard,
-                Some(Capability::ClipboardWrite),
+                SMART_SELECT,
+                "Make Smart Selection",
+                Category::Edit,
+                Some(Capability::PaneView),
             ),
             (
                 REVEAL,
@@ -331,18 +329,6 @@ impl Plugin for Links {
             category: Category::View,
             capabilities: hints_capabilities(),
             params: vec![param("delta")],
-            when: None,
-        })?;
-        cx.register_command(Command {
-            name: SMART_SELECT.to_owned(),
-            title: "Smart Select".to_owned(),
-            category: Category::Edit,
-            capabilities: reads
-                .iter()
-                .cloned()
-                .chain([Capability::PaneView])
-                .collect(),
-            params: vec![param("column"), param("row")],
             when: None,
         })?;
         self.configure(cx);
@@ -439,11 +425,7 @@ impl Plugin for Links {
                 cx.activate_tab(tab)
             }
             SMART_SELECT => match self.around(cx, &args)? {
-                Some((pane, (first, last), _)) => cx.select_cells(pane, first, last),
-                None => Ok(()),
-            },
-            SMART_COPY => match self.around(cx, &args)? {
-                Some((_, _, text)) => cx.set_clipboard_text(&text),
+                Some((pane, (first, last))) => cx.select_cells(pane, first, last),
                 None => Ok(()),
             },
             REVEAL => match self.local(cx, &args)? {
@@ -493,7 +475,7 @@ impl Plugin for Links {
             },
             COPY => self.opening(cx, args).ok().flatten().is_some(),
             REVEAL | NEW_WINDOW | NEW_TAB => self.local(cx, args).ok().flatten().is_some(),
-            SMART_SELECT | SMART_COPY => self.around(cx, args).ok().flatten().is_some(),
+            SMART_SELECT => self.around(cx, args).ok().flatten().is_some(),
             HINTS => cx.focused_pane().is_some(),
             HINTS_ACTION => self.hints.is_some(),
             _ => false,
@@ -717,17 +699,13 @@ impl Links {
         Ok(())
     }
 
-    /// The cells and the text of what the cell of `args` is part of in the
-    /// focused pane, whole: the longest of the text of the link that the
-    /// program gave it, of the config's patterns' matches, the smart
-    /// selection's and the hints', and of what [`smart::things`] finds by
-    /// its shape, or of a name of a file that is there; else the text
-    /// between the quotes around it; `None` of none, and of an empty cell.
-    fn around(
-        &self,
-        cx: &mut Cx<'_>,
-        args: &Args,
-    ) -> Result<Option<(PaneId, Span, String)>, Error> {
+    /// The cells of what the cell of `args` is part of in the focused pane,
+    /// whole: the longest of the text of the link that the program gave it,
+    /// of the config's patterns' matches, the smart selection's and the
+    /// hints', and of what [`smart::things`] finds by its shape, or of a
+    /// name of a file that is there; else the text between the quotes around
+    /// it; `None` of none, and of an empty cell.
+    fn around(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<(PaneId, Span)>, Error> {
         let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
             return Ok(None);
         };
@@ -760,10 +738,7 @@ impl Links {
         }
         Ok(smart::longest(found)
             .or_else(|| smart::quoted(&chars, index))
-            .map(|(first, end)| {
-                let text = chars[first..end].iter().collect();
-                (pane, cells_of(&line.cells, first, end), text)
-            }))
+            .map(|(first, end)| (pane, cells_of(&line.cells, first, end))))
     }
 
     /// Takes the hints that show away, their labels with them.

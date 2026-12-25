@@ -723,7 +723,7 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
         [
             "Open Link",
             "Copy Link Address",
-            "Copy Smart Selection",
+            "Make Smart Selection",
             "Show in Finder",
             "New Window at Folder",
             "New Tab at Folder",
@@ -770,7 +770,7 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
     let links = [
         "links.open",
         "links.copy",
-        "links.smart-copy",
+        "links.smart-select",
         "links.reveal",
         "links.new-window",
         "links.new-tab",
@@ -1060,7 +1060,7 @@ fn the_context_menu_opens_the_link_at_its_cell() {
         [
             "links.open",
             "links.copy",
-            "links.smart-copy",
+            "links.smart-select",
             "links.reveal",
             "links.new-window",
             "links.new-tab"
@@ -1107,7 +1107,7 @@ fn the_context_menu_s_link_is_told_by_its_row_s_number_after_a_scroll() {
         [
             "links.open",
             "links.copy",
-            "links.smart-copy",
+            "links.smart-select",
             "links.reveal",
             "links.new-window",
             "links.new-tab"
@@ -1501,7 +1501,7 @@ fn the_context_menu_opens_a_window_or_a_tab_in_the_folder_under_the_pointer() {
         [
             "Open Link",
             "Copy Link Address",
-            "Copy Smart Selection",
+            "Make Smart Selection",
             "Show in Finder",
             "New Window at Folder",
             "New Tab at Folder"

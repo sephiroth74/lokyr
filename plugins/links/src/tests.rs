@@ -159,9 +159,9 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
                 of(&["terminal-read", "process-read", "clipboard-write"])
             ),
             (
-                SMART_COPY,
-                Category::Clipboard,
-                of(&["terminal-read", "process-read", "clipboard-write"])
+                SMART_SELECT,
+                Category::Edit,
+                of(&["terminal-read", "process-read", "pane-view"])
             ),
             (
                 REVEAL,
@@ -205,11 +205,6 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
                     "pty-write"
                 ])
             ),
-            (
-                SMART_SELECT,
-                Category::Edit,
-                of(&["terminal-read", "process-read", "pane-view"])
-            ),
         ]
     );
     for command in host.commands() {
@@ -252,8 +247,7 @@ fn asked(host: &mut FakeHost, name: &str, (column, row): (i64, i64)) -> (bool, V
 }
 
 /// The text that four clicks on `host`'s cell of `column` and `row` select,
-/// of its first line, by `links`; none where they select nothing. Its copy
-/// is the same text, or nothing.
+/// of its first line, by `links`; none where they select nothing.
 fn smart(host: &mut FakeHost, links: &mut Links, (column, row): (u16, i64)) -> Option<String> {
     let at = cell(column.into(), row);
     let applies = host.applies(links, SMART_SELECT, &at);
@@ -283,15 +277,6 @@ fn smart(host: &mut FakeHost, links: &mut Links, (column, row): (u16, i64)) -> O
         other => panic!("{other:?}"),
     };
     assert_eq!(applies, selected.is_some());
-    let at = cell(column.into(), row);
-    assert_eq!(host.applies(links, SMART_COPY, &at), applies);
-    host.take_done();
-    host.command(links, SMART_COPY, at).unwrap();
-    let copied: Vec<Request> = selected
-        .iter()
-        .map(|text: &String| Request::SetClipboardText(text.clone()))
-        .collect();
-    assert_eq!(host.take_done(), copied);
     selected
 }
 
@@ -477,7 +462,15 @@ fn a_match_of_the_config_s_patterns_opens_its_url_as_a_link() {
         for (name, asks) in [
             (OPEN, Request::Open(url.to_owned())),
             (COPY, Request::SetClipboardText(url.to_owned())),
-            (SMART_COPY, Request::SetClipboardText("PROJ-42".to_owned())),
+            (
+                SMART_SELECT,
+                Request::SelectCells {
+                    pane: PANE,
+                    first: (5, 1),
+                    last: (1, 2),
+                    kind: SelectionKind::Cells,
+                },
+            ),
         ] {
             for at in [(5, 1), (9, 1), (1, 2)] {
                 let at = cell(at.0, at.1);
@@ -498,7 +491,7 @@ fn a_match_of_the_config_s_patterns_opens_its_url_as_a_link() {
     host.set_missing(&["/work/lokyr/PROJ-42"]);
     let links = &mut configured(&mut host, smart_config(&[("tickets", r"PROJ-\d+")]));
     assert!(!host.applies(links, OPEN, &cell(5, 1)));
-    assert!(host.applies(links, SMART_COPY, &cell(5, 1)));
+    assert!(host.applies(links, SMART_SELECT, &cell(5, 1)));
 }
 
 #[test]
