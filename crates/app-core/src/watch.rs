@@ -486,8 +486,10 @@ mod tests {
         assert_eq!(missing.is_empty(), FSEVENTS, "{missing:?}");
         fs::write(&path, "one").unwrap();
         let (watcher, receiver) = watch_of_home(&path, &home);
-        let expected = if FSEVENTS { &path } else { &home };
-        assert_eq!(&watcher.targets.watched[..], std::slice::from_ref(expected));
+        // By its own path there, and elsewhere by its folder and that one's
+        // parent, none of whose folders inotify watches.
+        let expected: &[&Path] = if FSEVENTS { &[&path] } else { &[&home, &users] };
+        assert_eq!(watcher.targets.watched, expected);
         drained(&receiver);
         fs::write(home.join("Library").join("x"), "").unwrap();
         fs::write(users.join("photo.jpg"), "").unwrap();
