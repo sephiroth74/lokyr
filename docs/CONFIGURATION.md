@@ -1002,7 +1002,7 @@ The image that shows in the windows' background, behind the text: a file's path,
 - [`background-image-fit`](#background-image-fit) says how it fits the window, and [`background-image-opacity`](#background-image-opacity) how much of it shows over the theme's background.
 - In a window that [`background-opacity`](#background-opacity) makes translucent, the image is as translucent as the background.
 - A file that isn't there, or that isn't an image, shows none, and a notice tells you. When you save the file again, the windows show the new image.
-- Lokyr reads the image away from the text, so a window opens as fast as without one, and shows the image a moment later. It keeps the image as large as your largest window shows it: some 5 bytes for each pixel, 30 MB for a window that fills a MacBook's screen.
+- Lokyr reads the image away from the text, so a window opens as fast as without one, and shows the image a moment later. It keeps the image as large as your largest window shows it: some 5 bytes for each pixel, about 40 MB for a window that fills a MacBook's screen.
 - The settings window and the windows of man pages show none.
 - It applies as you save the file.
 

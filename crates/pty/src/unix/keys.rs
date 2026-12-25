@@ -14,6 +14,8 @@ pub struct Keys {
     /// The terminal's settings as they were; none of an input that is no
     /// terminal, or whose settings did not change.
     saved: Option<libc::termios>,
+    /// Whether what no one read goes as the settings go back.
+    forgets: bool,
 }
 
 impl fmt::Debug for Keys {
@@ -39,7 +41,10 @@ impl Keys {
         // SAFETY: the standard input's descriptor, and a struct that
         // `tcgetattr` fills in; it fails of an input that is no terminal.
         if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &raw mut settings) } != 0 {
-            return Self { saved: None };
+            return Self {
+                saved: None,
+                forgets: false,
+            };
         }
         let saved = settings;
         settings.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
@@ -51,6 +56,7 @@ impl Keys {
         let set = unsafe { libc::tcsetattr(libc::STDIN_FILENO, when, &raw const settings) };
         Self {
             saved: (set == 0).then_some(saved),
+            forgets: false,
         }
     }
 
@@ -110,7 +116,7 @@ pub fn ask_terminal(
         return None;
     }
     // A read waits a tenth of a second at most.
-    let keys = Keys::of_bytes((0, 1), libc::TCSADRAIN);
+    let mut keys = Keys::of_bytes((0, 1), libc::TCSADRAIN);
     keys.saved?;
     let deadline = Instant::now() + within;
     out.write_all(question.as_bytes()).ok()?;
@@ -128,6 +134,8 @@ pub fn ask_terminal(
             Err(_) => break,
         }
     }
+    // What the terminal still replies is no key of the shell's.
+    keys.forgets = !whole(&replies);
     Some(replies)
 }
 
@@ -150,9 +158,14 @@ pub fn output_size() -> Option<(u16, u16)> {
 impl Drop for Keys {
     fn drop(&mut self) {
         if let Some(saved) = &self.saved {
+            let when = if self.forgets {
+                libc::TCSAFLUSH
+            } else {
+                libc::TCSANOW
+            };
             // SAFETY: the standard input's descriptor, and the settings
             // that `tcgetattr` gave of it.
-            unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, saved) };
+            unsafe { libc::tcsetattr(libc::STDIN_FILENO, when, saved) };
         }
     }
 }

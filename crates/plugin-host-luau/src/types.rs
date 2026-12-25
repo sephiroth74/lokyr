@@ -617,8 +617,6 @@ fn variant_of(request: &Request) -> String {
 /// The number of the views' events' kinds.
 const UI_KINDS: usize = 29;
 
-/// A value of each kind of the views' events, which serde serializes
-/// tagged inside, as no deserializer traces.
 /// The fields of `kind` that the host takes of their defaults where they
 /// are left out, as a test gives a view's event of fewer fields than a
 /// newer host tells: each left out of its table in turn, as a plugin's
@@ -654,6 +652,8 @@ fn defaulted(kind: &UiEventKind) -> BTreeSet<String> {
         .collect()
 }
 
+/// A value of each kind of the views' events, which serde serializes
+/// tagged inside, as no deserializer traces.
 fn ui_kinds() -> Vec<UiEventKind> {
     let kinds = vec![
         UiEventKind::Click,

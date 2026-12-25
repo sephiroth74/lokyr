@@ -8,6 +8,7 @@ use lokyr_kernel::config::{self, Config};
 use lokyr_text_core::catalog::{self, Family, Filter};
 use lokyr_text_core::sample::{self, Sample};
 use lokyr_text_core::{FaceId, FontBackend};
+use unicode_width::UnicodeWidthChar;
 
 use crate::pager::{Go, Pager};
 use crate::pictures::{self, Screen, Told};
@@ -122,6 +123,33 @@ fn window() -> (u16, u16) {
     lokyr_pty::output_size().unwrap_or((80, u16::MAX))
 }
 
+/// The rows that `text` takes in a terminal of `columns`, which moves what
+/// does not fit in one to the next: a character of two columns whole.
+fn rows_of(text: &str, columns: u16) -> u16 {
+    let (mut rows, mut at) = (1_u16, 0);
+    for char in text.chars() {
+        let wide = char.width().unwrap_or(0);
+        if at + wide > usize::from(columns) {
+            rows = rows.saturating_add(1);
+            at = 0;
+        }
+        at += wide;
+    }
+    rows
+}
+
+/// The columns of the longest style's name of `family`.
+fn longest_style(family: &Family) -> usize {
+    let lengths = family.styles.iter().map(|style| style.chars().count());
+    lengths.max().unwrap_or(0)
+}
+
+/// What comes before a style's sample on its row: its `name`, of `longest`
+/// columns.
+fn before_sample(name: &str, longest: usize) -> String {
+    format!("  {name:longest$}  ")
+}
+
 /// Writes `families` to `out`, a terminal of `screen`: under the line of
 /// each, a sample of its regular face; with `styles`, a line of each of its
 /// styles in its place, the sample after its name. A list longer than the
@@ -142,13 +170,30 @@ fn draw(
     };
     // The samples of all, and the rows that they take with the families'
     // names.
-    let (all, rows) = if styles {
-        let all = families.iter().map(|family| family.styles.len()).sum();
-        (all, families.len() + all * usize::from(STYLE.0))
+    let columns = window().0;
+    let named = |family: &Family| rows_of(&family.line(), columns);
+    let styled = |style: &str, longest| rows_of(&before_sample(style, longest), columns);
+    let all = if styles {
+        families.iter().map(|family| family.styles.len()).sum()
     } else {
-        let all = families.len();
-        (all, all * usize::from(1 + FAMILY.0))
+        families.len()
     };
+    let samples = |family: &Family| {
+        let longest = longest_style(family);
+        let each = family.styles.iter().map(|style| styled(style, longest));
+        each.map(usize::from).sum::<usize>()
+    };
+    let rows: usize = families
+        .iter()
+        .map(|family| {
+            let under = if styles {
+                samples(family)
+            } else {
+                usize::from(FAMILY.0)
+            };
+            usize::from(named(family)) + under
+        })
+        .sum();
     // The keys of a list that fits stay the shell's.
     let mut pager =
         (rows >= usize::from(window().1)).then(|| Pager::new(lokyr_pty::Keys::of_input(), window));
@@ -164,28 +209,23 @@ fn draw(
     for family in families {
         let name = format!("\x1b[1m{}\x1b[m", family.line());
         if styles {
-            let longest = family
-                .styles
-                .iter()
-                .map(|style| style.chars().count())
-                .max()
-                .unwrap_or(0);
+            let longest = longest_style(family);
             for (at, (style, &face)) in family.styles.iter().zip(&family.faces).enumerate() {
                 // The family's name with its first style.
-                let named = u16::from(at == 0);
-                let go = turn(named + STYLE.0, out)?;
+                let named = if at == 0 { named(family) } else { 0 };
+                let go = turn(named + styled(style, longest), out)?;
                 if go != Go::On {
                     return Ok(go);
                 }
                 if at == 0 {
                     writeln!(out, "{name}")?;
                 }
-                let before = format!("  {style:longest$}  ");
+                let before = before_sample(style, longest);
                 let sample = sample(face, longest + 4, STYLE);
                 screen.show(&before, sample.as_ref(), STYLE.0, out)?;
             }
         } else {
-            let go = turn(1 + FAMILY.0, out)?;
+            let go = turn(named(family) + FAMILY.0, out)?;
             if go != Go::On {
                 return Ok(go);
             }
@@ -213,6 +253,23 @@ fn backend() -> Option<Box<dyn FontBackend>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_longer_than_the_terminal_takes_the_rows_that_it_wraps_to() {
+        for (text, columns, rows) in [
+            ("", 10, 1),
+            ("Menlo", 5, 1),
+            ("Menlo", 4, 2),
+            ("Menlo  (monospaced)", 5, 4),
+            // Of two columns each, whole on a row.
+            ("ヒラギノ", 8, 1),
+            ("ヒラギノ", 7, 2),
+            ("ヒラギノ", 3, 4),
+        ] {
+            assert_eq!(rows_of(text, columns), rows, "{text} in {columns}");
+        }
+        assert_eq!(before_sample("Bold", 6), "  Bold    ");
+    }
 
     #[test]
     fn the_list_of_fonts_takes_the_monospaced_ones_a_family_and_text_alone() {

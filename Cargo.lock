@@ -1021,6 +1021,7 @@ dependencies = [
  "lokyr-ui-core",
  "lokyr-vt-core",
  "png",
+ "unicode-width",
 ]
 
 [[package]]

@@ -2253,6 +2253,10 @@ fn the_list_of_fonts_draws_each_in_a_terminal_that_shows_pictures() {
         // settings stops; the shell tells of its jobs in its errors.
         for (args, script) in [
             (&["--family", "Menlo", "--text"][..], "\"$@\""),
+            // Nor of a terminal of no type, or of one that shows a
+            // sequence as text.
+            (&menlo, "TERM=dumb \"$@\""),
+            (&menlo, "unset TERM; \"$@\""),
             (&menlo, "\"$@\" < /dev/null"),
             (&menlo, "\"$@\" | cat"),
             (
