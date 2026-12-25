@@ -51,7 +51,7 @@ Output that scrolls the text while you drag keeps the selection's start on its t
 
 Click four times in a row to select the whole thing under the pointer, ready to copy, without the brackets, the quotes or the full stop around it:
 
-- **A URL**, such as `https://lokyr.dev/docs/`, and the whole text of a link that a program shows.
+- **A URL**, such as `https://lokyr.dev/docs/` or `ssh://git@example.com/acme/app.git`, and the whole text of a link that a program shows.
 - **A path** with its line and column, such as `src/main.rs:42:7`. A name with no slash, such as `Makefile`, or a quoted path with spaces is selected when the file is there.
 - **A mail address**, such as `me@example.com`, and a file on another machine as `git` and `scp` write it, such as `git@example.com:acme/app.git`.
 - **An IP address**, with its port or its network, such as `10.0.0.1:8080` or `2001:db8::/32`.
