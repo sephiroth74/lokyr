@@ -440,6 +440,15 @@ fn a_click_binds_alone_with_its_modifiers() {
             .contains("a click takes no sequence")
     );
     assert!(parse_keys("cmd+click>a").is_err());
+    // The fourth in a row is a press of its own.
+    let fourth = parse_keys("Quadruple-Click").unwrap();
+    assert_eq!(fourth[0].press, Press::QuadrupleClick);
+    assert_eq!(fourth[0].to_string(), "quadruple-click");
+    assert!(
+        parse_keys("quadruple-click>a")
+            .unwrap_err()
+            .contains("a click takes no sequence")
+    );
     // It runs from the keymap, with its modifiers only.
     let keymap = Keymap::new(vec![Binding {
         keys: parse_keys("cmd+click").unwrap(),
@@ -463,6 +472,31 @@ fn a_click_binds_alone_with_its_modifiers() {
         resolver.press(&keymap, Pressed::click(Mods::default()), &context),
         Resolved::Program { .. }
     ));
+    assert!(matches!(
+        resolver.press(&keymap, Pressed::quadruple_click(cmd), &context),
+        Resolved::Program { .. }
+    ));
+    let keymap = Keymap::new(vec![Binding {
+        keys: fourth,
+        invocation: Invocation {
+            command: "links.smart-select".to_owned(),
+            args: Args::new(),
+        },
+        when: None,
+    }]);
+    assert!(matches!(
+        resolver.press(&keymap, Pressed::quadruple_click(Mods::default()), &context),
+        Resolved::Run(invocation) if invocation.command == "links.smart-select"
+    ));
+    for other in [
+        Pressed::quadruple_click(cmd),
+        Pressed::click(Mods::default()),
+    ] {
+        assert!(matches!(
+            resolver.press(&keymap, other, &context),
+            Resolved::Program { .. }
+        ));
+    }
 }
 
 #[test]
@@ -601,6 +635,7 @@ fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
         "ctrl+a>b",
         "ctrl+wheel-up",
         "cmd+click",
+        "cmd+quadruple-click",
     ] {
         assert!(parse_global(wrong).is_err(), "{wrong}");
     }

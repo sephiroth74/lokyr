@@ -342,7 +342,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 149);
+    assert_eq!(app.keymap.bindings().len(), 150);
 }
 
 #[test]
@@ -725,6 +725,7 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
             "Copy Link Address",
             "New Window at Folder",
             "New Tab at Folder",
+            "Smart Select",
             "Open man Page for “world”",
             "Search man Page Index for “world”",
             "-",
@@ -770,6 +771,7 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
         "links.copy",
         "links.new-window",
         "links.new-tab",
+        "links.smart-select",
     ];
     // A pane whose shell marked no command has no command's output.
     let outputs = ["pane.copy-output", "pane.select-output"];
@@ -778,14 +780,14 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
     select_drag(&mut fake, &mut app, window, (cell(0, 0), cell(3, 0)), none);
     right_click(&mut fake, &mut app, window, cell(1, 0), none);
     assert_eq!(selected_text(&app, window).as_deref(), Some("hel"));
-    assert_eq!(context_menu(&fake, window).1[7], "Look Up “hel”");
-    assert_eq!(context_menu(&fake, window).2[..4], links);
+    assert_eq!(context_menu(&fake, window).1[8], "Look Up “hel”");
+    assert_eq!(context_menu(&fake, window).2[..5], links);
     // On a blank cell, which takes it away, and dims Copy and Look Up.
     right_click(&mut fake, &mut app, window, cell(5, 0), none);
     assert_eq!(selected_text(&app, window), None);
     assert!(app.windows[&window].selecting.is_none());
     assert_eq!(
-        context_menu(&fake, window).1[4..9],
+        context_menu(&fake, window).1[5..10],
         [
             "Open man Page",
             "Search man Page Index",
@@ -802,7 +804,7 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
         "pane.copy",
     ];
     assert_eq!(
-        context_menu(&fake, window).2[..9],
+        context_menu(&fake, window).2[..10],
         [&links[..], &selection].concat()
     );
     // A Control click opens it too, and starts no selection that the
@@ -854,7 +856,7 @@ fn look_up_shows_the_definition_of_the_selection_of_one_line() {
     select_drag(&mut fake, &mut app, window, (cell(0, 0), cell(5, 1)), none);
     right_click(&mut fake, &mut app, window, cell(2, 0), none);
     let (_, items, dimmed) = context_menu(&fake, window);
-    assert_eq!(items[7], "Look Up");
+    assert_eq!(items[8], "Look Up");
     assert!(dimmed.contains(&LOOK_UP.to_owned()), "{dimmed:?}");
     look_up(&mut fake, &mut app);
     assert_eq!(fake.definitions().len(), 1);
@@ -964,9 +966,9 @@ fn the_man_page_of_the_selection_opens_in_a_window_of_its_own() {
     select_drag(&mut fake, &mut app, window, (cell(0, 0), cell(11, 0)), none);
     right_click(&mut fake, &mut app, window, cell(2, 0), none);
     let (_, items, dimmed) = context_menu(&fake, window);
-    assert_eq!(items[4], "Open man Page");
+    assert_eq!(items[5], "Open man Page");
     assert!(dimmed.contains(&MAN_PAGE.to_owned()), "{dimmed:?}");
-    assert_eq!(items[7], "Look Up “hello world”");
+    assert_eq!(items[8], "Look Up “hello world”");
     open(&mut fake, &mut app);
     assert_eq!(fake.windows().count(), 2);
     let _ = std::fs::remove_dir_all(directory);
@@ -1544,7 +1546,7 @@ fn the_man_pages_index_lists_the_pages_of_the_selection_s_words_in_a_window() {
     );
     right_click(&mut fake, &mut app, window, cell(2, 0), Modifiers::NONE);
     let (_, items, dimmed) = context_menu(&fake, window);
-    assert_eq!(items[5], "Search man Page Index for “hello world”");
+    assert_eq!(items[6], "Search man Page Index for “hello world”");
     assert!(!dimmed.contains(&MAN_SEARCH.to_owned()), "{dimmed:?}");
     fake.send(
         &mut app,
@@ -1605,7 +1607,7 @@ fn the_web_s_search_opens_the_engine_s_page_of_the_selection() {
     };
     right_click(&mut fake, &mut app, window, cell(8, 0), Modifiers::NONE);
     assert_eq!(
-        context_menu(&fake, window).1[8],
+        context_menu(&fake, window).1[9],
         "Search the Web for “world”"
     );
     search(&mut fake, &mut app);

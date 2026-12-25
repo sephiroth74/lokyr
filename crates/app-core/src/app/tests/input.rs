@@ -416,6 +416,239 @@ fn a_double_click_copies_its_word_on_select() {
     assert_eq!(fake.clipboard_text().as_deref(), Some("world"));
 }
 
+/// The app of the config `text`, its window of the focus running a program
+/// that shows a path and its line from the column 3 of its first row, a mail
+/// address from the column 4 of the second, words alone on the third, and
+/// a path of characters of two columns on the fourth, after `modes`.
+fn with_things(text: &str, modes: &str) -> (Fake, App, WindowId) {
+    let (mut fake, mut app, window) = configured(
+        text,
+        shell(&format!(
+            "stty raw -echo; printf '{modes}in src/main.rs:42:7 now\\r\\nto (me@example.com)\\r\\n\
+             plain words\\r\\n日本/メモ, ok\\r\\n'; echo ready; cat -v"
+        )),
+    );
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    (fake, app, window)
+}
+
+/// The left button's clicks at `at` with `mods`, one after the other: each
+/// one's press and release, of those in `clicks` in a row.
+fn clicks_in_a_row(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    (at, mods): (Point, Modifiers),
+    clicks: std::ops::RangeInclusive<u32>,
+) {
+    for count in clicks {
+        fake.send(app, window, click(true, at, mods, count));
+        fake.send(app, window, click(false, at, mods, count));
+    }
+}
+
+#[test]
+fn four_clicks_select_the_whole_thing_under_the_pointer() {
+    let (mut fake, mut app, window) = with_things("", "");
+    let none = Modifiers::NONE;
+    // A word, a line, then the path and its line, whole.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(8, 0), none), 1..=2);
+    let word = selected_text(&app, window).unwrap();
+    assert!(word.contains("main") && !word.contains(' '), "{word}");
+    for (count, selected) in [
+        (3, "in src/main.rs:42:7 now"),
+        (4, "src/main.rs:42:7"),
+        // One more in the row is the same.
+        (5, "src/main.rs:42:7"),
+    ] {
+        let place = (cell(8, 0), none);
+        clicks_in_a_row(&mut fake, &mut app, window, place, count..=count);
+        assert_eq!(selected_text(&app, window).as_deref(), Some(selected));
+    }
+    // The view shows it at its next frame.
+    run_until(&mut fake, &mut app, |_, app| {
+        app.pane(window).snapshot().selection().is_some()
+    });
+    // Another thing, of its own four clicks.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(9, 1), none), 1..=4);
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("me@example.com")
+    );
+    // Where nothing is, the line of the third click stays.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(2, 2), none), 1..=4);
+    assert_eq!(selected_text(&app, window).as_deref(), Some("plain words"));
+    // Of characters of two columns, from either of a character's.
+    for column in [0, 1, 4, 5, 8] {
+        let place = (cell(column, 3), none);
+        clicks_in_a_row(&mut fake, &mut app, window, place, 1..=4);
+        assert_eq!(selected_text(&app, window).as_deref(), Some("日本/メモ"));
+    }
+    // A click then takes it away.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(2, 2), none), 1..=1);
+    assert_eq!(selected_text(&app, window), None);
+    // Nothing copied without `copy-on-select`.
+    assert_eq!(fake.clipboard_text(), None);
+}
+
+#[test]
+fn what_four_clicks_select_is_copied_as_the_button_goes_up() {
+    let (mut fake, mut app, window) = with_things("[clipboard]\ncopy-on-select = true\n", "");
+    let none = Modifiers::NONE;
+    let at = cell(8, 0);
+    clicks_in_a_row(&mut fake, &mut app, window, (at, none), 1..=3);
+    let line = Some("in src/main.rs:42:7 now");
+    assert_eq!(fake.clipboard_text().as_deref(), line);
+    fake.send(&mut app, window, click(true, at, none, 4));
+    assert_eq!(fake.clipboard_text().as_deref(), line);
+    // The pointer that moves while the button is down selects no more.
+    fake.send(&mut app, window, moved(cell(15, 1), none));
+    fake.send(&mut app, window, click(false, cell(15, 1), none, 4));
+    assert_eq!(fake.clipboard_text().as_deref(), Some("src/main.rs:42:7"));
+}
+
+#[test]
+fn shift_s_click_extends_what_four_clicks_selected() {
+    let (mut fake, mut app, window) = with_things("", "");
+    clicks_in_a_row(
+        &mut fake,
+        &mut app,
+        window,
+        (cell(8, 0), Modifiers::NONE),
+        1..=4,
+    );
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(2, 1), SHIFT), 1..=1);
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("src/main.rs:42:7 now\nto")
+    );
+}
+
+#[test]
+fn the_context_menu_s_smart_select_selects_the_thing_that_it_opened_on() {
+    let (mut fake, mut app, window) = with_things("", "");
+    let none = Modifiers::NONE;
+    let chosen = WindowEvent::ContextCommand("links.smart-select".to_owned());
+    // On `42`, the word that the menu's click selects.
+    right_click(&mut fake, &mut app, window, cell(16, 0), none);
+    assert_eq!(selected_text(&app, window).as_deref(), Some("42"));
+    fake.send(&mut app, window, chosen.clone());
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("src/main.rs:42:7")
+    );
+    // From its first cell, Shift's click extends it.
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(2, 1), SHIFT), 1..=1);
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("src/main.rs:42:7 now\nto")
+    );
+    // Dimmed where nothing is; run all the same, the word of the menu's
+    // click stays.
+    right_click(&mut fake, &mut app, window, cell(8, 2), none);
+    let (_, _, dimmed) = context_menu(&fake, window);
+    assert!(dimmed.contains(&"links.smart-select".to_owned()));
+    fake.send(&mut app, window, chosen);
+    assert_eq!(selected_text(&app, window).as_deref(), Some("words"));
+}
+
+#[test]
+fn a_program_that_takes_the_mouse_has_the_four_clicks_but_shift_s() {
+    let (mut fake, mut app, window) = with_things("", "\\033[?1000h\\033[?1006h");
+    let at = cell(8, 0);
+    clicks_in_a_row(&mut fake, &mut app, window, (at, Modifiers::NONE), 1..=4);
+    assert_eq!(selected_text(&app, window), None);
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, &"^[[<0;9;1M^[[<0;9;1m".repeat(4))
+    });
+    // Shift, which keeps them for the terminal, is no part of the binding.
+    clicks_in_a_row(&mut fake, &mut app, window, (at, SHIFT), 1..=4);
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("src/main.rs:42:7")
+    );
+}
+
+#[test]
+fn four_clicks_select_the_line_without_their_binding() {
+    for text in [
+        "[keys]\n\"quadruple-click\" = false\n",
+        "[plugins.links]\nenabled = false\n",
+        // Of another modifier, not of none.
+        "[keys]\n\"quadruple-click\" = false\n\"alt+quadruple-click\" = \"links.smart-select\"\n",
+    ] {
+        let (mut fake, mut app, window) = with_things(text, "");
+        clicks_in_a_row(
+            &mut fake,
+            &mut app,
+            window,
+            (cell(8, 0), Modifiers::NONE),
+            1..=4,
+        );
+        assert_eq!(
+            selected_text(&app, window).as_deref(),
+            Some("in src/main.rs:42:7 now"),
+            "{text}"
+        );
+        assert!(!app.windows[&window].pressing());
+    }
+    // A window without the focus selects the line too.
+    let (mut fake, mut app, window) = with_things("", "");
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    clicks_in_a_row(
+        &mut fake,
+        &mut app,
+        window,
+        (cell(8, 0), Modifiers::NONE),
+        1..=4,
+    );
+    assert_eq!(
+        selected_text(&app, window).as_deref(),
+        Some("in src/main.rs:42:7 now")
+    );
+}
+
+#[test]
+fn four_clicks_run_the_command_that_the_config_binds_them_to() {
+    let (mut fake, mut app, window) =
+        with_things("[keys]\n\"alt+quadruple-click\" = \"window.new\"\n", "");
+    let alt = Modifiers {
+        left_alt: true,
+        ..Modifiers::NONE
+    };
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(8, 0), alt), 1..=3);
+    assert_eq!(fake.windows().count(), 1);
+    clicks_in_a_row(&mut fake, &mut app, window, (cell(8, 0), alt), 4..=4);
+    assert_eq!(fake.windows().count(), 2);
+}
+
+#[test]
+fn a_key_takes_the_place_of_what_four_clicks_selected_on_the_command_line() {
+    let (mut fake, mut app, window) = configured(
+        "[plugins.links.smart-selection.half]\npattern = \"hel\"\n",
+        prompt_shell(";cl=line"),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "$ echo hello")
+    });
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let row = prompt_row(&app, window);
+    // From the second click on, as the first moves the shell's cursor.
+    clicks_in_a_row(
+        &mut fake,
+        &mut app,
+        window,
+        (cell(8, row), Modifiers::NONE),
+        2..=4,
+    );
+    assert_eq!(selected_text(&app, window).as_deref(), Some("hel"));
+    // Two left arrows from the end, then three Backspaces, as DEL.
+    fake.send(&mut app, window, typed(KeyCode::Backspace, "\u{7f}", false));
+    let sent = format!("sent {}{}", "1b5b44".repeat(2), "7f".repeat(3));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, &sent));
+    assert_eq!(selected_text(&app, window), None);
+}
+
 #[test]
 fn a_drag_past_the_top_scrolls_the_view_under_the_selection() {
     let mut fake = Fake::default();

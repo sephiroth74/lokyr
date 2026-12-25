@@ -10,13 +10,17 @@
 //! that the keyboard may pick, URLs, paths, a path's line, hashes of git's
 //! and IP addresses, of one or two letters each, the shortest for those
 //! nearest the cursor, which the letters typed pick and Escape leaves.
-//! It depends on the plugin SDK, and on `regex-automata` for the hints'
-//! patterns of the config.
+//! Its smart selection, which the system's keymap binds to four clicks,
+//! selects what the cell is part of, whole: a link's text, a URL, a path and
+//! its line, a mail or an IP address, a hash, a match of the config's
+//! patterns, or the text between quotes. It depends on the plugin SDK, and
+//! on `regex-automata` for the patterns of the config.
 
 #![forbid(unsafe_code)]
 
 mod hints;
 mod scan;
+mod smart;
 
 use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
@@ -53,6 +57,10 @@ const HINTS: &str = "links.hints";
 /// select, around, while the hints show.
 const HINTS_ACTION: &str = "links.hints-action";
 
+/// Selects what the cell of its `column` and `row` is part of, in the
+/// focused pane.
+const SMART_SELECT: &str = "links.smart-select";
+
 /// The panel of the hints, whose field takes the letters typed, and its
 /// field's key.
 const HINTS_PANEL: &str = "hints";
@@ -74,7 +82,7 @@ static CATALOGS: [(&str, &str); 2] = [
 
 /// The English of the messages that the plugin shows, where the host gives
 /// none, as English's catalog has them.
-const ENGLISH: [(&str, &str); 10] = [
+const ENGLISH: [(&str, &str); 11] = [
     ("hints-placeholder", "Type a hint"),
     ("hints-action-open", "Open"),
     ("hints-action-copy", "Copy"),
@@ -91,6 +99,10 @@ const ENGLISH: [(&str, &str); 10] = [
     (
         "hints-alphabet-refused",
         "The hints' alphabet `{ $alphabet }` isn't lowercase letters and digits, each once: the hints keep the default",
+    ),
+    (
+        "smart-pattern-refused",
+        "The smart selection `{ $name }` has a pattern that doesn't read: { $error }",
     ),
     (
         "hints-pick-failed",
@@ -141,7 +153,8 @@ type Candidate = (String, Option<Span>, Option<Place>);
 
 /// The plugin of the links, and the link that it underlines, while
 /// Command is held over it: its pane, its cells and its decoration; the
-/// hints that it shows; and the patterns of its config.
+/// hints that it shows; and the patterns of its config, of the hints and
+/// of the smart selection.
 ///
 /// A call that fails loses its writes, and the plugin's state stays as the
 /// call found it: each call changes the state last, once nothing more can
@@ -154,6 +167,7 @@ pub struct Links {
     /// events it skips, as the hints that show then are new ones.
     closing: usize,
     patterns: Vec<hints::Pattern>,
+    smart: Vec<regex_automata::meta::Regex>,
     /// The letters of the labels, of the config's `alphabet`; the
     /// default's of none.
     alphabet: Option<String>,
@@ -297,6 +311,18 @@ impl Plugin for Links {
             params: vec![param("delta")],
             when: None,
         })?;
+        cx.register_command(Command {
+            name: SMART_SELECT.to_owned(),
+            title: "Smart Select".to_owned(),
+            category: Category::Edit,
+            capabilities: reads
+                .iter()
+                .cloned()
+                .chain([Capability::PaneView])
+                .collect(),
+            params: vec![param("column"), param("row")],
+            when: None,
+        })?;
         self.configure(cx);
         cx.subscribe(&[POINTER])
     }
@@ -389,6 +415,10 @@ impl Plugin for Links {
                 let (tab, _) = cx.new_tab_in(window, None, &folder)?;
                 cx.activate_tab(tab)
             }
+            SMART_SELECT => match self.around(cx, &args)? {
+                Some((pane, (first, last))) => cx.select_cells(pane, first, last),
+                None => Ok(()),
+            },
             HINTS => {
                 let action = match args.get("action") {
                     Some(Value::String(name)) => Action::of(name).ok_or_else(|| {
@@ -431,6 +461,7 @@ impl Plugin for Links {
             },
             COPY => opening(cx, args).ok().flatten().is_some(),
             NEW_WINDOW | NEW_TAB => folder(cx, args).ok().flatten().is_some(),
+            SMART_SELECT => self.around(cx, args).ok().flatten().is_some(),
             HINTS => cx.focused_pane().is_some(),
             HINTS_ACTION => self.hints.is_some(),
             _ => false,
@@ -654,6 +685,49 @@ impl Links {
         Ok(())
     }
 
+    /// The cells of what the cell of `args` is part of in the focused pane,
+    /// whole: the longest of the text of the link that the program gave it,
+    /// of the config's patterns' matches, the smart selection's and the
+    /// hints', and of what [`smart::things`] finds by its shape, or of a
+    /// name of a file that is there; else the text between the quotes around
+    /// it; `None` of none, and of an empty cell.
+    fn around(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<(PaneId, Span)>, Error> {
+        let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
+            return Ok(None);
+        };
+        let Some(line) = cx.line_text(pane, at.1, REACH)? else {
+            return Ok(None);
+        };
+        let Some(index) = index_at(&line.cells, at) else {
+            return Ok(None);
+        };
+        let chars: Vec<char> = line.text.chars().collect();
+        let patterns = self
+            .smart
+            .iter()
+            .chain(self.patterns.iter().map(|pattern| &pattern.regex));
+        let mut found = smart::matches(&line.text, index, patterns);
+        if let Some(link) = cx.link_at(pane, at.0, at.1)? {
+            found.push(link_chars(cx, pane, &line.cells, index, &link)?);
+        }
+        found.extend(smart::things(&chars, index));
+        // A name that no slash tells, as `Makefile`, or of spaces between
+        // quotes: a path where a file has it, on this machine alone, as
+        // nothing tells of another's.
+        if remote_of(cx, pane).is_none() {
+            for (range, path) in smart::files(&chars, index) {
+                if let Some(target) = whole_path(cx, pane, &path)?
+                    && cx.opens(&target)?
+                {
+                    found.push(range);
+                }
+            }
+        }
+        Ok(smart::longest(found)
+            .or_else(|| smart::quoted(&chars, index))
+            .map(|(first, end)| (pane, cells_of(&line.cells, first, end))))
+    }
+
     /// Takes the hints that show away, their labels with them.
     fn end_hints(&mut self, cx: &mut Cx<'_>) {
         let Some(shown) = self.hints.take() else {
@@ -668,7 +742,8 @@ impl Links {
 
 impl Links {
     /// Takes the patterns of its config's `hints`, each a table of its name
-    /// of a `pattern` and a `url`, and its `alphabet`; a pattern that does
+    /// of a `pattern` and a `url`, those of its `smart-selection`, each of a
+    /// `pattern`, and its `alphabet`; a pattern that does
     /// not read, a URL of a scheme that does not open, and an alphabet of
     /// another character or of a letter twice, are left out and told in a
     /// notice, once while the config keeps them.
@@ -696,6 +771,15 @@ impl Links {
                     ],
                 ),
             });
+        }
+        let (smart, refused) = smart_patterns_of(&config);
+        self.smart = smart;
+        for (name, error) in refused {
+            problems.push(message(
+                cx,
+                "smart-pattern-refused",
+                &[("name", &name), ("error", &error)],
+            ));
         }
         self.alphabet = None;
         if let Data::Map(config) = &config
@@ -836,7 +920,30 @@ fn patterns_of(config: &Data) -> (Vec<hints::Pattern>, Vec<Refusal>) {
         }
         match regex_automata::meta::Regex::new(pattern) {
             Ok(regex) => patterns.push(hints::Pattern { regex, url }),
-            Err(error) => refused.push(Refusal::Pattern(name.clone(), error.to_string())),
+            Err(error) => refused.push(Refusal::Pattern(name.clone(), smart::why(&error))),
+        }
+    }
+    (patterns, refused)
+}
+
+/// The patterns of `config`'s `smart-selection`, in the order of their
+/// names, and those left out, which do not read, each of its name and its
+/// error.
+fn smart_patterns_of(config: &Data) -> (Vec<regex_automata::meta::Regex>, Vec<(String, String)>) {
+    let mut patterns = Vec::new();
+    let mut refused = Vec::new();
+    if let Data::Map(config) = config
+        && let Some(Data::Map(tables)) = config.get("smart-selection")
+    {
+        for (name, table) in tables {
+            if let Data::Map(table) = table
+                && let Some(Data::Text(pattern)) = table.get("pattern")
+            {
+                match smart::compiled(pattern) {
+                    Ok(regex) => patterns.push(regex),
+                    Err(error) => refused.push((name.clone(), error)),
+                }
+            }
         }
     }
     (patterns, refused)
@@ -1024,21 +1131,11 @@ enum Aimed {
 /// here, unless a URL is there too; its line opens there, as
 /// [`remote_file`] finds it.
 fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
-    // The registry checked that both are there, whole numbers; a row that
-    // the pane no longer holds finds nothing.
-    let number = |name| match args.get(name) {
-        Some(&Value::Integer(value)) => Some(value),
-        _ => None,
-    };
-    let column = number("column").and_then(|column| u16::try_from(column).ok());
-    let (Some(column), Some(row)) = (column, number("row")) else {
-        return Ok(Aimed::Nothing);
-    };
-    let Some(pane) = cx.focused_pane() else {
+    let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
         return Ok(Aimed::Nothing);
     };
     let remote = remote_of(cx, pane);
-    let mut candidates = candidates(cx, pane, (column, row), remote.is_some())?;
+    let mut candidates = candidates(cx, pane, at, remote.is_some())?;
     if let Some(remote) = remote {
         let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
             .into_iter()
@@ -1065,6 +1162,42 @@ fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
     Ok(last.map_or(Aimed::Nothing, |(target, _, place)| {
         Aimed::Opens(target, place)
     }))
+}
+
+/// The cell of `args`, of its `column` and its row's number, `row`. The
+/// registry checked that both are there, whole numbers; a row that the pane
+/// no longer holds finds nothing.
+fn cell_of(args: &Args) -> Option<(u16, i64)> {
+    let number = |name| match args.get(name) {
+        Some(&Value::Integer(value)) => Some(value),
+        _ => None,
+    };
+    let column = number("column").and_then(|column| u16::try_from(column).ok())?;
+    Some((column, number("row")?))
+}
+
+/// The character of a line, whose characters' cells are `cells`, that the
+/// cell `at` holds: the last one that starts at its column or before it, as
+/// a wide one covers two.
+fn index_at(cells: &[(u16, i64)], at: (u16, i64)) -> Option<usize> {
+    let (column, row) = at;
+    cells.iter().rposition(|&(x, y)| y == row && x <= column)
+}
+
+/// The path that `path`, as `pane` shows it, names: from `/` or `~`, or of
+/// the working directory of the program in front, for a relative one; none
+/// of no such directory.
+fn whole_path(cx: &mut Cx<'_>, pane: PaneId, path: &str) -> Result<Option<String>, Error> {
+    if !is_relative(path) {
+        return Ok(Some(normal(path)));
+    }
+    let directory = cx.working_directory(pane)?;
+    Ok(directory.map(|directory| normal(&format!("{directory}/{path}"))))
+}
+
+/// Whether `path` is of the working directory, neither from `/` nor `~`.
+fn is_relative(path: &str) -> bool {
+    !(path.starts_with('/') || path == "~" || path.starts_with("~/"))
 }
 
 /// The other machine that a pane's shell is on, as over `ssh`.
@@ -1221,25 +1354,18 @@ fn candidates(
     let Some(line) = cx.line_text(pane, row, REACH)? else {
         return Ok(Vec::new());
     };
-    // The character whose cell holds the column: the last one that starts
-    // at it or before it, as a wide one covers two.
-    let Some(index) = line
-        .cells
-        .iter()
-        .rposition(|&(x, y)| y == row && x <= column)
-    else {
+    let Some(index) = index_at(&line.cells, at) else {
         return Ok(Vec::new());
     };
     if let Some(link) = cx.link_at(pane, column, row)? {
-        let span = link_span(cx, pane, &line.cells, index, &link)?;
-        return Ok(vec![(link, Some(span), None)]);
+        let (first, end) = link_chars(cx, pane, &line.cells, index, &link)?;
+        return Ok(vec![(link, Some(cells_of(&line.cells, first, end)), None)]);
     }
     let found = find(&line.text, index);
-    let relative = |path: &str| !(path.starts_with('/') || path == "~" || path.starts_with("~/"));
     let directory = if !remote
         && found
             .iter()
-            .any(|found| matches!(found, Found::Path(path, _) if relative(path)))
+            .any(|found| matches!(found, Found::Path(path, _) if is_relative(path)))
     {
         cx.working_directory(pane)?
     } else {
@@ -1250,10 +1376,10 @@ fn candidates(
         .filter_map(|found| {
             let (text, target, place) = match found {
                 Found::Url(url) => (url.clone(), url, None),
-                Found::Path(path, place) if remote && relative(&path) => {
+                Found::Path(path, place) if remote && is_relative(&path) => {
                     (path.clone(), path, place)
                 }
-                Found::Path(path, place) if relative(&path) => {
+                Found::Path(path, place) if is_relative(&path) => {
                     let directory = directory.as_ref()?;
                     let target = normal(&format!("{directory}/{path}"));
                     (path, target, place)
@@ -1277,16 +1403,17 @@ fn candidates(
         .collect())
 }
 
-/// The cells of the OSC 8 link `link`, around the character `index` of a
-/// line whose characters' cells are `cells`: those of the same link next
-/// to it, [`MOST_LINK_CELLS`] at most.
-fn link_span(
+/// The characters of the OSC 8 link `link`, from the first to the one
+/// before the end, around the character `index` of a line whose characters'
+/// cells are `cells`: those of the same link next to it,
+/// [`MOST_LINK_CELLS`] at most.
+fn link_chars(
     cx: &mut Cx<'_>,
     pane: PaneId,
     cells: &[(u16, i64)],
     index: usize,
     link: &str,
-) -> Result<Span, Error> {
+) -> Result<(usize, usize), Error> {
     let same = |cx: &mut Cx<'_>, at: usize| -> Result<bool, Error> {
         let (column, row) = cells[at];
         Ok(cx.link_at(pane, column, row)?.as_deref() == Some(link))
@@ -1301,7 +1428,7 @@ fn link_span(
     while last < highest && same(cx, last + 1)? {
         last += 1;
     }
-    Ok(cells_of(cells, first, last + 1))
+    Ok((first, last + 1))
 }
 
 /// The characters, from the first to the one before the end, that `found`

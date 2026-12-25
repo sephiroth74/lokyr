@@ -18,7 +18,8 @@ use lokyr_platform_core::{
 use lokyr_ui_core::pane::{Preedit, rows_up};
 use lokyr_vt_core::input::{Key, KeyOptions, Keypad, MouseAction, MouseEvent, Wheel};
 use lokyr_vt_core::terminal::{
-    MouseEncoding, MouseTracking, Scroll, SelectionShape, SelectionUnit, ShownRow, Snapshot,
+    MouseEncoding, MouseTracking, Scroll, SelectedCells, SelectionShape, SelectionUnit, ShownRow,
+    Snapshot,
 };
 
 use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context};
@@ -30,6 +31,10 @@ use crate::{keys, mouse};
 /// The rows that a glide's view stops short of its place by, at most, of
 /// the shares that a view rounds: past them, the view met the oldest row.
 const STOPPED: f64 = 0.01;
+
+/// The clicks in a row from which a press runs the command of
+/// `quadruple-click`: the fourth, past a word's and a line's.
+const SMART_CLICKS: u32 = 4;
 
 /// The refresh of a display that tells none, which a trackpad's ease and
 /// an image's frames take: a sixtieth of a second.
@@ -882,9 +887,28 @@ impl<B: Backend> App<B> {
         if button == lokyr_vt_core::input::MouseButton::Left
             && pressed
             && clicks <= 1
-            && self.click(platform, window, position, mods)
+            && self.click(
+                platform,
+                window,
+                position,
+                Pressed::click(binding_mods(mods)),
+            )
         {
             return;
+        }
+        // The fourth click in a row, and those after it, where the terminal
+        // keeps them, select as a binding's command does.
+        if button == lokyr_vt_core::input::MouseButton::Left {
+            let taken = if pressed {
+                clicks >= SMART_CLICKS
+                    && !menu_button
+                    && self.smart_press(platform, window, position, mods)
+            } else {
+                self.smart_release(platform, window)
+            };
+            if taken {
+                return;
+            }
         }
         // The menu's button opens the context menu where the terminal keeps
         // the click.
@@ -956,6 +980,7 @@ impl<B: Backend> App<B> {
         if state.selecting.is_some_and(|selecting| selecting.held) {
             self.end_selection(platform, window, false);
         }
+        self.smart_release(platform, window);
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -1054,18 +1079,19 @@ impl<B: Backend> App<B> {
         true
     }
 
-    /// Runs the command that the keymap binds the left button's click with
-    /// `mods` to, as it goes down at `position` over `window`, which has the
-    /// focus, before the selection and the program: the column of the cell
-    /// under the pointer and its row's number, as the drawn frame showed
-    /// it, become its `column` and `row` arguments, if it takes them.
+    /// Runs the command that the keymap binds `pressed`, the left button's
+    /// click or its fourth in a row, to, as it goes down at `position` over
+    /// `window`, which has the focus, before the selection and the program:
+    /// the column of the cell under the pointer and its row's number, as the
+    /// drawn frame showed it, become its `column` and `row` arguments, if it
+    /// takes them.
     /// Whether a command was bound.
     fn click(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
         position: Point,
-        mods: Modifiers,
+        pressed: Pressed,
     ) -> bool {
         if platform.focused_window() != Some(window) {
             return false;
@@ -1081,8 +1107,7 @@ impl<B: Backend> App<B> {
         let row = pane.map_or(i64::from(pointer.row), |pane| {
             shown_number(pane, pointer.row)
         });
-        let Resolved::Run(mut invocation) =
-            Resolver::new().press(&self.keymap, Pressed::click(binding_mods(mods)), &context)
+        let Resolved::Run(mut invocation) = Resolver::new().press(&self.keymap, pressed, &context)
         else {
             return false;
         };
@@ -1099,6 +1124,94 @@ impl<B: Backend> App<B> {
         self.workspace.commanded();
         self.run(platform, &invocation.command, invocation.args);
         true
+    }
+
+    /// Runs the command that the keymap binds the left button's fourth click
+    /// in a row with `mods` to, or a later one's, at `position` over
+    /// `window`, where the terminal keeps the click: whether one was bound.
+    /// What the command selects is the mouse's selection from then on, as if
+    /// a drag had made it, of the cells that it took: Shift extends it from
+    /// its first, a key takes its place on the command line, and the release
+    /// copies it. Of a command that selects nothing, the line of the third
+    /// click stays selected.
+    fn smart_press(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+        position: Point,
+        mods: Modifiers,
+    ) -> bool {
+        if !self.keeps_click(window, mods) {
+            return false;
+        }
+        // Where a program takes the mouse, Shift is what keeps the click for
+        // the terminal, and no part of the binding.
+        let shift = mods.shift && self.keeps_click(window, Modifiers::NONE);
+        let mods = Modifiers { shift, ..mods };
+        let before = self.selected_cells(window);
+        if !self.click(
+            platform,
+            window,
+            position,
+            Pressed::quadruple_click(binding_mods(mods)),
+        ) {
+            return false;
+        }
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.smart_held = true;
+        }
+        self.take_selection(window, before);
+        platform.request_frame(window);
+        true
+    }
+
+    /// The cells that `window`'s pane with the keyboard selects, if any:
+    /// their shape, the first and the last.
+    pub(super) fn selected_cells(&self, window: WindowId) -> Option<SelectedCells> {
+        let state = self.windows.get(&window)?;
+        self.workspace.focused(state.window)?.selected_cells()
+    }
+
+    /// Makes what `window`'s pane with the keyboard selects, once a command
+    /// of a cell ran, the mouse's selection, as if a drag had made it, of the
+    /// cells that it took; one that is still `before`, as the command
+    /// selected nothing, stays as it was made.
+    pub(super) fn take_selection(&mut self, window: WindowId, before: Option<SelectedCells>) {
+        let after = self.selected_cells(window);
+        let Some((shape, first, last)) = after.filter(|_| after != before) else {
+            return;
+        };
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let Some(pane) = self.workspace.focused(state.window) else {
+            return;
+        };
+        pane.anchor_selection(first);
+        let spot = |(col, row): (u16, i64), boundary: u16| Spot { row, col, boundary };
+        state.selecting = Some(Selecting {
+            anchor: spot(first, first.0),
+            last: spot(last, last.0 + 1),
+            shape,
+            unit: SelectionUnit::Cell,
+            held: false,
+            beyond: 0,
+            plain: false,
+        });
+    }
+
+    /// The left button went up over `window` after a press that
+    /// [`Self::smart_press`] took: with `copy-on-select`, what is selected
+    /// goes to the clipboard. Whether it was such a press's release.
+    fn smart_release(&mut self, platform: &mut dyn Platform, window: WindowId) -> bool {
+        let held = self
+            .windows
+            .get_mut(&window)
+            .is_some_and(|state| std::mem::take(&mut state.smart_held));
+        if held {
+            self.copy_selected(platform, window);
+        }
+        held
     }
 
     /// Whether the left button's press, `pressed`, or its release, with
@@ -1278,7 +1391,14 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        self.copy_selected(platform, window);
+    }
+
+    /// Copies the text selected in `window`'s pane with the keyboard, if
+    /// there is any, as `copy-on-select` says.
+    fn copy_selected(&self, platform: &mut dyn Platform, window: WindowId) {
         if self.config.clipboard.copy_on_select
+            && let Some(state) = self.windows.get(&window)
             && let Some(text) = self
                 .workspace
                 .focused(state.window)
@@ -2032,7 +2152,7 @@ fn platform_key(combo: lokyr_kernel::keymap::Combo, state: KeyState) -> Option<K
             Named::F(number) if number <= 24 => KeyCode::F(number),
             Named::F(_) => return None,
         },
-        Press::Wheel(_) | Press::Click => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => return None,
     };
     let (text, unmodified) = lokyr_kernel::typed::texts(combo)?;
     let plain = code.base_layout().map_or_default(String::from);

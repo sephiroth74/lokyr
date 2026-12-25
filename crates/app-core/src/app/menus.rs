@@ -509,8 +509,9 @@ impl<B: Backend> App<B> {
 
     /// Runs `name`, which `window`'s context menu chose, in its pane, as
     /// though the window had the focus: a command of a cell takes the cell
-    /// that the menu opened on, wherever output moved its text, and does
-    /// not run once its text left the scrollback.
+    /// that the menu opened on, wherever output moved its text, does not run
+    /// once its text left the scrollback, and what it selects is the mouse's
+    /// selection, as the word that the menu's click selects is.
     pub(super) fn context_command(
         &mut self,
         platform: &mut dyn Platform,
@@ -553,10 +554,15 @@ impl<B: Backend> App<B> {
             },
         };
         if let Some(invocation) = invocation {
+            let of_cell = self.commands.get(&invocation.command).is_some_and(of_cell);
+            let before = self.selected_cells(window);
             self.acting = Some(window);
             self.workspace.commanded();
             self.run(platform, &invocation.command, invocation.args);
             self.acting = None;
+            if of_cell {
+                self.take_selection(window, before);
+            }
         }
         if let Some(pane) = self.workspace.pane(id) {
             pane.unmark_cell();
@@ -1582,7 +1588,7 @@ pub(super) fn shortcut(combo: keymap::Combo) -> Option<Shortcut> {
             Named::Right => KeyCode::ArrowRight,
             Named::F(n) => KeyCode::F(n),
         }),
-        Press::Wheel(_) | Press::Click => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => return None,
     };
     Some(Shortcut {
         key,

@@ -18,7 +18,8 @@ use lokyr_vt_core::page::{Rgb, Scrollback};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
     self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, RowCells, Scroll, Selected,
-    SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning, Terminal, WORD_SEPARATORS,
+    SelectedCells, SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning, Terminal,
+    WORD_SEPARATORS,
 };
 use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
@@ -1353,6 +1354,13 @@ impl Pane {
     /// the snapshot learns at its next update.
     pub fn selection(&self) -> Option<Selected> {
         self.session.as_ref()?.lock().selection()
+    }
+
+    /// The selection's shape, its first cell and its last, each by its
+    /// column and its row's number, as the terminal has it now, if there is
+    /// one.
+    pub fn selected_cells(&self) -> Option<SelectedCells> {
+        self.session.as_ref()?.lock().selected_cells()
     }
 
     /// The text of the selection, if there is one.

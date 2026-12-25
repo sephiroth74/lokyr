@@ -303,6 +303,7 @@ every = 7                            # days, 0 to 365, between two tips as Lokyr
 [plugins.links]
 alphabet = "asdfghjklqwertyuiopzxcvbnm"   # the letters of the hints' labels, nearest first
 hints = { tickets = { pattern = 'PROJ-\d+', url = "https://jira.example.com/browse/$0" } }   # your tracker's ticket numbers, each to its page
+smart-selection = { names = { pattern = '\w+(::\w+)+' } }   # a Rust or C++ name with its modules, whole, of four clicks
 ```
 
 ## `config_version`
@@ -1885,7 +1886,7 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
 
 - **The keys**: modifiers, each followed by `+`, and the key: `cmd+shift+n`.
   - The modifiers are `cmd`, `ctrl`, `alt` or `opt`, and `shift`; `command` and `super` are `cmd` too, `control` is `ctrl`, and `option` is `alt`.
-  - The key is the character that it types without any modifier, Shift neither, as `]` in `cmd+shift+]`, or `+` in `cmd++`; a character that the US layout types with Shift, of no `shift`, is its key with Shift, so that `cmd+}` and `cmd+shift+]` are the same keys, one entry's; or a named key: `enter`, `tab`, `backspace`, `escape` or `esc`, `space`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `f1` to `f35`; or a step of the wheel, `wheel-up`, `wheel-down`, `wheel-left` or `wheel-right`, which a trackpad's scroll makes too, a step a row; or the left button's click, `click`, as `cmd+click`.
+  - The key is the character that it types without any modifier, Shift neither, as `]` in `cmd+shift+]`, or `+` in `cmd++`; a character that the US layout types with Shift, of no `shift`, is its key with Shift, so that `cmd+}` and `cmd+shift+]` are the same keys, one entry's; or a named key: `enter`, `tab`, `backspace`, `escape` or `esc`, `space`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `f1` to `f35`; or a step of the wheel, `wheel-up`, `wheel-down`, `wheel-left` or `wheel-right`, which a trackpad's scroll makes too, a step a row; or the left button's click, `click`, as `cmd+click`, or its fourth click in a row, `quadruple-click` · not released yet.
   - Your keyboard layout gives the characters. A key whose character no binding takes runs the binding of the character at its place on the US layout, when its own is past ASCII, as `è` on the Italian layout runs `cmd+[`, or when both are punctuation, as the Italian `+` runs `cmd+]`, so that keys that take Option on your layout still work. An ASCII letter or digit is always yours: on AZERTY, Command-A is `cmd+a`, never the `cmd+q` at its place on the US layout.
   - Two entries of the same keys, written two ways, as `alt+x` and `opt+x`, `cmd+shift+n` and `shift+cmd+n`, or `cmd++` and `cmd+shift+=`, read: the later of the file holds, and the notice's card at the windows' top right tells them until one goes.
 - **A sequence** of keys, each after the one before, parts them with `>`: `ctrl+a>n` is Control-A, then N. After the first keys, Lokyr waits for the next one, as long as it takes; a key that no sequence goes on with goes to the program, with the keys before it, as does a key that no binding can name, as the keypad's, and the input method's text. A step of the wheel, or a click, makes no sequence.
@@ -1906,6 +1907,7 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
 - A click that a binding takes, a single one in the window that has the focus, runs its command before the selection, the menu of a Control click and the program; a command that takes the arguments `column` and `row` gets the cell under the pointer: its column, from `0` at the left, and the number of its row, which stays that row's as output scrolls it into the scrollback and the view scrolls, as the window showed it.
+- `quadruple-click`, the fourth click in a row, comes after the word and the line that the second and the third select. Lokyr runs its command where it keeps the clicks itself: a program that takes the mouse gets them, unless you hold Shift, which is then no part of the binding. What the command selects is copied as you let go of the button, with [`copy-on-select`](#copy-on-select) · not released yet.
 - The menus show each command's keys: of its bindings of one key, without arguments and without `when`, whose key no later binding takes, your last, or else the defaults' first, so that a command that you bind to other keys shows yours, while its default runs it still · Since 1.7.1. A menu's item takes its key before the program; a dimmed item, as Copy without a selection, takes none, and the key goes on to the bindings. A command that needs an argument, as `pane.send-text`, has no item.
 - A binding of yours of a command that does not exist reads, takes its keys, and tells it in the log when you press them, as a plugin's commands come once the plugin starts.
 
@@ -1985,6 +1987,7 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `cmd+home` | `pane.scroll-top` | Scrolls the view to the scrollback's first row |
 | `cmd+end` | `pane.scroll-bottom` | Scrolls the view back to the screen |
 | `cmd+click` | `links.open` | Opens what you click: the link that the program gave the text, or the URL or the path that the text holds there. A URL is of `http`, `https`, `mailto` or `file`; a path starts from `/`, from `~`, or from the directory of the program in the foreground, as `ls` lists files, and compilers and `grep -n` write a line after it, as `src/main.rs:42:7`; between quotes, a path that is there can have spaces, as `git status` and Python write one, and a URL ends at a space. A URL or a file asks you first, as [`[links]`](#links) says; a folder opens in the Finder; a program, an application or a script that would run shows in the Finder, selected, and does not run. While you hold Command, the link under the pointer that would open is underlined, and the pointer over it is the pointing hand, as you move over it or press Command with the pointer still, and goes as the program changes its text, or the view scrolls it from under the pointer |
+| `quadruple-click` | `links.smart-select` | Selects the whole thing that you click four times: a link's text, a URL, a path with its line, a mail or an IP address, a hash, a match of your patterns of [`smart-selection`](#smart-selection) or [`hints`](#hints), or the text between quotes. The longest wins, and where there is none, the line of the third click stays selected, as [Select a whole URL, path or address](mouse-and-selection.md#select-a-whole-url-path-or-address) shows · not released yet |
 | `cmd+f` | `search.open` | Opens the find bar at the top right of the pane, of your last search's text, selected, its field taking the keys, as [`[plugins.search]`](#pluginssearch) tells |
 | `cmd+g` | `search.next` | Makes the next match of the find bar's search the current one, the one above, the last after the first, and brings it into the view; it opens the bar while it is closed |
 | `cmd+shift+g` | `search.previous` | Makes the previous match the current one, the one below, the first after the last |
@@ -2900,3 +2903,26 @@ url = "https://jira.example.com/browse/$0"
 - A pattern that doesn't read is left out, and a notice reports why. A match of your patterns comes before what the hints find by themselves.
 - The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
 - It applies as you save the file, to the next hints. [Links](links.md#add-your-own-patterns) shows more examples.
+
+### `smart-selection`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Patterns of your own that [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) select whole, beside the URLs, the paths, the mail and IP addresses, the hashes and the text between quotes that they select by themselves, such as a Rust or C++ name with its modules.
+
+| Values | Default |
+|---|---|
+| tables of a `pattern` | none |
+
+```toml
+# A Rust or C++ name, such as std::fs::read_to_string, whole.
+[plugins.links.smart-selection.names]
+pattern = '\w+(::\w+)+'
+```
+
+- Each pattern is a table under `[plugins.links.smart-selection]`, named as you like, `names` above: the name shows in the notice about it.
+- `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `"\\d+"`.
+- The longest match around the pointer wins, yours or Lokyr's. The patterns of [`hints`](#hints) count too, so write none of them twice.
+- A pattern looks at 1000 characters on each side of the pointer at most. One that doesn't read, or that is too large, is left out, and a notice reports why.
+- The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
+- It applies as you save the file, to the next clicks. The gesture is the binding `quadruple-click` of [`[keys]`](#keys), which you can change or turn off.

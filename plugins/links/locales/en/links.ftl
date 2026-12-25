@@ -6,6 +6,7 @@ command-links-new-window = New Window at Folder
 command-links-new-tab = New Tab at Folder
 command-links-hints = Show Hints
 command-links-hints-action = Next Hint Action
+command-links-smart-select = Smart Select
 
 # The placeholder of the hints' field, which takes the letters typed.
 hints-placeholder = Type a hint
@@ -22,6 +23,10 @@ hints-action-select = Select
 hints-pattern-refused = The hint `{ $name }` has a pattern that doesn't read: { $error }
 hints-url-refused = The hint `{ $name }` has a URL that doesn't open, `{ $url }`: only { $schemes } URLs open
 hints-alphabet-refused = The hints' alphabet `{ $alphabet }` isn't lowercase letters and digits, each once: the hints keep the default
+
+# The notice of a pattern of the config's smart selection that doesn't
+# read, of its name and its error.
+smart-pattern-refused = The smart selection `{ $name }` has a pattern that doesn't read: { $error }
 
 # The notice of a pick that failed, of the hint's text and the error.
 hints-pick-failed = Couldn't use the hint `{ $hint }`: { $error }

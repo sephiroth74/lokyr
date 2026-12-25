@@ -3,7 +3,7 @@
 //! what it opens and decorates.
 
 use lokyr_plugin_sdk::fake::FakeHost;
-use lokyr_plugin_sdk::host::{LineText, PaneId};
+use lokyr_plugin_sdk::host::{LineText, PaneId, SelectionKind};
 use lokyr_plugin_sdk::message::Request;
 
 use super::*;
@@ -195,6 +195,11 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
                     "pty-write"
                 ])
             ),
+            (
+                SMART_SELECT,
+                Category::Edit,
+                of(&["terminal-read", "process-read", "pane-view"])
+            ),
         ]
     );
     for command in host.commands() {
@@ -234,6 +239,189 @@ fn asked(host: &mut FakeHost, name: &str, (column, row): (i64, i64)) -> (bool, V
     host.command(&mut Links::default(), name, cell(column, row))
         .unwrap();
     (applies, host.take_done())
+}
+
+/// The text that four clicks on `host`'s cell of `column` and `row` select,
+/// of its first line, by `links`; none where they select nothing.
+fn smart(host: &mut FakeHost, links: &mut Links, (column, row): (u16, i64)) -> Option<String> {
+    let at = cell(column.into(), row);
+    let applies = host.applies(links, SMART_SELECT, &at);
+    host.take_done();
+    host.command(links, SMART_SELECT, at).unwrap();
+    let selected = match &host.take_done()[..] {
+        [] => None,
+        [
+            Request::SelectCells {
+                pane: PANE,
+                first,
+                last,
+                kind: SelectionKind::Cells,
+            },
+        ] => {
+            let line = host.pane(PANE).lines.values().next().unwrap().clone();
+            let of = |at: &(u16, i64)| line.cells.iter().position(|cell| cell == at).unwrap();
+            let (first, last) = (of(first), of(last));
+            Some(
+                line.text
+                    .chars()
+                    .skip(first)
+                    .take(last + 1 - first)
+                    .collect(),
+            )
+        }
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(applies, selected.is_some());
+    selected
+}
+
+/// The config of the smart selection's `patterns`, each of its name.
+fn smart_config(patterns: &[(&str, &str)]) -> lokyr_plugin_sdk::message::Data {
+    use lokyr_plugin_sdk::message::Data;
+
+    let table = |pattern: &str| {
+        Data::Map(std::collections::BTreeMap::from([(
+            "pattern".to_owned(),
+            Data::Text(pattern.to_owned()),
+        )]))
+    };
+    let tables = patterns
+        .iter()
+        .map(|&(name, pattern)| (name.to_owned(), table(pattern)))
+        .collect();
+    Data::Map(std::collections::BTreeMap::from([(
+        "smart-selection".to_owned(),
+        Data::Map(tables),
+    )]))
+}
+
+#[test]
+fn four_clicks_select_what_the_cell_is_part_of_over_its_rows() {
+    // Of the rows 1 and 2, ten characters each.
+    let mut host = focused("at src/main.rs:42:7");
+    host.set_missing(&["/work/lokyr/at"]);
+    let links = &mut Links::default();
+    for at in [(3, 1), (9, 1), (0, 2), (8, 2)] {
+        assert_eq!(
+            smart(&mut host, links, at).as_deref(),
+            Some("src/main.rs:42:7"),
+            "{at:?}"
+        );
+    }
+    // A word that is no file, a space, and past the line's end.
+    assert_eq!(smart(&mut host, links, (0, 1)), None);
+    assert_eq!(smart(&mut host, links, (2, 1)), None);
+    // The last character's cell holds the columns after it.
+    assert_eq!(
+        smart(&mut host, links, (9, 2)).as_deref(),
+        Some("src/main.rs:42:7")
+    );
+    // A row that the pane does not hold.
+    assert_eq!(smart(&mut host, links, (0, 9)), None);
+    // Without a pane, nothing.
+    host.focus(None);
+    assert_eq!(smart(&mut host, links, (3, 1)), None);
+}
+
+#[test]
+fn four_clicks_select_an_osc_8_link_s_text_whole() {
+    let mut host = linked(focused("the docs"), "https://lokyr.dev/osc8");
+    let links = &mut Links::default();
+    assert_eq!(smart(&mut host, links, (5, 1)).as_deref(), Some("the docs"));
+}
+
+#[test]
+fn four_clicks_select_a_name_where_a_file_has_it() {
+    let mut host = focused("Makefile my");
+    host.set_missing(&["/work/lokyr/my"]);
+    let links = &mut Links::default();
+    assert_eq!(smart(&mut host, links, (3, 1)).as_deref(), Some("Makefile"));
+    assert_eq!(smart(&mut host, links, (0, 2)), None);
+    // Of spaces between quotes, the file there; without one, the text
+    // between them, as that of any quotes.
+    let line = "\"to do.md\" is";
+    let mut host = focused(line);
+    assert_eq!(smart(&mut host, links, (5, 1)).as_deref(), Some("to do.md"));
+    host.set_missing(&["/work/lokyr/to do.md", "/work/lokyr/do.md"]);
+    assert_eq!(smart(&mut host, links, (5, 1)).as_deref(), Some("to do.md"));
+    // Of no folder of the program in front, only what its shape tells.
+    let mut host = focused("Makefile");
+    host.pane(PANE).directory = None;
+    assert_eq!(smart(&mut host, links, (3, 1)), None);
+}
+
+#[test]
+fn in_a_pane_of_another_machine_no_file_is_looked_for() {
+    let mut host = focused("Makefile a/b");
+    let pane = host.pane(PANE);
+    pane.program = Some("ssh".to_owned());
+    pane.host = Some("box".to_owned());
+    let links = &mut Links::default();
+    // The name that a file has here says nothing of there; a path's shape
+    // does.
+    assert_eq!(smart(&mut host, links, (3, 1)), None);
+    assert_eq!(smart(&mut host, links, (0, 2)).as_deref(), Some("a/b"));
+}
+
+#[test]
+fn the_config_s_patterns_count_the_hints_too_and_the_longest_wins() {
+    use lokyr_plugin_sdk::message::Data;
+
+    let mut host = focused("std::fs::read PROJ-42");
+    host.set_missing(&["/work/lokyr/fs", "/work/lokyr/PROJ-42"]);
+    let mut links = Links::default();
+    host.activate(&mut links).unwrap();
+    assert_eq!(smart(&mut host, &mut links, (6, 1)), None);
+    let Data::Map(mut config) = smart_config(&[("names", r"\w+(::\w+)+"), ("part", "fs")]) else {
+        unreachable!()
+    };
+    let Data::Map(hints) = hints_config(&[("tickets", r"PROJ-\d+", None)]) else {
+        unreachable!()
+    };
+    config.extend(hints);
+    host.set_config(Data::Map(config));
+    host.deliver(&mut links).unwrap();
+    assert_eq!(
+        smart(&mut host, &mut links, (6, 1)).as_deref(),
+        Some("std::fs::read")
+    );
+    assert_eq!(
+        smart(&mut host, &mut links, (6, 2)).as_deref(),
+        Some("PROJ-42")
+    );
+    assert!(host.notices().is_empty());
+    // The hints do not label the smart selection's.
+    assert_eq!(links.patterns.len(), 1);
+    // Gone from the config, they count no more.
+    host.set_config(smart_config(&[]));
+    host.deliver(&mut links).unwrap();
+    assert_eq!(smart(&mut host, &mut links, (6, 1)), None);
+    assert_eq!(smart(&mut host, &mut links, (6, 2)), None);
+}
+
+#[test]
+fn a_smart_selection_s_pattern_that_does_not_read_is_left_out_and_told() {
+    let mut host = focused("a::b");
+    host.set_missing(&["/work/lokyr/a", "/work/lokyr/b"]);
+    host.set_config(smart_config(&[
+        ("broken", "a(b"),
+        ("large", r"\w{100}"),
+        ("names", r"\w+(::\w+)+"),
+    ]));
+    let mut links = Links::default();
+    host.activate(&mut links).unwrap();
+    let told: Vec<&str> = host.notices().iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(
+        told,
+        [
+            "The smart selection `broken` has a pattern that doesn't read: unclosed group · \
+             The smart selection `large` has a pattern that doesn't read: too large"
+        ]
+    );
+    assert_eq!(
+        smart(&mut host, &mut links, (0, 1)).as_deref(),
+        Some("a::b")
+    );
 }
 
 #[test]

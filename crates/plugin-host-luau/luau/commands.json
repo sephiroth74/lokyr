@@ -703,6 +703,30 @@
   },
   {
     "capabilities": [
+      "terminal-read",
+      "process-read",
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "links.smart-select",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": "lokyr/links",
+    "title": "Smart Select",
+    "when": null
+  },
+  {
+    "capabilities": [
       "pane-view"
     ],
     "category": "edit",

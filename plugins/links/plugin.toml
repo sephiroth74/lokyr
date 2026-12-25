@@ -25,4 +25,5 @@ commands = [
     { name = "links.new-tab", title = "New Tab at Folder" },
     { name = "links.hints", title = "Show Hints" },
     { name = "links.hints-action", title = "Next Hint Action" },
+    { name = "links.smart-select", title = "Smart Select" },
 ]

@@ -5,6 +5,7 @@ command-links-new-window = Nuova finestra nella cartella
 command-links-new-tab = Nuovo tab nella cartella
 command-links-hints = Mostra le etichette dei link
 command-links-hints-action = Azione successiva delle etichette
+command-links-smart-select = Selezione intelligente
 
 hints-placeholder = Scrivi un'etichetta
 
@@ -16,6 +17,8 @@ hints-action-select = Seleziona
 hints-pattern-refused = L'etichetta `{ $name }` ha un pattern non valido: { $error }
 hints-url-refused = L'etichetta `{ $name }` ha un URL che non si apre, `{ $url }`: si aprono solo gli URL { $schemes }
 hints-alphabet-refused = L'alfabeto delle etichette `{ $alphabet }` non è fatto di lettere minuscole e cifre, ognuna una volta sola: le etichette usano quello predefinito
+
+smart-pattern-refused = La selezione intelligente `{ $name }` ha un pattern non valido: { $error }
 
 hints-pick-failed = Impossibile usare l'etichetta `{ $hint }`: { $error }
 
