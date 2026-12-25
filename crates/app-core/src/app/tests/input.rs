@@ -517,6 +517,28 @@ fn what_four_clicks_select_is_copied_as_the_button_goes_up() {
 }
 
 #[test]
+fn what_a_command_of_four_clicks_copies_stays_copied_as_the_button_goes_up() {
+    let (mut fake, mut app, window) = with_things(
+        "[clipboard]\ncopy-on-select = true\n[keys]\n\"quadruple-click\" = \"links.copy\"\n",
+        "\\033]8;;https://lokyr.dev/x\\033\\\\at\\033]8;;\\033\\\\ ",
+    );
+    // The command copies the address of the mail link that the pane shows;
+    // the line of the third click stays selected.
+    let place = (cell(1, 0), Modifiers::NONE);
+    clicks_in_a_row(&mut fake, &mut app, window, place, 1..=3);
+    let line = selected_text(&app, window);
+    assert_eq!(fake.clipboard_text(), line);
+    fake.send(&mut app, window, click(true, place.0, place.1, 4));
+    let copied = Some("https://lokyr.dev/x".to_owned());
+    assert_eq!(fake.clipboard_text(), copied);
+    assert!(app.windows[&window].pressing());
+    fake.send(&mut app, window, click(false, place.0, place.1, 4));
+    assert!(!app.windows[&window].pressing());
+    assert_eq!(fake.clipboard_text(), copied);
+    assert_eq!(selected_text(&app, window), line);
+}
+
+#[test]
 fn shift_s_click_extends_what_four_clicks_selected() {
     let (mut fake, mut app, window) = with_things("", "");
     clicks_in_a_row(

@@ -576,6 +576,42 @@ fn a_match_opens_its_url_in_a_pane_of_another_machine_s_shell_too() {
 }
 
 #[test]
+fn a_file_s_line_there_opens_before_a_match_within_its_path() {
+    // `src/PROJ-42/main.rs:3:9` from the cell 3, `PROJ-7` from 27.
+    let line = "at src/PROJ-42/main.rs:3:9 PROJ-7/a";
+    let over_ssh = |editor: bool| {
+        let mut host = screen(&[line]);
+        host.set_editor_opens_remote(editor);
+        let pane = host.pane(PANE);
+        pane.program = Some("ssh".to_owned());
+        pane.host = Some("box".to_owned());
+        pane.directory = Some("/home/me/app".to_owned());
+        pane.ssh_host = Some("box.lan".to_owned());
+        pane.ssh_user = Some("me".to_owned());
+        host
+    };
+    let config = || hints_config(&[("tickets", r"PROJ-\d+", Some("https://t.dev/$0"))]);
+    let there = format!("{} /home/me/app/src/PROJ-42/main.rs:3:9", PANE.0);
+    // What opens is what Command underlines: the file's line; the match
+    // where the editor opens none there, and in a path of no line.
+    for (editor, column, target, span) in [
+        (true, 9, there.as_str(), ((3, 0), (25, 0))),
+        (false, 9, "https://t.dev/PROJ-42", ((7, 0), (13, 0))),
+        (true, 28, "https://t.dev/PROJ-7", ((27, 0), (32, 0))),
+    ] {
+        let mut host = over_ssh(editor);
+        let links = &mut configured(&mut host, config());
+        let at = u16::try_from(column).unwrap();
+        host.events(links, &[pointer(Some((at, 0)), true)]).unwrap();
+        assert_eq!(underlined(&host), [span], "{target}");
+        assert!(host.applies(links, OPEN, &cell(column, 0)));
+        host.command(links, OPEN, cell(column, 0)).unwrap();
+        assert_eq!(opened(&mut host), [target]);
+        assert!(host.notices().is_empty());
+    }
+}
+
+#[test]
 fn show_in_finder_shows_the_path_that_is_there_and_no_url() {
     let shown = |path: &str| vec![Request::RevealFile(path.to_owned())];
     for (line, column, path) in [
