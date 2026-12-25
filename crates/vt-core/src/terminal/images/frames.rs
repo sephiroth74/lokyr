@@ -40,9 +40,10 @@ const JOINED: usize = 2;
 /// from the frame that it was at.
 const LATE: Duration = Duration::from_secs(1);
 
-/// The pixels and the runs that the commands on frames go over before the
-/// parser stops, for the embedder to hand on what it holds as it parses: a
-/// command of a few bytes may take milliseconds.
+/// The pixels and the runs that the commands on frames and the sixel images
+/// go over before the parser stops, for the embedder to hand on what it
+/// holds as it parses: a command or an image of a few bytes may take
+/// milliseconds.
 const MOST_WORK: u64 = 1 << 20;
 
 /// Why a command on frames failed, as the protocol's error tells it.
@@ -667,12 +668,13 @@ pub(in crate::terminal) fn png_pixels(data: &[u8], size: (u32, u32)) -> Result<P
 }
 
 impl Images {
-    /// Counts `work`, the pixels and the runs that a command goes over.
+    /// Counts `work`, the pixels and the runs that a command, or an image of
+    /// sixels, goes over.
     pub(in crate::terminal) fn work(&mut self, work: u64) {
         self.worked += work;
     }
 
-    /// Whether the commands since the parser last stopped for it went over
+    /// Whether those since the parser last stopped for it went over
     /// [`MOST_WORK`].
     pub(in crate::terminal) fn is_worn(&self) -> bool {
         self.worked >= MOST_WORK

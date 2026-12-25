@@ -135,6 +135,8 @@ pub(super) struct Decoder {
     most_bytes: usize,
     /// Whether it passed a limit, which leaves it no picture.
     refused: bool,
+    /// The pixels that repeats and pixels of several of the image's drew.
+    painted: u64,
 }
 
 impl Decoder {
@@ -164,9 +166,16 @@ impl Decoder {
             canvas: Canvas::default(),
             most_bytes,
             refused: false,
+            painted: 0,
         };
         decoder.select(FIRST_REGISTER);
         decoder
+    }
+
+    /// The pixels that it went over since it was last asked, but those that a
+    /// sixel draws alone, as few as its string's bytes.
+    pub(super) fn take_work(&mut self) -> u64 {
+        std::mem::take(&mut self.painted) + std::mem::take(&mut self.canvas.made)
     }
 
     /// Reads the next chunk of the string.
@@ -333,8 +342,7 @@ impl Decoder {
             u64::from(number(3)) * u64::from(self.pixel.1),
         );
         let most = u64::from(MOST_SIDE);
-        let bytes = width * height * 4;
-        if width > most || height > most || bytes > self.most_bytes as u64 {
+        if width > most || height > most || width * height * 4 > self.most_bytes as u64 {
             self.refused = true;
             return;
         }
@@ -398,6 +406,8 @@ impl Decoder {
             self.canvas.column(left, self.band, bits, color);
             return;
         }
+        let rows = u64::from(bits.count_ones()) * u64::from(height);
+        self.painted += rows * u64::from(right - left);
         for bit in 0..6 {
             if bits & (1 << bit) == 0 {
                 continue;
@@ -434,6 +444,16 @@ impl Terminal {
         self.sixel = Some(Box::new(Decoder::new(params, registers, colors, most)));
     }
 
+    /// The next chunk of the sixel image under way, whose work counts, as
+    /// some bytes may ask for millions of pixels.
+    pub(super) fn read_sixel(&mut self, data: &[u8]) {
+        self.images.rest();
+        if let Some(decoder) = &mut self.sixel {
+            decoder.put(data);
+            self.images.work(decoder.take_work());
+        }
+    }
+
     /// Ends the sixel image under way: of a string that ended with ST, the
     /// terminal shows its picture, within the images' memory.
     pub(super) fn end_sixel(&mut self, end: StringEnd) {
@@ -448,6 +468,10 @@ impl Terminal {
         let (picture, registers) = decoder.end((u32::from(cell.0), u32::from(cell.1)));
         self.give_back(registers);
         if let Some(picture) = picture {
+            let pixels = u64::from(picture.width) * u64::from(picture.height);
+            // Those of its background, of its whole cells, and as they are
+            // kept.
+            self.images.work(3 * pixels);
             self.show_sixel(picture, cell);
         }
     }
@@ -628,6 +652,8 @@ struct Canvas {
     pixels: Vec<u8>,
     stride: u32,
     rows: u32,
+    /// The pixels made and copied as it grew, since they were last counted.
+    made: u64,
 }
 
 impl Canvas {
@@ -656,6 +682,7 @@ impl Canvas {
             (stride, rows) = (width.max(self.stride), height.max(self.rows));
         }
         let length = (bytes(stride, rows)) as usize;
+        self.made += u64::from(stride) * u64::from(rows);
         if stride == self.stride {
             self.pixels.reserve_exact(length - self.pixels.len());
             self.pixels.resize(length, 0);

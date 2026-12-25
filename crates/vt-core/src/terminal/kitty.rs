@@ -449,9 +449,9 @@ impl Terminal {
         })
     }
 
-    /// Whether the bytes after a command are to wait: for its image's file,
-    /// or for the embedder to hand on what it holds as it parses, after
-    /// commands on an image's frames of much work.
+    /// Whether the bytes after a command, or a sixel image, are to wait: for
+    /// its image's file, or for the embedder to hand on what it holds as it
+    /// parses, after commands on an image's frames, or sixels, of much work.
     pub(super) fn holds_after_graphics(&self) -> bool {
         self.graphics.waiting.is_some() || self.images.is_worn()
     }
@@ -464,9 +464,9 @@ impl Terminal {
     /// The command waits meanwhile, and so should the output after it,
     /// which writes after the image: [`Parser::advance_until`] stops right
     /// after the command, as [`Stop::Held`]. It stops so with no file too,
-    /// after commands on an animation's frames that took some milliseconds,
-    /// so that an embedder that parses under a lock can hand it on before
-    /// it parses the rest. The read of a file can go on with the terminal
+    /// after commands on an animation's frames, or sixels, that took some
+    /// milliseconds, so that an embedder that parses under a lock can hand
+    /// it on before it parses the rest. The read of a file can go on with the terminal
     /// let go, on any thread. [`Terminal::feed`] and
     /// [`Parser::advance`] stop nowhere: an image given after them shows
     /// where the cursor is by then, and the next graphics command refuses

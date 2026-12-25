@@ -101,10 +101,12 @@ pub trait Handler {
     /// Ends the APC string.
     fn apc_end(&mut self, end: StringEnd) {}
 
-    /// Whether what the APC string that just ended asks for is the
-    /// caller's to give before the bytes after it are parsed, as the file
-    /// of an image that a string names: [`Parser::advance_until`] stops
-    /// there. False by default.
+    /// Whether the bytes after the APC or the DCS string that just ended, or
+    /// after the part of a DCS string that just came, are to wait: for what
+    /// is the caller's to give first, as the file of an image that a string
+    /// names, or for the caller to hand on what it holds as it parses, after
+    /// strings of much work. [`Parser::advance_until`] stops there. False by
+    /// default.
     ///
     /// [`Parser::advance_until`]: super::Parser::advance_until
     fn holds(&self) -> bool {

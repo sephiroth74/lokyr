@@ -825,3 +825,75 @@ fn an_image_s_registers_are_those_that_xtsmgraphics_sets() {
     terminal.feed(b"\x1b[?1;3;16S\x1bc\x1b[?1;1;0S");
     assert_eq!(terminal.take_replies(), b"\x1b[?1;0;16S\x1b[?1;0;1024S");
 }
+
+/// Where the parser stops in `bytes`, for the embedder to hand on what it
+/// holds.
+fn stops(terminal: &mut Terminal, bytes: &[u8]) -> Vec<usize> {
+    let mut parser = Parser::new();
+    let mut stops = Vec::new();
+    let mut from = 0;
+    while let Some(stopped) = parser.advance_until(terminal, &bytes[from..], None) {
+        let crate::parser::Stop::Held(taken) = stopped else {
+            panic!("{stopped:?}")
+        };
+        from += taken;
+        stops.push(from);
+    }
+    stops
+}
+
+#[test]
+fn the_parser_stops_after_images_of_many_pixels() {
+    // An image of a raster of some bytes, of one sixel that draws nothing.
+    let image = |side: u32| format!("\x1bPq\"1;1;{side};{side}?\x1b\\").into_bytes();
+    let mut terminal = made(1 << 26);
+    // Many that are small, no more.
+    assert_eq!(stops(&mut terminal, &image(8).repeat(500)), []);
+    // Each of 512 by 512, of its canvas, its background and its copies, at
+    // its end; each of 2048 by 2048 as its canvas is made too.
+    let (small, large) = (image(512), image(2048));
+    let ends = |len: usize, of: &[usize]| -> Vec<usize> {
+        (0..3)
+            .flat_map(|at| of.iter().map(move |end| at * len + end))
+            .collect()
+    };
+    let mut terminal = made(1 << 26);
+    assert_eq!(
+        stops(&mut terminal, &small.repeat(3)),
+        ends(small.len(), &[small.len() - 1])
+    );
+    // Before the string's terminator, then as its first byte ends it.
+    assert_eq!(
+        stops(&mut terminal, &large.repeat(3)),
+        ends(large.len(), &[large.len() - 2, large.len() - 1])
+    );
+    // What follows goes on, a query of another DCS string of no stop.
+    assert_eq!(stops(&mut terminal, b"text\x1bP$qm\x1b\\after"), []);
+    assert!(
+        terminal
+            .row_text(terminal.cursor().y)
+            .ends_with("textafter")
+    );
+}
+
+#[test]
+fn the_parser_stops_within_a_string_whose_repeats_draw_many_pixels() {
+    // Each repeat draws the band over again, of 1024 by 60 pixels.
+    let mut bytes = b"\x1bPq\"10;1;1024;60".to_vec();
+    let from = bytes.len() - "\"10;1;1024;60".len();
+    bytes.extend(b"#2!1024~$".repeat(1000));
+    let end = bytes.len();
+    bytes.extend(b"\x1b\\");
+    let mut terminal = made(1 << 26);
+    // As each kilobyte of it came.
+    let mut parts: Vec<usize> = (from + 1024..end).step_by(1024).collect();
+    parts.push(end);
+    let mut stopped = stops(&mut terminal, &bytes);
+    assert_eq!(stopped.pop(), Some(end + 1));
+    assert_eq!(stopped, parts);
+    // The picture is the one of a parser that never stops.
+    let mut whole = made(1 << 26);
+    whole.feed(&bytes);
+    assert_eq!(kept(&terminal), kept(&whole));
+    assert_eq!(kept(&terminal).len(), 1);
+}

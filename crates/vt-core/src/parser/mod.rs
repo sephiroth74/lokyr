@@ -34,6 +34,11 @@ use utf8::{REPLACEMENT, Step, Utf8Decoder};
 /// included. No known sequence has more; one that does is ignored.
 const MAX_INTERMEDIATES: usize = 2;
 
+/// The most bytes of a DCS string that the handler takes at once where the
+/// parser stops for it, so that the handler has no more to go over, of a few
+/// bytes that ask for much, before the parser asks whether it holds.
+const MOST_HELD: usize = 1024;
+
 /// Where [`Parser::advance_until`] stopped, of how many bytes it took: those
 /// after them are the caller's to look at first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +47,8 @@ pub enum Stop {
     /// Right after the start of the DCS that the caller named, as
     /// [`Parser::advance_until_dcs`] tells.
     Dcs(usize),
-    /// Right after an APC string that holds the bytes after it, as
+    /// Right after an APC or a DCS string that holds the bytes after it, or
+    /// after a part of a DCS string that holds the rest, as
     /// [`Handler::holds`] tells.
     Held(usize),
 }
@@ -189,10 +195,11 @@ impl Parser {
 
     /// Parses `bytes` as [`Parser::advance_until_dcs`] does, of the DCS's
     /// one parameter and final byte in `dcs`, if any, and stops too right
-    /// after an APC string whose handler holds the bytes after it, as
+    /// after an APC or a DCS string whose handler holds the bytes after it,
+    /// or a part of a DCS string whose handler holds the rest, as
     /// [`Handler::holds`] tells: where it stopped, or `None` once it parsed
     /// every byte. The next bytes that it parses carry on from there,
-    /// wherever the string's terminator was split.
+    /// wherever the string or its terminator was split.
     ///
     /// ```
     /// use lokyr_vt_core::parser::{Handler, Parser, Stop, StringEnd};
@@ -249,8 +256,9 @@ impl Parser {
 
     /// Parses `bytes` up to the DCS's start of `stop`, of its parameter and
     /// final byte, if any, which [`Parser::advance`] has none of, or, where
-    /// it is `held`, up to an APC string after which the handler holds the
-    /// bytes: where it stopped, or `None` once it took them all.
+    /// it is `held`, up to a string, or a part of a DCS one, after which the
+    /// handler holds the bytes: where it stopped, or `None` once it took
+    /// them all.
     #[inline(always)]
     fn parse<H: Handler>(
         &mut self,
@@ -299,9 +307,15 @@ impl Parser {
             {
                 i += len;
             } else if let Some(payload) = payload_of(transition.action) {
-                let len = self.run_of(transition, &bytes[i..]);
+                let part = held && payload == Payload::Dcs;
+                let most = if part { MOST_HELD } else { usize::MAX };
+                let end = bytes.len().min(i.saturating_add(most));
+                let len = self.run_of(transition, &bytes[i..end]);
                 self.put(handler, payload, &bytes[i..i + len]);
                 i += len;
+                if part && handler.holds() {
+                    return Some(Stop::Held(i));
+                }
             } else if transition.action == table::Action::Ignore && transition.next == self.state {
                 i += self.run_of(transition, &bytes[i..]);
             } else {
@@ -314,7 +328,13 @@ impl Parser {
                     && stop.is_some_and(|stop| self.hooked(stop, byte))
                 {
                     return Some(Stop::Dcs(i));
-                } else if held && transition.action == table::Action::ApcEnd && handler.holds() {
+                } else if held
+                    && matches!(
+                        transition.action,
+                        table::Action::ApcEnd | table::Action::DcsEnd
+                    )
+                    && handler.holds()
+                {
                     return Some(Stop::Held(i));
                 }
             }

@@ -318,8 +318,8 @@ pub(super) struct Images {
     virtuals: usize,
     /// The kept images that a program animates.
     animated: usize,
-    /// The pixels and the runs that the commands on frames went over since
-    /// the parser last stopped for them.
+    /// The pixels and the runs that the commands on frames and the sixel
+    /// images went over since the parser last stopped for them.
     worked: u64,
     /// The bytes that the kept images take.
     bytes: usize,
