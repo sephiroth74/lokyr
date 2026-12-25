@@ -3473,7 +3473,7 @@ impl<B: Backend> App<B> {
         if self.tab_dragged_of(window) {
             self.end_tab_drag(platform, true);
         }
-        self.leave_drag_out(window);
+        self.leave_drag_out(platform, window);
         self.keep_directory(window);
         if self.front == Some(window) {
             self.front = None;

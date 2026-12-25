@@ -643,7 +643,11 @@ fn a_drag_goes_with_its_program_its_pane_and_its_window() {
         WindowEvent::DragOutEnded(DragOutEnd::Nothing),
     );
     assert_eq!(app.focused(window), Some(b));
-    // Its window closed.
+    // Its window closed: given up before the window goes.
+    let (mut fake, mut app, window, _, _says) = going("");
+    app.leave_drag_out(&mut fake, window);
+    assert_eq!(fake.window(window).unwrap().drags_out_cancelled, 1);
+    assert!(!app.drags_out(window));
     let (mut fake, mut app, window, _, _says) = going("");
     app.close(&mut fake, window);
     assert!(!app.drags_out(window));

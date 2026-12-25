@@ -204,6 +204,17 @@ fn an_icon_stands_for_what_has_no_picture() {
             files: vec!["/etc/hosts".into()],
             ..DragOut::default()
         },
+        // Of its name alone.
+        DragOut {
+            files: vec!["/nowhere/photo.png".into()],
+            file_may_wait: true,
+            ..DragOut::default()
+        },
+        DragOut {
+            files: vec!["/nowhere/photo".into()],
+            file_may_wait: true,
+            ..DragOut::default()
+        },
         DragOut {
             links: vec!["http://x".to_owned()],
             ..DragOut::default()
