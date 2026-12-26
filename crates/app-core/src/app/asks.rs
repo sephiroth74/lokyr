@@ -12,7 +12,7 @@ use lokyr_kernel::plugins::{Closing, host};
 use lokyr_kernel::workspace::{self, Pane, PaneId};
 use lokyr_kernel::{config, paste};
 use lokyr_platform_core::{
-    Alert, AlertId, AlertStyle, Platform, SavePanelId, Target, TargetKind, WindowId,
+    Alert, AlertId, AlertStyle, Platform, PreviewFile, SavePanelId, Target, TargetKind, WindowId,
 };
 use lokyr_vt_core::terminal::ClipboardRequest;
 
@@ -38,8 +38,12 @@ pub(super) enum Purpose {
     QuickLook,
 }
 
+/// What the platform told of a target: where it leads, with its text, of
+/// one to preview that the preview does not show the text of by itself.
+type Resolved = Result<(Target, Option<PreviewFile>), lokyr_platform_core::Error>;
+
 /// A target's resolution: its number, and what the platform told of it.
-type Told = (u64, Result<Target, lokyr_platform_core::Error>);
+type Told = (u64, Resolved);
 
 /// A target that resolves off the main thread: its text, its purpose, and
 /// the window that asked for it, whose question it shows on.
@@ -508,7 +512,9 @@ impl<B: Backend> App<B> {
     fn resolve_then(&mut self, platform: &mut dyn Platform, target: String, purpose: Purpose) {
         let window = self.acting.or_else(|| platform.focused_window());
         if !reaches_files(&target) {
-            let resolved = platform.resolve_target(&target);
+            let resolved = platform
+                .resolve_target(&target)
+                .map(|target| (target, None));
             return self.target_resolved(platform, (target, purpose, window), resolved);
         }
         let resolutions = &mut self.resolutions;
@@ -518,11 +524,15 @@ impl<B: Backend> App<B> {
             .pending
             .insert(id, (target.clone(), purpose, window));
         let (resolve, waker) = (platform.target_resolver(), platform.waker());
+        let texts = (purpose == Purpose::QuickLook).then(|| platform.preview_texts());
         let sender = resolutions.sender.clone();
         let spawned = std::thread::Builder::new()
             .name("lokyr-targets".to_owned())
             .spawn(move || {
-                let resolved = resolve(&target);
+                let resolved = resolve(&target).map(|target| {
+                    let text = texts.and_then(|texts| texts(&target));
+                    (target, text)
+                });
                 if sender.send((id, resolved)).is_ok() {
                     waker.wake();
                 }
@@ -531,7 +541,9 @@ impl<B: Backend> App<B> {
         if spawned.is_err()
             && let Some(pending) = self.resolutions.pending.remove(&id)
         {
-            let resolved = platform.resolve_target(&pending.0);
+            let resolved = platform
+                .resolve_target(&pending.0)
+                .map(|target| (target, None));
             self.target_resolved(platform, pending, resolved);
         }
     }
@@ -554,9 +566,9 @@ impl<B: Backend> App<B> {
         &mut self,
         platform: &mut dyn Platform,
         (target, purpose, window): Pending,
-        resolved: Result<Target, lokyr_platform_core::Error>,
+        resolved: Resolved,
     ) {
-        let resolved = match resolved {
+        let (resolved, text) = match resolved {
             Ok(resolved) => resolved,
             Err(error) => {
                 eprintln!("lokyr: {error}");
@@ -589,7 +601,7 @@ impl<B: Backend> App<B> {
                 // of a target that took its time, it takes none of what the
                 // user went to meanwhile.
                 if let Some(window) = window.filter(|_| platform.focused_window() == window) {
-                    match platform.quick_look(window, &resolved) {
+                    match platform.quick_look(window, &resolved, text) {
                         // From another window's, which it leaves.
                         Ok(()) => {
                             if let Some(last) = self.quick_look.replace(window)

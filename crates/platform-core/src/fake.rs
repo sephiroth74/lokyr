@@ -42,6 +42,10 @@ const QUICK_SIZE: Size = Size {
     height: 400.0,
 };
 
+/// The extensions of the files whose text the fake's preview does not know
+/// as text.
+const UNKNOWN: [&str; 2] = ["rs", "ts"];
+
 /// Where the fake puts the first window's content's top left corner on the
 /// screen, and how far down and to the right of it each next one goes.
 const FIRST_ORIGIN: ScreenPoint = ScreenPoint { x: 100.0, y: 100.0 };
@@ -378,6 +382,8 @@ pub struct Fake {
     posted_keys: Vec<(WindowId, crate::KeyCode, String)>,
     revealed: Vec<String>,
     previewed: Vec<(WindowId, String)>,
+    /// The text that the preview shows in its target's place.
+    preview_text: Option<crate::PreviewFile>,
     /// The keys that the app takes from every app, and those that another
     /// app takes, which the fake refuses.
     global_keys: Vec<GlobalKey>,
@@ -483,6 +489,7 @@ impl Fake {
             posted_keys: Vec::new(),
             revealed: Vec::new(),
             previewed: Vec::new(),
+            preview_text: None,
             global_keys: Vec::new(),
             global_key_sets: 0,
             taken_keys: Vec::new(),
@@ -1049,6 +1056,13 @@ impl Fake {
     /// window that asked and the target's location.
     pub fn previewed(&self) -> &[(WindowId, String)] {
         &self.previewed
+    }
+
+    /// The text that the preview shows in the place of the last target that
+    /// the app showed in it, if it was given one.
+    pub fn preview_text(&self) -> Option<String> {
+        let text = self.preview_text.as_ref()?;
+        std::fs::read_to_string(text.path()).ok()
     }
 
     /// Gives what the process has used of the machine, which `usage` tells.
@@ -2169,11 +2183,32 @@ impl Platform for Fake {
         Ok(())
     }
 
+    /// The text of a file whose name has no extension, or one of
+    /// [`UNKNOWN`].
+    fn preview_texts(&self) -> crate::PreviewTexts {
+        Arc::new(|target: &Target| {
+            let path = Path::new(&target.location);
+            let unknown = path
+                .extension()
+                .is_none_or(|extension| UNKNOWN.iter().any(|unknown| extension == *unknown));
+            (target.kind != TargetKind::Url && unknown)
+                .then(|| crate::PreviewFile::of_text(path))
+                .flatten()
+        })
+    }
+
     /// Shows nothing, and records `target`'s location, the preview with the
-    /// keyboard; a URL of no page, and a target of no absolute path, fail.
-    fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error> {
+    /// keyboard, and its `text`; a URL of no page, and a target of no
+    /// absolute path, fail.
+    fn quick_look(
+        &mut self,
+        window: WindowId,
+        target: &Target,
+        text: Option<crate::PreviewFile>,
+    ) -> Result<(), Error> {
         target.check_previewed()?;
         self.focused = None;
+        self.preview_text = text;
         self.previewed.push((window, target.location.clone()));
         Ok(())
     }

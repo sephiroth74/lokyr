@@ -434,6 +434,35 @@ fn a_key_of_a_command_that_does_without_a_cell_takes_none_from_the_pointer() {
 }
 
 #[test]
+fn a_file_whose_name_does_not_tell_a_text_shows_its_own() {
+    let name = format!("lokyr-quick-look-text-{}", std::process::id());
+    let folder = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    // A source file, a program's bytes in one of the same name, and a file
+    // that the system knows.
+    for (name, bytes) in [
+        ("a.rs", &b"fn main() {}\n"[..]),
+        ("b.rs", b"\0\x01"),
+        ("c.txt", b"known\n"),
+    ] {
+        std::fs::write(folder.join(name), bytes).unwrap();
+    }
+    let program = shell(&format!(
+        "cd '{}'; for f in a.rs b.rs c.txt; do echo ./$f; done; echo ready; sleep 30",
+        folder.display()
+    ));
+    let (mut fake, mut app, window) = configured("", program);
+    for (row, text) in [(0, Some("fn main() {}\n")), (1, None), (2, None)] {
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        press_harder(&mut fake, &mut app, window, cell(3, row));
+        resolved(&mut fake, &mut app);
+        assert_eq!(fake.previewed().len(), usize::from(row) + 1);
+        assert_eq!(fake.preview_text().as_deref(), text, "the row {row}");
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn a_preview_that_comes_after_the_window_lost_the_focus_does_not_show() {
     let (mut fake, mut app, window) = configured("", links());
     fake.send(&mut app, window, WindowEvent::Focused(true));

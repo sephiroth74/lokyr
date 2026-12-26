@@ -213,7 +213,7 @@ fn targets(platform: &mut dyn Platform, directory: &Path) -> std::io::Result<Vec
     };
     for target in [mail, nowhere] {
         if platform
-            .quick_look(WindowId::new(u64::MAX), &target)
+            .quick_look(WindowId::new(u64::MAX), &target, None)
             .is_ok()
         {
             failed.push(format!("{target:?} shows in the preview"));
