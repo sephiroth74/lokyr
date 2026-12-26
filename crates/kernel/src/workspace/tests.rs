@@ -1,5 +1,6 @@
 //! The workspace's model, with real programs in its panes, and no window.
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use lokyr_pty::Program;
@@ -37,11 +38,21 @@ fn pane(script: &str) -> Pane {
 /// Collects the sessions' events until `done` holds of those collected so
 /// far, for ten seconds at most, and returns them.
 fn collect_until(workspace: &mut Workspace, done: impl Fn(&[Event]) -> bool) -> Vec<Event> {
+    collect_until_of(workspace, Instant::now, done)
+}
+
+/// Collects as [`collect_until`] does, at the times that `now` tells the
+/// workspace.
+fn collect_until_of(
+    workspace: &mut Workspace,
+    now: impl Fn() -> Instant,
+    done: impl Fn(&[Event]) -> bool,
+) -> Vec<Event> {
     let start = Instant::now();
     let mut events = Vec::new();
     loop {
         let ids = workspace.pane_ids();
-        workspace.collect(&ids, Instant::now());
+        workspace.collect(&ids, now());
         events.extend(workspace.take_events());
         if done(&events) {
             return events;
@@ -712,12 +723,12 @@ fn the_sessions_events_come_in_as_they_are_collected() {
 #[test]
 fn a_command_is_timed_by_its_marks_from_the_look_at_its_start_to_the_one_at_its_end() {
     let mut workspace = Workspace::new();
-    // A command of 0.3 s, of the status 3, then one whose start and end
-    // come at once, which one look may find.
+    // A command that ends as the test says, of the status 3, then one whose
+    // start and end come at once, which one look may find.
     let window = workspace.open_window(pane(concat!(
-        "printf '\\033]133;A\\007$ \\033]133;B\\007sleep\\n\\033]133;C\\007'; sleep 0.3; ",
-        "printf '\\033]133;D;3\\007\\033]133;A\\007$ '; sleep 0.1; ",
-        "printf '\\033]133;B\\007x\\n\\033]133;C\\007\\033]133;D;0\\007'; sleep 5",
+        "printf '\\033]133;A\\007$ \\033]133;B\\007sleep\\n\\033]133;C\\007'; read a; ",
+        "printf '\\033]133;D;3\\007\\033]133;A\\007$ '; read b; ",
+        "printf '\\033]133;B\\007x\\n\\033]133;C\\007\\033]133;D;0\\007'; sleep 30",
     )));
     let id = workspace.active_pane(window).unwrap();
     workspace.take_events();
@@ -735,29 +746,36 @@ fn a_command_is_timed_by_its_marks_from_the_look_at_its_start_to_the_one_at_its_
             })
             .collect()
     };
-    let events = collect_until(&mut workspace, |events| ended(events).len() == 2);
-    let ended = ended(&events);
-    let (command, status, took) = ended[0];
-    assert_eq!((command, status), (1, Some(3)));
-    // Of the looks' times: the look that finds its start may come a pace
-    // and the loop's pause after it, under a load of other tests longer.
-    let took = took.expect("its start was seen");
-    assert!(
-        took >= Duration::from_millis(200) && took < Duration::from_secs(3),
-        "{took:?}"
-    );
-    // A start and an end that one look found, of no time between.
-    let (command, status, took) = ended[1];
-    assert_eq!((command, status), (2, Some(0)));
-    assert!(
-        took.is_some_and(|took| took < Duration::from_millis(300)),
-        "{took:?}"
-    );
+    // A clock of the test's own, which goes on by a pace at each look.
+    let clock = Cell::new(Instant::now());
+    let look = || {
+        clock.set(clock.get() + TOLD_PACE);
+        clock.get()
+    };
     // The start goes to the plugins as the terminal told it.
-    assert!(events.contains(&Event::Terminal {
+    let started = |command| Event::Terminal {
         pane: id,
-        event: terminal::Event::CommandStarted(1),
-    }));
+        event: terminal::Event::CommandStarted(command),
+    };
+    collect_until_of(&mut workspace, look, |events| events.contains(&started(1)));
+    let start = clock.get();
+    // Of the looks' times: from the one that found the start to the one
+    // that finds the end.
+    clock.set(start + Duration::from_secs(7));
+    workspace.pane(id).unwrap().send_text("\n");
+    let events = collect_until_of(&mut workspace, look, |events| !ended(events).is_empty());
+    let took = clock.get() - start;
+    assert_eq!(ended(&events), [(1, Some(3), Some(took))]);
+    // A start and an end that come at once: of no time where one look finds
+    // both.
+    workspace.pane(id).unwrap().send_text("\n");
+    let mut events = collect_until_of(&mut workspace, look, |events| events.contains(&started(2)));
+    let start = clock.get();
+    if ended(&events).is_empty() {
+        events = collect_until_of(&mut workspace, look, |events| !ended(events).is_empty());
+    }
+    let took = clock.get() - start;
+    assert_eq!(ended(&events), [(2, Some(0), Some(took))]);
 }
 
 #[test]
