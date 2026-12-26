@@ -71,6 +71,7 @@ mod ssh;
 mod surfaces;
 #[cfg(feature = "plugin-tabs")]
 mod tabs;
+mod theme_renames;
 mod themes;
 mod title_buttons;
 mod tools;

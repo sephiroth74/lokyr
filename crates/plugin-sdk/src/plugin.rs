@@ -807,6 +807,17 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Asks the new name of the theme `name` of the user's themes folder,
+    /// and renames it, its file and what names it: the question's id, whose
+    /// answer, the theme's new name once renamed, comes as
+    /// [`Event::Answered`].
+    pub fn rename_theme(&mut self, name: &str) -> Result<u64, Error> {
+        match self.request(Request::RenameTheme(name.to_owned())) {
+            Response::Asking(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
     /// Sets the color `name` of the theme `theme` to `value`, or takes it
     /// away of none, in the theme's file, which the host writes and reads
     /// again, as this call returns; refused as [`Request::SetThemeValue`]

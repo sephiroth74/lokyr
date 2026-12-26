@@ -421,8 +421,9 @@ impl<B: Backend> App<B> {
         );
     }
 
-    /// Forgets the questions of a new theme and of a conversion shown on
-    /// `window`, which closes: the plugins that asked them answered none.
+    /// Forgets the questions of a new theme, of a conversion and of a new
+    /// name shown on `window`, which closes: the plugins that asked them
+    /// answered none.
     pub(super) fn forget_theme_asks(&mut self, window: WindowId) {
         let new: Vec<_> = self
             .new_theme_asks
@@ -446,10 +447,21 @@ impl<B: Backend> App<B> {
                 self.unanswered(Some(ask.answer));
             }
         }
+        let renamed: Vec<_> = self
+            .rename_asks
+            .iter()
+            .filter(|(_, ask)| ask.window == Some(window))
+            .map(|(&alert, _)| alert)
+            .collect();
+        for alert in renamed {
+            if let Some(ask) = self.rename_asks.remove(&alert) {
+                self.unanswered(Some(ask.answer));
+            }
+        }
     }
 
     /// Answers none to `answer`'s plugin's question, if there is one.
-    fn unanswered(&mut self, answer: Option<(String, u64)>) {
+    pub(super) fn unanswered(&mut self, answer: Option<(String, u64)>) {
         if let Some((plugin, id)) = answer {
             self.plugins.answer(&plugin, id, None);
         }
@@ -457,8 +469,13 @@ impl<B: Backend> App<B> {
 
     /// Tells, in an alert of the window that the commands run in, or of the
     /// one that has the focus, of the message `message`, that the theme
-    /// cannot be made or converted, and `why`, as the log does.
-    fn tell_theme_failed(&mut self, platform: &mut dyn Platform, message: &str, why: String) {
+    /// cannot be made, converted or renamed, and `why`, as the log does.
+    pub(super) fn tell_theme_failed(
+        &mut self,
+        platform: &mut dyn Platform,
+        message: &str,
+        why: String,
+    ) {
         eprintln!("lokyr: {why}");
         let alert = Alert {
             style: AlertStyle::Warning,

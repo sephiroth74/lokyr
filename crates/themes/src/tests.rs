@@ -989,6 +989,39 @@ fn a_value_set_or_taken_away_keeps_the_file_s_comments_order_and_other_keys() {
 }
 
 #[test]
+fn a_theme_s_name_and_what_it_extends_are_edited_of_the_rest_of_the_file_as_it_is() {
+    let path = Path::new("/themes/Mine.toml");
+    let text = "# Mine.\n[theme]\n# For people.\nname = \"Mine\"  # short\nextends = \"Base\" # its colors\n\n[interface]\naccent = \"#ff0000\"\n";
+    assert_eq!(
+        renamed(text, path, "Harbor \"2\"").unwrap(),
+        text.replace("\"Mine\"", "'Harbor \"2\"'")
+    );
+    assert_eq!(renamed(text, path, "Mine").unwrap(), text);
+    assert_eq!(extended(text, path).as_deref(), Some("Base"));
+    assert_eq!(
+        extending(text, path, "Sea").unwrap(),
+        text.replace("\"Base\"", "\"Sea\"")
+    );
+    // A file that gives no name, or of no `[theme]`, as it is.
+    for text in ["[theme]\nextends = \"Base\"\n", "[interface]\n"] {
+        assert_eq!(renamed(text, path, "Harbor").unwrap(), text);
+    }
+    // An inline table, and dotted keys.
+    assert_eq!(
+        renamed("theme = { name = \"Mine\" }\n", path, "Harbor").unwrap(),
+        "theme = { name = \"Harbor\" }\n"
+    );
+    assert_eq!(
+        extending("theme.extends = \"Base\"\n", path, "Sea").unwrap(),
+        "theme.extends = \"Sea\"\n"
+    );
+    // One that does not read is refused, and extends none.
+    let broken = "[theme]\nnmae = \"Mine\"\nextends = \"Base\"\n";
+    assert_eq!(renamed(broken, path, "Harbor").unwrap_err().path, path);
+    assert_eq!(extended(broken, path), None);
+}
+
+#[test]
 fn a_value_shown_takes_the_place_of_the_theme_s_own() {
     let mut theme = builtin();
     with_value(&mut theme, "background", "#123456").unwrap();

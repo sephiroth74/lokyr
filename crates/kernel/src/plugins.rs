@@ -460,6 +460,17 @@ pub enum Request {
         /// The theme's name.
         name: String,
     },
+    /// Ask the new name of the theme `name` of the user's folder, and rename
+    /// it, its file and what names it, its new name, or none, the answer
+    /// that [`Plugins::answer`] gives the plugin.
+    RenameTheme {
+        /// The plugin.
+        plugin: String,
+        /// The question's id.
+        id: u64,
+        /// The theme's name.
+        name: String,
+    },
     /// Show the color `name` of the theme `theme` of `value` in place of
     /// its file's, or its file's again of none, as `plugin` asks.
     PreviewThemeValue {
@@ -8455,6 +8466,16 @@ impl Host<'_, '_> {
                 host::converted_theme(&(self.context.themes)(), &name)?;
                 let id = new_id();
                 self.out.requests.push(Request::ConvertTheme {
+                    plugin: self.state.name.clone(),
+                    id,
+                    name,
+                });
+                return Ok(Response::Asking(id));
+            }
+            Asked::RenameTheme(name) => {
+                host::renamed_theme(&(self.context.themes)(), &name)?;
+                let id = new_id();
+                self.out.requests.push(Request::RenameTheme {
                     plugin: self.state.name.clone(),
                     id,
                     name,

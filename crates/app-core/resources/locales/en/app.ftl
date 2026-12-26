@@ -402,6 +402,16 @@ convert-theme-no-file = No .itermcolors file of { $folder } holds “{ $name }�
 convert-theme-convert = Convert
 convert-theme-cancel = Cancel
 convert-theme-failed = The theme cannot be converted.
+# The question of the new name of a theme of the themes' folder { $folder },
+# of the other theme of its file, { $other }, where the file holds two; and
+# why it cannot be renamed.
+rename-theme-message = Rename “{ $name }”
+rename-theme-detail = Its file in { $folder } takes the new name, and so does what names the theme: your config, and your themes that extend it.
+rename-theme-detail-both = Its file in { $folder } holds “{ $other }” too: type the name without (Light) or (Dark), which Lokyr adds to each. What names the two takes the new names: your config, and your themes that extend them.
+rename-theme-rename = Rename
+rename-theme-cancel = Cancel
+rename-theme-no-file = No file of { $folder } holds “{ $name }”.
+rename-theme-failed = The theme cannot be renamed.
 theme-value-failed = The theme's color cannot be written.
 
 # Themes imported: the open panel's message, the question of the files of a

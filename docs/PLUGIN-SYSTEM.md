@@ -686,8 +686,8 @@ type Event =
     -- closes, to it alone: Lokyr's own plugins' alone, which have pages.
     | { kind: "page-shown", page: string }
     | { kind: "page-hidden", page: string }
-    -- The answer to a question of `ask_text`, `copy_theme`, `new_theme` or `convert_theme`, to it alone: the text, or
-    -- the theme's name, or none as the question was cancelled.
+    -- The answer to a question of `ask_text`, `copy_theme`, `new_theme`, `convert_theme` or `rename_theme`, to it alone:
+    -- the text, or the theme's name, or none as the question was cancelled.
     | { kind: "answered", id: number, text: string? }
     -- The end of a save of `save_file`, to it alone: the path of the file that the host wrote at the place chosen; none
     -- as the panel was cancelled or its window closed; or the error of a write that failed.
@@ -920,6 +920,11 @@ type Cx = {
     -- converts it, of its colors and its name, its `.itermcolors` file moved to the Trash; the question's id, whose
     -- answer, `answered`, is the theme's name once converted, or nil as the question is cancelled or the conversion fails.
     convert_theme: (name: string) -> (number?, Error?),
+    -- Require `config`: asks the new name of a theme of the themes folder, of either format, and renames its file, the
+    -- name in it, and the name in the config's `[theme]` and in the themes that extend it; the question's id, whose
+    -- answer, `answered`, is the theme's new name once renamed, or nil as the question is cancelled, the name stays the
+    -- same or the rename fails · not released yet.
+    rename_theme: (name: string) -> (number?, Error?),
     -- Require `config`: sets a color of a theme of Lokyr's format of the themes folder, by the name that
     -- `theme_tokens` gives it, to a value, a color, or for a token an expression, or takes it away of nil, in the
     -- theme's file, its comments and order kept, which shows at once; refused of a value that does not read or whose
@@ -1569,7 +1574,7 @@ type Plugin = {
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held; the `click` event, a plain click on a pane's cell, and the `prompt-rows-menu` event, a context click on a block's pinned prompt rows · Since 1.4 | Low |
 | `tailnet-read` | The tailnet's hosts, as Tailscale's command line tells them, `tailnet_hosts`: their names, MagicDNS names, addresses, systems and tags, which are online, when each was seen last and which run Tailscale SSH; Lokyr runs the command line on ask alone · Since 1.8 | Medium: the machines of the network and their addresses |
 | `keep-awake` | Keeping the system, or the system and the display, from idle sleep, `keep_awake`, of a power assertion that the host holds for every plugin together, the strongest that one asks, and releases as the last lets go, stops, faults or is turned off | High: a display kept awake keeps the screen from locking, and of a battery's cost |
-| `config` | The config in force, the app's keys and every plugin's section with their schemas, `settings`, and their changes, `settings-changed`; its keys written into the file, `set_setting`; a theme copied into the themes folder, `copy_theme`, a new one there, `new_theme`, or an `.itermcolors` one there converted, `convert_theme`, each once its question is answered, and a theme's colors there written, `set_theme_value`, or shown before they are, `preview_theme_value`; Lokyr's own plugins' alone, refused to another's manifest with a notice and by `sleip check` | Very high: a key written can change the program that a pane runs |
+| `config` | The config in force, the app's keys and every plugin's section with their schemas, `settings`, and their changes, `settings-changed`; its keys written into the file, `set_setting`; a theme copied into the themes folder, `copy_theme`, a new one there, `new_theme`, an `.itermcolors` one there converted, `convert_theme`, or one there renamed, `rename_theme`, each once its question is answered, and a theme's colors there written, `set_theme_value`, or shown before they are, `preview_theme_value`; Lokyr's own plugins' alone, refused to another's manifest with a notice and by `sleip check` | Very high: a key written can change the program that a pane runs |
 | `packages` | The plugins themselves, through the bundle's Sleip: the installed ones, the registry's search and a plugin's versions, installs, updates and removals, `packages`, of their lines as events, and `cancel_packages`; every plugin's state and capabilities' decisions, `plugins`, and a plugin turned on or off in the config, `set_plugin_enabled`; Lokyr's own plugins' alone, refused to another's manifest with a notice and by `sleip check` | Very high: a plugin that installs another runs code of its choice |
 | `user-commands` | Running any command as if run by hand, without declaring it, as the palette does; reading the whole registry, with each command's plugin, keys and context, the plugins installed, and the menu bar's items, `menu_bar_items`; a key pressed as the user presses it, `press_key`, with `pty-write` · Since 1.6 | Very high: `pane.send-text` types into the shell |
 | `appearance-write` | Previewing a theme, a monospaced font family and a face's style, and naming the ones chosen in the config's `[theme]` and `[font] family`, edited in place, `preview_theme`, `set_theme`, `preview_font`, `preview_font_style` and `set_font`, as the palette's theme picker and a font picker do | Medium: the config changes, visibly and reversibly; no text of a pane, no command, no file but the config's two keys |

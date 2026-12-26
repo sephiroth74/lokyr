@@ -1,6 +1,7 @@
 //! A theme's file of Lokyr's format edited in place: one of its terminal's
-//! colors or of its tokens set or taken away, of `toml_edit`, the file's
-//! comments, its order and its other keys kept.
+//! colors or of its tokens set or taken away, its name, or that of the
+//! theme that it extends, of `toml_edit`, the file's comments, its order
+//! and its other keys kept.
 
 use std::path::Path;
 
@@ -112,6 +113,54 @@ pub fn set_value(
                 .collect();
         }
     }
+    parse(&written, path)?;
+    Ok(written)
+}
+
+/// `text`, the file of Lokyr's format of a theme at `path`, of the name
+/// `name` in its `[theme]`, its comments and its order kept: the text as
+/// it is of a file that gives none, whose file's name alone names it. A
+/// text that does not read as a theme, refused.
+pub fn renamed(text: &str, path: &Path, name: &str) -> Result<String, Error> {
+    let gives = parse(text, path)?.partial.name;
+    if gives.is_none_or(|gives| gives == name) {
+        return Ok(text.to_owned());
+    }
+    theme_key(text, path, "name", name)
+}
+
+/// The theme that `text`, the file of Lokyr's format of a theme at `path`,
+/// extends, by its name; none of one that extends none, or of a text that
+/// does not read as a theme.
+pub fn extended(text: &str, path: &Path) -> Option<String> {
+    let (name, _) = parse(text, path).ok()?.extends?;
+    Some(name)
+}
+
+/// `text`, the file of Lokyr's format of a theme at `path`, extending the
+/// theme `name` in place of the one that it extends, its comments and its
+/// order kept. A text that does not read as a theme, refused.
+pub fn extending(text: &str, path: &Path, name: &str) -> Result<String, Error> {
+    theme_key(text, path, "extends", name)
+}
+
+/// `text`, the file of a theme at `path`, of the key `key` of its
+/// `[theme]` set to `value`, which reads as a theme still.
+fn theme_key(text: &str, path: &Path, key: &str, value: &str) -> Result<String, Error> {
+    let error = |message: String| Error {
+        path: path.to_owned(),
+        position: None,
+        message,
+    };
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|e: toml_edit::TomlError| error(e.message().to_owned()))?;
+    let theme = document
+        .get_mut("theme")
+        .and_then(Item::as_table_like_mut)
+        .ok_or_else(|| error("`theme` is no section of the file".to_owned()))?;
+    set_like(theme, key, value);
+    let written = document.to_string();
     parse(&written, path)?;
     Ok(written)
 }

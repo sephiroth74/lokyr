@@ -3349,7 +3349,7 @@ fn the_themes_page_shows_a_progress_while_their_list_is_read() {
 }
 
 #[test]
-fn a_theme_s_card_s_context_menu_uses_it_or_makes_a_new_theme_of_it_and_import_imports() {
+fn a_theme_s_card_s_context_menu_uses_it_copies_or_renames_it_and_import_imports() {
     use lokyr_plugin_sdk::command::Command;
     // The app's commands, which the plugin's manifest says it runs.
     let import_themes = Command {
@@ -3410,11 +3410,16 @@ fn a_theme_s_card_s_context_menu_uses_it_or_makes_a_new_theme_of_it_and_import_i
             .unwrap();
         assert!(find_node(&tree, THEME_USE).is_some());
         assert!(find_node(&tree, THEME_DUPLICATE).is_some());
-        // Edit, dimmed of a theme that the app holds or builds in.
-        match find_node(&tree, THEME_EDIT).map(|node| &node.kind) {
-            Some(Kind::Button(button)) => button.disabled,
-            other => panic!("{other:?}"),
-        }
+        // Edit and Rename…, dimmed of a theme that the app holds or builds
+        // in.
+        let dimmed = [THEME_EDIT, THEME_RENAME].map(|key| {
+            match find_node(&tree, key).map(|node| &node.kind) {
+                Some(Kind::Button(button)) => button.disabled,
+                other => panic!("{other:?}"),
+            }
+        });
+        assert_eq!(dimmed[0], dimmed[1]);
+        dimmed[0]
     };
     // Duplicate…: a copy of the card's theme, held, whose Edit is dimmed,
     // its name asked by the app, of no editor opened.
@@ -3430,6 +3435,22 @@ fn a_theme_s_card_s_context_menu_uses_it_or_makes_a_new_theme_of_it_and_import_i
         "{done:?}"
     );
     assert!(host.panels().get(&PanelId::from(THEME_MENU)).is_none());
+    // Rename… of a theme of the folder, of either format: its new name
+    // asked by the app.
+    for (card, name) in [
+        ("theme:light:Paper", "Paper"),
+        ("theme:dark:Night", "Night"),
+    ] {
+        assert!(!opened(&mut host, &mut plugin, card));
+        host.ui_event(&mut plugin, &event(&menu, THEME_RENAME, UiEventKind::Click))
+            .unwrap();
+        let done = host.take_done();
+        assert!(
+            done.contains(&Request::RenameTheme(name.to_owned())),
+            "{done:?}"
+        );
+        assert!(host.panels().get(&PanelId::from(THEME_MENU)).is_none());
+    }
     // Use: named for its appearance, as a click does.
     assert!(opened(&mut host, &mut plugin, "theme:dark:Dracula"));
     host.ui_event(&mut plugin, &event(&menu, THEME_USE, UiEventKind::Click))

@@ -65,6 +65,7 @@ tip-themes = Vista › Scegli tema… mostra in anteprima ogni tema mentre scorr
 tip-themes-folder = Metti un tema .toml o .itermcolors nella cartella che Vista › Apri la cartella dei temi mostra nel Finder, e Scegli tema… lo elenca.
 tip-new-theme = Nuovo… nella pagina Temi crea un tema con tutte le chiavi di quelli di Lokyr; Vista › Nuovo tema dall'attuale… uno dal tema in uso, e il menu contestuale di una scheda duplica qualsiasi tema.
 tip-import-themes = Vista › Importa temi…, o Importa… nella pagina Temi, copia i temi .itermcolors e .toml nella tua cartella dei temi, anche più di uno alla volta.
+tip-rename-theme = Rinomina… nel menu contestuale di un tuo tema, nella pagina Temi, rinomina il suo file e scrive il nuovo nome ovunque la configurazione o un altro tema lo usi.
 tip-long-command = Un comando lungo ti avvisa quando finisce mentre Lokyr è in secondo piano: [notifications] long-command nel config dice quanto lungo.
 tip-look-up = Fai clic destro su una parola per cercarla nel dizionario, sul web o nelle pagine di man.
 tip-services = Nel Finder, fai clic destro su una cartella e scegli Servizi › Nuovo tab Lokyr qui per un terminale lì.

@@ -332,6 +332,13 @@ convert-theme-no-file = Nessun file .itermcolors di { $folder } contiene «{ $na
 convert-theme-convert = Converti
 convert-theme-cancel = Annulla
 convert-theme-failed = Il tema non si può convertire.
+rename-theme-message = Rinomina «{ $name }»
+rename-theme-detail = Il suo file in { $folder } prende il nuovo nome, e così ciò che nomina il tema: la tua configurazione e i tuoi temi che lo estendono.
+rename-theme-detail-both = Il suo file in { $folder } contiene anche «{ $other }»: scrivi il nome senza (Light) o (Dark), che Lokyr aggiunge a ciascuno. Ciò che nomina i due temi prende i nuovi nomi: la tua configurazione e i tuoi temi che li estendono.
+rename-theme-rename = Rinomina
+rename-theme-cancel = Annulla
+rename-theme-no-file = Nessun file di { $folder } contiene «{ $name }».
+rename-theme-failed = Il tema non si può rinominare.
 theme-value-failed = Il colore del tema non si può scrivere.
 
 import-themes-panel = Scegli i temi da importare, .itermcolors o .toml: Lokyr li copia così come sono nella sua cartella dei temi.

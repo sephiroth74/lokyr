@@ -2445,8 +2445,8 @@ fn the_themes_page_previews_each_theme_of_its_colors_and_a_card_names_it_in_the_
             _ => None,
         })
         .collect();
-    assert_eq!(titles, ["Use", "Edit", "Duplicate…"]);
-    assert_eq!(menu.dimmed, ["theme-edit"]);
+    assert_eq!(titles, ["Use", "Edit", "Duplicate…", "Rename…"]);
+    assert_eq!(menu.dimmed, ["theme-edit", "theme-rename"]);
     let _ = std::fs::remove_dir_all(&directory);
 }
 
