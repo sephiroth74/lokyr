@@ -1,0 +1,127 @@
+<main class="wrap editor" id="main">
+<header class="editor-head">
+<h1>Theme Editor</h1>
+<p>See how Lokyr draws each of its themes, the terminal and the whole interface, with the app's own rules. The page runs in your browser and sends nothing anywhere.</p>
+</header>
+<noscript>
+<p class="editor-note">The Theme Editor needs JavaScript, which is off in your browser: the page runs Lokyr's own theme code there. You can also write a theme by hand, in any text editor: the <a href="../docs/themes/authoring.html">guide for theme authors</a> tells how.</p>
+</noscript>
+<p class="editor-note" id="editor-state" role="status" hidden></p>
+<div class="editor-room" id="editor" hidden>
+<section class="editor-choice" aria-label="Theme">
+<label for="editor-theme">Theme</label>
+<select id="editor-theme">
+<optgroup label="Lokyr" id="editor-builtins"></optgroup>
+<optgroup label="Collection" id="editor-collection"></optgroup>
+</select>
+<p id="editor-about" aria-live="polite"></p>
+</section>
+<section class="preview" id="editor-preview" aria-label="Preview">
+<figure>
+<figcaption>Window</figcaption>
+<div class="p-window" role="img" aria-label="A window of Lokyr: its tabs, a pane of colored text beside a scroll bar, under the find bar, two more panes below it and the status bar.">
+  <div class="p-tabs">
+    <div class="p-track"><span class="p-tab active">zsh</span><span class="p-tab hover">vim</span><span class="p-tab">htop</span><span class="p-tab veiled">ssh</span></div>
+  </div>
+  <div class="p-panes">
+    <div class="p-pane focused">
+      <div class="p-terminal">
+        <div class="p-block succeeded selected">
+          <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> ls --color</div>
+          <div class="p-row"><b class="c4">src</b>  <b class="c4">docs</b>  <i class="c2">build.sh</i>  README.md  <i class="c4 link"><b class="p-hint">a</b>okyr.dev</i></div>
+        </div>
+        <div class="p-block succeeded">
+          <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> colors</div>
+          <div class="p-row"><i class="c0">black</i> <i class="c1">red</i> <i class="c2">green</i> <i class="c3">yellow</i> <i class="c4">blue</i> <i class="c5">magenta</i> <i class="c6">cyan</i> <i class="c7">white</i></div>
+          <div class="p-row"><i class="c8">black</i> <i class="c9">red</i> <i class="c10">green</i> <i class="c11">yellow</i> <i class="c12">blue</i> <i class="c13">magenta</i> <i class="c14">cyan</i> <i class="c15">white</i></div>
+          <div class="p-row"><i class="b0"> 0 </i><i class="b1"> 1 </i><i class="b2"> 2 </i><i class="b3"> 3 </i><i class="b4"> 4 </i><i class="b5"> 5 </i><i class="b6"> 6 </i><i class="b7"> 7 </i><i class="b8"> 8 </i><i class="b9"> 9 </i><i class="b10">10 </i><i class="b11">11 </i><i class="b12">12 </i><i class="b13">13 </i><i class="b14">14 </i><i class="b15">15 </i></div>
+          <div class="p-row"><b>bold</b> <i class="faint">faint</i> <i class="italic">italic</i> <i class="underline">underline</i> <i class="curly">curly</i> <i class="strike">strike</i> <i class="inverse">inverse</i></div>
+          <div class="p-row marked"><i class="selection">selected text</i>  <i class="match">match</i>  <i class="match current">current</i>  <i class="trigger">trigger</i>  <i class="note">note</i></div>
+        </div>
+        <div class="p-block failed">
+          <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> make</div>
+          <div class="p-row"><b class="c1">error:</b> build failed  <b class="c3">warning:</b> unused import</div>
+        </div>
+        <div class="p-block running">
+          <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> cargo build</div>
+          <div class="p-row guide">   <b class="c2">Compiling</b> lokyr v1.2.<i class="cursor">0</i></div>
+        </div>
+      </div>
+      <div class="p-scroll"><i class="mark"></i><i class="thumb"></i><i class="mark current"></i><i class="thumb hover"></i></div>
+      <div class="p-find">
+        <div class="p-query">
+          <span class="p-tool"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></span>
+          <span class="p-text">match</span>
+          <span class="p-tool on">Aa</span>
+          <span class="p-tool"><u>ab</u></span>
+          <span class="p-tool">.*</span>
+          <span class="p-tool"><svg viewBox="0 0 16 16"><path d="M2.5 3h11L9.5 8v4.5l-3 1.5V8z"/></svg></span>
+        </div>
+        <span class="p-count">2 of 2</span>
+        <span class="p-tool"><svg viewBox="0 0 16 16"><path d="M8 13.5V3M3.8 7 8 2.8 12.2 7"/></svg></span>
+        <span class="p-tool"><svg viewBox="0 0 16 16"><path d="M8 2.5V13M3.8 9 8 13.2 12.2 9"/></svg></span>
+        <span class="p-tool"><svg viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></span>
+      </div>
+    </div>
+    <div class="p-second">
+      <div class="p-pane"><span class="p-half lit">$</span><span class="p-half">$</span></div>
+      <div class="p-pane broadcast"><span class="p-half">$</span></div>
+    </div>
+  </div>
+  <div class="p-status"><span>~/lokyr</span><span>main</span></div>
+</div>
+</figure>
+<figure>
+<figcaption>A plugin's panel</figcaption>
+<div class="p-over" role="img" aria-label="A plugin's panel over a pane: texts, fields, checkboxes, switches, a list, progress bars, a callout, tags, key caps, a tooltip and buttons.">
+  <div class="p-panel">
+    <div class="p-texts">
+      <p>Backups</p>
+      <p class="secondary">Keeps a copy of your sessions every night.</p>
+      <p class="p-line"><span class="success">Last backup succeeded</span><span class="warning">The disk is almost full</span><span class="disabled">Never restored</span></p>
+    </div>
+    <div class="p-separator"></div>
+    <div class="p-line fill">
+      <span class="p-field empty">Folder</span>
+      <span class="p-ring"><span class="p-field focused"><i>nightly</i></span></span>
+    </div>
+    <div class="p-line">
+      <span class="p-button on">Compress</span>
+      <span class="p-button">Encrypt</span>
+      <span class="p-check on"><svg viewBox="0 0 16 16"><path d="m4.2 8.4 2.7 2.8 5-6.4"/></svg>Verify</span>
+      <span class="p-check"><svg viewBox="0 0 16 16"></svg>Keep All</span>
+    </div>
+    <div class="p-group">
+      <div class="p-line"><span class="p-room">Notify When Done</span><span class="p-switch on"></span></div>
+      <div class="p-line"><span class="p-room">Run on Battery</span><span class="p-switch"></span></div>
+    </div>
+    <div class="p-box">
+      <div class="p-segments"><span class="chosen">Files</span><span>Schedule</span><span>Log</span></div>
+      <div class="p-list"><span>sessions.tar</span><span class="selected">config.toml</span><span class="inactive">themes/</span></div>
+    </div>
+    <div class="p-progress"><span>Uploading…</span><i class="normal"></i></div>
+    <div class="p-progress"><span>Paused</span><i class="paused"></i></div>
+    <div class="p-progress"><span>Failed</span><i class="error"></i></div>
+    <div class="p-line fill">
+      <span class="p-callout"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13.3H1.7zM8 6.5v3.3M8 11.3v.4"/></svg>The last backup is a week old.</span>
+      <span class="p-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd></span>
+    </div>
+    <div class="p-line">
+      <span class="p-tag info">New</span><span class="p-tag success">Active</span><span class="p-tag warning">Late</span><span class="p-tag error">Failed</span>
+    </div>
+    <div class="p-separator"></div>
+    <div class="p-line end">
+      <span class="p-tooltip">Back up now</span>
+      <span class="p-room"></span>
+      <span class="p-link">More Info</span>
+      <span class="p-button disabled">Restore</span>
+      <span class="p-button destructive">Delete</span>
+      <span class="p-button">Cancel</span>
+      <span class="p-button default">Back Up</span>
+    </div>
+  </div>
+</div>
+</figure>
+</section>
+</div>
+</main>

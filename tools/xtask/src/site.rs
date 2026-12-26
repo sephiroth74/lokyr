@@ -168,6 +168,11 @@ const TITLES: [(&str, &str); 17] = [
 /// search engines show about as many.
 const TITLE_MOST: usize = 60;
 
+/// The Theme Editor's folder, of its page's own part, `page.html`, its
+/// styles and its scripts; and its page in the site.
+const THEME_EDITOR: &str = "site/theme-editor";
+const THEME_EDITOR_PAGE: &str = "theme-editor/index.html";
+
 /// The files of the documents' folders that the site copies: their images.
 const IMAGES: [&str; 6] = ["svg", "png", "jpg", "jpeg", "gif", "webp"];
 
@@ -445,14 +450,21 @@ pub(crate) fn build(root: &Path, out: &Path, appcast: Option<&str>) -> Result<us
         fs::copy(root.join("site").join(file), out.join(file))
             .with_context(|| format!("copying {file}"))?;
     }
-    // The Theme Editor's scripts, without their tests; what they load, the
-    // themes and the module that reads them, is built apart, of Rust's
-    // target for the browser.
+    // The Theme Editor's page, its styles and its scripts, without their
+    // tests; what they load, the themes and the module that reads them, is
+    // built apart, of Rust's target for the browser.
     copy_folder(
-        &root.join("site/theme-editor"),
+        &root.join(THEME_EDITOR),
         &out.join("theme-editor"),
-        &|name| !name.ends_with(".test.mjs"),
+        &|name| name.ends_with(".css") || name.ends_with(".mjs") && !name.ends_with(".test.mjs"),
     )?;
+    let part = root.join(THEME_EDITOR).join("page.html");
+    let main = fs::read_to_string(&part).with_context(|| format!("reading {}", part.display()))?;
+    fs::write(
+        out.join(THEME_EDITOR_PAGE),
+        theme_editor_page(&main, &settings),
+    )
+    .context("writing the Theme Editor's page")?;
     fs::write(out.join("search.html"), search_page(&settings))
         .context("writing the search's page")?;
     fs::write(out.join("404.html"), missing_page(&settings)).context("writing the 404 page")?;
@@ -461,6 +473,14 @@ pub(crate) fn build(root: &Path, out: &Path, appcast: Option<&str>) -> Result<us
         canonical(Path::new("index.html")),
         dates.get(Path::new("site/public/index.html")).cloned(),
     )];
+    listed.push((
+        canonical(Path::new(THEME_EDITOR_PAGE)),
+        dates
+            .iter()
+            .filter(|(file, _)| file.starts_with(THEME_EDITOR))
+            .map(|(_, date)| date.clone())
+            .max(),
+    ));
     for document in documents.iter().filter(|document| !appendix(document)) {
         listed.push((
             canonical(&page_path(document)),
@@ -932,7 +952,8 @@ fn changed_pages(root: &Path, since: &str) -> Result<Vec<String>> {
 }
 
 /// The canonical addresses of the pages of the `changed` files among the
-/// site's `documents` and its home, or of every page, `everything` or of
+/// site's `documents`, its home and its Theme Editor, or of every page,
+/// `everything` or of
 /// the summary changed, which every page's sidebar shows, and which is no
 /// page itself; the reports' appendices, which the engines do not list,
 /// none.
@@ -942,6 +963,9 @@ fn pages_of(changed: &[PathBuf], documents: &[PathBuf], everything: bool) -> Vec
     let mut pages = Vec::new();
     if everything || changed.iter().any(|file| file == home) {
         pages.push(canonical(Path::new("index.html")));
+    }
+    if everything || changed.iter().any(|file| file.starts_with(THEME_EDITOR)) {
+        pages.push(canonical(Path::new(THEME_EDITOR_PAGE)));
     }
     for file in changed {
         let is_document = file.extension().is_some_and(|extension| extension == "md")
@@ -1574,6 +1598,35 @@ fn search_page(settings: &Settings) -> String {
         r#"<link rel="stylesheet" href="pagefind/pagefind-ui.css">
 <script src="pagefind/pagefind-ui.js" defer></script>
 <script src="search.js" defer></script>
+"#,
+    )
+}
+
+/// The Theme Editor's page, of its own part, `main`: a page of the site whose
+/// scripts draw it, and whose footer links the notices of what they load.
+fn theme_editor_page(main: &str, settings: &Settings) -> String {
+    let address = canonical(Path::new(THEME_EDITOR_PAGE));
+    let trail = [
+        ("Lokyr".to_owned(), canonical(Path::new("index.html"))),
+        ("Theme Editor".to_owned(), address.clone()),
+    ];
+    template(
+        &Head {
+            title: "Lokyr Theme Editor: terminal themes in your browser",
+            description: Some(
+                "See any of Lokyr's terminal themes as the app draws it, the window and the whole interface, right in your browser.",
+            ),
+            canonical: Some(&address),
+            indexed: true,
+            section: Some(Section::Themes),
+            structured: Some(&breadcrumbs(&trail)),
+        },
+        "../",
+        settings,
+        main.trim_end(),
+        r#"<a href="licenses.txt">Licenses of the Theme Editor and its themes</a>"#,
+        r#"<link rel="stylesheet" href="editor.css">
+<script type="module" src="editor.mjs"></script>
 "#,
     )
 }
@@ -2436,11 +2489,13 @@ mod tests {
             PathBuf::from("crates/kernel/src/lib.rs"),
             PathBuf::from("README.md"),
             PathBuf::from("site/public/index.html"),
+            PathBuf::from("site/theme-editor/editor.css"),
         ];
         assert_eq!(
             pages_of(&changed, &documents, false),
             [
                 "https://lokyr.dev/",
+                "https://lokyr.dev/theme-editor/",
                 "https://lokyr.dev/docs/plugins/tabs.html",
                 "https://lokyr.dev/changelog.html"
             ]
@@ -2449,13 +2504,17 @@ mod tests {
         // A report's appendix, which the engines do not list, told of none.
         let appendix = PathBuf::from("docs/bench/ab-F3-49/motion/tables.md");
         assert!(pages_of(std::slice::from_ref(&appendix), &documents, false).is_empty());
-        assert_eq!(pages_of(&[], &[appendix], true), ["https://lokyr.dev/"]);
+        assert_eq!(
+            pages_of(&[], &[appendix], true),
+            ["https://lokyr.dev/", "https://lokyr.dev/theme-editor/"]
+        );
         // The summary, which every page's sidebar shows, and no page.
         let pages = pages_of(&[PathBuf::from(SUMMARY)], &documents, false);
         assert_eq!(
             pages,
             [
                 "https://lokyr.dev/",
+                "https://lokyr.dev/theme-editor/",
                 "https://lokyr.dev/docs/",
                 "https://lokyr.dev/changelog.html"
             ]
@@ -2464,6 +2523,7 @@ mod tests {
             pages_of(&[], &documents, true),
             [
                 "https://lokyr.dev/",
+                "https://lokyr.dev/theme-editor/",
                 "https://lokyr.dev/docs/",
                 "https://lokyr.dev/changelog.html"
             ]
@@ -3352,17 +3412,32 @@ mod tests {
             "404.html",
             "sitemap.xml",
             "docs/images/lokyr-htop.png",
+            "theme-editor/index.html",
+            "theme-editor/editor.css",
+            "theme-editor/editor.mjs",
         ] {
             assert!(out.join(file).is_file(), "{file}");
         }
-        // The sitemap lists the home and every document's page but the
-        // reports' appendices, each of its last commit's date; the robots
-        // name it.
+        // The Theme Editor's page, its own part in the site's template; its
+        // tests and its part alone stay out.
+        for file in ["theme-editor/page.html", "theme-editor/themes.test.mjs"] {
+            assert!(!out.join(file).exists(), "{file}");
+        }
+        let editor = fs::read_to_string(out.join("theme-editor/index.html")).unwrap();
+        assert!(
+            editor.contains(r#"<link rel="canonical" href="https://lokyr.dev/theme-editor/">"#)
+        );
+        assert!(editor.contains("<noscript>") && editor.contains(r#"href="../style.css""#));
+        assert!(!editor.contains("noindex"));
+        assert_eq!(editor.matches("<h1").count(), 1);
+        // The sitemap lists the home, the Theme Editor and every document's
+        // page but the reports' appendices, each of its last commit's date;
+        // the robots name it.
         let sitemap = fs::read_to_string(out.join("sitemap.xml")).unwrap();
         let listed = documents.iter().filter(|document| !appendix(document));
         assert_eq!(
             sitemap.matches("<url>").count(),
-            listed.count() + 1,
+            listed.count() + 2,
             "{sitemap}"
         );
         assert!(!sitemap.contains("/tables.html"));
@@ -3399,9 +3474,13 @@ mod tests {
         assert!(home.contains(r#"<meta name="description" content=""#));
         let configuration = fs::read_to_string(out.join("docs/CONFIGURATION.html")).unwrap();
         assert!(configuration.contains(r#"id="font""#));
-        // Every link of the pages resolves, the home's too.
+        // Every link of the pages resolves, the home's too, but the Theme
+        // Editor's to its notices, which its module's build writes.
         let broken = broken_links(&out).unwrap();
-        assert!(broken.is_empty(), "{broken:?}");
+        assert_eq!(
+            broken,
+            ["theme-editor/index.html: `licenses.txt`: no such file"]
+        );
         // Every image tells what it shows, or is a decoration; every image of
         // an SVG takes its size; every page has one heading of its title, a
         // release's notes too.
