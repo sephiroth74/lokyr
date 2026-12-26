@@ -32,6 +32,7 @@ pub mod fake;
 mod geometry;
 mod input;
 mod menu;
+mod preview;
 mod quick;
 mod runs;
 #[cfg(test)]
@@ -68,6 +69,7 @@ pub enum Awake {
     /// The system and the display.
     Display,
 }
+pub use preview::{MOST_TEXT, PreviewFile};
 pub use raw_window_handle::WindowHandle;
 pub use runs::{RUNS, runs_by_itself};
 pub use tools::{LinkOutcome, ToolLink};
@@ -77,6 +79,10 @@ pub use waker::Waker;
 /// What resolves a target, as [`Platform::resolve_target`] does, from any
 /// thread.
 pub type TargetResolver = std::sync::Arc<dyn Fn(&str) -> Result<Target, Error> + Send + Sync>;
+
+/// What gives a target's text for the preview, as
+/// [`Platform::preview_texts`] tells, from any thread.
+pub type PreviewTexts = std::sync::Arc<dyn Fn(&Target) -> Option<PreviewFile> + Send + Sync>;
 
 /// A window, which no other window of the process takes, even once it is
 /// closed.
@@ -1279,15 +1285,29 @@ pub trait Platform {
     /// directory or a program, in the file manager, selected; a URL fails.
     fn reveal(&mut self, target: &Target) -> Result<(), Error>;
 
+    /// What gives the text of a target that [`Platform::quick_look`] would
+    /// show the icon alone of, as a source file whose name tells the system
+    /// nothing: a copy of the preview's own, which it shows in the file's
+    /// place; none of a target whose preview the system has, of a URL, and
+    /// of a file that holds no text. From any thread, as it reads the file.
+    fn preview_texts(&self) -> PreviewTexts;
+
     /// Shows `target`, as [`Platform::resolve_target`] told it, in the
     /// system's preview, in place of what it shows, over `window`, which
     /// has the keyboard: what a file holds, a program's too, as nothing
     /// runs, a directory's summary, or the page of a URL of `http` or
-    /// `https`, which the system loads; another URL fails. The preview takes
+    /// `https`, which the system loads; another URL fails. Of `text`, as
+    /// [`Platform::preview_texts`] gave it, the preview shows that, under
+    /// the file's name, and opens the file itself. The preview takes
     /// the keyboard until it closes, as the user has it or as the window
     /// hides or closes, which comes as [`AppEvent::QuickLookClosed`]. On the
     /// Mac, Quick Look.
-    fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error>;
+    fn quick_look(
+        &mut self,
+        window: WindowId,
+        target: &Target,
+        text: Option<PreviewFile>,
+    ) -> Result<(), Error>;
 
     /// Opens `path`, a file, in the system's text editor: the application
     /// that opens plain text, whatever the file's own type opens in. What

@@ -1,8 +1,9 @@
 //! Quick Look's panel over a window: it shows a file with the keyboard, at
-//! once, over the window that asked; it shows another in its place; it
+//! once, over the window that asked; it shows another in its place, a
+//! source file through a copy of its text that goes as the panel closes; it
 //! closes on Command-Y, on Escape, and as the window that asked closes;
-//! and the app learns of each closing once the window has the keyboard
-//! back.
+//! the app learns of each closing once the window has the keyboard back;
+//! and a copy goes too as the application ends under the panel.
 
 #[cfg(target_os = "macos")]
 mod common;
@@ -19,7 +20,7 @@ mod probe {
         WindowId,
     };
     use objc2::rc::Retained;
-    use objc2::runtime::AnyClass;
+    use objc2::runtime::{AnyClass, AnyObject};
     use objc2::{MainThreadMarker, msg_send};
     use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSWindow};
     use objc2_foundation::{NSObjectProtocol, NSPoint, NSString, NSURL};
@@ -35,6 +36,8 @@ mod probe {
         over: bool,
         /// The name of the file that it shows.
         shows: Option<String>,
+        /// Whether that file is there.
+        there: bool,
     }
 
     #[derive(Debug, Default)]
@@ -45,6 +48,8 @@ mod probe {
         held: Vec<Duration>,
         /// The window with the keyboard as the app learns of each closing.
         closed: Vec<Option<WindowId>>,
+        /// The copies that the panel showed of source files.
+        copies: Vec<PathBuf>,
     }
 
     struct Probe {
@@ -75,15 +80,23 @@ mod probe {
             .filter(|window| window.isVisible() && **window != *panel)
             .map(|window| window.level())
             .max();
-        // SAFETY: the panel's property, a file's URL as the app gives it.
-        let shows: Option<Retained<NSURL>> = unsafe { msg_send![&*panel, currentPreviewItem] };
+        // SAFETY: the panel's property, an item as the app gives it.
+        let item: Option<Retained<AnyObject>> = unsafe { msg_send![&*panel, currentPreviewItem] };
+        let shows: Option<Retained<NSURL>> =
+            // SAFETY: the property that every item has.
+            item.and_then(|item| unsafe { msg_send![&*item, previewItemURL] });
+        let path = shows
+            .and_then(|url| url.path())
+            .map(|path| PathBuf::from(path.to_string()));
         Some(Panel {
             visible: panel.isVisible(),
             key: panel.isKeyWindow(),
             over: highest.is_some_and(|highest| panel.level() > highest),
-            shows: shows
-                .and_then(|url| url.lastPathComponent())
-                .map(|name| name.to_string()),
+            there: path.as_ref().is_some_and(|path| path.exists()),
+            shows: path
+                .as_ref()
+                .and_then(|path| path.file_name())
+                .map(|name| name.display().to_string()),
         })
     }
 
@@ -111,39 +124,7 @@ mod probe {
     }
 
     impl Probe {
-        fn show(&self, platform: &mut dyn Platform, name: &str) {
-            let target = Target {
-                kind: TargetKind::File,
-                location: self.folder.join(name).display().to_string(),
-            };
-            let from = Instant::now();
-            platform
-                .quick_look(self.window.expect("the window"), &target)
-                .expect("the preview shows");
-            self.seen.borrow_mut().held.push(from.elapsed());
-            common::wake_after(platform.waker(), 500);
-        }
-
-        /// The next step: each ends in a wake or in a closing of the panel.
-        fn go_on(&mut self, platform: &mut dyn Platform) {
-            self.seen.borrow_mut().panels.push(look());
-            self.step += 1;
-            let none = NSEventModifierFlags(0);
-            match self.step {
-                1 => press("y", 16, NSEventModifierFlags::Command),
-                2 => self.show(platform, "two.txt"),
-                // Another in its place, of no closing.
-                3 => self.show(platform, "three.txt"),
-                4 => press("\u{1b}", 53, none),
-                5 => self.show(platform, "one.txt"),
-                6 => platform.close_window(self.window.expect("the window")),
-                _ => platform.quit(),
-            }
-        }
-    }
-
-    impl Handler for Probe {
-        fn started(&mut self, platform: &mut dyn Platform) {
+        fn open(&mut self, platform: &mut dyn Platform) {
             let window = platform
                 .create_window(&WindowAttributes {
                     title: "Quick Look".to_owned(),
@@ -158,7 +139,52 @@ mod probe {
                 })
                 .expect("the window opens");
             self.window = Some(window);
-            platform.focus_window(window);
+        }
+
+        fn show(&self, platform: &mut dyn Platform, name: &str) {
+            let target = Target {
+                kind: TargetKind::File,
+                location: self.folder.join(name).display().to_string(),
+            };
+            let text = platform.preview_texts()(&target);
+            if let Some(text) = &text {
+                self.seen.borrow_mut().copies.push(text.path().to_owned());
+            }
+            let from = Instant::now();
+            platform
+                .quick_look(self.window.expect("the window"), &target, text)
+                .expect("the preview shows");
+            self.seen.borrow_mut().held.push(from.elapsed());
+            common::wake_after(platform.waker(), 500);
+        }
+
+        /// The next step: each ends in a wake or in a closing of the panel.
+        fn go_on(&mut self, platform: &mut dyn Platform) {
+            self.seen.borrow_mut().panels.push(look());
+            self.step += 1;
+            let none = NSEventModifierFlags(0);
+            match self.step {
+                1 => press("y", 16, NSEventModifierFlags::Command),
+                2 => self.show(platform, "two.txt"),
+                // Another in its place, of no closing.
+                3 => self.show(platform, "three.rs"),
+                4 => press("\u{1b}", 53, none),
+                5 => self.show(platform, "one.txt"),
+                6 => platform.close_window(self.window.expect("the window")),
+                7 => {
+                    self.open(platform);
+                    self.show(platform, "three.rs");
+                }
+                // Under the panel.
+                _ => platform.quit(),
+            }
+        }
+    }
+
+    impl Handler for Probe {
+        fn started(&mut self, platform: &mut dyn Platform) {
+            self.open(platform);
+            platform.focus_window(self.window.expect("the window"));
         }
 
         fn app_event(&mut self, platform: &mut dyn Platform, event: AppEvent) {
@@ -186,7 +212,7 @@ mod probe {
         let folder =
             std::env::temp_dir().join(format!("lokyr-quick-look-test-{}", { std::process::id() }));
         std::fs::create_dir_all(&folder).expect("a folder");
-        for name in ["one.txt", "two.txt", "three.txt"] {
+        for name in ["one.txt", "two.txt", "three.rs"] {
             std::fs::write(folder.join(name), name).expect("a file");
         }
         let seen = Rc::new(RefCell::new(Seen::default()));
@@ -206,18 +232,20 @@ mod probe {
                 key: true,
                 over: true,
                 shows: Some(name.to_owned()),
+                there: true,
             })
         };
-        let [one, first, two, three, second, again, last] = &seen.panels[..] else {
-            panic!("seven steps: {seen:#?}");
+        let [one, first, two, three, second, again, last, under] = &seen.panels[..] else {
+            panic!("eight steps: {seen:#?}");
         };
         assert_eq!(
-            [one, two, three, again],
+            [one, two, three, again, under],
             [
                 &shown("one.txt"),
                 &shown("two.txt"),
-                &shown("three.txt"),
-                &shown("one.txt")
+                &shown("three.rs.txt"),
+                &shown("one.txt"),
+                &shown("three.rs.txt"),
             ],
             "{seen:#?}"
         );
@@ -226,6 +254,13 @@ mod probe {
                 closed
                     .as_ref()
                     .is_none_or(|panel| !panel.visible && !panel.key),
+                "{seen:#?}"
+            );
+        }
+        assert_eq!(seen.copies.len(), 2, "{seen:#?}");
+        for copy in &seen.copies {
+            assert!(
+                copy.ends_with("three.rs.txt") && !copy.exists(),
                 "{seen:#?}"
             );
         }

@@ -9,9 +9,9 @@ use lokyr_platform_core::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
     DoubleTaps, DragAnswer, DragImage, DragMotion, DragOut, Error, Fill, GlobalKey, Layer,
     LayerPlace, MainMenu, MenuItem, MenuRole, Modifier, Pixels, Platform, Point, PointerArea,
-    PointerShape, PopUpButton, QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers,
-    Shortcut, Size, Sweep, Target, TimerId, Titlebar, Trail, Usage, Waker, WindowAttributes,
-    WindowEvent, WindowHandle, WindowId, WindowSize,
+    PointerShape, PopUpButton, PreviewFile, QuickPlace, SavePanelId, ScreenPoint, ScreenRect,
+    Scrollers, Shortcut, Size, Sweep, Target, TimerId, Titlebar, Trail, Usage, Waker,
+    WindowAttributes, WindowEvent, WindowHandle, WindowId, WindowSize,
 };
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
@@ -140,6 +140,17 @@ impl Backend {
         }
     }
 
+    /// The application ends: its preview closes, and what it showed of its
+    /// own goes, as nothing is dropped where the system ends the process.
+    fn end(&mut self) {
+        self.quit = true;
+        if let Some(shared) = self.shared.upgrade()
+            && let Some(preview) = shared.preview()
+        {
+            preview.leave();
+        }
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker, shared: Weak<Shared>, waker: Waker) -> Self {
         Self {
             mtm,
@@ -265,7 +276,7 @@ impl Backend {
     /// Ends the application now, without waiting for the app: its handler
     /// panicked.
     pub(crate) fn quit_now(&mut self) {
-        self.quit = true;
+        self.end();
     }
 
     /// Notes whether the system started the app of its own.
@@ -468,7 +479,7 @@ impl Platform for Backend {
     }
 
     fn quit(&mut self) {
-        self.quit = true;
+        self.end();
     }
 
     fn refuse_quit(&mut self) {
@@ -1416,7 +1427,16 @@ impl Platform for Backend {
         open::reveal(target)
     }
 
-    fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error> {
+    fn preview_texts(&self) -> lokyr_platform_core::PreviewTexts {
+        std::sync::Arc::new(crate::quick_look::text_of)
+    }
+
+    fn quick_look(
+        &mut self,
+        window: WindowId,
+        target: &Target,
+        text: Option<PreviewFile>,
+    ) -> Result<(), Error> {
         target.check_previewed()?;
         let (Some(open), Some(shared)) = (self.windows.get(&window), self.shared.upgrade()) else {
             return Err(Error::Open(
@@ -1424,7 +1444,8 @@ impl Platform for Backend {
                 "its window closed".to_owned(),
             ));
         };
-        crate::quick_look::show(self.mtm, &shared, (window, open.ns_window()), target)
+        let over = (window, open.ns_window());
+        crate::quick_look::show(self.mtm, &shared, over, (target, text))
     }
 
     fn open_in_text_editor(&mut self, path: &Path) -> Result<(), Error> {

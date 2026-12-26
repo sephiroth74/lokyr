@@ -1,6 +1,7 @@
-//! Quick Look's panel, `QLPreviewPanel`: shown of a file, or of a page
-//! through a bookmark's file, over the window that asked, until the user
-//! closes it, which the app learns of.
+//! Quick Look's panel, `QLPreviewPanel`: shown of a file, of a page
+//! through a bookmark's file, or of the text of a file whose type tells the
+//! system nothing through a copy of it, over the window that asked, until
+//! the user closes it, which the app learns of.
 //!
 //! The panel takes who gives it its items from the responder chain of the
 //! window with the keyboard, whose content view answers it: this module's
@@ -9,26 +10,27 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::CStr;
-use std::fs::DirBuilder;
-use std::os::unix::fs::DirBuilderExt;
-use std::path::{Path, PathBuf};
+use std::os::macos::fs::MetadataExt;
+use std::path::Path;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
-use std::time::Instant;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use lokyr_platform_core::{AppEvent, Error, Target, TargetKind, WindowId};
+use lokyr_platform_core::{AppEvent, Error, PreviewFile, Target, TargetKind, WindowId};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSPanel, NSWindow,
-    NSWindowCollectionBehavior, NSWindowWillCloseNotification,
+    NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSPanel,
+    NSWindow, NSWindowCollectionBehavior, NSWindowWillCloseNotification,
 };
 use objc2_foundation::{
     NSDictionary, NSInteger, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol,
-    NSPoint, NSRect, NSSize, NSString, NSURL,
+    NSPoint, NSRect, NSSize, NSString, NSURL, NSURLContentTypeKey,
 };
+use objc2_uniform_type_identifiers::UTType;
 
 use crate::open;
 use crate::shared::{Pending, Shared};
@@ -36,6 +38,16 @@ use crate::timer;
 
 /// The framework of the panel, in the system's cache.
 const FRAMEWORK: &CStr = c"/System/Library/Frameworks/QuickLookUI.framework/QuickLookUI";
+
+/// The panel's class, once its framework is loaded.
+const PANEL: &CStr = c"QLPreviewPanel";
+
+/// How long the panel can take to load what it shows, from its first look
+/// at it: some 50 ms, and longer on a busy Mac.
+const LOADS: Duration = Duration::from_secs(1);
+
+/// The flag of a file whose content is not on the Mac, of `sys/stat.h`.
+const SF_DATALESS: u32 = 0x4000_0000;
 
 /// The side of the square at the pointer that the panel grows from and goes
 /// back into, in points.
@@ -47,9 +59,10 @@ const LONGEST_NAME: usize = 100;
 
 /// What the panel shows.
 struct Item {
-    url: Retained<NSURL>,
-    /// The bookmark of a page, which goes with it.
-    _bookmark: Option<Bookmark>,
+    /// The URL of a file, or a file's text.
+    shown: Retained<AnyObject>,
+    /// The bookmark of a page, or a text's copy, which goes with it.
+    _file: Option<PreviewFile>,
 }
 
 pub(crate) struct PreviewIvars {
@@ -80,9 +93,9 @@ define_class!(
         }
 
         #[unsafe(method_id(previewPanel:previewItemAtIndex:))]
-        fn item(&self, _panel: &AnyObject, _index: NSInteger) -> Option<Retained<NSURL>> {
+        fn item(&self, _panel: &AnyObject, _index: NSInteger) -> Option<Retained<AnyObject>> {
             let item = self.ivars().item.borrow();
-            item.as_ref().map(|item| item.url.clone())
+            item.as_ref().map(|item| item.shown.clone())
         }
 
         // SAFETY: the signatures of `QLPreviewPanelDelegate`. The panel
@@ -133,7 +146,7 @@ impl Preview {
         if loaded.is_null() {
             return None;
         }
-        let class = AnyClass::get(c"QLPreviewPanel")?;
+        let class = AnyClass::get(PANEL)?;
         // SAFETY: the class's method, of a panel or none, on the main
         // thread.
         let panel: Option<Retained<NSPanel>> = unsafe { msg_send![class, sharedPreviewPanel] };
@@ -193,21 +206,30 @@ impl Preview {
         self.ivars().item.borrow().is_some()
     }
 
-    /// Shows `target` in the panel, in place of what it shows, over
-    /// `window`, the one of `id`, with the keyboard.
-    fn show(&self, id: WindowId, window: &NSWindow, target: &Target) -> Result<(), Error> {
+    /// Shows `target` in the panel, or its `text` under its name, in place
+    /// of what the panel shows, over `window`, the one of `id`, with the
+    /// keyboard.
+    fn show(
+        &self,
+        (id, window): (WindowId, &NSWindow),
+        (target, text): (&Target, Option<PreviewFile>),
+    ) -> Result<(), Error> {
         let ivars = self.ivars();
+        let failed = |why: std::io::Error| Error::Open(target.location.clone(), why.to_string());
         let item = if target.kind == TargetKind::Url {
-            let bookmark = Bookmark::of(&target.location)
-                .map_err(|why| Error::Open(target.location.clone(), why.to_string()))?;
+            let bookmark = bookmark_of(&target.location).map_err(failed)?;
             Item {
-                url: bookmark.url()?,
-                _bookmark: Some(bookmark),
+                shown: file_url(bookmark.path()).map_err(failed)?.into(),
+                _file: Some(bookmark),
             }
         } else {
+            let file = open::url_of(target)?;
             Item {
-                url: open::url_of(target)?,
-                _bookmark: None,
+                shown: match &text {
+                    Some(text) => TextItem::new(text, file).map_err(failed)?.into(),
+                    None => file.into(),
+                },
+                _file: text,
             }
         };
         let at = NSEvent::mouseLocation();
@@ -216,7 +238,7 @@ impl Preview {
             NSSize::new(FROM, FROM),
         ));
         ivars.asked.set(Some(id));
-        // The item before goes once the panel has the new one, its bookmark
+        // The item before goes once the panel has the new one, its file
         // with it.
         let before = ivars.item.replace(Some(item));
         let panel = &ivars.panel;
@@ -258,6 +280,13 @@ impl Preview {
         }
     }
 
+    /// The application ends: the panel closes, and its item goes at once,
+    /// as the panel's own close takes its time, which no run loop gives it.
+    pub(crate) fn leave(&self) {
+        self.close();
+        self.ivars().item.take();
+    }
+
     fn close(&self) {
         self.ivars().panel.close();
     }
@@ -271,14 +300,15 @@ impl Preview {
     }
 }
 
-/// Shows `target` in the panel over `window`, the one of `id`, as
+/// Shows `target` in the panel, or its `text`, over `window`, the one of
+/// `id`, as
 /// [`Platform::quick_look`](lokyr_platform_core::Platform::quick_look)
 /// does.
 pub(crate) fn show(
     mtm: MainThreadMarker,
     shared: &Rc<Shared>,
     (id, window): (WindowId, &NSWindow),
-    target: &Target,
+    (target, text): (&Target, Option<PreviewFile>),
 ) -> Result<(), Error> {
     let preview = shared
         .preview_or(|| Preview::new(mtm, Rc::downgrade(shared)))
@@ -288,54 +318,150 @@ pub(crate) fn show(
                 "the system has no Quick Look".to_owned(),
             )
         })?;
-    preview.show(id, window, target)
+    preview.show((id, window), (target, text))
 }
 
-/// The bookmark of a page, a file that the panel shows the page of, in a
-/// folder of its own that the user alone reads, which goes with it.
-struct Bookmark {
-    folder: PathBuf,
-    file: PathBuf,
+/// The text of `target`, a file or a program, of a type that says nothing
+/// of what it holds, for the panel to show in its place, as
+/// [`Platform::preview_texts`](lokyr_platform_core::Platform::preview_texts)
+/// tells; none of another, whose preview the system knows. From any thread,
+/// as it reads the file.
+pub(crate) fn text_of(target: &Target) -> Option<PreviewFile> {
+    if !matches!(target.kind, TargetKind::File | TargetKind::Program) {
+        return None;
+    }
+    let path = Path::new(&target.location);
+    // A file that its provider keeps elsewhere, as iCloud's, comes here as
+    // it is read: the panel tells of it, and has it come if it does.
+    if std::fs::metadata(path).ok()?.st_flags() & SF_DATALESS != 0 {
+        return None;
+    }
+    tells_nothing(&type_of(path)?)
+        .then(|| PreviewFile::of_text(path))
+        .flatten()
 }
 
-impl Bookmark {
-    /// A bookmark of the page at `url`, named as its host.
-    fn of(url: &str) -> std::io::Result<Self> {
-        thread_local! {
-            /// The number of the last bookmark's folder.
-            static LAST: Cell<u64> = const { Cell::new(0) };
+/// The identifier of the type of the file at `path`, as the system has it.
+fn type_of(path: &Path) -> Option<String> {
+    let url = open::file_url(path)?;
+    let mut value = None;
+    // SAFETY: the framework's constant, whose value is a type.
+    unsafe { url.getResourceValue_forKey_error(&mut value, NSURLContentTypeKey) }.ok()?;
+    let kind = value?.downcast::<UTType>().ok()?;
+    Some(kind.identifier().to_string())
+}
+
+/// Whether the type of `identifier` says nothing of what a file holds, so
+/// that the panel shows an icon alone, of a text too: one that the system
+/// makes up of an extension that it does not know, as `rs` or `lock`; the
+/// one of a name without an extension, as `Dockerfile`, or of a program,
+/// as a script; and the videos' that share TypeScript's `ts` and `mts`.
+fn tells_nothing(identifier: &str) -> bool {
+    identifier.starts_with("dyn.")
+        || matches!(
+            identifier,
+            "public.data"
+                | "public.unix-executable"
+                | "public.mpeg-2-transport-stream"
+                | "public.avchd-mpeg-2-transport-stream"
+        )
+}
+
+pub(crate) struct TextItemIvars {
+    /// The text's copy, which the panel loads.
+    copy: Retained<NSURL>,
+    /// The file itself, which the panel's buttons open and share.
+    file: Retained<NSURL>,
+    /// The file's name.
+    title: Retained<NSString>,
+    /// When the panel first asked for the item, as it loads it.
+    asked: OnceLock<Instant>,
+}
+
+define_class!(
+    // SAFETY: `NSObject` has no requirement of its subclasses, and the item
+    // does not implement `Drop`.
+    #[unsafe(super = NSObject)]
+    #[ivars = TextItemIvars]
+    struct TextItem;
+
+    impl TextItem {
+        // SAFETY: the signatures of `QLPreviewItem`.
+        #[unsafe(method_id(previewItemURL))]
+        fn preview_item_url(&self) -> Retained<NSURL> {
+            self.url()
         }
-        let number = LAST.get() + 1;
-        LAST.set(number);
-        let folder =
-            std::env::temp_dir().join(format!("lokyr-quick-look-{}-{number}", std::process::id()));
-        DirBuilder::new().mode(0o700).create(&folder)?;
-        let bookmark = Self {
-            file: folder.join(format!("{}.webloc", name_of(url))),
-            folder,
-        };
+
+        #[unsafe(method_id(previewItemTitle))]
+        fn preview_item_title(&self) -> Retained<NSString> {
+            self.ivars().title.clone()
+        }
+    }
+
+    // SAFETY: `NSObjectProtocol` has no requirement.
+    unsafe impl NSObjectProtocol for TextItem {}
+);
+
+impl TextItem {
+    /// What shows `text`, a copy of `file`'s, under the file's name.
+    fn new(text: &PreviewFile, file: Retained<NSURL>) -> std::io::Result<Retained<Self>> {
+        let this = Self::alloc().set_ivars(TextItemIvars {
+            copy: file_url(text.path())?,
+            title: file.lastPathComponent().unwrap_or_default(),
+            file,
+            asked: OnceLock::new(),
+        });
+        // SAFETY: `NSObject`'s `init` has this signature.
+        Ok(unsafe { msg_send![super(this), init] })
+    }
+
+    /// What the panel takes: the copy as it loads the item, and the file
+    /// itself as one of its buttons opens or shares it, when the panel asks
+    /// for the URL again.
+    fn url(&self) -> Retained<NSURL> {
+        let ivars = self.ivars();
+        let asked = ivars.asked.get_or_init(Instant::now);
+        if asked.elapsed() >= LOADS || is_clicked() {
+            ivars.file.clone()
+        } else {
+            ivars.copy.clone()
+        }
+    }
+}
+
+/// Whether the event under way is a click in the panel, as on its buttons.
+fn is_clicked() -> bool {
+    MainThreadMarker::new().is_some_and(|mtm| {
+        NSApplication::sharedApplication(mtm)
+            .currentEvent()
+            .is_some_and(|event| {
+                matches!(
+                    event.r#type(),
+                    NSEventType::LeftMouseDown
+                        | NSEventType::LeftMouseUp
+                        | NSEventType::LeftMouseDragged
+                        | NSEventType::RightMouseDown
+                        | NSEventType::RightMouseUp
+                ) && AnyClass::get(PANEL).is_some_and(|class| {
+                    event
+                        .window(mtm)
+                        .is_some_and(|window| window.isKindOfClass(class))
+                })
+            })
+    })
+}
+
+/// A bookmark of the page at `url`, a file that the panel shows the page
+/// of, named as its host.
+fn bookmark_of(url: &str) -> std::io::Result<PreviewFile> {
+    PreviewFile::new(format!("{}.webloc", name_of(url)).as_ref(), |file| {
         let page =
             NSDictionary::from_slices(&[&*NSString::from_str("URL")], &[&*NSString::from_str(url)]);
         // SAFETY: a dictionary of strings alone, which a property list
         // holds.
-        unsafe { page.writeToURL_error(&*file_url(&bookmark.file)?) }
-            .map_err(|error| std::io::Error::other(error.localizedDescription().to_string()))?;
-        Ok(bookmark)
-    }
-
-    fn url(&self) -> Result<Retained<NSURL>, Error> {
-        file_url(&self.file)
-            .map_err(|why| Error::Open(self.file.display().to_string(), why.to_string()))
-    }
-}
-
-impl Drop for Bookmark {
-    fn drop(&mut self) {
-        // A folder that stays, as where the disk fails, is one that the
-        // system empties of itself.
-        let _ = std::fs::remove_file(&self.file);
-        let _ = std::fs::remove_dir(&self.folder);
-    }
+        unsafe { page.writeToURL_error(&*file_url(file)?) }
+            .map_err(|error| std::io::Error::other(error.localizedDescription().to_string()))
+    })
 }
 
 fn file_url(path: &Path) -> std::io::Result<Retained<NSURL>> {
@@ -390,20 +516,80 @@ mod tests {
     }
 
     #[test]
-    fn a_bookmark_holds_its_page_and_goes_with_it() {
-        let bookmark = Bookmark::of("https://example.com/a?b=<c>&d").unwrap();
-        let (folder, file) = (bookmark.folder.clone(), bookmark.file.clone());
-        assert_eq!(file.file_name().unwrap(), "example.com.webloc");
-        let text = std::fs::read_to_string(&file).unwrap();
+    fn a_bookmark_holds_its_page() {
+        let bookmark = bookmark_of("https://example.com/a?b=<c>&d").unwrap();
+        assert_eq!(bookmark.path().file_name().unwrap(), "example.com.webloc");
+        let text = std::fs::read_to_string(bookmark.path()).unwrap();
         assert!(
             text.contains("<string>https://example.com/a?b=&lt;c&gt;&amp;d</string>"),
             "{text}"
         );
-        let mode = std::os::unix::fs::PermissionsExt::mode(
-            &std::fs::metadata(&folder).unwrap().permissions(),
-        );
-        assert_eq!(mode & 0o777, 0o700);
-        drop(bookmark);
-        assert!(!folder.exists());
+    }
+
+    /// What the panel shows in the place of a file of `name` and `bytes`,
+    /// by the name of its own.
+    fn shown_of(name: &str, bytes: &[u8]) -> Option<String> {
+        let source = PreviewFile::new(name.as_ref(), |path| std::fs::write(path, bytes)).unwrap();
+        let text = text_of(&Target {
+            kind: TargetKind::File,
+            location: source.path().display().to_string(),
+        })?;
+        assert_eq!(std::fs::read(text.path()).unwrap(), bytes);
+        let name = text.path().file_name().unwrap();
+        Some(name.to_str().unwrap().to_owned())
+    }
+
+    #[test]
+    fn a_text_of_a_type_that_tells_nothing_has_a_copy() {
+        for name in [
+            "a.lokyr-unknown",
+            "Dockerfile",
+            ".gitignore",
+            "a.ts",
+            "a.mts",
+        ] {
+            assert_eq!(shown_of(name, b"text\n"), Some(format!("{name}.txt")));
+        }
+        // What the system knows shows of itself, a text too.
+        for name in ["a.txt", "a.json", "a.png"] {
+            assert_eq!(shown_of(name, b"text\n"), None, "{name}");
+        }
+        assert_eq!(shown_of("video.ts", b"\x47\x40\0\x10"), None);
+    }
+
+    #[test]
+    fn a_script_without_an_extension_has_a_copy_and_a_folder_none() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let script = PreviewFile::new("gradlew".as_ref(), |path| {
+            std::fs::write(path, b"#!/bin/sh\n")?;
+            std::fs::set_permissions(path, PermissionsExt::from_mode(0o755))
+        })
+        .unwrap();
+        let of = |kind, path: &Path| {
+            text_of(&Target {
+                kind,
+                location: path.display().to_string(),
+            })
+        };
+        assert!(of(TargetKind::Program, script.path()).is_some());
+        assert!(of(TargetKind::Directory, script.path().parent().unwrap()).is_none());
+        assert!(of(TargetKind::File, Path::new("/nowhere/at/all")).is_none());
+        // A program that is no text.
+        assert!(of(TargetKind::Program, Path::new("/bin/ls")).is_none());
+    }
+
+    #[test]
+    fn a_text_s_item_gives_the_panel_the_copy_as_it_loads_and_the_file_after() {
+        let file = PreviewFile::new("a.rs".as_ref(), |path| std::fs::write(path, "a")).unwrap();
+        let text = PreviewFile::of_text(file.path()).unwrap();
+        let item = TextItem::new(&text, file_url(file.path()).unwrap()).unwrap();
+        assert_eq!(item.ivars().title.to_string(), "a.rs");
+        let shown = || Path::new(&item.url().path().unwrap().to_string()).to_owned();
+        assert_eq!(shown().file_name(), text.path().file_name());
+        let item = TextItem::new(&text, file_url(file.path()).unwrap()).unwrap();
+        let before = Instant::now().checked_sub(LOADS).unwrap();
+        item.ivars().asked.set(before).unwrap();
+        assert_eq!(item.url().lastPathComponent().unwrap().to_string(), "a.rs");
     }
 }
