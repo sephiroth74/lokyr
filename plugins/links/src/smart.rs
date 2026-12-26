@@ -21,7 +21,7 @@ const PATTERN_REACH: usize = 1000;
 /// The most bytes that a pattern of the config compiles to, which bounds
 /// what it costs: `\w`, of every script's letters, takes 50 KB each time.
 /// An ordinary pattern costs a tenth of a millisecond then; one made to look
-/// far ahead from each character, some seconds at most.
+/// far ahead from each character, some seconds, ten on a slow core.
 const PATTERN_SIZE: usize = 1 << 20;
 
 /// The most characters that an IP address takes, of its zone and its prefix
@@ -142,8 +142,9 @@ fn word_at(chars: &[char], at: usize) -> Option<Range> {
 }
 
 /// What the character `at` of `chars`, a line's, is part of, by its shape
-/// alone, whatever is there: a URL, a path of a slash or of a line, a mail
-/// address, an IP address and a hash, each once at most.
+/// alone, whatever is there: a URL, of a scheme that opens or of another, a
+/// path of a slash or of a line, a mail address, an IP address and a hash,
+/// each once at most.
 pub fn things(chars: &[char], at: usize) -> Vec<Range> {
     let Some((first, end)) = word_at(chars, at) else {
         return Vec::new();
@@ -151,6 +152,7 @@ pub fn things(chars: &[char], at: usize) -> Vec<Range> {
     let (word, at) = (&chars[first..end], at - first);
     [
         scan::urls(word).into_iter().find(|&range| holds(range, at)),
+        scan::any_url(word, at),
         path(word, at)
             .filter(|path| path.shaped)
             .map(|path| path.range),
@@ -253,7 +255,8 @@ fn is_domain(host: &[char]) -> bool {
 
 /// The end of the path of another machine that `word` holds right after its
 /// host's name, which ends at `host`, as `:acme/app.git`: of a slash, or from
-/// `~`, without the punctuation after it.
+/// `~`, without the punctuation after it, nor the sign that ends a shell's
+/// prompt, as `me@example.com:~/app$`.
 fn remote_path(word: &[char], host: usize) -> Option<usize> {
     if word.get(host) != Some(&':') {
         return None;
@@ -264,6 +267,9 @@ fn remote_path(word: &[char], host: usize) -> Option<usize> {
             .iter()
             .take_while(|c| !scan::PATH_ENDS.contains(c))
             .count();
+    if end == word.len() && end > first && matches!(word[end - 1], '$' | '#' | '%') {
+        end -= 1;
+    }
     while end > first && ".:!?".contains(word[end - 1]) {
         end -= 1;
     }
@@ -320,7 +326,8 @@ fn number_from(word: &[char], first: usize, most: u32) -> Option<usize> {
 }
 
 /// The end of the IPv4 address of `word` that starts at `first`, with its
-/// port or its prefix after it.
+/// port or its prefix after it, the port after a dot too, of two digits at
+/// least, as macOS's `netstat` and `tcpdump` write it.
 fn ipv4_from(word: &[char], first: usize) -> Option<usize> {
     if !starts(word, first) {
         return None;
@@ -333,7 +340,10 @@ fn ipv4_from(word: &[char], first: usize) -> Option<usize> {
         end = number_from(word, end + 1, 255)?;
     }
     if !ends(word, end) {
-        return None;
+        return (word.get(end) == Some(&'.'))
+            .then(|| number_from(word, end + 1, 65_535))
+            .flatten()
+            .filter(|&port| port > end + 2 && ends(word, port));
     }
     Some(after_address(word, end, 32, true))
 }
@@ -516,6 +526,30 @@ mod tests {
     }
 
     #[test]
+    fn a_url_of_any_scheme_is_whole() {
+        whole("clone ", "ssh://git@github.com:22/acme/app.git", ".");
+        whole("pip install ", "git+https://lokyr.dev/a.git@v1#egg=a", "");
+        whole("(", "s3://bucket/key", ")");
+        whole("open ", "vscode://file/a/b.rs:4", ",");
+        whole("", "x-apple.systempreferences://a", "");
+        whole("url=", "ftp://lokyr.dev/a", "");
+        whole("“", "FTP://lokyr.dev/a", "”.");
+        // One that holds another is whole.
+        whole("", "web+a://b?of=ftp://c/d", "");
+        // After a sentence's dot or a dash, one that opens is itself.
+        whole("e.g.", "https://lokyr.dev/a", "");
+        whole("--", "https://lokyr.dev/a", "");
+        // Of no scheme, or nothing after it, none.
+        for text in ["://lok^yr", "1://lok^yr", "ftp:/^/", "ftp:^//..", "日://^x"] {
+            assert_eq!(at(text), None, "{text}");
+        }
+        // Of two next to each other, the one of the character.
+        assert_eq!(at("ftp://a|s3:^//b|x").as_deref(), Some("s3://b"));
+        assert_eq!(at("ftp://^a|s3://b|x").as_deref(), Some("ftp://a"));
+        assert_eq!(at("ftp://a|s3://b|^x"), None);
+    }
+
+    #[test]
     fn a_name_of_no_shape_is_nothing() {
         for text in [
             "ca^rgo test",
@@ -561,6 +595,11 @@ mod tests {
         whole("scp ", "pi@raspberry:/etc/hosts", " .");
         whole("scp ", "pi@raspberry:~", " .");
         whole("scp ", "pi@b:/etc", " .");
+        // The sign that ends a shell's prompt is none of it, within it is.
+        whole("(venv) ", "pi@raspberry:~/app", "$ ls");
+        whole("", "root@b:/etc", "#");
+        whole("", "pi@b:~", "%");
+        whole("scp ", "pi@b:~/a$b#c", " .");
         // Of no host's name, none.
         let (chars, sign) = unmarked("me^@:/etc");
         assert_eq!(mail(&chars, sign), None);
@@ -582,6 +621,8 @@ mod tests {
         whole("(", "10.0.0.0/8", ")");
         whole("inet ", "255.255.255.255", "");
         whole("on ", "10.0.0.1:65535", ",");
+        whole("tcp4 ", "192.168.1.5.52345", " ");
+        whole("> ", "1.1.1.1.53", ": ");
         // A port or a prefix past the most is none of it.
         assert_eq!(address_at("10.0.^0.1:65536").as_deref(), Some("10.0.0.1"));
         assert_eq!(address_at("10.0.^0.1:70000").as_deref(), Some("10.0.0.1"));
@@ -591,6 +632,9 @@ mod tests {
             "256.1.^1.1",
             "1.1.^1.256",
             "1.2.3.^4.5",
+            "1.2.3.^4.65536",
+            "1.2.3.^4.50.6",
+            "1.2.3.^4_50",
             "v1.2.^3.4",
             "1.2.3.^4a",
             "1.2.3.0^004",
@@ -826,7 +870,9 @@ mod tests {
 
     #[test]
     fn a_long_line_of_brackets_quotes_or_colons_is_nothing() {
-        for unit in ["[", "[[::", "(", "\"", "'", ":", "/:", "@", "a@b:", "\\"] {
+        for unit in [
+            "[", "[[::", "(", "\"", "'", ":", "/:", "@", "a@b:", "\\", "://", "a://|",
+        ] {
             let chars: Vec<char> = unit.chars().cycle().take(4_000).collect();
             for at in [0, 2_000, 3_999] {
                 for (first, end) in things(&chars, at) {

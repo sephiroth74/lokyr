@@ -8,7 +8,7 @@
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use lokyr_kernel::commands::Code;
@@ -117,7 +117,9 @@ pub(super) struct WindowsImage {
     /// Whether the file shows none, which is not read again until it or the
     /// config changes.
     failed: bool,
-    watcher: Option<Watcher>,
+    /// Its file's watch, which threads of its own make and look at, as a
+    /// file of a share that does not answer holds them.
+    watch: Arc<Mutex<Option<Watcher>>>,
     /// Whether the file may have changed, which the watch's thread tells.
     changed: Arc<AtomicBool>,
     /// The timer of the reading, which waits for the changes that come
@@ -147,7 +149,7 @@ impl WindowsImage {
     /// Whether its file is watched.
     #[cfg(test)]
     pub(super) fn is_watching(&self) -> bool {
-        self.watcher.is_some()
+        lock(&self.watch).is_some()
     }
 
     /// Watches its file no more, for the tests that tell of its changes
@@ -155,7 +157,7 @@ impl WindowsImage {
     /// it started, or tells yet as it ends, goes nowhere.
     #[cfg(test)]
     pub(super) fn stop_watch(&mut self) {
-        self.watcher = None;
+        self.watch = Arc::default();
         self.changed = Arc::default();
     }
 
@@ -195,7 +197,7 @@ impl WindowsImage {
                     let asked = room.size_of(image.own, fit);
                     Ok((image, asked))
                 });
-                let mut loaded = loads.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut loaded = lock(&loads.loaded);
                 if loads.last.load(Ordering::Acquire) == number {
                     *loaded = Some((number, image));
                     drop(loaded);
@@ -208,11 +210,7 @@ impl WindowsImage {
 
     /// What the last load found, once it is done.
     fn loaded(&mut self) -> Option<Loaded> {
-        let mut loaded = self
-            .loads
-            .loaded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut loaded = lock(&self.loads.loaded);
         let (number, image) = loaded.take()?;
         drop(loaded);
         (number == self.loads.last.load(Ordering::Acquire)).then_some(image)
@@ -249,6 +247,10 @@ fn read(path: &Path) -> Result<MmapMut, String> {
     Ok(data)
 }
 
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The config's fit, as the interface's.
 fn fit_of(fit: ImageFit) -> Fit {
     match fit {
@@ -269,7 +271,7 @@ impl<B: Backend> App<B> {
         let other = file != self.wallpaper.file;
         if other {
             self.wallpaper.file = file;
-            self.wallpaper.watcher = None;
+            self.wallpaper.watch = Arc::default();
         }
         if other || self.wallpaper.failed {
             self.wallpaper.read_again();
@@ -282,23 +284,35 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Watches the image's file, if any, unless it does already.
+    /// Watches the image's file, if any, unless it does already, on a
+    /// thread of its own: the file may be of a volume that does not answer.
     pub(super) fn watch_wallpaper(&mut self, platform: &dyn Platform) {
-        let image = &mut self.wallpaper;
-        let Some(file) = &image.file else {
+        let image = &self.wallpaper;
+        let Some(file) = image.file.clone() else {
             return;
         };
-        let watcher = image.watcher.as_ref();
-        if watcher.is_some_and(|watcher| !watcher.is_stale(file)) {
-            return;
+        let (watch, changed) = (Arc::clone(&image.watch), Arc::clone(&image.changed));
+        let waker = platform.waker();
+        let started = std::thread::Builder::new()
+            .name("lokyr-image-watch".to_owned())
+            .spawn(move || {
+                let mut watch = lock(&watch);
+                if watch
+                    .as_ref()
+                    .is_some_and(|watcher| !watcher.is_stale(&file))
+                {
+                    return;
+                }
+                *watch = Watcher::new(&file, move || {
+                    changed.store(true, Ordering::Release);
+                    waker.wake();
+                })
+                .inspect_err(|error| eprintln!("lokyr: {error}"))
+                .ok();
+            });
+        if let Err(error) = started {
+            eprintln!("lokyr: the background image's file is not watched: {error}");
         }
-        let (changed, waker) = (Arc::clone(&image.changed), platform.waker());
-        image.watcher = Watcher::new(file, move || {
-            changed.store(true, Ordering::Release);
-            waker.wake();
-        })
-        .inspect_err(|error| eprintln!("lokyr: {error}"))
-        .ok();
     }
 
     /// Lets go of the picture that shows, if any.

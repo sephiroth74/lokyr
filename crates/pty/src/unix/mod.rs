@@ -3,6 +3,7 @@
 
 mod ahead;
 mod closing;
+mod held;
 mod io;
 mod keys;
 mod wake;
@@ -19,6 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, Pusher, ReadAhead, Waker};
+pub use held::HeldFile;
 pub use io::{PtyReader, PtyWriter};
 pub use keys::{INTERRUPT, Keys, ask_terminal, output_size};
 

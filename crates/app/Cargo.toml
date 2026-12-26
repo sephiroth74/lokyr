@@ -45,6 +45,7 @@ lokyr-plugin-host-luau = { workspace = true, optional = true }
 lokyr-pty.workspace = true
 lokyr-text-core.workspace = true
 png.workspace = true
+unicode-width.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 lokyr-font-coretext.workspace = true

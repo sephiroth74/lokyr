@@ -458,6 +458,9 @@ pub struct DragOut {
     pub moves: bool,
     /// Its files, by their absolute paths.
     pub files: Vec<std::path::PathBuf>,
+    /// Whether a look at the first of them may wait, as on a share that
+    /// does not answer: its icon is then its name's alone.
+    pub file_may_wait: bool,
     /// Its links, as they are written.
     pub links: Vec<String>,
     /// Its data, by its MIME types, from the one that the app likes most:
@@ -482,6 +485,7 @@ impl PartialEq for DragOut {
         };
         (self.copies, self.moves) == (other.copies, other.moves)
             && (&self.files, &self.links) == (&other.files, &other.links)
+            && self.file_may_wait == other.file_may_wait
             && self.picture == other.picture
             && self.data.len() == other.data.len()
             && self.data.iter().zip(&other.data).all(same)

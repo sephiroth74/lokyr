@@ -71,6 +71,7 @@ fn a_held_key_s_repeats_go_to_the_pane_that_took_its_press_and_to_no_other() {
     // nothing there: its press went to the first.
     let e = down(KeyCode::KeyE, "e");
     fake.send(&mut app, window, e.clone());
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     app.run(&mut fake, POPUP, popup_of("echo ready; cat", &[]));
     let popup = app.focused(window).unwrap();
     assert_ne!(popup, first);
@@ -99,6 +100,13 @@ fn a_held_key_s_repeats_go_to_the_pane_that_took_its_press_and_to_no_other() {
         &mut fake,
         &mut app,
         |_, app| pane_rows(app, popup) == ["ready", "ee"],
+        told,
+    );
+    // The first pane's echo of its press may come after the popup's.
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| typed(app).ends_with('e'),
         told,
     );
     assert_eq!(typed(&app), "aaabcd=fe");
@@ -145,6 +153,7 @@ fn a_pane_kept_at_its_program_s_end_closes_of_a_key_s_press_and_of_no_repeat() {
     // A popup whose command fails as Return ends its read, the key held
     // still: it keeps its screen under the key's repeats, which would
     // close what the user has not read.
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     app.run(&mut fake, POPUP, popup_of("read line; exit 3", &[]));
     let failed = app.focused(window).unwrap();
     assert_ne!(failed, first);
@@ -514,6 +523,28 @@ fn what_four_clicks_select_is_copied_as_the_button_goes_up() {
     fake.send(&mut app, window, WindowEvent::Focused(false));
     assert!(!app.windows[&window].pressing());
     assert_eq!(fake.clipboard_text().as_deref(), Some("me@example.com"));
+}
+
+#[test]
+fn what_a_command_of_four_clicks_copies_stays_copied_as_the_button_goes_up() {
+    let (mut fake, mut app, window) = with_things(
+        "[clipboard]\ncopy-on-select = true\n[keys]\n\"quadruple-click\" = \"links.copy\"\n",
+        "\\033]8;;https://lokyr.dev/x\\033\\\\at\\033]8;;\\033\\\\ ",
+    );
+    // The command copies the address of the mail link that the pane shows;
+    // the line of the third click stays selected.
+    let place = (cell(1, 0), Modifiers::NONE);
+    clicks_in_a_row(&mut fake, &mut app, window, place, 1..=3);
+    let line = selected_text(&app, window);
+    assert_eq!(fake.clipboard_text(), line);
+    fake.send(&mut app, window, click(true, place.0, place.1, 4));
+    let copied = Some("https://lokyr.dev/x".to_owned());
+    assert_eq!(fake.clipboard_text(), copied);
+    assert!(app.windows[&window].pressing());
+    fake.send(&mut app, window, click(false, place.0, place.1, 4));
+    assert!(!app.windows[&window].pressing());
+    assert_eq!(fake.clipboard_text(), copied);
+    assert_eq!(selected_text(&app, window), line);
 }
 
 #[test]

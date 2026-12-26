@@ -320,6 +320,7 @@ fn a_password_s_prompt_lets_nothing_be_dragged() {
 fn a_kept_pane_s_program_drags_nothing() {
     let (mut fake, mut app, window) = focused_with(reader(""));
     let offers = format!("printf '{OFFERS}'; read line; exit 3");
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     let popup = super::floating::popup_of(&offers, &[]);
     app.run(&mut fake, crate::app::POPUP, popup);
     let popup = app.focused(window).unwrap();
@@ -643,7 +644,11 @@ fn a_drag_goes_with_its_program_its_pane_and_its_window() {
         WindowEvent::DragOutEnded(DragOutEnd::Nothing),
     );
     assert_eq!(app.focused(window), Some(b));
-    // Its window closed.
+    // Its window closed: given up before the window goes.
+    let (mut fake, mut app, window, _, _says) = going("");
+    app.leave_drag_out(&mut fake, window);
+    assert_eq!(fake.window(window).unwrap().drags_out_cancelled, 1);
+    assert!(!app.drags_out(window));
     let (mut fake, mut app, window, _, _says) = going("");
     app.close(&mut fake, window);
     assert!(!app.drags_out(window));

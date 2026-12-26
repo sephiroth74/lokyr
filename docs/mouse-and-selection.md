@@ -51,7 +51,7 @@ Output that scrolls the text while you drag keeps the selection's start on its t
 
 Click four times in a row to select the whole thing under the pointer, ready to copy, without the brackets, the quotes or the full stop around it:
 
-- **A URL**, such as `https://lokyr.dev/docs/`, and the whole text of a link that a program shows.
+- **A URL**, such as `https://lokyr.dev/docs/` or `ssh://git@example.com/acme/app.git`, and the whole text of a link that a program shows.
 - **A path** with its line and column, such as `src/main.rs:42:7`. A name with no slash, such as `Makefile`, or a quoted path with spaces is selected when the file is there.
 - **A mail address**, such as `me@example.com`, and a file on another machine as `git` and `scp` write it, such as `git@example.com:acme/app.git`.
 - **An IP address**, with its port or its network, such as `10.0.0.1:8080` or `2001:db8::/32`.
@@ -227,7 +227,7 @@ Some programs ask for what you drop on them, such as the file manager `yazi`, an
 
 **Try it**: run `yazi`, and drag a file from the Finder over its middle column. Two boxes appear, Drop to copy here and Drop to move here. Drop the file on the first: `yazi` copies it into the folder that it shows.
 
-- **`yazi` over ssh finds no file**: it asks for the files' paths alone, and those of your Mac mean nothing on the server. Drop onto `kitten dnd` there instead.
+- **`yazi` over ssh finds no file**: it asks for the files' paths alone, and those of your Mac mean nothing on the server. Drop onto `kitten dnd` there instead. In a tab of [`tmux -CC`](tmux.md) it finds none either, even when tmux runs on your Mac, as Lokyr can't tell where the program runs.
 - **Inside tmux, the paths paste**: tmux doesn't pass the programs' request on. In the tabs of [`tmux -CC`](tmux.md), it reaches Lokyr.
 
 ### Drag out of a program
@@ -242,7 +242,7 @@ Some programs let you drag what they show out of the pane, such as a file of `ya
 
 **Try it**: run `yazi`, press on a file in its middle column, and drag it onto the desktop with ⌥ held: the Finder copies it there.
 
-- **Over ssh, files stay where they are**: Lokyr refuses to drag the files of a program that runs on another machine, or that may, as inside `ssh`, `docker` or the tabs of [`tmux -CC`](tmux.md). Their paths mean nothing on your Mac, or name another file there. Text and links go out from everywhere.
+- **Over ssh, files stay where they are**: Lokyr refuses to drag the files of a program that runs on another machine, or that may, as inside `ssh`, `docker` or the tabs of [`tmux -CC`](tmux.md). Their paths mean nothing on your Mac, or name another file there. An `ssh` that runs in the background of the same pane counts too: Lokyr can't tell which of the two writes. Text and links go out from everywhere.
 - **At a password prompt**, and in a read-only pane, nothing is dragged.
 - **Inside tmux, the text is selected**: tmux doesn't pass the programs' offer on.
 

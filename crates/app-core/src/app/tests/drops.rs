@@ -231,6 +231,7 @@ fn a_program_s_scroll_bar_and_its_card_s_padding_are_its_place_too() {
 #[test]
 fn a_kept_pane_s_program_takes_no_drop() {
     let (mut fake, mut app, window) = focused_with(reader(""));
+    app.popup_shell = Some(std::path::PathBuf::from("/bin/sh"));
     let asks = format!("printf '{ASK}'; read line; exit 3");
     app.run(
         &mut fake,

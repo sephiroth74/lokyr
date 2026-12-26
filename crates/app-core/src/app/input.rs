@@ -775,8 +775,10 @@ impl<B: Backend> App<B> {
         let Some(button) = mouse::button(button) else {
             return;
         };
-        // A press hides an annotation's note.
+        // A press hides an annotation's note, and what it selects, or the
+        // view that takes it, is no context menu's.
         if pressed {
+            self.menu_selects = None;
             self.dismiss_note_tip(platform, window);
         }
         // The left button's release lets a drag that did not start go.
@@ -841,9 +843,6 @@ impl<B: Backend> App<B> {
             .windows
             .get(&window)
             .and_then(|state| state.mouse.holder());
-        if pressed {
-            self.menu_selects = None;
-        }
         if pressed
             && holder.is_none()
             && let Some(under) = self
@@ -1152,11 +1151,7 @@ impl<B: Backend> App<B> {
         // the terminal, and no part of the binding.
         let shift = mods.shift && self.keeps_click(window, Modifiers::NONE);
         let mods = Modifiers { shift, ..mods };
-        let selections = |app: &Self| {
-            let state = app.windows.get(&window)?;
-            app.workspace.focused(state.window).map(Pane::selections)
-        };
-        let before = selections(self);
+        let before = self.selections(window);
         if !self.click(
             platform,
             window,
@@ -1166,13 +1161,21 @@ impl<B: Backend> App<B> {
             return false;
         }
         if let Some(state) = self.windows.get_mut(&window) {
-            state.smart_held = true;
+            state.smart_held = before;
         }
-        if selections(self) != before {
+        if self.selections(window) != before {
             self.take_selection(window);
         }
         platform.request_frame(window);
         true
+    }
+
+    /// The pane of `window` with the keyboard, and the selections made in it
+    /// so far.
+    fn selections(&self, window: WindowId) -> Option<(PaneId, u64)> {
+        let state = self.windows.get(&window)?;
+        let pane = self.workspace.focused(state.window)?;
+        Some((pane.id(), pane.selections()))
     }
 
     /// Makes what a command of a cell selected in `window`'s pane with the
@@ -1202,17 +1205,25 @@ impl<B: Backend> App<B> {
     }
 
     /// The left button went up over `window` after a press that
-    /// [`Self::smart_press`] took: with `copy-on-select`, what is selected
-    /// goes to the clipboard. Whether it was such a press's release.
+    /// [`Self::smart_press`] took: with `copy-on-select`, what its command
+    /// selected goes to the clipboard, rather than what was selected before
+    /// in place of what a command copied there. Whether it was such a
+    /// press's release.
     fn smart_release(&mut self, platform: &mut dyn Platform, window: WindowId) -> bool {
         let held = self
             .windows
             .get_mut(&window)
-            .is_some_and(|state| std::mem::take(&mut state.smart_held));
-        if held {
+            .and_then(|state| state.smart_held.take());
+        let Some((pane, before)) = held else {
+            return false;
+        };
+        if self
+            .selections(window)
+            .is_some_and(|(id, now)| id == pane && now != before)
+        {
             self.copy_selected(platform, window);
         }
-        held
+        true
     }
 
     /// Whether the left button's press, `pressed`, or its release, with

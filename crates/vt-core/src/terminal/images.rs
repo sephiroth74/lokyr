@@ -99,6 +99,13 @@ pub struct Image {
 }
 
 impl Image {
+    /// Whether its id may be the terminal's, of an image that the program
+    /// did not number, of which each has another: false of one that a
+    /// program numbered, unless of an id as high.
+    pub fn is_anonymous(&self) -> bool {
+        self.id >= ANONYMOUS
+    }
+
     /// How many pixels it has.
     fn pixels(&self) -> u64 {
         u64::from(self.width) * u64::from(self.height)
@@ -294,6 +301,12 @@ struct Kept {
     placed: usize,
     /// Its frames, of one that a program animates.
     animation: Option<Box<Animation>>,
+    /// The bytes of its data that pad a sixel image to whole cells, which
+    /// count for nothing, so that one as large as the memory shows.
+    padding: usize,
+    /// Whether it was found too large for frames, which its bytes alone tell
+    /// once they are decoded.
+    frameless: bool,
 }
 
 /// A terminal's images and their placements.
@@ -318,8 +331,8 @@ pub(super) struct Images {
     virtuals: usize,
     /// The kept images that a program animates.
     animated: usize,
-    /// The pixels and the runs that the commands on frames went over since
-    /// the parser last stopped for them.
+    /// The pixels and the runs that the commands on frames and the sixel
+    /// images went over since the parser last stopped for them.
     worked: u64,
     /// The bytes that the kept images take.
     bytes: usize,
@@ -719,26 +732,26 @@ impl Terminal {
         data: Vec<u8>,
         lasting: bool,
     ) -> Option<u32> {
-        self.keep_pixels(id, found, data, lasting, MOST_PIXELS)
+        let (_, width, height) = found;
+        if u64::from(width) * u64::from(height) > MOST_PIXELS {
+            return None;
+        }
+        self.keep_pixels(id, found, (data, 0), lasting)
     }
     }
 
-    /// [`Terminal::keep_image`], of `most_pixels` in place of
-    /// [`MOST_PIXELS`].
+    /// [`Terminal::keep_image`], of any number of pixels, and of `data`
+    /// whose `padding` bytes count for nothing against the memory.
     pub(super) fn keep_pixels(
         &mut self,
         id: Option<u32>,
         (format, width, height): (ImageFormat, u32, u32),
-        data: Vec<u8>,
+        (data, padding): (Vec<u8>, usize),
         lasting: bool,
-        most_pixels: u64,
     ) -> Option<u32> {
         let images = &self.images;
-        if width == 0
-            || height == 0
-            || u64::from(width) * u64::from(height) > most_pixels
-            || charge(data.len()) > images.limit
-        {
+        let charged = charge(data.len() - padding);
+        if width == 0 || height == 0 || charged > images.limit {
             return None;
         }
         let id = match id {
@@ -758,7 +771,7 @@ impl Terminal {
             }
         };
         self.drop_image(id);
-        while self.images.charged + charge(data.len()) > self.images.limit
+        while self.images.charged + charged > self.images.limit
             || self.images.kept.len() >= MOST_IMAGES
         {
             if !self.drop_oldest_image(None) {
@@ -784,6 +797,8 @@ impl Terminal {
                 number: None,
                 placed: 0,
                 animation: None,
+                padding,
+                frameless: false,
             },
         );
         Some(id)

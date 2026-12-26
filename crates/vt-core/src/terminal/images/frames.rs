@@ -40,9 +40,10 @@ const JOINED: usize = 2;
 /// from the frame that it was at.
 const LATE: Duration = Duration::from_secs(1);
 
-/// The pixels and the runs that the commands on frames go over before the
-/// parser stops, for the embedder to hand on what it holds as it parses: a
-/// command of a few bytes may take milliseconds.
+/// The pixels and the runs that the commands on frames and the sixel images
+/// go over before the parser stops, for the embedder to hand on what it
+/// holds as it parses: a command or an image of a few bytes may take
+/// milliseconds.
 const MOST_WORK: u64 = 1 << 20;
 
 /// Why a command on frames failed, as the protocol's error tells it.
@@ -667,12 +668,13 @@ pub(in crate::terminal) fn png_pixels(data: &[u8], size: (u32, u32)) -> Result<P
 }
 
 impl Images {
-    /// Counts `work`, the pixels and the runs that a command goes over.
+    /// Counts `work`, the pixels and the runs that a command, or an image of
+    /// sixels, goes over.
     pub(in crate::terminal) fn work(&mut self, work: u64) {
         self.worked += work;
     }
 
-    /// Whether the commands since the parser last stopped for it went over
+    /// Whether those since the parser last stopped for it went over
     /// [`MOST_WORK`].
     pub(in crate::terminal) fn is_worn(&self) -> bool {
         self.worked >= MOST_WORK
@@ -935,9 +937,9 @@ impl Terminal {
             return Ok(());
         }
         let image = Arc::clone(&kept.image);
-        // Before the pixels are made: a frame whole, and the least of the
-        // first's.
-        if image.pixels() * 4 > self.images.limit as u64 {
+        // Before the pixels are made: the frame that shows, whole, and what
+        // an earlier command found of them.
+        if kept.frameless || image.pixels() * 4 > self.images.limit as u64 {
             return Err(NO_ROOM);
         }
         self.images.work(image.pixels());
@@ -947,6 +949,11 @@ impl Terminal {
         let made = layer(1, size, Under::Color([0; 4]), first, false);
         let bytes = made.bytes() + image.pixels() as usize * 4;
         if !self.make_frame_room(id, bytes) {
+            if bytes > self.images.limit
+                && let Some(kept) = self.images.kept.get_mut(&id)
+            {
+                kept.frameless = true;
+            }
             return Err(NO_ROOM);
         }
         let done = self.images.change(id, |kept| {
@@ -1034,12 +1041,13 @@ impl Terminal {
 }
 
 impl Kept {
-    /// The bytes that it takes: its image's, or its frames'.
+    /// The bytes that it takes: its image's, or its frames', but those that
+    /// pad it.
     pub(super) fn bytes(&self) -> usize {
         self.animation
             .as_ref()
             .and_then(|animation| animation.bytes(self.image.pixels()))
-            .unwrap_or(self.image.data.len())
+            .unwrap_or(self.image.data.len() - self.padding)
     }
 
     /// Marks its animation, if it has one, as one that shows, and makes its

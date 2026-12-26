@@ -114,6 +114,10 @@ impl Sliders {
         } else {
             0.0
         };
+        // A value asked before its plugin's render is that render's now:
+        // held, the slider would show it again.
+        self.asked
+            .take_if(|asked| asked.revision != tree.revision());
         self.held = Some(Held {
             key,
             grab,
@@ -311,6 +315,39 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         })
+    }
+
+    #[test]
+    fn a_knob_taken_again_after_a_render_of_another_value_is_where_it_shows() {
+        let (mut tree, mut layout, node) = laid(&view(0.0), 1.0);
+        let mut sliders = Sliders::new();
+        let y = layout.frame(&tree, node).unwrap().y + 5.0;
+        // Dragged to 0.7, 10 of the knob's half and 140 of its room, and
+        // let go.
+        let press = sliders.press((&tree, &layout), node, (150.0, y));
+        assert_eq!(told(press), Some((0.7, false)));
+        assert_eq!(told(sliders.release(&tree)), Some((0.7, true)));
+        // Taken again before its plugin renders: where it shows still.
+        let again = sliders.press((&tree, &layout), node, (150.0, y));
+        assert!(again.is_none() && sliders.release(&tree).is_none());
+        assert_eq!(sliders.value(&tree, node), Some(0.7));
+        // Its plugin renders that value, then another, as a reset gives.
+        for value in [0.7, 0.3] {
+            let changes = tree.update(&view(value)).unwrap();
+            layout.update(&tree, &changes);
+            layout.compute(&tree, None, None, &mut Fixed);
+            sliders.updated(&tree);
+        }
+        // Its knob, taken where it is, and let go there.
+        assert_eq!(sliders.value(&tree, node), Some(0.3));
+        assert!(sliders.press((&tree, &layout), node, (70.0, y)).is_none());
+        assert_eq!(sliders.value(&tree, node), Some(0.3));
+        assert!(sliders.release(&tree).is_none());
+        // Taken again, and dragged to the value asked before.
+        sliders.press((&tree, &layout), node, (70.0, y));
+        let drag = sliders.drag((&tree, &layout), (150.0, y));
+        assert_eq!(told(drag), Some((0.7, false)));
+        assert_eq!(told(sliders.release(&tree)), Some((0.7, true)));
     }
 
     #[test]

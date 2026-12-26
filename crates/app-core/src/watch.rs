@@ -7,7 +7,8 @@
 //! watches a directory with all that it holds, so that the home directory,
 //! whose `Library` never rests, is never watched on macOS but while a file
 //! that a link points to there is not there: that file alone is, by its
-//! path.
+//! path; nor are the disk's root, the folder of the home directories and a
+//! volume's.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -85,7 +86,8 @@ impl Watcher {
         let entries = targets.entries.clone();
         if targets.watched.is_empty() {
             return Err(error(
-                "it cannot be watched, as neither its directory nor that one's parent exists"
+                "it cannot be watched, as nothing of it, its directory and that one's parent is \
+                 there to watch"
                     .to_owned(),
             ));
         }
@@ -141,9 +143,12 @@ impl Watcher {
     /// Whether the config at `path` needs another watch than this one: its
     /// directory came into being or went, or its link, or a link of its
     /// directory, points elsewhere, even to another file of the same
-    /// directory.
+    /// directory. One of the file's own path alone tells it come back too,
+    /// as nothing else would.
     pub fn is_stale(&self, path: &Path) -> bool {
-        targets(path, self.home.as_deref()) != self.targets
+        let now = targets(path, self.home.as_deref());
+        let gone = now.watched.is_empty() && self.targets.watched == [path];
+        now != self.targets && !gone
     }
 }
 
@@ -200,7 +205,9 @@ pub(crate) fn make_directory(path: &Path) -> std::io::Result<()> {
 /// is not there, to see it come, as nothing else of the home folder would.
 /// Elsewhere, the home folder is, as inotify watches a directory's own
 /// entries alone and a file by its inode, which a save by renaming
-/// replaces.
+/// replaces. A file right in the home folder, or in another that
+/// [`is_wide`], is watched as such a link's target is, but where it is not
+/// there, which nothing then tells come.
 fn targets(path: &Path, home: Option<&Path>) -> Targets {
     let (Some(directory), Some(name)) = (path.parent(), path.file_name()) else {
         return Targets {
@@ -209,7 +216,15 @@ fn targets(path: &Path, home: Option<&Path>) -> Targets {
         };
     };
     let home = home.map(|home| fs::canonicalize(home).unwrap_or_else(|_| home.to_owned()));
-    let watchable = |directory: &Path| directory.is_dir() && home.as_deref() != Some(directory);
+    let wide = |directory: &Path| {
+        let real = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_owned());
+        let homes = home.as_deref().is_some_and(|home| {
+            home == real || (cfg!(target_os = "macos") && home.starts_with(&real))
+        });
+        homes || is_wide(&real)
+    };
+    let watchable = |directory: &Path| directory.is_dir() && !wide(directory);
+    let is_file = |path: &Path| fs::symlink_metadata(path).is_ok_and(|found| found.is_file());
     let parent = match (directory.parent(), directory.file_name()) {
         (Some(parent), Some(name)) if watchable(parent) => Some((parent, name)),
         _ => None,
@@ -220,16 +235,19 @@ fn targets(path: &Path, home: Option<&Path>) -> Targets {
     let mut watch = |path: &Path, directory: &Path, name: &OsStr| {
         watched.push((path.to_owned(), directory.to_owned(), name.to_owned()));
     };
-    if watchable(directory) {
-        watch(directory, directory, name);
+    if directory.is_dir() {
+        if !cfg!(target_os = "macos") || !wide(directory) {
+            watch(directory, directory, name);
+        } else if is_file(path) {
+            watch(path, directory, name);
+        }
         if let Some(target) = link_target(path)
             && let (Some(directory), Some(name)) = (target.parent(), target.file_name())
         {
             if watchable(directory) {
                 watch(directory, directory, name);
-            } else if home.as_deref() == Some(directory) {
-                let there = cfg!(target_os = "macos")
-                    && fs::metadata(&target).is_ok_and(|metadata| metadata.is_file());
+            } else if directory.is_dir() {
+                let there = cfg!(target_os = "macos") && is_file(&target);
                 watch(if there { &target } else { directory }, directory, name);
             } else if let (Some(parent), Some(name)) = (directory.parent(), directory.file_name())
                 && watchable(parent)
@@ -255,6 +273,15 @@ fn targets(path: &Path, home: Option<&Path>) -> Targets {
         watched: watched.into_iter().map(|(path, ..)| path).collect(),
         entries,
     }
+}
+
+/// Whether `directory`, a real path, holds so much that a stream of
+/// FSEvents over it never rests, as one that holds the home folder does:
+/// the disk, the home folders, or a volume.
+fn is_wide(directory: &Path) -> bool {
+    let volumes = Path::new("/Volumes");
+    let wide = ["/", "/Users", "/Volumes"].map(Path::new);
+    cfg!(target_os = "macos") && (wide.contains(&directory) || directory.parent() == Some(volumes))
 }
 
 /// The file that the link at `path` points to, if `path` is a link, whether
@@ -445,6 +472,65 @@ mod tests {
         assert!(changed(&receiver));
         drop(watcher);
         fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_file_right_in_the_home_folder_is_watched_alone_and_tells_it_come_back() {
+        const FSEVENTS: bool = cfg!(target_os = "macos");
+        let users = scratch("in-home");
+        let home = users.join("me");
+        fs::create_dir_all(home.join("Library")).unwrap();
+        let path = home.join("photo.jpg");
+        // Not there yet: on macOS, nothing is watched for it.
+        let missing = targets(&path, Some(&home)).watched;
+        assert_eq!(missing.is_empty(), FSEVENTS, "{missing:?}");
+        fs::write(&path, "one").unwrap();
+        let (watcher, receiver) = watch_of_home(&path, &home);
+        // By its own path there, and elsewhere by its folder and that one's
+        // parent, none of whose folders inotify watches.
+        let expected: &[&Path] = if FSEVENTS { &[&path] } else { &[&home, &users] };
+        assert_eq!(watcher.targets.watched, expected);
+        drained(&receiver);
+        fs::write(home.join("Library").join("x"), "").unwrap();
+        fs::write(users.join("photo.jpg"), "").unwrap();
+        assert!(quiet(&receiver));
+        // Written in place, replaced, and taken away then written again.
+        fs::write(&path, "two").unwrap();
+        assert!(changed(&receiver));
+        let new = home.join("new.jpg");
+        fs::write(&new, "three").unwrap();
+        fs::rename(&new, &path).unwrap();
+        assert!(changed(&receiver));
+        assert!(!watcher.is_stale(&path));
+        fs::remove_file(&path).unwrap();
+        assert!(changed(&receiver));
+        assert!(!watcher.is_stale(&path));
+        fs::write(&path, "four").unwrap();
+        assert!(changed(&receiver));
+        assert!(!watcher.is_stale(&path));
+        drop(watcher);
+        fs::remove_dir_all(users).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn no_disk_nor_volume_nor_the_home_folders_are_watched_whole() {
+        let home = Path::new("/Users/me");
+        let watched = |path: &str| targets(Path::new(path), Some(home)).watched;
+        for (path, folder) in [
+            ("/tmp/none.png", Some("/tmp")),
+            ("/Users/Shared/none.png", Some("/Users/Shared")),
+            ("/none.png", None),
+            ("/Users/none.png", None),
+            ("/Volumes/none.png", None),
+        ] {
+            let folder: Vec<PathBuf> = folder.into_iter().map(PathBuf::from).collect();
+            assert_eq!(watched(path), folder, "{path}");
+        }
+        for folder in ["/", "/Users", "/Volumes", "/Volumes/Disk"] {
+            assert!(is_wide(Path::new(folder)), "{folder}");
+        }
+        assert!(!is_wide(Path::new("/Volumes/Disk/Pictures")));
     }
 
     #[test]

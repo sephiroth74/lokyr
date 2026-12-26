@@ -208,6 +208,10 @@ impl<B: Backend> App<B> {
         let drag = DragOut {
             copies: offered.copies,
             moves: offered.moves,
+            file_may_wait: offered
+                .files
+                .first()
+                .is_some_and(|file| lokyr_pty::may_wait(file)),
             files: offered.files,
             links: offered.links,
             data: data.collect(),
@@ -253,10 +257,12 @@ impl<B: Backend> App<B> {
     }
 
     /// `window` closes: what its program drags out of it, if something,
-    /// ends for the program.
-    pub(super) fn leave_drag_out(&mut self, window: WindowId) {
+    /// ends for the program, and is given up, so that nothing takes it once
+    /// the program is gone.
+    pub(super) fn leave_drag_out(&mut self, platform: &mut dyn Platform, window: WindowId) {
         self.let_drag_out_go(window);
         if self.drags_out(window) {
+            platform.cancel_drag_out(window);
             self.drag_out_ended(window, DragOutEnd::Nothing);
         }
     }

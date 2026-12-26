@@ -355,6 +355,16 @@ fn another_file_takes_the_image_s_place_once_it_is_read_and_none_takes_it_away_a
     assert_eq!(app.drawing.as_ref().unwrap().renderer.stale, 0);
 }
 
+/// Waits until the image's file is watched, which a thread sees to.
+#[track_caller]
+fn watched(app: &App) {
+    let deadline = Instant::now() + WAIT;
+    while !app.wallpaper.is_watching() {
+        assert!(Instant::now() < deadline, "the file not watched in time");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn a_changed_file_shows_anew_through_its_watch() {
     let folder = folder("changed", &[("hills", "400x300")]);
@@ -362,11 +372,11 @@ fn a_changed_file_shows_anew_through_its_watch() {
     let (mut fake, mut app, window, _) = drawn(config);
     until(&mut fake, &mut app, window, true);
     let first = shown(&app, window)[0].1.1;
-    assert!(app.wallpaper.is_watching());
+    watched(&app);
     // As an app that starts with it does once it is up.
     let config = of_image(unpadded(), &folder, "hills", "");
     let (_, other, _) = super::scrollbars::drawn(config, quiet());
-    assert!(other.wallpaper.is_watching());
+    watched(&other);
     std::fs::write(folder.join("hills"), "300x400").unwrap();
     run_until(&mut fake, &mut app, |_, app| {
         shown(app, window)[0].1.1 != first && !app.wallpaper.is_loading()

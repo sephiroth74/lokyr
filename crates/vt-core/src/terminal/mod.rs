@@ -1811,6 +1811,7 @@ impl Handler for Terminal {
     }
 
     fn dcs_start(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        self.images.rest();
         if intermediates.is_empty() && final_byte == b'q' {
             self.query = None;
             self.start_sixel(params);
@@ -1820,9 +1821,10 @@ impl Handler for Terminal {
     }
 
     fn dcs_put(&mut self, data: &[u8]) {
-        match &mut self.sixel {
-            Some(decoder) => decoder.put(data),
-            None => self.read_query(data),
+        if self.sixel.is_some() {
+            self.read_sixel(data);
+        } else {
+            self.read_query(data);
         }
     }
 

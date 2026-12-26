@@ -2571,3 +2571,59 @@ fn the_sessions_switcher_lists_a_folder_s_session_in_place_of_the_folder() {
     let _ = std::fs::remove_file(projects);
     let _ = std::fs::remove_dir_all(real);
 }
+
+#[test]
+fn a_press_on_the_find_bar_after_its_menu_s_choice_copies_nothing() {
+    let none = Modifiers::NONE;
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    let mut fake = Fake::default();
+    fake.set_bar(28.0);
+    let program = shell("printf 'a needle\\nneedle two\\n'; echo ready; read line");
+    let mut config = unpadded();
+    config.clipboard.copy_on_select = true;
+    let mut app = App::new(Some(drawing), config, None).with_program(program);
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    frames(&mut fake, &mut app, window);
+    let scale = fake.window(window).unwrap().size.scale;
+    let press = |fake: &mut Fake, app: &mut App, key: &str| {
+        frames(fake, app, window);
+        let at = middle(node_frame(app, window, key), scale);
+        fake.send(app, window, click(true, at, none, 1));
+        fake.send(app, window, click(false, at, none, 1));
+    };
+    let found = |app: &App, of| find_count(app, window).is_some_and(|count| count.ends_with(of));
+    // Two searches that the bar keeps as it closes, of other counts, as the
+    // bar shows the last one's until the next one tells its own.
+    for (text, of) in [("needle", "of 2"), ("needle two", "of 1")] {
+        command(&mut fake, &mut app, window, "search.open");
+        let typed = Ime::Commit(text.to_owned());
+        fake.send(&mut app, window, WindowEvent::Ime(typed));
+        run_until(&mut fake, &mut app, |_, app| found(app, of));
+        press(&mut fake, &mut app, "close");
+        run_until(&mut fake, &mut app, |_, app| {
+            selected_text(app, window).as_deref() == Some(text)
+        });
+    }
+    // The first chosen again from the bar's menu, then the bar closed by
+    // its button, which selects the current match.
+    command(&mut fake, &mut app, window, "search.open");
+    run_until(&mut fake, &mut app, |_, app| found(app, "of 1"));
+    let focused = app.focused(window).unwrap();
+    app.workspace.pane(focused).unwrap().clear_selection();
+    press(&mut fake, &mut app, "recent");
+    frames(&mut fake, &mut app, window);
+    let chosen = WindowEvent::ContextCommand("recent-1".to_owned());
+    fake.send(&mut app, window, chosen);
+    run_until(&mut fake, &mut app, |_, app| found(app, "of 2"));
+    assert_eq!(selected_text(&app, window), None);
+    press(&mut fake, &mut app, "close");
+    run_until(&mut fake, &mut app, |_, app| {
+        selected_text(app, window).is_some()
+    });
+    frames(&mut fake, &mut app, window);
+    assert_eq!(fake.clipboard_text(), None);
+}

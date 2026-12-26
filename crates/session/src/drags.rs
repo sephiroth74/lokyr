@@ -307,8 +307,9 @@ fn is_web(url: &str) -> bool {
 
 impl Drags {
     /// Takes what the program, `source`, asked of its drag, `requests`,
-    /// whose files are dragged of one that runs `here`, as the terminal's
-    /// foreground tells: whether the owner has something to look at.
+    /// whose files are dragged of one that runs `here`, as no program of
+    /// the terminal, an `ssh` in the background too, may pass on another
+    /// machine's output: whether the owner has something to look at.
     pub(crate) fn asked(
         &self,
         requests: Vec<DragRequest>,

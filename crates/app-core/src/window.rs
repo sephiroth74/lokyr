@@ -255,9 +255,10 @@ pub(crate) struct Window<B: Backend> {
     /// The selection that the mouse makes, or made last, which Shift's click
     /// extends.
     pub(crate) selecting: Option<Selecting>,
-    /// Whether the left button is down of a press that ran the command of
-    /// `quadruple-click`, whose release copies what is selected.
-    pub(crate) smart_held: bool,
+    /// The pane, and its selections before, of the left button's press that
+    /// ran the command of `quadruple-click`, while the button is down: its
+    /// release copies what the command selected.
+    pub(crate) smart_held: Option<(PaneId, u64)>,
     /// The drag of the tab bar's column's edge under way, if one is.
     pub(crate) column_drag: Option<ColumnDrag>,
     /// The dividers of its active tab's panes, as its last frame laid them
@@ -559,7 +560,7 @@ impl<B: Backend> Window<B> {
             taken: Vec::new(),
             key_panes: Vec::new(),
             selecting: None,
-            smart_held: false,
+            smart_held: None,
             column_drag: None,
             dividers: Vec::new(),
             cards: Vec::new(),
@@ -634,7 +635,7 @@ impl<B: Backend> Window<B> {
     /// pane's program holds.
     pub(crate) fn pressing(&self) -> bool {
         self.selecting.is_some_and(|selecting| selecting.held)
-            || self.smart_held
+            || self.smart_held.is_some()
             || self.captured.is_some()
             || self.mouse.holder().is_some()
             || self.column_drag.is_some()

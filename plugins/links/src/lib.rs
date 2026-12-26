@@ -1105,43 +1105,38 @@ enum Aimed {
 impl Links {
     /// What a click on the cell of `args`' `column` and `row` aims at, in the
     /// focused pane, of what [`candidates`](Self::candidates) finds there:
-    /// the first that is there, else the last, which a click tries even when
-    /// it is not. In a pane whose shell is on another machine, as over
-    /// `ssh`, a path, or a `file:` URL, names a file there, which opens
-    /// nothing here, unless a URL is there too; its line opens there, as
-    /// [`remote_file`] finds it.
+    /// the first that opens, as [`hovered`](Self::hovered) underlines it,
+    /// else the last, which a click tries even when it is not there. In a
+    /// pane whose shell is on another machine, as over `ssh`, a path, or a
+    /// `file:` URL, names a file there, which opens nothing here, but its
+    /// line opens there, as [`remote_file`] finds it.
     fn aimed(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
         let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
             return Ok(Aimed::Nothing);
         };
         let remote = remote_of(cx, pane);
-        let mut candidates = self.candidates(cx, pane, at, remote.is_some())?;
-        if let Some(remote) = remote {
-            let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
-                .into_iter()
-                .partition(|(target, ..)| names_file(target));
-            if others.is_empty() {
-                let Some((path, _, place)) = files.into_iter().next() else {
-                    return Ok(Aimed::Nothing);
-                };
-                return Ok(match remote_file(cx, pane, &remote, &path, place)? {
-                    Some((file, place)) => Aimed::Remote(pane, file, place),
-                    None => Aimed::Elsewhere(path, remote.host),
-                });
-            }
-            candidates = others;
-        }
-        // An OSC 8 link, alone; else the word's, the last, which a click tries
-        // even when it is not there.
-        let last = candidates.pop();
-        for (target, _, place) in candidates {
-            if cx.opens(&target).unwrap_or(false) {
+        // The first that names a file there which does not open, and the last
+        // of the others, an OSC 8 link, alone, or the word's.
+        let (mut elsewhere, mut last) = (None, None);
+        for (target, _, place) in self.candidates(cx, pane, at, remote.is_some())? {
+            if let Some(remote) = &remote
+                && names_file(&target)
+            {
+                if let Some((file, place)) = remote_file(cx, pane, remote, &target, place)? {
+                    return Ok(Aimed::Remote(pane, file, place));
+                }
+                elsewhere.get_or_insert(target);
+            } else if cx.opens(&target).unwrap_or(false) {
                 return Ok(Aimed::Opens(target, place));
+            } else {
+                last = Some((target, place));
             }
         }
-        Ok(last.map_or(Aimed::Nothing, |(target, _, place)| {
-            Aimed::Opens(target, place)
-        }))
+        Ok(match (last, elsewhere, remote) {
+            (Some((target, place)), ..) => Aimed::Opens(target, place),
+            (None, Some(path), Some(remote)) => Aimed::Elsewhere(path, remote.host),
+            _ => Aimed::Nothing,
+        })
     }
 
     /// What the cell of `args` holds that opens, as [`aimed`](Self::aimed)

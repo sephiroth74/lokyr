@@ -37,6 +37,13 @@ fn in_multiplexer(variable: impl Fn(&str) -> Option<String>) -> bool {
             .is_some_and(|term| term.starts_with("tmux") || term.starts_with("screen"))
 }
 
+/// Whether the terminal takes control sequences, as its type in the
+/// environment that `variable` gives tells: one of no type, or `dumb`, as
+/// an editor's, shows them as text and replies to none.
+fn takes_sequences(variable: impl Fn(&str) -> Option<String>) -> bool {
+    variable("TERM").is_some_and(|term| !term.is_empty() && term != "dumb")
+}
+
 /// The cursor back where the question began, and its line's end erased.
 const FORGET: &str = "\x1b8\x1b[K";
 
@@ -81,6 +88,9 @@ pub(crate) enum Told {
 
 /// Asks the terminal that runs the command whether it shows pictures.
 pub(crate) fn ask() -> Told {
+    if !takes_sequences(|name| std::env::var(name).ok()) {
+        return Told::Text;
+    }
     let question = question(in_multiplexer(|name| std::env::var(name).ok()));
     let whole = |bytes: &[u8]| Replies::of(bytes).whole;
     let Some(replies) = lokyr_pty::ask_terminal(&question, WITHIN, whole) else {

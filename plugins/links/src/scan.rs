@@ -132,9 +132,11 @@ pub const PATH_ENDS: [char; 14] = [
 ];
 
 /// What a URL can have after it that is not part of it: a sentence's
-/// punctuation, and Markdown's marks of emphasis, as GitHub's links take
-/// them.
-const URL_TRAILING: [char; 10] = ['.', ',', ';', ':', '!', '?', '\'', '*', '_', '~'];
+/// punctuation, the quotes of its text, and Markdown's marks of emphasis, as
+/// GitHub's links take them.
+const URL_TRAILING: [char; 19] = [
+    '.', ',', ';', ':', '!', '?', '\'', '*', '_', '~', '…', '“', '”', '‘', '’', '«', '»', '‹', '›',
+];
 
 /// The URLs or the paths that `text` holds around its character `at`, by
 /// the characters' count, each once: of the text between quotes that has
@@ -208,15 +210,62 @@ fn url_from(word: &[char], begin: usize) -> Option<usize> {
     if begin > 0 && word[begin - 1].is_ascii_alphanumeric() {
         return None;
     }
-    let scheme = SCHEMES.iter().find(|scheme| {
+    let scheme = scheme_at(word, begin)?;
+    let end = url_end(word, begin, scheme.len());
+    (end > begin + scheme.len()).then_some(end)
+}
+
+/// The scheme of those that open, of what follows it, that `word` has from
+/// its character `begin`, if it has one there.
+fn scheme_at(word: &[char], begin: usize) -> Option<&'static str> {
+    SCHEMES.into_iter().find(|scheme| {
         word[begin..]
             .iter()
             .map(char::to_ascii_lowercase)
             .take(scheme.len())
             .eq(scheme.chars())
-    })?;
-    let end = url_end(word, begin, scheme.len());
-    (end > begin + scheme.len()).then_some(end)
+    })
+}
+
+/// The URL of `word` that its character `at` is part of, of its first
+/// character and the one after its last, of any scheme with `://`, as
+/// `ssh://git@example.com/acme/app.git`, whether it opens or not. Of a time
+/// linear in the word.
+pub fn any_url(word: &[char], at: usize) -> Option<(usize, usize)> {
+    let mut from = 0;
+    loop {
+        let sign = from
+            + word[from..]
+                .windows(3)
+                .position(|three| three == [':', '/', '/'])?;
+        let of_scheme = |c: &char| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-');
+        let scheme = word[from..sign].iter().rev().take_while(|c| of_scheme(c));
+        let mut begin = sign - scheme.count();
+        // One that opens is itself after a sentence's dot or a dash.
+        let glued = |&i: &usize| {
+            matches!(word[i], '.' | '-')
+                && word[i + 1..sign].iter().all(char::is_ascii_alphanumeric)
+        };
+        if let Some(mark) = (begin..sign).find(glued)
+            && scheme_at(word, mark + 1).is_some()
+        {
+            begin = mark + 1;
+        }
+        // A scheme starts with a letter.
+        begin += word[begin..sign]
+            .iter()
+            .take_while(|c| !c.is_ascii_alphabetic())
+            .count();
+        if begin > at {
+            return None;
+        }
+        let after = sign + 3;
+        let end = url_end(word, begin, after - begin);
+        if begin < sign && end > after && at < end {
+            return Some((begin, end));
+        }
+        from = end.max(after);
+    }
 }
 
 /// The URLs of `word`, each of its first character and the one after its
@@ -461,6 +510,29 @@ mod tests {
                 text: text.to_owned(),
             }),
         ))
+    }
+
+    #[test]
+    fn a_url_ends_before_the_quotes_and_the_ellipsis_after_it() {
+        for (open, close) in [
+            ("“see ", "”."),
+            ("‘see ", "’,"),
+            ("«see ", "»"),
+            ("‹see ", "›"),
+            ("„siehe ", "“"),
+            ("‚siehe ", "‘"),
+            ("»siehe ", "«."),
+            ("›siehe ", "‹"),
+            ("see ", "…"),
+        ] {
+            let text = format!("{open}^https://lokyr.dev/a{close}");
+            assert_eq!(at(&text), url("https://lokyr.dev/a"), "{text}");
+        }
+        // Within it, they are part of it.
+        assert_eq!(
+            at("^https://lokyr.dev/“a”/b"),
+            url("https://lokyr.dev/“a”/b")
+        );
     }
 
     #[test]

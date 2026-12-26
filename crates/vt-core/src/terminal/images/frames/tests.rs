@@ -995,6 +995,24 @@ fn frames_make_room_of_other_images_and_never_of_their_own() {
     }
     assert_eq!(terminal.kept_images().0, [1, 2]);
     check(&terminal);
+    // Nor is it decoded again at each command, whose work would stop the
+    // parser, as its first refusal's did.
+    let image = |gray: u8| {
+        let kind = (png::ColorType::Grayscale, png::BitDepth::Eight);
+        let data = png_of((512, 512), kind, &vec![gray; 512 * 512], None);
+        let data = crate::terminal::clipboard::tests_encode(&data);
+        format!("\x1b_Ga=T,i=1,q=2,f=100;{data}\x1b\\").into_bytes()
+    };
+    let mut terminal = made(512 * 512 * 6);
+    assert_eq!(stops(&mut terminal, &image(1)), []);
+    let frame = b"\x1b_Ga=f,i=1,q=2,f=24,s=1,v=1;AAAA\x1b\\".repeat(20);
+    assert_eq!(stops(&mut terminal, &frame), []);
+    assert_eq!(terminal.kept_images().0, [1]);
+    // Another in its place is looked at anew.
+    let work = terminal.images.worked;
+    assert_eq!(stops(&mut terminal, &image(2)), []);
+    assert_eq!(stops(&mut terminal, &frame), []);
+    assert_eq!(terminal.images.worked, work + 512 * 512);
 }
 
 #[test]
@@ -1135,11 +1153,11 @@ fn the_parser_stops_after_much_work_on_frames() {
     let seen = stops(&mut terminal, &bytes);
     assert_eq!(seen, [3, 7, 11].map(|count| count * compose.len() - 1));
     assert!(terminal.row_text(terminal.cursor().y).ends_with("after"));
-    // A command that is refused for its room works too, and any other
-    // string after a stop goes on.
+    // The first command that is refused for an image's room works too, and
+    // any other string after a stop goes on.
     let mut terminal = made(7 << 18);
-    assert_eq!(stops(&mut terminal, &large()), []);
-    let refused = b"\x1b_Ga=c,i=1,q=2,r=1,c=1,w=1,h=1,x=1\x1b\\";
+    let mut refused = large();
+    refused.extend_from_slice(b"\x1b_Ga=c,i=1,q=2,r=1,c=1,w=1,h=1,x=1\x1b\\");
     let mut bytes = refused.repeat(4);
     bytes.extend_from_slice(&b"\x1b_other\x1b\\".repeat(3));
     assert_eq!(stops(&mut terminal, &bytes), [4 * refused.len() - 1]);

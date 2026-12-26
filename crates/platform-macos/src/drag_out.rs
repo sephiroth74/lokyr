@@ -199,11 +199,20 @@ pub(crate) fn ended(operation: NSDragOperation) -> DragOutEnd {
     }
 }
 
-/// The icon of what `drag` holds: of its first file, of a link, or of its
-/// first data's type.
+/// The icon of what `drag` holds: of its first file, or of the type that
+/// its name tells where a look at it may wait, of a link, or of its first
+/// data's type.
 pub(crate) fn icon(drag: &DragOut) -> Retained<NSImage> {
     let workspace = NSWorkspace::sharedWorkspace();
     let image = match drag.files.first() {
+        Some(path) if drag.file_may_wait => {
+            let named = path.extension().and_then(|extension| {
+                UTType::typeWithFilenameExtension(&NSString::from_str(&extension.to_string_lossy()))
+            });
+            // SAFETY: the framework's constant, a type that it keeps.
+            let data = unsafe { UTTypeData };
+            workspace.iconForContentType(named.as_deref().unwrap_or(data))
+        }
         Some(path) => workspace.iconForFile(&NSString::from_str(&path.to_string_lossy())),
         None => {
             let mime = match drag.data.first() {
