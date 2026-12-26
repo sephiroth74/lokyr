@@ -37,7 +37,9 @@ use toml_edit::{Document, Item, TableLike, Value};
 mod edit;
 pub mod itermcolors;
 
-pub use edit::{extended, extending, removable, renamed, set_value, with_value};
+pub use edit::{
+    extended, extending, named, of_variant, refused, removable, renamed, set_value, with_value,
+};
 
 /// What does not read in a theme's file: the file, its place in it and
 /// what is wrong, as the app tells a config's errors.

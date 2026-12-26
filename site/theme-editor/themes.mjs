@@ -37,10 +37,17 @@ class Themes {
     return this.#call("lokyr_builtins");
   }
 
+  /** Lokyr's tokens, each its `name`, what it colors, `about`, and its rule
+   * in a `light` theme and in a `dark` one. */
+  tokens() {
+    return this.#call("lokyr_tokens");
+  }
+
   /** The theme of `text`: its `name`, its `variant`, `terminal`'s colors,
-   * the color of each of its `tokens`, `#rrggbb` or `#rrggbbaa`, and its
-   * `problems`, each a `message` at a `line` and a `column`, which color
-   * nothing. */
+   * the color of each of its `tokens`, `#rrggbb` or `#rrggbbaa`, the `values`
+   * that it gives of them, as it writes them, whether its rules are the
+   * `dark` ones, and its `problems`, each a `message` at a `line` and a
+   * `column`, which color nothing. */
   resolve(text, base = "") {
     return this.#call("lokyr_resolve", text, base);
   }
@@ -51,7 +58,8 @@ class Themes {
   }
 
   /** `text` of the key `name`, as `background`, `red` or `tabs.active.bg`,
-   * set to `value`, a color or, of a token, an expression. */
+   * set to `value`, a color or, of a token, an expression; refused of one
+   * that does not read, or that names no color or itself. */
   set(text, name, value, base = "") {
     return this.#call("lokyr_set", text, base, name, value);
   }
@@ -59,6 +67,16 @@ class Themes {
   /** `text` of the key `name` taken away, which takes its rule. */
   unset(text, name, base = "") {
     return this.#call("lokyr_unset", text, base, name);
+  }
+
+  /** `text` of the name `name`, which a file can have. */
+  name(text, name) {
+    return this.#call("lokyr_name", text, name);
+  }
+
+  /** `text` of the appearance `variant`, `light` or `dark`. */
+  variant(text, variant) {
+    return this.#call("lokyr_variant", text, variant);
   }
 
   /** The themes of an `.itermcolors` file's `bytes`, of its `name` without

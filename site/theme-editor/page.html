@@ -1,7 +1,7 @@
 <main class="wrap editor" id="main">
 <header class="editor-head">
 <h1>Theme Editor</h1>
-<p>See how Lokyr draws each of its themes, the terminal and the whole interface, with the app's own rules. The page runs in your browser and sends nothing anywhere.</p>
+<p>Change the colors of any of Lokyr's themes and see them at once, on the terminal and on the whole interface, drawn by the app's own rules. The page runs in your browser and sends nothing anywhere.</p>
 </header>
 <noscript>
 <p class="editor-note">The Theme Editor needs JavaScript, which is off in your browser: the page runs Lokyr's own theme code there. You can also write a theme by hand, in any text editor: the <a href="../docs/themes/authoring.html">guide for theme authors</a> tells how.</p>
@@ -14,7 +14,14 @@
 <optgroup label="Lokyr" id="editor-builtins"></optgroup>
 <optgroup label="Collection" id="editor-collection"></optgroup>
 </select>
-<p id="editor-about" aria-live="polite"></p>
+<div class="f-line" id="editor-name"></div>
+<fieldset class="f-line">
+<legend>Appearance</legend>
+<span class="f-variants">
+<label><input type="radio" name="variant" value="light">Light</label>
+<label><input type="radio" name="variant" value="dark">Dark</label>
+</span>
+</fieldset>
 </section>
 <section class="preview" id="editor-preview" aria-label="Preview">
 <figure>
@@ -108,10 +115,11 @@
     </div>
     <div class="p-line">
       <span class="p-tag info">New</span><span class="p-tag success">Active</span><span class="p-tag warning">Late</span><span class="p-tag error">Failed</span>
+      <span class="p-room"></span>
+      <span class="p-tooltip">Back up now</span>
     </div>
     <div class="p-separator"></div>
     <div class="p-line end">
-      <span class="p-tooltip">Back up now</span>
       <span class="p-room"></span>
       <span class="p-link">More Info</span>
       <span class="p-button disabled">Restore</span>
@@ -122,6 +130,19 @@
   </div>
 </div>
 </figure>
+</section>
+<section class="editor-fields" aria-label="Colors">
+<header>
+<h2>Terminal</h2>
+<button type="button" class="f-all" id="editor-reset" hidden>Reset All</button>
+</header>
+<div id="editor-terminal"></div>
+<div class="f-palette" id="editor-palette" role="group" aria-label="The 16 colors">
+<div class="f-pair head" aria-hidden="true"><span></span><span>Normal</span><span>Bright</span></div>
+</div>
+<h2>Interface</h2>
+<p>A value is a color, such as <code>#4c9bff</code>, or an expression of other colors, such as <code>accent / 40%</code>. A field left empty follows its rule, which it shows dimmed.</p>
+<div id="editor-groups"></div>
 </section>
 </div>
 </main>

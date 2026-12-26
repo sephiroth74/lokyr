@@ -125,8 +125,74 @@ fn a_key_is_set_and_taken_away_in_the_text() {
     );
     let taken = unset(written, "accent");
     assert!(!taken.as_str().unwrap().contains("accent\" ="));
-    let error = &set(&text, "background", "mix(red")["error"];
-    assert!(error["message"].as_str().unwrap().contains("`background`"));
+    // What the theme gives, as it writes it, beside what it comes to.
+    assert_eq!(shown["values"]["accent"], "mix(red, blue, 50%)");
+    assert_eq!(shown["values"]["focus.ring"], Value::Null);
+    // Refused of a color of no expression, and of names of no color or that
+    // name each other, which the text would only tell once written.
+    let told = |name: &str, value: &str| {
+        let error = set(written, name, value);
+        error["error"]["message"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{name} of {value}: {error}"))
+            .to_owned()
+    };
+    assert_eq!(
+        told("background", "mix(red"),
+        "`mix(red` is no color: one is `#rrggbb` or `#rrggbbaa`"
+    );
+    assert!(told("tabs.bar.bg", "nowhere / 40%").starts_with("`nowhere` names no color"));
+    assert!(told("accent", "accent / 40%").contains("name each other"));
+}
+
+#[test]
+fn a_text_s_name_and_variant_are_set() {
+    let call = |text: &str, name: &str| {
+        let (text, name) = (passed(text.as_bytes()), passed(name.as_bytes()));
+        // SAFETY: both rooms are of their lengths, passed once.
+        answered(unsafe { lokyr_name(text.0, text.1, name.0, name.1) })
+    };
+    let vary = |text: &str, variant: &str| {
+        let (text, variant) = (passed(text.as_bytes()), passed(variant.as_bytes()));
+        // SAFETY: both rooms are of their lengths, passed once.
+        answered(unsafe { lokyr_variant(text.0, text.1, variant.0, variant.1) })
+    };
+    let text = native(&builtin::dark(), Credits::default());
+    let mine = call(&text, "Harbor \"2\"");
+    let light = vary(mine.as_str().unwrap(), "light");
+    let shown = resolve(light.as_str().unwrap().as_bytes(), "");
+    assert_eq!(shown["name"], "Harbor \"2\"");
+    assert_eq!(shown["variant"], "light");
+    // Its rules' follow its colors, dark ones still.
+    assert_eq!(shown["dark"], true);
+    for name in ["", "a/b", "a\\b", ".hidden"] {
+        let told = call(&text, name)["error"]["message"].to_string();
+        assert!(told.contains("a theme's name"), "{name}: {told}");
+    }
+    assert!(vary(&text, "dim")["error"]["message"].is_string());
+}
+
+#[test]
+fn every_token_tells_what_it_colors_and_its_rule() {
+    let list = answered(lokyr_tokens());
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), rules::tokens().count());
+    for token in list {
+        for key in ["about", "light", "dark"] {
+            let told = token[key].as_str().unwrap();
+            assert!(!told.is_empty() && !told.contains('·'), "{token}");
+        }
+    }
+    let ring = list.iter().find(|token| token["name"] == "focus.ring");
+    assert_eq!(
+        *ring.unwrap(),
+        json!({
+            "name": "focus.ring",
+            "about": "The ring of the keyboard's focus",
+            "light": "accent / 50%",
+            "dark": "accent / 60%",
+        })
+    );
 }
 
 #[test]

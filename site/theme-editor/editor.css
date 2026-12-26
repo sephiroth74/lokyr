@@ -20,38 +20,153 @@
 }
 .editor-note a { color: var(--violet); }
 
-/* The theme's list and, at its right, the preview; above it on a screen
-   without the room of both. */
+/* The theme's list and its fields and, at their right, the preview, which
+   stays in sight as the fields scroll; one above the other on a screen
+   without the room of both, the preview between the list and the fields. */
 .editor-room {
   display: grid;
+  grid-template: "choice" "preview" "fields" / minmax(0, 1fr);
   gap: 24px 40px;
   align-items: start;
   margin-top: 32px;
 }
-.editor-room[hidden] { display: none; }
+.editor-room [hidden], .editor-room[hidden] { display: none; }
+.editor-choice { grid-area: choice; }
+.editor-fields { grid-area: fields; }
+.preview { grid-area: preview; }
 @media (min-width: 1000px) {
-  .editor-room { grid-template-columns: 300px minmax(0, 1fr); }
+  .editor-room { grid-template: "choice preview" auto "fields preview" 1fr / 340px minmax(0, 1fr); }
+  .preview { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; }
 }
-.editor-choice label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: var(--t-s);
-  font-weight: 600;
-}
-.editor-choice select {
+
+/* The fields: rows of a label, a color's swatch and its value. */
+.editor-room :where(select, input[type="text"]) {
   width: 100%;
-  height: 40px;
-  padding: 0 36px 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  text-overflow: ellipsis;
+  color: var(--fg);
+  font: 13px var(--mono);
+}
+.editor-room :where(select, #theme-name) { font: 15px var(--sans); }
+.editor-room select {
+  height: 40px;
+  padding-right: 36px;
   border-radius: 10px;
   -webkit-appearance: none;
           appearance: none;
   background: var(--bg-raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' fill='none' stroke='%23a7a1bd' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 12px no-repeat;
-  text-overflow: ellipsis;
-  color: var(--fg);
-  font: 16px var(--sans);
 }
-.editor-choice p { margin: 8px 0 0; color: var(--muted); font-size: var(--t-s); }
+.editor-room input::placeholder { color: var(--muted); opacity: 0.75; }
+.editor-room input[aria-invalid="true"] { border-color: var(--pink); }
+.editor-room :is(select, input):focus-visible { outline-offset: 1px; }
+/* Safari on a phone zooms into a field of a smaller text. */
+@media (pointer: coarse) {
+  .editor-room :is(select, input[type="text"]) { font-size: 16px; }
+}
+.editor-choice > label { display: block; margin-bottom: 8px; font-size: var(--t-s); font-weight: 600; }
+.f-line, .f-row { position: relative; display: grid; gap: 6px 8px; align-items: center; margin: 0; }
+.f-line { grid-template-columns: 96px minmax(0, 1fr); margin-top: 12px; padding: 0; border: 0; font-size: var(--t-s); }
+.f-line legend { float: left; padding: 0; }
+.f-variants { display: flex; gap: 18px; }
+.f-variants label { display: flex; gap: 6px; align-items: center; }
+.f-variants input { width: 16px; height: 16px; margin: 0; accent-color: var(--violet); }
+
+.editor-fields header { display: flex; justify-content: space-between; align-items: center; }
+.editor-fields h2 { margin: 0; font: 600 var(--t-m)/1.4 var(--sans); }
+.editor-fields > h2 { margin-top: 28px; }
+.editor-fields > p { margin: 6px 0 12px; color: var(--muted); font-size: var(--t-xs); line-height: 1.5; }
+.editor-fields code { font: 0.95em var(--mono); }
+.f-all {
+  padding: 2px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font: var(--t-xs)/1.5 var(--sans);
+  cursor: pointer;
+}
+.f-all:hover { background: var(--bg-raised); }
+.f-row { grid-template-columns: 28px minmax(0, 1fr); }
+.f-row label { grid-column: 1 / -1; font-size: var(--t-xs); line-height: 1.4; }
+.f-row label code { display: block; color: var(--muted); }
+#editor-terminal { display: grid; gap: 8px; margin-top: 12px; }
+#editor-terminal .f-row { grid-template-columns: 96px 28px minmax(0, 1fr); }
+#editor-terminal label { grid-column: auto; font-size: var(--t-s); }
+.f-palette { display: grid; gap: 6px; margin-top: 16px; }
+.f-pair {
+  display: grid;
+  grid-template-columns: 58px 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  font-size: var(--t-xs);
+}
+.f-pair.head { grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); color: var(--muted); }
+@media (max-width: 460px) {
+  .f-pair { grid-template-columns: 28px minmax(0, 1fr) 28px minmax(0, 1fr); }
+  .f-pair.head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .f-pair.head span:empty { display: none; }
+  .f-pair:not(.head) > span:first-child { grid-column: 1 / -1; }
+}
+.f-box { position: relative; min-width: 0; }
+.f-box:has(.f-reset:not([hidden])) input { padding-right: 28px; }
+.f-pair .f-box input { padding-left: 7px; }
+.f-reset {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.f-reset:hover { background: var(--line-strong); color: var(--fg); }
+.f-reset:focus-visible { outline-offset: 0; }
+.f-reset svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The color over a board, which shows as far as it is translucent. */
+.f-swatch {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background:
+    linear-gradient(var(--color), var(--color)),
+    repeating-conic-gradient(#ffffff 0 25%, #b9b9c0 0 50%) 0 0 / 12px 12px;
+}
+.f-swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.f-swatch:has(:focus-visible) { outline: 2px solid var(--violet); outline-offset: 2px; }
+.f-problem { grid-column: 1 / -1; margin: 0; color: var(--pink); font-size: var(--t-xs); line-height: 1.4; }
+.f-group { border-top: 1px solid var(--line); }
+.f-group:last-child { border-bottom: 1px solid var(--line); }
+.f-group summary { padding: 9px 2px; font-size: var(--t-s); cursor: pointer; }
+.f-group summary::marker { color: var(--muted); }
+.f-group .f-row { margin-bottom: 14px; }
+.f-count { float: right; color: var(--muted); font-size: var(--t-xs); }
 
 /* The preview: the window and the panel, one beside the other where they
    fit. Sizes are the app's points. */

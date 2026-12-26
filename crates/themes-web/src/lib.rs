@@ -1,7 +1,7 @@
 //! Lokyr's themes for a page of the web, built to WebAssembly: a theme's
 //! text of the native format resolved into the colors that the app gives
-//! it, of the app's own parser and rules; its keys set and taken away in
-//! the text; an `.itermcolors` file made texts of the native format; and
+//! it, of the app's own parser and rules; its keys, its name and its variant
+//! set in the text; what each token colors and its rule; an `.itermcolors` file made texts of the native format; and
 //! the built-in themes' own texts.
 //!
 //! The module imports nothing, and its interface is C's. A caller takes a
@@ -20,7 +20,8 @@ use lokyr_plugin_sdk::theme::builtin;
 use lokyr_plugin_sdk::theme::rules::{self, Rgba};
 use lokyr_themes::{
     Credits, Error, MOST_THEME_BYTES, Resolved, TerminalColors, Theme, ThemeColor, ThemeVariant,
-    extended, itermcolors, native, resolve_text, set_value,
+    TokenValue, extended, is_name, itermcolors, named, native, of_variant, refused, resolve_text,
+    set_value,
 };
 use serde::Serialize;
 
@@ -32,11 +33,27 @@ const UNTITLED: &str = "Untitled";
 struct Shown {
     name: String,
     variant: ThemeVariant,
+    /// Whether its tokens take their rules' dark expressions.
+    dark: bool,
     terminal: TerminalColors,
     /// Every token's color, of the theme or of its rule.
     tokens: BTreeMap<String, ThemeColor>,
+    /// The tokens that the theme gives, or the one that it extends, of their
+    /// values as it writes them.
+    values: BTreeMap<String, TokenValue>,
     /// What colors nothing in its text, each at its place.
     problems: Vec<Problem>,
+}
+
+/// A token as Lokyr's rules have it.
+#[derive(Serialize)]
+struct Token {
+    name: &'static str,
+    /// What it colors.
+    about: &'static str,
+    /// Its rule in a light theme, and in a dark one.
+    light: &'static str,
+    dark: &'static str,
 }
 
 /// What is wrong in a text, and where, if at a place of it.
@@ -102,8 +119,10 @@ fn shown(text: &str, base: &str) -> Result<Shown, Problem> {
     Ok(Shown {
         name: theme.name,
         variant: theme.variant,
+        dark: rules::is_dark(&theme.terminal),
         terminal: theme.terminal,
         tokens,
+        values: theme.tokens,
         problems: notices.into_iter().map(Problem::from).collect(),
     })
 }
@@ -120,11 +139,54 @@ fn in_bytes(color: Rgba) -> ThemeColor {
 }
 
 /// `text` of the key `name`, a terminal's color or a token, set to `value`,
-/// or taken away of none, as the app's editor writes it; of `base` as
-/// [`resolved`] takes it.
+/// or taken away of none, as the app's editor writes it, and refused as it
+/// refuses it; of `base` as [`resolved`] takes it.
 fn edited(text: &str, base: &str, name: &str, value: Option<&str>) -> Result<String, Problem> {
     let theme = resolved(text, base)?.theme;
+    if let Some(why) = value.and_then(|value| refused(&theme, name, value)) {
+        return Err(Problem::of(&why));
+    }
     Ok(set_value(text, Path::new(UNTITLED), name, value, &theme)?)
+}
+
+/// `text` of the name `name`, which names a theme's file too.
+fn renamed(text: &str, name: &str) -> Result<String, Problem> {
+    if !is_name(name) {
+        return Err(Problem::of(
+            "a theme's name is its file's too: it can't be empty, hold `/` or `\\`, or start with a period",
+        ));
+    }
+    Ok(named(text, Path::new(UNTITLED), name)?)
+}
+
+/// `text` of the appearance `variant`, `light` or `dark`.
+fn varied(text: &str, variant: &str) -> Result<String, Problem> {
+    let variant = match variant {
+        "light" => ThemeVariant::Light,
+        "dark" => ThemeVariant::Dark,
+        _ => return Err(Problem::of("a theme is `light` or `dark`")),
+    };
+    Ok(of_variant(text, Path::new(UNTITLED), variant)?)
+}
+
+/// Lokyr's tokens, in their rules' order.
+fn tokens() -> Vec<Token> {
+    rules::tokens()
+        .filter_map(|name| {
+            let rule = rules::rule(name)?;
+            Some(Token {
+                name,
+                about: rule
+                    .description
+                    .split(" · ")
+                    .next()
+                    .unwrap_or_default()
+                    .trim_end_matches('.'),
+                light: rule.text(false),
+                dark: rule.text(true),
+            })
+        })
+        .collect()
 }
 
 /// The themes of the `.itermcolors` file of `bytes`, named `name`: one, or
@@ -287,6 +349,47 @@ pub unsafe extern "C" fn lokyr_unset(
         )
     };
     answer(text_of(&text).and_then(|text| edited(text, text_of(&base)?, text_of(&name)?, None)))
+}
+
+/// A text of the name `name`: a string.
+///
+/// # Safety
+///
+/// Each address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_name(
+    text: *mut u8,
+    text_length: usize,
+    name: *mut u8,
+    name_length: usize,
+) -> usize {
+    // SAFETY: as this function's own.
+    let (text, name) = unsafe { (taken(text, text_length), taken(name, name_length)) };
+    answer(text_of(&text).and_then(|text| renamed(text, text_of(&name)?)))
+}
+
+/// A text of the appearance `variant`, `light` or `dark`: a string.
+///
+/// # Safety
+///
+/// Each address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_variant(
+    text: *mut u8,
+    text_length: usize,
+    variant: *mut u8,
+    variant_length: usize,
+) -> usize {
+    // SAFETY: as this function's own.
+    let (text, variant) = unsafe { (taken(text, text_length), taken(variant, variant_length)) };
+    answer(text_of(&text).and_then(|text| varied(text, text_of(&variant)?)))
+}
+
+/// Lokyr's tokens: a list of each one's `name`, what it colors, `about`,
+/// and its rule in a `light` theme and in a `dark` one.
+#[unsafe(no_mangle)]
+pub extern "C" fn lokyr_tokens() -> usize {
+    answer(Ok(tokens()))
 }
 
 /// The themes of an `.itermcolors` file of the name `name`, its own without

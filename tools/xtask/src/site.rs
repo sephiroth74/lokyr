@@ -1614,7 +1614,7 @@ fn theme_editor_page(main: &str, settings: &Settings) -> String {
         &Head {
             title: "Lokyr Theme Editor: terminal themes in your browser",
             description: Some(
-                "See any of Lokyr's terminal themes as the app draws it, the window and the whole interface, right in your browser.",
+                "Change every color of any of Lokyr's terminal themes and see it at once as the app draws it, window and interface, right in your browser.",
             ),
             canonical: Some(&address),
             indexed: true,

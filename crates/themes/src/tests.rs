@@ -1097,6 +1097,56 @@ fn a_theme_s_name_and_what_it_extends_are_edited_of_the_rest_of_the_file_as_it_i
 }
 
 #[test]
+fn a_theme_s_name_and_variant_are_written_where_its_file_gave_none_too() {
+    let path = Path::new("/themes/Mine.toml");
+    let text = "[interface]\naccent = \"#ff0000\"\n";
+    let mine = named(text, path, "Mine").unwrap();
+    assert_eq!(mine, format!("{text}\n[theme]\nname = \"Mine\"\n"));
+    let light = of_variant(&mine, path, ThemeVariant::Light).unwrap();
+    assert_eq!(light, format!("{mine}variant = \"light\"\n"));
+    assert_eq!(
+        of_variant(&light, path, ThemeVariant::Dark).unwrap(),
+        light.replace("\"light\"", "\"dark\"")
+    );
+    assert!(named("[theme]\nnmae = \"Mine\"\n", path, "Harbor").is_err());
+}
+
+#[test]
+fn a_value_that_makes_a_new_problem_is_refused() {
+    let mut theme = builtin();
+    let why = |theme: &Theme, name: &str, value: &str| refused(theme, name, value);
+    for (name, value) in [
+        ("background", "#123456"),
+        ("bright-red", "#12345678"),
+        ("accent", "red / 40%"),
+        ("panel.bg", "mix(background, accent, 10%)"),
+    ] {
+        assert_eq!(why(&theme, name, value), None, "{name}");
+    }
+    for (name, value, told) in [
+        ("background", "red", "`red` is no color"),
+        ("accent", "nowhere", "`nowhere` names no color"),
+        ("accent", "focus.ring", "name each other"),
+        ("accent", "mix(red", "is missing"),
+    ] {
+        let why = why(&theme, name, value).unwrap_or_default();
+        assert!(why.contains(told), "{name} of {value}: {why}");
+    }
+    // A problem that the theme has already refuses no other value.
+    theme.tokens.insert(
+        "tabs.bar.bg".to_owned(),
+        TokenValue::Expr("nowhere".to_owned()),
+    );
+    assert_eq!(why(&theme, "accent", "red"), None);
+    // One made in another token tells which.
+    theme
+        .tokens
+        .insert("panel.bg".to_owned(), TokenValue::Expr("text".to_owned()));
+    let told = why(&theme, "text", "panel.bg").unwrap();
+    assert!(told.contains("name each other"), "{told}");
+}
+
+#[test]
 fn a_value_shown_takes_the_place_of_the_theme_s_own() {
     let mut theme = builtin();
     with_value(&mut theme, "background", "#123456").unwrap();

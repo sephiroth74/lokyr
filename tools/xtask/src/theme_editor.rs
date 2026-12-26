@@ -53,7 +53,10 @@ pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
     fs::write(out.join("expected.json"), expected).context("writing the app's colors")?;
     let status = Command::new("node")
         .args(["--test", "--test-reporter=spec"])
-        .args(["themes", "preview"].map(|name| root.join(SOURCES).join(format!("{name}.test.mjs"))))
+        .args(
+            ["themes", "preview", "edit", "fields"]
+                .map(|name| root.join(SOURCES).join(format!("{name}.test.mjs"))),
+        )
         .env("LOKYR_THEME_EDITOR", &out)
         .status()
         .context("running `node`, which checks the Theme Editor's scripts")?;
