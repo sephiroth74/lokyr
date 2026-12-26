@@ -2625,6 +2625,35 @@ fn links(world: &World) -> Scenario {
                         "a `file:` URL of another machine, `elsewhere.invalid`, does not open",
                     ),
                 ),
+                // The system's preview, of a file or of a page alone.
+                (Request::QuickLook("/".to_owned()), Response::Done),
+                (
+                    Request::QuickLook("https://lokyr.dev/x".to_owned()),
+                    Response::Done,
+                ),
+                (
+                    Request::QuickLook("mailto:me@example.com".to_owned()),
+                    failed(
+                        Code::Failed,
+                        "`mailto:me@example.com` has no preview: it is neither a file nor an \
+                         `http` or `https` URL",
+                    ),
+                ),
+                (
+                    Request::QuickLook("src/a.rs".to_owned()),
+                    failed(
+                        Code::Failed,
+                        "`src/a.rs` has no preview: it is neither a file nor an `http` or \
+                         `https` URL",
+                    ),
+                ),
+                (
+                    Request::QuickLook("file://elsewhere.invalid/tmp".to_owned()),
+                    failed(
+                        Code::Failed,
+                        "a `file:` URL of another machine, `elsewhere.invalid`, does not open",
+                    ),
+                ),
                 (
                     Request::Opens("https://lokyr.dev/x".to_owned()),
                     Response::Boolean(true),

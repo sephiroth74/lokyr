@@ -772,6 +772,12 @@ pub enum Request {
     /// Shows a file or a folder, a path absolute or from `~` or a `file`
     /// URL, selected in the system's file manager; nothing opens.
     RevealFile(String),
+    /// Shows a file or a folder, a path absolute or from `~` or a `file`
+    /// URL, or the page of a URL of `http` or `https`, in the system's
+    /// preview, as Quick Look on the Mac; nothing opens nor runs. Of
+    /// Lokyr's own plugins alone, as a page loads from the network, by
+    /// whose address a plugin could send what it reads.
+    QuickLook(String),
     /// Whether [`Request::Open`] would open the target.
     Opens(String),
     /// Whether [`Request::OpenRemoteAt`] would open a file of the pane's:
@@ -1682,6 +1688,7 @@ impl Request {
             Self::Open(_)
             | Self::OpenAt { .. }
             | Self::RevealFile(_)
+            | Self::QuickLook(_)
             | Self::Opens(_)
             | Self::OpensRemote(_)
             | Self::OpenRemoteAt { .. } => Some(Capability::Open),
@@ -1957,6 +1964,7 @@ impl Request {
             | Self::OpenAt { .. }
             | Self::OpenRemoteAt { .. }
             | Self::RevealFile(_)
+            | Self::QuickLook(_)
             | Self::SetFontSize(_)
             | Self::OpenWindow { .. }
             | Self::OpenQuickWindow { .. }
@@ -2673,6 +2681,7 @@ impl Request {
             | Self::OpenAt { .. }
             | Self::OpenRemoteAt { .. }
             | Self::RevealFile(_)
+            | Self::QuickLook(_)
             | Self::SelectAll { .. }
             | Self::ClearScrollback { .. }
             | Self::Clear { .. }

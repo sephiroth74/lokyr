@@ -188,6 +188,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | [`links.hints`](plugins/links.md) | Show Hints | `action`, text, `"open"` by default | ⇧⌘E (`cmd+shift+e`) |
 | [`links.hints-action`](plugins/links.md) | Next Hint Action | `delta`, whole number | Tab (`tab`), `delta = 1`, while `links.focused`; ⇧Tab (`shift+tab`), `delta = -1`, while `links.focused` |
 | [`links.open`](plugins/links.md) | Open Link | `column`, whole number; `row`, whole number | ⌘-click (`cmd+click`) |
+| [`links.quick-look`](plugins/links.md) | Quick Look | `column`, whole number; `row`, whole number | A force click (`force-click`); ⌘Y (`cmd+y`) · not released yet |
 | [`links.reveal`](plugins/links.md) | Show in Finder | `column`, whole number; `row`, whole number | · not released yet |
 | [`pane.prompt-next`](plugins/core-actions.md) | Jump to Next Prompt |  | ⌘↓ (`cmd+down`) |
 | [`pane.prompt-previous`](plugins/core-actions.md) | Jump to Previous Prompt |  | ⌘↑ (`cmd+up`) |

@@ -7,8 +7,8 @@
 //! `alt` or `opt`, and `shift`, and its key: the character that the key
 //! types without any modifier, Shift neither, as `]` in `cmd+shift+]`; a
 //! named key, as `enter` or `f5`; or a step of the wheel, `wheel-up`, or the
-//! left button's click, `click`, or its fourth in a row, `quadruple-click`,
-//! alone. A binding whose keys start with
+//! left button's click, `click`, its fourth in a row, `quadruple-click`, or
+//! the trackpad's harder press, `force-click`, alone. A binding whose keys start with
 //! `global:`, as `global:ctrl+\``, takes its key from every app, by its
 //! place on the keyboard, as the US layout has it.
 //!
@@ -46,6 +46,17 @@ pub enum Press {
     /// The left button's fourth click in a row, and those after it, whose
     /// command takes the cell's `column` and `row` too.
     QuadrupleClick,
+    /// The trackpad's press past the click, a force click, whose command
+    /// takes the cell's `column` and `row` too.
+    ForceClick,
+}
+
+impl Press {
+    /// Whether it is a click of the mouse, or the trackpad's, whose command
+    /// takes the cell under the pointer.
+    pub fn is_click(self) -> bool {
+        matches!(self, Self::Click | Self::QuadrupleClick | Self::ForceClick)
+    }
 }
 
 /// A key that types no character, or whose character is a name.
@@ -133,6 +144,9 @@ const CLICK: &str = "click";
 /// Its fourth click in a row, as bindings write it.
 const QUADRUPLE_CLICK: &str = "quadruple-click";
 
+/// The trackpad's press past the click, as bindings write it.
+const FORCE_CLICK: &str = "force-click";
+
 /// The steps of the wheel, as bindings write them.
 const WHEELS: [(&str, Direction); 4] = [
     ("wheel-up", Direction::Up),
@@ -217,6 +231,9 @@ fn press(key: &str) -> Option<Press> {
     if lower == QUADRUPLE_CLICK {
         return Some(Press::QuadrupleClick);
     }
+    if lower == FORCE_CLICK {
+        return Some(Press::ForceClick);
+    }
     let number: u8 = lower.strip_prefix('f')?.parse().ok()?;
     (1..=35)
         .contains(&number)
@@ -255,6 +272,7 @@ impl fmt::Display for Combo {
             }
             Press::Click => f.write_str(CLICK),
             Press::QuadrupleClick => f.write_str(QUADRUPLE_CLICK),
+            Press::ForceClick => f.write_str(FORCE_CLICK),
         }
     }
 }
@@ -317,9 +335,7 @@ pub fn parse_keys(text: &str) -> Result<Vec<Combo>, String> {
             "a step of the wheel takes no sequence, in `{text}`"
         ));
     }
-    let click = combos
-        .iter()
-        .any(|combo| matches!(combo.press, Press::Click | Press::QuadrupleClick));
+    let click = combos.iter().any(|combo| combo.press.is_click());
     if click && combos.len() > 1 {
         return Err(format!("a click takes no sequence, in `{text}`"));
     }
@@ -384,10 +400,12 @@ fn macos_combo(combo: &Combo) -> String {
         .to_owned(),
         Press::Click => "Click".to_owned(),
         Press::QuadrupleClick => "Quadruple Click".to_owned(),
+        Press::ForceClick => "Force Click".to_owned(),
     };
     // A word after the modifiers, apart from them; a symbol or a key next
     // to them, as macOS writes it.
-    if !written.is_empty() && key.chars().count() > 1 && !key.starts_with('F') {
+    let function = matches!(combo.press, Press::Named(Named::F(_)));
+    if !written.is_empty() && key.chars().count() > 1 && !function {
         written.push(' ');
     }
     written.push_str(&key);
@@ -404,7 +422,7 @@ pub fn typed_key(keys: &str) -> Result<Combo, String> {
     let combo = Combo::parse(keys.trim())?;
     match combo.press {
         Press::Char(_) | Press::Named(_) => Ok(combo),
-        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => Err(format!(
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => Err(format!(
             "`{keys}` is a click or a wheel's step, not a key that a pane takes"
         )),
     }
@@ -469,7 +487,7 @@ pub fn same_keys(keys: &[Combo], other: &[Combo]) -> bool {
 pub fn parse_global(text: &str) -> Result<Combo, String> {
     let combo = Combo::parse(text)?;
     match combo.press {
-        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => {
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => {
             return Err(format!(
                 "a global key is a key, not a step of the wheel nor a click, in `{text}`"
             ));
@@ -818,6 +836,8 @@ mod macos_tests {
             ("cmd+click", "⌘ Click"),
             ("quadruple-click", "Quadruple Click"),
             ("alt+quadruple-click", "⌥ Quadruple Click"),
+            ("force-click", "Force Click"),
+            ("ctrl+force-click", "⌃ Force Click"),
             ("wheel-up", "Scroll ↑"),
             ("global:ctrl+`", "⌃`"),
         ] {

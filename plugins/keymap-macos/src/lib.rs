@@ -18,7 +18,7 @@ lokyr_plugin_sdk::export_plugin!(KeymapMacos);
 /// The bindings, each of its keys and of the command that they run, in
 /// their order: a menu's item shows the first of its command's keys that no
 /// later binding takes.
-pub const BINDINGS: [(&str, &str); 58] = [
+pub const BINDINGS: [(&str, &str); 60] = [
     // The application's.
     ("cmd+,", "app.settings"),
     ("cmd+q", "app.quit"),
@@ -78,6 +78,10 @@ pub const BINDINGS: [(&str, &str); 58] = [
     ("cmd+end", "pane.scroll-bottom"),
     // The links'.
     ("cmd+click", "links.open"),
+    // The system's preview of what is under the pointer, as the system's
+    // own gesture and the Finder's key show it.
+    ("force-click", "links.quick-look"),
+    ("cmd+y", "links.quick-look"),
     // Past a double click's word and a triple click's line.
     ("quadruple-click", "links.smart-select"),
     // The search's, and its Find in All Tabs.

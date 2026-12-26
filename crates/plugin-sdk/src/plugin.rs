@@ -1241,6 +1241,15 @@ impl<'a> Cx<'a> {
         self.done(Request::RevealFile(target.to_owned()))
     }
 
+    /// Shows `target`, a file or a folder, a path absolute or from `~` or a
+    /// `file` URL of this machine, or the page of a URL of `http` or
+    /// `https`, in the system's preview, once this call returns. Nothing
+    /// opens nor runs, so that the user is asked nothing. A URL of another
+    /// scheme, or a relative path, fails. Of Lokyr's own plugins alone.
+    pub fn quick_look(&mut self, target: &str) -> Result<(), Error> {
+        self.done(Request::QuickLook(target.to_owned()))
+    }
+
     /// Whether [`open`](Self::open) would open `target`: a URL of its
     /// schemes, or a path, absolute or from `~`, that is there.
     pub fn opens(&mut self, target: &str) -> Result<bool, Error> {

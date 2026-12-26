@@ -519,6 +519,30 @@ pub struct Target {
     pub location: String,
 }
 
+impl Target {
+    /// Checks that the system's preview shows it: a file, a program or a
+    /// directory of an absolute path, or the page of a URL of `http` or
+    /// `https`.
+    pub fn check_previewed(&self) -> Result<(), Error> {
+        let failed = |why: &str| Err(Error::Open(self.location.clone(), why.to_owned()));
+        if self.kind != TargetKind::Url {
+            return if Path::new(&self.location).is_absolute() {
+                Ok(())
+            } else {
+                failed("it has no path")
+            };
+        }
+        let page = self.location.split_once(':').is_some_and(|(scheme, _)| {
+            scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+        });
+        if page {
+            Ok(())
+        } else {
+            failed("it is no page")
+        }
+    }
+}
+
 /// What the app asks of the platform, from the main thread.
 ///
 /// A window that is closed, or that never was, takes nothing: what is done
@@ -1254,6 +1278,16 @@ pub trait Platform {
     /// Shows `target`, as [`Platform::resolve_target`] told it, a file, a
     /// directory or a program, in the file manager, selected; a URL fails.
     fn reveal(&mut self, target: &Target) -> Result<(), Error>;
+
+    /// Shows `target`, as [`Platform::resolve_target`] told it, in the
+    /// system's preview, in place of what it shows, over `window`, which
+    /// has the keyboard: what a file holds, a program's too, as nothing
+    /// runs, a directory's summary, or the page of a URL of `http` or
+    /// `https`, which the system loads; another URL fails. The preview takes
+    /// the keyboard until it closes, as the user has it or as the window
+    /// hides or closes, which comes as [`AppEvent::QuickLookClosed`]. On the
+    /// Mac, Quick Look.
+    fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error>;
 
     /// Opens `path`, a file, in the system's text editor: the application
     /// that opens plain text, whatever the file's own type opens in. What

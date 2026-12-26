@@ -2,7 +2,8 @@
 //! clicks that it makes, a drag, and the wheel's steps and a trackpad's
 //! points, where the pointer is from the content's top left corner; and the
 //! moves without a button, which the window takes only while the app asks
-//! for them. The events go to the view's methods, as the window hands them
+//! for them; and a force click, once a press, where the pointer stayed at
+//! it, and a tap of three fingers. The events go to the view's methods, as the window hands them
 //! on, so that the test needs no focus.
 
 #[cfg(target_os = "macos")]
@@ -10,7 +11,7 @@ mod common;
 
 #[cfg(target_os = "macos")]
 mod probe {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::ffi::c_void;
     use std::rc::Rc;
 
@@ -20,9 +21,12 @@ mod probe {
     };
     use objc2::encode::{Encoding, RefEncode};
     use objc2::rc::Retained;
-    use objc2::{ClassType, MainThreadMarker, msg_send};
+    use objc2::runtime::AnyObject;
+    use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, define_class, msg_send};
     use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSView};
-    use objc2_foundation::NSPoint;
+    use objc2_foundation::{
+        NSArgumentDomain, NSDictionary, NSInteger, NSNumber, NSPoint, NSString, NSUserDefaults,
+    };
 
     use crate::common;
 
@@ -118,6 +122,106 @@ mod probe {
                 _ => unreachable!("{method}"),
             };
         }
+    }
+
+    /// What a trackpad's event of its force tells the view.
+    struct Force {
+        stage: NSInteger,
+        at: Cell<NSPoint>,
+    }
+
+    define_class!(
+        // SAFETY: a subclass of an event of no type of its own, which
+        // overrides what the view reads alone, and does not implement
+        // `Drop`.
+        #[unsafe(super = NSEvent)]
+        #[thread_kind = AnyThread]
+        #[ivars = Force]
+        struct ForceEvent;
+
+        // SAFETY: the signatures of the class's properties.
+        impl ForceEvent {
+            #[unsafe(method(stage))]
+            fn stage_of(&self) -> NSInteger {
+                self.ivars().stage
+            }
+
+            #[unsafe(method(locationInWindow))]
+            fn location(&self) -> NSPoint {
+                self.ivars().at.get()
+            }
+
+            #[unsafe(method(modifierFlags))]
+            fn flags(&self) -> NSEventModifierFlags {
+                NSEventModifierFlags::Shift
+            }
+        }
+    );
+
+    /// Hands the view an event of the force of `stage`, or a tap of three
+    /// fingers of none, `x` points from the content's left edge and `y` from
+    /// its top one.
+    fn force(stage: Option<NSInteger>, (x, y): (f64, f64)) {
+        let view = view();
+        let this = ForceEvent::alloc().set_ivars(Force {
+            stage: stage.unwrap_or_default(),
+            at: Cell::new(NSPoint::new(x, view.bounds().size.height - y)),
+        });
+        // SAFETY: the class's `init`, and the view's methods, each of which
+        // takes an event.
+        unsafe {
+            let event: Retained<ForceEvent> = msg_send![super(this), init];
+            if stage.is_some() {
+                let () = msg_send![&*view, pressureChangeWithEvent: &*event];
+            } else {
+                let () = msg_send![&*view, quickLookWithEvent: &*event];
+            }
+        }
+    }
+
+    /// Turns force clicks on or off for this process alone, whatever the
+    /// Mac's settings say.
+    fn take_force_clicks(on: bool) {
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let on = NSNumber::new_bool(on);
+        let settings = NSDictionary::<NSString, AnyObject>::from_slices(
+            &[&*NSString::from_str("com.apple.trackpad.forceClick")],
+            &[on.as_ref()],
+        );
+        // SAFETY: the name of the arguments' domain, and a dictionary of a
+        // number by a text.
+        unsafe {
+            defaults.removeVolatileDomainForName(NSArgumentDomain);
+            defaults.setVolatileDomain_forName(&settings, NSArgumentDomain);
+        }
+    }
+
+    /// Presses, of a force that goes past the second stage or not, and taps
+    /// of three fingers.
+    fn force_clicks() {
+        let press = |at, stages: &[(NSInteger, (f64, f64))]| {
+            let none = NSEventModifierFlags(0);
+            send("mouseDown:", NSEventType::LeftMouseDown, at, 1, none);
+            for &(stage, at) in stages {
+                force(Some(stage), at);
+            }
+            send("mouseUp:", NSEventType::LeftMouseUp, at, 1, none);
+        };
+        take_force_clicks(true);
+        // Once, though the force goes down and up again.
+        let at = (40.0, 60.0);
+        press(at, &[(1, at), (2, at), (1, at), (2, at)]);
+        // As the finger moves a little; not as it drags.
+        press(at, &[(1, at), (2, (42.0, 61.0))]);
+        press(at, &[(1, at), (2, (60.0, 60.0)), (1, at), (2, at)]);
+        // The titlebar's is the window's.
+        press((40.0, 10.0), &[(2, (40.0, 10.0))]);
+        force(None, (70.0, 80.0));
+        force(None, (70.0, 10.0));
+        // As the settings turn force clicks off, a tap alone.
+        take_force_clicks(false);
+        press(at, &[(1, at), (2, at)]);
+        force(None, (71.0, 81.0));
     }
 
     /// Hands the view a scroll of `lines` lines, or of pixels when not
@@ -266,6 +370,7 @@ mod probe {
             send("mouseMoved:", NSEventType::MouseMoved, (5.0, 5.0), 0, none);
             scroll(true, 3);
             scroll(false, -20);
+            force_clicks();
             common::wake_after(platform.waker(), 200);
         }
 
@@ -275,6 +380,7 @@ mod probe {
                 WindowEvent::MouseButton { .. }
                     | WindowEvent::MouseMoved { .. }
                     | WindowEvent::Scroll { .. }
+                    | WindowEvent::ForceClick { .. }
             ) {
                 self.seen.borrow_mut().events.push(event);
             }
@@ -324,7 +430,7 @@ mod probe {
         );
         // Nothing of the titlebar's: the scrolls come next.
         assert!(
-            seen.events[6..]
+            seen.events[6..8]
                 .iter()
                 .all(|event| matches!(event, WindowEvent::Scroll { .. })),
             "{seen:#?}"
@@ -348,6 +454,31 @@ mod probe {
                 (ScrollDelta::Lines { x: 0.0, y: 3.0 }, None, false),
                 (ScrollDelta::Points { x: 0.0, y: -20.0 }, None, false),
             ]
+        );
+        // Then the presses of the force clicks, each within its own.
+        let forced = |(x, y)| WindowEvent::ForceClick {
+            position: Point { x, y },
+            mods: shift,
+        };
+        let down = button(MouseButton::Left, true, (40.0, 60.0), none, 1);
+        let up = button(MouseButton::Left, false, (40.0, 60.0), none, 1);
+        assert_eq!(
+            seen.events[8..],
+            [
+                down.clone(),
+                forced((40.0, 60.0)),
+                up.clone(),
+                down.clone(),
+                forced((42.0, 61.0)),
+                up.clone(),
+                down.clone(),
+                up.clone(),
+                forced((70.0, 80.0)),
+                down,
+                up,
+                forced((71.0, 81.0)),
+            ],
+            "{seen:#?}"
         );
         println!("mouse: ok");
     }

@@ -123,7 +123,7 @@ fn resolved(path: &Path) -> Result<PathBuf, String> {
 
 /// The `file` URL of `path`, an absolute one; none of another, as
 /// Foundation gives none of an empty path, which would panic.
-fn file_url(path: &Path) -> Option<Retained<NSURL>> {
+pub(crate) fn file_url(path: &Path) -> Option<Retained<NSURL>> {
     path.is_absolute()
         .then(|| NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy())))
 }

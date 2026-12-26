@@ -5,8 +5,9 @@
 //! around it, a relative path from the working directory of the program in
 //! the pane's foreground. A file opens in its application, a directory in
 //! the file manager. Its other commands of a cell, which the pane's context
-//! menu lists, copy what would open, and open a window or a tab in the
-//! folder of the path there. Its hints label what the focused pane shows
+//! menu lists, copy what would open, show it in the system's preview, which
+//! a force click and a key do too, and open a window or a tab in the folder
+//! of the path there. Its hints label what the focused pane shows
 //! that the keyboard may pick, URLs, paths, a path's line, hashes of git's
 //! and IP addresses, of one or two letters each, the shortest for those
 //! nearest the cursor, which the letters typed pick and Escape leaves.
@@ -27,7 +28,7 @@ use lokyr_plugin_sdk::command::{
 };
 use lokyr_plugin_sdk::host::{
     DecorationLook, LONGEST_NOTICE, MOST_REACH, NoticeLevel, OPEN_SCHEMES, PaneId, Underline,
-    file_host, scheme_opens, url_scheme,
+    file_host, is_previewed, scheme_opens, url_scheme,
 };
 use lokyr_plugin_sdk::message::Data;
 use lokyr_plugin_sdk::message::{Event, POINTER};
@@ -61,6 +62,10 @@ const HINTS_ACTION: &str = "links.hints-action";
 /// Shows the file or the folder of the path at the cell in the file
 /// manager, selected.
 const REVEAL: &str = "links.reveal";
+/// Shows the file, the folder or the page at the cell in the system's
+/// preview; of none, as a key gives it over another pane, at the pointer's
+/// while Command is held.
+const QUICK_LOOK: &str = "links.quick-look";
 /// Selects what the cell of its `column` and `row` is part of, in the
 /// focused pane.
 const SMART_SELECT: &str = "links.smart-select";
@@ -86,7 +91,7 @@ static CATALOGS: [(&str, &str); 2] = [
 
 /// The English of the messages that the plugin shows, where the host gives
 /// none, as English's catalog has them.
-const ENGLISH: [(&str, &str); 12] = [
+const ENGLISH: [(&str, &str); 14] = [
     ("hints-placeholder", "Type a hint"),
     ("hints-action-open", "Open"),
     ("hints-action-copy", "Copy"),
@@ -120,6 +125,14 @@ const ENGLISH: [(&str, &str); 12] = [
         "path-elsewhere",
         "`{ $path }` is on { $host }, not on this Mac. A file's line opens there in an editor \
          that reaches it over ssh, such as VS Code, when `[links] editor` names it",
+    ),
+    (
+        "quick-look-elsewhere",
+        "`{ $path }` is on { $host }, not on this Mac: Quick Look shows this Mac's files alone",
+    ),
+    (
+        "quick-look-nothing",
+        "No link or path under the pointer. Point at one, then use Quick Look's shortcut",
     ),
 ];
 
@@ -161,7 +174,8 @@ type Candidate = (String, Option<Span>, Option<Place>);
 
 /// The plugin of the links, and the link that it underlines, while
 /// Command is held over it: its pane, its cells and its decoration; the
-/// hints that it shows; and the patterns of its config, of the hints and
+/// cell under the pointer meanwhile; the hints that it shows; and the
+/// patterns of its config, of the hints and
 /// of the smart selection.
 ///
 /// A call that fails loses its writes, and the plugin's state stays as the
@@ -170,6 +184,9 @@ type Candidate = (String, Option<Span>, Option<Place>);
 #[derive(Debug, Default)]
 pub struct Links {
     underlined: Option<(PaneId, Span, u64)>,
+    /// The pane and the cell under the pointer while Command is held, as the
+    /// host tells every move of it alone meanwhile.
+    pointed: Option<(PaneId, (u16, i64))>,
     hints: Option<Shown>,
     /// The closes of the hints' panel that the plugin made itself, whose
     /// events it skips, as the hints that show then are new ones.
@@ -291,6 +308,12 @@ impl Plugin for Links {
                 Some(Capability::PaneView),
             ),
             (
+                QUICK_LOOK,
+                "Quick Look",
+                Category::View,
+                Some(Capability::Open),
+            ),
+            (
                 REVEAL,
                 "Show in Finder",
                 Category::View,
@@ -371,6 +394,7 @@ impl Plugin for Links {
         }) else {
             return Ok(());
         };
+        self.pointed = at.filter(|_| mods.command).map(|at| (pane, at));
         let wanted = match at {
             Some(at) if mods.command => self.hovered(cx, pane, at)?.map(|span| (pane, span)),
             _ => None,
@@ -432,6 +456,19 @@ impl Plugin for Links {
                 Some(path) => cx.reveal_file(&path),
                 None => Ok(()),
             },
+            QUICK_LOOK => {
+                let told = match self.previewed(cx, &args)? {
+                    Previewed::Shows(target) => return cx.quick_look(&target),
+                    Previewed::Elsewhere(path, host) => message(
+                        cx,
+                        "quick-look-elsewhere",
+                        &[("path", &path), ("host", &host)],
+                    ),
+                    Previewed::Nothing => message(cx, "quick-look-nothing", &[]),
+                };
+                let _ = cx.notify(&notice_text(&told), NoticeLevel::Info, None);
+                Ok(())
+            }
             HINTS => {
                 let action = match args.get("action") {
                     Some(Value::String(name)) => Action::of(name).ok_or_else(|| {
@@ -465,7 +502,8 @@ impl Plugin for Links {
     /// Whether the cell holds a link, a URL or a path that is there, or a
     /// match that opens a URL, which opening and its copy take; a path
     /// there, of a folder or of a file, which the file manager shows and a
-    /// window or a tab opens in; and what the smart selection takes.
+    /// window or a tab opens in; what the preview shows; and what the smart
+    /// selection takes.
     fn applies(&mut self, cx: &mut Cx<'_>, name: &str, args: &Args) -> bool {
         match name {
             OPEN => match self.aimed(cx, args) {
@@ -475,6 +513,7 @@ impl Plugin for Links {
             },
             COPY => self.opening(cx, args).ok().flatten().is_some(),
             REVEAL | NEW_WINDOW | NEW_TAB => self.local(cx, args).ok().flatten().is_some(),
+            QUICK_LOOK => matches!(self.previewed(cx, args), Ok(Previewed::Shows(_))),
             SMART_SELECT => self.around(cx, args).ok().flatten().is_some(),
             HINTS => cx.focused_pane().is_some(),
             HINTS_ACTION => self.hints.is_some(),
@@ -1102,6 +1141,18 @@ enum Aimed {
     Nothing,
 }
 
+/// What the system's preview shows of a cell, as [`Links::previewed`] finds
+/// it.
+enum Previewed {
+    /// A path that is there, or a page's URL.
+    Shows(String),
+    /// A path, as the pane shows it, of a file on another machine, of its
+    /// name, whose files the preview does not show.
+    Elsewhere(String, String),
+    /// Nothing.
+    Nothing,
+}
+
 impl Links {
     /// What a click on the cell of `args`' `column` and `row` aims at, in the
     /// focused pane, of what [`candidates`](Self::candidates) finds there:
@@ -1169,6 +1220,35 @@ impl Links {
             }
         }
         Ok(None)
+    }
+
+    /// What the system's preview shows of the cell of `args` in the focused
+    /// pane, or, of no cell, of the one under the pointer while Command is
+    /// held: the first of what [`candidates`](Self::candidates) finds there
+    /// that is a file or a folder that is there, or a page's URL. In a pane
+    /// whose shell is on another machine, a path, or a `file:` URL, names a
+    /// file there, which this machine's preview does not show.
+    fn previewed(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Previewed, Error> {
+        let cell = match cell_of(args) {
+            Some(at) => cx.focused_pane().map(|pane| (pane, at)),
+            None => self.pointed,
+        };
+        let Some((pane, at)) = cell else {
+            return Ok(Previewed::Nothing);
+        };
+        let remote = remote_of(cx, pane);
+        let mut elsewhere = None;
+        for (target, ..) in self.candidates(cx, pane, at, remote.is_some())? {
+            if remote.is_some() && names_file(&target) {
+                elsewhere.get_or_insert(target);
+            } else if is_previewed(&target) && cx.opens(&target).unwrap_or(false) {
+                return Ok(Previewed::Shows(target));
+            }
+        }
+        Ok(match (elsewhere, remote) {
+            (Some(path), Some(remote)) => Previewed::Elsewhere(path, remote.host),
+            _ => Previewed::Nothing,
+        })
     }
 
     /// The link that the cell `at` of `pane` holds and that opens, which

@@ -6438,6 +6438,11 @@ impl Calling<'_> {
                 revealing(target).map_err(|message| Error::new(Code::Failed, message))?;
                 Response::Done
             }
+            Request::QuickLook(target) => {
+                crate::host::check_quick_look(target, !self.host.third_party)?;
+                opening(target).map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
             Request::OpenRemoteAt {
                 pane, path, line, ..
             } => {

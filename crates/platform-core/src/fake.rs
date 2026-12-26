@@ -377,6 +377,7 @@ pub struct Fake {
     /// back as the keyboard's.
     posted_keys: Vec<(WindowId, crate::KeyCode, String)>,
     revealed: Vec<String>,
+    previewed: Vec<(WindowId, String)>,
     /// The keys that the app takes from every app, and those that another
     /// app takes, which the fake refuses.
     global_keys: Vec<GlobalKey>,
@@ -481,6 +482,7 @@ impl Fake {
             started: SystemTime::now(),
             posted_keys: Vec::new(),
             revealed: Vec::new(),
+            previewed: Vec::new(),
             global_keys: Vec::new(),
             global_key_sets: 0,
             taken_keys: Vec::new(),
@@ -615,6 +617,7 @@ impl Fake {
             }
             WindowEvent::MouseMoved { position, .. }
             | WindowEvent::MouseButton { position, .. }
+            | WindowEvent::ForceClick { position, .. }
             | WindowEvent::Scroll { position, .. } => state.pointer_at = *position,
             WindowEvent::Focused(true) => self.focused = Some(window),
             WindowEvent::Focused(false) if self.focused == Some(window) => self.focused = None,
@@ -1040,6 +1043,12 @@ impl Fake {
     /// as the targets' locations tell them.
     pub fn revealed(&self) -> &[String] {
         &self.revealed
+    }
+
+    /// What the app showed in the system's preview, from the first: the
+    /// window that asked and the target's location.
+    pub fn previewed(&self) -> &[(WindowId, String)] {
+        &self.previewed
     }
 
     /// Gives what the process has used of the machine, which `usage` tells.
@@ -2157,6 +2166,15 @@ impl Platform for Fake {
             ));
         }
         self.revealed.push(target.location.clone());
+        Ok(())
+    }
+
+    /// Shows nothing, and records `target`'s location, the preview with the
+    /// keyboard; a URL of no page, and a target of no absolute path, fail.
+    fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error> {
+        target.check_previewed()?;
+        self.focused = None;
+        self.previewed.push((window, target.location.clone()));
         Ok(())
     }
 

@@ -37,6 +37,7 @@ mod notify;
 mod open;
 mod open_panel;
 mod quick;
+mod quick_look;
 mod save;
 mod screens;
 mod script_commands;

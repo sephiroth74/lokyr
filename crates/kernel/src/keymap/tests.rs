@@ -449,6 +449,15 @@ fn a_click_binds_alone_with_its_modifiers() {
             .unwrap_err()
             .contains("a click takes no sequence")
     );
+    // The trackpad's harder press too.
+    let harder = parse_keys("Force-Click").unwrap();
+    assert_eq!(harder[0].press, Press::ForceClick);
+    assert_eq!(harder[0].to_string(), "force-click");
+    assert!(
+        parse_keys("force-click>a")
+            .unwrap_err()
+            .contains("a click takes no sequence")
+    );
     // It runs from the keymap, with its modifiers only.
     let keymap = Keymap::new(vec![Binding {
         keys: parse_keys("cmd+click").unwrap(),
@@ -491,6 +500,29 @@ fn a_click_binds_alone_with_its_modifiers() {
     for other in [
         Pressed::quadruple_click(cmd),
         Pressed::click(Mods::default()),
+        Pressed::force_click(Mods::default()),
+    ] {
+        assert!(matches!(
+            resolver.press(&keymap, other, &context),
+            Resolved::Program { .. }
+        ));
+    }
+    let keymap = Keymap::new(vec![Binding {
+        keys: harder,
+        invocation: Invocation {
+            command: "links.quick-look".to_owned(),
+            args: Args::new(),
+        },
+        when: None,
+    }]);
+    assert!(matches!(
+        resolver.press(&keymap, Pressed::force_click(Mods::default()), &context),
+        Resolved::Run(invocation) if invocation.command == "links.quick-look"
+    ));
+    for other in [
+        Pressed::force_click(cmd),
+        Pressed::click(Mods::default()),
+        Pressed::quadruple_click(Mods::default()),
     ] {
         assert!(matches!(
             resolver.press(&keymap, other, &context),
@@ -636,6 +668,7 @@ fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
         "ctrl+wheel-up",
         "cmd+click",
         "cmd+quadruple-click",
+        "cmd+force-click",
     ] {
         assert!(parse_global(wrong).is_err(), "{wrong}");
     }

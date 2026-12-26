@@ -164,6 +164,11 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
                 of(&["terminal-read", "process-read", "pane-view"])
             ),
             (
+                QUICK_LOOK,
+                Category::View,
+                of(&["terminal-read", "process-read", "open"])
+            ),
+            (
                 REVEAL,
                 Category::View,
                 of(&["terminal-read", "process-read", "open"])
@@ -649,6 +654,140 @@ fn show_in_finder_shows_the_path_that_is_there_and_no_url() {
     }
 }
 
+/// What the system's preview shows of `path`, as the plugin asks it.
+fn previewed(path: &str) -> Vec<Request> {
+    vec![Request::QuickLook(path.to_owned())]
+}
+
+#[test]
+fn quick_look_shows_the_file_the_folder_or_the_page_at_the_cell_and_no_other_url() {
+    for (line, column, shown) in [
+        ("cat /etc/hosts", 6, "/etc/hosts"),
+        ("--> src/main.rs:42:7", 8, "/work/lokyr/src/main.rs"),
+        ("cd ~/notes", 4, "~/notes"),
+        ("see https://lokyr.dev/x", 6, "https://lokyr.dev/x"),
+    ] {
+        let mut host = focused(line);
+        assert_eq!(
+            asked(&mut host, QUICK_LOOK, (column, 1)),
+            (true, previewed(shown)),
+            "{line}"
+        );
+        assert!(host.notices().is_empty());
+    }
+    // An OSC 8 link's target, of a file or of a page.
+    for target in ["file:///Users/me/My%20Work", "https://lokyr.dev/osc8"] {
+        let mut host = linked(focused("the folder"), target);
+        assert_eq!(
+            asked(&mut host, QUICK_LOOK, (1, 1)),
+            (true, previewed(target))
+        );
+    }
+    // An address, a file of another machine's, by its URL, one that is not
+    // there, and a plain word: dimmed, and told where it runs all the same.
+    let mut missing = focused("cat /etc/hosts");
+    missing.set_missing(&["/etc/hosts"]);
+    let mut word = focused("plain words");
+    word.set_missing(&["/work/lokyr/plain", "/work/lokyr/words"]);
+    for mut host in [
+        focused("to mailto:me@example.com"),
+        linked(focused("the folder"), "file://elsewhere/tmp"),
+        missing,
+        word,
+    ] {
+        let (applies, asked) = asked(&mut host, QUICK_LOOK, (6, 1));
+        assert!(!applies);
+        assert!(!asked.iter().any(|r| matches!(r, Request::QuickLook(_))));
+        let told = &host.notices().last().expect("a notice").text;
+        assert!(told.starts_with("No link or path"), "{told}");
+    }
+}
+
+#[test]
+fn quick_look_of_a_match_that_opens_a_url_shows_its_page() {
+    let mut host = focused("see PROJ-42 now");
+    host.set_missing(&["/work/lokyr/PROJ-42"]);
+    let config = hints_config(&[("tickets", r"PROJ-(\d+)", Some("https://t.dev/$1"))]);
+    let links = &mut configured(&mut host, config);
+    assert!(host.applies(links, QUICK_LOOK, &cell(5, 1)));
+    host.command(links, QUICK_LOOK, cell(5, 1)).unwrap();
+    assert_eq!(host.take_done(), previewed("https://t.dev/42"));
+}
+
+#[test]
+fn quick_look_shows_no_file_of_another_machine_s_shell_and_tells_where_it_is() {
+    // `/etc/hosts` from the cell 4, the URL from 15.
+    let line = "see /etc/hosts https://lokyr.dev/x";
+    let remote = || {
+        let mut host = screen(&[line]);
+        host.pane(PANE).program = Some("ssh".to_owned());
+        host.pane(PANE).host = Some("box".to_owned());
+        host
+    };
+    let mut host = remote();
+    let (applies, asks) = asked(&mut host, QUICK_LOOK, (6, 0));
+    assert!(!applies);
+    assert!(!asks.iter().any(|r| matches!(r, Request::QuickLook(_))));
+    let told = &host.notices().last().expect("a notice").text;
+    assert!(
+        told.contains("`/etc/hosts`") && told.contains("box"),
+        "{told}"
+    );
+    // A `file:` URL names a file there too, of whatever host.
+    for target in ["file://box/etc/hosts", "file:///etc/hosts"] {
+        let mut host = remote();
+        for column in 0..4 {
+            host.pane(PANE).links.insert((column, 0), target.to_owned());
+        }
+        let (applies, asks) = asked(&mut host, QUICK_LOOK, (1, 0));
+        assert!(!applies);
+        assert!(!asks.iter().any(|r| matches!(r, Request::QuickLook(_))));
+    }
+    // The page is the same from here.
+    let mut host = remote();
+    assert_eq!(
+        asked(&mut host, QUICK_LOOK, (20, 0)),
+        (true, previewed("https://lokyr.dev/x"))
+    );
+    assert!(host.notices().is_empty());
+}
+
+#[test]
+fn quick_look_of_no_cell_shows_what_is_under_the_pointer_while_command_is_held() {
+    let mut host = focused("see https://lokyr.dev/x");
+    let links = &mut Links::default();
+    let mut press = |host: &mut FakeHost, events: &[Event]| {
+        host.events(links, events).unwrap();
+        host.take_done();
+        // Past the notices' second.
+        host.advance(std::time::Duration::from_secs(2));
+        host.take_done();
+        let applies = host.applies(links, QUICK_LOOK, &cell(-1, -1));
+        host.command(links, QUICK_LOOK, cell(-1, -1)).unwrap();
+        let done = host.take_done();
+        assert_eq!(applies, matches!(done[..], [Request::QuickLook(_)]));
+        // It shows something, or tells that there is nothing.
+        match &done[..] {
+            [Request::QuickLook(_)] => done.into_iter().next(),
+            [Request::Notify { text, .. }] => {
+                assert!(text.starts_with("No link or path"), "{text}");
+                None
+            }
+            done => panic!("{done:?}"),
+        }
+    };
+    let page = previewed("https://lokyr.dev/x").pop();
+    // No pointer told yet, then over the URL, of Command alone.
+    assert_eq!(press(&mut host, &[]), None);
+    assert_eq!(press(&mut host, &[pointer(Some((6, 1)), false)]), None);
+    assert_eq!(press(&mut host, &[pointer(Some((6, 1)), true)]), page);
+    assert_eq!(press(&mut host, &[]), page);
+    // Out of the pane, or Command up.
+    assert_eq!(press(&mut host, &[pointer(None, true)]), None);
+    assert_eq!(press(&mut host, &[pointer(Some((6, 1)), true)]), page);
+    assert_eq!(press(&mut host, &[pointer(Some((6, 1)), false)]), None);
+}
+
 #[test]
 fn a_path_that_a_match_opens_shows_in_the_finder_all_the_same() {
     let mut host = focused("docs/a.md");
@@ -832,7 +971,7 @@ fn a_path_in_a_pane_of_another_machine_s_shell_opens_nothing_here_and_is_told() 
     for (column, path) in [(6, "`/etc/hosts`"), (18, "`src/main.rs`")] {
         let mut host = remote();
         assert!(!applies(&mut host, column, 0));
-        for command in [COPY, REVEAL, NEW_WINDOW, NEW_TAB] {
+        for command in [COPY, QUICK_LOOK, REVEAL, NEW_WINDOW, NEW_TAB] {
             assert!(!host.applies(&mut Links::default(), command, &cell(column, 0)));
         }
         click(&mut host, column, 0).unwrap();

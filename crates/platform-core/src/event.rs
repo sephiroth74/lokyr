@@ -80,6 +80,16 @@ pub enum WindowEvent {
         /// click interval counts them: 2 for a double click.
         clicks: u32,
     },
+    /// The left button, down and still, was pressed harder, as a trackpad
+    /// that feels the force has it, once a press; or three fingers tapped
+    /// the trackpad, as the user's settings have the system look something
+    /// up. On the Mac, a force click, where the settings have it on.
+    ForceClick {
+        /// Where the pointer is.
+        position: Point,
+        /// The modifiers held.
+        mods: Modifiers,
+    },
     /// The pointer moved over the content, with buttons held or not.
     MouseMoved {
         /// Where it is.
@@ -213,6 +223,10 @@ pub enum AppEvent {
     ColorPicked(crate::PanelColor),
     /// The user closed the color panel.
     ColorPanelClosed,
+    /// The preview that [`Platform::quick_look`](crate::Platform::quick_look)
+    /// showed closed, after the event of the window that took the keyboard
+    /// back.
+    QuickLookClosed,
     /// The user asked for a window, or a tab, at each of `folders`, as
     /// from the file manager's services on folders that it selected.
     OpenFolders {

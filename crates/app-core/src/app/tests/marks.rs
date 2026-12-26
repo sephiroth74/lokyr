@@ -775,7 +775,7 @@ fn a_block_s_details_tell_its_times_and_its_folder_each_copied_of_a_click() {
 }
 
 /// The text of the plugin's notice that `app` shows, if one shows.
-fn plugin_notice(app: &App) -> Option<String> {
+pub(super) fn plugin_notice(app: &App) -> Option<String> {
     match app.diagnostics.shown()? {
         lokyr_kernel::diagnostics::Notice::Plugin { notice, .. } => Some(notice.text.clone()),
         lokyr_kernel::diagnostics::Notice::Diagnostic(_)

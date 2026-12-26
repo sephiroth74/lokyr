@@ -58,7 +58,7 @@ fn typed(combo: Combo) -> Option<Typed> {
         Press::Char(c) => (Key::Char(c), Some(shifted(c, combo.mods.shift))),
         Press::Named(Named::Space) => (Key::Char(' '), Some(' ')),
         Press::Named(named) => (named_key(named), None),
-        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => return None,
     };
     let unmodified = unmodified.map_or_default(String::from);
     Some(Typed {

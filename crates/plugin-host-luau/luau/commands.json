@@ -708,6 +708,30 @@
       "open"
     ],
     "category": "view",
+    "name": "links.quick-look",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": "lokyr/links",
+    "title": "Quick Look",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "terminal-read",
+      "process-read",
+      "open"
+    ],
+    "category": "view",
     "name": "links.reveal",
     "params": [
       {
