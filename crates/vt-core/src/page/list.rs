@@ -1154,6 +1154,69 @@ impl PageList {
         }
     }
 
+    /// A copy of the screen's rows from `start` to the last that holds
+    /// anything, with their styles, graphemes and links, in a page of their
+    /// own; `None` if none of them does. A page that cannot grow takes them
+    /// without what does not fit.
+    pub(crate) fn copy_of_rows(&self, start: u16) -> Option<Page> {
+        let holds = |y: &u16| {
+            let (page, row) = self.screen_row(*y);
+            page.extent(row) > 0
+        };
+        let last = (start..self.rows).rev().find(holds)?;
+        let mut copy = Page::new(Capacity {
+            rows: last + 1 - start,
+            ..Capacity::standard(self.cols())
+        });
+        for y in start..=last {
+            let to = copy.push_row().expect("a row for each of the screen's");
+            let (page, row) = self.screen_row(y);
+            let mut when_full = WhenFull::Fail;
+            while let Err(full) = copy.copy_cells(to, page, row, 0..self.cols(), when_full) {
+                match copy.capacity().grown_for(full) {
+                    Some(capacity) => copy = copy.grown(capacity),
+                    None => when_full = WhenFull::Drop,
+                }
+            }
+        }
+        Some(copy)
+    }
+
+    /// Whether no row of the screen from `start` holds anything.
+    pub(crate) fn are_empty_from(&self, start: u16) -> bool {
+        (start..self.rows).all(|y| {
+            let (page, row) = self.screen_row(y);
+            page.extent(row) == 0
+        })
+    }
+
+    /// Puts the cells of row `from` of `source`, a page that may have
+    /// another width, in row `y` of the screen, which is empty, cut at the
+    /// screen's width: neither the first half of a wide character that the
+    /// cut splits, nor a spacer head, as the row wraps into none. The row's
+    /// metadata stays.
+    pub(crate) fn show_row(&mut self, y: u16, source: &Page, from: u16) {
+        let cols = self.cols();
+        for x in 0..source.extent(from).min(cols) {
+            let width = source.cells(from)[usize::from(x)].width();
+            if width == Width::SpacerHead || (width == Width::Wide && x + 1 == cols) {
+                continue;
+            }
+            let mut when_full = WhenFull::Fail;
+            loop {
+                let (page, row) = self.screen_row_mut(y);
+                match page.copy_cell(row, x, source, from, x, when_full) {
+                    Ok(()) => break,
+                    Err(full) => {
+                        if self.grow_page(y, full).is_err() {
+                            when_full = WhenFull::Drop;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Gives the list rows of `cols` cells and a screen of `rows` rows,
     /// without rewrapping lines, and returns where the cell at `cursor`, a
     /// column and a row of the screen, goes.

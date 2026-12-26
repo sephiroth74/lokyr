@@ -4,6 +4,7 @@
 mod annotations;
 mod archive;
 mod charsets;
+mod cleared_prompt;
 mod clipboard;
 mod colors;
 mod control;
@@ -605,6 +606,9 @@ pub struct Terminal {
     /// it back, as a nested shell's, after `ssh` or `exec`, may tell its
     /// starts alone; until that shell tells more.
     prompts_told: bool,
+    /// The prompt that a resize cleared, which the screen shows until the
+    /// shell draws it again.
+    cleared_prompt: Option<cleared_prompt::ClearedPrompt>,
     /// Whether a command that the shell marked with OSC 133's `C` runs, of
     /// no `D` told since: a prompt's start meanwhile is a program's, as a
     /// nested shell's.
@@ -883,6 +887,7 @@ impl Terminal {
             zone: Semantic::Output,
             redraw: Redraw::Whole,
             prompts_told: false,
+            cleared_prompt: None,
             command_running: false,
             drew_at_top: false,
             keys_taken_at: None,
@@ -1162,6 +1167,7 @@ impl Terminal {
         self.leave_line_text();
         self.clear_prompt(cols);
         self.resize_screens(cols, rows);
+        self.show_cleared_prompt();
         self.flag_carving_rows();
         self.given_cols = self.cols;
         let limit = self.scrollback_limit;
@@ -1192,11 +1198,14 @@ impl Terminal {
     /// does not join that output to them, which the shell's drawing would
     /// erase; and the cursor comes within the `cols` columns that the screen
     /// takes, so that the reflow does not wrap its empty row down.
+    ///
+    /// What it clears, [`Terminal::show_cleared_prompt`] shows again once
+    /// the screen has its new size, until the shell draws.
     fn clear_prompt(&mut self, cols: u16) {
         if self.alternate_active || self.zone == Semantic::Output || !self.prompts_told {
             return;
         }
-        let start = {
+        let start = self.cleared_prompt_start().or_else(|| {
             let y = self.cursor().y;
             let rows = &self.screen().rows;
             let has = |y: u16, flag: RowFlag| {
@@ -1214,10 +1223,11 @@ impl Terminal {
                 ),
                 Redraw::Nothing => None,
             }
-        };
+        });
         let Some(start) = start else {
             return;
         };
+        self.keep_prompt(start);
         if start > 0 {
             self.end_soft_wrap(start - 1);
         }
@@ -1292,6 +1302,7 @@ impl Terminal {
         }
         self.clear_scrollback();
         self.screen_mut().cursor.y -= start;
+        self.moved_prompt_up(start);
         // The cluster in progress was the cursor's old row's.
         self.moved();
     }
@@ -1385,6 +1396,8 @@ impl Terminal {
         };
         let now = self.primary.rows.scrollback().limit;
         self.primary.rows.set_scrollback_limit(now.max(room));
+        // A program that takes a size draws of it itself.
+        self.cleared_prompt = None;
         self.resize_screens(cols, rows);
         let limit = self.primary_limit();
         self.primary.rows.set_scrollback_limit(limit);
@@ -1752,6 +1765,20 @@ impl Terminal {
 }
 
 impl Handler for Terminal {
+    #[inline]
+    fn input_start(&mut self) {
+        if self.cleared_prompt.is_some() {
+            self.hide_cleared_prompt();
+        }
+    }
+
+    #[inline]
+    fn input_end(&mut self) {
+        if self.cleared_prompt.is_some() {
+            self.settle_cleared_prompt();
+        }
+    }
+
     fn print(&mut self, c: char) {
         self.leave_line_text();
         self.print_translated(c);

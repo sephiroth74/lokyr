@@ -43,10 +43,13 @@ pub const RESIZE_PACE: Duration = Duration::from_millis(25);
 
 /// How long a pane's screen waits, as its program learns of a new size, for
 /// the program's output, its drawing at that size, before it shows the
-/// terminal: shown at once, the screen would show the prompt that the
-/// resize cleared, until the shell's drawing came, a frame later, so that
-/// the prompt flickered through a resize. A program that draws nothing at
-/// a new size has its screen shown this late.
+/// terminal: shown at once, the screen would show the program's old
+/// drawing at the new size, a shell's prompt cut or a full-screen program's
+/// rows out of place, until its drawing came, a frame later, so that they
+/// flickered through a resize. A program that draws nothing at a new size,
+/// or takes longer to, as a shell whose prompt asks git for a large
+/// repository's state, has its screen shown this late, the shell's prompt
+/// as it was drawn last.
 pub const ANSWER_WAIT: Duration = Duration::from_millis(50);
 
 /// The shortest time between two looks at what a pane's session told, its
@@ -998,11 +1001,11 @@ impl Pane {
     /// of it: at once when the program was told no grid within
     /// [`RESIZE_PACE`], and at that pace after, holding it meanwhile, in
     /// place of one that it held. Taken before its signal, its screen
-    /// reflowed would clear the prompt, which the shell draws again only as
-    /// it learns of the grid, so that the prompt flickered, through a live
-    /// resize as at its end. Returns when to take it, if it waits. A pane
-    /// whose source tells its terminal's size, as tmux's do, takes `grid`
-    /// at once as its place alone, of its cells' size.
+    /// would show the prompt of the grid before, which the shell draws again
+    /// only as it learns of the grid, so that the prompt flickered, through
+    /// a live resize as at its end. Returns when to take it, if it waits. A
+    /// pane whose source tells its terminal's size, as tmux's do, takes
+    /// `grid` at once as its place alone, of its cells' size.
     pub fn resize(&mut self, grid: Grid, now: Instant) -> Option<Instant> {
         if self.sized_by_source {
             // Its terminal's columns and rows its source's, its cells the
@@ -3201,6 +3204,57 @@ mod tests {
         std::thread::sleep(ANSWER_WAIT);
         assert!(quiet.update() || shown);
         assert_eq!(quiet.snapshot().cols(), 95);
+    }
+
+    #[test]
+    fn a_prompt_that_the_shell_is_slow_to_draw_again_shows_meanwhile() {
+        let grid = |columns| Grid {
+            columns,
+            rows: 24,
+            cell_width: 8,
+            cell_height: 16,
+        };
+        // A prompt of two lines, which its shell draws again as it reads a
+        // line, however long after the new size.
+        let script = "stty -echo; printf 'out\\n'; \
+            printf '\\033]133;A\\007left of the prompt, right of it\\n$ \\033]133;B\\007typed'; \
+            read line; \
+            printf '\\r\\033[A\\033[Jof the new size\\n$ typed'; \
+            sleep 30";
+        let mut pane = Pane::spawn(
+            &Program::command("/bin/sh", ["-c", script]),
+            &Environment::default(),
+            &Settings::default(),
+            grid(40),
+            &Colors::default(),
+            &Texts::new("en", &KERNEL),
+            || {},
+        );
+        wait_for(&mut pane, "$ typed", 1);
+        // Through a resize's steps, once the wait for its drawing is over,
+        // the screen shows the prompt that the shell drew last, cut.
+        for (columns, first) in [
+            (30, "left of the prompt, right of i"),
+            (20, "left of the prompt,"),
+            (35, "left of the prompt, right of it"),
+        ] {
+            pane.resize(grid(columns), Instant::now());
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while pane.snapshot().cols() != columns {
+                assert!(Instant::now() < deadline, "no screen of {columns} columns");
+                std::thread::sleep(Duration::from_millis(5));
+                pane.pace(Instant::now());
+                pane.update();
+            }
+            assert_eq!(rows(&mut pane)[..4], ["out", first, "$ typed", ""]);
+        }
+        // Its own drawing takes its place.
+        pane.text("\n");
+        wait_for(&mut pane, "of the new size", 1);
+        assert_eq!(
+            rows(&mut pane)[..4],
+            ["out", "of the new size", "$ typed", ""]
+        );
     }
 
     #[test]

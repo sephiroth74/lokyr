@@ -222,16 +222,18 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     # readline moves its cursor by the left and right arrows within the
     # line, which a click in it sends: of no mark, the terminal could not
     # tell the command's run from its line, and would send a program the
-    # arrows. The output's mark sets `_lokyr_running` as PS0 shows, of an
-    # arithmetic expansion in a substring of no length, which shows
+    # arrows. It tells too that readline draws the prompt's last line alone
+    # again of a new size, `redraw=last`, so that the terminal keeps the
+    # lines above it. The output's mark sets `_lokyr_running` as PS0 shows,
+    # of an arithmetic expansion in a substring of no length, which shows
     # nothing; without `promptvars`, PS0 would show it as it is, and has
     # none. Of a bash before 4.4, the prompt tells that it is drawn the
     # same way, so that a command of the prompt's after this one is not
     # taken for the user's.
     _lokyr_prompt_end() {
         builtin local ret=$?
-        builtin local clicks='\[\e]133;A;cl=line'"$_lokyr_told"'\a\]'
-        builtin local plain='\[\e]133;A'"$_lokyr_told"'\a\]'
+        builtin local clicks='\[\e]133;A;cl=line;redraw=last'"$_lokyr_told"'\a\]'
+        builtin local plain='\[\e]133;A;redraw=last'"$_lokyr_told"'\a\]'
         builtin local input='\[\e]133;B'"$_lokyr_told"'\a\]' start
         builtin local drawn='${_lokyr_running:0:$((_lokyr_at_prompt = 1, 0))}'
         if { [ "$_lokyr_ps0" = 1 ] && builtin shopt -q promptvars; } ||

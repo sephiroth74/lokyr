@@ -255,16 +255,15 @@ impl Terminal {
     /// `cmdline_url=`, as fish and kitty's shells tell it, as `D` ends the
     /// command, with its status when a number follows. The text printed
     /// next is in that zone. `A`'s `redraw` option tells what the shell
-    /// draws again of its prompt on a resize, until another `A` tells
-    /// otherwise: `1`, the whole prompt, as by default; `last`, its last
-    /// line; `0`, nothing. An `A` of no `redraw` that comes while a command
-    /// runs is taken for a nested shell's, which may tell its prompts'
-    /// starts alone: a resize clears none of its prompts until it tells
-    /// more. One that comes at the prompt is the shell's own, drawing its
-    /// prompt again, as at a resize.
-    /// `P;k=r` starts a right prompt, of the prompt's
-    /// zone, which the `B` after it ends without marking the input again;
-    /// `P`'s other kinds change nothing.
+    /// draws again of that prompt on a resize: `1`, the whole prompt, as by
+    /// default; `last`, its last line; `0`, nothing. An `A` of no `redraw`
+    /// that comes while a command runs is taken for a nested shell's, which
+    /// may tell its prompts' starts alone: a resize clears none of its
+    /// prompts until it tells more. One that comes at the prompt is the
+    /// shell's own, drawing its prompt again, as at a resize.
+    /// `P;k=r` starts a right prompt, of the prompt's zone, which the `B`
+    /// after it ends without marking the input again; `P`'s other kinds
+    /// change nothing.
     ///
     /// Lokyr's archive of a pane, [`Terminal::archive`], tells four options
     /// of its own: `A`'s `lokyr_spaced`, that the blank row before the
@@ -391,6 +390,8 @@ impl Terminal {
                 if nested {
                     self.prompts_told = false;
                 }
+                // Each prompt's own, as the next may be another shell's.
+                self.redraw = Redraw::Whole;
                 for option in fields {
                     self.redraw = match option.strip_prefix(b"redraw=") {
                         Some(b"1") => Redraw::Whole,

@@ -80,10 +80,9 @@ fn until_screen(session: &Session, rows: &[&str]) {
 
 /// Runs `echo one`, types `echo two`, has the terminal narrower, then
 /// runs it: a blank row before each prompt after a command, none before
-/// the first, the command lines on the prompts' second rows; the second
-/// prompt's first row `top` after the new size, as the shell draws it
-/// again.
-fn spaces_its_blocks(session: &Session, top: &str) {
+/// the first, the command lines on the prompts' second rows, whose first
+/// ones stay at the new size.
+fn spaces_its_blocks(session: &Session) {
     until_screen(session, &["top", ">"]);
     session.send("echo one\r");
     until_screen(session, &["top", "> echo one", "one", "", "top", ">"]);
@@ -103,7 +102,7 @@ fn spaces_its_blocks(session: &Session, top: &str) {
     std::thread::sleep(Duration::from_millis(300));
     until_screen(
         session,
-        &["top", "> echo one", "one", "", top, "> echo two"],
+        &["top", "> echo one", "one", "", "top", "> echo two"],
     );
     session.send("\r");
     until_screen(
@@ -113,7 +112,7 @@ fn spaces_its_blocks(session: &Session, top: &str) {
             "> echo one",
             "one",
             "",
-            top,
+            "top",
             "> echo two",
             "two",
             "",
@@ -149,7 +148,7 @@ fn zsh_draws_its_lines_and_its_prompts_past_the_blank_rows() {
         return;
     };
     let home = home("zsh", &[(".zshrc", "PS1=$'top\\n> '\n")]);
-    spaces_its_blocks(&shell(&zsh, &home), "top");
+    spaces_its_blocks(&shell(&zsh, &home));
 }
 
 #[test]
@@ -164,9 +163,8 @@ fn bash_draws_its_lines_and_its_prompts_past_the_blank_rows() {
         return;
     };
     let home = home("bash", &[(".bashrc", "PS1='top\\n> '\n")]);
-    // Readline draws a prompt's last row alone again at a new size, and
-    // clears its first, of a blank row before it or not.
-    spaces_its_blocks(&shell(&bash, &home), "");
+    // Readline draws a prompt's last row alone again at a new size.
+    spaces_its_blocks(&shell(&bash, &home));
 }
 
 #[test]
@@ -186,5 +184,5 @@ fn fish_draws_its_lines_and_its_prompts_past_the_blank_rows() {
             "function fish_prompt; echo top; echo -n '> '; end\nfunction fish_greeting; end\n",
         )],
     );
-    spaces_its_blocks(&shell(&fish, &home), "top");
+    spaces_its_blocks(&shell(&fish, &home));
 }
