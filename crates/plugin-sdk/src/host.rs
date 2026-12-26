@@ -2002,6 +2002,24 @@ pub fn converted_theme(themes: &Themes, name: &str) -> Result<(), crate::command
     Ok(())
 }
 
+/// Whether the theme `name` of `themes` can be renamed: one of the user's
+/// folder, or the error that tells it is not.
+pub fn renamed_theme(themes: &Themes, name: &str) -> Result<(), crate::command::Error> {
+    let Some(theme) = themes.themes.iter().find(|theme| theme.name == name) else {
+        return Err(crate::command::Error::new(
+            crate::command::Code::NotFound,
+            format!("there is no theme `{name}`"),
+        ));
+    };
+    if theme.is_read_only() {
+        return Err(crate::command::Error::new(
+            crate::command::Code::Failed,
+            format!("`{name}` is no theme of the themes folder, whose themes alone are renamed"),
+        ));
+    }
+    Ok(())
+}
+
 /// Whether the color `name` of the theme `theme` of `themes` can be set to
 /// `value`, or taken away of none, in the theme's file, or the error that
 /// tells why not: a theme of Lokyr's format of the user's folder; a key of

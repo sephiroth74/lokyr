@@ -193,6 +193,15 @@ pub enum Request {
     /// which the host tells. Of the capability `config`, Lokyr's own
     /// plugins' alone.
     ConvertTheme(String),
+    /// Asks the new name of a theme of the user's themes folder, of either
+    /// format, and renames it: its file, the name in it, and what names it,
+    /// the config's `[theme]` and the folder's themes that extend it, so
+    /// that a theme in use stays in use. The host answers with the
+    /// question's id, and the theme's new name comes as
+    /// [`Event::Answered`] to the plugin alone once it is renamed, or none
+    /// as the user cancels, keeps its name, or the rename fails, which the
+    /// host tells. Of the capability `config`, Lokyr's own plugins' alone.
+    RenameTheme(String),
     /// Shows the color `name` of the theme `theme`, a theme of Lokyr's
     /// format of the user's themes folder, of `value` in place of its
     /// file's, for a while, as a color panel moves, wherever the theme
@@ -1644,6 +1653,7 @@ impl Request {
             | Self::CopyTheme(_)
             | Self::NewTheme(_)
             | Self::ConvertTheme(_)
+            | Self::RenameTheme(_)
             | Self::SetThemeValue { .. }
             | Self::PreviewThemeValue { .. } => Some(Capability::Config),
             Self::SelectionText(_)
@@ -1982,6 +1992,7 @@ impl Request {
             | Self::CopyTheme(_)
             | Self::NewTheme(_)
             | Self::ConvertTheme(_)
+            | Self::RenameTheme(_)
             | Self::SetThemeValue { .. }
             | Self::PreviewThemeValue { .. }
             | Self::ShowColorPanel { .. }
@@ -2809,6 +2820,7 @@ impl Request {
             | Self::CopyTheme { .. }
             | Self::NewTheme { .. }
             | Self::ConvertTheme { .. }
+            | Self::RenameTheme { .. }
             | Self::SaveFile { .. }
             | Self::ChooseFolder { .. }
             | Self::ChooseFile { .. }

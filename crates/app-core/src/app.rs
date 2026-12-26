@@ -101,6 +101,7 @@ mod tests;
 mod theme_catalog;
 mod theme_copies;
 mod theme_imports;
+mod theme_renames;
 mod tools;
 pub(crate) mod trail;
 mod triggers;
@@ -1007,6 +1008,8 @@ pub struct App<B: Backend> {
     /// The questions of an `.itermcolors` theme's conversion, as the Theme
     /// Editor asks them.
     convert_asks: BTreeMap<AlertId, theme_copies::ConvertTheme>,
+    /// The questions of the new name of a theme of the folder.
+    rename_asks: BTreeMap<AlertId, theme_renames::RenameTheme>,
     /// The themes' colors shown before they are written, as the color
     /// panel moves.
     theme_values: theme_catalog::Previews,
@@ -1392,6 +1395,7 @@ impl<B: Backend> App<B> {
             theme_asks: BTreeMap::new(),
             new_theme_asks: BTreeMap::new(),
             convert_asks: BTreeMap::new(),
+            rename_asks: BTreeMap::new(),
             theme_values: theme_catalog::Previews::default(),
             color_panel: None,
             quick_look: None,
@@ -4641,6 +4645,9 @@ impl<B: Backend> App<B> {
                 }
                 Request::ConvertTheme { plugin, id, name } => {
                     self.ask_convert_theme(platform, (plugin, id), name);
+                }
+                Request::RenameTheme { plugin, id, name } => {
+                    self.ask_rename_theme(platform, (plugin, id), name);
                 }
                 Request::SetThemeValue { theme, name, value } => {
                     self.set_theme_value(platform, &theme, &name, value.as_deref());

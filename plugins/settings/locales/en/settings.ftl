@@ -69,6 +69,7 @@ themes-filter-none-line = Try fewer words, or part of a name, such as “solar�
 theme-use = Use
 theme-edit = Edit
 theme-duplicate = Duplicate…
+theme-rename = Rename…
 theme-both-message = Use “{ $name }” for the { $variant ->
     [light] light
    *[dark] dark

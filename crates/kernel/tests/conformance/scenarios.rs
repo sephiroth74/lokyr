@@ -3957,6 +3957,19 @@ fn app_requests(world: &World) -> Scenario {
                 Request::ConvertTheme("Nothing".to_owned()),
                 failed(Code::NotFound, "there is no theme `Nothing`"),
             ),
+            // A theme of the user's folder renamed alone, which the built-in
+            // ones are not.
+            (
+                Request::RenameTheme("Lokyr Dark".to_owned()),
+                failed(
+                    Code::Failed,
+                    "`Lokyr Dark` is no theme of the themes folder, whose themes alone are renamed",
+                ),
+            ),
+            (
+                Request::RenameTheme("Nothing".to_owned()),
+                failed(Code::NotFound, "there is no theme `Nothing`"),
+            ),
             // A color of a theme of the user's folder alone, which the
             // built-in ones are not.
             (

@@ -60,11 +60,13 @@ const THEME_CARD: &str = "theme:";
 const THEME_CARDS: &str = "themes-cards:";
 
 /// The panel of a theme's card's context menu, of its items' keys: the
-/// theme used, shown in the Editor, or a new theme made of it.
+/// theme used, shown in the Editor, a new theme made of it, or its new
+/// name asked.
 const THEME_MENU: &str = "theme-menu";
 const THEME_USE: &str = "theme-use";
 const THEME_EDIT: &str = "theme-edit";
 const THEME_DUPLICATE: &str = "theme-duplicate";
+const THEME_RENAME: &str = "theme-rename";
 
 /// The themes' page's button of the themes imported, and the app's command
 /// that imports them.
@@ -903,7 +905,8 @@ impl Plugin for SettingsPage {
         }
         let key = event.key.0.as_str();
         // An item of a theme's card's context menu: the theme used, shown
-        // in the Editor, or a copy of it, as the app asks its name.
+        // in the Editor, a copy of it, or its new name, as the app asks
+        // either.
         if event.view == ViewId::Panel(PanelId::from(THEME_MENU)) {
             if event.kind != UiEventKind::Click {
                 return Ok(());
@@ -918,6 +921,7 @@ impl Plugin for SettingsPage {
                 // A copy, its name asked, used for its appearance, its card
                 // chosen, of no editor opened: Edit shows it in the Editor.
                 THEME_DUPLICATE => cx.copy_theme(&name).map(|_| ()),
+                THEME_RENAME => cx.rename_theme(&name).map(|_| ()),
                 _ => Ok(()),
             };
         }
@@ -1217,21 +1221,25 @@ impl Plugin for SettingsPage {
         }
         if *view == ViewId::Panel(PanelId::from(THEME_MENU)) {
             let (variant, name) = self.theme_menu.as_ref()?;
-            // Edit dimmed of a theme that the app holds or builds in, which
-            // a copy edits.
+            // Edit and Rename… dimmed of a theme that the app holds or
+            // builds in, which a copy edits, of a name of its own.
             let read_only = cx.themes().ok().is_none_or(|themes| {
                 !themes.themes.iter().any(|theme| {
                     theme.name == *name && theme.variant == *variant && !theme.is_read_only()
                 })
             });
-            let mut edit = Node::button(message(cx, "theme-edit", &[]).as_str()).key(THEME_EDIT);
-            if let Kind::Button(button) = &mut edit.kind {
-                button.disabled = read_only;
-            }
+            let own = |cx: &mut Cx<'_>, key: &str| {
+                let mut item = Node::button(message(cx, key, &[]).as_str()).key(key);
+                if let Kind::Button(button) = &mut item.kind {
+                    button.disabled = read_only;
+                }
+                item
+            };
             return Some(Node::container(vec![
                 Node::button(message(cx, "theme-use", &[]).as_str()).key(THEME_USE),
-                edit,
+                own(cx, THEME_EDIT),
                 Node::button(message(cx, "theme-duplicate", &[]).as_str()).key(THEME_DUPLICATE),
+                own(cx, THEME_RENAME),
             ]));
         }
         let settings = page_settings(cx).ok()?;

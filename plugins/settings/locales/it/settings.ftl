@@ -68,6 +68,7 @@ themes-filter-none-line = Prova meno parole, o una parte di un nome, come «sola
 theme-use = Usa
 theme-edit = Modifica
 theme-duplicate = Duplica…
+theme-rename = Rinomina…
 theme-both-message = Usare «{ $name }» solo per l'aspetto { $variant ->
     [light] chiaro
    *[dark] scuro

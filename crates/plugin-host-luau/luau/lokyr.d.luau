@@ -33,6 +33,7 @@ export type Cx = {
     copy_theme: (text: string) -> (number?, string?, number?),
     new_theme: (value: ThemeVariant) -> (number?, string?, number?),
     convert_theme: (text: string) -> (number?, string?, number?),
+    rename_theme: (text: string) -> (number?, string?, number?),
     preview_theme_value: (theme: string, name: string, value: string?) -> (true?, string?, number?),
     show_color_panel: (color: string, alpha: boolean) -> (true?, string?, number?),
     close_color_panel: () -> (true?, string?, number?),

@@ -6216,6 +6216,10 @@ impl Calling<'_> {
                 host::converted_theme(&self.host.themes, name)?;
                 Response::Asking(self.host.next_id())
             }
+            Request::RenameTheme(name) => {
+                host::renamed_theme(&self.host.themes, name)?;
+                Response::Asking(self.host.next_id())
+            }
             Request::SetThemeValue { theme, name, value } => {
                 host::check_theme_value(&self.host.themes, theme, name, value.as_deref())?;
                 Response::Done

@@ -25,6 +25,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Quick Look shows the file, the folder or the web page under the pointer over the window, without opening it: force click a path or a link, press ⌘Y over it, or choose Quick Look in the context menu. A text file shows its text whatever its name, such as `main.rs`, `index.ts` or `Dockerfile`, which the Finder shows as an icon. Change or turn off the gesture by its binding, `force-click`.
 - A key bound to a command that acts on a link, such as `"ctrl+o" = "links.open"`, acts on the one under the pointer.
 - Show in Finder, in the context menu of a path, shows the file or the folder in the Finder, selected.
+- Rename a theme of yours from the Themes page: Rename… in the context menu of its card asks for the new name, renames the theme's file, and writes the new name in your config and in your themes that extend it, so a theme in use stays in use.
 - On the settings window's Settings page, a slider sets the values that go up to 1, such as the window's opacity and the background image's, faint text's or the cursor's length, beside the field that takes the number.
 - The plugin API draws a slider, the node `slider`, whose `slide` event tells each value as its knob moves, and asks for a file that you choose in the open panel, `cx.choose_file`, which needs no permission as you choose the file, and its event `file-chosen`.
 - The plugin API shows a file or a folder in the Finder, `cx.reveal_file`, of `open`.

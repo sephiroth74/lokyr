@@ -197,6 +197,9 @@ impl<B: Backend> App<B> {
         if let Some(ask) = self.convert_asks.remove(&alert) {
             self.convert_theme_answered(platform, ask, button);
         }
+        if let Some(ask) = self.rename_asks.remove(&alert) {
+            self.rename_theme_answered(platform, ask, button, text);
+        }
         if let Some(import) = self.import_asks.remove(&alert) {
             self.import_answered(platform, &import, button);
         }

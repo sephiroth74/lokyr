@@ -13,7 +13,7 @@ const PALETTE: &str = r##"palette = ["#000000", "#110000", "#001100", "#111100",
            "#222222", "#330000", "#003300", "#333300", "#000033", "#330033", "#003333", "#ffffff"]"##;
 
 /// A theme's file of `background`, dark.
-fn theme(background: &str) -> String {
+pub(super) fn theme(background: &str) -> String {
     format!("[terminal]\nbackground = \"{background}\"\nforeground = \"#e0e0e0\"\n{PALETTE}\n")
 }
 
@@ -57,7 +57,7 @@ fn pane_background(app: &App, window: WindowId) -> Rgb {
     reader.lock().colors().background
 }
 
-fn rgb(hex: u32) -> Rgb {
+pub(super) fn rgb(hex: u32) -> Rgb {
     let [_, r, g, b] = hex.to_be_bytes();
     Rgb { r, g, b }
 }
@@ -271,7 +271,7 @@ fn the_built_in_themes_names_are_the_kernel_s_and_ui_core_s() {
 }
 
 /// An `.itermcolors` file of grays, dark: its background `#333333`.
-fn grays() -> String {
+pub(super) fn grays() -> String {
     let entry = |gray: f64| {
         format!(
             "<dict><key>Red Component</key><real>{gray}</real><key>Green Component</key>\
@@ -289,6 +289,20 @@ fn grays() -> String {
     body.push_str(&format!("<key>Background Color</key>{}", entry(0.2)));
     body.push_str(&format!("<key>Foreground Color</key>{}", entry(0.9)));
     format!("<plist version=\"1.0\"><dict>{body}</dict></plist>")
+}
+
+/// An `.itermcolors` file of both appearances: the light one of a white
+/// background, the dark one [`grays`]'.
+pub(super) fn pair() -> String {
+    grays().replace(
+        "</dict></plist>",
+        "<key>Background Color (Light)</key><dict><key>Red Component</key><real>1</real>\
+         <key>Green Component</key><real>1</real><key>Blue Component</key><real>1</real>\
+         <key>Color Space</key><string>sRGB</string></dict>\
+         <key>Foreground Color (Light)</key><dict><key>Red Component</key><real>0</real>\
+         <key>Green Component</key><real>0</real><key>Blue Component</key><real>0</real>\
+         <key>Color Space</key><string>sRGB</string></dict></dict></plist>",
+    )
 }
 
 #[test]
@@ -1432,16 +1446,7 @@ fn the_theme_editor_s_copy_and_conversion_answer_its_plugin_of_no_editor_opened(
     std::fs::create_dir_all(&themes).unwrap();
     std::fs::write(themes.join("Grays.itermcolors"), grays()).unwrap();
     // A file of both appearances: Pair (Light), white, and Pair (Dark).
-    let pair = grays().replace(
-        "</dict></plist>",
-        "<key>Background Color (Light)</key><dict><key>Red Component</key><real>1</real>\
-         <key>Green Component</key><real>1</real><key>Blue Component</key><real>1</real>\
-         <key>Color Space</key><string>sRGB</string></dict>\
-         <key>Foreground Color (Light)</key><dict><key>Red Component</key><real>0</real>\
-         <key>Green Component</key><real>0</real><key>Blue Component</key><real>0</real>\
-         <key>Color Space</key><string>sRGB</string></dict></dict></plist>",
-    );
-    std::fs::write(themes.join("Pair.itermcolors"), pair).unwrap();
+    std::fs::write(themes.join("Pair.itermcolors"), pair()).unwrap();
     let held = directory.join("held");
     std::fs::create_dir_all(&held).unwrap();
     std::fs::write(held.join("Held Dawn.toml"), theme("#fafafa")).unwrap();

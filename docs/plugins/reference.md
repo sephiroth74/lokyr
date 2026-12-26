@@ -84,7 +84,7 @@ A plugin subscribes to the events that it hears; those that a capability guards 
 | `config-changed` | The plugin's section of the config changes | — |
 | `lines` | A read of rows, `read_lines`, ends | `terminal-read` |
 | `searched` | A search, `search`, finds its matches | `terminal-read` |
-| `answered` | A question, `ask_text`, `copy_theme`, `new_theme` or `convert_theme`, is answered or cancelled | — |
+| `answered` | A question, `ask_text`, `copy_theme`, `new_theme`, `convert_theme` or `rename_theme`, is answered or cancelled | — |
 | `saved` | A file given to the save panel, `save_file`, is written, or not | — |
 | `folder-chosen` | A folder is chosen in the open panel, `choose_folder`, or the panel is cancelled · Since 1.9 | — |
 | `file-chosen` | A file is chosen in the open panel, `choose_file`, or the panel is cancelled · not released yet | — |
