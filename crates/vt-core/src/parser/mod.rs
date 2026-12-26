@@ -267,6 +267,25 @@ impl Parser {
         stop: Option<(u16, u8)>,
         held: bool,
     ) -> Option<Stop> {
+        if bytes.is_empty() {
+            return None;
+        }
+        handler.input_start();
+        let stopped = self.parse_input(handler, bytes, stop, held);
+        handler.input_end();
+        stopped
+    }
+
+    /// Parses `bytes` as [`Parser::parse`] does, between the handler's
+    /// start and end of them.
+    #[inline(always)]
+    fn parse_input<H: Handler>(
+        &mut self,
+        handler: &mut H,
+        bytes: &[u8],
+        stop: Option<(u16, u8)>,
+        held: bool,
+    ) -> Option<Stop> {
         let mut i = 0;
         while let Some(&byte) = bytes.get(i) {
             if self.utf8.is_partial() {

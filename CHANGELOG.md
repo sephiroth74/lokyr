@@ -35,6 +35,9 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ### Fixed
 
+- The prompt no longer flickers while you resize the window when it takes the shell long to draw it, as one that shows the state of a large git repository does: the prompt as it was stays until the new one comes.
+- In bash, a prompt of several lines keeps its first lines when you resize the window, rather than its last line alone. For the shells on a host, install Lokyr's integration there again.
+- After a program that keeps its own prompt through a resize, such as an agent, ends, the shell's prompt no longer shows twice when you resize the window.
 - The notice of a hints' pattern that doesn't read says what is wrong with it, such as `unclosed group`, rather than only that it doesn't parse.
 - A letter no longer shows hollow, the insides of its strokes empty, until Lokyr quits, as one could, very rarely, when several were drawn at once right after Lokyr started.
 - An animation that a program sends through the graphics protocol as plain pixels, rather than as PNG files, shows each image in the frame that it comes in: each left a frame without an image before it showed.

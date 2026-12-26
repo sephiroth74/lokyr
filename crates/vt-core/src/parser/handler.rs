@@ -31,6 +31,14 @@ pub enum StringEnd {
 /// rest of it never reaches the handler.
 #[allow(unused_variables)]
 pub trait Handler {
+    /// Starts the bytes that the parser is given, once each time that it is
+    /// given some, before anything that it finds in them.
+    fn input_start(&mut self) {}
+
+    /// Ends the bytes that [`Handler::input_start`] started, after all that
+    /// the parser found in them, or in those that it took before it stopped.
+    fn input_end(&mut self) {}
+
     /// Prints a character.
     fn print(&mut self, c: char) {}
 

@@ -228,6 +228,8 @@ In bash 4.4 and later, the output's mark comes from `PS0`, so the integration se
 
 At each prompt, after your own prompt commands run and before the shell draws the prompt, the integration puts its marks around your prompt, so a prompt theme that sets `PS1` keeps working.
 
+When you resize the window, bash draws only the last line of its prompt again. The integration's mark tells Lokyr so, and a prompt of several lines keeps the ones above. · not released yet
+
 In bash, the integration's prompt commands run first and last, around yours, so that the first one reads your command's exit status and the last one comes after a theme that sets `PS1`. When a tool or a command of yours puts its own before or after them, they go back around yours at the next prompt. bash-preexec, which atuin uses, keeps its own first and last commands around them, and its hooks see the first command that you run in a new shell too. · Since 1.8
 
 ## Limits
