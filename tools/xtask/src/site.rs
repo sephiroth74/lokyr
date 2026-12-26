@@ -21,8 +21,10 @@
 //! page has one heading of its title, the release notes' of their version:
 //! the build fails of another document of no title, and of an image that
 //! tells nothing to whom cannot see it. An image of an SVG of the docs
-//! takes the SVG's size, so that the page does not move as it loads.
-//! Into `target/site` by default.
+//! takes the SVG's size, so that the page does not move as it loads. The
+//! Theme Editor's scripts, `site/theme-editor`, go into its folder, with
+//! what they load, which `theme_editor` builds. Into `target/site` by
+//! default.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -215,6 +217,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
     let out = out.unwrap_or_else(|| root.join("target/site"));
     let appcast = crate::feed::latest_release_appcast()?;
     let pages = build(&root, &out, appcast.as_deref())?;
+    crate::theme_editor::write(&root, &out.join("theme-editor"))?;
     let broken = broken_links(&out)?;
     if !broken.is_empty() {
         for link in &broken {
@@ -442,6 +445,14 @@ pub(crate) fn build(root: &Path, out: &Path, appcast: Option<&str>) -> Result<us
         fs::copy(root.join("site").join(file), out.join(file))
             .with_context(|| format!("copying {file}"))?;
     }
+    // The Theme Editor's scripts, without their tests; what they load, the
+    // themes and the module that reads them, is built apart, of Rust's
+    // target for the browser.
+    copy_folder(
+        &root.join("site/theme-editor"),
+        &out.join("theme-editor"),
+        &|name| !name.ends_with(".test.mjs"),
+    )?;
     fs::write(out.join("search.html"), search_page(&settings))
         .context("writing the search's page")?;
     fs::write(out.join("404.html"), missing_page(&settings)).context("writing the 404 page")?;

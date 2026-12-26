@@ -856,6 +856,51 @@ fn the_guide_s_smallest_theme_and_its_extension_resolve() {
 }
 
 #[test]
+fn a_text_of_no_file_resolves_as_its_file_would() {
+    let own = format!(
+        "[terminal]\nbackground = \"#101010\"\nforeground = \"#f0f0f0\"\n{PALETTE}\n\
+         [tabs]\nbar.bg = \"accent / 40%\"\nother = \"nowhere\"\n"
+    );
+    let extending = "[theme]\nname = \"Second\"\nauthor = \"Someone\"\nextends = \"First\"\n\
+                     [terminal]\ncursor = \"#ff0000\"\n";
+    let directory = folder("text", &[("First", &own), ("Second", extending)]);
+    let texts = |name: &str| (name == "First").then(|| own.clone());
+    for (name, text) in [("First", own.as_str()), ("Second", extending)] {
+        let file = resolve(name, Some(&directory), None, &[]).unwrap();
+        let read = resolve_text(text, name, &texts, &[]).unwrap();
+        assert_eq!(read.theme, file.theme);
+        assert_eq!(read.credits, file.credits);
+        let told = |resolved: &Resolved| -> Vec<(Option<Position>, String)> {
+            let notices = resolved.notices.iter();
+            notices.map(|e| (e.position, e.message.clone())).collect()
+        };
+        assert_eq!(told(&read), told(&file));
+        assert!(!read.notices.is_empty());
+        assert!(read.files.is_empty());
+    }
+    // Its own name, or else the one that its caller gives.
+    let named = resolve_text(extending, "Other", &texts, &[]).unwrap();
+    assert_eq!(named.theme.name, "Second");
+    let unnamed = resolve_text(&own, "Other", &texts, &[]).unwrap();
+    assert_eq!(unnamed.theme.name, "Other");
+    // A built-in theme extended, a theme of itself, one of nothing, and one
+    // past the bound.
+    let of = |text: &str| resolve_text(text, "Mine", &texts, &[builtin()]);
+    let dark = of("[theme]\nextends = \"Lokyr Dark\"\n").unwrap();
+    assert_eq!(dark.theme.terminal, builtin().terminal);
+    let looped = of("[theme]\nname = \"Mine\"\nextends = \"Mine\"\n").unwrap_err();
+    assert!(looped.message.contains("which extends it"), "{looped}");
+    assert_eq!(looped.position.map(|at| at.line), Some(3));
+    let nothing = of("[theme]\nextends = \"Nowhere\"\n").unwrap_err();
+    assert!(
+        nothing.message.contains("there is no theme `Nowhere`"),
+        "{nothing}"
+    );
+    let long = of(&"#".repeat(MOST_THEME_BYTES as usize + 1)).unwrap_err();
+    assert!(long.message.contains("1024 KiB at most"), "{long}");
+}
+
+#[test]
 fn each_token_given_tells_its_source_its_file_and_line_or_its_theme() {
     let base = format!(
         "[theme]\nname = \"Base\"\n\n[terminal]\nbackground = \"#101012\"\nforeground = \"#e0e0e0\"\n{PALETTE}\n\n[interface]\n\"accent\" = \"#c678dd\"\n\"panel.bg\" = \"#202024\"\n"

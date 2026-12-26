@@ -24,6 +24,7 @@ mod site;
 mod sparkle;
 mod symbolicate;
 mod terminfo;
+mod theme_editor;
 mod theme_guide;
 mod themes;
 mod ucd;
@@ -44,6 +45,7 @@ fn main() -> ExitCode {
         Some("check-deps") => check_deps::run(args),
         Some("check-language") => languages::run_check(args),
         Some("check-links") => check_links::run(args),
+        Some("check-theme-editor") => theme_editor::run(args),
         Some("config-guide") => config_guide::run(args),
         Some("dmg") => dmg::run(args),
         Some("docs") => docs::run(args),
@@ -83,6 +85,7 @@ fn print_help() {
          check-deps [--print-graph]  check the dependency rules of the workspace\n  \
          check-language <code>       check a language's catalogs against English's: missing, extra and untranslated messages\n  \
          check-links                 find the internal links of the Markdown files that do not resolve\n  \
+         check-theme-editor          check the site's Theme Editor's module against the app's themes, of Node's test runner\n  \
          config-guide [--check]      write docs/CONFIGURATION.md of the config's schema and the plugins', or check it\n  \
          dmg [--no-notarize]         build target/Lokyr-<version>.dmg of the bundle, notarized first, signed, notarized and stapled\n  \
          dmg layout                  have the Finder lay out the image's window, and keep its .DS_Store\n  \

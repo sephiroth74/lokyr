@@ -1,0 +1,325 @@
+//! Lokyr's themes for a page of the web, built to WebAssembly: a theme's
+//! text of the native format resolved into the colors that the app gives
+//! it, of the app's own parser and rules; its keys set and taken away in
+//! the text; an `.itermcolors` file made texts of the native format; and
+//! the built-in themes' own texts.
+//!
+//! The module imports nothing, and its interface is C's. A caller takes a
+//! room of memory for each text or file that it passes, [`lokyr_room`],
+//! writes it there and passes the room's address and length, which the
+//! function takes back with it. Each function answers in JSON, of UTF-8, of
+//! the length that it returns, at [`lokyr_answer`] until the next call:
+//! what it was asked for, or `{"error": …}` of what is wrong and where. The
+//! site's `theme-editor/themes.mjs` calls it.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use lokyr_plugin_sdk::theme::builtin;
+use lokyr_plugin_sdk::theme::rules::{self, Rgba};
+use lokyr_themes::{
+    Credits, Error, MOST_THEME_BYTES, Resolved, TerminalColors, Theme, ThemeColor, ThemeVariant,
+    extended, itermcolors, native, resolve_text, set_value,
+};
+use serde::Serialize;
+
+/// The name of a theme whose text gives it none.
+const UNTITLED: &str = "Untitled";
+
+/// A theme as the page shows it.
+#[derive(Serialize)]
+struct Shown {
+    name: String,
+    variant: ThemeVariant,
+    terminal: TerminalColors,
+    /// Every token's color, of the theme or of its rule.
+    tokens: BTreeMap<String, ThemeColor>,
+    /// What colors nothing in its text, each at its place.
+    problems: Vec<Problem>,
+}
+
+/// What is wrong in a text, and where, if at a place of it.
+#[derive(Serialize)]
+struct Problem {
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    column: Option<usize>,
+}
+
+impl From<Error> for Problem {
+    fn from(error: Error) -> Self {
+        Self {
+            message: error.message,
+            line: error.position.map(|position| position.line),
+            column: error.position.map(|position| position.column),
+        }
+    }
+}
+
+impl Problem {
+    /// Of no place in the text.
+    fn of(message: &str) -> Self {
+        Self {
+            message: message.to_owned(),
+            line: None,
+            column: None,
+        }
+    }
+}
+
+/// A theme's text of the native format, and its name.
+#[derive(Serialize)]
+struct Text {
+    name: String,
+    text: String,
+}
+
+/// The built-in themes.
+fn builtins() -> [Theme; 2] {
+    [builtin::light(), builtin::dark()]
+}
+
+/// The theme of `text`, of the theme that it extends of `base`, a text too,
+/// where it is no built-in one.
+fn resolved(text: &str, base: &str) -> Result<Resolved, Error> {
+    let parent = extended(text, Path::new(UNTITLED));
+    let texts =
+        |name: &str| (parent.as_deref() == Some(name) && !base.is_empty()).then(|| base.to_owned());
+    resolve_text(text, UNTITLED, &texts, &builtins())
+}
+
+/// The theme of `text` as the page shows it, of `base` as [`resolved`]
+/// takes it.
+fn shown(text: &str, base: &str) -> Result<Shown, Problem> {
+    let Resolved { theme, notices, .. } = resolved(text, base)?;
+    let tokens = rules::resolve(&theme.terminal, &theme.tokens)
+        .into_iter()
+        .map(|(token, color)| (token, in_bytes(color)))
+        .collect();
+    Ok(Shown {
+        name: theme.name,
+        variant: theme.variant,
+        terminal: theme.terminal,
+        tokens,
+        problems: notices.into_iter().map(Problem::from).collect(),
+    })
+}
+
+/// `color` of its components' nearest bytes, as a page writes it.
+fn in_bytes(color: Rgba) -> ThemeColor {
+    let byte = |component: f32| (component.clamp(0.0, 1.0) * 255.0).round() as u8;
+    ThemeColor {
+        red: byte(color.red),
+        green: byte(color.green),
+        blue: byte(color.blue),
+        alpha: byte(color.alpha),
+    }
+}
+
+/// `text` of the key `name`, a terminal's color or a token, set to `value`,
+/// or taken away of none, as the app's editor writes it; of `base` as
+/// [`resolved`] takes it.
+fn edited(text: &str, base: &str, name: &str, value: Option<&str>) -> Result<String, Problem> {
+    let theme = resolved(text, base)?.theme;
+    Ok(set_value(text, Path::new(UNTITLED), name, value, &theme)?)
+}
+
+/// The themes of the `.itermcolors` file of `bytes`, named `name`: one, or
+/// two of a file of both appearances' colors, as texts of the native
+/// format.
+fn converted(bytes: &[u8], name: &str) -> Result<Vec<Text>, Problem> {
+    if bytes.len() as u64 > MOST_THEME_BYTES {
+        return Err(Problem::of(&format!(
+            "a theme's file is {} KiB at most",
+            MOST_THEME_BYTES / 1024
+        )));
+    }
+    Ok(itermcolors::read(bytes, name, Path::new(name))?
+        .into_iter()
+        .map(|theme| Text {
+            text: native(&theme, Credits::default()),
+            name: theme.name,
+        })
+        .collect())
+}
+
+/// `bytes` as a text.
+fn text_of(bytes: &[u8]) -> Result<&str, Problem> {
+    std::str::from_utf8(bytes).map_err(|_| Problem::of("it is no UTF-8 text"))
+}
+
+thread_local! {
+    /// The last answer, which the caller reads at [`lokyr_answer`].
+    static ANSWER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Holds the JSON of `result`, or of its error, as the answer: its length.
+fn answer<T: Serialize>(result: Result<T, Problem>) -> usize {
+    #[derive(Serialize)]
+    struct Failed {
+        error: Problem,
+    }
+    let json = match result {
+        Ok(value) => serde_json::to_vec(&value),
+        Err(error) => serde_json::to_vec(&Failed { error }),
+    }
+    .unwrap_or_else(|_| br#"{"error":{"message":"the answer is no JSON"}}"#.to_vec());
+    ANSWER.with_borrow_mut(|answer| {
+        *answer = json;
+        answer.len()
+    })
+}
+
+/// A room of `length` bytes, its address, for a text or a file that the
+/// caller passes, which the function that takes it frees.
+#[unsafe(no_mangle)]
+pub extern "C" fn lokyr_room(length: usize) -> *mut u8 {
+    Box::into_raw(vec![0_u8; length].into_boxed_slice()).cast()
+}
+
+/// Where the last call's answer is, until the next call.
+#[unsafe(no_mangle)]
+pub extern "C" fn lokyr_answer() -> *const u8 {
+    ANSWER.with_borrow(Vec::as_ptr)
+}
+
+/// The room at `at` of `length` bytes, taken back.
+///
+/// # Safety
+///
+/// `at` is a room of [`lokyr_room`] of `length` bytes, passed once.
+unsafe fn taken(at: *mut u8, length: usize) -> Box<[u8]> {
+    // SAFETY: the room was made of a boxed slice of this length, and its
+    // caller passes it once, so that it is freed here alone.
+    unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(at, length)) }
+}
+
+/// The theme of a text resolved: its name, its variant, its terminal's
+/// colors, every token's color and its problems; `base` the text of the
+/// theme that it extends, empty of none and of a built-in one.
+///
+/// # Safety
+///
+/// Each address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_resolve(
+    text: *mut u8,
+    text_length: usize,
+    base: *mut u8,
+    base_length: usize,
+) -> usize {
+    // SAFETY: as this function's own.
+    let (text, base) = unsafe { (taken(text, text_length), taken(base, base_length)) };
+    answer(text_of(&text).and_then(|text| shown(text, text_of(&base)?)))
+}
+
+/// The name of the theme that a text extends, or `null` of none, and of a
+/// text that does not read.
+///
+/// # Safety
+///
+/// The address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_extended(text: *mut u8, text_length: usize) -> usize {
+    // SAFETY: as this function's own.
+    let text = unsafe { taken(text, text_length) };
+    answer(text_of(&text).map(|text| extended(text, Path::new(UNTITLED))))
+}
+
+/// A text of the key `name`, as `background`, `red` or `tabs.active.bg`,
+/// set to `value`, its comments and its order kept: a string; `base` as
+/// [`lokyr_resolve`]'s.
+///
+/// # Safety
+///
+/// Each address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_set(
+    text: *mut u8,
+    text_length: usize,
+    base: *mut u8,
+    base_length: usize,
+    name: *mut u8,
+    name_length: usize,
+    value: *mut u8,
+    value_length: usize,
+) -> usize {
+    // SAFETY: as this function's own.
+    let (text, base, name, value) = unsafe {
+        (
+            taken(text, text_length),
+            taken(base, base_length),
+            taken(name, name_length),
+            taken(value, value_length),
+        )
+    };
+    answer(text_of(&text).and_then(|text| {
+        let value = text_of(&value)?;
+        edited(text, text_of(&base)?, text_of(&name)?, Some(value))
+    }))
+}
+
+/// A text of the key `name` taken away, so that it takes its rule or the
+/// value of the theme that it extends: a string; `base` as
+/// [`lokyr_resolve`]'s.
+///
+/// # Safety
+///
+/// Each address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_unset(
+    text: *mut u8,
+    text_length: usize,
+    base: *mut u8,
+    base_length: usize,
+    name: *mut u8,
+    name_length: usize,
+) -> usize {
+    // SAFETY: as this function's own.
+    let (text, base, name) = unsafe {
+        (
+            taken(text, text_length),
+            taken(base, base_length),
+            taken(name, name_length),
+        )
+    };
+    answer(text_of(&text).and_then(|text| edited(text, text_of(&base)?, text_of(&name)?, None)))
+}
+
+/// The themes of an `.itermcolors` file of the name `name`, its own without
+/// its extension: a list of each one's `name` and its `text` of the native
+/// format, two of a file of both appearances' colors.
+///
+/// # Safety
+///
+/// Each address is a room of [`lokyr_room`] of its length, passed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lokyr_itermcolors(
+    file: *mut u8,
+    file_length: usize,
+    name: *mut u8,
+    name_length: usize,
+) -> usize {
+    // SAFETY: as this function's own.
+    let (file, name) = unsafe { (taken(file, file_length), taken(name, name_length)) };
+    answer(text_of(&name).and_then(|name| converted(&file, name)))
+}
+
+/// The built-in themes, the light one first: a list as
+/// [`lokyr_itermcolors`]'s.
+#[unsafe(no_mangle)]
+pub extern "C" fn lokyr_builtins() -> usize {
+    answer(Ok(builtins()
+        .iter()
+        .map(|theme| Text {
+            name: theme.name.clone(),
+            text: native(theme, Credits::default()),
+        })
+        .collect::<Vec<_>>()))
+}
+
+#[cfg(test)]
+mod tests;

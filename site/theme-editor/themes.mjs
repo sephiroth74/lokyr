@@ -1,0 +1,106 @@
+// Lokyr's themes in the page: the app's own parser, edits and rules, of the
+// module `themes.wasm`, which `crates/themes-web` makes and tells of. Each
+// call passes its texts in rooms of the module's memory and reads its answer
+// there, in JSON.
+
+/** What is wrong in a theme's text or file, and where, if at a place of it. */
+export class ThemeError extends Error {
+  constructor({ message, line, column }) {
+    super(message);
+    this.name = "ThemeError";
+    /** The line, from 1, or `undefined` of no place. */
+    this.line = line;
+    /** The column in characters, from 1, or `undefined` of no place. */
+    this.column = column;
+  }
+}
+
+/** The module's themes, of its bytes, `themes.wasm`'s. */
+export async function open(bytes) {
+  return new Themes(await WebAssembly.compile(bytes));
+}
+
+/** The themes of a compiled module. A theme's text is of Lokyr's format; its
+ * `base` is the text of the theme that it extends, needed of no built-in one:
+ * `extended` tells its name. */
+class Themes {
+  #module;
+  #exports;
+
+  constructor(module) {
+    this.#module = module;
+    this.#start();
+  }
+
+  /** The built-in themes, the light one first, each its `name` and `text`. */
+  builtins() {
+    return this.#call("lokyr_builtins");
+  }
+
+  /** The theme of `text`: its `name`, its `variant`, `terminal`'s colors,
+   * the color of each of its `tokens`, `#rrggbb` or `#rrggbbaa`, and its
+   * `problems`, each a `message` at a `line` and a `column`, which color
+   * nothing. */
+  resolve(text, base = "") {
+    return this.#call("lokyr_resolve", text, base);
+  }
+
+  /** The name of the theme that `text` extends, or `null`. */
+  extended(text) {
+    return this.#call("lokyr_extended", text);
+  }
+
+  /** `text` of the key `name`, as `background`, `red` or `tabs.active.bg`,
+   * set to `value`, a color or, of a token, an expression. */
+  set(text, name, value, base = "") {
+    return this.#call("lokyr_set", text, base, name, value);
+  }
+
+  /** `text` of the key `name` taken away, which takes its rule. */
+  unset(text, name, base = "") {
+    return this.#call("lokyr_unset", text, base, name);
+  }
+
+  /** The themes of an `.itermcolors` file's `bytes`, of its `name` without
+   * its extension: one, or two of a file of both appearances, each its `name`
+   * and `text`. */
+  itermcolors(bytes, name) {
+    return this.#call("lokyr_itermcolors", bytes, name);
+  }
+
+  #start() {
+    this.#exports = new WebAssembly.Instance(this.#module).exports;
+  }
+
+  /** The answer of the module's `name` of `passed`, texts or bytes. */
+  #call(name, ...passed) {
+    let answer;
+    try {
+      const rooms = passed.flatMap((each) => this.#room(each));
+      const length = this.#exports[name](...rooms);
+      const bytes = new Uint8Array(
+        this.#exports.memory.buffer,
+        this.#exports.lokyr_answer(),
+        length,
+      );
+      answer = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (error) {
+      // A trap leaves the module's memory as it was at it: a new one.
+      this.#start();
+      throw error;
+    }
+    if (answer?.error) {
+      throw new ThemeError(answer.error);
+    }
+    return answer;
+  }
+
+  /** The address and the length of a room of `passed`, a text or bytes. */
+  #room(passed) {
+    const bytes = typeof passed === "string" ? new TextEncoder().encode(passed) : passed;
+    const at = this.#exports.lokyr_room(bytes.length);
+    // The memory may have grown, of a new buffer.
+    new Uint8Array(this.#exports.memory.buffer, at, bytes.length).set(bytes);
+    return [at, bytes.length];
+  }
+}
