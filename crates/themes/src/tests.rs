@@ -284,6 +284,36 @@ fn itermcolors(background: f64, pair: bool) -> String {
 }
 
 #[test]
+fn an_itermcolors_cursor_guide_that_would_hide_the_text_is_translucent() {
+    // The file's text is a light gray, 0.9, on black.
+    let guide = |gray: f64, alpha: &str| {
+        let entry = format!(
+            "<key>Cursor Guide Color</key><dict><key>Red Component</key><real>{gray}</real>\
+             <key>Green Component</key><real>{gray}</real><key>Blue Component</key>\
+             <real>{gray}</real>{alpha}<key>Color Space</key><string>sRGB</string></dict>\
+             </dict></plist>"
+        );
+        let file = itermcolors(0.0, false).replace("</dict></plist>", &entry);
+        let themes = crate::itermcolors::read(file.as_bytes(), "Grays", Path::new("Grays"));
+        themes.unwrap()[0].tokens["cursor.guide"].clone()
+    };
+    let gray = |gray: u8, alpha: u8| {
+        TokenValue::Color(ThemeColor {
+            alpha,
+            ..ThemeColor::rgb(gray, gray, gray)
+        })
+    };
+    // The text's own color, opaque, or of no opacity told, would hide it.
+    let opaque = "<key>Alpha Component</key><real>1</real>";
+    assert_eq!(guide(0.9, opaque), gray(230, 0x40));
+    assert_eq!(guide(0.9, ""), gray(230, 0x40));
+    // A dark band that the text reads on, and an opacity of the file's own.
+    assert_eq!(guide(0.2, opaque), gray(51, 0xff));
+    let half = "<key>Alpha Component</key><real>0.5</real>";
+    assert_eq!(guide(0.9, half), gray(230, 0x80));
+}
+
+#[test]
 fn an_itermcolors_file_of_the_folder_is_a_theme_as_it_is_and_a_native_one_extends_it() {
     let directory = folder(
         "itermcolors",
